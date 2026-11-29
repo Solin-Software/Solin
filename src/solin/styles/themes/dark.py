@@ -60,6 +60,8 @@ DARK_THEME = AppTheme(
         danger_subtle="#3d1214",
         projection="#2ea043",
         titlebar="#1A231F",
+        titlebar_hover="#2c3933",
+        titlebar_pressed="#35443c",
         black="#000000",
         white="#ffffff",
     ),

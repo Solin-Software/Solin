@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from solin.core.foundation.resource_lanes import ResourceLaneRegistry
 from solin.core.ingest.watched_folder_files import WatchedFolderFileStore
 from solin.core.media.destinations import MediaDestinationRequest
@@ -932,6 +934,57 @@ def test_temp_playlist_sessions_receive_unique_ids():
     assert first != second
     assert loaded[0]["id"] == first
     assert loaded[1]["id"] == second
+
+
+@pytest.mark.parametrize("watched", [False, True])
+def test_back_closes_the_playlist_edit_session_and_refreshes_the_list(watched):
+    editor = SimpleNamespace(
+        _is_temp=not watched,
+        _pl={"id": "edit", "items": []},
+        _is_watched=watched,
+        _watched_path="folder" if watched else "",
+        _jwpub_origin_generation=2,
+    )
+    saved = []
+    reset = []
+    refreshed = []
+    editor._sync_order = lambda: saved.append(not editor._is_temp)
+    blocked = True
+    editor.is_back_blocked = lambda: blocked
+    editor._reset_watched_folder_refresh_retry = lambda: reset.append(True)
+    editor.finish_editing = lambda: playlist_widget.PlaylistEditView.finish_editing(editor)
+    overview = SimpleNamespace(
+        refresh=lambda: refreshed.append("playlists"),
+        refresh_watched=lambda: refreshed.append("watched"),
+    )
+    stack = SimpleNamespace(currentWidget=lambda: editor, indices=[])
+
+    def set_current_index(index):
+        stack.indices.append(index)
+        stack.currentWidget = lambda: overview
+
+    stack.setCurrentIndex = set_current_index
+    widget = SimpleNamespace(_edit_view=editor, _list_view=overview, _stack=stack)
+    widget.can_go_back = lambda: playlist_widget.PlaylistWidget.can_go_back(widget)
+
+    assert not widget.can_go_back()
+    playlist_widget.PlaylistWidget.go_back(widget)
+    assert not (saved or refreshed or stack.indices)
+    blocked = False
+    assert widget.can_go_back()
+    playlist_widget.PlaylistWidget.go_back(widget)
+
+    assert not widget.can_go_back()
+    assert stack.indices == [0]
+    assert saved == [True]
+    assert bool(reset) is watched
+    assert editor._is_watched is False
+    assert not editor._watched_path
+    assert editor._jwpub_origin_generation > 2
+    assert set(refreshed) == {"playlists", "watched"}
+    assert not playlist_widget.PlaylistWidget.append_temp_playlist_items(
+        widget, "edit", [{"title": "Late result"}]
+    )
 
 
 def test_append_temp_playlist_items_rejects_stale_session():

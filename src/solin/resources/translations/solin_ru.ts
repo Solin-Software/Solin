@@ -14854,4 +14854,31 @@ Stop the projection and try again.</source>
 Остановите проекцию и попробуйте снова.</translation>
     </message>
 </context>
+<context>
+    <name>_CaptionButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>Свернуть</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Развернуть</translation>
+    </message>
+    <message>
+        <source>Restore Down</source>
+        <translation>Восстановить</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Back (%1)</source>
+        <extracomment>%1 is a keyboard shortcut.</extracomment>
+        <translation>Назад (%1)</translation>
+    </message>
+</context>
 </TS>

@@ -16,7 +16,6 @@ Item {
     })
     property bool restoring: true
     signal choose(var row, var owner)
-    signal backRequested()
 
     function topLevelGroups(isHistory) {
         return section.groups.filter(group => (group.id === "releaseHistory") === isHistory)
@@ -96,7 +95,7 @@ Item {
 
         Loader {
             anchors.fill: parent
-            anchors.leftMargin: 8
+            anchors.leftMargin: 16
             anchors.rightMargin: 16
             anchors.topMargin: 8
             anchors.bottomMargin: 8
@@ -104,7 +103,6 @@ Item {
             sourceComponent: SettingsSectionHeader {
                 section: root.section
                 compact: true
-                onBackRequested: root.backRequested()
             }
         }
 

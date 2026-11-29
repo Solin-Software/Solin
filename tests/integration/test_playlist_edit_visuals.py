@@ -40,7 +40,6 @@ def test_playlist_icons_stay_embedded_in_python():
         "play",
         "pause",
         "shuffle",
-        "back",
         "plus",
         "export",
         "folder",

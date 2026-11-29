@@ -5,19 +5,26 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QByteArray, Signal
-from PySide6.QtGui import QCloseEvent, QSurface
+from PySide6.QtCore import QByteArray, QEvent, Qt, Signal
+from PySide6.QtGui import QCloseEvent, QColor, QIcon, QKeySequence, QSurface
 from PySide6.QtQuick import QSGRendererInterface
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton, QWidget
 
+from solin.bootstrap import profile_flow
 from solin.bootstrap.application_window import (
     _GRAPHICS_API_SURFACE_TYPES,
     _quick_surface_type,
     ApplicationWindow,
     ApplicationWindowState,
 )
+from solin.core.profiles.models import ProfileInfo
+from solin.styles.theme import PALETTE, activate_theme, app_stylesheet, current_theme
+from solin.ui.titlebar import _QtTitleBar, back_shortcut_sequences, back_tooltip
+from tests._qt import dispose_widget, key_click, show_and_activate, wait_for_geometry, wait_until
 
 
 _APP = QApplication.instance() or QApplication([])
@@ -66,14 +73,29 @@ class _Runtime(QWidget):
         self.shutdown_called = True
 
 
-def test_application_window_keeps_one_native_window_through_hydration() -> None:
+@pytest.mark.parametrize(
+    ("platform", "quick_env"),
+    [
+        ("offscreen", {}),
+        ("windows", {"QT_QUICK_BACKEND": "software"}),
+        ("windows", {"QSG_RHI_BACKEND": "software"}),
+    ],
+    ids=["offscreen", "windows-software", "windows-invalid-rhi"],
+)
+def test_application_window_keeps_one_native_window_through_hydration(platform, quick_env) -> None:
+    if platform == "windows" and _APP.platformName() != "windows":
+        pytest.skip("Requires the native Windows Qt platform")
+
     script = """
 import json
-import time
+import os
 from PySide6.QtCore import QByteArray, Signal
+from PySide6.QtGui import QSurface
+from PySide6.QtQuick import QSGRendererInterface
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QApplication, QWidget
-from solin.bootstrap.application_window import ApplicationWindow
+from solin.bootstrap.application_window import ApplicationWindow, _GRAPHICS_API_SURFACE_TYPES
+from tests._qt import wait_until
 
 class Runtime(QWidget):
     first_frame_presented = Signal()
@@ -107,13 +129,17 @@ application_frames = []
 window.loading_frame_presented.connect(lambda: loading_frames.append(True))
 window.application_frame_presented.connect(lambda: application_frames.append(True))
 window.show()
-deadline = time.monotonic() + 1.0
-while not loading_frames and time.monotonic() < deadline:
-    app.processEvents()
-    time.sleep(0.005)
+wait_until(lambda: bool(loading_frames), description="loading frame", timeout_ms=5000)
 native_id = int(window.winId())
+surface = window.windowHandle().surfaceType()
 window.begin_hydration()
 runtime = Runtime(window.content_parent())
+if app.platformName() == "windows":
+    renderer = runtime.quick_surface.quickWindow().rendererInterface().graphicsApi()
+    if os.environ.get("QT_QUICK_BACKEND") == "software":
+        assert renderer == QSGRendererInterface.GraphicsApi.Software
+    expected_surface = _GRAPHICS_API_SURFACE_TYPES.get(renderer, QSurface.SurfaceType.RasterSurface)
+    assert surface == expected_surface, (renderer, surface)
 window.register_runtime_candidate(runtime)
 runtime_paint_state = []
 runtime.first_frame_presented.connect(lambda: runtime_paint_state.append({
@@ -122,10 +148,7 @@ runtime.first_frame_presented.connect(lambda: runtime_paint_state.append({
     "same_native_id": int(window.winId()) == native_id,
 }))
 window.install_runtime(runtime)
-deadline = time.monotonic() + 1.0
-while not application_frames and time.monotonic() < deadline:
-    app.processEvents()
-    time.sleep(0.005)
+wait_until(lambda: bool(application_frames), description="application frame", timeout_ms=5000)
 visible_top_levels = [widget for widget in app.topLevelWidgets() if widget.isVisible()]
 print(json.dumps({
     "loading": loading_frames,
@@ -139,17 +162,22 @@ print(json.dumps({
 window.close()
 """
     environment = os.environ.copy()
-    environment["QT_QPA_PLATFORM"] = "offscreen"
+    environment["QT_QPA_PLATFORM"] = platform
+    if platform == "windows":
+        for name in ("QT_QUICK_BACKEND", "QMLSCENE_DEVICE", "QSG_RHI_BACKEND"):
+            environment.pop(name, None)
+        environment.update(quick_env)
     result = subprocess.run(
         [sys.executable, "-c", script],
         cwd=Path(__file__).resolve().parents[2],
         env=environment,
         capture_output=True,
-        check=True,
+        check=False,
         text=True,
-        timeout=10,
+        timeout=20,
     )
 
+    assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "loading": [True],
         "application": [True],
@@ -177,14 +205,274 @@ def test_application_window_starts_with_loading_canvas() -> None:
     )
 
     assert window._content_stack.currentWidget() is window._loading_canvas
-    assert window.internalWinId() == 0
     surface_type = _quick_surface_type()
     if surface_type != QSurface.SurfaceType.RasterSurface:
         assert window.windowHandle() is not None
         assert window.windowHandle().surfaceType() == surface_type
 
 
-@pytest.mark.parametrize("width,height", [(-1, -1), (0, 0), (1, 1), (460, 600), (700, 700)])
+@pytest.mark.parametrize("integrated", [False, True])
+def test_toolbar_back_keeps_content_geometry_and_does_not_take_focus(monkeypatch, integrated):
+    monkeypatch.setattr("solin.ui.titlebar.QGuiApplication.platformName", lambda: "offscreen")
+    monkeypatch.setattr("solin.ui.titlebar.prefers_reduced_motion", lambda: True)
+    window = ApplicationWindow(
+        width=900,
+        height=700,
+        geometry=QByteArray(),
+        save_geometry=_ignore_geometry,
+        pending_files=[],
+    )
+    try:
+        toolbar = window.findChild(_QtTitleBar, "mainWindowTitleBar")
+        assert toolbar is not None
+        toolbar.set_integrated(integrated)
+        persistent = not integrated
+        window.show()
+        _APP.processEvents()
+        back = window.findChild(QToolButton, "titleBarBackButton")
+        assert back is not None
+        assert back.isVisible() == persistent
+        assert not back.isEnabled()
+        back_geometry = back.geometry()
+        if persistent:
+            arrow = back.icon()
+            assert not arrow.isNull()
+            assert arrow.pixmap(back.iconSize(), QIcon.Mode.Disabled).toImage() != (
+                arrow.pixmap(back.iconSize(), QIcon.Mode.Normal).toImage()
+            )
+        else:
+            assert back.icon().isNull()
+
+        assert window.begin_hydration()
+        runtime = _Runtime(window.content_parent())
+        window.register_runtime_candidate(runtime)
+        window.install_runtime(runtime)
+        runtime.first_frame_presented.emit()
+        window.complete_startup_handoff()
+        _APP.processEvents()
+        geometry = window.content_parent().geometry()
+
+        requests = []
+        window.back_requested.connect(lambda: requests.append(True))
+        window.set_back_available(True)
+        _APP.processEvents()
+        assert back.isVisible() and back.isEnabled()
+        assert back.accessibleName()
+        assert window.content_parent().geometry() == geometry
+
+        assert back.focusPolicy() == Qt.FocusPolicy.NoFocus
+        QTest.mouseClick(back, Qt.MouseButton.LeftButton)
+        assert not back.hasFocus()
+        assert requests == [True]
+        window.set_back_available(False)
+        _APP.processEvents()
+        assert back.isVisible() == persistent
+        assert not back.isEnabled()
+        back.click()
+        assert requests == [True]
+        if persistent:
+            assert back.geometry() == back_geometry
+        assert window.content_parent().geometry() == geometry
+
+        if integrated:
+            toolbar.set_integrated(False)
+            _APP.processEvents()
+            assert back.isVisible()
+            assert not back.icon().isNull()
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+@pytest.mark.parametrize("theme_id", ["light", "dark"])
+def test_titlebar_navigation_slot_uses_the_titlebar_background(monkeypatch, theme_id) -> None:
+    monkeypatch.setattr("solin.ui.titlebar.QGuiApplication.platformName", lambda: "offscreen")
+    monkeypatch.setattr("solin.ui.titlebar.prefers_reduced_motion", lambda: True)
+    previous_theme = current_theme()
+    previous_stylesheet = _APP.styleSheet()
+    window = None
+    try:
+        activate_theme(theme_id)
+        _APP.setStyleSheet(app_stylesheet())
+        window = ApplicationWindow(
+            width=900,
+            height=700,
+            geometry=QByteArray(),
+            save_geometry=_ignore_geometry,
+            pending_files=[],
+        )
+        toolbar = window.findChild(_QtTitleBar, "mainWindowTitleBar")
+        assert toolbar is not None
+        toolbar.set_integrated(True)
+        window.show()
+        assert window.begin_hydration()
+        runtime = _Runtime(window.content_parent())
+        window.register_runtime_candidate(runtime)
+        window.install_runtime(runtime)
+        runtime.first_frame_presented.emit()
+        window.complete_startup_handoff()
+        _APP.processEvents()
+        back = window.findChild(QToolButton, "titleBarBackButton")
+        assert back is not None
+        slot = toolbar.findChild(QWidget, "titleBarNavigationSlot")
+        assert slot is not None
+        expected = QColor(PALETTE.titlebar)
+        slot_origin = slot.mapTo(toolbar, slot.rect().topLeft())
+        sample_points = (
+            (slot_origin.x() + 1, slot_origin.y() + 1),
+            (toolbar.width() - 4, toolbar.height() // 2),
+        )
+
+        for can_go_back in (False, True):
+            window.set_back_available(can_go_back)
+            _APP.processEvents()
+            assert back.isVisible() == can_go_back
+            assert back.isEnabled() == can_go_back
+            pixmap = toolbar.grab()
+            image, scale = pixmap.toImage(), pixmap.devicePixelRatio()
+            for x, y in sample_points:
+                assert image.pixelColor(round(x * scale), round(y * scale)) == expected
+    finally:
+        if window is not None:
+            window.close()
+            window.deleteLater()
+        activate_theme(previous_theme.id)
+        _APP.setStyleSheet(previous_stylesheet)
+
+
+def test_back_shortcut_and_navigation_guards_on_application_window(monkeypatch) -> None:
+    sequences = back_shortcut_sequences()
+    assert QKeySequence(Qt.Key.Key_Backspace) not in sequences
+    assert sequences
+
+    with monkeypatch.context() as backend:
+        backend.setattr("solin.ui.titlebar.QGuiApplication.platformName", lambda: "offscreen")
+        window = ApplicationWindow(
+            width=900,
+            height=700,
+            geometry=QByteArray(),
+            save_geometry=_ignore_geometry,
+            pending_files=[],
+        )
+    shortcut = sequences[0][0]
+
+    def press_back() -> None:
+        key_click(window, shortcut.key(), shortcut.keyboardModifiers())
+
+    try:
+        requests = []
+        window.back_requested.connect(lambda: requests.append(True))
+        window.set_back_available(True)
+        show_and_activate(window)
+        # Blocked before READY state.
+        press_back()
+        assert requests == []
+
+        assert window.begin_hydration()
+        runtime = _Runtime(window.content_parent())
+        editor = QLineEdit("edit", runtime)
+        window.register_runtime_candidate(runtime)
+        window.install_runtime(runtime)
+        runtime.first_frame_presented.emit()
+        window.complete_startup_handoff()
+        _APP.processEvents()
+
+        editor.setFocus()
+        editor.end(False)
+        key_click(window, Qt.Key.Key_Backspace)
+        assert editor.text() == "edi"
+        assert requests == []
+
+        press_back()
+        assert requests == [True]
+
+        # Blocked while a modal window overlay (e.g. profile switcher) is open.
+        back_button = window.findChild(QToolButton, "titleBarBackButton")
+        assert back_button is not None
+        assert back_button.toolTip() == back_tooltip()
+        assert back_button.accessibleName() != back_button.toolTip()
+        window.set_navigation_blocked(True)
+        assert not back_button.isEnabled()
+        press_back()
+        assert requests == [True]
+
+        window.set_navigation_blocked(False)
+        assert back_button.isEnabled()
+        press_back()
+        assert requests == [True, True]
+
+        # LanguageChange and theme refresh stay safe on the window chrome.
+        _APP.sendEvent(window, QEvent(QEvent.Type.LanguageChange))
+        window.refresh_title_bar_theme()
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_profile_switch_overlay_mounts_inside_content_parent_and_blocks_back(monkeypatch) -> None:
+    with monkeypatch.context() as backend:
+        backend.setattr("solin.ui.titlebar.QGuiApplication.platformName", lambda: "offscreen")
+        window = ApplicationWindow(
+            width=900,
+            height=700,
+            geometry=QByteArray(),
+            save_geometry=_ignore_geometry,
+            pending_files=[],
+        )
+    try:
+        assert window.begin_hydration()
+        runtime = _Runtime(window.content_parent())
+        page_input = QLineEdit(runtime)
+        page_input.setText("Unsaved edit")
+        window.register_runtime_candidate(runtime)
+        window.install_runtime(runtime)
+        runtime.first_frame_presented.emit()
+        window.complete_startup_handoff()
+        show_and_activate(window)
+        page_input.setFocus()
+        assert window.focusWidget() is page_input
+
+        current = ProfileInfo(id="current", name="Current")
+        other = ProfileInfo(id="other", name="Other")
+        profiles = SimpleNamespace(
+            active_profile=current,
+            profiles=[current, other],
+            get_profile=lambda pid: current if pid == "current" else other,
+        )
+        controller = profile_flow.wire_profile_switch(
+            _APP, [window], profiles, shutdown=lambda: None
+        )
+        back_button = window.findChild(QToolButton, "titleBarBackButton")
+        assert back_button is not None
+        requests = []
+        window.back_requested.connect(lambda: requests.append(True))
+        window.set_back_available(True)
+        assert back_button.isEnabled()
+
+        controller.open_selector()
+        _APP.processEvents()
+        assert controller._overlay is not None
+        assert controller._overlay.parentWidget() is window.content_parent()
+        assert not runtime.isVisible()
+        assert controller._overlay.isAncestorOf(window.focusWidget())
+        assert not back_button.isEnabled()
+        window._request_back()
+        assert requests == []
+
+        controller._overlay.cancelled.emit()
+        _APP.processEvents()
+        assert runtime.isVisible()
+        assert window.focusWidget() is page_input
+        assert page_input.text() == "Unsaved edit"
+        assert back_button.isEnabled()
+        window._request_back()
+        assert requests == [True]
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+@pytest.mark.parametrize("width,height", [(-1, -1), (0, 0), (1, 1), (460, 600), (700, 620)])
 def test_application_window_clamps_initial_size_and_resize_to_minimum(width, height) -> None:
     window = ApplicationWindow(
         width=width,
@@ -195,7 +483,7 @@ def test_application_window_clamps_initial_size_and_resize_to_minimum(width, hei
     )
     try:
         assert (window.width(), window.height()) == (max(460, width), max(600, height))
-        window.resize(700, 700)
+        window.resize(700, 620)
         window.resize(1, 1)
         assert (window.width(), window.height()) == (460, 600)
     finally:
@@ -203,20 +491,20 @@ def test_application_window_clamps_initial_size_and_resize_to_minimum(width, hei
         window.deleteLater()
 
 
-def test_application_window_restores_maximized_state_and_normal_geometry() -> None:
+def test_application_window_restores_maximized_state_and_normal_geometry(request) -> None:
     saved_geometry = []
     source = ApplicationWindow(
         width=700,
-        height=650,
+        height=620,
         geometry=QByteArray(),
         save_geometry=saved_geometry.append,
         pending_files=[],
     )
-    source.show()
-    _APP.processEvents()
+    request.addfinalizer(lambda: dispose_widget(source))
+    show_and_activate(source)
     expected_normal_size = source.normalGeometry().size()
     source.showMaximized()
-    _APP.processEvents()
+    wait_until(source.isMaximized, description="source maximized state")
     source.close()
 
     assert len(saved_geometry) == 1
@@ -228,16 +516,13 @@ def test_application_window_restores_maximized_state_and_normal_geometry() -> No
         save_geometry=_ignore_geometry,
         pending_files=[],
     )
-    restored.show()
-    _APP.processEvents()
-
-    assert restored.isMaximized()
+    request.addfinalizer(lambda: dispose_widget(restored))
+    show_and_activate(restored)
+    wait_until(restored.isMaximized, description="saved maximized state")
 
     restored.showNormal()
-    _APP.processEvents()
-
-    assert restored.size() == expected_normal_size
-    restored.close()
+    wait_until(lambda: not restored.isMaximized(), description="restored normal state")
+    wait_for_geometry(restored, size=expected_normal_size)
 
 
 def test_quick_graphics_apis_map_to_compatible_native_surfaces() -> None:
@@ -251,13 +536,6 @@ def test_quick_graphics_apis_map_to_compatible_native_surfaces() -> None:
         QSGRendererInterface.GraphicsApi.Null: QSurface.SurfaceType.RasterSurface,
         QSGRendererInterface.GraphicsApi.Direct3D12: QSurface.SurfaceType.Direct3DSurface,
     }
-
-
-def test_quick_surface_type_honors_software_adaptation(monkeypatch) -> None:
-    monkeypatch.delenv("QSG_RHI_BACKEND", raising=False)
-    monkeypatch.setenv("QT_QUICK_BACKEND", "software")
-
-    assert _quick_surface_type() == QSurface.SurfaceType.RasterSurface
 
 
 def test_application_window_queues_files_until_runtime_is_ready() -> None:

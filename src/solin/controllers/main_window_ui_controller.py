@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QSize, Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -286,6 +287,7 @@ class MainWindowUiController:
         projection_bar_ref: dict[str, ProjectionBar | None] = {"value": None}
         quick_toolbar_ref: dict[str, QuickAccessToolbar | None] = {"value": None}
         preparation_ref: dict[str, UiPreparationCoordinator | None] = {"value": None}
+        pages = self._build_pages(stack, lazy_pages)
         navigation = NavigationController(
             stack,
             lazy_pages,
@@ -297,10 +299,10 @@ class MainWindowUiController:
                 if preparation_ref["value"] is not None
                 else None
             ),
+            back_pages=(pages.meetings_widget, pages.playlist_widget, pages.settings_widget),
         )
         lazy_pages.set_browser_installed_callback(navigation.update_quick_toolbar_browser_style)
 
-        pages = self._build_pages(stack, lazy_pages)
         sidebar = self._build_sidebar(navigation, nav_buttons)
         self._mark_startup("main_sidebar_constructed")
         root.addWidget(sidebar.frame)
@@ -316,6 +318,7 @@ class MainWindowUiController:
         bottom_bar, projection_bar = self._build_bottom_bar(right_col)
         self._mark_startup("projection_bar_constructed")
         projection_bar_ref["value"] = projection_bar
+        projection_bar.expanded_changed.connect(navigation.refresh_back_availability)
         projection_bar.expanded_changed.connect(lazy_pages.set_browser_native_views_occluded)
         right_layout.addWidget(bottom_bar)
 
@@ -332,7 +335,7 @@ class MainWindowUiController:
         # The native ancestor contract must be established before the main
         # window handoff. Doing it later causes a visible one-frame stall when
         # Chromium creates its first child surface.
-        self._prime_native_cursor_hosts(right_col, stack)
+        self._prime_native_cursor_hosts(central, right_col, stack)
         browser_preparation = AsyncLoadHandle(
             load_browser_widget_type,
             lazy_pages.set_browser_widget_type,
@@ -744,9 +747,16 @@ class MainWindowUiController:
 
     @staticmethod
     def _prime_native_cursor_hosts(
+        central: QWidget,
         right_col: QWidget,
         stack: QStackedWidget,
     ) -> None:
+        if QGuiApplication.platformName() == "windows":
+            # Qt also makes siblings of native widgets native. Keep that
+            # promotion inside the content tree so the caption stays part
+            # of the top-level window's non-client hit testing.
+            central.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
+
         for widget in (right_col, stack):
             widget.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
             widget.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)

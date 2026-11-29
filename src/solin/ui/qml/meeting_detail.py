@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, Signal
 from PySide6.QtQuickWidgets import QQuickWidget
 
 from solin.styles.theme import PALETTE
@@ -17,6 +17,8 @@ from solin.ui.qml.playlist.visuals import (
 
 class MeetingDetailQmlHost(QQuickWidget):
     """Compose the MeetingDetail QML scene and its presentation adapters."""
+
+    back_blocked_changed = Signal()
 
     def __init__(
         self,
@@ -54,6 +56,13 @@ class MeetingDetailQmlHost(QQuickWidget):
             mouse_tracking=True,
             accept_drops=False,
         )
+        root = self.rootObject()
+        if root is not None:
+            cast(Any, root).backBlockedChanged.connect(self.back_blocked_changed)
+
+    def is_back_blocked(self) -> bool:
+        root = self.rootObject()
+        return root is not None and bool(root.property("backBlocked"))
 
     def update_shell_texts(
         self,

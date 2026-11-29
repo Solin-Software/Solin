@@ -170,7 +170,6 @@ def _notify_meeting_tree_save_failed(
 
 
 class StudyDetailView(QWidget):
-    back_requested = Signal()
     play_requested = Signal(object)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
@@ -231,7 +230,6 @@ class StudyDetailView(QWidget):
             self._language_context,
             parent=self,
         )
-        self.controller.backRequested.connect(self.back_requested.emit)
         self.controller.projectRequested.connect(self.play_requested.emit)
         self.controller.addToDestinationRequested.connect(
             self.media_destination_requested.emit
@@ -517,7 +515,6 @@ class StudyDetailView(QWidget):
 
 
 class _MemorialDetailView(QWidget):
-    back_requested = Signal()
     play_requested = Signal(object)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
@@ -564,7 +561,6 @@ class _MemorialDetailView(QWidget):
             self._language_context,
             parent=self,
         )
-        self.controller.backRequested.connect(self.back_requested.emit)
         self.controller.projectRequested.connect(self.play_requested.emit)
         self.controller.addToDestinationRequested.connect(
             self.media_destination_requested.emit
@@ -788,6 +784,7 @@ class MeetingsWidget(QWidget):
     Stack index 1+ = detail views (navbar hidden)
     """
 
+    back_available_changed = Signal()
     project_media = Signal(object)  # MeetingMedia
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
@@ -1129,6 +1126,7 @@ class MeetingsWidget(QWidget):
 
     def _install_overview(self) -> None:
         self._stack.addWidget(self._overview)
+        self._stack.currentChanged.connect(self.back_available_changed)
         self._root_layout.addWidget(self._stack, stretch=1)
 
     def apply_theme(self) -> None:
@@ -1365,15 +1363,29 @@ class MeetingsWidget(QWidget):
             saved_snapshot=saved_snapshot,
             watched_folder=self._watched_folder,
         )
-        d.back_requested.connect(self._on_detail_back)
         d.play_requested.connect(self.project_media)
         d.media_destination_requested.connect(self.media_destination_requested)
         d.set_as_idle_requested.connect(self.set_as_idle_requested)
+        d.qml_widget.back_blocked_changed.connect(self.back_available_changed)
         self._stack.addWidget(d)
         self._details[detail_key] = d
 
-    def _on_detail_back(self):
-        self._go_overview()
+    def _active_detail(self) -> StudyDetailView | _MemorialDetailView | None:
+        current = self._stack.currentWidget() if hasattr(self, "_stack") else None
+        return current if isinstance(current, (StudyDetailView, _MemorialDetailView)) else None
+
+    def _back_target(self) -> StudyDetailView | _MemorialDetailView | None:
+        detail = self._active_detail()
+        return detail if detail is not None and not detail.qml_widget.is_back_blocked() else None
+
+    def can_go_back(self) -> bool:
+        return self._back_target() is not None
+
+    def go_back(self) -> None:
+        detail = self._back_target()
+        if detail is not None:
+            detail.controller.finish_editing()
+            self._go_overview()
 
     @Slot(str)
     def _on_detail_tree_saved(self, tree_key: str) -> None:
@@ -1435,10 +1447,10 @@ class MeetingsWidget(QWidget):
                 jw_catalog_thumbnail_session_factory=(self._jw_catalog_thumbnail_session_factory),
                 jw_songs_store=self._jw_songs_store,
             )
-            d.back_requested.connect(self._on_detail_back)
             d.play_requested.connect(self.project_media)
             d.media_destination_requested.connect(self.media_destination_requested)
             d.set_as_idle_requested.connect(self.set_as_idle_requested)
+            d.qml_widget.back_blocked_changed.connect(self.back_available_changed)
             self._stack.addWidget(d)
             self._details[detail_key] = d
 

@@ -14808,4 +14808,31 @@ Stop the projection and try again.</source>
 Lopeta heijastaminen ja yritä uudelleen.</translation>
     </message>
 </context>
+<context>
+    <name>_CaptionButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>Pienennä</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Suurenna</translation>
+    </message>
+    <message>
+        <source>Restore Down</source>
+        <translation>Palauta normaaliksi</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Sulje</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Back (%1)</source>
+        <extracomment>%1 is a keyboard shortcut.</extracomment>
+        <translation>Takaisin (%1)</translation>
+    </message>
+</context>
 </TS>

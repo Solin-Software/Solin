@@ -14841,4 +14841,31 @@ Stop the projection and try again.</source>
 Pare a projeção e tente novamente.</translation>
     </message>
 </context>
+<context>
+    <name>_CaptionButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>Minimizar</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Maximizar</translation>
+    </message>
+    <message>
+        <source>Restore Down</source>
+        <translation>Restaurar para baixo</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Back (%1)</source>
+        <extracomment>%1 is a keyboard shortcut.</extracomment>
+        <translation>Voltar (%1)</translation>
+    </message>
+</context>
 </TS>

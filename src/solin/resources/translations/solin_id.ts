@@ -14761,4 +14761,31 @@ Stop the projection and try again.</source>
 Hentikan proyeksi dan coba lagi.</translation>
     </message>
 </context>
+<context>
+    <name>_CaptionButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>Perkecil</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Perbesar</translation>
+    </message>
+    <message>
+        <source>Restore Down</source>
+        <translation>Pulihkan ukuran</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Tutup</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Back (%1)</source>
+        <extracomment>%1 is a keyboard shortcut.</extracomment>
+        <translation>Kembali (%1)</translation>
+    </message>
+</context>
 </TS>

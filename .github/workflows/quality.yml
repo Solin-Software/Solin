@@ -105,7 +105,8 @@ jobs:
       PYTHON_VERSION: ${{ matrix.platform == 'Linux' && '3.13.18' || '3.13.17' }}
       QT_QPA_PLATFORM: ${{ matrix.qt_platform }}
       SOLIN_TEST_PROGRESS_LOG: build/test-progress-${{ matrix.runner }}.jsonl
-    timeout-minutes: 40
+    # The native Intel macOS suites can exceed 40 minutes on hosted runners.
+    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 50 || 40 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -205,6 +206,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest tests/unit --durations=20
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Native window and title bar tests on Windows
+        if: runner.os == 'Windows'
+        env:
+          QT_QPA_PLATFORM: windows
+        run: python -m pytest tests/integration/test_windows_titlebar.py tests/unit/test_application_window.py -ra
 
       - name: Python suites on macOS
         if: runner.os == 'macOS'

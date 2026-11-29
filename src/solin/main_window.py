@@ -628,7 +628,6 @@ class MainWindow(QWidget):
                 raise_window=self._window_host.raise_,
                 activate_window=self._window_host.activateWindow,
                 win_id=self._window_host.winId,
-                titlebar_window=self._window_host,
             )
         )
 
@@ -1463,6 +1462,9 @@ class MainWindow(QWidget):
     def complete_startup_handoff(self) -> None:
         """Release deferred services only after the visible window handoff."""
 
+        self._window_host.back_requested.connect(self._navigation.go_back)
+        self._navigation.back_available_changed.connect(self._window_host.set_back_available)
+        self._window_host.set_back_available(self._navigation.can_go_back())
         self._start_deferred_startup()
 
     def _reconcile_timer_output_after_startup(self) -> None:
@@ -1742,7 +1744,7 @@ class MainWindow(QWidget):
     def _apply_theme(self, theme_id: str) -> None:
         theme = activate_theme(theme_id)
         self._apply_global_stylesheet(app_stylesheet(theme))
-        self._window_state.apply_titlebar_color()
+        self._window_host.refresh_title_bar_theme()
         self._refresh_theme_chrome()
 
     def _refresh_theme_chrome(self) -> None:

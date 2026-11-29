@@ -14855,4 +14855,31 @@ Stop the projection and try again.</source>
 Зупиніть проекцію та спробуйте знову.</translation>
     </message>
 </context>
+<context>
+    <name>_CaptionButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>Згорнути</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Максимізувати</translation>
+    </message>
+    <message>
+        <source>Restore Down</source>
+        <translation>Відновити</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Back (%1)</source>
+        <extracomment>%1 is a keyboard shortcut.</extracomment>
+        <translation>Назад (%1)</translation>
+    </message>
+</context>
 </TS>

@@ -18,7 +18,7 @@ def normalize_search(text: str) -> str:
 
 class SettingsNavigation(QObject):
     changed = Signal()
-    destinationChanged = Signal()
+    destinationChanged = Signal(bool)
     expansionChanged = Signal(str, bool)
 
     def __init__(self, domains: dict[str, SettingsDomain], parent=None):
@@ -94,14 +94,16 @@ class SettingsNavigation(QObject):
             for expanded_group in (*self._group_ancestors.get(group, ()), group):
                 self.expand(expanded_group, True)
         self.changed.emit()
-        self.destinationChanged.emit()
+        self.destinationChanged.emit(False)
 
     @Slot()
     def back(self):
+        if not self._details:
+            return
         self._details = False
         self._target = ""
         self.changed.emit()
-        self.destinationChanged.emit()
+        self.destinationChanged.emit(True)
 
     @Slot(str, bool)
     def expand(self, group, expanded):

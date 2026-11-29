@@ -13,6 +13,22 @@ class _Window(QWidget):
     switch_profile_requested = Signal()
     profile_transition_available = True
 
+    def __init__(self):
+        super().__init__()
+        self.content = QWidget(self)
+        self.navigation_blocked_events: list[bool] = []
+
+    def content_parent(self):
+        return self.content
+
+    def show_profile_selector(self, selector: QWidget) -> None:
+        self.navigation_blocked_events.append(True)
+        selector.show()
+
+    def dismiss_profile_selector(self, selector: QWidget) -> None:
+        selector.hide()
+        self.navigation_blocked_events.append(False)
+
 
 class _Overlay(QWidget):
     cancelled = Signal()
@@ -24,6 +40,9 @@ class _Overlay(QWidget):
         super().__init__(parent)
         self.current_id = current_id
         self.profiles = profiles
+
+    def restore_previous_focus(self) -> None:
+        pass
 
 
 @pytest.fixture
@@ -91,7 +110,8 @@ def test_wire_profile_switch_opens_only_one_overlay(wired):
     wired.window.switch_profile_requested.emit()
     assert len(wired.overlays) == 1
     overlay = wired.overlays[0]
-    assert overlay.parent() is wired.window
+    assert overlay.parent() is wired.window.content_parent()
+    assert wired.window.navigation_blocked_events == [True]
     assert overlay.current_id == "current"
     assert overlay.profiles == wired.profiles.profiles
 
@@ -122,9 +142,11 @@ def test_cancelled_overlay_cannot_dispatch_stale_events(wired, monkeypatch):
     overlay.cancelled.emit()
     overlay.logout_requested.emit()
     assert wired.flow._overlay is None
+    assert wired.window.navigation_blocked_events == [True, False]
     assert launches == []
     wired.window.switch_profile_requested.emit()
     assert len(wired.overlays) == 2
+    assert wired.window.navigation_blocked_events == [True, False, True]
 
 
 def test_current_profile_selection_dismisses_without_transition(wired):

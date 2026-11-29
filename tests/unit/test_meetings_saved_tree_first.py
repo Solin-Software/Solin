@@ -410,10 +410,10 @@ def test_show_detail_observes_tree_saved_during_detail_construction(monkeypatch)
 
     class FakeStudyDetailView:
         def __init__(self, pub_type, _wd, **kwargs) -> None:
-            self.back_requested = _ConnectSignal()
             self.play_requested = _ConnectSignal()
             self.media_destination_requested = _ConnectSignal()
             self.set_as_idle_requested = _ConnectSignal()
+            self.qml_widget = SimpleNamespace(back_blocked_changed=_ConnectSignal())
             handler = kwargs["meeting_tree_saved_handler"]
             assert handler is not None
             handler(_snapshot(pub_type, title="Saved during construction").tree_key)
@@ -447,10 +447,10 @@ def test_show_detail_observes_tree_saved_during_detail_construction(monkeypatch)
             tree_key,
         ),
         _on_canonical_media_recovery_requested=lambda _tree_key, _source_path: None,
-        _on_detail_back=lambda: None,
         project_media=lambda _media: None,
         media_destination_requested=_ConnectSignal(),
         set_as_idle_requested=_ConnectSignal(),
+        back_available_changed=_ConnectSignal(),
         _stack=SimpleNamespace(addWidget=lambda detail: added.append(detail)),
         _details={},
     )
@@ -466,6 +466,52 @@ def test_show_detail_observes_tree_saved_during_detail_construction(monkeypatch)
     assert refreshed == [monday]
     assert len(added) == 1
     assert widget._details[f"mwb:{monday.isoformat()}"] is added[0]
+
+
+@pytest.mark.parametrize("detail_type", ["StudyDetailView", "_MemorialDetailView"])
+def test_back_flushes_the_active_detail_before_returning_to_overview(monkeypatch, detail_type):
+    events = []
+
+    controller_stub = SimpleNamespace(_flush_image_framing_save=lambda: events.append("save"))
+    controller_stub.finish_editing = (
+        lambda: MeetingTreeController.finish_editing(controller_stub)
+    )
+
+    class Detail:
+        controller = controller_stub
+        qml_widget = SimpleNamespace(is_back_blocked=lambda: blocked)
+
+    blocked = True
+    monkeypatch.setattr(meetings_widget_module, detail_type, Detail)
+    current = Detail()
+    indices = []
+
+    def switch_to_overview(index):
+        nonlocal current
+        indices.append(index)
+        current = None
+        events.append("overview")
+
+    widget = SimpleNamespace(
+        _stack=SimpleNamespace(
+            currentWidget=lambda: current, setCurrentIndex=switch_to_overview
+        ),
+        _navbar=SimpleNamespace(setVisible=lambda _visible: None),
+        _schedule_clear_details=lambda: None,
+    )
+    widget._active_detail = lambda: MeetingsWidget._active_detail(widget)
+    widget._back_target = lambda: MeetingsWidget._back_target(widget)
+    widget._go_overview = lambda: MeetingsWidget._go_overview(widget)
+
+    assert not MeetingsWidget.can_go_back(widget)
+    MeetingsWidget.go_back(widget)
+    assert not events
+    blocked = False
+    assert MeetingsWidget.can_go_back(widget)
+    MeetingsWidget.go_back(widget)
+    assert not MeetingsWidget.can_go_back(widget)
+    assert indices == [0]
+    assert events == ["save", "overview"]
 
 
 def test_controller_load_saved_tree_uses_snapshot_nodes_without_saving_canonical() -> None:

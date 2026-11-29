@@ -35,6 +35,8 @@ Rectangle {
     readonly property bool isWatched: hasController && controller.isWatched
     readonly property bool isLoading: hasController && controller.isLoading
     readonly property bool hasItems: hasController && controller.hasItems
+    readonly property bool backBlocked: playlistTree.backBlocked
+                                        || jwCatalogModal.visible || jwSongsModal.visible
     readonly property string itemCountText: hasController ? controller.itemCountText : ""
 
     property string externalDropListId: "root"
@@ -95,14 +97,6 @@ Rectangle {
                 anchors.leftMargin: root.contentLeftInset
                 anchors.rightMargin: root.contentRightInset
                 spacing: 8
-
-                HeaderButton {
-                    iconName: "back"
-                    iconSize: 15
-                    colorHex: root.iconHex(root.textMuted)
-                    toolTipText: qsTranslate("_PlaylistEditView", "Back")
-                    onClicked: if (root.hasController) controller.backClicked()
-                }
 
                 Text {
                     Layout.fillWidth: true

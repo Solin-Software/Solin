@@ -15,6 +15,7 @@ import sys
 from solin.styles.theme import PALETTE
 
 # Declared without eagerly constructing the SVG returned by __getattr__.
+ICON_ARROW_LEFT_THIN: str
 ICON_CHECK: str
 ICON_CURSOR_HOVER: str
 ICON_INFO_CIRCLE: str
@@ -168,6 +169,7 @@ _ICON_NAMES = frozenset(
         "ICON_MORE_HORIZ",
         "ICON_MENU",
         "ICON_ARROW_LEFT",
+        "ICON_ARROW_LEFT_THIN",
         "ICON_LOG_OUT",
         "ICON_IMPORT",
         "ICON_EXPORT",
@@ -422,10 +424,12 @@ def _build_icon_svg(name: str) -> str:
             '<line x1="4" y1="18" x2="20" y2="18"/>'
             "</svg>"
         )
-    elif name == "ICON_ARROW_LEFT":
+    elif name in ("ICON_ARROW_LEFT", "ICON_ARROW_LEFT_THIN"):
+        stroke_width = "1.8" if name == "ICON_ARROW_LEFT_THIN" else "2.5"
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
-            ' stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+            f' stroke="currentColor" stroke-width="{stroke_width}"'
+            ' stroke-linecap="round" stroke-linejoin="round">'
             '<path d="M19 12H5"/>'
             '<polyline points="12,5 5,12 12,19"/>'
             "</svg>"

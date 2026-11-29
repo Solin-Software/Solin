@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from solin.bootstrap import profile_flow
 from solin.bootstrap.application_window import ApplicationWindow, ApplicationWindowState
+from solin.core.profiles.models import ProfileInfo
 
 
 class _Runtime(QWidget):
@@ -97,8 +98,8 @@ def transition(monkeypatch):
         window.install_runtime(runtime)
         runtime.first_frame_presented.emit()
         window.complete_startup_handoff()
-        current = SimpleNamespace(id="current", name="Current")
-        target = SimpleNamespace(id="target", name="Target")
+        current = ProfileInfo(id="current", name="Current")
+        target = ProfileInfo(id="target", name="Target")
         profiles = SimpleNamespace(
             active_profile=current,
             profiles=[current, target],
@@ -176,15 +177,25 @@ def test_launch_failure_preserves_runtime_and_active_ipc(transition, failure):
     state = transition
     ipc = Mock()
     state.app._solin_single_instance_server = ipc
-    if isinstance(failure, Exception):
-        state.launch.side_effect = failure
-    else:
-        state.launch.return_value = failure
-    state.controller.select_profile("target")
+    state.window.set_back_available(True)
+    back_enabled_at_launch = []
+
+    def fail_launch(*_args):
+        back_enabled_at_launch.append(state.window._back_shortcut.isEnabled())
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    state.launch.side_effect = fail_launch
+    state.controller.open_selector()
+    state.controller._overlay.profile_selected.emit("target")
     assert state.events == []
     assert state.window.isEnabled()
     assert state.window.profile_transition_available
     assert state.window.isVisible()
+    assert state.runtime.isVisible()
+    assert back_enabled_at_launch == [False]
+    assert state.window._back_shortcut.isEnabled()
     ipc.close.assert_not_called()
     assert state.profiles.active_profile.id == "current"
     state.controller._notify_failure.assert_called_once()
@@ -194,16 +205,22 @@ def test_launch_failure_preserves_runtime_and_active_ipc(transition, failure):
     assert state.runtime.confirmations == 2
 
 
-@pytest.mark.parametrize("action", ["select_profile", "create_profile", "logout"])
-def test_recording_or_unsaved_editor_can_veto_each_transition(transition, action):
+@pytest.mark.parametrize(
+    ("action", "args"),
+    [("profile_selected", ("target",)), ("create_profile_requested", ()), ("logout_requested", ())],
+)
+def test_recording_or_unsaved_editor_can_veto_each_transition(transition, action, args):
     state = transition
     state.runtime.allow_close = False
-    callback = getattr(state.controller, action)
-    callback("target") if action == "select_profile" else callback()
+    state.controller.open_selector()
+    selector = state.controller._overlay
+    getattr(selector, action).emit(*args)
     state.launch.assert_not_called()
     assert state.events == []
     assert state.window.isEnabled()
     assert state.window.profile_transition_available
+    assert selector.isVisible()
+    assert not state.runtime.isVisible()
     state.profiles.prepare_profile_creation.assert_not_called()
 
 
@@ -278,13 +295,22 @@ def test_recording_started_during_handoff_aborts_without_confirming_twice(transi
     assert state.window.isEnabled()
 
 
-def test_ordinary_close_confirmation_blocks_nested_profile_transition(transition):
+@pytest.mark.parametrize("approved", [False, True])
+def test_ordinary_close_confirmation_blocks_nested_profile_transition(transition, approved):
     state = transition
-    state.runtime.on_confirm = state.controller.logout
-    state.window.close()
+    state.runtime.allow_close = approved
+    state.window.set_back_available(True)
+
+    def on_confirm():
+        assert not state.window._back_shortcut.isEnabled()
+        state.controller.logout()
+
+    state.runtime.on_confirm = on_confirm
+    assert state.window.close() is approved
     state.launch.assert_not_called()
     assert state.runtime.confirmations == 1
-    assert state.events == ["geometry", "runtime_shutdown"]
+    assert state.window._back_shortcut.isEnabled() is (not approved)
+    assert state.events == (["geometry", "runtime_shutdown"] if approved else [])
 
 
 def test_geometry_failure_does_not_skip_resource_shutdown(transition, monkeypatch):

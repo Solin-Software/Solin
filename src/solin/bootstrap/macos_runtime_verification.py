@@ -12,8 +12,9 @@ def _verify() -> None:
         raise RuntimeError("macOS runtime qualification is available only on macOS.")
 
     from pylibobs.macos_camera import _native as load_camera
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMainWindow
 
+    from solin.ui.titlebar_macos import MacTitleBar
     from solin.widgets.projection.native_surface import NativeVideoSurface
 
     # Resolve the same native ABI used by CameraOutput, without requiring an
@@ -23,12 +24,21 @@ def _verify() -> None:
     if app.platformName() != "cocoa":
         raise RuntimeError("Native presentation qualification requires the Cocoa Qt backend.")
     surface = NativeVideoSurface()
+    titlebar_window = QMainWindow()
     try:
         surface.resize(64, 64)
         if not surface.surface_endpoint:
             raise RuntimeError("The packaged native presenter did not create a surface endpoint.")
+        titlebar = MacTitleBar(titlebar_window, lambda: None)
+        if not titlebar.install():
+            raise RuntimeError("The packaged macOS title bar could not be installed.")
+        titlebar.set_back_available(True)
+        titlebar.apply_theme()
+        titlebar.refresh()
         app.processEvents()
     finally:
+        titlebar_window.close()
+        titlebar_window.deleteLater()
         surface.close()
         app.processEvents()
 

@@ -8,15 +8,18 @@ Rectangle {
     id: root
     color: appTheme.bg
     readonly property bool compact: width < 840
+    readonly property bool showingCompactDetail: compact && settingsNavigation.detailsOpen
+    readonly property bool canGoBack: showingCompactDetail
+                                      && !selection.visible && !timeSelection.visible
+                                      && !congregationSelection.visible
+                                      && !shortcutDialog.visible && !remoteSetup.visible
     readonly property bool showingSearch: settingsNavigation.query.length > 0 && !settingsNavigation.detailsOpen
     readonly property bool showingPage: !showingSearch && (!compact || settingsNavigation.detailsOpen)
     readonly property int navigationWidth: 292
     property string loadedSection: ""
-    property int direction: 1
     objectName: "settingsView"
 
     function selectSection(section, group, key) {
-        direction = 1
         settingsNavigation.openSection(section, group || "", key || "")
     }
 
@@ -27,9 +30,7 @@ Rectangle {
         return resultLoader.item
     }
 
-    function goBack() {
-        direction = -1
-        settingsNavigation.back()
+    function restoreNavigationFocus() {
         Qt.callLater(function() {
             if (root.showingSearch) {
                 const pane = root.activeResultsPane()
@@ -62,12 +63,19 @@ Rectangle {
 
     Connections {
         target: settingsNavigation
-        function onDestinationChanged() {
+        function onDestinationChanged(returning) {
             root.updatePage()
             transition.stop()
-            stage.opacity = 0
-            movement.x = root.compact ? 20 * root.direction : 0
-            transition.start()
+            if (stage.visible) {
+                stage.opacity = 0
+                movement.x = root.compact ? 20 : 0
+                transition.start()
+            } else {
+                stage.opacity = 1
+                movement.x = 0
+            }
+            if (returning)
+                root.restoreNavigationFocus()
         }
     }
 
@@ -77,11 +85,6 @@ Rectangle {
             search.forceActiveFocus()
             search.selectAll()
         }
-    }
-    Shortcut {
-        sequences: [StandardKey.Back]
-        enabled: root.compact && settingsNavigation.detailsOpen
-        onActivated: root.goBack()
     }
 
     RowLayout {
@@ -180,8 +183,7 @@ Rectangle {
                     active: false
                     sourceComponent: SettingsPage {
                         section: settingsNavigation.currentSection
-                        compactNavigation: root.compact && settingsNavigation.detailsOpen
-                        onBackRequested: root.goBack()
+                        compactNavigation: root.showingCompactDetail
                         onChoose: (row, owner) => {
                             if (row.kind === "time")
                                 timeSelection.present(row, owner)
@@ -409,6 +411,6 @@ Rectangle {
     SettingsSelectionDialog { id: selection }
     SettingsTimeDialog { id: timeSelection }
     SettingsCongregationDialog { id: congregationSelection }
-    SettingsShortcutDialog {}
-    SettingsRemoteSetup {}
+    SettingsShortcutDialog { id: shortcutDialog }
+    SettingsRemoteSetup { id: remoteSetup }
 }

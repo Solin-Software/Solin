@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QGraphicsOpacityEffect,
     QPushButton,
+    QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
@@ -76,6 +77,7 @@ def test_overlay_fades_complete_frames_instead_of_revealing_body_at_completion(
 
     underlay = QColor("#b01866")
     host = own_widget(QWidget())
+    stack = QStackedLayout(host)
     host.setStyleSheet(f"background: {underlay.name()};")
     host.resize(width, 640)
     host.show()
@@ -109,8 +111,7 @@ def test_overlay_fades_complete_frames_instead_of_revealing_body_at_completion(
     effect = overlay.graphicsEffect()
     animation = effect.findChild(QPropertyAnimation)
     animation.pause()
-    overlay.show()
-    overlay.raise_()
+    stack.addWidget(overlay)
     _settle_layout()
     selector = overlay.findChild(ProfileSelector)
     points = [
@@ -156,6 +157,7 @@ def test_overlay_paints_background_and_cards_without_hover_or_forced_render(
     own_widget, monkeypatch
 ):
     host = own_widget(QWidget())
+    stack = QStackedLayout(host)
     host.setStyleSheet("background: #b01866;")
     host.resize(960, 640)
     host.show()
@@ -203,8 +205,7 @@ def test_overlay_paints_background_and_cards_without_hover_or_forced_render(
     for _ in range(2):
         frames.clear()
         overlay = own_widget(ProfileSwitchOverlay(host, "profile-1", profiles=_profiles(12)))
-        overlay.show()
-        overlay.raise_()
+        stack.addWidget(overlay)
         wait_until(
             lambda overlay=overlay: overlay.graphicsEffect() is None,
             description="profile fade completion",
@@ -221,6 +222,7 @@ def test_overlay_paints_background_and_cards_without_hover_or_forced_render(
             description="painted scrolled profile cards",
         )
         overlay.hide()
+        stack.removeWidget(overlay)
 
 
 @pytest.mark.parametrize("count", [1, 3, 8, 30])
@@ -382,16 +384,17 @@ def test_focus_scrolls_into_view_and_stays_inside_selector(own_widget):
 
 def test_switch_overlay_uses_shared_selector_and_distinguishes_exit_from_cancel(own_widget):
     host = own_widget(QWidget())
-    layout = QVBoxLayout(host)
+    stack = QStackedLayout(host)
     previous = QPushButton("Profile", host)
-    layout.addWidget(previous)
+    stack.addWidget(previous)
     host.resize(960, 640)
     host.show()
     previous.setFocus()
     _settle_layout()
     profiles = _profiles(3)
     overlay = ProfileSwitchOverlay(host, profiles[1].id, profiles=profiles)
-    overlay.show()
+    stack.addWidget(overlay)
+    stack.setCurrentWidget(overlay)
     _settle_layout()
     selector = overlay.findChild(ProfileSelector)
     cancelled, logout, selected = [], [], []
@@ -430,7 +433,8 @@ def test_destroyed_previous_focus_does_not_prevent_overlay_cancellation(own_widg
     previous.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
-    overlay._cancel()
+    overlay.restore_previous_focus()
+    QTest.keyClick(overlay, Qt.Key.Key_Escape)
 
     assert cancelled == [True]
 

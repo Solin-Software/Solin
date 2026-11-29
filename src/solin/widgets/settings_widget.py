@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any, cast
 
-from PySide6.QtCore import QEvent, QObject, QUrl
+from PySide6.QtCore import QEvent, QObject, Qt, QUrl, Signal, Slot
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from solin.styles import icons
 from solin.styles.theme import PALETTE
 from solin.ui.qml.host import apply_qml_theme, configure_qml_host
+from solin.ui.qml.loader import QmlLoadState
 from solin.ui.qml.settings.about import AboutSettings
 from solin.ui.qml.settings.general import GeneralSettings
 from solin.ui.qml.settings.integrations import IntegrationSettings
@@ -21,6 +23,8 @@ from .screen_picker_overlay import ScreenPickerOverlay
 
 
 class SettingsWidget(QWidget):
+    back_available_changed = Signal()
+
     def __init__(
         self, lang_manager, screen_manager, obs_service=None, ndi_service=None, *,
         app_settings, obs_settings, zoom_settings,
@@ -75,7 +79,7 @@ class SettingsWidget(QWidget):
                 "media": icons.ICON_FOLDER, "meetings": icons.ICON_NAV_MEETINGS,
                 "projection": icons.ICON_MONITOR, "integrations": icons.ICON_PLUG,
                 "automations": icons.ICON_KEYBOARD, "remote": icons.ICON_REMOTE_CONTROL,
-                "about": icons.ICON_INFO_CIRCLE, "back": icons.ICON_CHEVRON_LEFT,
+                "about": icons.ICON_INFO_CIRCLE,
                 "next": icons.ICON_CHEVRON_RIGHT, "down": icons.ICON_CHEVRON_DOWN,
                 "up": icons.ICON_CHEVRON_UP, "close": icons.ICON_CLOSE,
                 "clock": icons.ICON_CLOCK,
@@ -86,6 +90,25 @@ class SettingsWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._qml)
+        self.qml_load_handle.completed.connect(self._connect_back_availability)
+        if self.qml_load_handle.state is QmlLoadState.READY:
+            self._connect_back_availability()
+
+    @Slot()
+    def _connect_back_availability(self) -> None:
+        root = self._qml.rootObject()
+        if root is not None:
+            cast(Any, root).canGoBackChanged.connect(self.back_available_changed)
+            self.back_available_changed.emit()
+
+    def can_go_back(self) -> bool:
+        root = self._qml.rootObject()
+        return not self._closed and root is not None and bool(root.property("canGoBack"))
+
+    def go_back(self) -> None:
+        if self.can_go_back():
+            self._qml.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.navigation.back()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -116,7 +139,10 @@ class SettingsWidget(QWidget):
     def cleanup(self):
         if self._closed:
             return
+        was_available = self.can_go_back()
         self._closed = True
+        if was_available:
+            self.back_available_changed.emit()
         self.qml_load_handle.cancel()
         self._qml.setSource(QUrl())
         for domain in (self.general, self.integrations, self.remote, self.about):

@@ -67,6 +67,8 @@ class ThemePalette:
 
     projection: str
     titlebar: str
+    titlebar_hover: str
+    titlebar_pressed: str
     black: str
     white: str
 

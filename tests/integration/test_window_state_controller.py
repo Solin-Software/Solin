@@ -66,7 +66,6 @@ def _controller(window_port):
             raise_window=window_port.raise_window,
             activate_window=window_port.activate_window,
             win_id=window_port.win_id,
-            titlebar_window=window_port,
         )
     )
 

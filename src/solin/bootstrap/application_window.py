@@ -3,12 +3,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from enum import Enum
 import logging
-import os
 from typing import Any
 
-from PySide6.QtCore import QByteArray, QEvent, Qt, Signal
-from PySide6.QtGui import QSurface
-from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
+from PySide6.QtCore import QByteArray, QEvent, Qt, Signal, Slot
+from PySide6.QtGui import QShortcut, QSurface
+from PySide6.QtQuick import QQuickRenderControl, QQuickWindow, QSGRendererInterface
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -20,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from solin.styles.theme import PALETTE
+from solin.ui.titlebar import TitleBar, back_shortcut_sequences
 
 
 log = logging.getLogger(__name__)
@@ -39,28 +39,14 @@ _GRAPHICS_API_SURFACE_TYPES = {
     QSGRendererInterface.GraphicsApi.Direct3D12: QSurface.SurfaceType.Direct3DSurface,
 }
 
-_RHI_BACKEND_SURFACE_TYPES = {
-    "software": QSurface.SurfaceType.RasterSurface,
-    "opengl": QSurface.SurfaceType.OpenGLSurface,
-    "vulkan": QSurface.SurfaceType.VulkanSurface,
-    "metal": QSurface.SurfaceType.MetalSurface,
-    "d3d11": QSurface.SurfaceType.Direct3DSurface,
-    "d3d12": QSurface.SurfaceType.Direct3DSurface,
-    "null": QSurface.SurfaceType.RasterSurface,
-}
-
-
 def _quick_surface_type() -> QSurface.SurfaceType:
-    quick_backend = os.environ.get("QT_QUICK_BACKEND", "").strip().casefold()
-    if quick_backend == "software":
-        return QSurface.SurfaceType.RasterSurface
-    backend_override = os.environ.get("QSG_RHI_BACKEND", "").strip().casefold()
-    if backend_override:
-        surface_type = _RHI_BACKEND_SURFACE_TYPES.get(backend_override)
-        if surface_type is not None:
-            return surface_type
+    # Like QQuickWidget, query an offscreen Quick window's renderer interface.
+    # The static graphicsApi() still reports the RHI choice with software active.
+    # This window never creates a native surface.
+    render_control = QQuickRenderControl()
+    quick_window = QQuickWindow(render_control)
     return _GRAPHICS_API_SURFACE_TYPES.get(
-        QQuickWindow.graphicsApi(),
+        quick_window.rendererInterface().graphicsApi(),
         QSurface.SurfaceType.RasterSurface,
     )
 
@@ -118,6 +104,7 @@ class ApplicationWindow(QMainWindow):
     loading_frame_presented = Signal()
     application_frame_presented = Signal()
     switch_profile_requested = Signal()
+    back_requested = Signal()
 
     def __init__(
         self,
@@ -144,10 +131,11 @@ class ApplicationWindow(QMainWindow):
         self._close_error: Exception | None = None
         self._close_confirmation_pending = False
         self._shutdown_completed = False
+        self._back_available = False
+        self._navigation_blocked = False
 
         self.setWindowTitle("Solin")
         self.setMinimumSize(_MINIMUM_WIDTH, _MINIMUM_HEIGHT)
-        self.resize(width, height)
 
         self._content_host = QWidget(self)
         self._content_stack = QStackedLayout(self._content_host)
@@ -157,13 +145,19 @@ class ApplicationWindow(QMainWindow):
         self._content_stack.addWidget(self._loading_canvas)
         self._content_stack.setCurrentWidget(self._loading_canvas)
         self.setCentralWidget(self._content_host)
-        if geometry.isEmpty() or not self.restoreGeometry(geometry):
-            self._center_on_primary_screen()
         self._prepare_native_surface_for_quick()
-        self.loading_frame_presented.connect(
-            self._apply_titlebar_color,
-            Qt.ConnectionType.QueuedConnection,
-        )
+        self._title_bar = TitleBar(self, self._request_back)
+        self._title_bar.install()
+        # The native toolbar changes Cocoa's frame metrics. Restore the Qt
+        # client geometry against the final frame, before exposing the window.
+        if geometry.isEmpty() or not self.restoreGeometry(geometry):
+            self.resize(width, height)
+            self._center_on_primary_screen()
+        self._back_shortcut = QShortcut(self)
+        self._back_shortcut.setKeys(back_shortcut_sequences())
+        self._back_shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        self._back_shortcut.setEnabled(False)
+        self._back_shortcut.activated.connect(self._request_back)
 
     @property
     def state(self) -> ApplicationWindowState:
@@ -200,6 +194,7 @@ class ApplicationWindow(QMainWindow):
         if not self.profile_transition_available:
             return False
         self._profile_transition_pending = True
+        self._sync_back_availability()
         try:
             if not self._runtime.confirm_close():
                 self.cancel_profile_transition()
@@ -213,6 +208,7 @@ class ApplicationWindow(QMainWindow):
     def cancel_profile_transition(self) -> None:
         self._profile_close_approved = False
         self._profile_transition_pending = False
+        self._sync_back_availability()
         if self._state is ApplicationWindowState.READY:
             self._flush_pending_files()
 
@@ -236,6 +232,16 @@ class ApplicationWindow(QMainWindow):
         """Return the stable parent used while constructing application content."""
 
         return self._content_host
+
+    def show_profile_selector(self, selector: QWidget) -> None:
+        self.set_navigation_blocked(True)
+        self._content_stack.addWidget(selector)
+        self._content_stack.setCurrentWidget(selector)
+
+    def dismiss_profile_selector(self, selector: QWidget) -> None:
+        self._content_stack.setCurrentWidget(self._runtime)
+        self._content_stack.removeWidget(selector)
+        self.set_navigation_blocked(False)
 
     def _prepare_native_surface_for_quick(self) -> None:
         surface_type = _quick_surface_type()
@@ -299,6 +305,7 @@ class ApplicationWindow(QMainWindow):
             return
         self._runtime.complete_startup_handoff()
         self._state = ApplicationWindowState.READY
+        self._sync_back_availability()
         self._flush_pending_files()
 
     def _flush_pending_files(self) -> None:
@@ -338,10 +345,45 @@ class ApplicationWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
-    def _apply_titlebar_color(self) -> None:
-        from solin.ui.titlebar import apply_titlebar_color
+    def _effective_back_available(self) -> bool:
+        return (
+            self._back_available
+            and not self._navigation_blocked
+            and self.profile_transition_available
+        )
 
-        apply_titlebar_color(self, PALETTE.titlebar)
+    def _sync_back_availability(self) -> None:
+        available = self._effective_back_available()
+        self._back_shortcut.setEnabled(available)
+        self._title_bar.set_back_available(available)
+
+    def _request_back(self) -> None:
+        if self._effective_back_available():
+            self.back_requested.emit()
+
+    @Slot(bool)
+    def set_back_available(self, available: bool) -> None:
+        self._back_available = bool(available)
+        self._sync_back_availability()
+
+    def set_navigation_blocked(self, blocked: bool) -> None:
+        self._navigation_blocked = bool(blocked)
+        self._sync_back_availability()
+
+    def refresh_title_bar_theme(self) -> None:
+        self._title_bar.apply_theme()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange and hasattr(self, "_title_bar"):
+            self._title_bar.refresh_language()
+
+    def nativeEvent(self, event_type, message):  # noqa: N802 - Qt API
+        if event_type == b"windows_generic_MSG" and hasattr(self, "_title_bar"):
+            handled, result = self._title_bar.native_event(int(message))
+            if handled:
+                return True, result
+        return super().nativeEvent(event_type, message)
 
     def _on_application_frame(self) -> None:
         if self._state is not ApplicationWindowState.HYDRATING:
@@ -367,6 +409,9 @@ class ApplicationWindow(QMainWindow):
         self._load_handle = None
         self._content_stack.setCurrentWidget(self._runtime)
         self._content_stack.removeWidget(self._loading_canvas)
+        # Only the startup canvas must overlap the runtime while it paints.
+        # Afterwards, switching pages also hides their native child windows.
+        self._content_stack.setStackingMode(QStackedLayout.StackingMode.StackOne)
         self._loading_canvas.deleteLater()
         self.application_frame_presented.emit()
 
@@ -395,15 +440,32 @@ class ApplicationWindow(QMainWindow):
         if (
             event.type() == QEvent.Type.WinIdChange
             and self._state is not ApplicationWindowState.CLOSING
-            and self._loading_native_id is not None
-            and int(self.effectiveWinId()) != self._loading_native_id
         ):
-            log.error(
-                "Application window received WinIdChange during %s.",
-                self._state.value,
-                stack_info=True,
-            )
+            handle = int(self.internalWinId())
+            if hasattr(self, "_title_bar"):
+                self._title_bar.native_window_changed(handle)
+            if self._loading_native_id is not None and handle != self._loading_native_id:
+                log.error(
+                    "Application window received WinIdChange during %s.",
+                    self._state.value,
+                    stack_info=True,
+                )
         return handled
+
+    def _confirm_close(self) -> bool:
+        confirm_close = getattr(self._runtime, "confirm_close", None)
+        if self._profile_close_approved or not callable(confirm_close):
+            return True
+        self._close_confirmation_pending = True
+        self._sync_back_availability()
+        confirmed = False
+        try:
+            confirmed = bool(confirm_close())
+            return confirmed
+        finally:
+            self._close_confirmation_pending = False
+            if not confirmed:
+                self._sync_back_availability()
 
     def closeEvent(self, event) -> None:
         if self._state is ApplicationWindowState.CLOSING:
@@ -417,17 +479,12 @@ class ApplicationWindow(QMainWindow):
         ):
             event.ignore()
             return
-        confirm_close = getattr(self._runtime, "confirm_close", None)
-        if not self._profile_close_approved and callable(confirm_close):
-            self._close_confirmation_pending = True
-            try:
-                if not confirm_close():
-                    event.ignore()
-                    return
-            finally:
-                self._close_confirmation_pending = False
+        if not self._confirm_close():
+            event.ignore()
+            return
         self._profile_close_approved = False
         self._state = ApplicationWindowState.CLOSING
+        self._sync_back_availability()
         try:
             self._save_geometry(self.saveGeometry())
         except Exception:  # noqa: BLE001 - geometry persistence must not prevent resource shutdown

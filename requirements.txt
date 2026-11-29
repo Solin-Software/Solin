@@ -23,8 +23,9 @@ Nuitka==4.1; sys_platform == "win32"
 packaging==26.0
 pillow==12.1.1
 pycparser==3.0
-pyobjc-framework-Quartz; sys_platform == "darwin"
+pyobjc-framework-Quartz==12.2.2; sys_platform == "darwin"
 pyobjc-framework-AVFoundation==12.2.2; sys_platform == "darwin"
+pyobjc-framework-Cocoa==12.2.2; sys_platform == "darwin"
 pyobjc-framework-CoreMedia==12.2.2; sys_platform == "darwin"
 pylibobs @ https://github.com/AlexsanderMe/pylibobs/releases/download/snapshot-33.0.0-gb15085055394-r1/pylibobs-33.0.0%2Bgb15085055394.r1-py3-none-win_amd64.whl#sha256=3aa5bd098996cdc35938447e7cbc06fad8b890ef78372fa30bdc9fd1ce7a7149 ; sys_platform == 'win32'
 pylibobs @ https://github.com/AlexsanderMe/pylibobs/releases/download/snapshot-33.0.0-gb15085055394-r1/pylibobs-33.0.0%2Bgb15085055394.r1-py3-none-manylinux_2_43_x86_64.whl#sha256=4ec6c778302467570d5df1ffbf5db7479d55b6a451f3d9b591fb324b46e03080 ; sys_platform == 'linux'

@@ -31,6 +31,10 @@ Rectangle {
 
     readonly property bool hasController: typeof controller !== "undefined" && controller !== null
     readonly property bool hasItems: hasController && controller.hasItems
+    readonly property bool backBlocked: (hasController && controller.syncBusy)
+                                        || meetingTree.backBlocked
+                                        || !!(jwCatalogLoader.item && jwCatalogLoader.item.visible)
+                                        || !!(jwSongsLoader.item && jwSongsLoader.item.visible)
 
     property string externalDropListId: "root"
     property int externalDropIndex: -1
@@ -100,14 +104,6 @@ Rectangle {
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
                 spacing: 10
-
-                HeaderButton {
-                    iconName: "back"
-                    iconSize: 15
-                    colorHex: root.iconHex(root.textMuted)
-                    toolTipText: qsTranslate("_PlaylistEditView", "Back")
-                    onClicked: if (root.hasController) controller.backClicked()
-                }
 
                 Text {
                     text: typeof meetingPill !== "undefined" ? meetingPill : ""

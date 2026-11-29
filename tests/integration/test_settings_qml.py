@@ -258,7 +258,7 @@ def create_view(request):
         widget.engine().warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))
         icons = {name: ICON_NAV_SETTINGS for name in (
             "settings", "appearance", "media", "meetings", "projection", "integrations",
-            "automations", "remote", "about", "back", "next", "down", "up", "close",
+            "automations", "remote", "about", "next", "down", "up", "close",
         )}
         handle = configure_qml_host(
             widget, type_name="SettingsView", clear_color=PALETTE.bg0,
@@ -337,12 +337,30 @@ def test_compact_search_result_reveals_control_and_back_restores_query(create_vi
     assert row is not None and row.isVisible()
     assert row.property("highlighted") is True
     assert view.widget.quickWindow().activeFocusItem() in list(_items(row))
-    _standard_key_click(view.widget, QKeySequence.StandardKey.Back)
+    assert view.root.property("canGoBack") is True
+    view.navigation.back()
     _wait_until(lambda: view.root.property("showingSearch") is True)
     _settle(view)
     assert view.navigation.query == "websocket"
     assert view.root.property("showingSearch") is True
+    assert view.root.property("canGoBack") is False
+    results = _find(view.root, "settingsResults")
+    _wait_until(results.hasActiveFocus)
     assert view.warnings == []
+
+
+def test_back_availability_tracks_compact_layout_without_losing_the_section(create_view):
+    view = create_view(width=360)
+    view.navigation.openSection("projection", "", "")
+    _wait_until(lambda: view.root.property("canGoBack") is True)
+
+    view.widget.resize(1000, view.widget.height())
+    _wait_until(lambda: view.root.property("canGoBack") is False)
+    assert view.root.property("showingPage") is True
+
+    view.widget.resize(360, view.widget.height())
+    _wait_until(lambda: view.root.property("canGoBack") is True)
+    assert view.navigation.currentSection["id"] == "projection"
 
 
 @pytest.mark.parametrize("width", [360, 1000])
@@ -446,7 +464,7 @@ def test_desktop_selection_control_is_to_right_of_label(create_view):
 
 
 @pytest.mark.parametrize("width", [360, 1280])
-def test_section_header_controls_center_on_combined_heading(create_view, width):
+def test_section_header_layout_without_inline_back(create_view, width):
     view = create_view(width=width)
     view.navigation.openSection("appearance", "", "")
     _settle(view)
@@ -461,15 +479,12 @@ def test_section_header_controls_center_on_combined_heading(create_view, width):
          if item.objectName() == "settingsSectionTitleIcon" and item.isVisible()),
         None,
     )
-    text_center = title_block.mapToItem(heading, QPointF(0, title_block.height() / 2)).y()
+    assert _find(page, "settingsBackButton") is None
     if width < 840:
-        back = _find(page, "settingsBackButton")
-        back_center = back.mapToItem(heading, QPointF(0, back.height() / 2)).y()
-        assert back.isVisible() and icon is None
-        assert back_center == pytest.approx(text_center, abs=1)
+        assert icon is None
         assert heading.mapToItem(page, QPointF(0, 0)).y() <= 18
     else:
-        assert not _find(page, "settingsBackButton").isVisible()
+        text_center = title_block.mapToItem(heading, QPointF(0, title_block.height() / 2)).y()
         assert icon is not None and icon.isVisible()
         assert icon.width() == 24 and icon.height() == 24
         icon_center = icon.mapToItem(heading, QPointF(0, icon.height() / 2)).y()
@@ -1141,9 +1156,10 @@ def test_congregation_lookup_uses_shared_search_and_selection_controls(create_vi
 
 
 def test_meeting_time_picker_applies_clock_selection(create_view):
-    view = create_view(width=1000, height=740)
+    view = create_view(width=720, height=740)
     view.navigation.openSection("meetings", "schedule", "midweekTime")
     _settle(view)
+    assert view.root.property("canGoBack")
     row = _find(view.root, "setting_midweekTime")
     button = _control(row, "Button")
 
@@ -1155,6 +1171,8 @@ def test_meeting_time_picker_applies_clock_selection(create_view):
     click(button)
     assert any(obj.property("modal") is True and obj.property("visible") is True
                for obj in view.root.findChildren(QObject))
+    assert not view.root.property("canGoBack")
+    assert view.navigation.detailsOpen
     window_root = view.widget.quickWindow().contentItem()
     clock = next(item for item in _items(window_root)
                  if item.property("hour") == 19 and item.property("minute") == 30)
@@ -1231,6 +1249,7 @@ def test_meeting_time_picker_applies_clock_selection(create_view):
     assert view.domains["general"].state["midweekTime"] == "21:25"
     assert not any(obj.property("modal") is True and obj.property("visible") is True
                    for obj in view.root.findChildren(QObject))
+    assert view.root.property("canGoBack")
     assert view.warnings == []
 
 
@@ -1493,3 +1512,83 @@ def test_about_history_loading_empty_error_retry_and_more_actions(create_view):
     key_click(view.widget, Qt.Key.Key_Space)
     assert ("loadMore",) in domain.calls
     assert view.warnings == []
+
+
+def test_settings_widget_exposes_deferred_back_navigation_contract(monkeypatch, request):
+    from solin.widgets import settings_widget as settings_widget_module
+
+    class _WidgetDomain(RecordingDomain):
+        def start_deferred_services(self):
+            pass
+
+        def refresh_runtime(self):
+            pass
+
+        def cleanup(self):
+            pass
+
+    states = _domain_states()
+    monkeypatch.setattr(
+        settings_widget_module,
+        "GeneralSettings",
+        lambda **_kwargs: _WidgetDomain(states["general"]),
+    )
+    monkeypatch.setattr(
+        settings_widget_module,
+        "IntegrationSettings",
+        lambda **_kwargs: _WidgetDomain(states["integrations"]),
+    )
+    monkeypatch.setattr(
+        settings_widget_module,
+        "RemoteSettings",
+        lambda *_args, **_kwargs: _WidgetDomain(states["remote"]),
+    )
+
+    widget = settings_widget_module.SettingsWidget(
+        None,
+        None,
+        app_settings=None,
+        obs_settings=None,
+        zoom_settings=None,
+        auto_share_settings=None,
+        auto_key_settings=None,
+        media_settings=None,
+        playback_protection=None,
+        meeting_schedule_settings=None,
+        watched_folder_settings=None,
+        yeartext_settings=None,
+        background_song_settings=None,
+        remote_control_settings=None,
+        remote_media_credentials=None,
+        remote_timer_credentials=None,
+        qr_generation_session_factory=None,
+        yeartext_service_factory=None,
+        congregation_lookup_factory=None,
+        auto_share_accessibility_trusted=lambda: True,
+        about_settings_factory=lambda _parent: _WidgetDomain(states["about"]),
+        defer_build=True,
+    )
+    request.addfinalizer(lambda: (widget.cleanup(), dispose_widget(widget)))
+
+    changes = []
+    widget.back_available_changed.connect(lambda: changes.append(widget.can_go_back()))
+    assert widget.can_go_back() is False
+
+    widget.resize(420, 640)
+    show_and_activate(widget, size=QSize(420, 640))
+    _wait_until(lambda: widget._qml.rootObject() is not None)
+    assert widget.can_go_back() is False
+
+    widget.navigation.openSection("appearance", "", "")
+    _wait_until(widget.can_go_back)
+    assert changes[-1] is True
+
+    widget.go_back()
+    _wait_until(lambda: not widget.can_go_back())
+    assert changes[-1] is False
+
+    widget.navigation.openSection("appearance", "", "")
+    _wait_until(widget.can_go_back)
+    widget.cleanup()
+    assert widget.can_go_back() is False
+    assert changes[-1] is False

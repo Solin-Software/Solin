@@ -14808,4 +14808,31 @@ Stop the projection and try again.</source>
 Acha kuonyesha na ujaribu tena.</translation>
     </message>
 </context>
+<context>
+    <name>_CaptionButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>Punguza ukubwa</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>Panua hadi ukubwa kamili</translation>
+    </message>
+    <message>
+        <source>Restore Down</source>
+        <translation>Rejesha ukubwa</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Funga</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Back (%1)</source>
+        <extracomment>%1 is a keyboard shortcut.</extracomment>
+        <translation>Nyuma (%1)</translation>
+    </message>
+</context>
 </TS>

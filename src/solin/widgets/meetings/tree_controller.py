@@ -332,7 +332,6 @@ class _SyncRecoveryPending(Exception):
 
 
 class MeetingTreeController(QObject):
-    backRequested = Signal()
     projectRequested = Signal(object)
     addToDestinationRequested = Signal(object)
     setAsIdleRequested = Signal(object)
@@ -2592,10 +2591,9 @@ class MeetingTreeController(QObject):
             f"{name}\n{str(error)[:160]}",
         )
 
-    @Slot()
-    def backClicked(self):
+    def finish_editing(self) -> None:
+        """Flush pending image framing before leaving the detail."""
         self._flush_image_framing_save()
-        self.backRequested.emit()
 
     @Slot()
     def addClicked(self):

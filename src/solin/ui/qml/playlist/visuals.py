@@ -5,7 +5,6 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 from PySide6.QtQuick import QQuickImageProvider
 
 from solin.styles.icons import (
-    ICON_ARROW_LEFT,
     ICON_ADD_TO_PLAYLIST,
     ICON_CHEVRON_DOWN,
     ICON_CHEVRON_UP,
@@ -135,7 +134,6 @@ PLAYLIST_ICON_SVGS = {
     "play":           ICON_PLAY,
     "pause":          ICON_PAUSE,
     "shuffle":        ICON_PLAY_SHUFFLE,
-    "back":           ICON_ARROW_LEFT,
     "plus":           ICON_PLUS,
     "refresh":        ICON_REFRESH,
     "close":          ICON_CLOSE,

@@ -10,7 +10,7 @@ import copy, logging, os, random, time, uuid
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional
+from typing import Any, TYPE_CHECKING, Optional, cast
 
 from PySide6.QtWidgets import (
     QWidget,
@@ -33,6 +33,7 @@ from PySide6.QtQuickWidgets import QQuickWidget
 from solin.styles.theme import PALETTE, QML_THEME
 from solin.controllers.playlist_transfer_workflow import PlaylistTransferWorkflow
 from solin.ui.qml.host import apply_qml_theme, configure_qml_host
+from solin.ui.qml.loader import QmlLoadState
 from solin.ui.qml.playlist.bridge import PlaylistEditBridge
 from solin.ui.qml.media_tree.playlist_session import PlaylistTreeSession
 from solin.ui.qml.media_tree.state import MediaAvailability
@@ -178,13 +179,13 @@ class PlaylistEditView(
     PlaylistEditImportMixin,
     QWidget,
 ):
-    back_requested = Signal()
     project_items = Signal(list, int, str)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
     save_temp_as_permanent = Signal(str, dict)  # name, playlist data
     export_requested = Signal(str)
     import_jwl_requested = Signal(object, int, str)
+    back_blocked_changed = Signal()
     _manifestSaveCompleted = Signal(str, int, object)
     _watchedFolderRefreshCompleted = Signal(int, str, object, object)
 
@@ -376,6 +377,15 @@ class PlaylistEditView(
     def _on_media_language_changed(self, _code: str) -> None:
         """Keep JW media integrations in sync with Settings immediately."""
         self._apply_media_language_context()
+
+    def finish_editing(self) -> None:
+        self._is_temp = False
+        self._sync_order()
+        self._jwpub_origin_generation += 1
+        if self._is_watched:
+            self._reset_watched_folder_refresh_retry()
+            self._is_watched = False
+            self._watched_path = ""
 
     def cleanup(self) -> None:
         """Stop background work owned by the edit view before teardown."""
@@ -687,12 +697,26 @@ class PlaylistEditView(
             mouse_tracking=True,
             defer_load=self._defer_qml,
         )
+        self.qml_load_handle.completed.connect(self._observe_back_block)
+        if self.qml_load_handle.state is QmlLoadState.READY:
+            self._observe_back_block()
 
         root.addWidget(self.qml_widget, stretch=1)
 
         # Enable Drag and Drop
         self.setAcceptDrops(True)
         self.qml_widget.setAcceptDrops(False)
+
+    @Slot()
+    def _observe_back_block(self) -> None:
+        root = self.qml_widget.rootObject()
+        if root is not None:
+            cast(Any, root).backBlockedChanged.connect(self.back_blocked_changed)
+            self.back_blocked_changed.emit()
+
+    def is_back_blocked(self) -> bool:
+        root = self.qml_widget.rootObject()
+        return root is not None and bool(root.property("backBlocked"))
 
     def _accept_probed_thumbnail(
         self,
@@ -705,7 +729,6 @@ class PlaylistEditView(
         self._id_to_thumb[item_id] = QPixmap.fromImage(image)
 
     def _connect_bridge_signals(self):
-        self.bridge.backRequested.connect(self._on_back)
         self.bridge.addRequested.connect(self._add_dialog)
         self.bridge.publicTalkMediaRequested.connect(self._import_public_talk_media)
         self.bridge.exportRequested.connect(self._export)
@@ -2245,6 +2268,7 @@ class PlaylistEditView(
 
 
 class PlaylistWidget(QWidget):
+    back_available_changed = Signal()
     project_video_signal = Signal(str, str, object, str)
     project_image_signal = Signal(bytes)
     media_destination_requested = Signal(object)
@@ -2362,6 +2386,7 @@ class PlaylistWidget(QWidget):
 
         self._stack.addWidget(self._list_view)  # 0
         self._stack.addWidget(self._edit_placeholder)  # 1
+        self._stack.currentChanged.connect(self.back_available_changed)
         root.addWidget(self._stack)
 
         self._list_view.open_playlist.connect(self._open_playlist)
@@ -2418,13 +2443,13 @@ class PlaylistWidget(QWidget):
         self._stack.insertWidget(1, edit_view)
         self._stack.removeWidget(self._edit_placeholder)
         self._edit_placeholder.deleteLater()
-        edit_view.back_requested.connect(self._go_back)
         edit_view.project_items.connect(self._on_project_items)
         edit_view.media_destination_requested.connect(self.media_destination_requested)
         edit_view.set_as_idle_requested.connect(self.set_as_idle_requested)
         edit_view.save_temp_as_permanent.connect(self._on_save_temp_playlist)
         edit_view.export_requested.connect(self._on_edit_export_requested)
         edit_view.import_jwl_requested.connect(self._on_edit_jwl_import_requested)
+        edit_view.back_blocked_changed.connect(self.back_available_changed)
         edit_view.qml_load_handle.start()
         return edit_view
 
@@ -2478,16 +2503,19 @@ class PlaylistWidget(QWidget):
         self._ensure_edit_view().load_watched_folder(folder_path)
         self._stack.setCurrentIndex(1)
 
-    def _go_back(self):
+    def can_go_back(self) -> bool:
         edit_view = self._edit_view
-        if edit_view is None:
+        return (
+            edit_view is not None
+            and self._stack.currentWidget() is edit_view
+            and not edit_view.is_back_blocked()
+        )
+
+    def go_back(self) -> None:
+        edit_view = self._edit_view
+        if edit_view is None or not self.can_go_back():
             return
-        edit_view._jwpub_origin_generation += 1
-        # If coming back from a watched folder, clear the watched state
-        if edit_view._is_watched:
-            edit_view._reset_watched_folder_refresh_retry()
-            edit_view._is_watched = False
-            edit_view._watched_path = ""
+        edit_view.finish_editing()
         self._list_view.refresh()
         self._list_view.refresh_watched()
         self._stack.setCurrentIndex(0)

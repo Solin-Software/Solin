@@ -26,12 +26,11 @@ class PlaylistEditBridge(QObject):
     """QML ↔ Python bridge for the playlist edit view.
 
     Exposes playlist state as Qt properties and provides slots that QML
-    delegates call for user interactions (back, add, play, project, etc.).
-    Actual business logic remains in ``_PlaylistEditView``.
+    delegates call for user interactions (add, play, project, etc.).
+    Actual business logic remains in ``PlaylistEditView``.
     """
 
-    # Signals for Python consumers (connected in _PlaylistEditView)
-    backRequested          = Signal()
+    # Signals for Python consumers (connected in PlaylistEditView)
     addRequested           = Signal()
     publicTalkMediaRequested = Signal()
     exportRequested        = Signal(str)
@@ -145,10 +144,6 @@ class PlaylistEditBridge(QObject):
             self.stateChanged.emit()
 
     # ── Slots (called from QML) ────────────────────────────────────────────
-
-    @Slot()
-    def backClicked(self):
-        self.backRequested.emit()
 
     @Slot()
     def addClicked(self):

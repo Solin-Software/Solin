@@ -50,13 +50,12 @@ class ProfileTransitionController(QObject):
         if self._transitioning or not self._window.profile_transition_available:
             return
         if self._overlay is not None:
-            self._overlay.raise_()
             return
         from solin.ui.profile_switch_overlay import ProfileSwitchOverlay
 
         current = self._profiles.active_profile
         overlay = ProfileSwitchOverlay(
-            self._window,
+            self._window.content_parent(),
             current.id if current is not None else "",
             profiles=self._profiles.profiles,
         )
@@ -70,8 +69,7 @@ class ProfileTransitionController(QObject):
             lambda: self._dispatch(overlay, self.create_profile)
         )
         overlay.logout_requested.connect(lambda: self._dispatch(overlay, self.logout))
-        overlay.show()
-        overlay.raise_()
+        self._window.show_profile_selector(overlay)
 
     def _dispatch(self, overlay, action: Callable[[], object]) -> None:
         if self._overlay is overlay and not self._transitioning:
@@ -81,7 +79,8 @@ class ProfileTransitionController(QObject):
         overlay = self._overlay
         self._overlay = None
         if overlay is not None:
-            overlay.hide()
+            self._window.dismiss_profile_selector(overlay)
+            overlay.restore_previous_focus()
             overlay.deleteLater()
 
     def select_profile(self, profile_id: str) -> None:

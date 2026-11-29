@@ -1,3 +1,5 @@
+from PySide6.QtCore import QObject, Signal
+
 from solin.controllers.navigation_controller import NavigationController
 
 
@@ -14,13 +16,17 @@ class _LazyPagesStub:
         self.stopped_browser_tab_projection = True
 
 
-class _StackStub:
+class _StackStub(QObject):
+    currentChanged = Signal(int)
+
     def __init__(self, widgets):
+        super().__init__()
         self.widgets = widgets
         self.current_index = 0
 
     def setCurrentIndex(self, index):
         self.current_index = index
+        self.currentChanged.emit(index)
 
     def currentWidget(self):
         return self.widgets[self.current_index]
@@ -34,8 +40,11 @@ class _NavButtonStub:
         self.active = active
 
 
-class _ProjectionBarStub:
+class _ProjectionBarStub(QObject):
+    expanded_changed = Signal(bool)
+
     def __init__(self, expanded=True):
+        super().__init__()
         self.expanded = expanded
         self.collapsed = False
 
@@ -45,6 +54,11 @@ class _ProjectionBarStub:
     def collapse_overlay(self):
         self.collapsed = True
         self.expanded = False
+        self.expanded_changed.emit(False)
+
+    def expand_overlay(self):
+        self.expanded = True
+        self.expanded_changed.emit(True)
 
 
 class _QuickToolbarStub:
@@ -67,13 +81,15 @@ class _QuickToolbarStub:
         self.repositioned = True
 
 
-def _fixture(*, quick_toolbar=True):
-    page = object()
+def _fixture(*, quick_toolbar=True, back_page=None, projection_expanded=True):
+    page = back_page
+    if page is None:
+        page = object()
     browser = object()
     stack = _StackStub([page, browser])
     lazy_pages = _LazyPagesStub(browser)
     buttons = [_NavButtonStub(), _NavButtonStub()]
-    projection_bar = _ProjectionBarStub(expanded=True)
+    projection_bar = _ProjectionBarStub(expanded=projection_expanded)
     toolbar = _QuickToolbarStub() if quick_toolbar else None
     controller = NavigationController(
         stack,
@@ -81,7 +97,9 @@ def _fixture(*, quick_toolbar=True):
         nav_buttons=lambda: buttons,
         projection_bar=lambda: projection_bar,
         quick_toolbar=lambda: toolbar,
+        back_pages=() if back_page is None else (back_page,),
     )
+    projection_bar.expanded_changed.connect(controller.refresh_back_availability)
     return controller, stack, lazy_pages, buttons, projection_bar, toolbar
 
 
@@ -115,3 +133,63 @@ def test_stop_browser_tab_projection_delegates_to_lazy_pages():
 
     assert lazy_pages.stopped_browser_tab_projection is True
     assert not hasattr(controller, "_window")
+
+
+class _BackPage(QObject):
+    back_available_changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.available = False
+        self.visits = 0
+
+    def enter_detail(self):
+        self.available = True
+        self.back_available_changed.emit()
+
+    def can_go_back(self):
+        return self.available
+
+    def go_back(self):
+        self.visits += 1
+        self.available = False
+        self.back_available_changed.emit()
+
+
+def test_window_back_follows_only_the_active_page():
+    page = _BackPage()
+    controller, _stack, *_rest = _fixture(back_page=page, projection_expanded=False)
+    changes = []
+    controller.back_available_changed.connect(changes.append)
+    page.enter_detail()
+    controller.switch_page(1)
+    page.enter_detail()
+    controller.go_back()
+    assert page.visits == 0
+
+    controller.switch_page(0)
+    assert controller.can_go_back()
+    controller.go_back()
+    controller.go_back()
+
+    assert page.visits == 1
+    assert changes == [True, False, True, False]
+
+
+def test_window_back_waits_for_projection_overlay_to_close():
+    page = _BackPage()
+    controller, _, _, _, projection, _ = _fixture(back_page=page, projection_expanded=False)
+    changes = []
+    controller.back_available_changed.connect(changes.append)
+    page.enter_detail()
+
+    projection.expand_overlay()
+    assert not controller.can_go_back()
+    controller.go_back()
+    assert page.visits == 0
+
+    projection.collapse_overlay()
+    assert controller.can_go_back()
+    controller.go_back()
+    assert page.visits == 1
+    assert changes == [True, False, True, False]

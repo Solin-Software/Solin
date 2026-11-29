@@ -534,11 +534,6 @@ class PlaylistEditActionsMixin:
             return
         self.export_requested.emit(playlist_format)
 
-    def _on_back(self) -> None:
-        self._is_temp = False
-        self._sync_order()
-        self.back_requested.emit()
-
     def load_temp_playlist(
         self,
         items: list,

@@ -60,6 +60,8 @@ LIGHT_THEME = AppTheme(
         danger_subtle="#f6dddf",
         projection="#16723a",
         titlebar="#dfe7ef",
+        titlebar_hover="#d6dee6",
+        titlebar_pressed="#cbd4de",
         black="#000000",
         white="#ffffff",
     ),

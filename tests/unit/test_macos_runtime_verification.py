@@ -38,7 +38,7 @@ def test_verification_rejects_unsupported_platform_before_native_imports(monkeyp
     assert json.loads(capsys.readouterr().out)["error"] == "RuntimeError"
 
 
-@pytest.mark.parametrize("failure", [None, "camera", "surface", "backend"])
+@pytest.mark.parametrize("failure", [None, "camera", "surface", "backend", "titlebar"])
 def test_verification_checks_loaders_and_closes_the_surface_on_failure(monkeypatch, capsys, failure):
     monkeypatch.setattr(verification, "sys", SimpleNamespace(platform="darwin", stderr=sys.stderr))
     camera = Mock(side_effect=OSError("Missing camera helper") if failure == "camera" else None)
@@ -46,7 +46,16 @@ def test_verification_checks_loaders_and_closes_the_surface_on_failure(monkeypat
     app = Mock()
     app.platformName.return_value = "offscreen" if failure == "backend" else "cocoa"
     application = Mock(return_value=app)
-    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", SimpleNamespace(QApplication=application))
+    window = Mock()
+    create_window = Mock(return_value=window)
+    monkeypatch.setitem(
+        sys.modules, "PySide6.QtWidgets",
+        SimpleNamespace(QApplication=application, QMainWindow=create_window),
+    )
+    titlebar = Mock()
+    titlebar.install.return_value = failure != "titlebar"
+    create_titlebar = Mock(return_value=titlebar)
+    monkeypatch.setitem(sys.modules, "solin.ui.titlebar_macos", SimpleNamespace(MacTitleBar=create_titlebar))
 
     class Surface:
         def __init__(self):
@@ -69,7 +78,13 @@ def test_verification_checks_loaders_and_closes_the_surface_on_failure(monkeypat
     assert result["ok"] is (failure is None)
     if failure in ("camera", "backend"):
         create_surface.assert_not_called()
+        create_window.assert_not_called()
     else:
         surface.close.assert_called_once()
+        window.close.assert_called_once()
+    if failure in (None, "titlebar"):
+        titlebar.install.assert_called_once()
+    else:
+        create_titlebar.assert_not_called()
     if failure == "camera":
         application.assert_not_called()

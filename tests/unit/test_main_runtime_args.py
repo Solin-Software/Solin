@@ -221,10 +221,6 @@ def test_build_main_window_runtime_uses_libobs_despite_retired_engine_selection(
         SimpleNamespace(MainWindow=_MainWindow),
     )
     monkeypatch.setattr(
-        "solin.ui.titlebar.apply_titlebar_color",
-        lambda window, color: events.append(("titlebar", window, color)),
-    )
-    monkeypatch.setattr(
         main,
         "QTimer",
         SimpleNamespace(singleShot=lambda ms, callback: events.append(("timer", ms)) or callback()),
@@ -516,10 +512,6 @@ def test_build_main_window_runtime_does_not_mutate_native_window_lifecycle(monke
         sys.modules,
         "solin.main_window",
         SimpleNamespace(MainWindow=_MainWindow),
-    )
-    monkeypatch.setattr(
-        "solin.ui.titlebar.apply_titlebar_color",
-        lambda window, color: events.append(("titlebar", color)),
     )
     monkeypatch.setattr(
         main,

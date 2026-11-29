@@ -42,6 +42,7 @@ Item {
                                               : false
     readonly property string treeError: treeSource ? treeSource.error : ""
     readonly property bool hasController: playlistController !== null
+    readonly property bool backBlocked: !!(mediaTrimLoader.item && mediaTrimLoader.item.visible)
     readonly property bool playbackProtectionEnabled:
         typeof playbackProtection !== "undefined"
         && playbackProtection !== null

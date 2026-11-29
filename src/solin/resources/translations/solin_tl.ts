@@ -14808,4 +14808,31 @@ Stop the projection and try again.</source>
 Ihinto ang projection at subukang muli.</translation>
     </message>
 </context>
+<context>
+    <name>_CaptionButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>I-minimize</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>I-maximize</translation>
+    </message>
+    <message>
+        <source>Restore Down</source>
+        <translation>I-restore</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Isara</translation>
+    </message>
+</context>
+<context>
+    <name>TitleBar</name>
+    <message>
+        <source>Back (%1)</source>
+        <extracomment>%1 is a keyboard shortcut.</extracomment>
+        <translation>Bumalik (%1)</translation>
+    </message>
+</context>
 </TS>

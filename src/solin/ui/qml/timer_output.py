@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-import sys
-
 from PySide6.QtCore import QObject, Property, Signal, Slot
-from PySide6.QtWidgets import QApplication, QStyle
 
 from solin.core.timer.hand_alert import TimerHandAlert
 from solin.core.timer.models import ClockConfig, ClockMode, TimerSnapshot
 from solin.core.timer.render import build_render_model
+from solin.ui.motion import prefers_reduced_motion
 
 
 class ClockRenderBridge(QObject):
@@ -63,7 +61,7 @@ class ClockRenderBridge(QObject):
             return
         names_visibility_changed = bool(alert.names) != bool(self._hand_alert.names)
         if names_visibility_changed or alert.manual != self._hand_alert.manual:
-            self._reduce_motion = _reduce_motion_preferred()
+            self._reduce_motion = prefers_reduced_motion()
         self._hand_alert = alert
         if names_visibility_changed and self._config_provider().mode is ClockMode.ANALOG:
             self._refresh()
@@ -83,26 +81,3 @@ class ClockRenderBridge(QObject):
 
     handAlert = Property("QVariantMap", _get_hand_alert, notify=handAlertChanged)
     reduceMotion = Property(bool, _get_reduce_motion, notify=handAlertChanged)
-
-
-def _reduce_motion_preferred() -> bool:
-    if sys.platform == "win32":
-        import ctypes
-        from ctypes.wintypes import BOOL
-
-        animations = BOOL()
-        action = 0x1042  # SPI_GETCLIENTAREAANIMATION
-        if ctypes.windll.user32.SystemParametersInfoW(action, 0, ctypes.byref(animations), 0):
-            return not bool(animations.value)
-    elif sys.platform == "darwin":
-        from importlib import import_module
-
-        try:
-            workspace = import_module("AppKit").NSWorkspace.sharedWorkspace()
-            return bool(workspace.accessibilityDisplayShouldReduceMotion())
-        except (ImportError, AttributeError):
-            pass
-
-    if isinstance(QApplication.instance(), QApplication):
-        return QApplication.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration) <= 0
-    return True

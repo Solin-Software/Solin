@@ -8,9 +8,6 @@ from typing import Any
 
 from PySide6.QtGui import QGuiApplication
 
-from ..styles.theme import PALETTE
-from ..ui.titlebar import apply_titlebar_color
-
 log = logging.getLogger(__name__)
 
 
@@ -28,11 +25,10 @@ class WindowStateContext:
     raise_window: Callable[[], None]
     activate_window: Callable[[], None]
     win_id: Callable[[], Any]
-    titlebar_window: Any
 
 
 class WindowStateController:
-    """Owns main-window positioning, foreground activation, and titlebar styling."""
+    """Owns main-window positioning and foreground activation."""
 
     def __init__(self, context: WindowStateContext) -> None:
         self._context = context
@@ -47,9 +43,6 @@ class WindowStateController:
             geometry.x() + (geometry.width() - context.width()) // 2,
             geometry.y() + (geometry.height() - context.height()) // 2,
         )
-
-    def apply_titlebar_color(self) -> None:
-        apply_titlebar_color(self._context.titlebar_window, PALETTE.titlebar)
 
     def bring_to_front(self) -> None:
         """
