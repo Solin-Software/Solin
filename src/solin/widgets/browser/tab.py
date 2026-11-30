@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from sideview import NativeWebView, NativeWebViewError
 
@@ -59,8 +59,13 @@ class ProjectableWebView(NativeWebView):
         self._current_url = "about:blank"
         self._current_title = ""
         self._projection_active = False
-        self._overlay_installed = False
+        self._view_ready = False
         self._navigation_in_progress = False
+        self._preview_enabled = False
+        self._preview_request: int | None = None
+        self._overlay_frame = QImage()
+        self.captureCompleted.connect(self._preview_captured)
+        self.captureFailed.connect(self._preview_failed)
         self._shared_zoom_factor = zoom_factor
         self.set_zoom_factor(zoom_factor)
 
@@ -84,8 +89,48 @@ class ProjectableWebView(NativeWebView):
         self.downloadRequested.connect(self.download_requested)
         self.scriptMessageReceived.connect(self._on_script_message)
 
+    def set_overlay_preview(self, visible: bool) -> None:
+        # A foreign surface does not participate in QWidget alpha composition.
+        # Sample it once for the backing store while the drawer covers the tab.
+        self._preview_enabled = visible
+        if not visible:
+            self._preview_request = None
+            if not self._overlay_frame.isNull():
+                self._overlay_frame = QImage()
+                self.update()
+            return
+        if self._view_ready and self.isVisible() and self._preview_request is None and self._overlay_frame.isNull():
+            try:
+                self._preview_request = self.capture_frame_jpeg()
+            except NativeWebViewError:
+                log.debug("Browser viewport is unavailable for navigation preview", exc_info=True)
+
+    def _preview_captured(self, request_id: int, data: bytes) -> None:
+        if request_id == self._preview_request:
+            self._preview_request = None
+            self._overlay_frame = QImage.fromData(data)
+            self.update()
+
+    def _preview_failed(self, request_id: int, _error: str) -> None:
+        if request_id == self._preview_request:
+            self._preview_request = None
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self._overlay_frame.isNull():
+            painter = QPainter(self)
+            painter.drawImage(self.rect(), self._overlay_frame)
+            painter.end()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._preview_enabled:
+            self.set_overlay_preview(True)
+
     def _on_ready(self) -> None:
-        self._overlay_installed = True
+        self._view_ready = True
+        if self._preview_enabled:
+            self.set_overlay_preview(True)
         self._push_overlay_runtime_config()
 
     def _on_navigation_started(self, url: str) -> None:

@@ -2,15 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import os
 from typing import Any, TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QSize, Qt
+from PySide6.QtCore import QObject, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
-    QLabel,
-    QPushButton,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -18,27 +17,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.meetings.preparation import MeetingPreparationService
-from ..styles.icons import (
-    ICON_CLAPPERBOARD,
-    ICON_MENU,
-    ICON_NAV_BROWSER,
-    ICON_NAV_LIBRARY,
-    ICON_NAV_MEETINGS,
-    ICON_NAV_PLAYLIST,
-    ICON_NAV_SETTINGS,
-    ICON_NAV_THEME,
-    ICON_NAV_TIMER,
-    ICON_NAV_WIFI,
-    make_icon,
-)
-from ..styles.theme import PALETTE
-from ..widgets.common.collapsible_sidebar import (
-    CollapsibleSidebarFrame,
-    SIDEBAR_EXPANDED_WIDTH,
-    SidebarChromeController,
-)
-from ..widgets.common.profile_avatar_button import ProfileAvatarButton
-from ..widgets.common.sidebar_button import SidebarButton
+from ..widgets.navigation_shell import NavigationShell
+from ..widgets.navigation_sidebar import NavigationSidebar
 from ..ui.media_info import MediaInfoQueue, MediaInfoService
 from ..widgets.meetings.widget import MeetingsWidget
 from ..widgets.library_widget import LibraryWidget
@@ -54,15 +34,7 @@ from .lazy_page_controller import (
     LazyPageController,
     LazyPageHandlers,
 )
-from .main_window_nav import (
-    COLLAPSE_SIDEBAR_SOURCE,
-    EXPAND_SIDEBAR_SOURCE,
-    NAV_ITEMS,
-    MainPage,
-    SIDEBAR_SUBTITLE_SOURCE,
-    SIDEBAR_TITLE_SOURCE,
-    SWITCH_PROFILE_SOURCE,
-)
+from .main_window_nav import MainPage
 from .navigation_controller import NavigationController
 from .ui_preparation_coordinator import UiPreparationCoordinator
 from ..ui.async_load import AsyncLoadHandle
@@ -124,7 +96,6 @@ class MainWindowUiContext:
     projection_playback_settings: Any
     talk_theme_settings: Any
     talk_theme_output_settings: Any
-    window_geometry_settings: Any
     projection_aspect_ratio_provider: Callable[[], Any]
     background_song_service: Any
     timer_bridge: Any
@@ -188,12 +159,7 @@ class MainWindowUiResources:
     meetings_widget: MeetingsWidget
     scenes_widget: DeferredScenesWidget
     quick_toolbar: QuickAccessToolbar
-    sidebar_title_label: QLabel
-    sidebar_subtitle_label: QLabel
-    profile_avatar_button: ProfileAvatarButton
-    sidebar_chrome: SidebarChromeController
-    nav_buttons: list[SidebarButton]
-    nav_buttons_by_name: dict[str, SidebarButton]
+    navigation_shell: NavigationShell
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,45 +173,8 @@ class _PageResources:
     scenes_widget: DeferredScenesWidget
 
 
-@dataclass(frozen=True, slots=True)
-class _SidebarResources:
-    frame: QFrame
-    title_label: QLabel
-    subtitle_label: QLabel
-    profile_avatar_button: ProfileAvatarButton
-    sidebar_chrome: SidebarChromeController
-    nav_buttons: list[SidebarButton]
-    nav_buttons_by_name: dict[str, SidebarButton]
-
-
 class MainWindowUiController:
     """Builds the main-window widget tree from explicit UI dependencies."""
-
-    _NAV_BUTTON_ICONS = (
-        ICON_NAV_LIBRARY,
-        ICON_NAV_MEETINGS,
-        ICON_NAV_BROWSER,
-        ICON_NAV_TIMER,
-        ICON_NAV_THEME,
-        ICON_NAV_SETTINGS,
-        ICON_NAV_PLAYLIST,
-        ICON_NAV_WIFI,
-        ICON_CLAPPERBOARD,
-    )
-    _NAV_BUTTON_SPECS = tuple(
-        (attr_name, icon, label, int(page))
-        for (attr_name, label, page), icon in zip(NAV_ITEMS, _NAV_BUTTON_ICONS, strict=True)
-    )
-    _SIDEBAR_LAYOUT_ORDER = (
-        "nav_meetings_btn",
-        "nav_browser_btn",
-        "nav_scenes_btn",
-        "nav_timer_btn",
-        "nav_playlist_btn",
-        "nav_library_btn",
-        "nav_theme_btn",
-        "nav_wifi_btn",
-    )
 
     def __init__(
         self,
@@ -264,50 +193,30 @@ class MainWindowUiController:
         self._browser_download_service_factory = browser_download_service_factory
         self._browser_image_fetch_service_factory = browser_image_fetch_service_factory
 
-    @classmethod
-    def nav_button_specs(cls) -> tuple[tuple[str, str, str, int], ...]:
-        return cls._NAV_BUTTON_SPECS
-
-    @classmethod
-    def sidebar_layout_order(cls) -> tuple[str, ...]:
-        return cls._SIDEBAR_LAYOUT_ORDER
-
     def build_ui(self) -> MainWindowUiResources:
         context = self._context
-        central = QWidget()
-        context.set_central_widget(central)
-        root = QHBoxLayout(central)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        right_col = QWidget()
+        sidebar = NavigationSidebar(
+            None,
+            active_profile_id=context.active_profile_id,
+            active_profile_name=context.active_profile_name,
+            translate=context.translate,
+            native_overlay=QGuiApplication.platformName() == "windows",
+        )
+        shell = NavigationShell(
+            right_col,
+            sidebar,
+            translate=context.translate,
+            dim_workspace=os.getenv("SOLIN_NAVIGATION_SCRIM") == "1",
+            parent=context.parent,
+        )
+        context.set_central_widget(shell)
+        self._mark_startup("main_sidebar_constructed")
 
         stack = QStackedWidget()
         stack.setObjectName("ContentArea")
         lazy_pages = self._build_lazy_pages(stack)
-        nav_buttons: list[SidebarButton] = []
-        projection_bar_ref: dict[str, ProjectionBar | None] = {"value": None}
-        quick_toolbar_ref: dict[str, QuickAccessToolbar | None] = {"value": None}
-        preparation_ref: dict[str, UiPreparationCoordinator | None] = {"value": None}
         pages = self._build_pages(stack, lazy_pages)
-        navigation = NavigationController(
-            stack,
-            lazy_pages,
-            nav_buttons=lambda: nav_buttons,
-            projection_bar=lambda: projection_bar_ref["value"],
-            quick_toolbar=lambda: quick_toolbar_ref["value"],
-            prepare_page=lambda index: (
-                preparation_ref["value"].prioritize(index)
-                if preparation_ref["value"] is not None
-                else None
-            ),
-            back_pages=(pages.meetings_widget, pages.playlist_widget, pages.settings_widget),
-        )
-        lazy_pages.set_browser_installed_callback(navigation.update_quick_toolbar_browser_style)
-
-        sidebar = self._build_sidebar(navigation, nav_buttons)
-        self._mark_startup("main_sidebar_constructed")
-        root.addWidget(sidebar.frame)
-
-        right_col = QWidget()
         right_col.setContentsMargins(0, 0, 0, 0)
         right_layout = QVBoxLayout(right_col)
         right_layout.setContentsMargins(0, 0, 0, 0)
@@ -317,25 +226,13 @@ class MainWindowUiController:
 
         bottom_bar, projection_bar = self._build_bottom_bar(right_col)
         self._mark_startup("projection_bar_constructed")
-        projection_bar_ref["value"] = projection_bar
-        projection_bar.expanded_changed.connect(navigation.refresh_back_availability)
-        projection_bar.expanded_changed.connect(lazy_pages.set_browser_native_views_occluded)
         right_layout.addWidget(bottom_bar)
-
-        root.addWidget(right_col, stretch=1)
-
-        quick_toolbar = self._build_quick_toolbar(
-            right_col,
-            navigation,
-            pages.settings_widget,
-        )
+        quick_toolbar = self._build_quick_toolbar(right_col)
         self._mark_startup("quick_toolbar_constructed")
-        quick_toolbar_ref["value"] = quick_toolbar
-        projection_bar.expanded_changed.connect(quick_toolbar.set_projection_overlay_active)
         # The native ancestor contract must be established before the main
         # window handoff. Doing it later causes a visible one-frame stall when
         # Chromium creates its first child surface.
-        self._prime_native_cursor_hosts(central, right_col, stack)
+        self._prime_native_cursor_hosts(shell, right_col, stack)
         browser_preparation = AsyncLoadHandle(
             load_browser_widget_type,
             lazy_pages.set_browser_widget_type,
@@ -356,13 +253,28 @@ class MainWindowUiController:
         preparation = UiPreparationCoordinator(
             {
                 -4: quick_toolbar.qml_load_handle,
-                1: pages.meetings_widget.preparation_handle,
-                2: browser_preparation,
+                int(MainPage.MEETINGS): pages.meetings_widget.preparation_handle,
+                int(MainPage.BROWSER): browser_preparation,
             },
             context.parent,
             on_demand_tasks=on_demand_tasks,
         )
-        preparation_ref["value"] = preparation
+        navigation = NavigationController(
+            stack,
+            lazy_pages,
+            shell=shell,
+            projection_bar=projection_bar,
+            quick_toolbar=quick_toolbar,
+            prepare_page=preparation.prioritize,
+            back_pages=(pages.meetings_widget, pages.playlist_widget, pages.settings_widget),
+        )
+        lazy_pages.set_browser_installed_callback(navigation.update_quick_toolbar_browser_style)
+        stack.currentChanged.connect(sidebar.set_current_page)
+        sidebar.page_requested.connect(navigation.activate_page)
+        sidebar.profile_requested.connect(shell.close_for_navigation)
+        sidebar.profile_requested.connect(self._handlers.profile_switch_requested)
+        stack.setCurrentIndex(int(MainPage.MEETINGS))
+        navigation.update_quick_toolbar_browser_style()
         right_col.installEventFilter(context.event_filter)
 
         return MainWindowUiResources(
@@ -380,12 +292,7 @@ class MainWindowUiController:
             meetings_widget=pages.meetings_widget,
             scenes_widget=pages.scenes_widget,
             quick_toolbar=quick_toolbar,
-            sidebar_title_label=sidebar.title_label,
-            sidebar_subtitle_label=sidebar.subtitle_label,
-            profile_avatar_button=sidebar.profile_avatar_button,
-            sidebar_chrome=sidebar.sidebar_chrome,
-            nav_buttons=nav_buttons,
-            nav_buttons_by_name=sidebar.nav_buttons_by_name,
+            navigation_shell=shell,
         )
 
     @staticmethod
@@ -607,77 +514,6 @@ class MainWindowUiController:
             scenes_widget=scenes_widget,
         )
 
-    def _build_sidebar(
-        self,
-        navigation: NavigationController,
-        shared_nav_buttons: list[SidebarButton],
-    ) -> _SidebarResources:
-        context = self._context
-        sidebar = CollapsibleSidebarFrame()
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(SIDEBAR_EXPANDED_WIDTH)
-
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(12, 16, 12, 16)
-        layout.setSpacing(4)
-
-        title_label = QLabel(context.translate(SIDEBAR_TITLE_SOURCE))
-        title_label.setObjectName("SectionTitle")
-        title_label.setStyleSheet(
-            "background: transparent; font-size: 14px; font-weight: 700; padding: 4px 8px 2px 8px;"
-        )
-        subtitle_label = QLabel(context.translate(SIDEBAR_SUBTITLE_SOURCE))
-        subtitle_label.setObjectName("SectionSubtitle")
-        subtitle_label.setStyleSheet("background: transparent; padding: 0 8px 0 8px;")
-
-        profile_avatar_button = self._build_sidebar_header(
-            title_label,
-            subtitle_label,
-        )
-        nav_buttons_by_name, nav_buttons = self._build_nav_buttons(navigation)
-        shared_nav_buttons.extend(nav_buttons)
-
-        toggle_button = self._build_sidebar_toggle_button()
-        layout.addLayout(
-            self._build_sidebar_header_layout(
-                title_label,
-                subtitle_label,
-                profile_avatar_button,
-                toggle_button,
-            )
-        )
-        layout.addSpacing(8)
-        layout.addWidget(self._separator())
-        layout.addSpacing(4)
-        for attr_name in self.sidebar_layout_order():
-            layout.addWidget(nav_buttons_by_name[attr_name])
-        layout.addStretch()
-        layout.addWidget(nav_buttons_by_name["nav_settings_btn"])
-
-        sidebar_chrome = SidebarChromeController(
-            frame=sidebar,
-            width_source=context.parent.window(),
-            title_label=title_label,
-            subtitle_label=subtitle_label,
-            profile_avatar_button=profile_avatar_button,
-            nav_buttons=nav_buttons,
-            toggle_button=toggle_button,
-            settings=context.window_geometry_settings,
-            collapse_tooltip=context.translate(COLLAPSE_SIDEBAR_SOURCE),
-            expand_tooltip=context.translate(EXPAND_SIDEBAR_SOURCE),
-            parent=sidebar,
-        )
-        navigation.switch_page(int(MainPage.MEETINGS))
-        return _SidebarResources(
-            frame=sidebar,
-            title_label=title_label,
-            subtitle_label=subtitle_label,
-            profile_avatar_button=profile_avatar_button,
-            sidebar_chrome=sidebar_chrome,
-            nav_buttons=nav_buttons,
-            nav_buttons_by_name=nav_buttons_by_name,
-        )
-
     def _build_bottom_bar(self, right_col: QWidget) -> tuple[QFrame, ProjectionBar]:
         context = self._context
         bar = QFrame()
@@ -713,8 +549,6 @@ class MainWindowUiController:
     def _build_quick_toolbar(
         self,
         right_col: QWidget,
-        navigation: NavigationController,
-        settings_widget: SettingsWidget,
     ) -> QuickAccessToolbar:
         context = self._context
         handlers = self._handlers
@@ -742,7 +576,6 @@ class MainWindowUiController:
         context.zoom_meetings.refresh_link()
         toolbar.show()
         toolbar.reposition()
-        navigation.update_quick_toolbar_browser_style()
         return toolbar
 
     @staticmethod
@@ -751,89 +584,18 @@ class MainWindowUiController:
         right_col: QWidget,
         stack: QStackedWidget,
     ) -> None:
-        if QGuiApplication.platformName() == "windows":
+        platform = QGuiApplication.platformName()
+        if platform == "windows":
             # Qt also makes siblings of native widgets native. Keep that
             # promotion inside the content tree so the caption stays part
             # of the top-level window's non-client hit testing.
             central.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
+        elif platform == "cocoa" and (workspace := right_col.parentWidget()) is not None:
+            # Keep the browser and any other native descendants in the
+            # workspace below the drawer's AppKit scrim.
+            workspace.winId()
 
         for widget in (right_col, stack):
             widget.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
             widget.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
             widget.winId()
-
-    def _build_sidebar_header(
-        self,
-        _title_label: QLabel,
-        _subtitle_label: QLabel,
-    ) -> ProfileAvatarButton:
-        profile_avatar_button = ProfileAvatarButton(
-            self._context.active_profile_name,
-            profile_id=self._context.active_profile_id,
-        )
-        profile_avatar_button.setToolTip(self._context.translate(SWITCH_PROFILE_SOURCE))
-        profile_avatar_button.clicked.connect(self._handlers.profile_switch_requested)
-        return profile_avatar_button
-
-    @staticmethod
-    def _build_sidebar_toggle_button() -> QPushButton:
-        button = QPushButton()
-        button.setObjectName("SidebarToggleBtn")
-        button.setFixedSize(36, 36)
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setIcon(make_icon(ICON_MENU, 18, PALETTE.text_muted))
-        button.setIconSize(QSize(18, 18))
-        return button
-
-    @staticmethod
-    def _build_sidebar_header_layout(
-        title_label: QLabel,
-        subtitle_label: QLabel,
-        profile_avatar_button: ProfileAvatarButton,
-        toggle_button: QPushButton,
-    ) -> QHBoxLayout:
-        header_row = QHBoxLayout()
-        header_row.setContentsMargins(0, 0, 0, 0)
-        header_row.setSpacing(0)
-
-        title_col = QVBoxLayout()
-        title_col.setSpacing(0)
-        title_col.addWidget(title_label)
-        title_col.addWidget(subtitle_label)
-
-        header_row.addWidget(
-            profile_avatar_button,
-            0,
-            Qt.AlignmentFlag.AlignVCenter,
-        )
-        header_row.addLayout(title_col, 1)
-        header_row.addWidget(
-            toggle_button,
-            0,
-            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight,
-        )
-        return header_row
-
-    def _build_nav_buttons(
-        self,
-        navigation: NavigationController,
-    ) -> tuple[dict[str, SidebarButton], list[SidebarButton]]:
-        nav_buttons_by_name: dict[str, SidebarButton] = {}
-        nav_buttons: list[SidebarButton] = []
-        for attr_name, icon, label, page_index in self.nav_button_specs():
-            button = SidebarButton(icon, self._context.translate(label))
-            button.clicked.connect(
-                lambda _checked=False, index=page_index: navigation.switch_page(index)
-            )
-            nav_buttons_by_name[attr_name] = button
-            nav_buttons.append(button)
-        return nav_buttons_by_name, nav_buttons
-
-    @staticmethod
-    def _separator() -> QFrame:
-        sep = QFrame()
-        sep.setObjectName("SidebarSeparator")
-        sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setFrameShadow(QFrame.Shadow.Plain)
-        sep.setFixedHeight(1)
-        return sep

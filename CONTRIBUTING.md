@@ -23,6 +23,9 @@ Start the application with the installed `solin` command or the local launcher:
 python main.py
 ```
 
+Set `SOLIN_NAVIGATION_SCRIM=1` before launch to preview the optional sidebar
+dimming. The default is off.
+
 GUI startup automatically compiles translation sources into `build/translations/`
 when needed. Restart after changing catalogs. Commit only `.ts` sources and
 locale metadata; see [Translations](docs/translations.md) for the editor,

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow
 from shiboken6 import isValid
 
 from solin.styles.theme import current_theme_scheme
+from solin.ui.shell_metrics import NAVIGATION_RAIL_WIDTH
 
 from .titlebar import back_label, back_tooltip
 
@@ -65,11 +66,13 @@ def _delegate_type() -> Any:
     return SolinTitleBarDelegate
 
 
-def _refresh_item_label(item: Any) -> None:
+def _refresh_item_label(item: Any, button: Any) -> None:
     label = back_label()
+    tooltip = back_tooltip()
     item.setLabel_(label)
-    item.setToolTip_(back_tooltip())
-    item.view().setAccessibilityLabel_(label)
+    item.setToolTip_(tooltip)
+    button.setToolTip_(tooltip)
+    button.setAccessibilityLabel_(label)
 
 
 def _apply_window_appearance(AppKit: Any, native_window: Any) -> None:
@@ -105,21 +108,40 @@ def _make_toolbar(adapter: MacTitleBar) -> tuple[Any, Any]:
     button = AppKit.NSButton.buttonWithImage_target_action_(symbol, None, None)
     button.setBezelStyle_(AppKit.NSBezelStyleToolbar)
     button.setRefusesFirstResponder_(True)
-    button.sizeToFit()
+    button.setEnabled_(adapter._back_available)
+    button.setTranslatesAutoresizingMaskIntoConstraints_(False)
+
+    # AppKit measures the toolbar item's view. Give that view the rail width
+    # and let the button's intrinsic size determine the height.
+    item_view = AppKit.NSView.alloc().initWithFrame_(
+        AppKit.NSMakeRect(0, 0, NAVIGATION_RAIL_WIDTH, button.intrinsicContentSize().height)
+    )
+    item_view.setTranslatesAutoresizingMaskIntoConstraints_(False)
+    item_view.addSubview_(button)
+    AppKit.NSLayoutConstraint.activateConstraints_([
+        item_view.widthAnchor().constraintEqualToConstant_(NAVIGATION_RAIL_WIDTH),
+        button.leadingAnchor().constraintEqualToAnchor_(item_view.leadingAnchor()),
+        button.trailingAnchor().constraintEqualToAnchor_(item_view.trailingAnchor()),
+        button.topAnchor().constraintEqualToAnchor_(item_view.topAnchor()),
+        button.bottomAnchor().constraintEqualToAnchor_(item_view.bottomAnchor()),
+    ])
 
     item = AppKit.NSToolbarItem.alloc().initWithItemIdentifier_(_ITEM_ID)
-    item.setView_(button)
+    item.setView_(item_view)
     item.setBordered_(True)
     item.setNavigational_(True)
     item.setAutovalidates_(False)
     item.setEnabled_(adapter._back_available)
-    _refresh_item_label(item)
+    _refresh_item_label(item, button)
 
     delegate = _delegate_type().alloc().init()
     delegate.adapter = ref(adapter)
     delegate.item = item
+    delegate.button = button
     item.setTarget_(delegate)
     item.setAction_("navigateBack:")
+    button.setTarget_(delegate)
+    button.setAction_("navigateBack:")
 
     toolbar = AppKit.NSToolbar.alloc().initWithIdentifier_(_TOOLBAR_ID)
     toolbar.setAllowsUserCustomization_(False)
@@ -203,6 +225,7 @@ class MacTitleBar:
         self._back_available = available
         if self._delegate is not None:
             self._delegate.item.setEnabled_(available)
+            self._delegate.button.setEnabled_(available)
 
     def apply_theme(self) -> None:
         window = self._window()
@@ -221,7 +244,7 @@ class MacTitleBar:
 
     def refresh(self) -> None:
         if self._delegate is not None:
-            _refresh_item_label(self._delegate.item)
+            _refresh_item_label(self._delegate.item, self._delegate.button)
 
     def _release_native(self) -> None:
         delegate, toolbar = self._delegate, self._toolbar
@@ -229,5 +252,6 @@ class MacTitleBar:
         self._toolbar = None
         if delegate is not None:
             delegate.item.setTarget_(None)
+            delegate.button.setTarget_(None)
         if toolbar is not None:
             toolbar.setDelegate_(None)

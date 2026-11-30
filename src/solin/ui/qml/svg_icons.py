@@ -9,11 +9,12 @@ from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtSvg import QSvgRenderer
 
+from solin.styles.icons import OPTIONAL_ICON_FILL
 from solin.styles.theme import PALETTE
 
 
 class SvgIconProvider(QQuickImageProvider):
-    """Render named ``currentColor`` SVG sources requested by QML."""
+    """Render QML icon URLs with an optional secondary fill color."""
 
     def __init__(
         self,
@@ -34,6 +35,8 @@ class SvgIconProvider(QQuickImageProvider):
         pixel_size = int(parts[1]) if len(parts) > 1 else 16
         color = f"#{parts[2]}" if len(parts) > 2 else PALETTE.text_muted
         svg_source = self._icons.get(name) or self._icons[self._default_icon]
+        if len(parts) > 3:
+            svg_source = svg_source.replace(OPTIONAL_ICON_FILL, f'fill="#{parts[3]}"')
         renderer = QSvgRenderer(
             QByteArray(svg_source.replace("currentColor", color).encode("utf-8"))
         )

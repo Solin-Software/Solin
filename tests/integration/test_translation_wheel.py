@@ -96,6 +96,7 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
             PurePosixPath("solin/qml/Solin/TimerToggle.qml"),
             PurePosixPath("solin/qml/Solin/Shell/qmldir"),
             PurePosixPath("solin/qml/Solin/Shell/QuickAccessToolbar.qml"),
+            PurePosixPath("solin/qml/Solin/Shell/NavigationSidebar.qml"),
         } <= files
         translation_root = PurePosixPath("solin/resources/translations")
         payload = {path.relative_to(translation_root) for path in files if path.is_relative_to(translation_root)}

@@ -211,7 +211,9 @@ jobs:
         if: runner.os == 'Windows'
         env:
           QT_QPA_PLATFORM: windows
-        run: python -m pytest tests/integration/test_windows_titlebar.py tests/unit/test_application_window.py -ra
+        run: >-
+          python -m pytest tests/integration/test_windows_titlebar.py tests/unit/test_application_window.py
+          tests/integration/test_navigation_shell.py::test_workspace_stays_visible_when_resizing_the_native_overlay -ra
 
       - name: Python suites on macOS
         if: runner.os == 'macOS'

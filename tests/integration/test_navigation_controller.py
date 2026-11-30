@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 from PySide6.QtCore import QObject, Signal
 
 from solin.controllers.navigation_controller import NavigationController
@@ -8,6 +10,11 @@ class _LazyPagesStub:
         self.browser_widget = browser_widget
         self.ensured = []
         self.stopped_browser_tab_projection = False
+        self.occluded = False
+
+    def set_browser_native_views_occluded(self, covered, *, preview):
+        self.occluded = covered
+        self.preview = preview
 
     def ensure_page(self, index):
         self.ensured.append(index)
@@ -32,12 +39,26 @@ class _StackStub(QObject):
         return self.widgets[self.current_index]
 
 
-class _NavButtonStub:
-    def __init__(self):
-        self.active = None
+class _ShellStub(QObject):
+    expanded_changed = Signal(bool)
 
-    def set_active(self, active):
-        self.active = active
+    def __init__(self):
+        super().__init__()
+        self.expanded = False
+
+    def is_expanded(self):
+        return self.expanded
+
+    def expand(self):
+        self.expanded = True
+        self.expanded_changed.emit(True)
+
+    def dismiss(self):
+        if self.expanded:
+            self.expanded = False
+            self.expanded_changed.emit(False)
+
+    close_for_navigation = dismiss
 
 
 class _ProjectionBarStub(QObject):
@@ -65,8 +86,12 @@ class _QuickToolbarStub:
     def __init__(self):
         self.browser_rect_modes = []
         self.browser_overlay_modes = []
+        self.covered = False
         self.raised = False
         self.repositioned = False
+
+    def set_content_overlay_active(self, covered):
+        self.covered = covered
 
     def set_browser_rect_mode(self, active):
         self.browser_rect_modes.append(active)
@@ -81,36 +106,37 @@ class _QuickToolbarStub:
         self.repositioned = True
 
 
-def _fixture(*, quick_toolbar=True, back_page=None, projection_expanded=True):
+def _fixture(*, back_page=None, projection_expanded=True):
     page = back_page
     if page is None:
         page = object()
-    browser = object()
+    browser = Mock()
     stack = _StackStub([page, browser])
     lazy_pages = _LazyPagesStub(browser)
-    buttons = [_NavButtonStub(), _NavButtonStub()]
+    shell = _ShellStub()
     projection_bar = _ProjectionBarStub(expanded=projection_expanded)
-    toolbar = _QuickToolbarStub() if quick_toolbar else None
+    toolbar = _QuickToolbarStub()
     controller = NavigationController(
         stack,
         lazy_pages,
-        nav_buttons=lambda: buttons,
-        projection_bar=lambda: projection_bar,
-        quick_toolbar=lambda: toolbar,
+        shell=shell,
+        projection_bar=projection_bar,
+        quick_toolbar=toolbar,
         back_pages=() if back_page is None else (back_page,),
     )
-    projection_bar.expanded_changed.connect(controller.refresh_back_availability)
-    return controller, stack, lazy_pages, buttons, projection_bar, toolbar
+    return controller, stack, lazy_pages, shell, projection_bar, toolbar
 
 
-def test_switch_page_updates_stack_buttons_projection_bar_and_toolbar():
-    controller, stack, lazy_pages, buttons, projection_bar, toolbar = _fixture()
+def test_sidebar_activation_focuses_destination_and_restores_page_controls():
+    controller, stack, lazy_pages, shell, projection_bar, toolbar = _fixture()
 
-    controller.switch_page(1)
+    shell.expand()
+    controller.activate_page(1)
 
     assert lazy_pages.ensured == [1]
     assert stack.current_index == 1
-    assert [button.active for button in buttons] == [False, True]
+    assert not shell.is_expanded()
+    stack.currentWidget().setFocus.assert_called_once()
     assert projection_bar.collapsed is True
     assert toolbar.browser_overlay_modes == [True]
     assert toolbar.browser_rect_modes == [True]
@@ -118,12 +144,24 @@ def test_switch_page_updates_stack_buttons_projection_bar_and_toolbar():
     assert toolbar.repositioned is True
 
 
-def test_update_quick_toolbar_browser_style_handles_missing_toolbar():
-    controller, stack, *_rest = _fixture(quick_toolbar=False)
+def test_back_dismisses_sidebar_and_preserves_expanded_projection():
+    page = _BackPage()
+    controller, _, lazy, shell, projection, toolbar = _fixture(back_page=page, projection_expanded=False)
+    page.enter_detail()
+    projection.expand_overlay()
+    shell.expand()
 
-    controller.update_quick_toolbar_browser_style()
-
-    assert stack.current_index == 0
+    assert controller.can_go_back()
+    controller.go_back()
+    assert not shell.is_expanded()
+    assert projection.is_expanded()
+    assert lazy.occluded and toolbar.covered
+    assert not lazy.preview
+    assert not controller.can_go_back()
+    assert page.visits == 0
+    projection.collapse_overlay()
+    assert not lazy.occluded and not toolbar.covered
+    assert controller.can_go_back()
 
 
 def test_stop_browser_tab_projection_delegates_to_lazy_pages():

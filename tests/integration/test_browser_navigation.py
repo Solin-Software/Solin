@@ -148,3 +148,28 @@ def test_browser_zoom_change_persists_once_and_updates_other_tabs(monkeypatch):
     assert url_bar.applied == [1.5]
     assert source.view.applied == []
     assert sibling.view.applied == [1.5]
+
+
+def test_reopening_drawer_ignores_previous_browser_capture():
+    from unittest.mock import Mock
+
+    from PySide6.QtGui import QImage
+    from solin.widgets.browser.tab import ProjectableWebView
+
+    view = Mock()
+    view._preview_request = None
+    view._overlay_frame = QImage()
+    view.capture_frame_jpeg.side_effect = (21, 22)
+    view._view_ready = False
+    ProjectableWebView.set_overlay_preview(view, True)
+    view.capture_frame_jpeg.assert_not_called()
+    view._view_ready = True
+    ProjectableWebView.set_overlay_preview(view, True)
+    ProjectableWebView.set_overlay_preview(view, False)
+    ProjectableWebView.set_overlay_preview(view, True)
+    ProjectableWebView._preview_captured(view, 21, b"")
+    ProjectableWebView._preview_failed(view, 21, "cancelled")
+    view.update.assert_not_called()
+    ProjectableWebView._preview_captured(view, 22, b"P6\n1 1\n255\n\x00\xff\x00")
+    assert view._overlay_frame.pixelColor(0, 0).green() == 255
+    view.update.assert_called_once()

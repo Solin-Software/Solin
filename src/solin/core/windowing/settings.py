@@ -53,11 +53,3 @@ class WindowGeometrySettingsStore:
         self.settings.remove(SettingsKey.LEGACY_WINDOW_WIDTH, sync=False)
         self.settings.remove(SettingsKey.LEGACY_WINDOW_HEIGHT, sync=False)
         self.settings.sync()
-
-    def sidebar_collapsed(self, default: bool = False) -> bool:
-        return bool(
-            self.settings.value(SettingsKey.SIDEBAR_COLLAPSED, default, bool)
-        )
-
-    def save_sidebar_collapsed(self, collapsed: bool) -> None:
-        self.settings.set_value(SettingsKey.SIDEBAR_COLLAPSED, bool(collapsed))

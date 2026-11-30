@@ -10,7 +10,6 @@ from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 from PySide6.QtCore import QObject, QPoint, QTimer, Signal, QEvent, Qt
 
 from .controllers.auto_key_projection_controller import AutoKeyProjectionController
-from .controllers.language_controller import LanguageContext, LanguageController
 from .controllers.live_integration_controller import (
     LiveIntegrationContext,
     LiveIntegrationController,
@@ -92,7 +91,7 @@ from .controllers.signal_connection_controller import (
     MainWindowSignalSources,
     SignalConnectionController,
 )
-from .controllers.main_window_nav import MainPage
+from .controllers.main_window_nav import MainPage, WINDOW_TITLE_SOURCE
 from .controllers.timer_engine import TimerEngine
 from .controllers.timer_operations import TimerOperations
 from .controllers.timer_hand_alert_controller import TimerHandAlertController
@@ -692,7 +691,6 @@ class MainWindow(QWidget):
                 projection_playback_settings=self._projection_playback_settings,
                 talk_theme_settings=profile_settings_bundle.talk_theme,
                 talk_theme_output_settings=talk_theme_output_settings,
-                window_geometry_settings=profile_settings_bundle.window_geometry,
                 projection_aspect_ratio_provider=(
                     lambda: projection_aspect_ratio_from_windows(
                         tuple(self.projection_session.projection_windows)
@@ -990,16 +988,6 @@ class MainWindow(QWidget):
                 update_projection_status=(self._projection_integrations.update_status),
             ),
         )
-        self._language_controller = LanguageController(
-            LanguageContext(
-                set_window_title=self._window_host.setWindowTitle,
-                sidebar_title_label=self._sidebar_title_lbl,
-                sidebar_subtitle_label=self._sidebar_subtitle_lbl,
-                nav_buttons=self._nav_buttons_by_name,
-                translate=self.tr,
-                sidebar_chrome=self._sidebar_chrome,
-            )
-        )
         self._signal_connections = SignalConnectionController(
             MainWindowSignalSources(
                 library_widget=self.library_widget,
@@ -1025,7 +1013,7 @@ class MainWindow(QWidget):
                 auto_key_projection=self._auto_key_projection,
                 projection_stop=self._projection_stop,
                 projection_targets=self._projection_targets,
-                language_controller=self._language_controller,
+                retranslate_window=self.retranslateUi,
                 live_integrations=self._live_integrations,
                 background_song_service=self._background_song_service,
                 projection_integrations=self._projection_integrations,
@@ -1673,21 +1661,15 @@ class MainWindow(QWidget):
         self._content_layout.addWidget(widget)
 
     def scenes_dock_container(self) -> QWidget:
-        """The strip below the page content that hosts attached panels.
-
-        Created on demand (so the content-install guard above still sees an empty
-        layout) and appended last, which puts it at the bottom of the window. A
-        panel finds this by walking up its parent chain, so nothing needs to be
-        threaded through the toolbar. Stays hidden while empty.
-        """
+        """The dock beneath the page and projection bar, inside the navigation overlay."""
         if self._scenes_dock is None:
-            container = QWidget(self)
+            container = QWidget(self._navigation_shell)
             container.setObjectName("MainWindowBottomDock")
             dock_layout = QVBoxLayout(container)
             dock_layout.setContentsMargins(0, 0, 0, 0)
             dock_layout.setSpacing(0)
             container.hide()
-            self._content_layout.addWidget(container)
+            self._navigation_shell.add_bottom_dock(container)
             self._scenes_dock = container
         return self._scenes_dock
 
@@ -1722,16 +1704,7 @@ class MainWindow(QWidget):
         self.meetings_widget = resources.meetings_widget
         self.scenes_widget = resources.scenes_widget
         self._quick_toolbar = resources.quick_toolbar
-        self._sidebar_title_lbl = resources.sidebar_title_label
-        self._sidebar_subtitle_lbl = resources.sidebar_subtitle_label
-        self._profile_avatar_btn = resources.profile_avatar_button
-        self._sidebar_chrome = resources.sidebar_chrome
-        self._nav_btns = resources.nav_buttons
-        self._nav_buttons_by_name = resources.nav_buttons_by_name
-        for attr_name, button in resources.nav_buttons_by_name.items():
-            setattr(self, attr_name, button)
-        # The content widget is installed by now, so the scenes panel can claim
-        # the bottom dock strip without tripping the install-once guard.
+        self._navigation_shell = resources.navigation_shell
         self._quick_toolbar.restore_docked_scene_panel()
 
     def _apply_global_stylesheet(self, stylesheet: str) -> None:
@@ -1748,10 +1721,6 @@ class MainWindow(QWidget):
         self._refresh_theme_chrome()
 
     def _refresh_theme_chrome(self) -> None:
-        for button in getattr(self, "_nav_btns", ()):
-            if hasattr(button, "apply_theme"):
-                button.apply_theme()
-
         for widget in (
             getattr(self, "library_widget", None),
             getattr(self, "settings_widget", None),
@@ -1764,7 +1733,7 @@ class MainWindow(QWidget):
             getattr(self, "proj_bar", None),
             getattr(self, "_quick_toolbar", None),
             getattr(self, "_monitor_popup", None),
-            getattr(self, "_profile_avatar_btn", None),
+            getattr(self, "_navigation_shell", None),
         ):
             if widget is None:
                 continue
@@ -1824,7 +1793,8 @@ class MainWindow(QWidget):
         super().changeEvent(event)
 
     def retranslateUi(self) -> None:
-        self._language_controller.retranslate_ui()
+        self._window_host.setWindowTitle(self.tr(WINDOW_TITLE_SOURCE))
+        self._navigation_shell.retranslate()
 
     def _all_windows(self) -> list:
         return self.projection_session.all_windows()

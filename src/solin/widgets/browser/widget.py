@@ -761,6 +761,7 @@ class BrowserWidget(
         self._zoom_settings = zoom_settings
         self._browser_zoom_factor = zoom_settings.zoom_factor()
         self._native_views_occluded = False
+        self._preview_occluded_tab = False
         self._aspect_ratio_provider = (
             aspect_ratio_provider or (lambda: DEFAULT_PROJECTION_ASPECT_RATIO)
         )
@@ -895,12 +896,16 @@ class BrowserWidget(
             if isinstance(tab, BrowserTab) and tab is not source_tab:
                 tab.view.set_zoom_factor(factor)
 
-    def set_native_views_occluded(self, occluded: bool) -> None:
-        """Temporarily unmap Linux foreign surfaces beneath a Qt overlay."""
-        self._native_views_occluded = bool(occluded)
+    def set_native_views_occluded(self, occluded: bool, *, preview: bool) -> None:
+        """Supply Qt with the visible web viewport beneath a translucent overlay."""
+        self._native_views_occluded = occluded
+        # Sideview unmaps its foreign X11 surface. The other backends keep
+        # their live browser view beneath the navigation panel.
+        self._preview_occluded_tab = preview and QApplication.platformName() == "xcb"
         for index in range(self._stack.count()):
             tab = self._stack.widget(index)
             if isinstance(tab, BrowserTab):
+                tab.view.set_overlay_preview(self._preview_occluded_tab)
                 tab.view.set_native_surface_visible(not self._native_views_occluded)
 
     def _on_cast_clicked(self, checked: bool):

@@ -139,9 +139,7 @@ class _WindowStub:
             on_idle_media_changed=_slot("on_idle_media_changed"),
             request_idle_media=_slot("request_idle_media"),
         )
-        self._language_controller = SimpleNamespace(
-            change_language=_slot("change_language"),
-        )
+        self.retranslate_window = _slot("retranslate_window")
         self._live_integrations = SimpleNamespace(
             on_zoom_settings_enabled_toggled=_slot("zoom_enabled"),
             on_zoom_settings_parts_toggled=_slot("zoom_parts"),
@@ -217,7 +215,7 @@ def _handlers(
         auto_key_projection=window._auto_key_projection,
         projection_stop=window._projection_stop,
         projection_targets=window._projection_targets,
-        language_controller=window._language_controller,
+        retranslate_window=window.retranslate_window,
         live_integrations=window._live_integrations,
         background_song_service=window._background_song_service,
         projection_integrations=window._projection_integrations,

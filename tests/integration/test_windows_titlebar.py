@@ -19,6 +19,7 @@ from solin.controllers.main_window_ui_controller import MainWindowUiController
 from solin.core.profiles.models import ProfileInfo
 from solin.styles.theme import PALETTE, activate_theme, app_stylesheet, current_theme
 from solin.ui.profile_switch_overlay import ProfileSwitchOverlay
+from solin.ui.shell_metrics import NAVIGATION_RAIL_WIDTH
 from solin.ui.titlebar import _QtTitleBar
 from solin.ui.titlebar_windows import (
     WindowsTitleBar,
@@ -181,6 +182,8 @@ def test_native_caption_and_back_button_hit_testing(native_api, host_factory):
     assert origin.y == outer.top
     _assert_caption_targets(host)
 
+    assert host.back.width() == NAVIGATION_RAIL_WIDTH
+    assert host.back.mapTo(host, QPoint()).x() == host.centralWidget().x()
     scale = host.devicePixelRatioF()
     back = host.back.mapTo(host, host.back.rect().center())
     back_x = origin.x + round(back.x() * scale)

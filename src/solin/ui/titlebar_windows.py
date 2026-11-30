@@ -19,13 +19,12 @@ from shiboken6 import isValid
 
 from solin.styles.theme import PALETTE
 
-from .titlebar import TITLEBAR_BUTTON_WIDTH
-
 if TYPE_CHECKING:
     from solin.ui.titlebar import _QtTitleBar
 
 _LOG = logging.getLogger(__name__)
 _SNAP_LAYOUTS_BUILD = 22000
+_CAPTION_BUTTON_WIDTH = 46
 
 _WM_SIZE = 0x0005
 _WM_ACTIVATE = 0x0006
@@ -209,7 +208,7 @@ class _CaptionButton(QToolButton):
     def __init__(self, name: str, parent: QWidget) -> None:
         super().__init__(parent)
         self.setObjectName(f"titleBar{name}Button")
-        self.setFixedWidth(TITLEBAR_BUTTON_WIDTH)
+        self.setFixedWidth(_CAPTION_BUTTON_WIDTH)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._glyph = name

@@ -1,0 +1,6 @@
+"""Shared presentation metrics for desktop navigation."""
+
+NAVIGATION_RAIL_WIDTH = 52
+NAVIGATION_PANEL_WIDTH = 208
+NAVIGATION_ICON_SIZE = 18
+NAVIGATION_SCRIM_ALPHA = 48
