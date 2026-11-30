@@ -11,7 +11,7 @@ from solin.ui.helpers import avatar_colors, initials
 from solin.ui.shell_metrics import NAVIGATION_PANEL_WIDTH, NAVIGATION_RAIL_WIDTH
 from solin.widgets.navigation_sidebar import NavigationSidebar
 from tests._qt import (
-    dispose_widget, key_click, mouse_click, mouse_drag, mouse_move, show_and_activate,
+    dispatch_mouse_move, dispose_widget, key_click, mouse_click, mouse_drag, mouse_move, show_and_activate,
     wait_for_geometry, wait_until,
 )
 
@@ -96,7 +96,8 @@ def test_navigation_hover_fills_each_row_at_both_widths(panel):
         rect = _bounds(first)
         assert rect.bottom() == _bounds(second).top()
         corner = QPoint(int(rect.right()) - 1, int(rect.bottom()) - 1)
-        mouse_move(widget, corner, sync_cursor=True)
+        dispatch_mouse_move(widget, corner)
+        assert first.property("hovered")
         wait_until(
             lambda corner=corner: _pixel(widget, corner) == hover,
             description="hover to paint the entire row",
@@ -236,7 +237,7 @@ def test_destination_tooltips_only_show_while_collapsed(panel, request):
     request.addfinalizer(QToolTip.hideText)
     first, *_, settings, profile = sorted(_actions(widget), key=lambda item: _center(item).y())
 
-    mouse_move(widget, _center(first), sync_cursor=True)
+    dispatch_mouse_move(widget, _center(first))
     wait_until(QToolTip.isVisible, description="collapsed tooltip to show")
     assert QToolTip.text() == QAccessible.queryAccessibleInterface(first).text(QAccessible.Text.Name)
 
@@ -244,14 +245,15 @@ def test_destination_tooltips_only_show_while_collapsed(panel, request):
     wait_until(lambda: not QToolTip.isVisible(), description="collapsed tooltip to dismiss")
     expanded_size = QSize(NAVIGATION_PANEL_WIDTH, widget.height())
     widget.resize(expanded_size)
-    wait_for_geometry(widget, size=expanded_size)
+    wait_for_geometry(widget.focusProxy(), size=expanded_size)
     for action in (first, settings):
-        mouse_move(widget, _center(action), sync_cursor=True)
+        dispatch_mouse_move(widget, _center(action))
+        assert action.property("hovered")
         assert not action.property("tooltipText")
         assert not QToolTip.isVisible()
 
     widget.root_item().setProperty("profileName", "<b>Hall</b> & Studio")
-    mouse_move(widget, _center(profile), sync_cursor=True)
+    dispatch_mouse_move(widget, _center(profile))
     wait_until(QToolTip.isVisible, description="profile tooltip to show")
     assert SWITCH_PROFILE_SOURCE in QToolTip.text()
     rendered_tooltip = QTextDocument()
@@ -259,7 +261,7 @@ def test_destination_tooltips_only_show_while_collapsed(panel, request):
     assert rendered_tooltip.toPlainText() == QAccessible.queryAccessibleInterface(profile).text(
         QAccessible.Text.Name
     )
-    mouse_move(widget.parentWidget(), QPoint(300, 100), sync_cursor=True)
+    dispatch_mouse_move(widget.parentWidget(), QPoint(300, 100))
     wait_until(lambda: not QToolTip.isVisible(), description="profile tooltip to close on exit")
 
 

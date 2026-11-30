@@ -26,6 +26,9 @@ objc: Any = _objc
 class SolinNavigationScrimView(AppKit.NSView):
     """Take pointer input without taking keyboard focus from the drawer."""
 
+    def acceptsFirstMouse_(self, _event) -> bool:
+        return True
+
     @objc.python_method
     def _press(self, event):
         self.pressed_button = event.buttonNumber()

@@ -447,6 +447,24 @@ def test_drag_released_outside_exposed_scrim_keeps_drawer_open(ui, end):
 
 
 @pytest.mark.skipif(QApplication.platformName() != "cocoa", reason="requires native Cocoa widgets")
+def test_cocoa_backdrop_accepts_the_window_activation_click(ui):
+    from ctypes import c_void_p
+
+    import objc
+
+    from solin.ui.navigation_scrim_macos import SolinNavigationScrimView
+
+    show_and_activate(ui.window, size=QSize(600, 360))
+    ui.toggle.click()
+    view = objc.objc_object(c_void_p=c_void_p(int(ui.shell.internalWinId())))
+    point = view.convertPoint_toView_((380, 85), view.superview())
+    receiver = view.hitTest_(point)
+
+    assert isinstance(receiver, SolinNavigationScrimView)
+    assert receiver.acceptsFirstMouse_(None)
+
+
+@pytest.mark.skipif(QApplication.platformName() != "cocoa", reason="requires native Cocoa widgets")
 @pytest.mark.parametrize("ui", ["late dock"], indirect=True)
 def test_cocoa_backdrop_blocks_a_dock_added_while_open(ui):
     show_and_activate(ui.window, size=QSize(600, 360))
