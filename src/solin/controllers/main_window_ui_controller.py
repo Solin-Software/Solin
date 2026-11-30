@@ -577,11 +577,16 @@ class MainWindowUiController:
         right_col: QWidget,
         stack: QStackedWidget,
     ) -> None:
-        if QGuiApplication.platformName() == "windows":
+        platform = QGuiApplication.platformName()
+        if platform == "windows":
             # Qt also makes siblings of native widgets native. Keep that
             # promotion inside the content tree so the caption stays part
             # of the top-level window's non-client hit testing.
             central.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
+        elif platform == "cocoa" and (workspace := right_col.parentWidget()) is not None:
+            # Keep the browser and any other native descendants in the
+            # workspace below the drawer's AppKit scrim.
+            workspace.winId()
 
         for widget in (right_col, stack):
             widget.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)

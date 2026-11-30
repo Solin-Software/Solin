@@ -23,12 +23,12 @@ from PySide6.QtWidgets import (
 
 from solin.controllers.main_window_nav import NAV_ITEMS, MainPage
 from solin.styles.theme import PALETTE
-from solin.ui.shell_metrics import NAVIGATION_PANEL_WIDTH, NAVIGATION_RAIL_WIDTH
+from solin.ui.shell_metrics import NAVIGATION_PANEL_WIDTH, NAVIGATION_RAIL_WIDTH, NAVIGATION_SCRIM_ALPHA
 from solin.ui.titlebar import TitleBar
 from solin.widgets.common.horizontal_scroll_area import HorizontalScrollArea
 from solin.widgets.navigation_shell import NavigationShell
 from solin.widgets.navigation_sidebar import NavigationSidebar
-from tests._qt import dispose_qobject, dispose_widget, show_and_activate, wait_until
+from tests._qt import dispose_qobject, dispose_widget, show_and_activate, wait_for_geometry, wait_until
 
 
 @pytest.fixture
@@ -69,7 +69,8 @@ def ui(request, monkeypatch):
         dock = QPushButton("Scenes")
         dock_controls = (dock,)
     dock.setFixedHeight(40)
-    shell.add_bottom_dock(dock)
+    if getattr(request, "param", None) != "late dock":
+        shell.add_bottom_dock(dock)
     dock.hide()
     toggle = shell.findChild(QToolButton, options=Qt.FindChildOption.FindDirectChildrenOnly)
     return SimpleNamespace(
@@ -103,7 +104,10 @@ def test_reversing_and_resizing_never_reflows_the_content_or_dock(ui, monkeypatc
     show_and_activate(ui.window, size=QSize(720, 440))
     changes = []
     ui.shell.expanded_changed.connect(changes.append)
-    content, dock, toggle = (w.geometry() for w in (ui.content, ui.dock, ui.toggle))
+    def bounds(widget):
+        return QRect(widget.mapTo(ui.shell, QPoint()), widget.size())
+
+    content, dock, toggle = (bounds(w) for w in (ui.content, ui.dock, ui.toggle))
     rail_width = NAVIGATION_RAIL_WIDTH
     assert content == QRect(rail_width, 0, 720 - rail_width, 400)
     assert dock == QRect(rail_width, 400, 720 - rail_width, 40)
@@ -123,7 +127,7 @@ def test_reversing_and_resizing_never_reflows_the_content_or_dock(ui, monkeypatc
     assert rail_width < intermediate < NAVIGATION_PANEL_WIDTH
     if view is not None:
         assert view.geometry() == surface == ui.shell.rect()
-    assert (ui.content.geometry(), ui.dock.geometry(), ui.toggle.geometry()) == (
+    assert (bounds(ui.content), bounds(ui.dock), bounds(ui.toggle)) == (
         content,
         dock,
         toggle,
@@ -137,7 +141,7 @@ def test_reversing_and_resizing_never_reflows_the_content_or_dock(ui, monkeypatc
     assert _drawer_width(ui) == NAVIGATION_PANEL_WIDTH
     if view is not None:
         assert view.geometry() == surface
-    assert (ui.content.geometry(), ui.dock.geometry(), ui.toggle.geometry()) == (
+    assert (bounds(ui.content), bounds(ui.dock), bounds(ui.toggle)) == (
         content,
         dock,
         toggle,
@@ -146,8 +150,8 @@ def test_reversing_and_resizing_never_reflows_the_content_or_dock(ui, monkeypatc
     assert _drawer_width(ui) == 180
     if view is not None:
         assert view.geometry() == ui.shell.rect()
-    assert ui.content.geometry() == QRect(rail_width, 0, 180 - rail_width, 246)
-    assert ui.dock.geometry() == QRect(rail_width, 246, 180 - rail_width, 40)
+    assert bounds(ui.content) == QRect(rail_width, 0, 180 - rail_width, 246)
+    assert bounds(ui.dock) == QRect(rail_width, 246, 180 - rail_width, 40)
     ui.shell.dismiss()
     assert changes == [True]  # Keep native views occluded through the closing animation.
     animation.setCurrentTime(0)
@@ -374,6 +378,45 @@ def test_native_surface_can_be_destroyed_before_its_widget(ui, monkeypatch):
     assert not exceptions
 
 
+def _scrim_pointer_action(ui, start: QPoint, end: QPoint | None = None):
+    """Send input through the same window system that owns the backdrop."""
+    if QApplication.platformName() == "cocoa":
+        from ctypes import c_void_p
+
+        import AppKit
+        import objc
+
+        view = objc.objc_object(c_void_p=c_void_p(int(ui.window.winId())))
+        window = view.window()
+
+        def send(kind, position):
+            point = ui.window.mapFromGlobal(position)
+            location = view.convertPoint_toView_((point.x(), point.y()), None)
+            event = AppKit.NSEvent.mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_(
+                kind, location, 0, AppKit.NSProcessInfo.processInfo().systemUptime(),
+                window.windowNumber(), None, 0, 1, 1.0,
+            )
+            window.sendEvent_(event)
+
+        send(AppKit.NSEventTypeLeftMouseDown, start)
+        if end is not None:
+            send(AppKit.NSEventTypeLeftMouseDragged, end)
+        send(AppKit.NSEventTypeLeftMouseUp, start if end is None else end)
+        return
+
+    surface = ui.panel.native_view or ui.shell._scrim
+    if isinstance(surface, QWidget):
+        assert QApplication.widgetAt(start) is surface
+    press = surface.mapFromGlobal(start)
+    if end is None:
+        QTest.mouseClick(surface, Qt.MouseButton.LeftButton, pos=press)
+    else:
+        release = surface.mapFromGlobal(end)
+        QTest.mousePress(surface, Qt.MouseButton.LeftButton, pos=press)
+        QTest.mouseMove(surface, release)
+        QTest.mouseRelease(surface, Qt.MouseButton.LeftButton, pos=release)
+
+
 @pytest.mark.parametrize("target", ["control", "dock"])
 def test_background_click_only_dismisses_the_overlay(ui, target):
     ui.dock.show()
@@ -383,10 +426,7 @@ def test_background_click_only_dismisses_the_overlay(ui, target):
     button.clicked.connect(clicks)
     ui.toggle.click()
     position = button.mapToGlobal(button.rect().center())
-    scrim = ui.panel.native_view or ui.shell._scrim
-    if isinstance(scrim, QWidget):
-        assert QApplication.widgetAt(position) is scrim
-    QTest.mouseClick(scrim, Qt.MouseButton.LeftButton, pos=scrim.mapFromGlobal(position))
+    _scrim_pointer_action(ui, position)
     assert not ui.shell.is_expanded()
     assert ui.toggle.hasFocus()
     assert _toggle_border(ui.toggle) != QColor(PALETTE.accent)
@@ -401,14 +441,27 @@ def test_drag_released_outside_exposed_scrim_keeps_drawer_open(ui, end):
     navigate = Mock()
     ui.panel.page_requested.connect(navigate)
     ui.toggle.click()
-    scrim = ui.panel.native_view or ui.shell._scrim
-    start = scrim.mapFromGlobal(ui.shell.mapToGlobal(QPoint(380, 85)))
-    finish = scrim.mapFromGlobal(ui.shell.mapToGlobal(end))
-    QTest.mousePress(scrim, Qt.MouseButton.LeftButton, pos=start)
-    QTest.mouseMove(scrim, finish)
-    QTest.mouseRelease(scrim, Qt.MouseButton.LeftButton, pos=finish)
+    _scrim_pointer_action(ui, ui.shell.mapToGlobal(QPoint(380, 85)), ui.shell.mapToGlobal(end))
     assert ui.shell.is_expanded()
     navigate.assert_not_called()
+
+
+@pytest.mark.skipif(QApplication.platformName() != "cocoa", reason="requires native Cocoa widgets")
+@pytest.mark.parametrize("ui", ["late dock"], indirect=True)
+def test_cocoa_backdrop_blocks_a_dock_added_while_open(ui):
+    show_and_activate(ui.window, size=QSize(600, 360))
+    ui.toggle.click()
+    dock = ui.dock
+    ui.shell.add_bottom_dock(dock)
+    dock.show()
+    clicks = Mock()
+    dock.clicked.connect(clicks)
+    wait_until(lambda: dock.isVisible() and dock.y() > 0, description="laid out dock")
+
+    _scrim_pointer_action(ui, dock.mapToGlobal(dock.rect().center()))
+
+    assert not ui.shell.is_expanded()
+    clicks.assert_not_called()
 
 
 def test_shell_refreshes_both_the_toggle_and_the_panel(ui, monkeypatch):
@@ -428,6 +481,74 @@ def _screen_pixel(widget, point):
     screen = widget.screen()
     pos = widget.mapToGlobal(point) - screen.geometry().topLeft()
     return screen.grabWindow(0, pos.x(), pos.y(), 2, 2).toImage().pixelColor(0, 0)
+
+
+@pytest.mark.skipif(QApplication.platformName() != "cocoa", reason="requires native Cocoa widgets")
+def test_cocoa_compositor_dims_the_live_browser_and_tracks_resize(ui, tmp_path):
+    from sideview import NativeWebView
+
+    from solin.controllers.main_window_ui_controller import MainWindowUiController
+    from solin.ui.titlebar_macos import MacTitleBar
+
+    MainWindowUiController._prime_native_cursor_hosts(ui.shell, ui.content, ui.stack)
+    browser = NativeWebView(
+        ui.stack, session_data_root=tmp_path, html="<body style='margin:0;background:#40dc60'></body>"
+    )
+    ui.stack.setCurrentIndex(ui.stack.addWidget(browser))
+    titlebar = MacTitleBar(ui.window, lambda: None)
+    assert titlebar.install()
+    show_and_activate(ui.window, size=QSize(600, 360))
+
+    def colors():
+        # Capture the composed client area of our window, including native child views.
+        grab = ui.window.screen().grabWindow(ui.window.winId())
+        image = grab.toImage()
+        scale = grab.devicePixelRatio()
+        points = (
+            QPoint(NAVIGATION_RAIL_WIDTH + 2, 10),
+            QPoint(ui.shell.width() - 10, 10),
+            QPoint(ui.shell.width() - 10, ui.shell.height() - 55),
+        )
+        return [
+            image.pixelColor(round(point.x() * scale), round(point.y() * scale))
+            for point in (ui.shell.mapTo(ui.window, p) for p in points)
+        ]
+
+    def expect_pixels(expected: QColor):
+        samples = []
+
+        def matches():
+            samples[:] = colors()
+            return all(
+                abs(pixel.red() - expected.red()) <= 3
+                and abs(pixel.green() - expected.green()) <= 3
+                and abs(pixel.blue() - expected.blue()) <= 3
+                for pixel in samples
+            )
+
+        wait_until(matches, description=lambda: f"color around {expected.name()}, sampled {samples}")
+
+    def dim(color: QColor) -> QColor:
+        factor = (255 - NAVIGATION_SCRIM_ALPHA) / 255
+        return QColor(*(round(channel * factor) for channel in color.getRgb()[:3]))
+
+    green, red = QColor("#40dc60"), QColor("#e03020")
+    expect_pixels(green)
+    ui.toggle.click()
+    expect_pixels(dim(green))
+    browser.eval_js("document.body.style.background = '#e03020'")
+    expect_pixels(dim(red))
+    resized = QSize(660, 400)
+    ui.window.resize(resized)
+    wait_for_geometry(ui.shell, size=resized)
+    expect_pixels(dim(red))
+    ui.window.hide()
+    show_and_activate(ui.window)
+    expect_pixels(dim(red))
+
+    _scrim_pointer_action(ui, ui.shell.mapToGlobal(QPoint(ui.shell.width() - 10, 100)))
+    assert not ui.shell.is_expanded()
+    expect_pixels(red)
 
 
 windows_compositor = pytest.mark.skipif(

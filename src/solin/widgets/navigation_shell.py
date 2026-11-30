@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QRect, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import (
-    QColor, QFocusEvent, QKeyEvent, QKeySequence, QMouseEvent, QPainter, QShortcut,
+    QColor, QFocusEvent, QGuiApplication, QKeyEvent, QKeySequence, QMouseEvent, QPainter,
+    QShortcut,
 )
 from PySide6.QtWidgets import QStyle, QStyleOptionToolButton, QToolButton, QVBoxLayout, QWidget
 
@@ -20,6 +21,7 @@ from solin.ui.shell_metrics import (
 )
 
 if TYPE_CHECKING:
+    from solin.ui.navigation_scrim_macos import CocoaNavigationScrim
     from solin.widgets.navigation_sidebar import NavigationSidebar
 
 
@@ -140,9 +142,19 @@ class NavigationShell(QWidget):
         self._bottom_dock: QWidget | None = None
         self._overlay_active = False
 
-        self._content_layout = QVBoxLayout(self)
-        self._content_layout.setContentsMargins(NAVIGATION_RAIL_WIDTH, 0, 0, 0)
-        self._content_layout.setSpacing(0)
+        cocoa = QGuiApplication.platformName() == "cocoa"
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(NAVIGATION_RAIL_WIDTH, 0, 0, 0)
+        layout.setSpacing(0)
+        self._content_layout = layout
+        if cocoa:
+            # One native stacking group for the page, toolbar and dock. A
+            # surface mounted later must still be below the AppKit scrim.
+            workspace = QWidget(self)
+            layout.addWidget(workspace)
+            self._content_layout = QVBoxLayout(workspace)
+            self._content_layout.setContentsMargins(0, 0, 0, 0)
+            self._content_layout.setSpacing(0)
 
         self._toggle = _MenuToggle(self)
         self._toggle.setFixedSize(NAVIGATION_RAIL_WIDTH, _HEADER_HEIGHT)
@@ -152,7 +164,13 @@ class NavigationShell(QWidget):
         self._toggle.setCheckable(True)
         self._toggle.toggled.connect(self._set_expanded)
         self._scrim: _Scrim | None = None
-        if panel.native_view is None:
+        self._cocoa_scrim: CocoaNavigationScrim | None = None
+        if cocoa:
+            from solin.ui.navigation_scrim_macos import CocoaNavigationScrim
+
+            self._cocoa_scrim = CocoaNavigationScrim(self.dismiss)
+            self.destroyed.connect(self._cocoa_scrim.hide)
+        elif panel.native_view is None:
             self._scrim = _Scrim(self)
             self._scrim.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
             self._scrim.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
@@ -242,9 +260,11 @@ class NavigationShell(QWidget):
         if opening:
             self._overlay_active = True
             if self._scrim is not None:
+                self._layout_scrim()
                 self._scrim.show()
                 self._scrim.raise_()
             self._panel.set_overlay_active(True)
+            self._show_cocoa_scrim()
         self._set_toggle_label()
         if expanded:
             reason = (
@@ -272,6 +292,8 @@ class NavigationShell(QWidget):
             self._overlay_active = False
             if self._scrim is not None:
                 self._scrim.hide()
+            if self._cocoa_scrim is not None:
+                self._cocoa_scrim.hide()
             self._panel.set_overlay_active(False)
             self.expanded_changed.emit(False)
 
@@ -315,16 +337,34 @@ class NavigationShell(QWidget):
         super().resizeEvent(event)
         self._layout_overlays()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._show_cocoa_scrim()
+
+    def hideEvent(self, event) -> None:
+        if self._cocoa_scrim is not None:
+            self._cocoa_scrim.hide()
+        super().hideEvent(event)
+
+    def _show_cocoa_scrim(self) -> None:
+        if self._cocoa_scrim is not None and self._overlay_active and self.isVisible():
+            workspace = self._content_layout.parentWidget()
+            assert workspace is not None
+            self._cocoa_scrim.show(workspace, self._panel)
+
     def _layout_overlays(self) -> None:
-        rail_width = NAVIGATION_RAIL_WIDTH
-        if self._scrim is not None:
-            self._scrim.setGeometry(rail_width, 0, max(0, self.width() - rail_width), self.height())
+        self._layout_scrim()
         header_height = self._toggle.height()
         bounds = QRect(
             0, header_height, self._drawer_width_at(self._animation.currentValue()),
             max(0, self.height() - header_height),
         )
         self._panel.layout_overlay(bounds, self._maximum_drawer_width())
+
+    def _layout_scrim(self) -> None:
+        if self._scrim is not None:
+            rail_width = NAVIGATION_RAIL_WIDTH
+            self._scrim.setGeometry(rail_width, 0, max(0, self.width() - rail_width), self.height())
 
     def _maximum_drawer_width(self) -> int:
         return max(NAVIGATION_RAIL_WIDTH, min(self.width(), NAVIGATION_PANEL_WIDTH))
