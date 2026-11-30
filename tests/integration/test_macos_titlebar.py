@@ -81,6 +81,14 @@ def test_native_back_item_remains_visible_when_disabled(window):
     ):
         assert native_window.standardWindowButton_(kind) is not None
 
+    # AppKit exposes the toolbar item through the accessible ancestor of its custom view.
+    back_element = AppKit.NSAccessibilityUnignoredAncestor(item_view)
+    assert back_element is not None
+    assert back_element.accessibilityRole() == AppKit.NSAccessibilityButtonRole
+    assert back_element.accessibilityLabel() == back_label()
+    press = AppKit.NSAccessibilityPressAction
+    assert press in back_element.accessibilityActionNames()
+
     for available, expected_calls in ((False, []), (True, ["back"]), (False, ["back"])):
         adapter.set_back_available(available)
         assert item in toolbar.visibleItems()
@@ -91,9 +99,7 @@ def test_native_back_item_remains_visible_when_disabled(window):
         assert item.isEnabled() == available
         assert button.isEnabled() == available
         assert button.image() == arrow
-        assert button.accessibilityRole() == AppKit.NSAccessibilityButtonRole
-        assert button.isAccessibilityEnabled() == available
-        assert button.accessibilityLabel() == back_label()
+        assert back_element.isAccessibilityEnabled() == available
         assert item.label() == back_label()
         assert button.toolTip() == item.toolTip() == back_tooltip()
         if available:
@@ -101,9 +107,7 @@ def test_native_back_item_remains_visible_when_disabled(window):
             for edge in (1, NAVIGATION_RAIL_WIDTH - 1):
                 point = item_view.convertPoint_toView_((edge, middle), item_host)
                 assert item_view.hitTest_(point) is button
-            assert button.accessibilityPerformPress()
-        else:
-            button.performClick_(None)
+        back_element.accessibilityPerformAction_(press)
         assert calls == expected_calls
 
 
