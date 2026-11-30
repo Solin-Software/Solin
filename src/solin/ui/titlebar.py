@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 from solin.styles.icons import ICON_ARROW_LEFT_THIN, make_icon
 from solin.styles.theme import PALETTE
 from solin.ui.motion import prefers_reduced_motion
+from solin.ui.shell_metrics import NAVIGATION_RAIL_WIDTH
 
 if TYPE_CHECKING:
     from .titlebar_macos import MacTitleBar
@@ -22,7 +23,6 @@ if TYPE_CHECKING:
 
 
 TITLEBAR_TRANSITION_MS = 120
-TITLEBAR_BUTTON_WIDTH = 46
 _TOOLBAR_HEIGHT = 36
 _WINDOWS_TITLEBAR_HEIGHT = 28
 _ICON_SIZE = 18
@@ -123,7 +123,7 @@ class _QtTitleBar(QWidget):
 
         slot = QWidget(self)
         slot.setObjectName("titleBarNavigationSlot")
-        slot.setFixedWidth(TITLEBAR_BUTTON_WIDTH)
+        slot.setFixedWidth(NAVIGATION_RAIL_WIDTH)
         layout = QGridLayout(slot)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)

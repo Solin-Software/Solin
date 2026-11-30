@@ -125,17 +125,10 @@ class ThemePalette:
 
 
 @dataclass(frozen=True)
-class ThemeMetrics:
-    sidebar_w: str = "64px"
-    sidebar_expanded_w: str = "220px"
-
-
-@dataclass(frozen=True)
 class AppTheme:
     id: str
     display_name: str
     palette: ThemePalette
-    metrics: ThemeMetrics = ThemeMetrics()
     section_header_hover_alpha: float = 0.04
 
     def qml_palette(self) -> dict[str, object]:

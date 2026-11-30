@@ -77,6 +77,8 @@ class LazyPageController:
     ) -> None:
         self._context = context
         self._handlers = handlers
+        self._browser_views_occluded = False
+        self._browser_preview = False
         self._browser_widget = None
         self._wifi_receive_widget = None
         self._browser_preparation = None
@@ -161,6 +163,8 @@ class LazyPageController:
             defer_initial_tabs=True,
             parent=context.parent,
         )
+        if self._browser_views_occluded:
+            self._browser_widget.set_native_views_occluded(True, preview=self._browser_preview)
         self._connect_browser_signals()
         self._browser_widget.initial_tabs_preparation.completed.connect(
             self._install_browser_widget
@@ -201,9 +205,11 @@ class LazyPageController:
         if self._browser_widget is not None:
             self._browser_widget._stop_tab_projection_internal()
 
-    def set_browser_native_views_occluded(self, occluded: bool) -> None:
+    def set_browser_native_views_occluded(self, occluded: bool, *, preview: bool) -> None:
+        self._browser_views_occluded = occluded
+        self._browser_preview = preview
         if self._browser_widget is not None:
-            self._browser_widget.set_native_views_occluded(occluded)
+            self._browser_widget.set_native_views_occluded(occluded, preview=preview)
 
     def cleanup_browser(self) -> None:
         if self._browser_widget is not None:

@@ -14,13 +14,26 @@ import sys
 
 from solin.styles.theme import PALETTE
 
+# Closed shapes that can receive an accent fill while retaining an outlined default.
+OPTIONAL_ICON_FILL = 'fill="currentColor" fill-opacity="0"'
+
 # Declared without eagerly constructing the SVG returned by __getattr__.
 ICON_ARROW_LEFT_THIN: str
 ICON_CHECK: str
+ICON_CLAPPERBOARD: str
 ICON_CURSOR_HOVER: str
 ICON_INFO_CIRCLE: str
+ICON_MENU: str
 ICON_MICROPHONE: str
 ICON_MICROPHONE_OFF: str
+ICON_NAV_BROWSER: str
+ICON_NAV_LIBRARY: str
+ICON_NAV_MEETINGS: str
+ICON_NAV_PLAYLIST: str
+ICON_NAV_SETTINGS: str
+ICON_NAV_THEME: str
+ICON_NAV_TIMER: str
+ICON_NAV_WIFI: str
 ICON_PEOPLE: str
 ICON_PLAY: str
 ICON_RAISED_HAND: str
@@ -692,21 +705,29 @@ def _build_icon_svg(name: str) -> str:
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
             ' stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
-            '<rect x="2.5" y="5" width="5" height="15" rx="1"/>'
+            f'<rect x="2.5" y="5" width="5" height="15" rx="1" {OPTIONAL_ICON_FILL}/>'
             '<path d="M4.2 8h1.6M4.2 17h1.6"/>'
-            '<rect x="9" y="3.5" width="5" height="16.5" rx="1"/>'
+            f'<rect x="9" y="3.5" width="5" height="16.5" rx="1" {OPTIONAL_ICON_FILL}/>'
             '<path d="M10.7 7h1.6M10.7 17h1.6"/>'
-            '<g transform="rotate(-10 18 12)"><rect x="15.5" y="3.5" width="5" height="16.5" rx="1"/>'
+            '<g transform="rotate(-10 18 12)">'
+            f'<rect x="15.5" y="3.5" width="5" height="16.5" rx="1" {OPTIONAL_ICON_FILL}/>'
             '<path d="M17.2 7h1.6M17.2 17h1.6"/></g>'
             "</svg>"
         )
     elif name == "ICON_NAV_BROWSER":
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M4 7c4 2 12 2 16 0M4 17c4-2 12-2 16 0"/><path d="M12 2c5 3 5 17 0 20m0-20c-5 3-5 17 0 20"/></svg>'
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+            ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            f'<circle cx="12" cy="12" r="10" {OPTIONAL_ICON_FILL}/>'
+            '<path d="M4 7c4 2 12 2 16 0M4 17c4-2 12-2 16 0"/>'
+            '<path d="M12 2c5 3 5 17 0 20m0-20c-5 3-5 17 0 20"/>'
+            "</svg>"
+        )
     elif name == "ICON_NAV_TIMER":
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
             ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-            '<circle cx="12" cy="13" r="8"/>'
+            f'<circle cx="12" cy="13" r="8" {OPTIONAL_ICON_FILL}/>'
             '<path d="M12 9v4l2.5 2.5"/>'
             '<path d="M9 3h6"/>'
             '<path d="M20 5.27 18.73 4"/>'
@@ -723,7 +744,6 @@ def _build_icon_svg(name: str) -> str:
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
             ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-            '<circle cx="12" cy="12" r="3"/>'
             '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06'
             "a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09"
             "A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83"
@@ -732,7 +752,8 @@ def _build_icon_svg(name: str) -> str:
             "l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09"
             "a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83"
             "l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09"
-            'a1.65 1.65 0 0 0-1.51 1z"/>'
+            f'a1.65 1.65 0 0 0-1.51 1z" {OPTIONAL_ICON_FILL}/>'
+            '<circle cx="12" cy="12" r="3"/>'
             "</svg>"
         )
     elif name == "ICON_MONITOR":
@@ -778,7 +799,7 @@ def _build_icon_svg(name: str) -> str:
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
             ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-            '<rect x="2" y="3" width="20" height="14" rx="2"/>'
+            f'<rect x="2" y="3" width="20" height="14" rx="2" {OPTIONAL_ICON_FILL}/>'
             '<path d="M7 8h5"/>'
             '<path d="M7 12h8"/>'
             '<path d="M7 16h3"/>'
@@ -966,7 +987,7 @@ def _build_icon_svg(name: str) -> str:
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
             ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-            '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>'
+            f'<rect x="3" y="4" width="18" height="18" rx="2" ry="2" {OPTIONAL_ICON_FILL}/>'
             '<line x1="16" y1="2" x2="16" y2="6"/>'
             '<line x1="8" y1="2" x2="8" y2="6"/>'
             '<line x1="3" y1="10" x2="21" y2="10"/>'
@@ -1237,11 +1258,11 @@ def _build_icon_svg(name: str) -> str:
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
             ' stroke="currentColor" stroke-width="2" stroke-linecap="round"'
             ' stroke-linejoin="round">'
-            '<rect x="3" y="10.5" width="18" height="10.5" rx="2"/>'
+            f'<rect x="3" y="10.5" width="18" height="10.5" rx="2" {OPTIONAL_ICON_FILL}/>'
             '<line x1="7" y1="14.5" x2="12" y2="14.5"/>'
             '<line x1="7" y1="17.5" x2="15" y2="17.5"/>'
             '<g transform="rotate(-10 3 10.5)">'
-            '<rect x="3" y="5.5" width="18" height="5" rx="1.5"/>'
+            f'<rect x="3" y="5.5" width="18" height="5" rx="1.5" {OPTIONAL_ICON_FILL}/>'
             '<line x1="8" y1="5.5" x2="10" y2="10.5"/>'
             '<line x1="13.5" y1="5.5" x2="15.5" y2="10.5"/>'
             "</g></svg>"

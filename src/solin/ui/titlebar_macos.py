@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow
 from shiboken6 import isValid
 
 from solin.styles.theme import current_theme_scheme
+from solin.ui.shell_metrics import NAVIGATION_RAIL_WIDTH
 
 from .titlebar import back_label, back_tooltip
 
@@ -106,6 +107,7 @@ def _make_toolbar(adapter: MacTitleBar) -> tuple[Any, Any]:
     button.setBezelStyle_(AppKit.NSBezelStyleToolbar)
     button.setRefusesFirstResponder_(True)
     button.sizeToFit()
+    button.widthAnchor().constraintEqualToConstant_(NAVIGATION_RAIL_WIDTH).setActive_(True)
 
     item = AppKit.NSToolbarItem.alloc().initWithItemIdentifier_(_ITEM_ID)
     item.setView_(button)

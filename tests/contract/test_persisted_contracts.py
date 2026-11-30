@@ -70,7 +70,6 @@ EXPECTED_SETTINGS_KEYS = {
     "WINDOW_GEOMETRY": "geometry",
     "LEGACY_WINDOW_WIDTH": "size/width",
     "LEGACY_WINDOW_HEIGHT": "size/height",
-    "SIDEBAR_COLLAPSED": "sidebar/collapsed",
     "PLAYBACK_LOOP": "loop",
     "PLAYBACK_ORDER": "playback_order",
     "PLAYBACK_SPEED": "speed",

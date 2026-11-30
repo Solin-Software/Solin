@@ -120,20 +120,3 @@ def test_window_geometry_settings_store_migrates_legacy_size() -> None:
         assert SettingsKey.LEGACY_WINDOW_HEIGHT not in store.settings.all_keys()
     finally:
         store.settings.clear()
-
-
-def test_window_geometry_settings_store_roundtrips_sidebar_collapsed():
-    store = WindowGeometrySettingsStore.for_profile_settings(
-        ProfileSettings.for_profile_id(f"window_geometry_{uuid.uuid4().hex}")
-    )
-    store.settings.clear()
-    try:
-        assert store.sidebar_collapsed() is False
-
-        store.save_sidebar_collapsed(True)
-        assert store.sidebar_collapsed() is True
-
-        store.save_sidebar_collapsed(False)
-        assert store.sidebar_collapsed() is False
-    finally:
-        store.settings.clear()

@@ -15,7 +15,8 @@ def test_app_qml_archive_exposes_the_named_modules(tmp_path):
     assert QResource.registerResource(str(archive))
     try:
         for relative in ("Solin/qmldir", "Solin/TimerToggle.qml",
-                         "Solin/Shell/qmldir", "Solin/Shell/QuickAccessToolbar.qml"):
+                         "Solin/Shell/qmldir", "Solin/Shell/QuickAccessToolbar.qml",
+                         "Solin/Shell/NavigationSidebar.qml"):
             resource = QFile(f":/qt/qml/{relative}")
             assert resource.open(QIODevice.OpenModeFlag.ReadOnly)
             try:

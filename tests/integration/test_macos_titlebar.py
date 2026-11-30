@@ -6,6 +6,7 @@ from ctypes import c_void_p
 import pytest
 from PySide6.QtWidgets import QApplication, QMainWindow
 
+from solin.ui.shell_metrics import NAVIGATION_RAIL_WIDTH
 from solin.ui.titlebar import back_label, back_tooltip
 from solin.ui.titlebar_macos import MacTitleBar
 from tests._qt import wait_until
@@ -70,6 +71,10 @@ def test_native_back_item_remains_visible_when_disabled(window):
     assert view.window() is native_window
     assert native_window.toolbar() is toolbar
     assert native_window.title() == window.windowTitle()
+    wait_until(
+        lambda: button.frame().size.width == pytest.approx(NAVIGATION_RAIL_WIDTH, abs=0.5),
+        description="native Back button width matches the navigation rail",
+    )
     for kind in (
         AppKit.NSWindowCloseButton,
         AppKit.NSWindowMiniaturizeButton,

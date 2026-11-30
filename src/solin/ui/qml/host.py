@@ -7,7 +7,7 @@ from weakref import ReferenceType, ref
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QTimer, Qt, Slot
 from PySide6.QtGui import QColor, QCursor, QEnterEvent, QGuiApplication, QMouseEvent, QSurfaceFormat
-from PySide6.QtQuick import QQuickItem
+from PySide6.QtQuick import QQuickItem, QQuickView
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QWidget
@@ -230,22 +230,25 @@ def configure_qml_controls_style() -> None:
 
 
 def apply_qml_theme(
-    widget: QQuickWidget,
+    host: QQuickWidget | QQuickView,
     *,
     clear_color: QColor | str | None = None,
 ) -> None:
     configure_qml_controls_style()
-    widget.rootContext().setContextProperty("appTheme", current_qml_theme())
-    if clear_color is not None:
-        widget.setClearColor(
-            clear_color if isinstance(clear_color, QColor) else QColor(clear_color)
-        )
+    host.rootContext().setContextProperty("appTheme", current_qml_theme())
+    _set_clear_color(host, clear_color if clear_color is not None else PALETTE.bg0)
+
+
+def _set_clear_color(host: QQuickWidget | QQuickView, clear_color: QColor | str) -> None:
+    color = clear_color if isinstance(clear_color, QColor) else QColor(clear_color)
+    if isinstance(host, QQuickWidget):
+        host.setClearColor(color)
     else:
-        widget.setClearColor(QColor(PALETTE.bg0))
+        host.setColor(color)
 
 
 def configure_qml_host(
-    widget: QQuickWidget,
+    widget: QQuickWidget | QQuickView,
     *,
     type_name: str,
     clear_color: QColor | str,
@@ -260,23 +263,28 @@ def configure_qml_host(
     dismiss_text_focus_on_pointer_press: bool = False,
 ) -> QmlLoadHandle:
     configure_qml_controls_style()
-    pointer_filter = _EmbeddedPointerEventFilter(widget)
-    cast(Any, widget)._qml_pointer_event_filter = pointer_filter
     surface_format = QSurfaceFormat()
     surface_format.setAlphaBufferSize(alpha_buffer_size)
     widget.setFormat(surface_format)
-    widget.setClearColor(clear_color if isinstance(clear_color, QColor) else QColor(clear_color))
-    widget.setMouseTracking(mouse_tracking)
     pointer_cursor = None
-    if mouse_tracking:
-        pointer_cursor = _PointerCursorBridge(widget)
-        cast(Any, widget)._qml_pointer_cursor_bridge = pointer_cursor
-    if dismiss_text_focus_on_pointer_press:
-        focus_filter = _TextFocusDismissFilter(widget)
-        widget.installEventFilter(focus_filter)
-        cast(Any, widget)._qml_text_focus_dismiss_filter = focus_filter
-    if accept_drops is not None:
-        widget.setAcceptDrops(accept_drops)
+    _set_clear_color(widget, clear_color)
+    if isinstance(widget, QQuickWidget):
+        pointer_filter = _EmbeddedPointerEventFilter(widget)
+        cast(Any, widget)._qml_pointer_event_filter = pointer_filter
+        widget.setMouseTracking(mouse_tracking)
+        if mouse_tracking:
+            pointer_cursor = _PointerCursorBridge(widget)
+            cast(Any, widget)._qml_pointer_cursor_bridge = pointer_cursor
+        if dismiss_text_focus_on_pointer_press:
+            focus_filter = _TextFocusDismissFilter(widget)
+            widget.installEventFilter(focus_filter)
+            cast(Any, widget)._qml_text_focus_dismiss_filter = focus_filter
+        if accept_drops is not None:
+            widget.setAcceptDrops(accept_drops)
+        if resize_to_root:
+            widget.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
+    elif resize_to_root:
+        widget.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
 
     engine = widget.engine()
     for name, provider in (image_providers or {}).items():
@@ -290,8 +298,6 @@ def configure_qml_host(
     for name, value in merged_context.items():
         context.setContextProperty(name, value)
 
-    if resize_to_root:
-        widget.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
     handle = QmlLoadHandle(widget, module_uri, type_name, asynchronous=defer_load)
     if not defer_load:
         handle.start()

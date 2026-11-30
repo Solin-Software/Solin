@@ -13,7 +13,7 @@ from typing import Literal
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
-from solin.styles.themes.base import AppTheme, ThemeMetrics, ThemePalette
+from solin.styles.themes.base import AppTheme, ThemePalette
 from solin.styles.themes.registry import (
     DEFAULT_THEME_ID,
     available_themes,
@@ -33,13 +33,6 @@ class _PaletteProxy:
 
     def __getattr__(self, name: str) -> str:
         return getattr(THEME.palette, name)
-
-
-class _MetricsProxy:
-    """Stable public metrics object that always resolves the active theme."""
-
-    def __getattr__(self, name: str) -> str:
-        return getattr(THEME.metrics, name)
 
 
 class ThemeColorToken:
@@ -90,7 +83,6 @@ class _QmlThemeProxy(Mapping[str, object]):
 
 
 PALETTE = _PaletteProxy()
-METRICS = _MetricsProxy()
 QML_THEME = _QmlThemeProxy()
 
 
@@ -275,64 +267,6 @@ QMainWindow, QDialog {{
 
 /* === Scrollbars === */
 {scrollbar_stylesheet(theme)}
-
-/* === Sidebar === */
-#Sidebar {{
-    background-color: {p.bg1};
-    border-right: 1px solid {p.border};
-}}
-
-#SidebarToggleBtn {{
-    background: transparent;
-    border: none;
-    border-radius: 8px;
-    padding: 0;
-}}
-#SidebarToggleBtn:hover {{
-    background-color: {p.bg2};
-}}
-
-#SidebarBtn {{
-    background: transparent;
-    border: none;
-    border-radius: 10px;
-    padding: 10px;
-    color: {p.text_muted};
-    font-size: 12px;
-    text-align: left;
-}}
-#SidebarBtn:hover {{
-    background-color: {p.bg2};
-    color: {p.text_primary};
-}}
-#SidebarBtn[active="true"] {{
-    background-color: {p.accent_muted};
-    color: {p.accent};
-}}
-#SidebarBtn[compact="true"] {{
-    padding: 10px 12px;
-    text-align: center;
-}}
-
-#SidebarLangBtn {{
-    background: {p.bg2};
-    border: 1px solid {p.border};
-    border-radius: 8px;
-    padding: 6px 10px;
-    color: {p.text_muted};
-    font-size: 11px;
-    font-weight: 600;
-}}
-#SidebarLangBtn:hover {{
-    background: {p.bg3};
-    color: {p.text_primary};
-}}
-
-#SidebarSeparator {{
-    background: {p.border_muted};
-    border: none;
-    margin: 4px 0;
-}}
 
 /* === Content Area === */
 #ContentArea {{
@@ -622,14 +556,12 @@ activate_theme(DEFAULT_THEME_ID)
 __all__ = [
     "APP_THEME",
     "DEFAULT_THEME_ID",
-    "METRICS",
     "PALETTE",
     "QML_THEME",
     "SCROLLBAR_STYLESHEET",
     "STYLESHEET",
     "THEME",
     "AppTheme",
-    "ThemeMetrics",
     "ThemePalette",
     "activate_theme",
     "apply_application_palette",

@@ -213,9 +213,15 @@ def test_remote_control_shells_are_self_contained_csp_compatible_and_accessible(
 
 
 def test_media_shell_has_required_controls_and_canonical_icons() -> None:
-    document = _document(MEDIA_ROOT)
+    html = RemoteControlWebAssets(
+        MEDIA_ROOT,
+        shared_root=SHARED_ROOT,
+        installation_id="contract-installation",
+        url_prefix="/remote/media",
+    ).index_html.decode()
+    document = _DocumentParser()
+    document.feed(html)
     ids = {attributes["id"] for _tag, attributes in document.elements if attributes.get("id")}
-    html = (MEDIA_ROOT / "index.html").read_text(encoding="utf-8")
     state = (MEDIA_ROOT / "scripts" / "state.js").read_text(encoding="utf-8")
     app = (MEDIA_ROOT / "scripts" / "app.js").read_text(encoding="utf-8")
     renderer = (MEDIA_ROOT / "scripts" / "renderer.js").read_text(encoding="utf-8")

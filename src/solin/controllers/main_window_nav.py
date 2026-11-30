@@ -2,17 +2,30 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import IntEnum
+from typing import cast
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP
 
-MAIN_WINDOW_TR_CONTEXT = "MainWindow"
+from ..styles.icons import (
+    ICON_CLAPPERBOARD,
+    ICON_NAV_BROWSER,
+    ICON_NAV_LIBRARY,
+    ICON_NAV_MEETINGS,
+    ICON_NAV_PLAYLIST,
+    ICON_NAV_SETTINGS,
+    ICON_NAV_THEME,
+    ICON_NAV_TIMER,
+    ICON_NAV_WIFI,
+)
 
-SIDEBAR_TITLE_SOURCE = QT_TRANSLATE_NOOP("MainWindow", "Solin")
-SIDEBAR_SUBTITLE_SOURCE = QT_TRANSLATE_NOOP("MainWindow", "Audio & Video")
-SWITCH_PROFILE_SOURCE = QT_TRANSLATE_NOOP("MainWindow", "Switch profile")
-COLLAPSE_SIDEBAR_SOURCE = QT_TRANSLATE_NOOP("MainWindow", "Collapse sidebar")
-EXPAND_SIDEBAR_SOURCE = QT_TRANSLATE_NOOP("MainWindow", "Expand sidebar")
+
+WINDOW_TITLE_SOURCE = cast(str, QT_TRANSLATE_NOOP("MainWindow", "Solin"))
+SWITCH_PROFILE_SOURCE = cast(str, QT_TRANSLATE_NOOP("MainWindow", "Switch profile"))
+COLLAPSE_SIDEBAR_SOURCE = cast(str, QT_TRANSLATE_NOOP("MainWindow", "Collapse sidebar"))
+EXPAND_SIDEBAR_SOURCE = cast(str, QT_TRANSLATE_NOOP("MainWindow", "Expand sidebar"))
+
 
 class MainPage(IntEnum):
     LIBRARY = 0
@@ -26,16 +39,22 @@ class MainPage(IntEnum):
     SCENES = 8
 
 
-NAV_ITEMS = (
-    ("nav_library_btn", QT_TRANSLATE_NOOP("MainWindow", "Library"), MainPage.LIBRARY),
-    ("nav_meetings_btn", QT_TRANSLATE_NOOP("MainWindow", "Meetings"), MainPage.MEETINGS),
-    ("nav_browser_btn", QT_TRANSLATE_NOOP("MainWindow", "Browser"), MainPage.BROWSER),
-    ("nav_timer_btn", QT_TRANSLATE_NOOP("MainWindow", "Timer"), MainPage.TIMER),
-    ("nav_theme_btn", QT_TRANSLATE_NOOP("MainWindow", "Talk theme"), MainPage.TALK_THEME),
-    ("nav_settings_btn", QT_TRANSLATE_NOOP("MainWindow", "Settings"), MainPage.SETTINGS),
-    ("nav_playlist_btn", QT_TRANSLATE_NOOP("MainWindow", "Playlists"), MainPage.PLAYLISTS),
-    ("nav_wifi_btn", QT_TRANSLATE_NOOP("MainWindow", "Receive via Wi-Fi"), MainPage.WIFI),
-    ("nav_scenes_btn", QT_TRANSLATE_NOOP("MainWindow", "Scenes"), MainPage.SCENES),
-)
+@dataclass(frozen=True, slots=True)
+class NavigationItem:
+    page: MainPage
+    label: str
+    icon: str
+    footer: bool = False
 
-NAV_LABELS = tuple((attribute, label) for attribute, label, _page in NAV_ITEMS)
+
+NAV_ITEMS = (
+    NavigationItem(MainPage.MEETINGS, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Meetings")), ICON_NAV_MEETINGS),
+    NavigationItem(MainPage.BROWSER, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Browser")), ICON_NAV_BROWSER),
+    NavigationItem(MainPage.SCENES, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Scenes")), ICON_CLAPPERBOARD),
+    NavigationItem(MainPage.TIMER, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Timer")), ICON_NAV_TIMER),
+    NavigationItem(MainPage.PLAYLISTS, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Playlists")), ICON_NAV_PLAYLIST),
+    NavigationItem(MainPage.LIBRARY, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Library")), ICON_NAV_LIBRARY),
+    NavigationItem(MainPage.TALK_THEME, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Talk theme")), ICON_NAV_THEME),
+    NavigationItem(MainPage.WIFI, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Receive via Wi-Fi")), ICON_NAV_WIFI),
+    NavigationItem(MainPage.SETTINGS, cast(str, QT_TRANSLATE_NOOP("MainWindow", "Settings")), ICON_NAV_SETTINGS, footer=True),
+)

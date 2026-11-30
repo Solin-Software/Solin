@@ -7,6 +7,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QResource, Signal
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlIncubator
+from PySide6.QtQuick import QQuickView
 from PySide6.QtQuickWidgets import QQuickWidget
 
 QML_MODULE_URI = "Solin"
@@ -67,7 +68,7 @@ class QmlLoadHandle(QObject):
 
     def __init__(
         self,
-        widget: QQuickWidget,
+        widget: QQuickWidget | QQuickView,
         module_uri: str,
         type_name: str,
         *,
@@ -115,7 +116,7 @@ class QmlLoadHandle(QObject):
 
     def _load_synchronously(self) -> None:
         self._widget.loadFromModule(self._module_uri, self._type_name)
-        if self._widget.status() is not QQuickWidget.Status.Ready:
+        if self._widget.status() not in (QQuickWidget.Status.Ready, QQuickView.Status.Ready):
             errors = "; ".join(str(error) for error in self._widget.errors())
             self._fail(errors or f"Could not load {self._module_uri}.{self._type_name}")
             return

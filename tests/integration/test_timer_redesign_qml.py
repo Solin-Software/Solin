@@ -180,19 +180,17 @@ def timer_ui_factory(tmp_path, monkeypatch, request, qt_object_owner):
     return build
 
 
-def test_timer_tab_responsive_widths_and_sidebar_559_560_transition(timer_ui_factory) -> None:
+def test_timer_tab_switches_layout_at_supported_content_widths(timer_ui_factory) -> None:
     ctx = timer_ui_factory(width=1080, height=720)
     root = ctx.root
 
-    # Check 559 <-> 560 window width transitions with collapsed (64px) and expanded (220px) sidebar
-    # Effective QML widths: 340 (560-220), 396 (460-64), 495 (559-64), 496 (560-64), 760, 1080.
     for effective_width, expect_split in (
-        (495, False),  # 559 px window, sidebar 64 px
-        (340, False),  # 560 px window, sidebar expanded 220 px
-        (496, False),  # 560 px window, sidebar collapsed 64 px
-        (396, False),  # 460 px minimum window, sidebar 64 px
-        (760, True),   # split threshold
-        (1080, True),  # wide desktop mockup width
+        (340, False),
+        (396, False),
+        (495, False),
+        (496, False),
+        (760, True),
+        (1080, True),
     ):
         ctx.widget.resize(effective_width, 640)
         wait_until(

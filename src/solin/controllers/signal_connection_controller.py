@@ -36,7 +36,7 @@ class MainWindowSignalHandlers:
     auto_key_projection: Any
     projection_stop: Any
     projection_targets: Any
-    language_controller: Any
+    retranslate_window: Callable[[], None]
     live_integrations: Any
     background_song_service: Any
     projection_integrations: Any
@@ -136,7 +136,7 @@ class SignalConnectionController:
             sources.screen_manager.screens_changed.connect(self._refresh_timer_monitors)
 
         sources.language_manager.language_changed.connect(
-            handlers.language_controller.change_language
+            handlers.retranslate_window
         )
         settings = sources.settings_widget
         settings.general.yearly_text_changed.connect(handlers.projection_targets.apply_yearly_text)
