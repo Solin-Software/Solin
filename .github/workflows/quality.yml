@@ -7,19 +7,21 @@ permissions:
   contents: read
 
 jobs:
-  diagnose:
-    name: Back accessibility (${{ matrix.runner }})
+  qualify:
+    name: Redesign tests (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       QT_QPA_PLATFORM: cocoa
-      PYTHONUNBUFFERED: "1"
+      PYTHONFAULTHANDLER: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.13.17"
@@ -29,17 +31,28 @@ jobs:
             requirements-dev.txt
       - name: Install dependencies
         run: python -m pip install -r requirements-dev.txt -e .
-      - name: Inspect the native toolbar and its accessibility elements
-        run: python scripts/diagnose_macos_back_accessibility.py
-      - name: Reproduce the standalone test twice
+      - name: Repeat the native title bar tests in clean processes
         run: |
-          for attempt in 1 2; do
-            log="$RUNNER_TEMP/navigation-back-$attempt.log"
-            set +e
-            python -m pytest tests/integration/test_macos_titlebar.py::test_native_back_item_remains_visible_when_disabled -q >"$log" 2>&1
-            status=$?
-            set -e
-            cat "$log"
-            test "$status" -eq 1
-            grep -F "AssertionError: assert 'AXUnknown' == 'AXButton'" "$log"
+          for attempt in 1 2 3; do
+            python -m pytest tests/integration/test_macos_titlebar.py -q -ra
           done
+      - name: Test every module added or changed by the redesign
+        run: |
+          python - <<'PY'
+          import subprocess
+          import sys
+          from pathlib import PurePosixPath
+
+          output = subprocess.check_output(
+              ["git", "diff", "--name-only", "--diff-filter=AMR", "-z", "e508d8b07598f246c4eb612675709e38a39e3474...HEAD", "--", "tests"],
+              text=True,
+          )
+          modules = [
+              path for path in output.split("\0")
+              if PurePosixPath(path).match("test_*.py")
+          ]
+          if not modules:
+              raise SystemExit("No changed test modules found")
+          print(f"Testing {len(modules)} changed modules:", *modules, sep="\n", flush=True)
+          raise SystemExit(subprocess.call([sys.executable, "-m", "pytest", "-q", "-ra", *modules]))
+          PY
