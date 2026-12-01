@@ -34,6 +34,9 @@ class DesktopSession(QObject):
         self._browser.setParent(self)
         self._timer = None
         self._preferences = None
+        self._media = None
+        self._meetings = None
+        self._playlists = None
         self._library = None
         self._talk_theme = None
         self._scenes = None
@@ -68,17 +71,73 @@ class DesktopSession(QObject):
             self._language.language_changed.connect(self._timer.retranslate)
         return self._timer
 
+    def _get_media(self):
+        if self._media is None:
+            from solin.bootstrap.media import MediaComposition
+
+            paths = self._runtime_paths
+            self._media = MediaComposition(self, paths.media_cache_dir, paths.thumb_cache_dir)
+            self._cleanup.callback(self._media.shutdown)
+            self._cleanup.callback(self._media.cache_manager.cancel_all)
+        return self._media
+
+    @Property(QObject, constant=True)
+    def playlists(self) -> QObject:
+        if self._playlists is None:
+            from solin.core.playlists.storage import PlaylistRepository
+            from solin.desktop.playlists import create_playlists_page_model
+
+            repository = PlaylistRepository(self._paths.playlists_file)
+            self._playlists = create_playlists_page_model(repository, parent=self)
+            self._language.language_changed.connect(self._playlists.retranslate)
+            self._cleanup.callback(self._playlists.close)
+        return self._playlists
+
+    @Property(QObject, constant=True)
+    def meetings(self) -> QObject:
+        if self._meetings is None:
+            from solin.core.media.publication_assets import PublicationAssetStore
+            from solin.core.meetings.asset_lifecycle import MeetingAssetLifecycle
+            from solin.core.meetings.content_policy import MeetingContentPolicy
+            from solin.core.meetings.jwpub_cache import JwpubChecksumStore
+            from solin.core.meetings.publications import JwpubService
+            from solin.core.meetings.tree_store import MeetingTreeStore
+            from solin.desktop.meetings import create_meetings_page_model
+
+            paths = self._runtime_paths
+            cache_manager = self._get_media().cache_manager
+            assets = PublicationAssetStore(paths.publication_assets_dir)
+            policy = MeetingContentPolicy.from_defaults()
+            lifecycle = MeetingAssetLifecycle(paths, assets, policy)
+            with ExitStack() as cleanup:
+                cleanup.callback(lifecycle.shutdown)
+                cleanup.callback(lifecycle.register_profile_owner(self._settings.profile_id))
+                store = MeetingTreeStore(self._paths.meeting_trees_file)
+                service = JwpubService(
+                    paths.jwpub_cache_dir, JwpubChecksumStore(paths.jwpub_cache_dir / "checksums.json"),
+                    self, asset_store=assets, content_policy=policy,
+                    protected_publication_sources=lifecycle.protected_publication_sources,
+                )
+                service.content_settled.connect(lifecycle.request_collection)
+                with ExitStack() as opening:
+                    opening.callback(service.shutdown)
+                    self._meetings = create_meetings_page_model(
+                        self._settings, self._language, store=store, publication_service=service,
+                        cache_manager=cache_manager, parent=self,
+                    )
+                    opening.pop_all()
+                cleanup.callback(self._meetings.close)
+                self._cleanup.callback(cleanup.pop_all().close)
+        return self._meetings
+
     @Property(QObject, constant=True)
     def library(self) -> QObject:
         if self._library is None:
-            from solin.bootstrap.media import MediaComposition
             from solin.core.jw.songs import JWSongsStore
             from solin.desktop.library import create_library_page_model
 
             paths = self._runtime_paths
-            media = MediaComposition(self, paths.media_cache_dir, paths.thumb_cache_dir)
-            self._cleanup.callback(media.shutdown)
-            self._cleanup.callback(media.cache_manager.cancel_all)
+            media = self._get_media()
             songs = JWSongsStore(paths.cache_dir, self)
             self._cleanup.callback(songs.shutdown)
             self._library = create_library_page_model(

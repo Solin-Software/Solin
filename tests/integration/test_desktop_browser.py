@@ -192,6 +192,8 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
         ("talk-theme", "desktopThemePage"),
         ("library", "desktopLibraryPage"),
         ("settings", "desktopSettingsPage"),
+        ("meetings", "desktopMeetingsPage"),
+        ("playlists", "desktopPlaylistsPage"),
     ):
         click(f"desktopDestination_{route}")
         wait_for(lambda expected=route: window.property("selectedDestination") == expected

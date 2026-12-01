@@ -1,6 +1,8 @@
 import QtQuick
 import Solin.Desktop.Browser
 import Solin.Desktop.Library
+import Solin.Desktop.Meetings
+import Solin.Desktop.Playlists
 import Solin.Desktop.Scenes
 import Solin.Desktop.Settings
 import Solin.Desktop.Theme
@@ -19,6 +21,8 @@ Main {
     readonly property var routes: ({
         "browser": { header: browserHeader, page: null },
         "library": { header: libraryHeader, page: libraryPage },
+        "meetings": { header: meetingsHeader, page: meetingsPage },
+        "playlists": { header: playlistsHeader, page: playlistsPage },
         "scenes": { header: scenesHeader, page: scenesPage },
         "settings": { header: settingsHeader, page: settingsPage },
         "talk-theme": { header: themeHeader, page: themePage },
@@ -27,6 +31,8 @@ Main {
 
     selectedDestination: route
     enabledDestinations: Object.keys(routes)
+    pageCanGoBack: currentPage?.canGoBack === true
+    onBackRequested: if (pageCanGoBack) currentPage.goBack()
     onDestinationRequested: destination => route = destination
     profileEnabled: false
     overlayCoverRequired: route === "browser" && browserPage !== null
@@ -69,6 +75,27 @@ Main {
                     workspace.projectionCommand.start(browser)
             }
         }
+    }
+    Component {
+        id: meetingsPage
+        MeetingsPage {
+            meetingsModel: workspace.desktopSession.meetings
+            theme: workspace.theme
+            readonly property bool canGoBack: meetingsModel.canGoBack
+            function goBack() { meetingsModel.goBack() }
+        }
+    }
+    Component {
+        id: meetingsHeader
+        MeetingsHeader { meetingsModel: workspace.desktopSession.meetings; theme: workspace.theme }
+    }
+    Component {
+        id: playlistsPage
+        PlaylistsPage { playlistModel: workspace.desktopSession.playlists; theme: workspace.theme }
+    }
+    Component {
+        id: playlistsHeader
+        PlaylistsHeader { page: workspace.currentPage; theme: workspace.theme }
     }
     Component {
         id: settingsPage
