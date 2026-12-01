@@ -1,0 +1,5 @@
+module Solin.Desktop.Theme
+ThemePage ThemePage.qml
+ThemeHeader ThemeHeader.qml
+internal ThemeCanvas ThemeCanvas.qml
+internal ThemeInspector ThemeInspector.qml
