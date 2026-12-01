@@ -25,12 +25,14 @@ class DesktopSession(QObject):
         self._organization = organization
         self._cleanup = ExitStack()
         self._settings = ProfileSettings(profile_id, f"{organization}_{profile_id}")
+        self._language.activate_profile(self._settings)
         self._paths = ProfilePaths.from_roots(
             data_dir=paths.data_dir, cache_dir=paths.cache_dir, profile_id=profile_id,
         )
         self._browser = create_browser_session(profile_id, runtime_paths=paths)
         self._browser.setParent(self)
         self._timer = None
+        self._preferences = None
         self._library = None
         self._talk_theme = None
         self._scenes = None
@@ -43,6 +45,15 @@ class DesktopSession(QObject):
     @Property(QObject, constant=True)
     def browser(self) -> QObject:
         return self._browser
+
+    @Property(QObject, constant=True)
+    def settings(self) -> QObject:
+        if self._preferences is None:
+            from solin.desktop.settings import create_settings_page_model
+
+            self._preferences = create_settings_page_model(self._settings, self._language, parent=self)
+            self._cleanup.callback(self._preferences.close)
+        return self._preferences
 
     @Property(QObject, constant=True)
     def timer(self) -> QObject:

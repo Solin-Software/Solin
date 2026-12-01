@@ -14834,4 +14834,22 @@ Detenga la proyección e inténtelo de nuevo.</translation>
         <translation>Navegador no disponible</translation>
     </message>
 </context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="112"/>
+        <source>Layout</source>
+        <translation>Diseño</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="117"/>
+        <source>Reduce sidebar motion</source>
+        <translation>Reducir el movimiento de la barra lateral</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="174"/>
+        <source>Enter a time in HH:mm format.</source>
+        <translation>Introduce una hora en formato HH:mm.</translation>
+    </message>
+</context>
 </TS>

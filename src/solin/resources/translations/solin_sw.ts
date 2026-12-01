@@ -14834,4 +14834,22 @@ Acha kuonyesha na ujaribu tena.</translation>
         <translation>Kivinjari hakipatikani</translation>
     </message>
 </context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="112"/>
+        <source>Layout</source>
+        <translation>Mpangilio</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="117"/>
+        <source>Reduce sidebar motion</source>
+        <translation>Punguza mwendo wa upau wa pembeni</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="174"/>
+        <source>Enter a time in HH:mm format.</source>
+        <translation>Weka saa katika muundo wa HH:mm.</translation>
+    </message>
+</context>
 </TS>

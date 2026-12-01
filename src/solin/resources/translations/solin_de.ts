@@ -14834,4 +14834,22 @@ Projektion beenden und erneut versuchen.</translation>
         <translation>Browser nicht verfügbar</translation>
     </message>
 </context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="112"/>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="117"/>
+        <source>Reduce sidebar motion</source>
+        <translation>Bewegungen in der Seitenleiste reduzieren</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="174"/>
+        <source>Enter a time in HH:mm format.</source>
+        <translation>Eine Uhrzeit im Format HH:mm eingeben.</translation>
+    </message>
+</context>
 </TS>

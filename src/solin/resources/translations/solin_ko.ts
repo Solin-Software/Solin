@@ -14787,4 +14787,22 @@ Stop the projection and try again.</source>
         <translation>브라우저를 사용할 수 없습니다</translation>
     </message>
 </context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="112"/>
+        <source>Layout</source>
+        <translation>레이아웃</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="117"/>
+        <source>Reduce sidebar motion</source>
+        <translation>사이드바 움직임 줄이기</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Settings/SettingsPage.qml" line="174"/>
+        <source>Enter a time in HH:mm format.</source>
+        <translation>HH:mm 형식으로 시간을 입력하세요.</translation>
+    </message>
+</context>
 </TS>

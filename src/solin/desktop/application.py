@@ -21,7 +21,6 @@ from solin.core.foundation.settings_store import GlobalSettingsStore, SettingsSt
 from solin.core.i18n.manager import LanguageManager
 from solin.core.jw.language_settings import JWLanguageSettingsStore
 from solin.desktop.session import DesktopSession
-from solin.styles.themes.registry import DEFAULT_THEME_ID, get_theme
 
 log = logging.getLogger(__name__)
 _MODULE_URI = "Solin.Desktop"
@@ -57,13 +56,15 @@ def _run_window(
     try:
         language.language_changed.connect(engine.retranslate)
         backspace = QKeySequence(Qt.Key.Key_Backspace)
-        palette = get_theme(DEFAULT_THEME_ID).qml_palette()
         if app.platformName() == "windows":
             # Qt draws the native caption foreground from the application color scheme.
-            scheme = Qt.ColorScheme.Dark if palette["isDark"] else Qt.ColorScheme.Light
-            app.styleHints().setColorScheme(scheme)
+            def sync_caption_theme() -> None:
+                scheme = Qt.ColorScheme.Dark if session.settings.palette["isDark"] else Qt.ColorScheme.Light
+                app.styleHints().setColorScheme(scheme)
+
+            session.settings.themeChanged.connect(sync_caption_theme)
+            sync_caption_theme()
         engine.setInitialProperties({
-            "theme": palette,
             "desktopSession": session,
             "backShortcuts": [
                 binding.toString(QKeySequence.SequenceFormat.PortableText)

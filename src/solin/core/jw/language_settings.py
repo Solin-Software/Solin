@@ -26,9 +26,10 @@ class JWLanguageSettingsStore:
         )
 
     def media_language_code(self) -> str:
-        code = self.settings.string(SettingsKey.MEDIA_LANGUAGE_CODE)
-        if code:
-            return code
+        code = self.settings.value(SettingsKey.MEDIA_LANGUAGE_CODE)
+        if code is not None:
+            # An explicitly empty code follows the interface language.
+            return str(code)
 
         legacy = self.legacy_settings.string(SettingsKey.LEGACY_JW_LANGUAGE)
         if legacy:

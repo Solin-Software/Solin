@@ -97,7 +97,7 @@ def desktop_package_root(tmp_path):
         """
         import QtQuick
         Window {
-            property var theme
+            readonly property var theme: desktopSession.settings.palette
             required property QtObject desktopSession
             property var backShortcuts
             readonly property string receivedBackShortcuts: JSON.stringify(backShortcuts)

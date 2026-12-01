@@ -1,0 +1,7 @@
+module Solin.Desktop.Settings
+SettingsPage SettingsPage.qml
+SettingsHeader SettingsHeader.qml
+internal SettingsChoice SettingsChoice.qml
+internal SettingsGroup SettingsGroup.qml
+internal SettingsLanguageChoice SettingsLanguageChoice.qml
+internal SettingsMeetingRow SettingsMeetingRow.qml

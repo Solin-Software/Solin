@@ -2,6 +2,7 @@ import QtQuick
 import Solin.Desktop.Browser
 import Solin.Desktop.Library
 import Solin.Desktop.Scenes
+import Solin.Desktop.Settings
 import Solin.Desktop.Theme
 import Solin.Desktop.Timer
 
@@ -9,6 +10,8 @@ Main {
     id: workspace
 
     required property QtObject desktopSession
+    theme: desktopSession.settings.palette
+    reduceMotion: desktopSession.settings.reduceMotion
     property Item browserPage: null
     property Item currentPage: null
     property QtObject projectionCommand: null
@@ -17,6 +20,7 @@ Main {
         "browser": { header: browserHeader, page: null },
         "library": { header: libraryHeader, page: libraryPage },
         "scenes": { header: scenesHeader, page: scenesPage },
+        "settings": { header: settingsHeader, page: settingsPage },
         "talk-theme": { header: themeHeader, page: themePage },
         "timer": { header: timerHeader, page: timerPage }
     })
@@ -65,6 +69,14 @@ Main {
                     workspace.projectionCommand.start(browser)
             }
         }
+    }
+    Component {
+        id: settingsPage
+        SettingsPage { settingsModel: workspace.desktopSession.settings; theme: workspace.theme }
+    }
+    Component {
+        id: settingsHeader
+        SettingsHeader { theme: workspace.theme }
     }
     Component {
         id: timerPage
