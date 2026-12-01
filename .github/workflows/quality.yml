@@ -136,6 +136,8 @@ jobs:
             libpulse0 \
             libwebkit2gtk-4.1-dev \
             libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-keysyms1 \
             libxkbcommon-x11-0 \
             openbox \
             pkg-config \
@@ -198,14 +200,14 @@ jobs:
             openbox --sm-disable &
             window_manager=$!
             trap "kill $window_manager 2>/dev/null || true" EXIT
-            python -m pytest tests/integration/test_desktop_titlebar_native.py
+            python -m pytest -s tests/integration/test_desktop_titlebar_native.py
           '
 
       - name: Native Qt Quick desktop shell on Windows
         if: runner.os == 'Windows'
         env:
           QT_QPA_PLATFORM: windows
-        run: python -m pytest tests/integration/test_desktop_titlebar_native.py
+        run: python -m pytest tests/integration/test_desktop_titlebar_native.py tests/integration/test_desktop_browser.py
 
       - name: Python suites on Linux
         if: runner.os == 'Linux'
