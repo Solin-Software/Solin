@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 import traceback
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -15,6 +15,7 @@ import pytest
 
 from solin.core.foundation.runtime_paths import RuntimePaths
 from solin.desktop.browser import create_browser_session
+from tests._http import ThreadingLoopbackHTTPServer
 from tests._paths import REPO_ROOT
 
 
@@ -56,8 +57,9 @@ def test_browser_through_desktop_entrypoint(mode, tmp_path):
     if mode == "native" and (sys.platform != "win32" or os.environ.get("QT_QPA_PLATFORM") != "windows"):
         pytest.skip("run with QT_QPA_PLATFORM=windows for the native WebView2 smoke")
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), _Site) as server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+    with ThreadingLoopbackHTTPServer(_Site) as server:
+        worker = threading.Thread(target=server.serve_forever)
+        worker.start()
         try:
             process = subprocess.run(
                 [sys.executable, "-m", "tests.integration.test_desktop_browser", mode,
@@ -77,6 +79,7 @@ def test_browser_through_desktop_entrypoint(mode, tmp_path):
             )
         finally:
             server.shutdown()
+            worker.join()
 
     assert process.returncode == 0, process.stdout + process.stderr
     assert f"browser smoke passed: {mode}" in process.stdout
