@@ -14855,4 +14855,30 @@ Stop the projection and try again.</source>
 Зупиніть проекцію та спробуйте знову.</translation>
     </message>
 </context>
+<context>
+    <name>BrowserHeader</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserHeader.qml" line="56"/>
+        <source>Forward</source>
+        <translation>Уперед</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserPage</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserPage.qml" line="27"/>
+        <source>Enter a valid URL.</source>
+        <translation>Введіть дійсну URL-адресу.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserPage.qml" line="37"/>
+        <source>Could not load this page.</source>
+        <translation>Не вдалося завантажити цю сторінку.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserPage.qml" line="62"/>
+        <source>Browser unavailable</source>
+        <translation>Браузер недоступний</translation>
+    </message>
+</context>
 </TS>

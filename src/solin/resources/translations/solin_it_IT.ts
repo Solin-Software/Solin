@@ -14808,4 +14808,30 @@ Stop the projection and try again.</source>
 Ferma la proiezione e riprova.</translation>
     </message>
 </context>
+<context>
+    <name>BrowserHeader</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserHeader.qml" line="56"/>
+        <source>Forward</source>
+        <translation>Avanti</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserPage</name>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserPage.qml" line="27"/>
+        <source>Enter a valid URL.</source>
+        <translation>Inserisci un URL valido.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserPage.qml" line="37"/>
+        <source>Could not load this page.</source>
+        <translation>Impossibile caricare questa pagina.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/Desktop/Browser/BrowserPage.qml" line="62"/>
+        <source>Browser unavailable</source>
+        <translation>Browser non disponibile</translation>
+    </message>
+</context>
 </TS>

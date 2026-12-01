@@ -1,0 +1,3 @@
+module Solin.Desktop.Browser
+BrowserPage BrowserPage.qml
+BrowserHeader BrowserHeader.qml

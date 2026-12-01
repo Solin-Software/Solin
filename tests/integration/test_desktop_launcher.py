@@ -31,6 +31,21 @@ sys.modules["PySide6.QtQuickWidgets"] = None
 sys.modules["solin.bootstrap.application"] = None
 from solin.desktop import application
 application.package_root = lambda: Path(root)
+received_back_shortcuts = None
+timeline = application.startup_timeline()
+original_mark = timeline.mark
+
+def observe_startup(name, **kwargs):
+    global received_back_shortcuts
+    result = original_mark(name, **kwargs)
+    if name == "qml_root_created":
+        app = QCoreApplication.instance()
+        engine = app.findChild(application.QQmlApplicationEngine)
+        window, = engine.rootObjects()
+        received_back_shortcuts = json.loads(window.property("receivedBackShortcuts"))
+    return result
+
+timeline.mark = observe_startup
 try:
     if target == "solin.desktop":
         runpy.run_module(target, run_name="__main__", alter_sys=True)
@@ -40,15 +55,14 @@ try:
 except SystemExit as exit:
     app = QCoreApplication.instance()
     settings = QSettings()
-    engines = app.findChildren(application.QQmlApplicationEngine)
-    roots = engines[0].rootObjects() if engines else []
     print(json.dumps({
         "qt_type": type(app).__name__,
         "data": QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation),
         "organization": settings.organizationName(),
         "application": settings.applicationName(),
         "has_language_manager": app.findChild(application.LanguageManager) is not None,
-        "back_shortcuts": json.loads(roots[0].property("receivedBackShortcuts")) if roots else None,
+        "back_shortcuts": received_back_shortcuts,
+        "engine_released": app.findChild(application.QQmlApplicationEngine) is None,
         "platform_back_bindings": [
             binding.toString(QKeySequence.SequenceFormat.PortableText)
             for binding in QKeySequence.keyBindings(QKeySequence.StandardKey.Back)
@@ -78,12 +92,13 @@ def desktop_package_root(tmp_path):
     root = tmp_path / "source"
     module = root / "qml" / "Solin" / "Desktop"
     module.mkdir(parents=True)
-    (module / "qmldir").write_text("module Solin.Desktop\nMain 1.0 Main.qml\n", encoding="utf-8")
-    (module / "Main.qml").write_text(
+    (module / "qmldir").write_text("module Solin.Desktop\nWorkspace Workspace.qml\n", encoding="utf-8")
+    (module / "Workspace.qml").write_text(
         """
         import QtQuick
         Window {
             property var theme
+            required property QtObject browserSession
             property var backShortcuts
             readonly property string receivedBackShortcuts: JSON.stringify(backShortcuts)
             Timer {
@@ -129,6 +144,7 @@ def test_desktop_entry_runs_quick_window_with_separate_settings_and_ipc(
     assert identity["application"] != original_identity.qt_application_name
     assert Path(identity["data"]).name == identity["application"]
     assert identity["has_language_manager"]
+    assert identity["engine_released"]
     assert identity["back_shortcuts"] == [
         binding for binding in identity["platform_back_bindings"] if binding != "Backspace"
     ]

@@ -1,5 +1,6 @@
 module Solin.Desktop
 Main Main.qml
+Workspace Workspace.qml
 internal ChromeButton ChromeButton.qml
 internal ShellIcon ShellIcon.qml
 internal Sidebar Sidebar.qml

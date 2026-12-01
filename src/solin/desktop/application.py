@@ -5,7 +5,7 @@ import os
 from dataclasses import replace
 from uuid import uuid4
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtGui import QGuiApplication, QKeySequence, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -20,6 +20,7 @@ from solin.core.foundation.runtime_paths import RuntimePaths
 from solin.core.foundation.settings_store import GlobalSettingsStore, SettingsStore
 from solin.core.i18n.manager import LanguageManager
 from solin.core.jw.language_settings import JWLanguageSettingsStore
+from solin.desktop.browser import create_browser_session
 from solin.styles.themes.registry import DEFAULT_THEME_ID, get_theme
 
 log = logging.getLogger(__name__)
@@ -53,8 +54,14 @@ def _run_window(
     try:
         language.language_changed.connect(engine.retranslate)
         backspace = QKeySequence(Qt.Key.Key_Backspace)
+        palette = get_theme(DEFAULT_THEME_ID).qml_palette()
+        if app.platformName() == "windows":
+            # Qt draws the native caption foreground from the application color scheme.
+            scheme = Qt.ColorScheme.Dark if palette["isDark"] else Qt.ColorScheme.Light
+            app.styleHints().setColorScheme(scheme)
         engine.setInitialProperties({
-            "theme": get_theme(DEFAULT_THEME_ID).qml_palette(),
+            "theme": palette,
+            "browserSession": create_browser_session("preview"),
             "backShortcuts": [
                 binding.toString(QKeySequence.SequenceFormat.PortableText)
                 for binding in QKeySequence.keyBindings(QKeySequence.StandardKey.Back)
@@ -62,15 +69,20 @@ def _run_window(
             ],
         })
         # The selected import root is local, so loading is synchronous.
-        engine.loadFromModule(_MODULE_URI, "Main")
+        engine.loadFromModule(_MODULE_URI, "Workspace")
         roots = engine.rootObjects()
         if len(roots) != 1 or not isinstance(roots[0], QWindow):
-            log.error("%s.Main did not create a window", _MODULE_URI)
+            log.error("%s.Workspace did not create a window", _MODULE_URI)
             return 1
         window_ref[0] = roots[0]
         startup_timeline().mark("qml_root_created")
         return app.exec()
     finally:
+        window_ref[0] = None
+        # Destroy the Quick scene and its native children on the GUI thread
+        # while the application still owns a live platform integration.
+        engine.deleteLater()
+        QCoreApplication.sendPostedEvents(engine, QEvent.Type.DeferredDelete)
         language.shutdown()
 
 
