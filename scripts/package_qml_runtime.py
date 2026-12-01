@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -14,12 +15,16 @@ log = logging.getLogger(__name__)
 
 
 DEFAULT_QT_QML_MODULES = [
+    "Qt/labs/folderlistmodel",
     "QtQml",
+    "QtQml/Models",
     "QtQuick",
     "QtQuick/Controls",
     "QtQuick/Controls/impl",
     "QtQuick/Controls/Basic",
     "QtQuick/Controls/Basic/impl",
+    "QtQuick/Dialogs",
+    "QtQuick/Dialogs/quickimpl",
     "QtQuick/Effects",
     "QtQuick/Layouts",
     "QtQuick/Templates",
@@ -28,6 +33,7 @@ MACOS_QT_RUNTIME_FRAMEWORKS = [
     "QtCore.framework",
     "QtDBus.framework",
     "QtGui.framework",
+    "QtLabsFolderListModel.framework",
     "QtNetwork.framework",
     "QtOpenGL.framework",
     "QtQml.framework",
@@ -39,6 +45,9 @@ MACOS_QT_RUNTIME_FRAMEWORKS = [
     "QtQuickControls2Basic.framework",
     "QtQuickControls2BasicStyleImpl.framework",
     "QtQuickControls2Impl.framework",
+    "QtQuickDialogs2.framework",
+    "QtQuickDialogs2QuickImpl.framework",
+    "QtQuickDialogs2Utils.framework",
     "QtQuickEffects.framework",
     "QtQuickLayouts.framework",
     "QtQuickTemplates2.framework",
@@ -191,9 +200,12 @@ def _copy_qml_module_root(module_source: Path, module_target: Path) -> None:
     module_target.mkdir(parents=True)
 
     for entry in module_source.iterdir():
-        if entry.is_dir():
-            continue
-        shutil.copy2(entry, module_target / entry.name)
+        target = module_target / entry.name
+        if not entry.is_dir():
+            shutil.copy2(entry, target)
+        elif entry.name == "qml":
+            # Qt Quick Dialogs stores module-local components and style variants here.
+            shutil.copytree(entry, target)
 
 
 def stage_qt_qml_runtime(output_dir: Path, module_names: list[str]) -> list[Path]:
@@ -277,9 +289,11 @@ def stage_windows_qt_quick_libraries(output_dir: Path) -> list[Path]:
 
     patterns = [
         "opengl32sw.dll",
+        "Qt6LabsFolderListModel.dll",
         "Qt6Multimedia.dll",
         "Qt6MultimediaQuick.dll",
         "Qt6QuickControls2*.dll",
+        "Qt6QuickDialogs2*.dll",
         "Qt6QuickEffects.dll",
         "Qt6QuickLayouts.dll",
         "Qt6QuickTemplates2.dll",
@@ -322,13 +336,15 @@ def linux_shared_library_dependencies(binary: Path) -> list[str]:
 
 
 def stage_linux_qt_quick_libraries(output_dir: Path, qml_runtime_dir: Path) -> list[Path]:
+    """Stage wheel libraries and link QML plugins using the packaged relative layout."""
     source_root = find_qt_library_dir(["libQt6Core.so*"])
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for old_library in output_dir.glob("libQt6*.so*"):
         old_library.unlink()
 
-    pending = sorted(qml_runtime_dir.rglob("*.so"))
+    plugins = sorted(qml_runtime_dir.rglob("*.so"))
+    pending = plugins.copy()
     inspected: set[Path] = set()
     staged: dict[str, Path] = {}
 
@@ -340,18 +356,19 @@ def stage_linux_qt_quick_libraries(output_dir: Path, qml_runtime_dir: Path) -> l
         inspected.add(binary)
 
         for dependency in linux_shared_library_dependencies(binary):
-            if not dependency.startswith("libQt6") or ".so" not in dependency:
-                continue
             if dependency in staged:
                 continue
 
             source = source_root / dependency
             if not source.is_file():
-                raise SystemExit(
-                    f"Required Linux Qt runtime library was not found: {source} "
-                    f"(needed by {binary})"
-                )
+                if dependency.startswith("libQt6"):
+                    raise SystemExit(
+                        f"Required Linux Qt runtime library was not found: {source} "
+                        f"(needed by {binary})"
+                    )
+                continue
 
+            # Preserve wheel-private dependencies such as ICU alongside Qt.
             target = output_dir / dependency
             shutil.copy2(source, target)
             staged[dependency] = target
@@ -362,6 +379,11 @@ def stage_linux_qt_quick_libraries(output_dir: Path, qml_runtime_dir: Path) -> l
             f"No Linux Qt runtime libraries were required by QML plugins in {qml_runtime_dir}."
         )
 
+    for plugin in plugins:
+        relative_libs = Path(os.path.relpath(output_dir, plugin.parent)).as_posix()
+        runpath = "$ORIGIN" if relative_libs == "." else f"$ORIGIN/{relative_libs}"
+        subprocess.run(["patchelf", "--set-rpath", runpath, str(plugin)], check=True)
+
     return [staged[name] for name in sorted(staged)]
 
 
@@ -370,7 +392,11 @@ def main() -> int:
     parser.add_argument("--source-dir", type=Path, required=True)
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--qt-qml-output-dir", type=Path)
-    parser.add_argument("--qt-library-output-dir", type=Path)
+    parser.add_argument(
+        "--qt-library-output-dir",
+        type=Path,
+        help="Stage native libraries. On Linux, preserve their final layout relative to the QML output.",
+    )
     parser.add_argument("--qt-framework-output-dir", type=Path)
     parser.add_argument(
         "--qt-qml-module",

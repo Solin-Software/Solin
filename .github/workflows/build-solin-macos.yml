@@ -257,15 +257,8 @@ jobs:
 
           runtime_binaries=()
           while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
-            find "$BUNDLE" \
-              \( -path "*/PySide6/qml/QtQuick/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Layouts/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/Basic/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Templates/*.dylib" \
-              -o -path "*/PySide6/qml/QtQml/*.dylib" \
-              \) \
-              -type f
+            find "$BUNDLE" -type f -path "*/PySide6/qml/*" \
+              \( -name "*.dylib" -o -name "*.so" \)
           )
           while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
             find "$MACOS_DIR" -maxdepth 1 -type f -name "Qt*"
@@ -335,6 +328,14 @@ jobs:
             echo "::error::qtquicktemplates2plugin binary was not packaged in the app bundle."
             exit 1
           fi
+          for plugin in QtQuick/Dialogs/libqtquickdialogsplugin \
+                        QtQuick/Dialogs/quickimpl/libqtquickdialogs2quickimplplugin \
+                        Qt/labs/folderlistmodel/libqmlfolderlistmodelplugin; do
+            if ! find "$BUNDLE" -type f \( -path "*/PySide6/qml/$plugin.dylib" -o -path "*/PySide6/qml/$plugin.so" \) -print -quit | grep -q .; then
+              echo "::error::Missing Qt Quick Dialogs plugin: $plugin"
+              exit 1
+            fi
+          done
           if find "$BUNDLE" -path "*/PySide6/lib/Qt*.framework" -print -quit | grep -q .; then
             echo "::error::Qt frameworks must not be packaged under PySide6/lib because they duplicate Nuitka's Qt runtime."
             exit 1
@@ -385,15 +386,8 @@ jobs:
           fi
           runtime_binaries=()
           while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
-            find "$BUNDLE" \
-              \( -path "*/PySide6/qml/QtQuick/libqtquick2plugin.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Layouts/*qquicklayoutsplugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/*qtquickcontrols2plugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/Basic/*qtquickcontrols2basicstyleplugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Templates/*qtquicktemplates2plugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQml/*.dylib" \
-              \) \
-              -type f
+            find "$BUNDLE" -type f -path "*/PySide6/qml/*" \
+              \( -name "*.dylib" -o -name "*.so" \)
           )
           while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
             find "$BUNDLE/Contents/MacOS" -maxdepth 1 -type f -name "Qt*"

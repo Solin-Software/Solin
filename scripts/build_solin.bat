@@ -100,9 +100,7 @@ if %ERRORLEVEL% NEQ 0 (
     --source-dir "%QML_SOURCE_DIR%" ^
     --archive "%QML_ARCHIVE%" ^
     --qt-qml-output-dir "%QT_QML_STAGE_DIR%" ^
-    --qt-library-output-dir "%QT_LIBRARY_STAGE_DIR%" ^
-    --qt-qml-module "QtQuick/Controls/impl" ^
-    --qt-qml-module "QtQuick/Controls/Basic/impl"
+    --qt-library-output-dir "%QT_LIBRARY_STAGE_DIR%"
 
 if %ERRORLEVEL% NEQ 0 (
     echo.
@@ -262,6 +260,21 @@ if not exist "%DIST%\PySide6\qml\QtQuick\Templates\qtquicktemplates2plugin.dll" 
     echo  [ERRO] Plugin QML qtquicktemplates2plugin.dll nao foi empacotado.
     pause
     exit /b 1
+)
+
+for %%F in (
+    PySide6\qml\QtQuick\Dialogs\qtquickdialogsplugin.dll
+    PySide6\qml\QtQuick\Dialogs\quickimpl\qtquickdialogs2quickimplplugin.dll
+    PySide6\qml\Qt\labs\folderlistmodel\qmlfolderlistmodelplugin.dll
+    Qt6QuickDialogs2.dll
+    Qt6QuickDialogs2QuickImpl.dll
+    Qt6QuickDialogs2Utils.dll
+    Qt6LabsFolderListModel.dll
+) do (
+    if not exist "%DIST%\%%F" (
+        echo  [ERRO] Runtime Qt Quick Dialogs incompleto: %%F
+        exit /b 1
+    )
 )
 
 if not exist "%DIST%\Qt6QuickLayouts.dll" (

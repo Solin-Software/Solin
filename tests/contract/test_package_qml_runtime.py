@@ -59,7 +59,9 @@ def test_stage_qt_qml_runtime_copies_selected_modules_without_unused_submodules(
     source_root = tmp_path / "PySide6" / "qml"
     output_root = tmp_path / "out"
     module_files = {
+        "Qt/labs/folderlistmodel": ["qmldir", "libqmlfolderlistmodelplugin.dylib"],
         "QtQml": ["qmldir", "libqmlplugin.dylib"],
+        "QtQml/Models": ["qmldir", "libmodelsplugin.dylib"],
         "QtQml/StateMachine": ["qmldir", "libqtqmlstatemachineplugin.dylib"],
         "QtQml/XmlListModel": ["qmldir", "libqmlxmllistmodelplugin.dylib"],
         "QtQuick": ["qmldir", "libqtquick2plugin.dylib"],
@@ -68,6 +70,8 @@ def test_stage_qt_qml_runtime_copies_selected_modules_without_unused_submodules(
         "QtQuick/Controls/Basic": ["qmldir", "libqtquickcontrols2basicstyleplugin.dylib"],
         "QtQuick/Controls/Basic/impl": ["qmldir", "libqtquickcontrols2basicstyleimplplugin.dylib"],
         "QtQuick/Controls/Material": ["qmldir", "libqtquickcontrols2materialstyleplugin.dylib"],
+        "QtQuick/Dialogs": ["qmldir", "libqtquickdialogsplugin.dylib"],
+        "QtQuick/Dialogs/quickimpl": ["qmldir", "libqtquickdialogs2quickimplplugin.dylib"],
         "QtQuick/Effects": ["qmldir", "libeffectsplugin.dylib"],
         "QtQuick/Layouts": ["qmldir", "libqquicklayoutsplugin.dylib"],
         "QtQuick/Templates": ["qmldir", "libqtquicktemplates2plugin.dylib"],
@@ -77,6 +81,9 @@ def test_stage_qt_qml_runtime_copies_selected_modules_without_unused_submodules(
         module_dir.mkdir(parents=True)
         for filename in filenames:
             (module_dir / filename).write_text(filename, encoding="utf-8")
+    file_dialog = "QtQuick/Dialogs/quickimpl/qml/FileDialog.qml"
+    (source_root / file_dialog).parent.mkdir()
+    (source_root / file_dialog).write_text("Item {}", encoding="utf-8")
 
     monkeypatch.setattr(package_qml_runtime, "find_qt_qml_runtime_dir", lambda: source_root)
 
@@ -101,6 +108,7 @@ def test_stage_qt_qml_runtime_copies_selected_modules_without_unused_submodules(
     assert (output_root / "QtQuick" / "Effects" / "libeffectsplugin.dylib").exists()
     assert (output_root / "QtQuick" / "Layouts" / "libqquicklayoutsplugin.dylib").exists()
     assert (output_root / "QtQuick" / "Templates" / "libqtquicktemplates2plugin.dylib").exists()
+    assert (output_root / file_dialog).read_text(encoding="utf-8") == "Item {}"
     assert not (output_root / "QtMultimedia").exists()
     assert not (output_root / "QtQml" / "StateMachine").exists()
     assert not (output_root / "QtQml" / "XmlListModel").exists()
@@ -131,6 +139,12 @@ def test_stage_macos_qt_quick_frameworks_stages_flat_runtime_libraries(tmp_path,
     assert (output_root / "QtQml").read_text(encoding="utf-8") == "QtQml.framework"
     assert (output_root / "QtOpenGL").read_text(encoding="utf-8") == "QtOpenGL.framework"
     assert (output_root / "QtQmlMeta").read_text(encoding="utf-8") == "QtQmlMeta.framework"
+    assert {
+        "QtLabsFolderListModel",
+        "QtQuickDialogs2",
+        "QtQuickDialogs2QuickImpl",
+        "QtQuickDialogs2Utils",
+    } <= staged_names
     assert not (output_root / "NotQt.framework").exists()
     assert not (output_root / "QtPdf.framework").exists()
     assert not (output_root / "QtQuickControls2Material").exists()
@@ -156,8 +170,12 @@ def test_stage_windows_qt_quick_libraries_includes_required_runtime(
     source_root.mkdir()
     for name in (
         "opengl32sw.dll",
+        "Qt6LabsFolderListModel.dll",
         "Qt6Multimedia.dll",
         "Qt6MultimediaQuick.dll",
+        "Qt6QuickDialogs2.dll",
+        "Qt6QuickDialogs2QuickImpl.dll",
+        "Qt6QuickDialogs2Utils.dll",
         "Qt6QuickEffects.dll",
         "Qt6QuickLayouts.dll",
     ):
@@ -168,8 +186,12 @@ def test_stage_windows_qt_quick_libraries_includes_required_runtime(
 
     assert {path.name for path in staged} == {
         "opengl32sw.dll",
+        "Qt6LabsFolderListModel.dll",
         "Qt6Multimedia.dll",
         "Qt6MultimediaQuick.dll",
+        "Qt6QuickDialogs2.dll",
+        "Qt6QuickDialogs2QuickImpl.dll",
+        "Qt6QuickDialogs2Utils.dll",
         "Qt6QuickEffects.dll",
         "Qt6QuickLayouts.dll",
     }
@@ -188,21 +210,22 @@ def test_stage_windows_qt_quick_libraries_requires_software_opengl_fallback(
         package_qml_runtime.stage_windows_qt_quick_libraries(tmp_path / "out")
 
 
-def test_stage_linux_qt_quick_libraries_copies_only_transitive_qt_dependencies(
+def test_stage_linux_qt_quick_libraries_copies_wheel_dependencies_and_relocates_plugins(
     tmp_path,
     monkeypatch,
 ):
     source_root = tmp_path / "PySide6" / "Qt" / "lib"
-    qml_root = tmp_path / "qml"
-    output_root = tmp_path / "out"
+    output_root = tmp_path / "main.dist"
+    qml_root = output_root / "PySide6" / "qml"
     source_root.mkdir(parents=True)
-    qml_root.mkdir()
 
-    plugin = qml_root / "libqtquickcontrols2plugin.so"
+    plugin = qml_root / "QtQuick" / "Controls" / "Basic" / "libqtquickcontrols2basicstyleplugin.so"
+    plugin.parent.mkdir(parents=True)
     controls = source_root / "libQt6QuickControls2Impl.so.6"
     templates = source_root / "libQt6QuickTemplates2.so.6"
+    icu = source_root / "libicuuc.so.73"
     unused = source_root / "libQt6Pdf.so.6"
-    for binary in (plugin, controls, templates, unused):
+    for binary in (plugin, controls, templates, icu, unused):
         binary.write_text(binary.name, encoding="utf-8")
 
     dependencies = {
@@ -211,7 +234,8 @@ def test_stage_linux_qt_quick_libraries_copies_only_transitive_qt_dependencies(
         templates.resolve(): [],
     }
     (source_root / "libQt6Core.so.6").write_text("core", encoding="utf-8")
-    dependencies[(source_root / "libQt6Core.so.6").resolve()] = []
+    dependencies[(source_root / "libQt6Core.so.6").resolve()] = [icu.name]
+    dependencies[icu.resolve()] = []
 
     monkeypatch.setattr(
         package_qml_runtime,
@@ -223,6 +247,12 @@ def test_stage_linux_qt_quick_libraries_copies_only_transitive_qt_dependencies(
         "linux_shared_library_dependencies",
         lambda binary: dependencies[binary.resolve()],
     )
+    patch_calls = []
+    monkeypatch.setattr(
+        package_qml_runtime.subprocess,
+        "run",
+        lambda args, *, check: patch_calls.append(args),
+    )
 
     staged = package_qml_runtime.stage_linux_qt_quick_libraries(output_root, qml_root)
 
@@ -230,5 +260,7 @@ def test_stage_linux_qt_quick_libraries_copies_only_transitive_qt_dependencies(
         "libQt6Core.so.6",
         "libQt6QuickControls2Impl.so.6",
         "libQt6QuickTemplates2.so.6",
+        "libicuuc.so.73",
     }
     assert not (output_root / "libQt6Pdf.so.6").exists()
+    assert patch_calls == [["patchelf", "--set-rpath", "$ORIGIN/../../../../..", str(plugin)]]

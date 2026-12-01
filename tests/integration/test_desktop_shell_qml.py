@@ -12,7 +12,11 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QSignalSpy, QTest
 
 from scripts.package_qml_runtime import (
-    DEFAULT_QT_QML_MODULES, build_qml_archive, stage_qt_qml_runtime,
+    DEFAULT_QT_QML_MODULES,
+    build_qml_archive,
+    find_qt_library_dir,
+    stage_linux_qt_quick_libraries,
+    stage_qt_qml_runtime,
 )
 from solin.styles.themes.registry import get_theme
 from tests._paths import REPO_ROOT
@@ -93,16 +97,24 @@ def _geometry(item):
 @pytest.mark.parametrize("packaged", [False, True], ids=["source", "resource"])
 def test_main_starts_without_a_composer_or_widgets(tmp_path, packaged):
     artifact = tmp_path / "desktop.rcc" if packaged else QML_ROOT
+    qml_runtime = tmp_path / "PySide6" / "qml"
     if packaged:
         build_qml_archive(QML_ROOT, artifact)
-        stage_qt_qml_runtime(tmp_path / "imports", DEFAULT_QT_QML_MODULES)
+        stage_qt_qml_runtime(qml_runtime, DEFAULT_QT_QML_MODULES)
+        if sys.platform == "linux":
+            stage_linux_qt_quick_libraries(tmp_path, qml_runtime)
+        elif sys.platform == "darwin":
+            # The smoke runs in Python, so keep the wheel's framework paths here.
+            (qml_runtime.parent / "lib").symlink_to(
+                find_qt_library_dir(["QtCore.framework"]), target_is_directory=True,
+            )
     result = subprocess.run(
         [
             sys.executable, "-c", """
 import sys
 from pathlib import Path
 from time import monotonic
-from PySide6.QtCore import QResource
+from PySide6.QtCore import QMetaObject, QResource, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuick import QQuickWindow
@@ -118,7 +130,7 @@ artifact = Path(sys.argv[1])
 if artifact.is_file():
     assert QResource.registerResource(str(artifact))
     engine.setImportPathList([
-        "qrc:/qt/qml", (artifact.parent / "imports").as_posix(), "qrc:/qt-project.org/imports",
+        "qrc:/qt/qml", sys.argv[2], "qrc:/qt-project.org/imports",
     ])
     workspace = QQmlComponent(engine)
     workspace.loadFromModule("Solin.Desktop", "Workspace")
@@ -144,10 +156,37 @@ deadline = monotonic() + 3
 while any(icon.implicitWidth() <= 0 for icon in icons) and monotonic() < deadline:
     QTest.qWait(5)
 assert all(icon.implicitWidth() > 0 and icon.width() == 18 for icon in icons)
+if artifact.is_file():
+    # Open the Qt Quick implementations used when platform dialogs are unavailable.
+    dialogs = QQmlComponent(engine)
+    dialogs.setData(b'''
+import QtQuick
+import QtQuick.Dialogs
+
+Item {
+    readonly property bool fileVisible: fileDialog.visible
+    readonly property bool colorVisible: colorDialog.visible
+    function openFile() { fileDialog.open() }
+    function openColor() { colorDialog.open() }
+    function closeDialogs() { fileDialog.close(); colorDialog.close() }
+
+    FileDialog { id: fileDialog; options: FileDialog.DontUseNativeDialog }
+    ColorDialog { id: colorDialog; options: ColorDialog.DontUseNativeDialog }
+}
+''', QUrl())
+    assert dialogs.isReady(), [error.toString() for error in dialogs.errors()]
+    item = dialogs.createWithInitialProperties({"parent": window.contentItem()})
+    assert item is not None, [error.toString() for error in dialogs.errors()]
+    for method, visibility in (("openFile", "fileVisible"), ("openColor", "colorVisible")):
+        assert QMetaObject.invokeMethod(item, method)
+        app.processEvents()
+        assert item.property(visibility), method
+        assert QMetaObject.invokeMethod(item, "closeDialogs")
 assert not warnings, [warning.toString() for warning in warnings]
 window.close()
 """,
             str(artifact),
+            qml_runtime.as_posix(),
         ],
         env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
         capture_output=True,

@@ -14,7 +14,6 @@ fi
 QML_STAGE_ROOT="${WORK_ROOT}/qml-runtime"
 QML_ARCHIVE="${QML_STAGE_ROOT}/solin-qml.rcc"
 QML_QT_DIR="${QML_STAGE_ROOT}/PySide6/qml"
-QT_LIBRARY_DIR="${QML_STAGE_ROOT}/qt-libs"
 TRANSLATIONS_DIR="${WORK_ROOT}/translations/linux"
 DIST_DIR="${WORK_ROOT}/main.dist"
 FINAL_DIST_DIR="${OUTPUT_ROOT}/main.dist"
@@ -216,9 +215,7 @@ rm -rf "${QML_STAGE_ROOT}" "${DIST_DIR}" "${WORK_ROOT}/main.build"
     --source-dir src/solin/qml \
     --archive "${QML_ARCHIVE}" \
     --qt-qml-output-dir "${QML_QT_DIR}" \
-    --qt-library-output-dir "${QT_LIBRARY_DIR}" \
-    --qt-qml-module QtQuick/Controls/impl \
-    --qt-qml-module QtQuick/Controls/Basic/impl
+    --qt-library-output-dir "${QML_STAGE_ROOT}"
 
 qml_binary_args=()
 if find "${QML_QT_DIR}" -name '*.so' -print -quit | grep -q .; then
@@ -287,7 +284,8 @@ rm -f "${DIST_DIR}/PySide6/qt-plugins/imageformats/libqtiff.so"
 [[ -f "${DIST_DIR}/PySide6/qml/QtQuick/Controls/libqtquickcontrols2plugin.so" ]] || fail \
     "QtQuick Controls QML plugin is missing."
 
-find "${QT_LIBRARY_DIR}" -maxdepth 1 -type f -name 'libQt6*.so*' \
+# Preserve the staging layout so QML plugins resolve the root libraries via $ORIGIN.
+find "${QML_STAGE_ROOT}" -maxdepth 1 -type f -name 'lib*.so*' \
     -exec cp -f {} "${DIST_DIR}/" \;
 
 # Qt's XCB platform plugin depends on a small set of helper libraries that are
@@ -344,8 +342,6 @@ for license_source in "${license_sources[@]}"; do
 done
 
 while IFS= read -r plugin; do
-    relative_root="$(realpath --relative-to="$(dirname "${plugin}")" "${DIST_DIR}")"
-    patchelf --add-rpath "\$ORIGIN/${relative_root}" "${plugin}"
     unresolved="$(ldd "${plugin}" | grep 'not found' || true)"
     if [[ -n "${unresolved}" ]]; then
         printf '%s\n' "${unresolved}" >&2
