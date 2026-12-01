@@ -19,7 +19,7 @@ def test_app_qml_archive_exposes_the_named_modules(tmp_path):
             resource = QFile(f":/qt/qml/{relative}")
             assert resource.open(QIODevice.OpenModeFlag.ReadOnly)
             try:
-                assert bytes(resource.readAll()) == (source_dir / relative).read_bytes()
+                assert resource.readAll().data() == (source_dir / relative).read_bytes()
             finally:
                 resource.close()
     finally:
@@ -248,6 +248,7 @@ def test_stage_linux_qt_quick_libraries_copies_wheel_dependencies_and_relocates_
         lambda binary: dependencies[binary.resolve()],
     )
     patch_calls = []
+    monkeypatch.setattr(package_qml_runtime.shutil, "which", lambda _name: "patchelf")
     monkeypatch.setattr(
         package_qml_runtime.subprocess,
         "run",

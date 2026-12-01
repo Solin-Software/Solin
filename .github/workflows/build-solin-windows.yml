@@ -129,9 +129,7 @@ jobs:
             --source-dir "src\solin\qml" `
             --archive "$env:BUILD_DIR\qml-runtime\solin-qml.rcc" `
             --qt-qml-output-dir "$env:BUILD_DIR\qml-runtime\PySide6\qml" `
-            --qt-library-output-dir "$env:BUILD_DIR\qml-runtime\qt-libs" `
-            --qt-qml-module "QtQuick/Controls/impl" `
-            --qt-qml-module "QtQuick/Controls/Basic/impl"
+            --qt-library-output-dir "$env:BUILD_DIR\qml-runtime\qt-libs"
 
       - name: Compile translation catalogs
         shell: pwsh
@@ -300,6 +298,19 @@ jobs:
           }
           if (-not (Test-Path (Join-Path $dist "Qt6QuickTemplates2.dll"))) {
             throw "Qt6QuickTemplates2.dll was not packaged."
+          }
+          foreach ($file in @(
+            "PySide6\qml\QtQuick\Dialogs\qtquickdialogsplugin.dll",
+            "PySide6\qml\QtQuick\Dialogs\quickimpl\qtquickdialogs2quickimplplugin.dll",
+            "PySide6\qml\Qt\labs\folderlistmodel\qmlfolderlistmodelplugin.dll",
+            "Qt6QuickDialogs2.dll",
+            "Qt6QuickDialogs2QuickImpl.dll",
+            "Qt6QuickDialogs2Utils.dll",
+            "Qt6LabsFolderListModel.dll"
+          )) {
+            if (-not (Test-Path -LiteralPath (Join-Path $dist $file) -PathType Leaf)) {
+              throw "Missing Qt Quick Dialogs runtime file: $file"
+            }
           }
           Write-Host "Solin QML resource archive verified."
 

@@ -285,8 +285,7 @@ rm -f "${DIST_DIR}/PySide6/qt-plugins/imageformats/libqtiff.so"
     "QtQuick Controls QML plugin is missing."
 
 # Preserve the staging layout so QML plugins resolve the root libraries via $ORIGIN.
-find "${QML_STAGE_ROOT}" -maxdepth 1 -type f -name 'lib*.so*' \
-    -exec cp -f {} "${DIST_DIR}/" \;
+cp -f "${QML_STAGE_ROOT}"/lib*.so* "${DIST_DIR}/"
 
 # Qt's XCB platform plugin depends on a small set of helper libraries that are
 # absent from some minimal desktop installations. Bundle only those stable XCB
@@ -341,13 +340,14 @@ for license_source in "${license_sources[@]}"; do
         "${DIST_DIR}/licenses/$(basename "$(dirname "${license_source}")").txt"
 done
 
-while IFS= read -r plugin; do
-    unresolved="$(ldd "${plugin}" | grep 'not found' || true)"
-    if [[ -n "${unresolved}" ]]; then
-        printf '%s\n' "${unresolved}" >&2
+while IFS= read -r staged_plugin; do
+    plugin="${DIST_DIR}/${staged_plugin#"${QML_STAGE_ROOT}/"}"
+    [[ -f "${plugin}" ]] || fail "QML plugin was not packaged: ${plugin}"
+    if ! dependencies="$(LC_ALL=C ldd "${plugin}")" || [[ "${dependencies}" == *"not found"* ]]; then
+        printf '%s\n' "${dependencies}" >&2
         fail "Packaged QML plugin has unresolved shared-library dependencies: ${plugin}"
     fi
-done < <(find "${DIST_DIR}/PySide6/qml" -type f -name '*.so' | sort)
+done < <(find "${QML_QT_DIR}" -type f -name '*.so' | sort)
 
 for library_name in "${xcb_helper_libraries[@]}"; do
     [[ -f "${DIST_DIR}/${library_name}" ]] \

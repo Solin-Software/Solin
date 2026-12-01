@@ -324,6 +324,7 @@ def linux_shared_library_dependencies(binary: Path) -> list[str]:
             check=True,
             capture_output=True,
             text=True,
+            env={**os.environ, "LC_ALL": "C"},
         )
     except FileNotFoundError as exc:
         raise SystemExit(
@@ -337,6 +338,10 @@ def linux_shared_library_dependencies(binary: Path) -> list[str]:
 
 def stage_linux_qt_quick_libraries(output_dir: Path, qml_runtime_dir: Path) -> list[Path]:
     """Stage wheel libraries and link QML plugins using the packaged relative layout."""
+    patchelf = shutil.which("patchelf")
+    if not patchelf:
+        raise SystemExit("patchelf was not found. Install it before staging Linux Qt libraries.")
+
     source_root = find_qt_library_dir(["libQt6Core.so*"])
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -382,7 +387,7 @@ def stage_linux_qt_quick_libraries(output_dir: Path, qml_runtime_dir: Path) -> l
     for plugin in plugins:
         relative_libs = Path(os.path.relpath(output_dir, plugin.parent)).as_posix()
         runpath = "$ORIGIN" if relative_libs == "." else f"$ORIGIN/{relative_libs}"
-        subprocess.run(["patchelf", "--set-rpath", runpath, str(plugin)], check=True)
+        subprocess.run([patchelf, "--set-rpath", runpath, str(plugin)], check=True)
 
     return [staged[name] for name in sorted(staged)]
 

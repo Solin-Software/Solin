@@ -96,13 +96,14 @@ def _geometry(item):
 
 @pytest.mark.parametrize("packaged", [False, True], ids=["source", "resource"])
 def test_main_starts_without_a_composer_or_widgets(tmp_path, packaged):
-    artifact = tmp_path / "desktop.rcc" if packaged else QML_ROOT
-    qml_runtime = tmp_path / "PySide6" / "qml"
+    dist = tmp_path / "main.dist"
+    artifact = dist / "solin" / "qml" / "solin-qml.rcc" if packaged else QML_ROOT
+    qml_runtime = dist / "PySide6" / "qml"
     if packaged:
         build_qml_archive(QML_ROOT, artifact)
         stage_qt_qml_runtime(qml_runtime, DEFAULT_QT_QML_MODULES)
         if sys.platform == "linux":
-            stage_linux_qt_quick_libraries(tmp_path, qml_runtime)
+            stage_linux_qt_quick_libraries(dist, qml_runtime)
         elif sys.platform == "darwin":
             # The smoke runs in Python, so keep the wheel's framework paths here.
             (qml_runtime.parent / "lib").symlink_to(
