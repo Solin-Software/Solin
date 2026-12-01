@@ -1,0 +1,4 @@
+module Solin.Desktop.Playlists
+PlaylistsPage PlaylistsPage.qml
+PlaylistsHeader PlaylistsHeader.qml
+internal PlaylistsButton PlaylistsButton.qml
