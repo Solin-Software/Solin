@@ -62,7 +62,7 @@ def create_scenes_page_model(
             projection if projection is not None else ProjectionSession(),
             engine=engine,
         )
-    except BaseException:
+    except BaseException:  # noqa: BLE001 - release the opened workspace if startup is interrupted
         workspace.close()
         raise
     model = ScenesPageModel(runtime, parent=parent)
