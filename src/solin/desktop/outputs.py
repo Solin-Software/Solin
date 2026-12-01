@@ -19,6 +19,7 @@ from solin.core.scenes.composition import scene_uses_content_source
 from solin.core.scenes.engine import DEFAULT_ENGINE_STARTUP_DEADLINE_MS, SceneEngineCapabilities
 from solin.core.scenes.model import BusId
 from solin.desktop.browser_projection import BrowserProjection
+from solin.desktop.image_projection import ImageProjection
 
 
 log = logging.getLogger(__name__)
@@ -305,6 +306,10 @@ class DesktopOutputs:
                 parent,
             )
             cleanup.callback(self.browser_command.close)
+            self.image = ImageProjection(
+                session, scene_runtime, self.content_ingress, self.program_egress, self.start, parent,
+            )
+            cleanup.callback(self.image.close)
             self._cleanup = cleanup.pop_all()
 
     def start(self) -> Future[SceneEngineCapabilities]:

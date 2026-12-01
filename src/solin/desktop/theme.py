@@ -7,10 +7,10 @@ import logging
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import (
-    QBuffer, QByteArray, QCoreApplication, QIODevice, QObject, Property, QRunnable,
+    QBuffer, QByteArray, QCoreApplication, QIODevice, QMetaObject, QObject, Property, QRunnable,
     QSaveFile, QSize, Qt, QThreadPool, QTimer, QUrl, Signal, Slot,
 )
 from PySide6.QtGui import QFontDatabase
@@ -31,6 +31,9 @@ from solin.core.talk_theme.repository import (
     TalkThemeAssetError, TalkThemeAssetErrorCode, TalkThemeAssetStore, TalkThemeRepository,
 )
 from solin.core.talk_theme.settings import CustomColorSettings, OutputAspectSettings, merge_custom_colors
+
+if TYPE_CHECKING:
+    from solin.desktop.image_projection import ImageProjection
 
 log = logging.getLogger(__name__)
 
@@ -112,6 +115,7 @@ class ThemeSession(QObject):
     backgroundChanged = Signal()
     colorsChanged = Signal()
     importChanged = Signal()
+    projectionChanged = Signal()
     outputChanged = Signal()
     renderChanged = Signal()
     statusChanged = Signal()
@@ -133,6 +137,8 @@ class ThemeSession(QObject):
         self._output_settings = output_settings
         self._color_settings = color_settings
         self._project = project
+        self._projection_command: ImageProjection | None = None
+        self._projection_connection: QMetaObject.Connection | None = None
         self._projection_windows = projection_windows
         self._follow_output = output_settings.follow_output_aspect()
         self._target = self._resolve_target()
@@ -150,6 +156,7 @@ class ThemeSession(QObject):
         self._status = ""
         self._import_task: _ImportImage | None = None
         self._grab: QQuickItemGrabResult | None = None
+        self._capturing_projection = False
         self._render_timeout = QTimer(self, singleShot=True, interval=_RENDER_TIMEOUT_MS)
         self._render_timeout.timeout.connect(self._render_timed_out)
 
@@ -224,6 +231,35 @@ class ThemeSession(QObject):
     @Property(bool, constant=True)
     def canProject(self) -> bool:
         return self._project is not None
+
+    @Property(str, notify=projectionChanged)
+    def projectionState(self) -> str:
+        return self._projection_command.state if self._projection_command is not None else "idle"
+
+    @Property(str, notify=projectionChanged)
+    def projectionErrorCode(self) -> str:
+        return self._projection_command.errorCode if self._projection_command is not None else ""
+
+    @Property(bool, notify=projectionChanged)
+    def projectionActive(self) -> bool:
+        return self._projection_command is not None and self._projection_command.active
+
+    def set_projection_command(self, command: ImageProjection | None) -> None:
+        """Bind the borrowed Program command after the composer acquires it on demand."""
+        if command is self._projection_command:
+            return
+        if self._projection_connection is not None:
+            QObject.disconnect(self._projection_connection)
+        self._projection_command = command
+        self._projection_connection = command.stateChanged.connect(self.projectionChanged) if command is not None else None
+        self.projectionChanged.emit()
+
+    @Slot()
+    def stopProjection(self) -> None:
+        if self._capturing_projection:
+            self.cancelRender()
+        if self._projection_command is not None:
+            self._projection_command.stop()
 
     @Property(bool, notify=renderChanged)
     def rendering(self) -> bool:
@@ -506,6 +542,7 @@ class ThemeSession(QObject):
             self._fail(_output_tr("The talk-theme image could not be prepared."))
             return
         self._grab = grab
+        self._capturing_projection = path is None
         grab.ready.connect(lambda: self._finish_render(grab, path, target))
         self._render_timeout.start()
         self._set_status(_tr("Preparing image…"))
@@ -566,7 +603,10 @@ class ThemeSession(QObject):
             self._fail(_tr("The talk theme could not be projected."))
             return
         if result.accepted:
-            self._set_status(QCoreApplication.translate("ProjectionBar", "Projected image"))
+            self._set_status(
+                "" if self._projection_command is not None
+                else QCoreApplication.translate("ProjectionBar", "Projected image")
+            )
         elif result.status == ProjectionResultStatus.BLOCKED:
             self._fail(result.message or _tr("Projection is currently protected."))
         else:
@@ -580,6 +620,7 @@ class ThemeSession(QObject):
     def _clear_render(self) -> None:
         self._render_timeout.stop()
         grab, self._grab = self._grab, None
+        self._capturing_projection = False
         if grab is not None:
             grab.ready.disconnect()
         self.renderChanged.emit()

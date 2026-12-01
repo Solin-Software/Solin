@@ -10,6 +10,7 @@ from PySide6.QtCore import QObject, Property
 from solin.core.foundation.runtime_paths import ProfilePaths, RuntimePaths
 from solin.core.i18n.manager import LanguageManager
 from solin.core.profiles.settings import ProfileSettings
+from solin.core.projection.result import ProjectionResult, ProjectionResultStatus
 from solin.desktop.browser import create_browser_session
 
 log = logging.getLogger(__name__)
@@ -97,7 +98,8 @@ class DesktopSession(QObject):
             settings = SettingsStore.for_namespace(self._organization, QSETTINGS_GLOBAL_APP)
             self._talk_theme = create_theme_session(
                 self._paths, output_settings=TalkThemeOutputSettingsStore(settings),
-                color_settings=TalkThemeSettingsStore.for_profile_settings(self._settings), parent=self,
+                color_settings=TalkThemeSettingsStore.for_profile_settings(self._settings),
+                project=self._project_theme, parent=self,
             )
             self._language.language_changed.connect(self._talk_theme.retranslate)
             self._cleanup.callback(self._talk_theme.cancelRender)
@@ -120,8 +122,7 @@ class DesktopSession(QObject):
             self._language.language_changed.connect(self._scenes.retranslate)
         return self._scenes
 
-    @Property(QObject)
-    def browserProgram(self) -> QObject | None:
+    def _get_outputs(self):
         if self._outputs is None:
             from solin.desktop.outputs import create_desktop_outputs
 
@@ -135,4 +136,17 @@ class DesktopSession(QObject):
                 log.exception("Could not open the desktop Program channels")
                 return None
             self._cleanup.callback(self._outputs.close)
-        return self._outputs.browser_command
+        return self._outputs
+
+    @Property(QObject)
+    def browserProgram(self) -> QObject | None:
+        outputs = self._get_outputs()
+        return outputs.browser_command if outputs is not None else None
+
+    def _project_theme(self, title: str, data: bytes, metadata: dict[str, str]) -> ProjectionResult:
+        outputs = self._get_outputs()
+        if outputs is None:
+            return ProjectionResult(ProjectionResultStatus.FAILED)
+        if self._talk_theme is not None:
+            self._talk_theme.set_projection_command(outputs.image)
+        return outputs.image.start(title, data, metadata)

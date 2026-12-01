@@ -9,6 +9,7 @@ RowLayout {
     required property var session
     property bool actionsEnabled: true
     readonly property bool compact: width < 630
+    readonly property bool projectionActive: session.projectionActive
     signal saveAsRequested()
     signal exportRequested()
     signal projectRequested()
@@ -45,6 +46,18 @@ RowLayout {
         onTriggered: header.projectRequested()
     }
 
+    Action {
+        id: projectionAction
+        text: header.projectionActive ? qsTranslate("ProjectionBar", "Stop projection") : projectAction.text
+        enabled: header.projectionActive || projectAction.enabled
+        onTriggered: {
+            if (header.projectionActive)
+                header.session.stopProjection()
+            else
+                header.projectRequested()
+        }
+    }
+
     Label {
         Layout.leftMargin: 12
         Layout.fillWidth: true
@@ -59,10 +72,10 @@ RowLayout {
     ToolButton { visible: !header.compact; action: exportAction; palette.buttonText: header.theme.textPrimary }
 
     ToolButton {
-        visible: header.compact
+        visible: header.compact || header.projectionActive
         Layout.rightMargin: 8
         text: "⋯"
-        Accessible.name: qsTranslate("TalkThemeEditorView", "More save options")
+        Accessible.name: qsTranslate("AdvancedTimerPage", "More")
         palette.buttonText: header.theme.textPrimary
         onClicked: actionsMenu.popup()
 
@@ -72,15 +85,17 @@ RowLayout {
             palette.windowText: header.theme.textPrimary
             palette.text: header.theme.textPrimary
 
-            MenuItem { action: saveAction }
-            MenuItem { action: saveAsAction }
-            MenuItem { action: exportAction }
+            MenuItem { visible: header.compact; height: visible ? implicitHeight : 0; action: saveAction }
+            MenuItem { visible: header.compact; height: visible ? implicitHeight : 0; action: saveAsAction }
+            MenuItem { visible: header.compact; height: visible ? implicitHeight : 0; action: exportAction }
+            MenuItem { visible: header.projectionActive; height: visible ? implicitHeight : 0; action: projectAction }
         }
     }
 
     ToolButton {
+        objectName: "desktopThemeProjectionAction"
         visible: header.session.canProject
-        action: projectAction
+        action: projectionAction
         palette.buttonText: header.theme.textPrimary
         Layout.rightMargin: 8
     }

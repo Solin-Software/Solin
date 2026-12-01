@@ -16,6 +16,24 @@ Pane {
     readonly property int selectedIndex: layers.findIndex(layer => layer.id === selectedLayer)
     readonly property bool editingEnabled: !session.rendering && !session.importing
     readonly property bool singleColumn: width < 880
+    readonly property bool projectionError: session.projectionState === "error" && !session.rendering
+    readonly property string projectionFeedback: {
+        switch (session.projectionState) {
+        case "starting": return qsTranslate("ScenesBridge", "Starting scene engine…")
+        case "waiting": return qsTranslate("ScenesEditorView", "Waiting for the first frame")
+        case "hidden": return qsTranslate("ScenesBridge", "%1 (unavailable)")
+            .arg(qsTranslate("TalkThemeEditorView", "Content"))
+        case "routed": return qsTranslate("ProjectionBar", "Projected image")
+        case "error":
+            switch (session.projectionErrorCode) {
+            case "busy": return qsTranslate("TalkThemeBridge", "Projection is currently protected.")
+            case "unavailable": return qsTranslate("ScenesBridge", "Scene engine unavailable")
+            case "notReady": return qsTranslate("TalkThemeEditorWidget", "Projection is not ready yet.")
+            default: return qsTranslate("TalkThemeBridge", "The talk theme could not be projected.")
+            }
+        default: return ""
+        }
+    }
 
     palette.window: theme.surfaceChrome
     palette.base: theme.bg
@@ -275,6 +293,7 @@ Pane {
 
     Label {
         id: statusMessage
+        objectName: "desktopThemeStatus"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -282,7 +301,8 @@ Pane {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         padding: 8
-        text: page.session.status
+        text: page.projectionError ? page.projectionFeedback : page.session.status || page.projectionFeedback
+        color: page.projectionError ? page.theme.dangerText : page.theme.textPrimary
         ToolTip.visible: statusHover.hovered && truncated
         ToolTip.text: text
         HoverHandler { id: statusHover }
