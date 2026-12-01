@@ -19,10 +19,6 @@ from sideview import quick
 
 from tests._paths import REPO_ROOT
 
-SIDEVIEW_VERSION = "0.5.0"
-SIDEVIEW_REQUIREMENT = f"sideview=={SIDEVIEW_VERSION}"
-
-
 def _project_metadata() -> dict:
     return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
@@ -113,11 +109,9 @@ def test_bundled_com_bindings_accept_other_windows_timestamps_but_require_genera
 
 
 def test_sideview_is_a_pinned_runtime_dependency():
-    pyproject = _project_metadata()
-    locked_requirements = (REPO_ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
-
-    assert SIDEVIEW_REQUIREMENT in pyproject["project"]["dependencies"]
-    assert SIDEVIEW_REQUIREMENT in locked_requirements
+    installed = Requirement(f"sideview=={version('sideview')}")
+    assert installed in _locked_requirements()
+    assert installed in [Requirement(dep) for dep in _project_metadata()["project"]["dependencies"]]
 
 
 def test_sideview_is_not_vendored_in_the_solin_source_tree():
@@ -140,8 +134,8 @@ def test_installed_sideview_distribution_provides_the_native_backend_and_quick_c
 
     package_dir = Path(sideview.__file__).resolve().parent
 
-    assert sideview.__version__ == SIDEVIEW_VERSION
-    assert version("sideview") == SIDEVIEW_VERSION
+    assert sideview.__version__ == version("sideview")
+    assert callable(quick.SideViewFrameOutput)
     assert (package_dir / native_name).is_file()
     assert Path(quick.__file__).resolve().with_name("SideView.qml").is_file()
 
