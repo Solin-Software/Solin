@@ -6,8 +6,9 @@ from threading import Thread
 from time import monotonic, sleep
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QThread, Signal
 from PySide6.QtGui import QColor, QImage
+from shiboken6 import isValid
 
 from solin.controllers.content_frame_ingress_controller import ContentFrameIngressController
 from solin.core.projection.application import ProjectionSession
@@ -226,6 +227,18 @@ def test_tab_destruction_and_teardown_leave_shared_ingress_reusable(program, out
     program.ingress.begin_presentation(program.session.presentation_session_id)
     program.ingress.submit_frame(_image("green"))
     program.wait_for_frame("green")
+
+
+def test_projection_destruction_preserves_the_gui_thread(output_projection):
+    gui_thread = QThread.currentThread()
+    projection, _ = output_projection
+    browser = QObject()
+    assert projection.start(browser)
+    projection.close()
+    projection.deleteLater()
+    QCoreApplication.sendPostedEvents(projection, QEvent.Type.DeferredDelete)
+
+    assert isValid(gui_thread)
 
 
 def test_activation_failure_detaches_source_and_keeps_program_idle(program):

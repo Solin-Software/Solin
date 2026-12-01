@@ -89,13 +89,15 @@ class BrowserProjection(QObject):
 
     @Slot(QObject, result=bool)
     def start(self, browser: QObject | None) -> bool:
-        """Attach the selected SideView item if Program's content slot is available."""
+        """Attach a GUI-owned SideView item if Program's content slot is available."""
+        # QObject.thread() in PySide6 6.11.1 ties the thread wrapper to the
+        # queried object. Destroying that object can invalidate the GUI thread.
         if (
-            self._closed
+            not QThread.isMainThread()
+            or self._closed
             or self._run is not None
             or browser is None
             or not isValid(browser)
-            or browser.thread() != self.thread()
             or self._session.has_active_projection()
         ):
             return False

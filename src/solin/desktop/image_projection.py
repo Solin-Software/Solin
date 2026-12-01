@@ -36,10 +36,11 @@ class _Presentation:
 class ImageProjection(QObject):
     """Own one generated-image presentation on the shared GUI-thread session.
 
-    Compose with the runtime, ingress, Program readback and idempotent starter
-    already used by the Browser. The caller owns them and closes this command
-    first. Acceptance means queued to ingress. ``routed`` requires the selected
-    Content scene and a Program readback sample. Samples carry no content epoch.
+    Compose with the GUI-owned runtime, ingress and Program readback and the
+    idempotent starter already used by the Browser. The caller owns them and
+    closes this command first. Acceptance means queued to ingress. ``routed``
+    requires the selected Content scene and a Program readback sample. Samples
+    carry no content epoch.
     """
 
     stateChanged = Signal()
@@ -54,9 +55,7 @@ class ImageProjection(QObject):
         start_program: Callable[[], Future[SceneEngineCapabilities]],
         parent: QObject | None = None,
     ) -> None:
-        if not QThread.isMainThread() or any(
-            member.thread() != QThread.currentThread() for member in (runtime, ingress, program_egress)
-        ):
+        if not QThread.isMainThread():
             raise RuntimeError("ImageProjection requires the Program services on the main Qt thread")
         super().__init__(parent)
         self._session = session
@@ -327,7 +326,7 @@ class ImageProjection(QObject):
             self.stateChanged.emit()
 
     def _require_gui_thread(self) -> None:
-        if self.thread() != QThread.currentThread():
+        if not QThread.isMainThread():
             raise RuntimeError("ImageProjection requires the main Qt thread")
 
 

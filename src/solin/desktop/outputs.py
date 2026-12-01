@@ -82,14 +82,14 @@ class BrowserProgramCommand(QObject):
 
     @Slot(QObject, result=bool)
     def start(self, browser: QObject | None) -> bool:
-        """Queue a tab request. A true result acknowledges the request, not delivery."""
+        """Queue a GUI-owned tab. A true result acknowledges the request, not delivery."""
         if (
-            self._closed
+            not QThread.isMainThread()
+            or self._closed
             or self._source is not None
             or self._projection.running
             or browser is None
             or not isValid(browser)
-            or browser.thread() != self.thread()
         ):
             return False
         if self._session.has_active_projection():
@@ -342,16 +342,13 @@ def create_desktop_outputs(
 ) -> DesktopOutputs:
     """Attach Program to the runtime configured with the same session and a scene engine.
 
-    Create once on the GUI thread before starting the engine. Close the returned
-    outputs before destroying the QML host or closing the scene runtime.
+    Create once on the GUI thread with a GUI-owned runtime and parent before
+    starting the engine. Close the returned outputs before destroying the QML
+    host or closing the scene runtime.
     Scene storage and the runtime itself remain owned by the composer.
     """
-    if (
-        not QThread.isMainThread()
-        or parent.thread() != QThread.currentThread()
-        or scene_runtime.thread() != parent.thread()
-    ):
-        raise RuntimeError("Desktop outputs require a scene runtime and owner on the GUI thread")
+    if not QThread.isMainThread():
+        raise RuntimeError("Desktop outputs must be created on the main Qt thread")
     if not scene_runtime.engine_configured:
         raise ValueError("Desktop outputs require a configured scene engine")
 
