@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 Window {
     id: root
@@ -232,20 +231,9 @@ Window {
             visible: root.sidebarActive
             acceptedButtons: Qt.AllButtons
             preventStealing: true
-            property point pressPosition
-            property bool dragged: false
-            onPressed: mouse => {
-                pressPosition = Qt.point(mouse.x, mouse.y)
-                dragged = false
-            }
-            onPositionChanged: mouse => {
-                if (pressed && Math.hypot(mouse.x - pressPosition.x, mouse.y - pressPosition.y)
-                    >= Qt.styleHints.startDragDistance)
-                    dragged = true
-            }
-            onClicked: mouse => {
-                if (!dragged && mouse.button === Qt.LeftButton)
-                    root.closeSidebar()
+            TapHandler {
+                gesturePolicy: TapHandler.DragThreshold
+                onTapped: root.closeSidebar()
             }
             onWheel: wheel => { wheel.accepted = true }
         }
@@ -271,11 +259,16 @@ Window {
             enabled: root.navigationEnabled
             onDestinationRequested: destination => {
                 drawer.runAfterClose(() => {
+                    if (!root.navigationEnabled || !root.enabledDestinations.includes(destination))
+                        return
                     drawer.destination = destination
                     root.destinationRequested(destination)
                 })
             }
-            onProfileRequested: drawer.runAfterClose(() => root.profileRequested())
+            onProfileRequested: drawer.runAfterClose(() => {
+                if (root.navigationEnabled && root.profileEnabled)
+                    root.profileRequested()
+            })
         }
 
         ChromeButton {

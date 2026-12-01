@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -24,11 +25,11 @@ Rectangle {
     color: theme.surfaceChrome
     clip: true
 
-    function actionAt(index: int): Item {
+    function actionAt(index: int): ChromeButton {
         if (index < mainActions.count)
-            return mainActions.itemAt(index)
+            return mainActions.itemAt(index) as ChromeButton
         index -= mainActions.count
-        return index < footerActions.count ? footerActions.itemAt(index) : profile
+        return index < footerActions.count ? footerActions.itemAt(index) as ChromeButton : profile
     }
 
     function nextAction(start: int, step: int): Item {
