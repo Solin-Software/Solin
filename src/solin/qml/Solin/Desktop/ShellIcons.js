@@ -90,5 +90,5 @@ function source(glyph, ink, fill) {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
         + ' stroke="' + ink + '" stroke-width="' + icon.weight + '"'
         + ' stroke-linecap="round" stroke-linejoin="round">' + artwork + '</svg>'
-    return "data:image/svg+xml;base64," + Qt.btoa(svg)
+    return "data:image/svg+xml," + encodeURIComponent(svg)
 }
