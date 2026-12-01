@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import threading
 from collections.abc import Callable
+from typing import Any, TypeVar
 
 from solin.core.foundation.exception_logging import log_ignored_exception
 from solin.core.foundation.resource_keys import ResourceClaim, file_resource_key
@@ -15,21 +16,31 @@ from solin.core.media.duration import normalize_duration_ticks
 
 
 PLAYLIST_STORE_VERSION = 1
+_PLAYLIST_RESOURCE_LANES = ResourceLaneRegistry()
+_T = TypeVar("_T")
+
+
+def _validate_playlists(playlists: object) -> list[dict]:
+    if not isinstance(playlists, list):
+        raise ValueError("Playlist storage 'playlists' must be a list")
+    for playlist in playlists:
+        if not isinstance(playlist, dict):
+            raise ValueError("Playlist entries must be objects")
+        for field in ("items", "sections", "markers"):
+            entries = playlist.get(field, [])
+            if not isinstance(entries, list):
+                raise ValueError(f"Playlist '{field}' must be a list")
+            if not all(isinstance(entry, dict) for entry in entries):
+                raise ValueError(f"Playlist '{field}' entries must be objects")
+    return playlists
 
 
 def migrate_playlist_metadata(playlists: list[dict]) -> bool:
     """Normalize legacy media metadata in place and report whether it changed."""
 
     changed = False
-    for playlist in playlists:
-        if not isinstance(playlist, dict):
-            raise ValueError("Playlist entries must be objects")
-        items = playlist.get("items", [])
-        if not isinstance(items, list):
-            raise ValueError("Playlist 'items' must be a list")
-        for item in items:
-            if not isinstance(item, dict):
-                raise ValueError("Playlist media entries must be objects")
+    for playlist in _validate_playlists(playlists):
+        for item in playlist.get("items", []):
             legacy_seconds = item.get("duration_seconds")
             duration_ticks = normalize_duration_ticks(
                 ticks=item.get("base_duration_ticks"),
@@ -60,7 +71,7 @@ class PlaylistRepository:
         resource_lanes: ResourceLaneRegistry | None = None,
     ) -> None:
         self._json = JsonFileRepository(path)
-        self._resource_lanes = resource_lanes
+        self._resource_lanes = resource_lanes if resource_lanes is not None else _PLAYLIST_RESOURCE_LANES
         self._listener_lock = threading.RLock()
         self._listeners: set[Callable[[], None]] = set()
 
@@ -87,18 +98,14 @@ class PlaylistRepository:
         return []
 
     def load_strict(self) -> list[dict]:
-        """Load playlists while preserving read/parse failures for destructive callers."""
+        """Load playlists while preserving read and schema failures."""
 
         def load() -> list[dict]:
-            if not self._json.exists():
+            current = self._read_document()
+            if current is None:
                 return []
-            data = self._json.read()
-            if not isinstance(data, dict):
-                raise ValueError("Playlist storage root must be an object")
-            playlists = data.get("playlists", [])
-            if not isinstance(playlists, list):
-                raise ValueError("Playlist storage 'playlists' must be a list")
-            return playlists
+            document, _version = current
+            return _validate_playlists(document.get("playlists", []))
 
         return self._run_shared(load)
 
@@ -117,53 +124,70 @@ class PlaylistRepository:
         )
         self._publish_changed()
 
+    def edit_strict(self, edit: Callable[[list[dict]], None]) -> list[dict]:
+        """Apply one edit to the latest persisted document under its write claim."""
+
+        def commit() -> list[dict]:
+            document, _version = self._read_document() or ({}, 0)
+            playlists = document.get("playlists", [])
+            migrate_playlist_metadata(playlists)
+            edit(playlists)
+            migrate_playlist_metadata(playlists)
+            self._write_document(document, playlists)
+            return playlists
+
+        playlists = self._run_exclusive(commit)
+        self._publish_changed()
+        return playlists
+
     def migrate_strict(self) -> bool:
         """Atomically upgrade persisted playlist metadata before mutable UI exists."""
 
         def migrate() -> bool:
-            if not self._json.exists():
+            current = self._read_document()
+            if current is None:
                 return False
-            raw = self._json.read()
-            if not isinstance(raw, dict):
-                raise ValueError("Playlist storage root must be an object")
-            raw_version = raw.get("version", 0)
-            if isinstance(raw_version, bool):
-                raise ValueError("Playlist storage version must be an integer")
-            try:
-                version = int(raw_version)
-            except (TypeError, ValueError, OverflowError) as exc:
-                raise ValueError("Playlist storage version must be an integer") from exc
-            if version > PLAYLIST_STORE_VERSION:
-                raise ValueError(f"Unsupported playlist storage version: {version}")
-            playlists = raw.get("playlists", [])
-            if not isinstance(playlists, list):
-                raise ValueError("Playlist storage 'playlists' must be a list")
-            normalized = copy.deepcopy(playlists)
-            changed = migrate_playlist_metadata(normalized)
+            document, version = current
+            playlists = document.get("playlists", [])
+            changed = migrate_playlist_metadata(playlists)
             if changed or version != PLAYLIST_STORE_VERSION:
-                updated = dict(raw)
-                updated["version"] = PLAYLIST_STORE_VERSION
-                updated["playlists"] = normalized
-                self._json.write(updated)
+                self._write_document(document, playlists)
                 return True
             return False
 
-        migrated = bool(self._run_exclusive(migrate))
+        migrated = self._run_exclusive(migrate)
         if migrated:
             self._publish_changed()
         return migrated
 
-    def _run_shared(self, action):
-        if self._resource_lanes is None:
-            return action()
+    def _read_document(self) -> tuple[dict[str, Any], int] | None:
+        try:
+            document = self._json.read()
+        except FileNotFoundError:
+            return None
+        if not isinstance(document, dict):
+            raise ValueError("Playlist storage root must be an object")
+        raw_version = document.get("version", 0)
+        if isinstance(raw_version, bool) or not isinstance(raw_version, (int, str)):
+            raise ValueError("Playlist storage version must be an integer")
+        try:
+            version = int(raw_version)
+        except ValueError as exc:
+            raise ValueError("Playlist storage version must be an integer") from exc
+        if not 0 <= version <= PLAYLIST_STORE_VERSION:
+            raise ValueError(f"Unsupported playlist storage version: {version}")
+        return document, version
+
+    def _write_document(self, document: dict[str, Any], playlists: list[dict]) -> None:
+        self._json.write({**document, "version": PLAYLIST_STORE_VERSION, "playlists": playlists})
+
+    def _run_shared(self, action: Callable[[], _T]) -> _T:
         return self._resource_lanes.run(
             ResourceClaim(shared_keys=(file_resource_key(self.path),)),
             action,
         )
 
-    def _run_exclusive(self, action):
-        if self._resource_lanes is None:
-            return action()
+    def _run_exclusive(self, action: Callable[[], _T]) -> _T:
         return self._resource_lanes.run(file_resource_key(self.path), action)
 
     def subscribe(self, listener: Callable[[], None]) -> Callable[[], None]:
