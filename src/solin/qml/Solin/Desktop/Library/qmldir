@@ -1,0 +1,4 @@
+module Solin.Desktop.Library
+LibraryPage LibraryPage.qml
+LibraryHeader LibraryHeader.qml
+LibraryButton LibraryButton.qml
