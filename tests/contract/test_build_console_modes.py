@@ -66,6 +66,22 @@ def test_linux_build_uses_shared_script_and_xcb_launcher():
     assert "dist/Solin-${{ env.APP_VERSION }}-linux-x86_64.AppImage" in workflow
 
 
+@pytest.mark.parametrize(
+    "recipe_path",
+    [
+        "scripts/build_solin.bat",
+        "scripts/build_solin.sh",
+        ".github/workflows/build-solin-windows.yml",
+        ".github/workflows/build-solin-macos.yml",
+    ],
+)
+def test_standalone_build_packages_sideview_quick_component(recipe_path):
+    recipe = _read(recipe_path)
+
+    assert "--include-package=sideview" in recipe
+    assert '=sideview/quick/SideView.qml"' in recipe
+
+
 def test_every_standalone_build_includes_and_qualifies_the_libobs_runtime():
     for relative in (
         "scripts/build_solin.bat", "scripts/build_solin.sh",

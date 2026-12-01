@@ -132,10 +132,11 @@ jobs:
       - name: Build app bundle with Nuitka
         shell: bash
         run: |
-          SIDEVIEW_DYLIB="$(
+          SIDEVIEW_PACKAGE_DIR="$(
             python -c \
-              'from pathlib import Path; import sideview; print(Path(sideview.__file__).resolve().parent / "libsideview_native.dylib")'
+              'from pathlib import Path; import sideview; print(Path(sideview.__file__).resolve().parent)'
           )"
+          SIDEVIEW_DYLIB="${SIDEVIEW_PACKAGE_DIR}/libsideview_native.dylib"
           test -f "${SIDEVIEW_DYLIB}"
 
           qml_binary_args=()
@@ -182,6 +183,7 @@ jobs:
             "${qml_binary_args[@]}" \
             --include-data-files="${BUILD_DIR}/translations/macos/*.qm=solin/resources/translations/" \
             --include-data-files="${SIDEVIEW_DYLIB}=sideview/libsideview_native.dylib" \
+            --include-data-files="${SIDEVIEW_PACKAGE_DIR}/quick/SideView.qml=sideview/quick/SideView.qml" \
             --enable-plugin=pyside6 \
             --include-qt-plugins=platforms,styles,imageformats,position \
             main.py
@@ -297,6 +299,10 @@ jobs:
         shell: bash
         run: |
           BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
+          if ! find "$BUNDLE" -type f -path "*/sideview/quick/SideView.qml" -print -quit | grep -q .; then
+            echo "::error::The SideView Qt Quick component was not packaged in the app bundle."
+            exit 1
+          fi
           if ! find "$BUNDLE" -type f -path "*/solin/qml/solin-qml.rcc" -print -quit | grep -q .; then
             echo "::error::Solin QML resource archive was not packaged in the app bundle."
             exit 1

@@ -15,10 +15,12 @@ import yaml
 from packaging.markers import default_environment
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name, parse_wheel_filename
+from sideview import quick
 
 from tests._paths import REPO_ROOT
 
-SIDEVIEW_REQUIREMENT = "sideview==0.4.1"
+SIDEVIEW_VERSION = "0.5.0"
+SIDEVIEW_REQUIREMENT = f"sideview=={SIDEVIEW_VERSION}"
 
 
 def _project_metadata() -> dict:
@@ -126,7 +128,7 @@ def test_sideview_is_not_vendored_in_the_solin_source_tree():
     assert "native_webview_widget" not in package_data
 
 
-def test_installed_sideview_distribution_provides_the_native_backend():
+def test_installed_sideview_distribution_provides_the_native_backend_and_quick_component():
     native_names = {
         "Windows": "sideview_native.dll",
         "Darwin": "libsideview_native.dylib",
@@ -138,9 +140,10 @@ def test_installed_sideview_distribution_provides_the_native_backend():
 
     package_dir = Path(sideview.__file__).resolve().parent
 
-    assert sideview.__version__ == "0.4.1"
-    assert version("sideview") == "0.4.1"
+    assert sideview.__version__ == SIDEVIEW_VERSION
+    assert version("sideview") == SIDEVIEW_VERSION
     assert (package_dir / native_name).is_file()
+    assert Path(quick.__file__).resolve().with_name("SideView.qml").is_file()
 
 
 @pytest.mark.parametrize(

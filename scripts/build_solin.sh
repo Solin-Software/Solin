@@ -262,6 +262,7 @@ fi
     --include-data-dir="${QML_QT_DIR}=PySide6/qml" \
     "${qml_binary_args[@]}" \
     --include-data-files="${TRANSLATIONS_DIR}/*.qm=solin/resources/translations/" \
+    --include-data-files="${SIDEVIEW_PACKAGE_DIR}/quick/SideView.qml=sideview/quick/SideView.qml" \
     --enable-plugin=pyside6 \
     --include-qt-plugins=platforms,platformthemes,imageformats,position,xcbglintegrations \
     main.py
@@ -269,6 +270,8 @@ fi
 [[ -x "${DIST_DIR}/Solin.bin" ]] || fail "Nuitka did not produce ${DIST_DIR}/Solin.bin."
 [[ -f "${DIST_DIR}/sideview/libsideview_native.so" ]] || fail \
     "The SideView Linux backend was not packaged."
+[[ -f "${DIST_DIR}/sideview/quick/SideView.qml" ]] || fail \
+    "The SideView Qt Quick component was not packaged."
 [[ -f "${DIST_DIR}/solin/qml/solin-qml.rcc" ]] || fail \
     "The Solin QML resource archive was not packaged."
 if find "${DIST_DIR}/solin/qml" -type f ! -name 'solin-qml.rcc' -print -quit | grep -q .; then

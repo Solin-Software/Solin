@@ -195,6 +195,7 @@ jobs:
             --include-data-files="$env:BUILD_DIR\qml-runtime\qt-libs\*.dll=./" `
             --include-data-files="$env:BUILD_DIR/translations/windows/*.qm=solin/resources/translations/" `
             --include-data-files="$sideviewDll=sideview/sideview_native.dll" `
+            --include-data-files="$sideviewDir\quick\SideView.qml=sideview/quick/SideView.qml" `
             --enable-plugin=pyside6 `
             --include-qt-plugins=platforms,styles,imageformats,position `
             main.py
@@ -237,6 +238,9 @@ jobs:
           }
           if (-not (Test-Path "$dist\sideview\sideview_native.dll")) {
             throw "The SideView Windows backend was not packaged."
+          }
+          if (-not (Test-Path "$dist\sideview\quick\SideView.qml" -PathType Leaf)) {
+            throw "The SideView Qt Quick component was not packaged."
           }
 
           $remove = @(

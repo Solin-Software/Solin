@@ -164,6 +164,7 @@ if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
     --include-data-files="%QT_LIBRARY_STAGE_DIR%\*.dll=./" ^
     --include-data-files="%TRANSLATIONS_DIR%\*.qm=solin/resources/translations/" ^
     --include-data-files="%SIDEVIEW_NATIVE_DLL%=sideview/sideview_native.dll" ^
+    --include-data-files="%SIDEVIEW_PACKAGE_DIR%\quick\SideView.qml=sideview/quick/SideView.qml" ^
     --enable-plugin=pyside6 ^
     --include-qt-plugins=platforms,styles,imageformats,position ^
     "%MAIN_SCRIPT%"
@@ -186,6 +187,11 @@ if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
 
 if not exist "%DIST%\sideview\sideview_native.dll" (
     echo  [ERRO] O backend nativo do SideView nao foi empacotado.
+    pause
+    exit /b 1
+)
+if not exist "%DIST%\sideview\quick\SideView.qml" (
+    echo  [ERRO] O componente Qt Quick do SideView nao foi empacotado.
     pause
     exit /b 1
 )
