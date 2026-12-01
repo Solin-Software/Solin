@@ -32,7 +32,7 @@ class IpcController:
         parent: QObject,
         *,
         bring_to_front: Callable[[], None],
-        open_media_files: Callable[[list[str]], None],
+        open_media_files: Callable[[list[str]], None] | None,
     ) -> None:
         self._parent = parent
         self._bring_to_front = bring_to_front
@@ -143,6 +143,9 @@ class IpcController:
         except (ValueError, KeyError, TypeError, UnicodeError):
             conn.abort()
             return
+        if paths and self._open_media_files is None:
+            conn.abort()
+            return
         if identifier in self._in_flight:
             # Delivery may enter a modal event loop. A retry must wait for the
             # original result rather than dispatching the same import again.
@@ -152,7 +155,7 @@ class IpcController:
             self._in_flight.add(identifier)
             try:
                 valid_paths = self._valid_payload_paths("\n".join(paths))
-                if valid_paths:
+                if valid_paths and self._open_media_files is not None:
                     self._open_media_files(valid_paths)
                 self._bring_to_front()
                 self._accepted[identifier] = None

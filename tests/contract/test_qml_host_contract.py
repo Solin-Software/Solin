@@ -9,6 +9,7 @@ _SRC_ROOT = REPO_ROOT / "src" / "solin"
 _QML_HOST = _SRC_ROOT / "ui" / "qml" / "host.py"
 _QML_LOADER = _SRC_ROOT / "ui" / "qml" / "loader.py"
 _BOOTSTRAP_APPLICATION = _SRC_ROOT / "bootstrap" / "application.py"
+_DESKTOP_APPLICATION = _SRC_ROOT / "desktop" / "application.py"
 
 
 def _python_sources() -> list[Path]:
@@ -19,11 +20,12 @@ def _python_sources() -> list[Path]:
     )
 
 
-def test_qml_types_load_through_the_shared_host_or_loader():
+def test_qml_types_load_through_the_desktop_entry_or_widget_loader():
+    allowed = {_QML_LOADER, _DESKTOP_APPLICATION}
     offenders = [
         path.relative_to(REPO_ROOT)
         for path in _python_sources()
-        if path != _QML_LOADER and ".loadFromModule(" in path.read_text(encoding="utf-8")
+        if path not in allowed and ".loadFromModule(" in path.read_text(encoding="utf-8")
     ]
 
     assert offenders == []

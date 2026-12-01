@@ -12,17 +12,20 @@ from solin.bootstrap import entrypoint
 from solin.core.foundation.constants import CAMERA_DISCOVERY_ARGUMENT, LIBOBS_SIDECAR_ARGUMENT, ZOOM_AUTOMATION_ARGUMENT
 from solin.core.integrations.automation.zoom.protocol import PROTOCOL_VERSION
 from solin.core.scenes.ipc_protocol import SceneIpcEnvelope, encode_envelope, read_envelope
+from solin.desktop import launcher as desktop_launcher
 from tests._paths import REPO_ROOT
 
 
-def test_zoom_role_exits_before_application_import(monkeypatch):
+@pytest.mark.parametrize("launcher", [entrypoint, desktop_launcher])
+def test_zoom_role_exits_before_application_import(monkeypatch, launcher):
     from solin.core.integrations.automation.zoom import worker
 
     monkeypatch.setattr(sys, "argv", ["Solin.exe", ZOOM_AUTOMATION_ARGUMENT])
     monkeypatch.setitem(sys.modules, "solin.bootstrap.application", None)
+    monkeypatch.setitem(sys.modules, "solin.desktop.application", None)
     monkeypatch.setattr(worker, "main", lambda: 7)
     with pytest.raises(SystemExit) as error:
-        entrypoint.run()
+        launcher.run()
     assert error.value.code == 7
 
 
@@ -62,14 +65,16 @@ def test_launcher_zoom_discovery_protocol_does_not_load_qt(tmp_path):
     assert messages[1]["id"] == 1 and type(messages[1]["connected"]) is bool
 
 
-def test_camera_discovery_role_exits_before_application_import(monkeypatch):
+@pytest.mark.parametrize("launcher", [entrypoint, desktop_launcher])
+def test_camera_discovery_role_exits_before_application_import(monkeypatch, launcher):
     from solin.core.scenes import camera_discovery_process
 
     monkeypatch.setattr(sys, "argv", ["Solin.exe", CAMERA_DISCOVERY_ARGUMENT])
     monkeypatch.setitem(sys.modules, "solin.bootstrap.application", None)
+    monkeypatch.setitem(sys.modules, "solin.desktop.application", None)
     monkeypatch.setattr(camera_discovery_process, "main", lambda: 7)
     with pytest.raises(SystemExit) as error:
-        entrypoint.run()
+        launcher.run()
     assert error.value.code == 7
 
 
@@ -81,14 +86,24 @@ def test_camera_discovery_role_rejects_extra_arguments(monkeypatch, extra):
         entrypoint.run()
 
 
-def test_launcher_camera_discovery_dispatch_without_loading_qt(tmp_path):
+@pytest.mark.parametrize("entry", ["original", "desktop"])
+def test_launcher_camera_discovery_dispatch_without_loading_qt(tmp_path, entry):
+    if entry == "desktop":
+        launch = "runpy.run_module('solin.desktop', run_name='__main__', alter_sys=True)"
+        program = "solin.desktop"
+    else:
+        program = str(REPO_ROOT / "main.py")
+        launch = f"runpy.run_path({program!r}, run_name='__main__')"
     code = (
-        "import runpy,sys; sys.modules['PySide6']=None; "
+        "import runpy,sys; "
+        f"sys.path.insert(0, {str(REPO_ROOT / 'src')!r}); "
+        "sys.modules['PySide6']=None; "
         "sys.modules['solin.bootstrap.application']=None; "
+        "sys.modules['solin.desktop.application']=None; "
         "from solin.core.scenes import camera_discovery_process as d; "
         "d._native_metadata=lambda query: []; "
-        f"sys.argv=[{str(REPO_ROOT / 'main.py')!r},{CAMERA_DISCOVERY_ARGUMENT!r}]; "
-        f"runpy.run_path({str(REPO_ROOT / 'main.py')!r},run_name='__main__')"
+        f"sys.argv=[{program!r},{CAMERA_DISCOVERY_ARGUMENT!r}]; "
+        f"{launch}"
     )
     request = SceneIpcEnvelope("list_local_cameras", "r", "s", "p", 1, 0, 2**63 - 1, {})
     result = subprocess.run([sys.executable, "-c", code], input=encode_envelope(request),
@@ -99,14 +114,16 @@ def test_launcher_camera_discovery_dispatch_without_loading_qt(tmp_path):
     assert response.request_id == request.request_id
 
 
-def test_sidecar_role_exits_with_engine_status_before_application_import(monkeypatch):
+@pytest.mark.parametrize("launcher", [entrypoint, desktop_launcher])
+def test_sidecar_role_exits_with_engine_status_before_application_import(monkeypatch, launcher):
     from solin.core.scenes import libobs_sidecar
 
     monkeypatch.setattr(sys, "argv", ["Solin.exe", LIBOBS_SIDECAR_ARGUMENT])
     monkeypatch.setitem(sys.modules, "solin.bootstrap.application", None)
+    monkeypatch.setitem(sys.modules, "solin.desktop.application", None)
     monkeypatch.setattr(libobs_sidecar, "main", lambda: 9)
     with pytest.raises(SystemExit) as error:
-        entrypoint.run()
+        launcher.run()
     assert error.value.code == 9
 
 

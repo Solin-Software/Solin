@@ -12,10 +12,8 @@ from .startup_timeline import startup_timeline
 startup_timeline().mark("entrypoint")
 
 
-def run() -> None:
-    """Dispatch the process role before importing application services or Qt."""
-
-    arguments = sys.argv[1:]
+def dispatch_process_role(arguments: list[str]) -> None:
+    """Exit through the requested helper before importing application services or Qt."""
     if any(argument.split("=", 1)[0] == "--verify-qml-runtime" for argument in arguments):
         from .qml_runtime_verification import main as verify_qml_runtime
 
@@ -61,6 +59,9 @@ def run() -> None:
 
         raise SystemExit(run_sidecar())
 
+
+def run() -> None:
+    dispatch_process_role(sys.argv[1:])
     if IS_DEV and sys.platform == "darwin":
         from .macos_dev_host import ensure_development_bundle
 

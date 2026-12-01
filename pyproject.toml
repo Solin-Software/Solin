@@ -42,6 +42,7 @@ translation = [
 
 [project.gui-scripts]
 solin = "solin.bootstrap.entrypoint:run"
+solin-qml = "solin.desktop.launcher:run"
 
 [project.urls]
 Homepage = "https://solinav.vercel.app/"

@@ -58,7 +58,11 @@ def _host_configuration(executable: Path) -> bytes:
     return ("\n".join(lines) + "\n").encode()
 
 
-def prepare_development_bundle(repository: Path) -> Path:
+def _bundle_executable(repository: Path, bundle_name: str) -> Path:
+    return repository / "build" / "dev" / f"{bundle_name}.app" / "Contents" / "MacOS" / bundle_name
+
+
+def prepare_development_bundle(repository: Path, bundle_name: str = "SolinDev") -> Path:
     """Build an isolated Python host, retaining the active environment's paths.
 
     The host uses CPython's initialization API; neither the interpreter's own
@@ -78,16 +82,16 @@ def prepare_development_bundle(repository: Path) -> Path:
     architecture = platform.machine()
     if architecture not in {"x86_64", "arm64"}:
         raise RuntimeError(f"Unsupported macOS development architecture: {architecture}")
-    root = repository / "build" / "dev"
-    bundle = root / "SolinDev.app"
-    executable = bundle / "Contents" / "MacOS" / "SolinDev"
+    executable = _bundle_executable(repository, bundle_name)
+    bundle = executable.parents[2]
+    root = bundle.parent
     configuration = _host_configuration(executable)
     metadata = plistlib.dumps(
         {
-            "CFBundleExecutable": "SolinDev",
-            "CFBundleIdentifier": "com.solin.SolinDev",
-            "CFBundleName": "SolinDev",
-            "CFBundleDisplayName": "Solin Dev",
+            "CFBundleExecutable": bundle_name,
+            "CFBundleIdentifier": f"com.solin.{bundle_name}",
+            "CFBundleName": bundle_name,
+            "CFBundleDisplayName": "Solin Dev" if bundle_name == "SolinDev" else "Solin QML Dev",
             "CFBundlePackageType": "APPL",
             "CFBundleVersion": "1",
             "LSMinimumSystemVersion": "13.0",
@@ -108,7 +112,7 @@ def prepare_development_bundle(repository: Path) -> Path:
 
     with (root / ".host.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        stamp = root / "host.sha256"
+        stamp = root / ("host.sha256" if bundle_name == "SolinDev" else f"{bundle_name}.sha256")
         if executable.is_file() and stamp.is_file() and stamp.read_text() == fingerprint:
             return executable
         compiler = shutil.which("clang")
@@ -120,7 +124,7 @@ def prepare_development_bundle(repository: Path) -> Path:
         with tempfile.TemporaryDirectory(prefix=".host-", dir=root) as temporary:
             staging = Path(temporary)
             (staging / "host_config.h").write_bytes(configuration)
-            staged_bundle = staging / "SolinDev.app"
+            staged_bundle = staging / bundle.name
             contents = staged_bundle / "Contents"
             (contents / "MacOS").mkdir(parents=True)
             (contents / "Info.plist").write_bytes(metadata)
@@ -137,7 +141,7 @@ def prepare_development_bundle(repository: Path) -> Path:
                     str(staging),
                     str(framework),
                     "-o",
-                    str(contents / "MacOS" / "SolinDev"),
+                    str(contents / "MacOS" / bundle_name),
                 ],
                 [signer, "--force", "--sign", "-", str(staged_bundle)],
             )
@@ -154,15 +158,15 @@ def prepare_development_bundle(repository: Path) -> Path:
     return executable
 
 
-def ensure_development_bundle() -> None:
+def ensure_development_bundle(bundle_name: str = "SolinDev") -> None:
     """Replace the source GUI process before Qt initializes native permissions."""
     if sys.platform != "darwin" or os.environ.get("QT_QPA_PLATFORM", "cocoa") != "cocoa":
         return
     repository = Path(__file__).resolve().parents[3]
-    expected = repository / "build" / "dev" / "SolinDev.app" / "Contents" / "MacOS" / "SolinDev"
+    expected = _bundle_executable(repository, bundle_name)
     if Path(sys.executable) == expected:
         return
-    executable = prepare_development_bundle(repository)
+    executable = prepare_development_bundle(repository, bundle_name)
     environment = dict(os.environ)
     environment.pop("__PYVENV_LAUNCHER__", None)
     os.execve(executable, [str(executable), *sys.orig_argv[1:]], environment)

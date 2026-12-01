@@ -23,6 +23,12 @@ Start the application with the installed `solin` command or the local launcher:
 python main.py
 ```
 
+To run the independent Qt Quick desktop for comparison, use `solin-qml` or
+`python -m solin.desktop` from the same editable installation. It uses a
+separate application identity and single-instance endpoint, so both desktops
+can run at the same time. The Qt Quick endpoint currently supports window
+activation. Open files and manage profiles through the original `solin` entry.
+
 GUI startup automatically compiles translation sources into `build/translations/`
 when needed. Restart after changing catalogs. Commit only `.ts` sources and
 locale metadata; see [Translations](docs/translations.md) for the editor,

@@ -32,24 +32,40 @@ def test_existing_bundle_host_does_not_replace_itself(monkeypatch):
     macos_dev_host.ensure_development_bundle()
 
 
-def test_gui_reexec_preserves_python_arguments_and_environment(monkeypatch, tmp_path):
-    host = tmp_path / "SolinDev"
+@pytest.mark.parametrize(
+    ("bundle_name", "python_arguments"),
+    [
+        ("SolinDev", ["-X", "utf8", "main.py"]),
+        ("SolinQmlDev", ["-m", "solin.desktop"]),
+        ("SolinQmlDev", ["/venv/bin/solin-qml"]),
+    ],
+)
+def test_gui_reexec_preserves_python_arguments_and_environment(
+    monkeypatch, tmp_path, bundle_name, python_arguments
+):
+    host = tmp_path / bundle_name
     monkeypatch.setattr(macos_dev_host.sys, "platform", "darwin")
+    arguments = [*python_arguments, "a file.solinplaylist", "--profile", "test-profile"]
     monkeypatch.setattr(
-        macos_dev_host.sys, "orig_argv", ["python", "-X", "utf8", "main.py", "a file.solinplaylist"]
+        macos_dev_host.sys, "orig_argv", ["python", *arguments]
     )
     monkeypatch.setenv("QT_QPA_PLATFORM", "cocoa")
     monkeypatch.setenv("SOLIN_TEST_ENV", "retained")
     monkeypatch.setenv("__PYVENV_LAUNCHER__", "old-launcher")
-    monkeypatch.setattr(macos_dev_host, "prepare_development_bundle", lambda _: host)
+    builds = []
+    monkeypatch.setattr(
+        macos_dev_host, "prepare_development_bundle",
+        lambda _repository, requested_bundle: builds.append(requested_bundle) or host,
+    )
     calls = []
     monkeypatch.setattr(os, "execve", lambda *args: calls.append(args))
 
-    macos_dev_host.ensure_development_bundle()
+    macos_dev_host.ensure_development_bundle(bundle_name)
 
-    executable, arguments, environment = calls.pop()
+    assert builds == [bundle_name]
+    executable, argv, environment = calls.pop()
     assert executable == host
-    assert arguments == [str(host), "-X", "utf8", "main.py", "a file.solinplaylist"]
+    assert argv == [str(host), *arguments]
     assert environment["SOLIN_TEST_ENV"] == "retained"
     assert "__PYVENV_LAUNCHER__" not in environment
 

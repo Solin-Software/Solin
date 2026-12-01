@@ -77,6 +77,7 @@ class ThemePalette:
             "bg": self.bg0,
             "surface": self.surface_card,
             "surfaceChrome": self.surface,
+            "titlebar": self.titlebar,
             "surfaceAlt": self.surface_alt,
             "surfaceInputFocus": self.surface_input_focus,
             "surface2": self.surface_overlay,

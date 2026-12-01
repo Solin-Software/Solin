@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from PySide6.QtCore import QLockFile, QStandardPaths
+from PySide6.QtCore import QCoreApplication, QLockFile, QStandardPaths, Qt
+from PySide6.QtGui import QWindow
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication
 
 from solin.controllers.ipc_controller import IpcController, encode_open_request
 from solin.core.foundation.constants import IPC_SERVER_NAME, IPC_TIMEOUT_MS
@@ -36,11 +36,12 @@ class SingleInstanceServer:
 
     def __init__(
         self,
-        app: QApplication,
+        app: QCoreApplication,
         window_ref: list,
         pending_files: list[str],
         *,
         server_name: str = IPC_SERVER_NAME,
+        accept_media: bool = True,
     ):
         self._app = app
         self._window_ref = window_ref
@@ -53,7 +54,7 @@ class SingleInstanceServer:
         self._receiver = IpcController(
             app,
             bring_to_front=self._bring_current_window_to_front,
-            open_media_files=self._deliver_files,
+            open_media_files=self._deliver_files if accept_media else None,
         )
 
     @property
@@ -182,14 +183,17 @@ class SingleInstanceServer:
         if window is not None:
             return window
 
-        active = QApplication.activeWindow()
-        if active is not None:
+        # QApplication exposes widget windows separately from QWindow.
+        active_window = getattr(self._app, "activeWindow", None) or getattr(
+            self._app, "focusWindow", None
+        )
+        top_level_windows = getattr(self._app, "topLevelWidgets", None) or getattr(
+            self._app, "topLevelWindows", None
+        )
+        if active_window is not None and (active := active_window()) is not None:
             return active
-
-        for candidate in QApplication.topLevelWidgets():
-            if candidate.isVisible():
-                return candidate
-        return None
+        windows = top_level_windows() if top_level_windows is not None else []
+        return next((candidate for candidate in windows if candidate.isVisible()), None)
 
     def _bring_current_window_to_front(self) -> None:
         window = self._current_window()
@@ -203,13 +207,19 @@ class SingleInstanceServer:
             bring_to_front()
             return
 
-        if window.isMinimized():
-            window.showNormal()
-        elif not window.isVisible():
-            window.show()
-
-        window.raise_()
-        window.activateWindow()
+        if isinstance(window, QWindow):
+            window.setWindowStates(window.windowStates() & ~Qt.WindowState.WindowMinimized)
+            if not window.isVisible():
+                window.show()
+            window.raise_()
+            window.requestActivate()
+        else:
+            if window.isMinimized():
+                window.showNormal()
+            elif not window.isVisible():
+                window.show()
+            window.raise_()
+            window.activateWindow()
 
         if sys.platform == "win32":
             try:

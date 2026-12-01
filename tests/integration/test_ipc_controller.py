@@ -148,6 +148,25 @@ def test_focus_request_does_not_import_media():
     assert connection.written
 
 
+def test_activation_only_receiver_rejects_media_without_acknowledging_or_focusing():
+    focused = []
+    receiver = IpcController(
+        object(), bring_to_front=lambda: focused.append(True), open_media_files=None,
+    )
+    identifier = uuid4().hex
+    media = _Connection(encode_open_request(["https://example.test/video.mp4"], identifier))
+    receiver.receive(media)
+    assert media.aborted
+    assert media.written == b""
+    assert receiver.accepted_request_ids == []
+    assert focused == []
+
+    activation = _Connection(encode_open_request([], identifier))
+    receiver.receive(activation)
+    assert activation.written == identifier.encode("ascii") + b"\n"
+    assert focused == [True]
+
+
 def test_bootstrap_ipc_uses_shared_request_decoder_and_path_validation(monkeypatch):
     calls = []
     monkeypatch.setattr(
