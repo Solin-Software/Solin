@@ -5434,6 +5434,72 @@ The current organization and files will be preserved. Pending changes from the p
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Медиаматериалов пока нет. Добавьте аудио, видео или изображения.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Больше параметров</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Медиафайлы (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Не удалось открыть этот плейлист.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n файл уже в плейлисте</numerusform>
+            <numerusform>%n файла уже в плейлисте</numerusform>
+            <numerusform>%n файлов уже в плейлисте</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>Пропущен %n дубликат</numerusform>
+            <numerusform>Пропущено %n дубликата</numerusform>
+            <numerusform>Пропущено %n дубликатов</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Не удаётся переместить этот элемент в указанное место.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Не удалось подтвердить сохранение плейлиста.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Не удалось сохранить изменения в плейлисте.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Не удалось загрузить плейлисты.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Введите название.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Этот элемент больше недоступен.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Выберите существующие локальные аудио-, видеофайлы или изображения.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

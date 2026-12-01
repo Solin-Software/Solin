@@ -5377,6 +5377,68 @@ The current organization and files will be preserved. Pending changes from the p
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>아직 미디어가 없습니다. 오디오, 동영상 또는 이미지를 추가하세요.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>옵션 더보기</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>미디어 파일 (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>이 재생 목록을 열 수 없습니다.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>파일 %n개는 이미 재생목록에 있습니다</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>중복 %n개 건너뜀</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>이 항목을 해당 위치로 이동할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>재생 목록이 저장되었는지 확인할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>재생 목록 변경 사항을 저장할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>재생 목록을 불러올 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>이름을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>이 항목은 더 이상 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>이 기기에 있는 오디오, 동영상 또는 이미지 파일을 선택하세요.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

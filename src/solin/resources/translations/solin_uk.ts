@@ -5435,6 +5435,72 @@ The current organization and files will be preserved. Pending changes from the p
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Медіафайлів ще немає. Додайте аудіо, відео або зображення.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Більше параметрів</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Медіафайли (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Не вдалося відкрити цей список відтворення.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n файл уже в плейлісті</numerusform>
+            <numerusform>%n файли вже в плейлісті</numerusform>
+            <numerusform>%n файлів уже в плейлісті</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>Пропущено %n дублікат</numerusform>
+            <numerusform>Пропущено %n дублікати</numerusform>
+            <numerusform>Пропущено %n дублікатів</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Цей елемент не можна перемістити в це місце.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Не вдалося підтвердити збереження списку відтворення.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Не вдалося зберегти зміни в списку відтворення.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Не вдалося завантажити списки відтворення.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Введіть назву.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Цей елемент більше недоступний.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Виберіть наявні на пристрої аудіофайли, відеофайли або зображення.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

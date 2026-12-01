@@ -5377,6 +5377,68 @@ The current organization and files will be preserved. Pending changes from the p
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>メディアがありません。音声、動画、または画像を追加してください。</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>その他のオプション</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>メディアファイル (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>このプレイリストを開けませんでした。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n 個のファイルはすでにプレイリストにあります</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n 件の重複をスキップしました</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>この項目をその位置に移動できません。</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>プレイリストが保存されたことを確認できませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>プレイリストの変更を保存できませんでした。</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>プレイリストを読み込めませんでした。</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>名前を入力してください。</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>この項目はもう利用できません。</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>この端末にある音声、動画、または画像ファイルを選択してください。</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

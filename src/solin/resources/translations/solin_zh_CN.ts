@@ -5377,6 +5377,68 @@ The current organization and files will be preserved. Pending changes from the p
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>还没有媒体。请添加音频、视频或图片。</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>更多选项</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>媒体文件 (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>无法打开此播放列表。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n 个文件已在播放列表中</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>已跳过 %n 个重复项</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>无法将此条目移到该位置。</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>无法确认播放列表是否已保存。</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>无法保存对播放列表所做的更改。</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>无法加载播放列表。</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>请输入名称。</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>此条目已不可用。</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>请选择设备上已有的音频、视频或图片文件。</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

@@ -5406,6 +5406,70 @@ Die aktuelle Anordnung und die Dateien bleiben erhalten. Ausstehende Änderungen
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Noch keine Medien. Füge Audio, Videos oder Bilder hinzu.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Mehr Optionen</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Mediendateien (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Diese Wiedergabeliste konnte nicht geöffnet werden.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n Datei ist bereits in der Wiedergabeliste</numerusform>
+            <numerusform>%n Dateien sind bereits in der Wiedergabeliste</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n Duplikat übersprungen</numerusform>
+            <numerusform>%n Duplikate übersprungen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Dieser Eintrag kann nicht dorthin verschoben werden.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Es konnte nicht bestätigt werden, dass die Wiedergabeliste gespeichert wurde.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Die Änderungen an der Wiedergabeliste konnten nicht gespeichert werden.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Die Wiedergabelisten konnten nicht geladen werden.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Gib einen Namen ein.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Dieser Eintrag ist nicht mehr verfügbar.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Wähle vorhandene lokale Audio-, Video- oder Bilddateien.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

@@ -5406,6 +5406,70 @@ L’organizzazione attuale e i file saranno conservati. Le modifiche in sospeso 
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Non ci sono ancora contenuti multimediali. Aggiungi audio, video o immagini.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Più opzioni</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>File multimediali (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Impossibile aprire questa playlist.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n file è già nella playlist</numerusform>
+            <numerusform>%n file sono già nella playlist</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n duplicato ignorato</numerusform>
+            <numerusform>%n duplicati ignorati</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Non è possibile spostare questo elemento in quella posizione.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Impossibile confermare il salvataggio della playlist.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Impossibile salvare le modifiche alla playlist.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Impossibile caricare le playlist.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Inserisci un nome.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Questo elemento non è più disponibile.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Seleziona file audio, video o immagini presenti su questo dispositivo.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

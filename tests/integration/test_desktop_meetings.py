@@ -104,9 +104,7 @@ def _exercise(root: Path, catalogs: Path, qml: Path) -> None:
 
     def on_qt_message(_kind, _context, message):
         print(message, file=sys.stderr, flush=True)
-        # The shared shell still encodes sidebar icons with Qt.btoa(string).
-        if not message.startswith("Qt.btoa(string): This method is deprecated."):
-            qt_warnings.append(message)
+        qt_warnings.append(message)
 
     previous_handler = qInstallMessageHandler(on_qt_message)
     first_request = threading.Event()

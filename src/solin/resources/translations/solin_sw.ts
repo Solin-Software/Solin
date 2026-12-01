@@ -5406,6 +5406,70 @@ Mpangilio wa sasa na faili zitahifadhiwa. Mabadiliko yanayosubiri kutoka kwenye 
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Bado hakuna midia. Ongeza sauti, video au picha.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Chaguo zaidi</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Faili za midia (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Orodha hii ya kucheza haikuweza kufunguliwa.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>Faili %n tayari lipo kwenye orodha ya kucheza</numerusform>
+            <numerusform>Faili %n tayari yapo kwenye orodha ya kucheza</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>Nakala %n imerukwa</numerusform>
+            <numerusform>Nakala %n zimerukwa</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Kipengee hiki hakiwezi kuhamishwa hadi hapo.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Haikuwezekana kuthibitisha kuwa orodha ya kucheza ilihifadhiwa.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Mabadiliko ya orodha ya kucheza hayakuweza kuhifadhiwa.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Orodha za kucheza hazikuweza kupakiwa.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Weka jina.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Kipengee hiki hakipatikani tena.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Chagua faili za sauti, video au picha zilizopo kwenye kifaa hiki.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

@@ -5406,6 +5406,70 @@ L’organisation actuelle et les fichiers seront conservés. Les modifications e
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Aucun média pour le moment. Ajoutez des fichiers audio, des vidéos ou des images.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Plus d’options</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Fichiers multimédias (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Impossible d’ouvrir cette liste de lecture.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n fichier déjà dans la playlist</numerusform>
+            <numerusform>%n fichiers déjà dans la playlist</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n doublon ignoré</numerusform>
+            <numerusform>%n doublons ignorés</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Cet élément ne peut pas être déplacé à cet endroit.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Impossible de confirmer l’enregistrement de la liste de lecture.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Impossible d’enregistrer les modifications de la liste de lecture.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Impossible de charger les listes de lecture.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Saisissez un nom.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Cet élément n’est plus disponible.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Sélectionnez des fichiers audio, vidéo ou image existants sur cet appareil.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

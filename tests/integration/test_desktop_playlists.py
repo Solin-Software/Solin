@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QMetaObject, QPointF, Qt, QTranslator, QUrl
-from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
+from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QPointF, Qt, QTranslator, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QSignalSpy, QTest
 
@@ -185,20 +189,37 @@ def test_feedback_retranslates_and_formats_plural_counts(open_model, compiled_tr
 
 
 @pytest.mark.parametrize("packaged", [False, True], ids=["source", "resource"])
-def test_quick_mount_create_rename_and_shell_back(packaged, open_model, tmp_path):
-    model = open_model()
+def test_quick_mount_create_rename_and_shell_back(packaged, tmp_path):
     qml_root = REPO_ROOT / "src" / "solin" / "qml"
     if packaged:
         archive = tmp_path / "solin-qml.rcc"
         build_qml_archive(qml_root, archive)
         qml_root = tmp_path
 
+    # Start each format with its own Qt application, engine and resource registry.
+    result = subprocess.run(
+        [sys.executable, "-X", "faulthandler", "-m", "tests.integration.test_desktop_playlists",
+         str(qml_root), str(tmp_path)],
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _exercise_quick_mount(qml_root: Path, tmp_path: Path) -> None:
+    app = QGuiApplication([])
     engine = QQmlApplicationEngine()
+    model = create_playlists_page_model(PlaylistRepository(tmp_path / "playlists.json"), parent=app)
     configure_qml_import_root(engine, qml_root, "Solin.Desktop", "Solin.Desktop.Playlists")
     warnings = []
     engine.warnings.connect(warnings.extend)
-    component = QQmlComponent(engine)
-    component.setData(b"""
+    media = tmp_path / "clip.mp4"
+    media.touch()
+    engine.setInitialProperties({
+        "playlistModel": model,
+        "theme": get_theme(DEFAULT_THEME_ID).qml_palette(),
+        "chosenFile": QUrl.fromLocalFile(str(media)),
+    })
+    engine.loadData(b"""
 import QtQuick
 import Solin.Desktop
 import Solin.Desktop.Playlists
@@ -224,15 +245,9 @@ Main {
         mediaAdded = playlistModel.addMedia(playlistModel.activePlaylistId, chosenMedia)
     }
 }
-""", QUrl())
-    assert component.isReady(), [error.toString() for error in component.errors()]
-    media = tmp_path / "clip.mp4"
-    media.touch()
-    window = component.createWithInitialProperties({
-        "playlistModel": model,
-        "theme": get_theme(DEFAULT_THEME_ID).qml_palette(),
-        "chosenFile": QUrl.fromLocalFile(str(media)),
-    })
+""")
+    assert engine.rootObjects(), [warning.toString() for warning in warnings]
+    window, = engine.rootObjects()
     assert isinstance(window, QQuickWindow)
 
     def click(name):
@@ -245,8 +260,11 @@ Main {
         wait_until(lambda: window.activeFocusItem() is not None
                    and window.activeFocusItem().objectName() == "desktopPlaylistNameField",
                    description="playlist name input focus")
-        window_item(window, "desktopPlaylistNameField").setProperty("text", value)
+        field = window_item(window, "desktopPlaylistNameField")
+        field.setProperty("text", value)
         click("desktopPlaylistNameSubmit")
+        wait_until(lambda: field.window() != window or not field.isVisible(),
+                   description="the playlist name dialog to close")
 
     try:
         assert QTest.qWaitForWindowExposed(window, 3000)
@@ -268,6 +286,13 @@ Main {
         assert window_item(window, "desktopPlaylistsList").isVisible()
         click("desktopPlaylistRow-" + model.playlists[0]["playlistId"])
         assert window.property("canGoBack") and model.activePlaylistName == "Updated"
-        assert not warnings, [warning.toString() for warning in warnings]
     finally:
         window.close()
+        engine.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        model.close()
+    assert not warnings, [warning.toString() for warning in warnings]
+
+
+if __name__ == "__main__":
+    _exercise_quick_mount(Path(sys.argv[1]), Path(sys.argv[2]))

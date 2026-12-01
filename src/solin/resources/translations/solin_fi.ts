@@ -5406,6 +5406,70 @@ Nykyinen järjestys ja tiedostot säilytetään. Edellisen synkronoinnin odottav
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Ei vielä mediaa. Lisää ääntä, videoita tai kuvia.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Lisää asetuksia</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Mediatiedostot (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Tätä soittolistaa ei voitu avata.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n tiedosto on jo soittolistalla</numerusform>
+            <numerusform>%n tiedostoa on jo soittolistalla</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n kaksoiskappale ohitettu</numerusform>
+            <numerusform>%n kaksoiskappaletta ohitettu</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Tätä kohdetta ei voi siirtää sinne.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Soittolistan tallentamista ei voitu vahvistaa.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Soittolistan muutoksia ei voitu tallentaa.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Soittolistoja ei voitu ladata.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Anna nimi.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Tämä kohde ei ole enää käytettävissä.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Valitse olemassa olevia paikallisia ääni-, video- tai kuvatiedostoja.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

@@ -5406,6 +5406,70 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Wala pang media. Magdagdag ng audio, video, o mga larawan.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Mas maraming opsyon</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Mga media file (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Hindi mabuksan ang playlist na ito.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n file ang nasa playlist na</numerusform>
+            <numerusform>%n file ang nasa playlist na</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n duplicate ang nilaktawan</numerusform>
+            <numerusform>%n duplicate ang nilaktawan</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Hindi mailipat ang item na ito sa posisyong iyon.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Hindi makumpirmang na-save ang playlist.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Hindi na-save ang mga pagbabago sa playlist.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Hindi na-load ang mga playlist.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Maglagay ng pangalan.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Hindi na available ang item na ito.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Pumili ng mga audio, video, o image file na nasa device na ito.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

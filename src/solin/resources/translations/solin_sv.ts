@@ -5405,6 +5405,70 @@ Den nuvarande ordningen och filerna bevaras. Väntande ändringar från den tidi
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Det finns inga medier ännu. Lägg till ljud, video eller bilder.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Fler alternativ</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Mediefiler (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Det gick inte att öppna den här spellistan.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n fil finns redan i spellistan</numerusform>
+            <numerusform>%n filer finns redan i spellistan</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n dubblett överhoppad</numerusform>
+            <numerusform>%n dubbletter överhoppade</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Det går inte att flytta objektet dit.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Det gick inte att bekräfta att spellistan sparades.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Det gick inte att spara ändringarna i spellistan.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Det gick inte att läsa in spellistorna.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Ange ett namn.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Objektet är inte längre tillgängligt.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Välj ljud-, video- eller bildfiler som finns på enheten.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

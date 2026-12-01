@@ -5435,6 +5435,72 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Nie ma jeszcze multimediów. Dodaj pliki audio, filmy lub obrazy.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Więcej opcji</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Pliki multimedialne (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Nie udało się otworzyć tej listy odtwarzania.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n plik jest już na playliście</numerusform>
+            <numerusform>%n pliki są już na playliście</numerusform>
+            <numerusform>%n plików jest już na playliście</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>Pominięto %n duplikat</numerusform>
+            <numerusform>Pominięto %n duplikaty</numerusform>
+            <numerusform>Pominięto %n duplikatów</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Nie można przenieść tego elementu w to miejsce.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Nie udało się potwierdzić zapisania listy odtwarzania.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Nie udało się zapisać zmian na liście odtwarzania.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Nie udało się wczytać list odtwarzania.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Wpisz nazwę.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Ten element nie jest już dostępny.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Wybierz istniejące lokalne pliki audio, wideo lub obrazy.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

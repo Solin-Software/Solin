@@ -5406,6 +5406,70 @@ De huidige indeling en bestanden blijven behouden. Openstaande wijzigingen van d
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Nog geen media. Voeg audio, video’s of afbeeldingen toe.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Meer opties</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>Mediabestanden (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Deze afspeellijst kon niet worden geopend.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n bestand staat al in de afspeellijst</numerusform>
+            <numerusform>%n bestanden staan al in de afspeellijst</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n duplicaat overgeslagen</numerusform>
+            <numerusform>%n duplicaten overgeslagen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Dit item kan niet naar die plek worden verplaatst.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Het kon niet worden bevestigd dat de afspeellijst is opgeslagen.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>De wijzigingen in de afspeellijst konden niet worden opgeslagen.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>De afspeellijsten konden niet worden geladen.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Voer een naam in.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Dit item is niet meer beschikbaar.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Kies bestaande lokale audio-, video- of afbeeldingsbestanden.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>

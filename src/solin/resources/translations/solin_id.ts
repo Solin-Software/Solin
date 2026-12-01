@@ -5377,6 +5377,68 @@ Susunan saat ini dan file akan dipertahankan. Perubahan tertunda dari sinkronisa
     </message>
 </context>
 <context>
+    <name>PlaylistsPage</name>
+    <message>
+        <source>No media yet. Add audio, video, or images.</source>
+        <translation>Belum ada media. Tambahkan audio, video, atau gambar.</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Lebih banyak opsi</translation>
+    </message>
+    <message>
+        <source>Media files (%1)</source>
+        <translation>File media (%1)</translation>
+    </message>
+</context>
+<context>
+    <name>PlaylistsPageModel</name>
+    <message>
+        <source>This playlist could not be opened.</source>
+        <translation>Daftar putar ini tidak dapat dibuka.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) already in playlist</source>
+        <translation>
+            <numerusform>%n file sudah ada di daftar putar</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n duplicate(s) skipped</source>
+        <translation>
+            <numerusform>%n duplikat dilewati</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This entry cannot be moved there.</source>
+        <translation>Item ini tidak dapat dipindahkan ke sana.</translation>
+    </message>
+    <message>
+        <source>Could not confirm that the playlist was saved.</source>
+        <translation>Penyimpanan daftar putar tidak dapat dikonfirmasi.</translation>
+    </message>
+    <message>
+        <source>Could not save playlist changes.</source>
+        <translation>Perubahan daftar putar tidak dapat disimpan.</translation>
+    </message>
+    <message>
+        <source>Playlists could not be loaded.</source>
+        <translation>Daftar putar tidak dapat dimuat.</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Masukkan nama.</translation>
+    </message>
+    <message>
+        <source>This entry is no longer available.</source>
+        <translation>Item ini sudah tidak tersedia.</translation>
+    </message>
+    <message>
+        <source>Choose existing local audio, video, or image files.</source>
+        <translation>Pilih file audio, video, atau gambar yang ada di perangkat ini.</translation>
+    </message>
+</context>
+<context>
     <name>PlaylistTransfer</name>
     <message>
         <location filename="../../controllers/playlist_transfer_controller.py" line="+27"/>
