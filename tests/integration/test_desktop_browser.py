@@ -10,6 +10,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -62,29 +63,35 @@ def test_browser_through_desktop_entrypoint(mode, tmp_path):
     with ThreadingLoopbackHTTPServer(_Site) as server:
         worker = threading.Thread(target=server.serve_forever)
         worker.start()
+        log = tmp_path / "browser-smoke.log"
         try:
-            process = subprocess.run(
-                [sys.executable, "-m", "tests.integration.test_desktop_browser", mode,
-                 str(tmp_path), f"http://127.0.0.1:{server.server_port}"],
-                cwd=REPO_ROOT,
-                env={
-                    **os.environ,
-                    "QT_QPA_PLATFORM": "windows" if mode == "native" else "offscreen",
-                    "PYTHONPATH": os.pathsep.join(filter(None, (
-                        str(REPO_ROOT / "src"), os.environ.get("PYTHONPATH"),
-                    ))),
-                    "SOLIN_IPC_SERVER_NAME": f"sln-browser-{uuid4().hex[:12]}",
-                },
-                capture_output=True,
-                text=True,
-                timeout=50,
-            )
+            # Native WebView subprocesses can retain inherited pipe handles.
+            with log.open("wb") as output:
+                process = subprocess.run(
+                    [sys.executable, "-m", "tests.integration.test_desktop_browser", mode,
+                     str(tmp_path), f"http://127.0.0.1:{server.server_port}"],
+                    cwd=REPO_ROOT,
+                    env={
+                        **os.environ,
+                        "QT_QPA_PLATFORM": "windows" if mode == "native" else "offscreen",
+                        "PYTHONPATH": os.pathsep.join(filter(None, (
+                            str(REPO_ROOT / "src"), os.environ.get("PYTHONPATH"),
+                        ))),
+                        "SOLIN_IPC_SERVER_NAME": f"sln-browser-{uuid4().hex[:12]}",
+                    },
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    timeout=50,
+                )
+        except subprocess.TimeoutExpired:
+            pytest.fail(f"Browser smoke timed out:\n{log.read_text(encoding='utf-8', errors='replace')}")
         finally:
             server.shutdown()
             worker.join()
 
-    assert process.returncode == 0, process.stdout + process.stderr
-    assert f"browser smoke passed: {mode}" in process.stdout
+    diagnostics = log.read_text(encoding="utf-8", errors="replace")
+    assert process.returncode == 0, diagnostics
+    assert f"browser smoke passed: {mode}" in diagnostics
 
 
 def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -> None:
@@ -145,6 +152,7 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     assert surface.property("overlayState") == "placeholder"
     assert not surface.property("nativeHostVisible")
     assert QMetaObject.invokeMethod(window, "closeSidebar")
+
     def host_ready() -> bool:
         state = surface.property("initializationState")
         assert state != "error", surface.property("errorString")
@@ -164,9 +172,16 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
             title,
         )
     assert (paths.data_dir / "NativeWebView" / "sessions" / surface.property("sessionId")).is_dir()
-    wait_for(find("desktopBrowserBack").isEnabled, "history did not expose Back")
+    assert not find("desktopBack").isEnabled()
+    wait_for(find("desktopBrowserBack").isEnabled, "history did not expose Back in the browser header")
+    assert QMetaObject.invokeMethod(window, "openSidebar")
+    wait_for(lambda: sidebar.width() == window.property("drawerWidth"), "sidebar did not open")
+    assert not surface.property("nativeHostVisible")
+    click("desktopBack")
+    wait_for(lambda: not window.property("sidebarActive"), "Back did not dismiss the sidebar")
+    assert surface.property("title") == "Second page"
     click("desktopBrowserBack")
-    wait_for(lambda: surface.property("title") == "First page", "Back did not navigate")
+    wait_for(lambda: surface.property("title") == "First page", "Browser Back did not navigate")
     wait_for(find("desktopBrowserForward").isEnabled, "history did not expose Forward")
     click("desktopBrowserForward")
     wait_for(lambda: surface.property("title") == "Second page", "Forward did not navigate")
@@ -176,9 +191,11 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
         ("scenes", "desktopScenesPage"),
         ("talk-theme", "desktopThemePage"),
         ("library", "desktopLibraryPage"),
+        ("settings", "desktopSettingsPage"),
     ):
         click(f"desktopDestination_{route}")
-        wait_for(lambda: window.property("selectedDestination") == route and not surface.property("nativeHostVisible"),
+        wait_for(lambda expected=route: window.property("selectedDestination") == expected
+                 and not surface.property("nativeHostVisible"),
                  f"switching to {route} did not hide the native browser")
         assert find(page_name).isVisible()
     click("desktopDestination_browser")
@@ -305,6 +322,7 @@ def _run_entrypoint_smoke(mode: str, directory: Path, base_url: str) -> None:
     from PySide6.QtQuick import QQuickWindow
 
     from solin.desktop import application
+    from solin.core.jw.song_media import JWSongsFetchResult
 
     paths = RuntimePaths.from_roots(data_dir=directory / "data", cache_dir=directory / "cache")
     RuntimePaths.from_standard_locations = classmethod(lambda _cls: paths)
@@ -345,7 +363,12 @@ def _run_entrypoint_smoke(mode: str, directory: Path, base_url: str) -> None:
         sys.modules["sideview.quick"] = None
     sys.argv = ["solin.desktop"]
     try:
-        runpy.run_module("solin.desktop", run_name="__main__", alter_sys=True)
+        # Visiting adjacent destinations must not contact public catalog servers.
+        with (
+            patch("solin.core.jw.songs.fetch_song_media", return_value=JWSongsFetchResult([], "", 0, False)),
+            patch("solin.core.jw.languages.get_json", return_value={"languages": []}),
+        ):
+            runpy.run_module("solin.desktop", run_name="__main__", alter_sys=True)
     finally:
         timeline.mark = mark
 
