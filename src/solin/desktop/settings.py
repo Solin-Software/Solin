@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     from solin.core.profiles.settings import ProfileSettings
 
 log = logging.getLogger(__name__)
-_REDUCE_MOTION = "desktop/sidebar/reduce_motion"
 _MEETING_TIMES = {MIDWEEK: DEFAULT_MIDWEEK_TIME, WEEKEND: DEFAULT_WEEKEND_TIME}
 
 
@@ -70,7 +69,7 @@ class SettingsPageModel(QObject):
         self._language = language
         self._media = language.jw_lang_service
         self._theme_id = normalize_theme_id(app_settings.app_theme_id())
-        self._reduce_motion = bool(app_settings.settings.value(_REDUCE_MOTION, False, bool))
+        self._reduce_motion = bool(app_settings.settings.value(SettingsKey.DESKTOP_REDUCE_MOTION, False, bool))
         self._languages = [
             {"value": code, "label": name} for code, name in language.available_languages()
         ]
@@ -194,7 +193,7 @@ class SettingsPageModel(QObject):
         if self._closed or reduce == self._reduce_motion:
             return
         if self._save(
-            lambda: self._settings.settings.set_value(_REDUCE_MOTION, reduce, checked=True)
+            lambda: self._settings.settings.set_value(SettingsKey.DESKTOP_REDUCE_MOTION, reduce, checked=True)
         ):
             self._reduce_motion = reduce
             self.layoutChanged.emit()

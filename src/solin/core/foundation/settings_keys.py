@@ -15,6 +15,7 @@ class SettingsKey:
     BOOTSTRAP_LANGUAGE: Final = "bootstrap_language"
     APP_LANGUAGE: Final = "language"
     APP_THEME: Final = "theme"
+    DESKTOP_REDUCE_MOTION: Final = "desktop/sidebar/reduce_motion"
     TOOLBAR_HOVER_POPUPS: Final = "toolbar/hover_popups"
     SCENES_PANEL_DOCKED: Final = "toolbar/scenes_panel_docked"
     SCENE_WINDOW_GEOMETRY: Final = "scenes/window_geometry"
