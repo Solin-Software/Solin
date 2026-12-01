@@ -11,6 +11,7 @@ Main {
     enabledDestinations: ["browser"]
     profileEnabled: false
     overlayCoverRequired: browserPage !== null
+    onClosing: if (browserPage) browserPage.closePreview()
 
     pageComponent: BrowserPage {
         id: page
@@ -25,5 +26,6 @@ Main {
         page: workspace.browserPage
         theme: workspace.theme
         enabled: !workspace.sidebarActive
+        onPreviewRequested: workspace.browserPage.openPreview()
     }
 }

@@ -31,6 +31,27 @@ FocusScope {
         browser.url = address
     }
 
+    function openPreview() {
+        if (!browser || !browser.capabilities.snapshotStreaming)
+            return
+        if (!previewWindow.item) {
+            previewWindow.setSource(Qt.resolvedUrl("BrowserPreviewWindow.qml"), {
+                browser: page.browser,
+                theme: Qt.binding(() => page.theme),
+                transientParent: page.Window.window
+            })
+        }
+        if (previewWindow.item)
+            previewWindow.item.present()
+    }
+
+    function closePreview() {
+        if (previewWindow.item)
+            previewWindow.item.close()
+    }
+
+    Loader { id: previewWindow }
+
     Connections {
         target: page.browser
         function onNavigationStarted() { page.navigationError = "" }

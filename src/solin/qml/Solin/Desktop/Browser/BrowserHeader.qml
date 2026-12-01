@@ -12,6 +12,8 @@ RowLayout {
     readonly property Item browser: page ? page.browser : null
     readonly property bool operational: browser !== null && browser.initializationState === "ready"
 
+    signal previewRequested()
+
     spacing: 2
 
     component NavigationButton: ToolButton {
@@ -89,7 +91,7 @@ RowLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 30
         Layout.leftMargin: 4
-        Layout.rightMargin: 10
+        Layout.rightMargin: 2
         enabled: header.browser !== null && !header.page.unavailable
         leftPadding: 10
         rightPadding: 10
@@ -133,6 +135,15 @@ RowLayout {
     }
 
     onBrowserChanged: address.syncUrl()
+
+    NavigationButton {
+        objectName: "desktopBrowserPreview"
+        Layout.rightMargin: 6
+        glyph: "▣"
+        text: qsTranslate("MonitorManagerPopup", "Windowed Preview")
+        enabled: header.operational && header.browser.capabilities.snapshotStreaming
+        onClicked: header.previewRequested()
+    }
 
     Shortcut {
         sequence: "Ctrl+L"

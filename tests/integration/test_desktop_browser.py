@@ -87,8 +87,8 @@ def test_browser_through_desktop_entrypoint(mode, tmp_path):
 
 def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -> None:
     from PySide6.QtCore import QEventLoop, QMetaObject, QPointF, Qt, QTimer
-    from PySide6.QtGui import QImage
-    from PySide6.QtQuick import QQuickItem
+    from PySide6.QtGui import QGuiApplication, QImage, QWindow
+    from PySide6.QtQuick import QQuickItem, QQuickWindow
     from PySide6.QtTest import QTest
 
     def find(name: str):
@@ -117,8 +117,16 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
         pixel = image.pixelColor(x, y)
         assert pixel.green() > 140 and pixel.red() < 60 and pixel.blue() < 120, pixel.name()
 
+    def previews() -> list[QQuickWindow]:
+        return [
+            candidate for candidate in QGuiApplication.topLevelWindows()
+            if isinstance(candidate, QQuickWindow)
+            and candidate.objectName() == "desktopBrowserPreviewWindow"
+        ]
+
     page = find("desktopBrowserPage")
     sidebar = find("desktopSidebar")
+    assert not previews()
     assert window.property("selectedDestination") == "browser"
     assert window.property("enabledDestinations") == ["browser"]
     assert not window.property("profileEnabled")
@@ -129,6 +137,7 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
         assert page.property("unavailable")
         assert window.findChild(QQuickItem, "desktopBrowserSurface") is None
         assert not find("desktopBrowserAddress").isEnabled()
+        assert not find("desktopBrowserPreview").isEnabled()
         return
 
     surface = find("desktopBrowserSurface")
@@ -180,6 +189,35 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     image = QImage.fromData(data)
     check_green(image, image.width() // 2, image.height() // 2)
 
+    click("desktopBrowserPreview")
+    wait_for(lambda: any(preview.isVisible() for preview in previews()), "browser preview did not open")
+    preview, = previews()
+    assert preview.transientParent() is window
+    preview_surface = preview.findChild(QQuickItem, "desktopBrowserPreviewSurface")
+    assert preview_surface is not None
+    assert preview_surface.property("source") is surface
+
+    def sample_preview() -> str:
+        grab = preview_surface.grabToImage()
+        wait_for(lambda: not grab.image().isNull(), "browser preview did not render")
+        image = grab.image()
+        pixel = image.pixelColor(image.width() * 3 // 4, image.height() // 2)
+        if pixel.green() > 140 and pixel.red() < 60 and pixel.blue() < 120:
+            return "green"
+        if pixel.blue() > 170 and pixel.red() < 90 and pixel.green() < 130:
+            return "blue"
+        return pixel.name()
+
+    def expect_preview_color(color: str) -> None:
+        current = ""
+        for _ in range(16):
+            current = sample_preview()
+            if current == color:
+                return
+        assert current == color, (current, color)
+
+    expect_preview_color("green")
+
     page_geometry = (page.x(), page.y(), page.width(), page.height())
     click("desktopMenu")
     wait_for(lambda: sidebar.width() == window.property("drawerWidth"), "snapshot kept sidebar closed")
@@ -190,6 +228,13 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     wait_for(lambda: not snapshot.image().isNull(), "the covered page did not render")
     screenshot = snapshot.image()
     check_green(screenshot, screenshot.width() - 100, screenshot.height() // 2)
+    hidden_capture = surface.property("capabilities")["hiddenCapture"]
+    evaluate("document.body.style.backgroundColor = '#2449df'")
+    if hidden_capture:
+        expect_preview_color("blue")
+    else:
+        wait_for(lambda: surface.property("projectionMode") == "inactive", "covered capture stayed active")
+        expect_preview_color("green")
 
     click("desktopMenu")
     wait_for(lambda: not window.property("sidebarActive") and surface.property("nativeHostVisible"),
@@ -197,6 +242,42 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     assert surface.property("hostWindow") is host
     assert evaluate("document.querySelector('#state').value") == "preserved"
     assert evaluate("window.scrollY") == 240
+    expect_preview_color("blue")
+
+    preview.showMinimized()
+    wait_for(lambda: preview.visibility() == QWindow.Visibility.Minimized
+             and surface.property("projectionMode") == "inactive", "minimizing kept browser capture active")
+    evaluate("document.body.style.backgroundColor = '#16a750'")
+    click("desktopBrowserPreview")
+    wait_for(lambda: preview.visibility() == QWindow.Visibility.Windowed, "preview did not restore")
+    expect_preview_color("green")
+
+    assert preview.close()
+    wait_for(lambda: not preview.isVisible() and surface.property("projectionMode") == "inactive",
+             "closing kept browser capture active")
+    evaluate("document.body.style.backgroundColor = '#2449df'")
+    click("desktopBrowserPreview")
+    wait_for(preview.isVisible, "closed preview did not reopen")
+    assert previews() == [preview]
+    expect_preview_color("blue")
+    assert surface.property("hostWindow") is host
+
+    window.showMinimized()
+    wait_for(
+        lambda: window.visibility() == QWindow.Visibility.Minimized
+        and not surface.property("nativeHostVisible")
+        and surface.property("projectionMode") == "inactive",
+        "minimizing the source workspace kept browser capture active",
+    )
+    window.showNormal()
+    wait_for(lambda: surface.property("nativeHostVisible"), "the source workspace did not restore")
+    evaluate("document.body.style.backgroundColor = '#16a750'")
+    click("desktopBrowserPreview")
+    wait_for(preview.isVisible, "preview did not restore with its workspace")
+    expect_preview_color("green")
+
+    assert window.close()
+    assert not preview.isVisible()
 
 
 def _run_entrypoint_smoke(mode: str, directory: Path, base_url: str) -> None:
