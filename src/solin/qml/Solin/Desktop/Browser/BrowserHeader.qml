@@ -8,11 +8,30 @@ RowLayout {
 
     required property Item page
     required property var theme
+    property QtObject projection: null
 
     readonly property Item browser: page ? page.browser : null
     readonly property bool operational: browser !== null && browser.initializationState === "ready"
+    property bool acquisitionFailed: false
+    readonly property string projectionState: projection ? projection.state : acquisitionFailed ? "error" : "idle"
+    readonly property bool projectionActive: projectionState === "starting"
+        || projectionState === "waiting" || projectionState === "live"
+    readonly property string projectionFeedback: {
+        switch (projectionState) {
+        case "starting": return qsTranslate("ScenesBridge", "Starting scene engine…")
+        case "waiting": return qsTranslate("TalkThemeEditorWidget", "Projection is not ready yet.")
+        case "error":
+            if (projection && projection.errorCode === "busy")
+                return qsTranslate("TalkThemeBridge", "Projection is currently protected.")
+            if (!projection || projection.errorCode === "unavailable")
+                return qsTranslate("ScenesBridge", "Scene engine unavailable")
+            return qsTranslate("TalkThemeEditorWidget", "Projection is not ready yet.")
+        default: return ""
+        }
+    }
 
     signal previewRequested()
+    signal projectionRequested(var browser)
 
     spacing: 2
 
@@ -135,6 +154,44 @@ RowLayout {
     }
 
     onBrowserChanged: address.syncUrl()
+
+    NavigationButton {
+        id: projectButton
+        objectName: "desktopBrowserProject"
+        glyph: header.projectionState === "error" ? "!" : header.projectionActive ? "■" : "▶"
+        text: header.projectionActive ? qsTranslate("ProjectionBar", "Stop projection")
+            : qsTranslate("BrowserWidget", "Project this tab live")
+        enabled: header.projectionActive || header.operational
+        Accessible.description: header.projectionFeedback
+        ToolTip.text: header.projectionFeedback === "" ? text : header.projectionFeedback + "\n" + text
+        ToolTip.visible: enabled && (hovered || visualFocus)
+        background: Rectangle {
+            color: projectButton.down ? header.theme.hoverStrong
+                : header.projectionState === "live" ? header.theme.accentMuted
+                : projectButton.hovered ? header.theme.hover : "transparent"
+            border.width: projectButton.visualFocus ? 2 : 0
+            border.color: header.theme.accent
+        }
+        Rectangle {
+            visible: header.projectionState === "starting" || header.projectionState === "waiting"
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 3
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 12
+            height: 2
+            color: header.theme.accent
+        }
+        onClicked: {
+            if (header.projectionActive) {
+                header.projection.stop()
+            } else if (header.projection) {
+                header.projection.start(header.browser)
+            } else {
+                header.projectionRequested(header.browser)
+                header.acquisitionFailed = header.projection === null
+            }
+        }
+    }
 
     NavigationButton {
         objectName: "desktopBrowserPreview"
