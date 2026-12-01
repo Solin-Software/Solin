@@ -1,0 +1,5 @@
+module Solin.Desktop.Meetings
+MeetingsHeader 1.0 MeetingsHeader.qml
+MeetingsPage 1.0 MeetingsPage.qml
+internal MeetingCard MeetingCard.qml
+internal MeetingButton MeetingButton.qml
