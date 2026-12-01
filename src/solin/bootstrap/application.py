@@ -126,29 +126,13 @@ def _meeting_weekday_resolver(schedule_settings):
     return weekday_for_pub_type
 
 
-def _scene_seed_names():
-    from solin.core.scenes.presets import SceneSeedNames
-
-    return SceneSeedNames(
-        content_source=QCoreApplication.translate("_Scenes", "Solin Content"),
-        default_camera_source=QCoreApplication.translate("_Scenes", "Default camera"),
-        no_signal_source=QCoreApplication.translate("_Scenes", "No signal background"),
-        content_scene=QCoreApplication.translate("_Scenes", "Media"),
-        camera_scene=QCoreApplication.translate("_Scenes", "Camera"),
-        content_camera_pip_scene=QCoreApplication.translate("_Scenes", "Content + camera"),
-        no_signal_scene=QCoreApplication.translate("_Scenes", "No signal"),
-        content_layer=QCoreApplication.translate("_Scenes", "Solin Content"),
-        camera_layer=QCoreApplication.translate("_Scenes", "Camera"),
-        background_layer=QCoreApplication.translate("_Scenes", "Background"),
-    )
-
-
 def _build_scene_workspace(profile_paths):
+    from solin.core.i18n.scene_names import scene_seed_names
     from solin.core.scenes.workspace import SceneWorkspaceService
 
     return SceneWorkspaceService(
         profile_paths,
-        seed_names=_scene_seed_names(),
+        seed_names=scene_seed_names(),
     )
 
 

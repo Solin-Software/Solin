@@ -1,0 +1,4 @@
+module Solin.Desktop.Scenes
+ScenesPage ScenesPage.qml
+ScenesHeader ScenesHeader.qml
+internal ScenesButton ScenesButton.qml
