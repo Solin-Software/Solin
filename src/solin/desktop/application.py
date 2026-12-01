@@ -51,6 +51,9 @@ def _run_window(
         return 1
 
     language = _language_manager(app, config)
+    session = DesktopSession(
+        "preview", config.qt_organization_name, RuntimePaths.from_standard_locations(), language, parent=engine,
+    )
     try:
         language.language_changed.connect(engine.retranslate)
         backspace = QKeySequence(Qt.Key.Key_Backspace)
@@ -61,10 +64,7 @@ def _run_window(
             app.styleHints().setColorScheme(scheme)
         engine.setInitialProperties({
             "theme": palette,
-            "desktopSession": DesktopSession(
-                "preview", config.qt_organization_name, RuntimePaths.from_standard_locations(),
-                language, parent=engine,
-            ),
+            "desktopSession": session,
             "backShortcuts": [
                 binding.toString(QKeySequence.SequenceFormat.PortableText)
                 for binding in QKeySequence.keyBindings(QKeySequence.StandardKey.Back)
@@ -82,6 +82,7 @@ def _run_window(
         return app.exec()
     finally:
         window_ref[0] = None
+        session.close()
         # Destroy the Quick scene and its native children on the GUI thread
         # while the application still owns a live platform integration.
         engine.deleteLater()

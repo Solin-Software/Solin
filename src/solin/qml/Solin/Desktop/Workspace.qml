@@ -1,5 +1,8 @@
 import QtQuick
 import Solin.Desktop.Browser
+import Solin.Desktop.Library
+import Solin.Desktop.Scenes
+import Solin.Desktop.Theme
 import Solin.Desktop.Timer
 
 Main {
@@ -7,9 +10,14 @@ Main {
 
     required property QtObject desktopSession
     property Item browserPage: null
+    property Item currentPage: null
+    property QtObject projectionCommand: null
     property string route: "browser"
     readonly property var routes: ({
         "browser": { header: browserHeader, page: null },
+        "library": { header: libraryHeader, page: libraryPage },
+        "scenes": { header: scenesHeader, page: scenesPage },
+        "talk-theme": { header: themeHeader, page: themePage },
         "timer": { header: timerHeader, page: timerPage }
     })
 
@@ -36,6 +44,7 @@ Main {
         Loader {
             anchors.fill: parent
             sourceComponent: workspace.routes[workspace.route].page
+            onItemChanged: workspace.currentPage = item
         }
     }
 
@@ -46,8 +55,15 @@ Main {
         BrowserHeader {
             page: workspace.browserPage
             theme: workspace.theme
+            projection: workspace.projectionCommand
             enabled: !workspace.sidebarActive
             onPreviewRequested: workspace.browserPage.openPreview()
+            onProjectionRequested: browser => {
+                workspace.projectionCommand = workspace.desktopSession.browserProgram
+                acquisitionFailed = !workspace.projectionCommand
+                if (workspace.projectionCommand)
+                    workspace.projectionCommand.start(browser)
+            }
         }
     }
     Component {
@@ -57,5 +73,36 @@ Main {
     Component {
         id: timerHeader
         TimerHeader { timerModel: workspace.desktopSession.timer; theme: workspace.theme }
+    }
+    Component {
+        id: libraryPage
+        LibraryPage { library: workspace.desktopSession.library; theme: workspace.theme }
+    }
+    Component {
+        id: libraryHeader
+        LibraryHeader { library: workspace.desktopSession.library; theme: workspace.theme }
+    }
+    Component {
+        id: scenesPage
+        ScenesPage { sceneModel: workspace.desktopSession.scenes; theme: workspace.theme }
+    }
+    Component {
+        id: scenesHeader
+        ScenesHeader { page: workspace.currentPage; theme: workspace.theme }
+    }
+    Component {
+        id: themePage
+        ThemePage { session: workspace.desktopSession.talkTheme; theme: workspace.theme }
+    }
+    Component {
+        id: themeHeader
+        ThemeHeader {
+            session: workspace.desktopSession.talkTheme
+            theme: workspace.theme
+            actionsEnabled: workspace.currentPage !== null && !workspace.sidebarActive
+            onSaveAsRequested: workspace.currentPage.openSaveAs()
+            onExportRequested: workspace.currentPage.openExport()
+            onProjectRequested: workspace.currentPage.projectImage()
+        }
     }
 }

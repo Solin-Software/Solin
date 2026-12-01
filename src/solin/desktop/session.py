@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+import logging
+
 from PySide6.QtCore import QObject, Property
 
 from solin.core.foundation.runtime_paths import ProfilePaths, RuntimePaths
@@ -9,6 +12,7 @@ from solin.core.i18n.manager import LanguageManager
 from solin.core.profiles.settings import ProfileSettings
 from solin.desktop.browser import create_browser_session
 
+log = logging.getLogger(__name__)
 
 class DesktopSession(QObject):
     def __init__(
@@ -17,6 +21,9 @@ class DesktopSession(QObject):
     ) -> None:
         super().__init__(parent)
         self._language = language
+        self._runtime_paths = paths
+        self._organization = organization
+        self._cleanup = ExitStack()
         self._settings = ProfileSettings(profile_id, f"{organization}_{profile_id}")
         self._paths = ProfilePaths.from_roots(
             data_dir=paths.data_dir, cache_dir=paths.cache_dir, profile_id=profile_id,
@@ -24,6 +31,14 @@ class DesktopSession(QObject):
         self._browser = create_browser_session(profile_id, runtime_paths=paths)
         self._browser.setParent(self)
         self._timer = None
+        self._library = None
+        self._talk_theme = None
+        self._scenes = None
+        self._projection = None
+        self._outputs = None
+
+    def close(self) -> None:
+        self._cleanup.close()
 
     @Property(QObject, constant=True)
     def browser(self) -> QObject:
@@ -40,3 +55,73 @@ class DesktopSession(QObject):
             )
             self._language.language_changed.connect(self._timer.retranslate)
         return self._timer
+
+    @Property(QObject, constant=True)
+    def library(self) -> QObject:
+        if self._library is None:
+            from solin.bootstrap.media import MediaComposition
+            from solin.core.jw.songs import JWSongsStore
+            from solin.desktop.library import create_library_page_model
+
+            paths = self._runtime_paths
+            media = MediaComposition(self, paths.media_cache_dir, paths.thumb_cache_dir)
+            self._cleanup.callback(media.shutdown)
+            self._cleanup.callback(media.cache_manager.cancel_all)
+            songs = JWSongsStore(paths.cache_dir, self)
+            self._cleanup.callback(songs.shutdown)
+            self._library = create_library_page_model(
+                self._language, paths, parent=self, cache_manager=media.cache_manager, songs_store=songs,
+            )
+            self._cleanup.callback(self._library.close)
+        return self._library
+
+    @Property(QObject, constant=True)
+    def talkTheme(self) -> QObject:
+        if self._talk_theme is None:
+            from solin.core.foundation.constants import QSETTINGS_GLOBAL_APP
+            from solin.core.foundation.settings_store import SettingsStore
+            from solin.core.talk_theme.settings import TalkThemeOutputSettingsStore, TalkThemeSettingsStore
+            from solin.desktop.theme import create_theme_session
+
+            settings = SettingsStore.for_namespace(self._organization, QSETTINGS_GLOBAL_APP)
+            self._talk_theme = create_theme_session(
+                self._paths, output_settings=TalkThemeOutputSettingsStore(settings),
+                color_settings=TalkThemeSettingsStore.for_profile_settings(self._settings), parent=self,
+            )
+            self._language.language_changed.connect(self._talk_theme.retranslate)
+            self._cleanup.callback(self._talk_theme.cancelRender)
+        return self._talk_theme
+
+    @Property(QObject, constant=True)
+    def scenes(self) -> QObject:
+        if self._scenes is None:
+            from solin.core.i18n.scene_names import scene_seed_names
+            from solin.core.projection.application import ProjectionSession
+            from solin.core.scenes.libobs_engine import create_libobs_scene_engine
+            from solin.desktop.scenes import create_scenes_page_model
+
+            self._projection = ProjectionSession()
+            self._scenes = create_scenes_page_model(
+                self._paths, seed_names=scene_seed_names(), parent=self, projection=self._projection,
+                engine=create_libobs_scene_engine(self._paths.images_dir),
+            )
+            self._cleanup.callback(self._scenes.close)
+            self._language.language_changed.connect(self._scenes.retranslate)
+        return self._scenes
+
+    @Property(QObject)
+    def browserProgram(self) -> QObject | None:
+        if self._outputs is None:
+            from solin.desktop.outputs import create_desktop_outputs
+
+            scenes = self.scenes
+            runtime = scenes.runtime_controller
+            if runtime is None:
+                return None
+            try:
+                self._outputs = create_desktop_outputs(self._projection, runtime, parent=self)
+            except (OSError, RuntimeError):
+                log.exception("Could not open the desktop Program channels")
+                return None
+            self._cleanup.callback(self._outputs.close)
+        return self._outputs.browser_command

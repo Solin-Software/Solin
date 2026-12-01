@@ -171,10 +171,16 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     click("desktopBrowserForward")
     wait_for(lambda: surface.property("title") == "Second page", "Forward did not navigate")
 
-    click("desktopDestination_timer")
-    wait_for(lambda: window.property("selectedDestination") == "timer" and not surface.property("nativeHostVisible"),
-             "switching pages did not hide the native browser")
-    assert find("desktopTimerPage").isVisible()
+    for route, page_name in (
+        ("timer", "desktopTimerPage"),
+        ("scenes", "desktopScenesPage"),
+        ("talk-theme", "desktopThemePage"),
+        ("library", "desktopLibraryPage"),
+    ):
+        click(f"desktopDestination_{route}")
+        wait_for(lambda: window.property("selectedDestination") == route and not surface.property("nativeHostVisible"),
+                 f"switching to {route} did not hide the native browser")
+        assert find(page_name).isVisible()
     click("desktopDestination_browser")
     wait_for(lambda: surface.property("nativeHostVisible"), "switching pages did not restore the native browser")
     assert find("desktopBrowserSurface") is surface
