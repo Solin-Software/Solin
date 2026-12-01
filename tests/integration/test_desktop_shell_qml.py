@@ -17,6 +17,7 @@ from scripts.package_qml_runtime import (
 from solin.styles.themes.registry import get_theme
 from tests._paths import REPO_ROOT
 from tests._qt import wait_until
+from tests._quick import window_item as _item
 
 
 QML_ROOT = REPO_ROOT / "src" / "solin" / "qml"
@@ -75,16 +76,6 @@ def shell(qt_object_owner):
     finally:
         window.close()
     assert not warnings, [warning.toString() for warning in warnings]
-
-
-def _item(shell, name):
-    items = [shell.contentItem()]
-    while items:
-        item = items.pop()
-        if item.objectName() == name:
-            return item
-        items.extend(item.childItems())
-    pytest.fail(f"Shell item {name!r} was not instantiated")
 
 
 def _center(item):

@@ -18,6 +18,7 @@ from solin.core.foundation.runtime_paths import RuntimePaths
 from solin.desktop.browser import create_browser_session
 from tests._http import ThreadingLoopbackHTTPServer
 from tests._paths import REPO_ROOT
+from tests._quick import window_item
 
 
 class _Site(BaseHTTPRequestHandler):
@@ -93,9 +94,7 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     from PySide6.QtTest import QTest
 
     def find(name: str):
-        obj = window.findChild(QQuickItem, name)
-        assert obj is not None, name
-        return obj
+        return window_item(window, name)
 
     def wait_for(predicate, label: str, timeout: float = 3.5) -> None:
         # Run Qt's event loop so the render thread can enter SideView's Python
@@ -130,7 +129,7 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     sidebar = find("desktopSidebar")
     assert not previews()
     assert window.property("selectedDestination") == "browser"
-    assert window.property("enabledDestinations") == ["browser"]
+    assert "browser" in window.property("enabledDestinations")
     assert not window.property("profileEnabled")
     wait_for(lambda: sidebar.width() == window.property("drawerWidth"), "fallback kept sidebar closed")
     assert window.property("overlayCoverRequest") > 0
@@ -171,6 +170,15 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     wait_for(find("desktopBrowserForward").isEnabled, "history did not expose Forward")
     click("desktopBrowserForward")
     wait_for(lambda: surface.property("title") == "Second page", "Forward did not navigate")
+
+    click("desktopDestination_timer")
+    wait_for(lambda: window.property("selectedDestination") == "timer" and not surface.property("nativeHostVisible"),
+             "switching pages did not hide the native browser")
+    assert find("desktopTimerPage").isVisible()
+    click("desktopDestination_browser")
+    wait_for(lambda: surface.property("nativeHostVisible"), "switching pages did not restore the native browser")
+    assert find("desktopBrowserSurface") is surface
+    assert surface.property("title") == "Second page"
 
     captured, scripts = {}, {}
     surface.captureFinished.connect(lambda key, data, error: captured.update({key: (data, error)}))

@@ -1,0 +1,4 @@
+module Solin.Desktop.Timer
+TimerPage TimerPage.qml
+TimerHeader TimerHeader.qml
+internal TimerAction TimerAction.qml

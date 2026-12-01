@@ -98,7 +98,7 @@ def desktop_package_root(tmp_path):
         import QtQuick
         Window {
             property var theme
-            required property QtObject browserSession
+            required property QtObject desktopSession
             property var backShortcuts
             readonly property string receivedBackShortcuts: JSON.stringify(backShortcuts)
             Timer {

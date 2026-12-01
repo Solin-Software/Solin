@@ -1,31 +1,61 @@
 import QtQuick
 import Solin.Desktop.Browser
+import Solin.Desktop.Timer
 
 Main {
     id: workspace
 
-    required property QtObject browserSession
+    required property QtObject desktopSession
     property Item browserPage: null
+    property string route: "browser"
+    readonly property var routes: ({
+        "browser": { header: browserHeader, page: null },
+        "timer": { header: timerHeader, page: timerPage }
+    })
 
-    selectedDestination: "browser"
-    enabledDestinations: ["browser"]
+    selectedDestination: route
+    enabledDestinations: Object.keys(routes)
+    onDestinationRequested: destination => route = destination
     profileEnabled: false
-    overlayCoverRequired: browserPage !== null
+    overlayCoverRequired: route === "browser" && browserPage !== null
     onClosing: if (browserPage) browserPage.closePreview()
 
-    pageComponent: BrowserPage {
-        id: page
-        session: workspace.browserSession
-        theme: workspace.theme
-        coverRequest: workspace.overlayCoverRequest
-        onReadyCoverRequestChanged: workspace.acknowledgeOverlayCover(readyCoverRequest)
-        Component.onCompleted: workspace.browserPage = page
+    pageComponent: Item {
+        // The native browser owns an interactive document and may be feeding an output.
+        // Keep its viewport and session alive across destination changes.
+        BrowserPage {
+            id: browser
+            anchors.fill: parent
+            visible: workspace.route === "browser"
+            session: workspace.desktopSession.browser
+            theme: workspace.theme
+            coverRequest: visible ? workspace.overlayCoverRequest : 0
+            onReadyCoverRequestChanged: workspace.acknowledgeOverlayCover(readyCoverRequest)
+            Component.onCompleted: workspace.browserPage = browser
+        }
+        Loader {
+            anchors.fill: parent
+            sourceComponent: workspace.routes[workspace.route].page
+        }
     }
 
-    headerComponent: BrowserHeader {
-        page: workspace.browserPage
-        theme: workspace.theme
-        enabled: !workspace.sidebarActive
-        onPreviewRequested: workspace.browserPage.openPreview()
+    headerComponent: routes[route].header
+
+    Component {
+        id: browserHeader
+        BrowserHeader {
+            page: workspace.browserPage
+            theme: workspace.theme
+            enabled: !workspace.sidebarActive
+            onPreviewRequested: workspace.browserPage.openPreview()
+        }
+    }
+    Component {
+        id: timerPage
+        TimerPage { timerModel: workspace.desktopSession.timer; theme: workspace.theme }
+    }
+    Component {
+        id: timerHeader
+        TimerHeader { timerModel: workspace.desktopSession.timer; theme: workspace.theme }
     }
 }

@@ -716,10 +716,7 @@ def _launch_profile_window(
     container.window_ref[0] = window
 
     def build_main_window(main_window_class=None):
-        from solin.core.meetings.meeting_weeks import current_monday
-        from solin.core.meetings.schedule_settings import MeetingScheduleSettingsStore
-        from solin.core.timer.application import TimerSession
-        from solin.core.timer.infrastructure import JsonCustomTimerRepository, QSettingsTimerRepository
+        from solin.core.timer.infrastructure import create_profile_timer_session
 
         release_profile_owner = container.meeting_asset_lifecycle.register_profile_owner(profile_id)
 
@@ -728,13 +725,7 @@ def _launch_profile_window(
             release_profile_owner()
 
         container.lifecycle.register_cleanup(close_profile_owner)
-        timer_session = TimerSession(
-            QSettingsTimerRepository.for_profile_settings(profile_context.settings),
-            current_week_monday=current_monday(),
-            custom_repository=JsonCustomTimerRepository(profile_context.paths.timer_schedules_dir),
-            meeting_schedule=MeetingScheduleSettingsStore.for_profile_settings(profile_context.settings).load,
-            current_week=current_monday,
-        )
+        timer_session = create_profile_timer_session(profile_context.settings, profile_context.paths)
         runtime = _build_main_window_runtime(
             lang_manager,
             container.runtime_paths,

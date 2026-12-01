@@ -19,11 +19,15 @@ from datetime import date
 from pathlib import Path
 
 from solin.core.foundation.constants import QSETTINGS_TIMER_APP
+from solin.core.foundation.runtime_paths import ProfilePaths
 from solin.core.foundation.settings_keys import SettingsKey
 from solin.core.foundation.settings_store import SettingsStore
+from solin.core.meetings.meeting_weeks import current_monday
+from solin.core.meetings.schedule_settings import MeetingScheduleSettingsStore
 from solin.core.profiles.settings import ProfileSettings
 from solin.core.storage.json_files import JsonDirectorySyncError, read_json_file, write_json_atomic
 
+from .application import TimerSession
 from .custom_schedule import TimerOperationError
 from .models import AssignmentSetup, ClockConfig, CustomTimerSchedule, MeetingSchedule, MeetingType
 from .pacing_models import PacingMode
@@ -33,6 +37,22 @@ from .schedule_factory import build_default_schedule, normalize_schedule
 log = logging.getLogger(__name__)
 _CUSTOM_SCHEDULE_ID = re.compile(r"[0-9a-f]{32}")
 _CUSTOM_SCHEDULE_VERSION = 1
+
+
+def create_profile_timer_session(
+    settings: ProfileSettings,
+    paths: ProfilePaths,
+) -> TimerSession:
+    """Compose the timer with the owning profile's existing stores."""
+    if settings.profile_id != paths.profile_dir.name:
+        raise ValueError("Timer settings and paths must belong to the same profile.")
+    return TimerSession(
+        QSettingsTimerRepository.for_profile_settings(settings),
+        current_week_monday=current_monday(),
+        custom_repository=JsonCustomTimerRepository(paths.timer_schedules_dir),
+        meeting_schedule=MeetingScheduleSettingsStore.for_profile_settings(settings).load,
+        current_week=current_monday,
+    )
 
 
 def _schedule_key(week_monday: str, meeting_type: MeetingType) -> str:

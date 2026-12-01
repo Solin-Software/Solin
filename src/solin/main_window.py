@@ -93,7 +93,6 @@ from .controllers.signal_connection_controller import (
     SignalConnectionController,
 )
 from .controllers.main_window_nav import MainPage
-from .controllers.timer_engine import TimerEngine
 from .controllers.timer_operations import TimerOperations
 from .controllers.timer_hand_alert_controller import TimerHandAlertController
 from .controllers.timer_monitor_controller import TimerMonitorController
@@ -530,13 +529,12 @@ class MainWindow(QWidget):
         # The allocation store is the persistent source of truth for which
         # subsystem (media/timer) owns each monitor — consulted by both the
         # media projection controller and the timer-output controller.
-        self.timer_engine = TimerEngine(self)
-        self.timer_operations = TimerOperations(
-            self.timer_engine,
+        self.timer_operations = TimerOperations.for_session(
             timer_session,
             time_format=lambda: lang_manager.time_with_seconds_format,
             parent=self,
         )
+        self.timer_engine = self.timer_operations.engine
         self._timer_hand_alert = TimerHandAlertController(self._zoom_settings, self)
         self.timer_output = TimerOutputController(
             self.timer_engine,

@@ -10,8 +10,7 @@ Design rules
 ────────────
 • QT_TRANSLATE_NOOP  — marks strings for lupdate extraction at module level,
                        without translating them at import time.
-• QApplication.translate("_Date", src)  — resolves the active locale at
-                       runtime, after QApplication is constructed.
+• QCoreApplication.translate("_Date", src) — resolves the active locale at runtime.
 • Named {placeholders}  — let translators reorder tokens and add connectors
                           freely without touching any Python code.
 • Source strings are English  — never use Portuguese (or any other language)
@@ -57,8 +56,7 @@ from __future__ import annotations
 import time
 from datetime import date, timedelta
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP
 
 # ── Month names ───────────────────────────────────────────────────────────────
 # English source strings; translators supply the locale form.
@@ -101,7 +99,7 @@ _FMT_CROSS_MONTH = QT_TRANSLATE_NOOP("_Date", "{month_start} {day_start}-{month_
 # ── Internal helpers ──────────────────────────────────────────────────────────
 
 def _tr(src: str) -> str:
-    return QApplication.translate("_Date", src)
+    return QCoreApplication.translate("_Date", src)
 
 
 def _month_name(m: int) -> str:

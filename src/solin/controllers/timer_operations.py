@@ -31,6 +31,18 @@ class TimerOperations(QObject):
     pacing_mode_changed = Signal()
     custom_save_durability_warning = Signal()
 
+    @classmethod
+    def for_session(
+        cls,
+        session: TimerSession,
+        *,
+        time_format: Callable[[], str],
+        parent: QObject,
+    ) -> TimerOperations:
+        operations = cls(TimerEngine(), session, time_format=time_format, parent=parent)
+        operations.engine.setParent(operations)
+        return operations
+
     def __init__(
         self,
         engine: TimerEngine,

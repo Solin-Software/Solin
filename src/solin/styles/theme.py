@@ -10,8 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from typing import Literal
 
-from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QColor, QGuiApplication, QPalette
 
 from solin.styles.themes.base import AppTheme, ThemeMetrics, ThemePalette
 from solin.styles.themes.registry import (
@@ -153,7 +152,7 @@ QToolTip {{
 
 
 def apply_application_palette(
-    app: QApplication | None,
+    app: QGuiApplication | None,
     theme: AppTheme | None = None,
 ) -> None:
     if app is None:

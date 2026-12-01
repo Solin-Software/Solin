@@ -20,7 +20,7 @@ from solin.core.foundation.runtime_paths import RuntimePaths
 from solin.core.foundation.settings_store import GlobalSettingsStore, SettingsStore
 from solin.core.i18n.manager import LanguageManager
 from solin.core.jw.language_settings import JWLanguageSettingsStore
-from solin.desktop.browser import create_browser_session
+from solin.desktop.session import DesktopSession
 from solin.styles.themes.registry import DEFAULT_THEME_ID, get_theme
 
 log = logging.getLogger(__name__)
@@ -61,7 +61,10 @@ def _run_window(
             app.styleHints().setColorScheme(scheme)
         engine.setInitialProperties({
             "theme": palette,
-            "browserSession": create_browser_session("preview"),
+            "desktopSession": DesktopSession(
+                "preview", config.qt_organization_name, RuntimePaths.from_standard_locations(),
+                language, parent=engine,
+            ),
             "backShortcuts": [
                 binding.toString(QKeySequence.SequenceFormat.PortableText)
                 for binding in QKeySequence.keyBindings(QKeySequence.StandardKey.Back)
