@@ -11,7 +11,9 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QSignalSpy, QTest
 
-from scripts.package_qml_runtime import build_qml_archive
+from scripts.package_qml_runtime import (
+    DEFAULT_QT_QML_MODULES, build_qml_archive, stage_qt_qml_runtime,
+)
 from solin.styles.themes.registry import get_theme
 from tests._paths import REPO_ROOT
 from tests._qt import wait_until
@@ -102,6 +104,7 @@ def test_main_starts_without_a_composer_or_widgets(tmp_path, packaged):
     artifact = tmp_path / "desktop.rcc" if packaged else QML_ROOT
     if packaged:
         build_qml_archive(QML_ROOT, artifact)
+        stage_qt_qml_runtime(tmp_path / "imports", DEFAULT_QT_QML_MODULES)
     result = subprocess.run(
         [
             sys.executable, "-c", """
@@ -110,7 +113,7 @@ from pathlib import Path
 from time import monotonic
 from PySide6.QtCore import QResource
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
@@ -123,7 +126,12 @@ engine.warnings.connect(warnings.extend)
 artifact = Path(sys.argv[1])
 if artifact.is_file():
     assert QResource.registerResource(str(artifact))
-    engine.addImportPath("qrc:/qt/qml")
+    engine.setImportPathList([
+        "qrc:/qt/qml", (artifact.parent / "imports").as_posix(), "qrc:/qt-project.org/imports",
+    ])
+    workspace = QQmlComponent(engine)
+    workspace.loadFromModule("Solin.Desktop", "Workspace")
+    assert workspace.isReady(), [error.toString() for error in workspace.errors()]
 else:
     engine.addImportPath(str(artifact))
 engine.loadFromModule("Solin.Desktop", "Main")
