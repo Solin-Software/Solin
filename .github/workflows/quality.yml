@@ -203,6 +203,30 @@ jobs:
             python -m pytest -s tests/integration/test_desktop_titlebar_native.py
           '
 
+      - name: Ensure WebView2 Evergreen Runtime is installed
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $keys = "HKLM:\SOFTWARE\WOW6432Node\$client", "HKCU:\Software\$client"
+          function Get-WebViewVersion {
+            Get-ItemPropertyValue -Path $keys -Name pv -ErrorAction SilentlyContinue |
+              Where-Object { [version]$_ -gt [version]'0.0.0.0' } | Select-Object -First 1
+          }
+          $version = Get-WebViewVersion
+          if (!$version) {
+            $installer = Join-Path $env:RUNNER_TEMP MicrosoftEdgeWebview2Setup.exe
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $signature = Get-AuthenticodeSignature -LiteralPath $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation,') {
+              throw 'Invalid Microsoft WebView2 installer signature'
+            }
+            $install = Start-Process $installer -ArgumentList '/silent', '/install' -WindowStyle Hidden -PassThru -Wait
+            $version = Get-WebViewVersion
+            if (!$version) { throw "WebView2 runtime installation failed (exit $($install.ExitCode))" }
+          }
+          Write-Host "WebView2 Evergreen Runtime $version"
+
       - name: Native Qt Quick desktop shell on Windows
         if: runner.os == 'Windows'
         env:

@@ -5,6 +5,7 @@ import runpy
 import subprocess
 import sys
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -96,11 +97,12 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
         assert obj is not None, name
         return obj
 
-    def wait_for(predicate, label: str) -> None:
+    def wait_for(predicate, label: str, timeout: float = 3.5) -> None:
         # Run Qt's event loop so the render thread can enter SideView's Python
         # scene-graph callback while the GUI thread waits for a frame.
         loop = QEventLoop()
-        for _ in range(140):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
             if predicate():
                 return
             QTimer.singleShot(25, loop.quit)
@@ -144,10 +146,13 @@ def _exercise_workspace(window, mode: str, base_url: str, paths: RuntimePaths) -
     assert surface.property("overlayState") == "placeholder"
     assert not surface.property("nativeHostVisible")
     assert QMetaObject.invokeMethod(window, "closeSidebar")
-    wait_for(
-        lambda: surface.property("initializationState") == "ready" and surface.property("nativeHostVisible"),
-        "WebView2 did not become visible after releasing the placeholder",
-    )
+    def host_ready() -> bool:
+        state = surface.property("initializationState")
+        assert state != "error", surface.property("errorString")
+        return state == "ready" and surface.property("nativeHostVisible")
+
+    # Creating the first browser profile on a fresh runner includes runtime startup.
+    wait_for(host_ready, "WebView2 did not become visible after releasing the placeholder", timeout=20)
     assert Path(surface.property("sessionDataRoot")) == paths.data_dir / "NativeWebView"
 
     address = find("desktopBrowserAddress")
