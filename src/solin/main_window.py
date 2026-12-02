@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import ExitStack
+from functools import partial
 import logging
 import weakref
 from typing import Any, TYPE_CHECKING
@@ -131,13 +132,16 @@ from .core.integrations.automation.screen_share import (
     execute_stop_share,
     macos_accessibility_trusted,
 )
+from .core.jw.language_context import jw_media_language_context
 from .core.jw.songs import JWSongsStore
 from .core.media.playback import MediaController
 from .core.media.cache import MediaCacheManager
 from .core.media.profile_store import ProfileMediaStore
 from .core.media.thumbnail_store import ThumbnailStore
 from .core.media.destinations import MediaDestinationAsset, MediaDestinationRequest
+from .core.playlists.destinations import SavedPlaylistDestinations
 from .core.playlists.items import create_playlist_item
+from .core.playlists.saved import SavedPlaylists
 from .core.rendering.fonts import FontManager
 from .ui.notifications import NotificationCenter
 from .ui.scene_engine_status import scene_engine_error_summary
@@ -641,6 +645,26 @@ class MainWindow(QWidget):
         )
         self._media_download_notifications.start()
 
+        snapshots = self.media_tree_runtime.snapshots
+        saved_playlists = SavedPlaylists(
+            self.playlist_repository,
+            self.media_tree_runtime.resource_lanes,
+            snapshots.request,
+            snapshots.discard_failed,
+        )
+        self._saved_playlist_destinations = SavedPlaylistDestinations(
+            saved_playlists,
+            select_publications=partial(
+                jwpub_selection_factory.select,
+                parent=self,
+                operations=self.media_tree_runtime.operations,
+                dest_images_dir=str(self.profile_paths.images_dir),
+            ),
+            media_language=lambda: jw_media_language_context(self.lang).api_code,
+            cancel_publications=self.media_tree_runtime.operations.cancel_scope,
+        )
+        snapshots.writeCompleted.connect(saved_playlists.snapshot_written)
+        snapshots.writeFailed.connect(saved_playlists.snapshot_failed)
         self._ui_controller = MainWindowUiController(
             MainWindowUiContext(
                 projection_playback=self._projection_playback,
@@ -700,7 +724,7 @@ class MainWindow(QWidget):
                 background_song_service=self._background_song_service,
                 timer_bridge=self.timer_bridge,
                 playlist_storage_paths=self.playlist_storage_paths,
-                playlist_repository=self.playlist_repository,
+                saved_playlists=saved_playlists,
                 meeting_tree_store=self.meeting_tree_store,
                 meeting_linked_folder_sync=self.meeting_linked_folder_sync,
                 profile_media_store=profile_media_store,
@@ -777,6 +801,7 @@ class MainWindow(QWidget):
             browser_image_fetch_service_factory=browser_image_fetch_service_factory,
         )
         self._build_ui()
+        self._saved_playlist_destinations.subscribe(self.playlist_widget.refresh_saved_playlist)
         startup.mark("main_window_tree_built")
         self._playlist_imports = PlaylistImportController(
             PlaylistImportContext(
@@ -786,15 +811,17 @@ class MainWindow(QWidget):
                 jwpub_import_thread_factory=jwpub_import_thread_factory,
                 language_manager=self.lang,
                 notifications=self.notifications,
-                playlist_widget=self.playlist_widget,
                 thread_registry=self._conversion_threads,
             ),
             PlaylistImportHandlers(
                 switch_to_playlist=lambda: self._navigation.switch_page(int(MainPage.PLAYLISTS)),
+                open_temp_playlist=lambda items: self.playlist_widget.open_temp_playlist(
+                    items, self.lang,
+                ),
             ),
         )
         self._media_destinations = MediaDestinationPresenter(
-            playlists=self.playlist_widget,
+            playlists=self._saved_playlist_destinations,
             meetings=self.meetings_widget,
             assets=self._playlist_imports,
             notifications=self.notifications,
@@ -1881,6 +1908,7 @@ class MainWindow(QWidget):
             return
         self._closing = True
 
+        self._close_saved_playlist_destinations()
         if self._shutdown_controller is not None:
             self._shutdown_controller.shutdown()
         release_asset = getattr(self, "_release_projection_asset", None)
@@ -1899,7 +1927,20 @@ class MainWindow(QWidget):
         self._construction_cleanup.close()
         self._construction_finalized = True
 
+    def _close_saved_playlist_destinations(self) -> None:
+        presenter = getattr(self, "_media_destinations", None)
+        if presenter is not None:
+            presenter.close()
+        destinations = getattr(self, "_saved_playlist_destinations", None)
+        if destinations is not None:
+            self._partial_cleanup_call(
+                "saved playlist destinations",
+                destinations.close,
+                self.media_tree_runtime.snapshots.flush_pending,
+            )
+
     def _abort_partial_resources(self) -> None:
+        self._close_saved_playlist_destinations()
         release_asset = getattr(self, "_release_projection_asset", None)
         if release_asset is not None:
             self._partial_cleanup_call("publication projection lease", release_asset)

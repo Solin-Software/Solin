@@ -444,6 +444,13 @@ class PlaylistListView(QWidget):
     def refresh(self) -> None:
         self._rebuild_app_cards()
 
+    def refresh_playlist(self, playlist_id: str, playlist: dict | None) -> None:
+        card = next((card for card in self._pl_cards if card.playlist_id == playlist_id), None)
+        if playlist is not None and card is not None:
+            card.update_info(playlist["name"], len(playlist.get("items", [])))
+        elif playlist is not None or card is not None:
+            self.refresh()
+
     def refresh_watched(self) -> None:
         self._rebuild_watched_section()
 

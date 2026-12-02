@@ -43,10 +43,7 @@ from solin.ui.qml.playlist.visuals import (
 from solin.ui.qml.jw_media_catalog import JWMediaCatalogBridge
 from solin.ui.qml.jw_songs import JWSongsBridge
 from ...core.foundation.exception_logging import log_ignored_exception
-from ...core.foundation.resource_keys import (
-    file_resource_key,
-    child_folder_resource_claim,
-)
+from ...core.foundation.resource_keys import child_folder_resource_claim
 from ...core.ingest.manifest import ManifestWriteError, retry_manifest_write
 from ...core.ingest.local_files import LocalFileAvailabilitySignature
 from ...core.foundation.qt_threads import stop_owned_qthread
@@ -63,10 +60,8 @@ from ...ui.helpers import (
 )
 from ...ui.media_insertion_feedback import connect_media_picker_feedback
 from ...core.media.cache import MediaCacheManager
-from ...core.media.destinations import MediaDestinationOutcome
 from ...core.media.formats import media_type_from_path
 from ...core.media.identity import PLAYLIST_MEDIA_OCCURRENCES, partition_media_items
-from ...core.media.insertion import MediaInsertResult
 from ...core.media.operations import MediaOperationPresentation, MediaOperationSpec
 from ...core.media.removal import MediaRemovalResult, select_media_ids
 from ...ui.dialogs.media_removal import (
@@ -95,7 +90,7 @@ from ...core.projection.image_framing import (
     image_transform_to_record,
     prepare_image_transform_for_aspect,
 )
-from ...core.playlists.tree_editing import build_playlist_tree, insert_playlist_media
+from ...core.playlists.tree_editing import build_playlist_tree
 from ...ui.media_info import MediaInfoQueue
 from .drag_drop import PlaylistDragDropMixin
 from .edit_actions import PlaylistEditActionsMixin
@@ -155,7 +150,6 @@ __all__ = (
 )
 
 if TYPE_CHECKING:
-    from ...core.media.destinations import PlaylistDestinationTarget
     from ...ui.qml.jwpub_selection import JwpubSelectionFactory
     from ...core.ingest.watched_folder import WatchedFolderWatcher
     from ...core.ingest.watched_folder_files import WatchedFolderFileStore
@@ -165,7 +159,7 @@ if TYPE_CHECKING:
     from ...core.media.profile_store import ProfileMediaStore
     from ...core.media.thumbnail_store import ThumbnailStore
     from ...ui.notifications import NotificationCenter
-    from ...core.playlists.storage import PlaylistRepository
+    from ...core.playlists.saved import SavedPlaylists
     from ...core.playlists.cleanup import PlaylistCleanupQueue
     from ...core.rendering.document_conversion import DocumentConversionService
 
@@ -198,7 +192,7 @@ class PlaylistEditView(
         profile_paths: ProfilePaths,
         document_conversion_service: DocumentConversionService,
         storage_paths: PlaylistStoragePaths,
-        playlist_repository: PlaylistRepository,
+        saved_playlists: SavedPlaylists,
         profile_media_store: ProfileMediaStore,
         jwpub_selection_factory: JwpubSelectionFactory,
         playlist_thumbnail_store: ThumbnailStore,
@@ -210,7 +204,6 @@ class PlaylistEditView(
         jw_catalog_thumbnail_session_factory: JWCatalogThumbnailSessionFactory,
         jw_songs_store: JWSongsStore,
         media_info_queue_factory: Callable[[QObject], MediaInfoQueue],
-        all_playlists: list[dict],
         schedule_cleanup: Callable[[list[dict]], None],
         projection_aspect_ratio_provider: Callable[[], object] | None = None,
         defer_qml: bool = False,
@@ -224,7 +217,7 @@ class PlaylistEditView(
         self._profile_paths = profile_paths
         self._document_conversion_service = document_conversion_service
         self._storage_paths = storage_paths
-        self._playlist_repository = playlist_repository
+        self._saved_playlists = saved_playlists
         self._profile_media_store = profile_media_store
         self._jwpub_selection_factory = jwpub_selection_factory
         self._jwpub_origin_generation = 0
@@ -235,7 +228,6 @@ class PlaylistEditView(
         self._media_cache_manager = media_cache_manager
         self._media_tree_runtime = media_tree_runtime
         self._jw_songs_store = jw_songs_store
-        self._all_playlists = all_playlists
         self._schedule_cleanup = schedule_cleanup
         self._defer_qml = defer_qml
         self._pl: Optional[dict] = None
@@ -304,11 +296,6 @@ class PlaylistEditView(
             parent=self,
         )
         media_tree_runtime.registry.stateChanged.connect(self._on_presentation_state_changed)
-        media_tree_runtime.snapshots.writeFailed.connect(self._on_playlist_snapshot_write_failed)
-        media_tree_runtime.snapshots.writeCompleted.connect(
-            self._on_playlist_snapshot_write_completed
-        )
-        self._playlist_save_failure_notified = False
         self.tree_source = self._tree_session.source
         self.bridge = PlaylistEditBridge(
             projection_aspect_ratio_provider,
@@ -450,40 +437,7 @@ class PlaylistEditView(
         if self._is_watched and self._pl is not None and self._watched_path:
             self._schedule_manifest_save(self._watched_path, self._pl)
         else:
-            snapshot = copy.deepcopy(self._all_playlists)
-            self._media_tree_runtime.snapshots.request(
-                f"playlists:{self._playlist_repository.path}",
-                lambda: self._playlist_repository.save_strict(snapshot),
-                conflict_key=file_resource_key(self._playlist_repository.path),
-            )
-
-    def _playlist_snapshot_key(self) -> str:
-        return f"playlists:{self._playlist_repository.path}"
-
-    @Slot(str, int, str)
-    def _on_playlist_snapshot_write_failed(
-        self,
-        key: str,
-        _generation: int,
-        message: str,
-    ) -> None:
-        if key != self._playlist_snapshot_key():
-            return
-        log.error("Could not persist playlist snapshot: %s", message)
-        if not self._playlist_save_failure_notified:
-            self._playlist_save_failure_notified = True
-            self._notifications.error(
-                self.tr("Could not save playlist changes. Retrying automatically.")
-            )
-
-    @Slot(str, int)
-    def _on_playlist_snapshot_write_completed(
-        self,
-        key: str,
-        _generation: int,
-    ) -> None:
-        if key == self._playlist_snapshot_key():
-            self._playlist_save_failure_notified = False
+            self._saved_playlists.persist()
 
     def _schedule_manifest_save(self, folder_path: str, playlist: dict) -> None:
         try:
@@ -2261,7 +2215,7 @@ class PlaylistWidget(QWidget):
         profile_paths: ProfilePaths,
         document_conversion_service: DocumentConversionService,
         storage_paths: PlaylistStoragePaths,
-        playlist_repository: PlaylistRepository,
+        saved_playlists: SavedPlaylists,
         profile_media_store: ProfileMediaStore,
         jwpub_selection_factory: JwpubSelectionFactory,
         playlist_thumbnail_store: ThumbnailStore,
@@ -2288,7 +2242,7 @@ class PlaylistWidget(QWidget):
         self._profile_paths = profile_paths
         self._document_conversion_service = document_conversion_service
         self._storage_paths = storage_paths
-        self._playlist_repository = playlist_repository
+        self._saved_playlists = saved_playlists
         self._profile_media_store = profile_media_store
         self._jwpub_selection_factory = jwpub_selection_factory
         self._playlist_thumbnail_store = playlist_thumbnail_store
@@ -2311,7 +2265,11 @@ class PlaylistWidget(QWidget):
         self._cleanup_timer.setSingleShot(True)
         self._cleanup_timer.setInterval(750)
         self._cleanup_timer.timeout.connect(self._cleanup_queue.flush)
-        self._playlists = self._playlist_repository.load()
+        self._playlist_save_failure_notified = False
+        self._disconnect_save_status = saved_playlists.subscribe_save_status(
+            self._on_saved_playlist_write,
+        )
+        self._playlists = saved_playlists.playlists
         self._watched_folder = watched_folder
         self._ui_ready = False
         self._list_view = None
@@ -2319,8 +2277,6 @@ class PlaylistWidget(QWidget):
         self._playlist_transfers = None
         self._folder_watcher = None
         self._pending_native_imports: list[tuple[list[str], bool]] = []
-        self._jwpub_destination_generation = 0
-        self._jwpub_destination_scopes: set[str] = set()
         if defer_build:
             from ...ui.incremental_load import IncrementalLoadHandle
 
@@ -2348,7 +2304,7 @@ class PlaylistWidget(QWidget):
             self.lang,
             media_ctrl=self._media_ctrl,
             watched_folder=self._watched_folder,
-            persist_playlists=self._persist_playlists,
+            persist_playlists=self._saved_playlists.persist,
             watched_folder_file_store=self._watched_folder_file_store,
             watched_folder_playlist_store=self._watched_folder_playlist_store,
             media_tree_runtime=self._media_tree_runtime,
@@ -2376,8 +2332,7 @@ class PlaylistWidget(QWidget):
             parent=self,
             notifications=self._notifications,
             language_manager=self.lang,
-            playlists=self._playlists,
-            playlist_repository=self._playlist_repository,
+            saved_playlists=self._saved_playlists,
             profile_paths=self._profile_paths,
             profile_media_store=self._profile_media_store,
             media_cache_manager=self._media_cache_manager,
@@ -2396,7 +2351,7 @@ class PlaylistWidget(QWidget):
             profile_paths=self._profile_paths,
             document_conversion_service=self._document_conversion_service,
             storage_paths=self._storage_paths,
-            playlist_repository=self._playlist_repository,
+            saved_playlists=self._saved_playlists,
             profile_media_store=self._profile_media_store,
             jwpub_selection_factory=self._jwpub_selection_factory,
             playlist_thumbnail_store=self._playlist_thumbnail_store,
@@ -2409,7 +2364,6 @@ class PlaylistWidget(QWidget):
             jw_songs_store=self._jw_songs_store,
             media_info_queue_factory=self._media_info_queue_factory,
             projection_aspect_ratio_provider=self._projection_aspect_ratio_provider,
-            all_playlists=self._playlists,
             schedule_cleanup=self._schedule_cleanup,
             defer_qml=self._defer_editor_qml,
             parent=self,
@@ -2655,7 +2609,7 @@ class PlaylistWidget(QWidget):
         pl.pop("_temp", None)
         pl.setdefault("items", [])
         self._playlists.append(pl)
-        self._persist_playlists()
+        self._saved_playlists.persist()
         if self._list_view is not None:
             self._list_view.refresh()
         edit_view = self._edit_view
@@ -2737,391 +2691,31 @@ class PlaylistWidget(QWidget):
             edit_view._reconcile_playlist()
         return True
 
-    def get_playlist_names(self) -> list[tuple[str, str]]:
-        return [(p["id"], p["name"]) for p in self._playlists]
-
-    def playlist_placement_ref(self, pl_id: str) -> dict | None:
-        playlist = next((p for p in self._playlists if p["id"] == pl_id), None)
-        return copy.deepcopy(playlist) if playlist is not None else None
-
-    def import_publications_to_playlist_target(
-        self,
-        paths: list[str],
-        target: PlaylistDestinationTarget,
-    ) -> MediaDestinationOutcome | None:
-        """Select JWPUB contents and commit them to one saved playlist destination."""
-        if not paths:
-            return None
-
-        playlists = self._playlists
-        origin_generation = self._jwpub_destination_generation
-        language = jw_media_language_context(self.lang).api_code
-        existing_playlist = None
-        if not target.create_new:
-            existing_playlist = next(
-                (
-                    playlist
-                    for playlist in playlists
-                    if str(playlist.get("id") or "") == target.playlist_id
-                ),
-                None,
-            )
-            if existing_playlist is None:
-                return None
-
-        created_playlist: dict | None = None
-        committed_items: list[dict] = []
-        terminal_failure = False
-        scope_id = f"playlist-destination:{uuid.uuid4().hex}"
-        snapshots = self._media_tree_runtime.snapshots
-        repository = self._playlist_repository
-        snapshot_key = f"playlists:{repository.path}"
-
-        def playlist_is_present(playlist: dict) -> bool:
-            return any(candidate is playlist for candidate in playlists)
-
-        def is_current() -> bool:
-            if (
-                terminal_failure
-                or self._jwpub_destination_generation != origin_generation
-                or self._playlists is not playlists
-                or jw_media_language_context(self.lang).api_code != language
-            ):
-                return False
-            if target.create_new:
-                return created_playlist is None or playlist_is_present(created_playlist)
-            return existing_playlist is not None and playlist_is_present(existing_playlist)
-
-        def placement_ref() -> dict | None:
-            if not is_current():
-                return None
-            destination = created_playlist if target.create_new else existing_playlist
-            if destination is None:
-                return {
-                    "id": "",
-                    "name": target.playlist_name,
-                    "items": [],
-                    "sections": [],
-                    "markers": [],
-                }
-            return copy.deepcopy(destination)
-
-        def refresh_destination(playlist: dict) -> None:
-            if self._list_view is not None:
-                self._list_view.refresh()
-            edit_view = self._edit_view
-            if (
-                edit_view is not None
-                and edit_view._pl is playlist
-                and self._stack.currentIndex() == 1
-            ):
-                edit_view._reconcile_playlist()
-
-        def insert(items, target_list_id, target_index, completed) -> None:
-            nonlocal created_playlist, terminal_failure
-            acknowledged = False
-            partition = None
-            batch: list[dict] = []
-
-            def finish(result: MediaInsertResult) -> None:
-                nonlocal acknowledged
-                if acknowledged:
-                    return
-                acknowledged = True
-                completed(result)
-
-            def committed_result() -> MediaInsertResult:
-                return MediaInsertResult(
-                    added_items=tuple(batch),
-                    duplicate_items=(
-                        partition.duplicate_items if partition is not None else ()
-                    ),
-                )
-
-            if not is_current():
-                finish(MediaInsertResult(target_valid=False))
-                return
-
-            destination = created_playlist if target.create_new else existing_playlist
-            appended_new = False
-            previous_playlist: dict | None = None
-            try:
-                if destination is None:
-                    name = ensure_unique_playlist_name(target.playlist_name, playlists)
-                    destination = {
-                        "id": str(uuid.uuid4()),
-                        "name": name,
-                        "items": [],
-                        "sections": [],
-                        "markers": [],
-                    }
-
-                partition = partition_media_items(
-                    destination.get("items", []),
-                    items,
-                    occurrence_policy=PLAYLIST_MEDIA_OCCURRENCES,
-                )
-                batch = distinct_playlist_item_ids(
-                    destination.get("items", []),
-                    partition.unique_items,
-                )
-                if not batch:
-                    finish(MediaInsertResult(duplicate_items=partition.duplicate_items))
-                    return
-
-                if playlist_is_present(destination):
-                    previous_playlist = copy.deepcopy(destination)
-                if not insert_playlist_media(
-                    destination,
-                    target_list_id,
-                    target_index,
-                    batch,
-                ):
-                    finish(MediaInsertResult(target_valid=False))
-                    return
-
-                if target.create_new and created_playlist is None:
-                    playlists.append(destination)
-                    created_playlist = destination
-                    appended_new = True
-
-                snapshot = copy.deepcopy(playlists)
-            except PlaylistNameConflictError as exc:
-                terminal_failure = True
-                self._notifications.warning(
-                    self.tr('A playlist named "{name}" already exists.').replace(
-                        "{name}", exc.name
-                    )
-                )
-                finish(MediaInsertResult(target_valid=False))
-                return
-            except Exception:  # noqa: BLE001 - selector insertion must always be acknowledged
-                terminal_failure = True
-                log_ignored_exception(
-                    __name__, "Could not prepare selected publication media for playlist"
-                )
-                finish(MediaInsertResult(target_valid=False))
-                return
-
-            request_generation = 0
-            rollback_generation = 0
-            settled = False
-
-            def disconnect_snapshot_signals() -> None:
-                for signal, slot in (
-                    (snapshots.writeCompleted, on_write_completed),
-                    (snapshots.writeFailed, on_write_failed),
-                ):
-                    try:
-                        signal.disconnect(slot)
-                    except (RuntimeError, TypeError):
-                        pass
-
-            def rollback_memory() -> None:
-                nonlocal created_playlist
-                if appended_new:
-                    playlists[:] = [
-                        candidate for candidate in playlists if candidate is not destination
-                    ]
-                    if created_playlist is destination:
-                        created_playlist = None
-                elif previous_playlist is not None:
-                    destination.clear()
-                    destination.update(previous_playlist)
-
-            def request_rollback_snapshot() -> int:
-                rollback_snapshot = copy.deepcopy(playlists)
-                return snapshots.request(
-                    snapshot_key,
-                    lambda: repository.save_strict(rollback_snapshot),
-                    conflict_key=file_resource_key(repository.path),
-                )
-
-            def fail_commit(message: str = "") -> None:
-                nonlocal settled, terminal_failure, rollback_generation
-                if settled:
-                    return
-                terminal_failure = True
-                rollback_memory()
-                rollback_generation = request_rollback_snapshot()
-                settled = True
-                disconnect_snapshot_signals()
-                if message:
-                    log.error("Could not persist selected publication media: %s", message)
-                if self._edit_view is None:
-                    self._notifications.error(
-                        self.tr("Could not save playlist changes. Retrying automatically.")
-                    )
-                finish(MediaInsertResult(target_valid=False))
-
-            def finish_rollback() -> None:
-                nonlocal settled
-                if settled:
-                    return
-                settled = True
-                disconnect_snapshot_signals()
-                finish(MediaInsertResult(target_valid=False))
-
-            def preserve_durable_commit() -> None:
-                nonlocal settled
-                if settled:
-                    return
-                settled = True
-                disconnect_snapshot_signals()
-                committed_items.extend(batch)
-                finish(committed_result())
-
-            def on_write_completed(key: str, generation: int) -> None:
-                nonlocal settled, terminal_failure, rollback_generation
-                if settled or key != snapshot_key:
-                    return
-                if rollback_generation:
-                    if generation >= rollback_generation:
-                        finish_rollback()
-                    return
-                if generation < request_generation:
-                    return
-                if not is_current():
-                    terminal_failure = True
-                    rollback_memory()
-                    rollback_generation = request_rollback_snapshot()
-                    if rollback_generation == 0:
-                        log.warning(
-                            "Could not queue rollback after a persisted publication import; "
-                            "preserving imported assets"
-                        )
-                        preserve_durable_commit()
-                    return
-                settled = True
-                disconnect_snapshot_signals()
-                committed_items.extend(batch)
-                refresh_destination(destination)
-                finish(committed_result())
-
-            def on_write_failed(key: str, generation: int, message: str) -> None:
-                if settled or key != snapshot_key:
-                    return
-                if rollback_generation:
-                    if generation >= rollback_generation:
-                        log.error("Could not persist publication import rollback: %s", message)
-                    return
-                if generation < request_generation:
-                    return
-                fail_commit(message)
-
-            snapshots.writeCompleted.connect(on_write_completed)
-            snapshots.writeFailed.connect(on_write_failed)
-            request_generation = snapshots.request(
-                snapshot_key,
-                lambda: repository.save_strict(snapshot),
-                conflict_key=file_resource_key(repository.path),
-            )
-            if request_generation == 0:
-                fail_commit()
-
-        self._jwpub_destination_scopes.add(scope_id)
-        try:
-            self._jwpub_selection_factory.select(
-                paths,
-                parent=self,
-                operations=self._media_tree_runtime.operations,
-                language=language,
-                dest_images_dir=os.fspath(self._profile_paths.images_dir),
-                scope_id=scope_id,
-                is_current=is_current,
-                placement_ref=placement_ref,
-                insert=insert,
-                list_id=None,
-            )
-        finally:
-            self._jwpub_destination_scopes.discard(scope_id)
-
-        if not committed_items:
-            return None
-        return MediaDestinationOutcome(
-            len(committed_items),
-            tuple(
-                url
-                for item in committed_items
-                if (url := str(item.get("url") or ""))
-            ),
-            destination_accepted=True,
-        )
-
-    def add_items_to_playlist(
-        self,
-        pl_id: str,
-        items: list[dict],
-        *,
-        list_id: str,
-        insert_index: int,
-    ) -> MediaInsertResult:
-        pl = next((p for p in self._playlists if p["id"] == pl_id), None)
-        if pl is None:
-            return MediaInsertResult(target_valid=False)
-
-        partition = partition_media_items(
-            pl.get("items", []),
-            items,
-            occurrence_policy=PLAYLIST_MEDIA_OCCURRENCES,
-        )
-        added_items = distinct_playlist_item_ids(
-            pl.get("items", []),
-            partition.unique_items,
-        )
-
-        if not added_items:
-            return MediaInsertResult(duplicate_items=partition.duplicate_items)
-        if not insert_playlist_media(
-            pl,
-            list_id,
-            insert_index,
-            added_items,
-        ):
-            return MediaInsertResult(
-                duplicate_items=partition.duplicate_items,
-                target_valid=False,
-            )
-
-        self._persist_playlists()
-        edit_view = self._edit_view
-        if (
-            edit_view is not None
-            and edit_view._pl
-            and edit_view._pl["id"] == pl_id
-            and self._stack.currentIndex() == 1
-        ):
-            edit_view._reconcile_playlist()
-        return MediaInsertResult(
-            added_items=tuple(added_items),
-            duplicate_items=partition.duplicate_items,
-        )
-
-    def create_playlist_with_items(self, name: str, items: list[dict]) -> str:
-        name = ensure_unique_playlist_name(name, self._playlists)
-        partition = partition_media_items(
-            [],
-            items,
-            occurrence_policy=PLAYLIST_MEDIA_OCCURRENCES,
-        )
-        pl = {
-            "id": str(uuid.uuid4()),
-            "name": name,
-            "items": distinct_playlist_item_ids([], partition.unique_items),
-        }
-        self._playlists.append(pl)
-        self._persist_playlists()
+    def refresh_saved_playlist(self, playlist_id: str) -> None:
+        playlist = self._saved_playlists.find(playlist_id)
         if self._list_view is not None:
-            self._list_view.refresh()
-        return pl["id"]
+            self._list_view.refresh_playlist(playlist_id, playlist)
+        edit_view = self._edit_view
+        if edit_view is None or self._stack.currentIndex() != 1:
+            return
+        if playlist is not None and edit_view._pl is playlist:
+            edit_view._reconcile_playlist()
+        elif (
+            playlist is None and not edit_view._is_temp and not edit_view._is_watched
+            and edit_view.current_playlist_id == playlist_id
+        ):
+            self._go_back()
 
-    def _persist_playlists(self) -> None:
-        snapshot = copy.deepcopy(self._playlists)
-        self._media_tree_runtime.snapshots.request(
-            f"playlists:{self._playlist_repository.path}",
-            lambda: self._playlist_repository.save_strict(snapshot),
-            conflict_key=file_resource_key(self._playlist_repository.path),
-        )
+    def _on_saved_playlist_write(self, error: str | None) -> None:
+        if error is None:
+            self._playlist_save_failure_notified = False
+            return
+        log.error("Could not persist playlist snapshot: %s", error)
+        if not self._playlist_save_failure_notified:
+            self._playlist_save_failure_notified = True
+            self._notifications.error(
+                PlaylistEditView.tr("Could not save playlist changes. Retrying automatically.")
+            )
 
     # ── i18n ──────────────────────────────────────────────────────────────
 
@@ -3144,10 +2738,7 @@ class PlaylistWidget(QWidget):
 
     def cleanup(self) -> None:
         """Stop background work owned by child views."""
-        self._jwpub_destination_generation += 1
-        for scope_id in tuple(self._jwpub_destination_scopes):
-            self._media_tree_runtime.operations.cancel_scope(scope_id)
-        self._jwpub_destination_scopes.clear()
+        self._disconnect_save_status()
         if self.preparation_handle is not None:
             self.preparation_handle.cancel()
         self._cleanup_timer.stop()

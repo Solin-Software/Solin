@@ -5,55 +5,8 @@ from solin.controllers.playlist_import_controller import (
     PlaylistImportController,
     PlaylistImportHandlers,
 )
-from solin.core.media.destinations import (
-    MediaDestinationAsset,
-    PlaylistDestinationTarget,
-)
 from solin.core.foundation.qt_threads import OwnedQThreadRegistry
-from solin.core.media.insertion import MediaInsertResult
-
-
-class _PlaylistWidgetStub:
-    def __init__(self):
-        self.created = []
-        self.add_results = []
-        self.added = []
-        self.temp_opened = None
-        self.target_valid = True
-
-    def get_playlist_names(self):
-        return ["Existing"]
-
-    def create_playlist_with_items(self, name, items):
-        self.created.append((name, list(items)))
-        return "new-playlist-id"
-
-    def add_items_to_playlist(
-        self,
-        playlist_id,
-        items,
-        *,
-        list_id,
-        insert_index,
-    ):
-        if not self.target_valid:
-            return MediaInsertResult(target_valid=False)
-        added = []
-        duplicates = []
-        for item in items:
-            self.added.append((playlist_id, item, list_id, insert_index))
-            was_added = self.add_results.pop(0) if self.add_results else True
-            if was_added:
-                added.append(item)
-            else:
-                duplicates.append(item)
-        return MediaInsertResult(
-            added_items=tuple(added),
-            duplicate_items=tuple(duplicates),
-        )
-
-    def open_temp_playlist(self, items, lang):
-        self.temp_opened = (items, lang)
+from solin.core.media.destinations import MediaDestinationAsset
 
 
 class _NotificationsStub:
@@ -83,7 +36,7 @@ class _NavigationStub:
 
 class _WindowStub:
     def __init__(self):
-        self.playlist_widget = _PlaylistWidgetStub()
+        self.temp_opened = None
         self.notifications = _NotificationsStub()
         self._navigation = _NavigationStub()
         self.lang = object()
@@ -158,21 +111,6 @@ class _DocumentConversionServiceStub:
         return thread
 
 
-def _target(
-    create_new=False,
-    *,
-    list_id="root",
-    insert_index=2**31 - 1,
-):
-    return PlaylistDestinationTarget(
-        create_new=create_new,
-        playlist_name="Target",
-        playlist_id="playlist-id",
-        list_id=list_id,
-        insert_index=insert_index,
-    )
-
-
 def _controller(
     window,
     profile_media_store=None,
@@ -193,104 +131,13 @@ def _controller(
             ),
             language_manager=window.lang,
             notifications=window.notifications,
-            playlist_widget=window.playlist_widget,
             thread_registry=OwnedQThreadRegistry(),
         ),
         PlaylistImportHandlers(
             switch_to_playlist=lambda: window._navigation.switch_page(7),
+            open_temp_playlist=lambda items: setattr(window, "temp_opened", items),
         ),
     )
-
-
-def test_add_items_to_new_playlist_preserves_complete_media_item():
-    window = _WindowStub()
-    controller = _controller(window)
-
-    outcome = controller.add_items_to_playlist_target(
-        _target(create_new=True),
-        [
-            {
-                "title": "Song",
-                "url": "song.mp3",
-                "type": "audio",
-                "track": 3,
-            }
-        ],
-        "song.mp3",
-    )
-
-    assert window.playlist_widget.created[0][0] == "Target"
-    item = window.playlist_widget.created[0][1][0]
-    assert item["title"] == "Song"
-    assert item["url"] == "song.mp3"
-    assert item["type"] == "audio"
-    assert item["track"] == 3
-    assert outcome.added_count == 1
-    assert outcome.referenced_urls == ("song.mp3",)
-    assert window.notifications.events == [
-        ("success", 'Playlist "Target"\ncreated successfully!', {})
-    ]
-
-
-def test_add_items_to_existing_playlist_reports_duplicate_when_add_fails():
-    window = _WindowStub()
-    window.playlist_widget.add_results = [False]
-    controller = _controller(window)
-    outcome = controller.add_items_to_playlist_target(
-        _target(),
-        [{"title": "Video", "url": "video.mp4", "type": "video"}],
-        "video.mp4",
-    )
-
-    assert window.playlist_widget.added[0][0] == "playlist-id"
-    assert outcome.added_count == 0
-    assert outcome.referenced_urls == ()
-    assert window.notifications.events == [
-        ("warning", 'This media is already in\nplaylist "Target"', {})
-    ]
-
-
-def test_add_items_to_playlist_target_counts_added_items():
-    window = _WindowStub()
-    window.playlist_widget.add_results = [True, False, True]
-    controller = _controller(window)
-
-    outcome = controller.add_items_to_playlist_target(
-        _target(list_id="section:talk", insert_index=0),
-        [
-            {"title": "A", "url": "a.mp4"},
-            {"title": "B", "url": "b.mp4"},
-            {"title": "C", "url": "c.mp4"},
-        ],
-        "source",
-    )
-
-    assert len(window.playlist_widget.added) == 3
-    assert {
-        (entry[2], entry[3]) for entry in window.playlist_widget.added
-    } == {("section:talk", 0)}
-    assert outcome.added_count == 2
-    assert outcome.referenced_urls == ("a.mp4", "c.mp4")
-    assert window.notifications.events == [
-        ("success", "Target: 2 file(s) added", {}),
-        ("warning", "1 media item(s) were already added", {}),
-    ]
-
-
-def test_add_items_rejects_a_stale_playlist_placement():
-    window = _WindowStub()
-    window.playlist_widget.target_valid = False
-    controller = _controller(window)
-
-    outcome = controller.add_items_to_playlist_target(
-        _target(list_id="section:removed", insert_index=0),
-        [{"title": "A", "url": "a.mp4"}],
-        "source",
-    )
-
-    assert outcome.destination_accepted is False
-    assert outcome.added_count == 0
-    assert window.notifications.events[0][0] == "error"
 
 
 def test_prepare_destination_assets_preserves_direct_and_import_order(monkeypatch):
@@ -390,7 +237,7 @@ def test_send_to_temp_playlist_switches_to_playlist_page():
     controller.send_to_temp_playlist(items)
 
     assert window._navigation.pages == [7]
-    assert window.playlist_widget.temp_opened == (items, window.lang)
+    assert window.temp_opened == items
 
 
 def test_pdf_preparation_uses_injected_document_conversion_service(monkeypatch):

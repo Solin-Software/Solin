@@ -110,6 +110,8 @@ class MediaInsertResult:
     added_items: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
     duplicate_items: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
     target_valid: bool = True
+    retained_items: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
+    """Items whose files must survive an unconfirmed write."""
 
     @property
     def added_count(self) -> int:

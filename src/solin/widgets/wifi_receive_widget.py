@@ -19,6 +19,7 @@ Public signals:
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -581,6 +582,7 @@ class WifiReceiveWidget(QWidget):
         self._cards: list[_MediaCard] = []
         self._thumb_service = media_info_service_factory(self)
         self._wifi_tmp_files: set[str] = set()  # temporary files created by PDF/JWL expansion
+        self._temp_file_holds: Counter[str] = Counter()
 
         self._server.server_started.connect(self._on_server_started)
         self._server.server_stopped.connect(self._on_server_stopped)
@@ -1378,6 +1380,33 @@ class WifiReceiveWidget(QWidget):
         """Transfer a generated temp file to playlist ownership."""
         self._wifi_tmp_files.discard(path)
 
+    def hold_temp_files(
+        self, paths: tuple[str, ...],
+    ) -> Callable[[tuple[str, ...]], None]:
+        """Keep unconfirmed playlist sources alive if the receive session stops."""
+        held = self._wifi_tmp_files.intersection(paths)
+        self._temp_file_holds.update(held)
+
+        def release(retained: tuple[str, ...]) -> None:
+            if not held:
+                return
+            self._wifi_tmp_files.difference_update(held.intersection(retained))
+            visible = {str(entry.get("path") or "") for entry in self._received_files}
+            for path in held:
+                self._temp_file_holds[path] -= 1
+                if self._temp_file_holds[path] == 0:
+                    del self._temp_file_holds[path]
+                    if path not in visible:
+                        self._remove_unheld_temp_file(path)
+            held.clear()
+
+        return release
+
+    def _remove_unheld_temp_file(self, path: str) -> None:
+        if path in self._wifi_tmp_files and not self._temp_file_holds[path]:
+            self._profile_media_store.remove_file(path)
+            self._wifi_tmp_files.discard(path)
+
     def remove_received_file(self, path: str) -> None:
         """Remove one card. Called by main_window after user confirmation."""
         card_to_remove = None
@@ -1392,9 +1421,7 @@ class WifiReceiveWidget(QWidget):
             self._cards.remove(card_to_remove)
             self._received_files = [f for f in self._received_files if f["path"] != path]
             self._rebuild_grid()
-            if path in self._wifi_tmp_files:
-                self._profile_media_store.remove_file(path)
-                self._wifi_tmp_files.discard(path)
+            self._remove_unheld_temp_file(path)
             cnt = len(self._cards)
             if cnt == 0:
                 self._content_stack.setCurrentIndex(0)  # mostra placeholder
@@ -1415,8 +1442,7 @@ class WifiReceiveWidget(QWidget):
         self._count_badge.hide()
         self._send_all_btn.setEnabled(False)
         for tmp in list(self._wifi_tmp_files):
-            self._profile_media_store.remove_file(tmp)
-        self._wifi_tmp_files.clear()
+            self._remove_unheld_temp_file(tmp)
 
     @Slot(str, QPixmap, str)
     def _on_thumb_ready(self, path: str, pixmap: QPixmap, title: str) -> None:

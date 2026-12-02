@@ -33,13 +33,22 @@ from solin.core.media.destination_flow import (
 )
 from solin.core.media.destinations import (
     CompletionCallback,
+    HoldMediaSources,
     MediaDestinationRequest,
     MediaDestinationSelection,
+    PlaylistDestinationTarget,
+    PlaylistInsertResult,
+    PlaylistWriteProblem,
     PrepareMedia,
 )
 from solin.core.media.identity import media_identity
 from solin.core.media.insertion import MediaInsertResult
-from solin.ui.media_insertion_feedback import notify_media_duplicate, tr_media_already_added_count
+from solin.ui.media_insertion_feedback import (
+    PlaylistImportNotifications,
+    notify_media_duplicate,
+    notify_media_insertion_failed,
+    tr_media_already_added_count,
+)
 
 from .media_destination import MediaDestinationBridge, MediaDestinationDialog
 
@@ -50,14 +59,21 @@ if TYPE_CHECKING:
 class MediaDestinationNotifications(QObject):
     """Render destination feedback using the existing translation context."""
 
-    def __init__(self, notifications: NotificationCenter, parent: QObject) -> None:
+    def __init__(
+        self, notifications: NotificationCenter, parent: QObject, *,
+        is_closed: Callable[[], bool],
+    ) -> None:
         super().__init__(parent)
         self._notifications = notifications
+        self._is_closed = is_closed
 
     def error(self, error: DestinationError | str) -> None:
-        self._notifications.error(_message(error) if isinstance(error, DestinationError) else error)
+        if not self._is_closed():
+            self._notifications.error(_message(error) if isinstance(error, DestinationError) else error)
 
     def meeting_insertion(self, result: MediaInsertResult) -> None:
+        if self._is_closed():
+            return
         if result.added_count:
             self._notifications.success(
                 self.tr("%n item(s) added to the meeting", "", result.added_count)
@@ -72,6 +88,30 @@ class MediaDestinationNotifications(QObject):
             )
         elif result.duplicate_count > 1:
             self._notifications.warning(tr_media_already_added_count(result.duplicate_count))
+
+    def playlist_insertion(
+        self, target: PlaylistDestinationTarget, result: PlaylistInsertResult, source_name: str,
+    ) -> None:
+        if self._is_closed():
+            return
+        name = target.playlist_name
+        if result.problem is PlaylistWriteProblem.NAME_CONFLICT:
+            self._notifications.warning(PlaylistImportNotifications.playlist_exists(name.strip()))
+        elif result.problem is not None:
+            notify_media_insertion_failed(self._notifications, source_name)
+        elif not result.target_valid:
+            self._notifications.error(PlaylistImportNotifications.location_missing(name))
+        elif result.added_count:
+            if target.create_new:
+                self._notifications.success(PlaylistImportNotifications.playlist_created(name))
+            else:
+                self._notifications.success(
+                    PlaylistImportNotifications.files_added(name, result.added_count),
+                )
+                if result.duplicate_count:
+                    self._notifications.warning(tr_media_already_added_count(result.duplicate_count))
+        elif result.duplicate_count:
+            self._notifications.warning(PlaylistImportNotifications.already_in_playlist(name))
 
 
 _TR_CONTEXT = MediaDestinationNotifications.__name__
@@ -108,10 +148,6 @@ def _message(error: DestinationError) -> str:
     return error.detail or QCoreApplication.translate(_TR_CONTEXT, str(_MESSAGES[error.problem]))
 
 
-class DestinationPlaylistSource(PlaylistDestinations, Protocol):
-    def get_playlist_names(self) -> list[tuple[str, str]]: ...
-
-
 class DestinationMeetingSource(MeetingDestinations, Protocol):
     @property
     def destinationTargetsChanged(self) -> SignalInstance: ...  # noqa: N802 - Qt signal
@@ -132,7 +168,7 @@ class MediaDestinationPresenter(QObject):
     def __init__(
         self,
         *,
-        playlists: DestinationPlaylistSource,
+        playlists: PlaylistDestinations,
         meetings: DestinationMeetingSource,
         assets: AssetOperations,
         notifications: NotificationCenter,
@@ -147,7 +183,10 @@ class MediaDestinationPresenter(QObject):
         )
         self._playlist_names = playlists.get_playlist_names
         self._week_updates = meetings.destinationTargetsChanged
-        self._feedback = MediaDestinationNotifications(notifications, self)
+        self._closed = False
+        self._feedback = MediaDestinationNotifications(
+            notifications, self, is_closed=lambda: self._closed,
+        )
         self._dialog_parent = parent
         self._dialog_factory = dialog_factory
         self._routing = False
@@ -160,8 +199,9 @@ class MediaDestinationPresenter(QObject):
         play: Callable[[], None] | None = None,
         prepare: PrepareMedia | None = None,
         completed: CompletionCallback | None = None,
+        hold_playlist_sources: HoldMediaSources | None = None,
     ) -> None:
-        if self._routing:
+        if self._closed or self._routing:
             return
         self._routing = True
         flow: MediaDestinationFlow | None = None
@@ -187,6 +227,7 @@ class MediaDestinationPresenter(QObject):
                 play=play,
                 prepare=prepare,
                 completed=completed,
+                hold_playlist_sources=hold_playlist_sources,
             )
             bridge.addRequested.connect(flow.request_add)
             bridge.retryRequested.connect(flow.request_add)
@@ -217,6 +258,10 @@ class MediaDestinationPresenter(QObject):
                 self._routing = False
                 if flow is not None:
                     flow.finish(selection)
+
+    def close(self) -> None:
+        """Stop presenting feedback while in-flight writes deliver their receipts."""
+        self._closed = True
 
     def _dispatch(self, callback: Callable[[], None]) -> None:
         if isValid(self):

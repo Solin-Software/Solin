@@ -4,7 +4,9 @@ import os
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+import pytest
 from PySide6.QtCore import QThread, qInstallMessageHandler
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -28,7 +30,10 @@ from solin.core.playlists.native import (
     NativePlaylistExportRequest,
     export_native_playlist,
 )
+from solin.core.foundation.resource_lanes import ResourceLaneRegistry
+from solin.core.playlists.saved import SavedPlaylists
 from solin.core.playlists.storage import PlaylistRepository
+from solin.core.storage.json_files import JsonDirectorySyncError
 from solin.ui.dialogs.playlist_transfer import PlaylistTransferDialog
 
 
@@ -190,7 +195,10 @@ def test_transfer_controller_cancels_cooperatively() -> None:
     parent.deleteLater()
 
 
-def test_native_workflow_imports_persists_and_opens_atomically(tmp_path: Path) -> None:
+@pytest.mark.parametrize("failure", [None, "after-replace", "unconfirmed-rollback"])
+def test_native_workflow_imports_persists_and_opens_atomically(
+    tmp_path: Path, monkeypatch, request, failure,
+) -> None:
     source = tmp_path / "source.mp4"
     source.write_bytes(b"portable-media")
     package = tmp_path / "filename-must-not-become-the-playlist-name.solinplaylist"
@@ -215,9 +223,22 @@ def test_native_workflow_imports_persists_and_opens_atomically(tmp_path: Path) -
     )
 
     parent = QWidget()
+    request.addfinalizer(parent.deleteLater)
     notifications = _Notifications()
-    playlists: list[dict] = []
     repository = PlaylistRepository(tmp_path / "profile" / "playlists.json")
+    saved = SavedPlaylists(repository, ResourceLaneRegistry(), lambda *_args, **_kw: 0, Mock())
+    if failure is not None:
+        save_strict = repository.save_strict
+
+        def fail_after_replace(playlists):
+            if playlists:
+                save_strict(playlists)
+                raise JsonDirectorySyncError("failed directory sync")
+            if failure == "unconfirmed-rollback":
+                raise OSError("failed rollback")
+            save_strict(playlists)
+
+        monkeypatch.setattr(repository, "save_strict", fail_after_replace)
     embedded_dir = tmp_path / "profile" / "embedded"
     images_dir = tmp_path / "profile" / "images"
     profile_paths = SimpleNamespace(
@@ -230,18 +251,28 @@ def test_native_workflow_imports_persists_and_opens_atomically(tmp_path: Path) -
         parent=parent,
         notifications=notifications,
         language_manager=SimpleNamespace(api_code="E"),
-        playlists=playlists,
-        playlist_repository=repository,
+        saved_playlists=saved,
         profile_paths=profile_paths,
         profile_media_store=ProfileMediaStore(embedded_dir, images_dir),
         media_cache_manager=SimpleNamespace(media_cache_dir=tmp_path / "cache"),
         refresh_playlists=lambda: refreshed.append(True),
         open_playlist=opened.append,
     )
+    request.addfinalizer(workflow.shutdown)
 
     workflow.import_playlists([os.fspath(package)], "solin", open_after=True)
     _drain_until(lambda: not workflow.is_busy)
 
+    playlists = saved.playlists
+    if failure is not None:
+        assert playlists == refreshed == opened == notifications.successes == []
+        stored = repository.load_strict()
+        if failure == "unconfirmed-rollback":
+            assert Path(stored[0]["items"][0]["url"]).read_bytes() == b"portable-media"
+        else:
+            assert stored == []
+            assert not any(path.is_file() for path in embedded_dir.rglob("*"))
+        return
     assert len(playlists) == 1
     assert playlists[0]["name"] == "Portable"
     assert playlists[0]["id"] != "source-playlist"
@@ -250,8 +281,6 @@ def test_native_workflow_imports_persists_and_opens_atomically(tmp_path: Path) -
     assert refreshed == [True]
     assert opened == [playlists[0]["id"]]
     assert notifications.successes == ["1 playlist(s) imported"]
-    workflow.shutdown()
-    parent.deleteLater()
 
 
 def test_native_workflow_rejects_existing_playlist_name_before_extracting_media(
@@ -285,13 +314,13 @@ def test_native_workflow_rejects_existing_playlist_name_before_extracting_media(
     playlists = [{"id": "existing", "name": "Meeting", "items": []}]
     repository = PlaylistRepository(tmp_path / "profile" / "playlists.json")
     repository.save_strict(playlists)
+    saved = SavedPlaylists(repository, ResourceLaneRegistry(), lambda *_args, **_kw: 0, Mock())
     embedded_dir = tmp_path / "profile" / "embedded"
     workflow = PlaylistTransferWorkflow(
         parent=parent,
         notifications=notifications,
         language_manager=SimpleNamespace(api_code="E"),
-        playlists=playlists,
-        playlist_repository=repository,
+        saved_playlists=saved,
         profile_paths=SimpleNamespace(
             embedded_dir=embedded_dir,
             thumb_cache_dir=tmp_path / "profile-cache" / "thumbs",
@@ -308,8 +337,8 @@ def test_native_workflow_rejects_existing_playlist_name_before_extracting_media(
     workflow.import_playlists([os.fspath(package)], "solin")
     _drain_until(lambda: not workflow.is_busy)
 
-    assert playlists == [{"id": "existing", "name": "Meeting", "items": []}]
-    assert repository.load_strict() == playlists
+    assert saved.playlists == [{"id": "existing", "name": "Meeting", "items": []}]
+    assert repository.load_strict() == saved.playlists
     assert not embedded_dir.exists() or not any(embedded_dir.rglob("*"))
     assert notifications.successes == []
     workflow.shutdown()
@@ -334,13 +363,13 @@ def test_jwl_workflow_also_rejects_an_existing_playlist_name(tmp_path: Path) -> 
     playlists = [{"id": "existing", "name": "Meeting", "items": []}]
     repository = PlaylistRepository(tmp_path / "profile" / "playlists.json")
     repository.save_strict(playlists)
+    saved = SavedPlaylists(repository, ResourceLaneRegistry(), lambda *_args, **_kw: 0, Mock())
     embedded_dir = tmp_path / "profile" / "embedded"
     workflow = PlaylistTransferWorkflow(
         parent=parent,
         notifications=notifications,
         language_manager=SimpleNamespace(api_code="E"),
-        playlists=playlists,
-        playlist_repository=repository,
+        saved_playlists=saved,
         profile_paths=SimpleNamespace(
             embedded_dir=embedded_dir,
             thumb_cache_dir=tmp_path / "profile-cache" / "thumbs",
@@ -357,8 +386,8 @@ def test_jwl_workflow_also_rejects_an_existing_playlist_name(tmp_path: Path) -> 
     workflow.import_playlists([os.fspath(package)], "jwl")
     _drain_until(lambda: not workflow.is_busy)
 
-    assert playlists == [{"id": "existing", "name": "Meeting", "items": []}]
-    assert repository.load_strict() == playlists
+    assert saved.playlists == [{"id": "existing", "name": "Meeting", "items": []}]
+    assert repository.load_strict() == saved.playlists
     assert notifications.successes == []
     workflow.shutdown()
     parent.deleteLater()

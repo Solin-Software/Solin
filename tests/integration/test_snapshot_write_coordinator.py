@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 import time
 
+import pytest
 from PySide6.QtCore import QCoreApplication
 
 from solin.controllers.snapshot_write_coordinator import SnapshotWriteCoordinator
@@ -160,7 +161,8 @@ def test_superseded_write_failure_does_not_publish_a_stale_error() -> None:
     coordinator.shutdown()
 
 
-def test_latest_failed_snapshot_can_be_retried_without_rebuilding_it() -> None:
+@pytest.mark.parametrize("automatically", [False, True])
+def test_latest_failed_snapshot_can_be_retried_without_rebuilding_it(automatically: bool) -> None:
     coordinator = SnapshotWriteCoordinator(debounce_ms=0)
     attempts = 0
     completed: list[tuple[str, int]] = []
@@ -175,11 +177,94 @@ def test_latest_failed_snapshot_can_be_retried_without_rebuilding_it() -> None:
         lambda key, generation: completed.append((key, generation))
     )
     coordinator.request("playlists", writer)
-    _wait_until(lambda: attempts == 1 and coordinator.retry("playlists"))
+    if not automatically:
+        _wait_until(lambda: attempts == 1 and coordinator.retry("playlists"))
     _wait_until(lambda: completed == [("playlists", 1)])
 
     assert attempts == 2
     coordinator.shutdown()
+
+
+def test_discarded_failure_cannot_retry_or_block_shutdown() -> None:
+    coordinator = SnapshotWriteCoordinator(debounce_ms=0)
+    failures: list[tuple[str, int]] = []
+
+    def writer() -> None:
+        raise OSError("rejected snapshot")
+
+    def failed(key: str, generation: int, _error: str) -> None:
+        coordinator.discard_failed(key, generation - 1)
+        coordinator.discard_failed(key, generation)
+        failures.append((key, generation))
+
+    coordinator.writeFailed.connect(failed)
+    coordinator.request("playlists", writer)
+    try:
+        _wait_until(lambda: bool(failures))
+        assert failures == [("playlists", 1)]
+        assert not coordinator.retry("playlists")
+        assert coordinator.shutdown() == ()
+    finally:
+        coordinator.shutdown()
+
+
+def test_flush_prioritizes_key_and_delivers_each_receipt_once() -> None:
+    coordinator = SnapshotWriteCoordinator(debounce_ms=60_000)
+    started = threading.Event()
+    release = threading.Event()
+    receipts: list[tuple[str, int]] = []
+    writes: list[str] = []
+
+    def other_writer() -> None:
+        started.set()
+        release.wait(2)
+        writes.append("other")
+
+    def written(key: str, generation: int) -> None:
+        receipts.append((key, generation))
+        if (key, generation) == ("playlists", 1):
+            coordinator.request(key, lambda: writes.append("rollback"))
+
+    coordinator.writeCompleted.connect(written)
+    try:
+        coordinator.request_critical("other", other_writer, wait_ms=0)
+        assert started.wait(1)
+        coordinator.request("unrelated", lambda: writes.append("unrelated"))
+        coordinator.request("playlists", lambda: writes.append("playlists"))
+        release.set()
+        coordinator.flush_pending("playlists", wait_ms=1_000)
+
+        assert writes == ["other", "playlists", "rollback"]
+        assert receipts == [("other", 1), ("playlists", 1), ("playlists", 2)]
+        _wait_until(lambda: bool(receipts and receipts[-1][0] == "unrelated"))
+        assert receipts == [("other", 1), ("playlists", 1), ("playlists", 2), ("unrelated", 1)]
+    finally:
+        release.set()
+        coordinator.shutdown()
+
+
+def test_flush_timeout_leaves_the_inflight_receipt_to_normal_delivery() -> None:
+    coordinator = SnapshotWriteCoordinator(debounce_ms=60_000)
+    started = threading.Event()
+    release = threading.Event()
+    receipts: list[tuple[str, int]] = []
+    coordinator.writeCompleted.connect(lambda key, generation: receipts.append((key, generation)))
+
+    def writer() -> None:
+        started.set()
+        release.wait(2)
+
+    try:
+        coordinator.request("playlists", writer)
+        coordinator.flush_pending("playlists", wait_ms=20)
+        assert started.wait(1)
+        assert not receipts
+        release.set()
+        _wait_until(lambda: bool(receipts))
+        assert receipts == [("playlists", 1)]
+    finally:
+        release.set()
+        coordinator.shutdown()
 
 
 def test_child_work_and_root_mutation_share_the_same_resource_lane(tmp_path) -> None:

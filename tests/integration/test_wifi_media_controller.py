@@ -1,11 +1,28 @@
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+import pytest
+
+from solin.controllers.playlist_import_controller import (
+    PlaylistImportContext,
+    PlaylistImportController,
+    PlaylistImportHandlers,
+)
 from solin.controllers.wifi_media_controller import (
     WifiMediaContext,
     WifiMediaController,
     WifiMediaHandlers,
 )
-from solin.core.media.destinations import MediaDestinationOutcome
+from solin.core.media.destination_flow import DestinationOperations, MediaDestinationFlow
+from solin.core.media.destinations import (
+    MediaDestinationOutcome,
+    MediaDestinationSelection,
+    MediaRouteAction,
+    PlaylistDestinationTarget,
+    PlaylistInsertResult,
+)
+from solin.core.media.profile_store import ProfileMediaStore
 from solin.widgets.wifi_receive_widget import WifiReceiveWidget
 
 
@@ -274,3 +291,129 @@ def test_wifi_receive_widget_exposes_copies_and_transfers_temp_ownership():
     assert received == entry
     assert received is not entry
     assert widget._wifi_tmp_files == {"other.mp4"}
+
+
+@pytest.fixture
+def wifi_playlist_route(tmp_path):
+    store = ProfileMediaStore(tmp_path / "media", tmp_path / "images")
+    conversion = Mock()
+    conversion.cached_pdf_pages.return_value = []
+    notifications = Mock()
+    widget = WifiReceiveWidget(
+        Mock(),
+        notifications=notifications,
+        document_conversion_service=conversion,
+        profile_media_store=store,
+        jwpub_import_thread_factory=Mock(),
+        qr_generation_session_factory=Mock(),
+        wifi_receive_server_factory=Mock(),
+        media_info_service_factory=Mock(),
+    )
+    clip = store.save_embedded(b"media", "clip.mp4")
+    widget._wifi_tmp_files.add(clip)  # An embedded file produced by Wi-Fi JWL expansion.
+    widget._received_files.append({"path": clip, "title": "Clip", "type": "video"})
+    window = _WindowStub()
+    window.wifi_receive_widget = widget
+    assets = PlaylistImportController(
+        PlaylistImportContext(
+            dialog_parent=widget,
+            document_conversion_service=conversion,
+            profile_media_store=store,
+            jwpub_import_thread_factory=Mock(),
+            language_manager=Mock(),
+            notifications=notifications,
+            thread_registry=Mock(),
+        ),
+        PlaylistImportHandlers(switch_to_playlist=Mock(), open_temp_playlist=Mock()),
+    )
+    operations = DestinationOperations(playlists=Mock(), meetings=Mock(), assets=assets)
+    feedback = Mock()
+    target = PlaylistDestinationTarget("saved", "Saved")
+    selection = MediaDestinationSelection(MediaRouteAction.ADD, target)
+
+    def route(request, **callbacks):
+        flow = MediaDestinationFlow(
+            request,
+            operations,
+            publish=Mock(),
+            dispatch=lambda callback: callback(),
+            feedback=feedback,
+            translate_placement=str,
+            play=None,
+            prepare=None,
+            **callbacks,
+        )
+        flow.start(lambda callback: callback())
+        flow.finish(selection)
+
+    window.destination_controller.route = route
+    controller = _controller(window)
+    session = operations.playlists.open_playlist_destination.return_value
+    yield controller, widget, Path(clip), conversion, session, feedback
+    widget.close()
+
+
+def test_wifi_stop_during_mixed_batch_preparation_keeps_sources_until_write(
+    wifi_playlist_route, tmp_path,
+):
+    controller, widget, clip, conversion, session, _feedback = wifi_playlist_route
+    pdf = tmp_path / "document.pdf"
+    pdf.write_bytes(b"PDF")
+    widget._received_files.append({"path": str(pdf), "title": "Document", "type": "document"})
+    controller.on_wifi_add_all(widget._received_files.copy())
+    thread = conversion.create_pdf_thread.return_value
+    thread.start.assert_called_once()
+    session.add_items.assert_not_called()
+
+    widget._on_server_stopped()
+    assert clip.is_file()
+    page = tmp_path / "page.png"
+    page.write_bytes(b"page")
+    pages_ready, = thread.pages_ready.connect.call_args.args
+    pages_ready([str(page)], "Document")
+
+    items, commit = session.add_items.call_args.args
+    assert [item["url"] for item in items] == [str(clip), str(page)]
+    assert clip.is_file()
+    commit(PlaylistInsertResult(added_items=tuple(items)))
+    assert clip.is_file()
+
+
+def test_wifi_confirmed_write_keeps_file_when_feedback_interrupts_completion(wifi_playlist_route):
+    controller, widget, clip, _conversion, session, feedback = wifi_playlist_route
+    controller.on_wifi_request_add_single(str(clip), "Clip", "clip.mp4")
+    items, commit = session.add_items.call_args.args
+    widget._on_server_stopped()
+    assert clip.is_file()
+
+    feedback.playlist_insertion.side_effect = RuntimeError("feedback unavailable")
+    with pytest.raises(RuntimeError, match="feedback unavailable"):
+        commit(PlaylistInsertResult(added_items=tuple(items)))
+    assert clip.is_file()
+
+
+@pytest.mark.parametrize("retained", [False, True])
+def test_wifi_rejected_write_protects_only_uncertain_references(wifi_playlist_route, retained):
+    controller, widget, clip, _conversion, session, _feedback = wifi_playlist_route
+    controller.on_wifi_request_add_single(str(clip), "Clip", "clip.mp4")
+    items, commit = session.add_items.call_args.args
+    widget._on_server_stopped()
+    assert clip.is_file()
+
+    commit(PlaylistInsertResult(target_valid=False, retained_items=tuple(items) if retained else ()))
+
+    assert clip.is_file() is retained
+
+
+def test_wifi_session_stop_waits_for_overlapping_holds(wifi_playlist_route):
+    _controller, widget, clip, _conversion, _session, _feedback = wifi_playlist_route
+    release_first = widget.hold_temp_files((str(clip),))
+    release_last = widget.hold_temp_files((str(clip),))
+    widget._on_server_stopped()
+
+    release_first(())
+    release_first(())
+    assert clip.is_file()
+
+    release_last(())
+    assert not clip.exists()

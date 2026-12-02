@@ -213,6 +213,24 @@ def insert_playlist_media(
     return True
 
 
+def remove_playlist_media_ids(playlist: dict[str, Any], item_ids: set[str]) -> bool:
+    """Remove occurrences while keeping the relative positions of structural nodes."""
+    if not any(str(item["id"]) in item_ids for item in playlist.get("items", [])):
+        return False
+
+    def remaining(nodes: list[PlaylistNode]) -> list[PlaylistNode]:
+        kept = []
+        for node in nodes:
+            if node["type"] == "media" and str(node["id"]) in item_ids:
+                continue
+            node["children"] = remaining(node["children"])
+            kept.append(node)
+        return kept
+
+    flatten_playlist_tree(playlist, remaining(build_playlist_tree(playlist)))
+    return True
+
+
 def flat_media_insert_index(
     playlist: dict[str, Any],
     target_list_id: str,

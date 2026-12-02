@@ -70,6 +70,7 @@ from .lazy_page_controller import load_browser_widget_type
 if TYPE_CHECKING:
     from ..core.media.browser_downloads import BrowserDownloadService
     from ..core.network.browser_images import BrowserImageFetchService
+    from ..core.playlists.saved import SavedPlaylists
     from .projection_playback_operations import ProjectionPlaybackOperations
 
 
@@ -128,7 +129,7 @@ class MainWindowUiContext:
     background_song_service: Any
     timer_bridge: Any
     playlist_storage_paths: Any
-    playlist_repository: Any
+    saved_playlists: SavedPlaylists
     meeting_tree_store: Any
     meeting_linked_folder_sync: Any
     profile_media_store: Any
@@ -503,7 +504,7 @@ class MainWindowUiController:
             profile_paths=context.profile_paths,
             document_conversion_service=context.document_conversion_service,
             storage_paths=context.playlist_storage_paths,
-            playlist_repository=context.playlist_repository,
+            saved_playlists=context.saved_playlists,
             profile_media_store=context.profile_media_store,
             jwpub_selection_factory=context.jwpub_selection_factory,
             playlist_thumbnail_store=context.playlist_thumbnail_store,

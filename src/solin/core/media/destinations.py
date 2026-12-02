@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Protocol
 
+from solin.core.media.insertion import MediaInsertResult
 from solin.core.media.placement import END_OF_LIST_INDEX
 
 
@@ -107,10 +108,24 @@ class MediaDestinationOutcome:
     destination_accepted: bool = True
 
 
+class PlaylistWriteProblem(Enum):
+    NAME_CONFLICT = "name_conflict"
+    INVALID_NAME = "invalid_name"
+    SAVE_FAILED = "save_failed"
+
+
+@dataclass(frozen=True, slots=True)
+class PlaylistInsertResult(MediaInsertResult):
+    problem: PlaylistWriteProblem | None = None
+
+
 PrepareMedia = Callable[
     [Callable[[MediaDestinationRequest], None], Callable[[str], None]], None
 ]
 CompletionCallback = Callable[[MediaDestinationOutcome], None]
+# The release callback receives URLs that are or may be referenced on disk and
+# preserves any held source matching those URLs.
+HoldMediaSources = Callable[[], Callable[[tuple[str, ...]], None]]
 
 
 class RouteMediaDestination(Protocol):
@@ -122,12 +137,14 @@ class RouteMediaDestination(Protocol):
         play: Callable[[], None] | None = None,
         prepare: PrepareMedia | None = None,
         completed: CompletionCallback | None = None,
+        hold_playlist_sources: HoldMediaSources | None = None,
     ) -> None: ...
 
 
 __all__ = [
     "create_media_destination_request",
     "CompletionCallback",
+    "HoldMediaSources",
     "MediaDestinationAsset",
     "MediaDestinationOutcome",
     "MediaDestinationRequest",
@@ -136,6 +153,8 @@ __all__ = [
     "MediaRouteAction",
     "MeetingDestinationTarget",
     "PlaylistDestinationTarget",
+    "PlaylistInsertResult",
+    "PlaylistWriteProblem",
     "PrepareMedia",
     "PreparedMediaBatch",
     "RouteMediaDestination",

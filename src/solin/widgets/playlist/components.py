@@ -142,6 +142,10 @@ class PlaylistCard(QFrame):
     def _count_str(self, count: int) -> str:
         return tr_item_count(count)
 
+    @property
+    def playlist_id(self) -> str:
+        return self._id
+
     def update_info(self, name: str, count: int) -> None:
         self.name_lbl.setText(
             self.name_lbl.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, 220)
