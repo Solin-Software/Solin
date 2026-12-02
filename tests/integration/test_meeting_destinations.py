@@ -10,7 +10,7 @@ from unittest.mock import Mock
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QMessageBox, QWidget
 from shiboken6 import isValid
 
 from solin.controllers.media_tree_runtime import MediaTreeRuntime
@@ -35,7 +35,12 @@ from solin.core.meetings.linked_folder_sync import (
     MeetingSyncPending,
 )
 from solin.core.meetings.meeting_weeks import current_monday, selectable_meeting_weeks
-from solin.core.meetings.tree_store import MeetingTreeOverview, MeetingTreeStore, make_meeting_tree_key
+from solin.core.meetings.tree_store import (
+    MeetingTreeOverview,
+    MeetingTreeStore,
+    make_meeting_tree_key,
+    meeting_snapshot_write_key,
+)
 from solin.ui.media_insertion_feedback import notify_meeting_tree_save_failed
 from solin.ui.qml.media_destination_presenter import MediaDestinationPresenter
 from solin.widgets.meetings.controller_factory import (
@@ -49,7 +54,7 @@ from tests.integration.test_media_destination_presenter import (
     _PlaylistImportsStub,
     _publication_request,
 )
-from tests.unit.test_meeting_preparation import _service, _spin_until
+from tests.unit.test_meeting_preparation import _service, _spin_until, _week_data
 
 
 class _MediaInfo(QObject):
@@ -76,8 +81,19 @@ def profile(tmp_path, monkeypatch, request):
     cache = MediaCacheManager(
         paths.media_cache_dir, downloader_factory=lambda *_args: pytest.fail("Unexpected download"),
     )
+    snapshot_writes = runtime.snapshots
+    tree_store_path = tmp_path / "meeting_trees.json"
     prep, publications, store, _ = _service(
         monkeypatch, tmp_path, cache_factory=lambda _store: cache,
+        tree_edits_pending=lambda: snapshot_writes.has_active_writes(
+            meeting_snapshot_write_key(tree_store_path, ""),
+        ),
+        settle_tree_edit=lambda key, retry: snapshot_writes.settle_failed_write(
+            meeting_snapshot_write_key(tree_store_path, key), retry=retry,
+        ),
+    )
+    snapshot_writes.writeAttemptFinished.connect(
+        prep.resume_reconciliations, Qt.ConnectionType.QueuedConnection,
     )
     request.addfinalizer(prep.shutdown)
     monday = current_monday()
@@ -293,6 +309,65 @@ def test_prepared_snapshot_waiting_on_a_local_write_keeps_the_committed_edit(pro
     assert applied[-1].media_count == 1
 
 
+def test_prepared_snapshot_keeps_an_image_framing_edit_before_the_debounce(profile):
+    baseline = _seed(profile, profile.monday)
+    page = profile.mount_page()
+    page._overview.open_mwb.emit()
+    controller = page._stack.currentWidget().controller
+    outcomes, _events = _route(profile, _open_midweek)
+    _spin_until(lambda: bool(outcomes))
+    [item] = controller.placement_playlist_ref()["items"]
+
+    saved = profile.store.snapshot(baseline.tree_key)
+    controller.setImageFraming(item["id"], 2.0, 0.5, 0.5, 4, 4, False)
+    expected = controller._find_node(item["id"])["image_framing"].copy()
+    prepared = profile.store.save(saved.tree_key, saved.nodes, saved.canonical_hash, overview=saved.overview)
+    applied = []
+    profile.destinations.snapshot_applied.connect(applied.append)
+    profile.destinations.preparation.tree_changed.emit(
+        profile.destinations.week_key(profile.monday), "mwb", prepared,
+    )
+
+    assert controller._find_node(item["id"]).get("image_framing") == expected
+    _spin_until(lambda: bool(applied))
+    assert controller._find_node(item["id"])["image_framing"] == expected
+    assert MeetingTreeStore(profile.store.path).snapshot(saved.tree_key).nodes[0]["image_framing"] == expected
+
+
+def test_preparation_carries_debounced_image_framing_to_a_new_issue(profile):
+    initial = _seed(profile, profile.monday)
+    page = profile.mount_page()
+    page._overview.open_mwb.emit()
+    controller = page._stack.currentWidget().controller
+    outcomes, _events = _route(profile, _open_midweek)
+    _spin_until(lambda: bool(outcomes))
+    [item] = controller.placement_playlist_ref()["items"]
+
+    prep = profile.destinations.preparation
+    key = profile.destinations.week_key(profile.monday)
+    if prep.state(key, "mwb").refreshing:
+        check_generation = int(profile.publications.loads[-1]["generation"])
+        profile.publications.context_load_finished.emit(profile.monday.isoformat(), "T", False, check_generation)
+    prep.prepare_meeting(key, "mwb", force=True)
+    _spin_until(lambda: key not in prep._source_maintenance.pending)
+    generation = int(profile.publications.loads[-1]["generation"])
+    week = _week_data(generation, with_media=False, source_checksum="new-issue")
+    week.monday = profile.monday
+    week.mwb_issue = "20260600"
+    controller.setImageFraming(item["id"], 2.0, 0.5, 0.5, 4, 4, False)
+    expected = controller._find_node(item["id"])["image_framing"].copy()
+    applied = []
+    profile.destinations.snapshot_applied.connect(applied.append)
+    profile.publications.mwb_ready.emit(profile.monday.isoformat(), week)
+    profile.publications.context_load_finished.emit(profile.monday.isoformat(), "T", False, generation)
+
+    _spin_until(lambda: bool(applied))
+    assert applied[-1].tree_key != initial.tree_key
+    assert controller._find_node(item["id"]).get("image_framing") == expected
+    persisted = MeetingTreeStore(profile.store.path).snapshot(applied[-1].tree_key)
+    assert persisted.nodes[0]["image_framing"] == expected
+
+
 @pytest.mark.parametrize("retire", ["expire", "language", "profile"])
 def test_delayed_preparation_cannot_reopen_a_retired_session(profile, retire):
     monday = selectable_meeting_weeks(profile.clock.today)[0]
@@ -303,8 +378,11 @@ def test_delayed_preparation_cannot_reopen_a_retired_session(profile, retire):
 
     def drive(bridge):
         bridge.showMeetings()
-        while bridge.weekMonday != monday.isoformat():
+        for _ in selectable_meeting_weeks(profile.clock.today):
+            if bridge.weekMonday == monday.isoformat():
+                break
             bridge.previousWeek()
+        assert bridge.weekMonday == monday.isoformat()
         bridge.chooseMeeting("mwb")
 
     outcomes, events = _route(profile, drive, assets=assets)
@@ -529,7 +607,44 @@ def test_linked_insertion_waits_for_commit_before_releasing_the_headless_tree(
     _spin_until(lambda: profile.destinations.saved_snapshots(profile.monday)["mwb"].media_count == 1)
 
 
-def test_linked_insertion_does_not_acknowledge_an_uncertain_journal(profile, tmp_path, monkeypatch):
+def test_headless_sync_failure_can_warn_and_retry(profile, tmp_path, monkeypatch):
+    _seed_linked_meeting(profile, tmp_path)
+    session = profile.destinations.open_destination_session(profile.monday, "mwb")
+    assert session is not None
+    publish_attempts = []
+    published = Event()
+    warning_parents = []
+    save_tree = profile.sync.save_tree
+
+    def fail_once(*args, **kwargs):
+        if kwargs.get("stage_only"):
+            return save_tree(*args, **kwargs)
+        publish_attempts.append(None)
+        if len(publish_attempts) == 1:
+            raise OSError("Test manifest failure")
+        record = save_tree(*args, **kwargs)
+        published.set()
+        return record
+
+    def retry_from_warning(dialog):
+        warning_parents.append(dialog.parentWidget())
+        return QMessageBox.StandardButton.Retry
+
+    monkeypatch.setattr(profile.sync, "save_tree", fail_once)
+    monkeypatch.setattr(QMessageBox, "exec", retry_from_warning)
+
+    outcomes, _events = _route(profile, _open_midweek)
+    _spin_until(lambda: bool(outcomes))
+    assert outcomes[0].added_count == 1
+    _spin_until(published.is_set)
+    assert warning_parents == [profile.owner]
+    session.close()
+
+
+@pytest.mark.parametrize("clear_link", [False, True], ids=["linked", "unlinked-while-saving"])
+def test_linked_insertion_does_not_acknowledge_an_uncertain_journal(
+    profile, tmp_path, monkeypatch, clear_link,
+):
     _seed_linked_meeting(profile, tmp_path)
     save_tree = profile.sync.save_tree
     attempted = Event()
@@ -547,6 +662,12 @@ def test_linked_insertion_does_not_acknowledge_an_uncertain_journal(profile, tmp
 
     monkeypatch.setattr(profile.sync, "save_tree", stage)
     monkeypatch.setattr(profile.store, "save", fail_snapshot)
+
+    def clear_root_after_commit(operation_id, _state):
+        if clear_link and operation_id.startswith("meeting-copy:"):
+            profile.destinations.set_watched_folder("")
+
+    profile.runtime.operations.operationFinished.connect(clear_root_after_commit)
     outcomes, _events = _route(profile, _open_midweek, hold_sources=lambda: releases.append)
     _spin_until(attempted.is_set)
     _spin_until(lambda: bool(outcomes))

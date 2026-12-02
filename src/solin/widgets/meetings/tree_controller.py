@@ -299,12 +299,19 @@ class _PendingExternalWrite:
     generation: int
     node_ids: frozenset[str]
     complete: Callable[[Sequence[Node], bool, bool], None]
+    staged_for_sync: bool
 
 
 @dataclass(frozen=True, slots=True)
 class _JwlMeetingImport:
     nodes: list[Node]
     created_paths: tuple[Path, ...]
+
+
+def _dialog_parent(parent: QObject | None) -> QWidget | None:
+    while parent is not None and not isinstance(parent, QWidget):
+        parent = parent.parent()
+    return parent
 
 
 def _reset_media_requests(controller: Any) -> None:
@@ -1962,9 +1969,10 @@ class MeetingTreeController(QObject):
                     return node
         return None
 
-    def queue_pending_edits(self) -> None:
-        self._flush_image_framing_save()
-        self._flush_derived_media_patches()
+    def queue_pending_edits(self) -> bool:
+        framing_queued = self._flush_image_framing_save()
+        derived_queued = self._flush_derived_media_patches()
+        return framing_queued and derived_queued
 
     def cleanup(self, *, flush: bool = False) -> None:
         self._jwpub_origin_generation += 1
@@ -2416,13 +2424,9 @@ class MeetingTreeController(QObject):
 
         if not is_current():
             return None
-        dialog_parent = self.parent()
-        while dialog_parent is not None and not isinstance(dialog_parent, QWidget):
-            dialog_parent = dialog_parent.parent()
-
         self._jwpub_selection_factory.select(
             paths,
-            parent=dialog_parent,
+            parent=_dialog_parent(self.parent()),
             operations=self._media_tree_runtime.operations,
             language=language,
             dest_images_dir=self._jwpub_image_dir(),
@@ -2679,7 +2683,7 @@ class MeetingTreeController(QObject):
     def _warn_import_failed(self, name: str, error: str) -> None:
         if getattr(self, "_folder_mutation_pending", False):
             return
-        parent = self.parent()
+        parent = _dialog_parent(self.parent())
         QMessageBox.warning(
             parent,
             QCoreApplication.translate("_PlaylistEditView", "Add Media"),
@@ -2693,7 +2697,7 @@ class MeetingTreeController(QObject):
 
     @Slot()
     def addClicked(self):
-        parent = self.parent()
+        parent = _dialog_parent(self.parent())
         filter_text = (
             "Media, PDF & Publication "
             "(*.mp4 *.mkv *.mov *.avi *.webm *.mp3 *.m4a *.wav "
@@ -2776,7 +2780,7 @@ class MeetingTreeController(QObject):
 
     def _warn_folder_failed(self, message: str) -> None:
         QMessageBox.warning(
-            self.parent(), QCoreApplication.translate("MeetingSync", "Meeting folder"),
+            _dialog_parent(self.parent()), QCoreApplication.translate("MeetingSync", "Meeting folder"),
             QCoreApplication.translate("MeetingSync", "Could not update the meeting folder.") + "\n\n" + message,
         )
 
@@ -2793,7 +2797,7 @@ class MeetingTreeController(QObject):
         return False
 
     def _confirm_folder_deletion(self, folder: Path) -> bool:
-        dialog = QMessageBox(self.parent())
+        dialog = QMessageBox(_dialog_parent(self.parent()))
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(QCoreApplication.translate("MeetingSync", "Delete folder"))
@@ -2953,7 +2957,7 @@ class MeetingTreeController(QObject):
             _RESTORE_CONFIRM_SOURCE,
         )
         reply = QMessageBox.question(
-            self.parent(),
+            _dialog_parent(self.parent()),
             QCoreApplication.translate(_CANONICAL_RESTORE_CONTEXT, _RESTORE_TITLE_SOURCE),
             message,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -3155,7 +3159,7 @@ class MeetingTreeController(QObject):
         if current_key in self._pending_sync_saves:
             return
         reply = QMessageBox.question(
-            self.parent(),
+            _dialog_parent(self.parent()),
             QCoreApplication.translate("MeetingSync", "Meeting sync"),
             QCoreApplication.translate(
                 "MeetingSync",
@@ -3335,7 +3339,7 @@ class MeetingTreeController(QObject):
         *,
         folder_path: str | None = None,
     ) -> bool:
-        dialog = QMessageBox(self.parent())
+        dialog = QMessageBox(_dialog_parent(self.parent()))
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.setWindowTitle(QCoreApplication.translate("MeetingSync", "Meeting sync"))
         dialog.setText(QCoreApplication.translate("MeetingSync", "Could not update meeting sync."))
@@ -3365,7 +3369,7 @@ class MeetingTreeController(QObject):
     @Slot()
     def newSectionClicked(self):
         dlg = NameDialog(
-            parent=self.parent(),
+            parent=_dialog_parent(self.parent()),
             lang=True,
             label=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Section name:"),
             placeholder=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "E.g.: Introduction"),
@@ -3394,7 +3398,7 @@ class MeetingTreeController(QObject):
         if not parent_node or parent_node.get("type") != "section":
             return
         dlg = NameDialog(
-            parent=self.parent(),
+            parent=_dialog_parent(self.parent()),
             lang=True,
             label=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Subsection name:"),
             placeholder=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "E.g.: Part 1"),
@@ -3662,7 +3666,7 @@ class MeetingTreeController(QObject):
             return
         context = (self._tree_key, self._tree_session.generation)
         if not confirm_additional_media_removal(
-            self.parent(), display_meeting_section_title(node), len(selected),
+            _dialog_parent(self.parent()), display_meeting_section_title(node), len(selected),
         ):
             return
         if context != (self._tree_key, self._tree_session.generation):
@@ -3682,7 +3686,7 @@ class MeetingTreeController(QObject):
             for node in iter_nodes(self._nodes)
             if node.get("type") == "media" and node.get("id") in blocked
         )
-        warn_playing_media_removal(self.parent(), titles)
+        warn_playing_media_removal(_dialog_parent(self.parent()), titles)
 
     def _remove_media_ids(
         self, item_ids: set[str], *, container_id: str = "",
@@ -3956,7 +3960,7 @@ class MeetingTreeController(QObject):
         node = self._find_node(item_id)
         if not node or node.get("type") != "media":
             return
-        dlg = NameDialog(node.get("title", ""), lang=True, parent=self.parent())
+        dlg = NameDialog(node.get("title", ""), lang=True, parent=_dialog_parent(self.parent()))
         dlg.setWindowTitle(QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Rename media"))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -4014,7 +4018,7 @@ class MeetingTreeController(QObject):
             if node.get("type") == "subsection"
             else QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Section name:")
         )
-        dlg = NameDialog(initial_title, lang=True, parent=self.parent(), label=label)
+        dlg = NameDialog(initial_title, lang=True, parent=_dialog_parent(self.parent()), label=label)
         dlg.setWindowTitle(QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Rename section"))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -4049,7 +4053,7 @@ class MeetingTreeController(QObject):
         selected = set(select_media_ids(self._nodes, scope_id))
         context = (self._tree_key, self._tree_session.generation)
         choice = confirm_container_removal(
-            self.parent(), display_meeting_section_title(node),
+            _dialog_parent(self.parent()), display_meeting_section_title(node),
             subsection=node.get("type") == "subsection",
         )
         if choice is ContainerRemovalChoice.CANCEL:
@@ -4072,7 +4076,7 @@ class MeetingTreeController(QObject):
         node = self._find_node(section_id)
         if not node or node.get("type") not in ("section", "subsection"):
             return
-        dlg = HuePickerDialog(int(node.get("color_hue", 215)), parent=self.parent())
+        dlg = HuePickerDialog(int(node.get("color_hue", 215)), parent=_dialog_parent(self.parent()))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         node["color_hue"] = dlg.selected_hue()
@@ -4336,6 +4340,7 @@ class MeetingTreeController(QObject):
                 self._latest_snapshot_generation,
                 frozenset(node["id"] for node in committed),
                 complete,
+                staged_for_sync=self._sync_enabled,
             ))
         else:
             saved = self._store.cached_snapshot(self._tree_key)
@@ -4354,9 +4359,11 @@ class MeetingTreeController(QObject):
         saved = self._store.cached_snapshot(self._tree_key)
         saved_nodes = saved.nodes if saved is not None else ()
         persisted_ids = {node["id"] for node in iter_nodes(saved_nodes)}
-        recoverable = failed and self._sync_enabled
-        if failed and not recoverable:
-            rejected_ids = set().union(*(receipt.node_ids for receipt in receipts)) - persisted_ids
+        if failed:
+            rejected_ids = {
+                node_id for receipt in receipts if not receipt.staged_for_sync
+                for node_id in receipt.node_ids if node_id not in persisted_ids
+            }
             if rejected_ids:
                 self._media_tree_runtime.snapshots.discard_failed(key, generation)
                 for node_id in rejected_ids:
@@ -4372,7 +4379,7 @@ class MeetingTreeController(QObject):
                     self._save_local_cache()
         for receipt in receipts:
             rejected = failed and bool(receipt.node_ids - persisted_ids)
-            receipt.complete(saved_nodes, rejected, recoverable)
+            receipt.complete(saved_nodes, rejected, failed and receipt.staged_for_sync)
 
     @Slot(str, int)
     def _on_snapshot_write_completed(self, key: str, _generation: int) -> None:

@@ -679,20 +679,27 @@ class MainWindow(QWidget):
         meeting_publications = service_factories.jwpub(self)
         meeting_publications.asset_changed.connect(self.media_cache_manager.notify_cached_threadsafe)
 
-        def settle_meeting_edits(tree_key: str) -> None:
-            key = meeting_snapshot_write_key(self.meeting_tree_store.path, tree_key)
-            snapshots.flush_pending(key, retry_failed=True)
-            if snapshots.has_pending_write(key):
-                raise OSError("Meeting changes are still being saved")
+        tree_store_path = self.meeting_tree_store.path
+
+        def settle_meeting_edit(tree_key: str, retry: bool) -> bool:
+            return snapshots.settle_failed_write(
+                meeting_snapshot_write_key(tree_store_path, tree_key), retry=retry,
+            )
 
         try:
             meeting_preparation = MeetingPreparationService(
                 meeting_publications, self.meeting_tree_store, self.media_cache_manager, parent=self,
-                settle_tree_edits=settle_meeting_edits,
+                tree_edits_pending=partial(
+                    snapshots.has_active_writes, meeting_snapshot_write_key(tree_store_path, ""),
+                ),
+                settle_tree_edit=settle_meeting_edit,
             )
         except BaseException:  # noqa: BLE001 - release the publication worker after partial startup
             meeting_publications.shutdown(delete_when_stopped=True)
             raise
+        snapshots.writeAttemptFinished.connect(
+            meeting_preparation.resume_reconciliations, Qt.ConnectionType.QueuedConnection,
+        )
 
         def projection_aspect_ratio():
             return projection_aspect_ratio_from_windows(tuple(self.projection_session.projection_windows))

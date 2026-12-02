@@ -37,6 +37,12 @@ class _WriteRun:
 
 
 @dataclass(frozen=True, slots=True)
+class _FailedWrite:
+    request: _WriteRequest
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
 class SnapshotWriteReceipt:
     """The request is queued; ``durable`` confirms its writer already finished."""
 
@@ -49,6 +55,8 @@ class SnapshotWriteCoordinator(QObject):
 
     writeCompleted = Signal(str, int)
     writeFailed = Signal(str, int, str)
+    # Observe the queue after receipt handlers have had a chance to enqueue follow-up writes.
+    writeAttemptFinished = Signal()
     _workerCompleted = Signal(object)
 
     def __init__(
@@ -64,7 +72,7 @@ class SnapshotWriteCoordinator(QObject):
         self._worker_pool = ThreadedWorkerPool()
         self._pending: dict[str, _WriteRequest] = {}
         self._generations: dict[str, int] = {}
-        self._failed: dict[str, _WriteRequest] = {}
+        self._failed: dict[str, _FailedWrite] = {}
         self._retry_attempts: dict[str, int] = {}
         self._inflight: tuple[_WriteRun, WorkerHandle] | None = None
         self._closing = False
@@ -138,6 +146,22 @@ class SnapshotWriteCoordinator(QObject):
             or (self._inflight is not None and self._inflight[0].request.key == key)
         )
 
+    def has_active_writes(self, key_prefix: str) -> bool:
+        """Check queued and running writes without waiting for the writer."""
+        return any(key.startswith(key_prefix) for key in self._pending) or (
+            self._inflight is not None
+            and self._inflight[0].request.key.startswith(key_prefix)
+        )
+
+    def settle_failed_write(self, key: str, *, retry: bool) -> bool:
+        """Return false if a failed write was requeued, or raise its storage error."""
+        failed = self._failed.get(key)
+        if failed is None:
+            return True
+        if retry and self.retry(key):
+            return False
+        raise OSError(failed.message)
+
     def flush_pending(self, key: str, *, wait_ms: int = 250, retry_failed: bool = False) -> None:
         """Settle one key within a bounded wait, optionally retrying its failed write once.
 
@@ -164,18 +188,18 @@ class SnapshotWriteCoordinator(QObject):
     def retry(self, key: str) -> bool:
         if self._closing or key in self._pending:
             return False
-        request = self._failed.pop(key, None)
-        if request is None or self._generations.get(key) != request.generation:
+        failed = self._failed.pop(key, None)
+        if failed is None or self._generations.get(key) != failed.request.generation:
             return False
-        self._pending[key] = request
+        self._pending[key] = failed.request
         if self._inflight is None:
             self._timer.start(0)
         return True
 
     def discard_failed(self, key: str, generation: int) -> None:
         """Retire a failed generation when its owner has resolved or rejected it."""
-        request = self._failed.get(key)
-        if request is not None and request.generation == generation:
+        failed = self._failed.get(key)
+        if failed is not None and failed.request.generation == generation:
             self._failed.pop(key)
             self._retry_attempts.pop(key, None)
 
@@ -192,14 +216,14 @@ class SnapshotWriteCoordinator(QObject):
                 log.warning(
                     "Snapshot writer did not stop before shutdown: %s", inflight[0].request.key,
                 )
-        pending = tuple(self._pending.values()) + tuple(self._failed.values())
+        pending = (*self._pending, *self._failed)
         self._pending.clear()
         self._failed.clear()
         self._worker_pool.shutdown(timeout=max(0.0, deadline - time.monotonic()))
         unfinished = []
         if inflight is not None and inflight[1].is_alive():
             unfinished.append(inflight[0].request.key)
-        unfinished.extend(request.key for request in pending)
+        unfinished.extend(pending)
         return tuple(dict.fromkeys(unfinished))
 
     @Slot()
@@ -231,8 +255,9 @@ class SnapshotWriteCoordinator(QObject):
         inflight = self._inflight
         if inflight is None or write_run is not inflight[0]:
             return
-        request = inflight[0].request
-        error = inflight[0].error
+        run = inflight[0]
+        request = run.request
+        error = run.error
         self._inflight = None
         if self._closing:
             return
@@ -242,29 +267,34 @@ class SnapshotWriteCoordinator(QObject):
                 self._retry_attempts.pop(request.key, None)
                 self.writeCompleted.emit(request.key, request.generation)
             else:
-                self._failed[request.key] = request
+                failed = _FailedWrite(request, str(error))
+                self._failed[request.key] = failed
                 attempt = self._retry_attempts.get(request.key, 0)
                 self._retry_attempts[request.key] = attempt + 1
-                self.writeFailed.emit(request.key, request.generation, str(error))
+                self.writeFailed.emit(request.key, request.generation, failed.message)
                 delay = _RETRY_DELAYS_MS[min(attempt, len(_RETRY_DELAYS_MS) - 1)]
-                if self._failed.get(request.key) is request:
+                if self._failed.get(request.key) is failed:
                     QTimer.singleShot(
                         delay,
                         self,
-                        lambda: self._retry_failed_attempt(request, attempt + 1),
+                        lambda: self._retry_failed_attempt(failed, attempt + 1),
                     )
-        if not self._closing and self._pending:
+        if self._closing:
+            return
+        if self._pending:
             self._timer.start(0)
+        self.writeAttemptFinished.emit()
 
     def _run_request(self, request: _WriteRequest) -> None:
         self._resource_lanes.run(request.conflict_key, request.writer)
 
-    def _retry_failed_attempt(self, request: _WriteRequest, attempt: int) -> None:
+    def _retry_failed_attempt(self, failed: _FailedWrite, attempt: int) -> None:
+        key = failed.request.key
         if (
-            self._failed.get(request.key) is request
-            and self._retry_attempts.get(request.key) == attempt
+            self._failed.get(key) is failed
+            and self._retry_attempts.get(key) == attempt
         ):
-            self.retry(request.key)
+            self.retry(key)
 
 
 __all__ = ["SnapshotWriteCoordinator"]

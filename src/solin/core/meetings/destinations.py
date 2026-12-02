@@ -56,7 +56,7 @@ class MeetingDestinationController(Protocol):
     ) -> MediaDestinationOutcome | None: ...
     def set_sync_root(self, path: str, /) -> None: ...
     def has_pending_snapshot_write(self) -> bool: ...
-    def queue_pending_edits(self) -> None: ...
+    def queue_pending_edits(self) -> bool: ...
     def setParent(self, parent: QObject, /) -> None: ...
     def cleanup(self, *, flush: bool = False) -> None: ...
     def deleteLater(self) -> None: ...
@@ -199,6 +199,7 @@ class MeetingDestinationService[Controller: MeetingDestinationController](QObjec
         self._publications.set_lang(self._context.api_code)
         self._publications.set_sign_language(self._context.is_sign_language)
 
+        preparation.reconciliation_ready.connect(self._queue_edits_for_reconciliation)
         preparation.tree_changed.connect(self._on_tree_changed)
         preparation.state_changed.connect(self._on_preparation_status)
         preparation.error.connect(self._on_preparation_status)
@@ -462,6 +463,13 @@ class MeetingDestinationService[Controller: MeetingDestinationController](QObjec
                 source_path,
             )
 
+    @Slot(object, str)
+    def _queue_edits_for_reconciliation(self, key: MeetingPreparationKey, pub_type: str) -> None:
+        identity = _MeetingIdentity(key, pub_type)
+        tree = self._trees.get(identity)
+        if tree is not None and self._tree_available(identity) and (tree.detail_open or tree.sessions):
+            tree.controller.queue_pending_edits()
+
     @Slot(object, str, object)
     def _on_tree_changed(
         self, key: MeetingPreparationKey, pub_type: str, snapshot: MeetingTreeSnapshot,
@@ -481,14 +489,18 @@ class MeetingDestinationService[Controller: MeetingDestinationController](QObjec
         if (
             self._trees.get(identity) is not tree or not self._tree_available(identity)
             or not (tree.detail_open or tree.sessions)
-            or tree.controller.has_pending_snapshot_write()
         ):
             return
-        snapshot, tree.preparing_snapshot = tree.preparing_snapshot, None
+        snapshot = tree.preparing_snapshot
         if snapshot is None or (
             snapshot.tree_key == tree.snapshot.tree_key and snapshot.revision <= tree.snapshot.revision
         ):
+            tree.preparing_snapshot = None
             return
+        # Debounced edits must enter the writer before a prepared tree can replace the live one.
+        if not tree.controller.queue_pending_edits() or tree.controller.has_pending_snapshot_write():
+            return
+        tree.preparing_snapshot = None
         loaded = tree.controller.load_saved_tree(snapshot, start_media_requests=not tree.detail_open)
         if loaded is not None:
             tree.snapshot = loaded
