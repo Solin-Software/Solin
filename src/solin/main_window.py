@@ -1132,6 +1132,10 @@ class MainWindow(QWidget):
                 queue_pending_deletion=queue_pending_deletion,
                 cleanup_lazy_pages=self._lazy_pages.cleanup_browser,
                 cancel_ui_preparation=self._ui_preparation.cancel,
+                flush_playlist_recovery=partial(
+                    saved_playlists.flush_strict_rollback,
+                    partial(snapshots.flush_pending, retry_failed=True),
+                ),
             )
         )
         startup.mark("main_window_constructor_ready")

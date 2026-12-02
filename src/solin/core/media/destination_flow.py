@@ -379,13 +379,16 @@ class MediaDestinationFlow:
             return
 
         def add_prepared(batch: PreparedMediaBatch) -> None:
-            if not batch.items:
+            items = batch.items
+            if not items:
                 self._release_sources()
-                self._complete(MediaDestinationOutcome(0, handled_sources=batch.handled_sources))
+                self._complete(MediaDestinationOutcome(0))
                 return
 
             def committed(result: PlaylistInsertResult) -> None:
-                urls = tuple(str(item["url"]) for item in result.added_items if item.get("url"))
+                added = tuple(str(item["url"]) for item in result.added_items if item.get("url"))
+                added_urls = set(added)
+                urls = (*added, *(url for url in result.existing_reference_urls if url not in added_urls))
                 retained = tuple(
                     str(item["url"]) for item in result.retained_items if item.get("url")
                 )
@@ -396,12 +399,12 @@ class MediaDestinationFlow:
                     self._complete(MediaDestinationOutcome(
                         result.added_count,
                         urls,
-                        batch.handled_sources if result.target_valid else (),
+                        batch.confirmed_sources(result.confirmed_item_indices),
                         result.target_valid,
                     ))
 
             try:
-                session.add_items([dict(item) for item in batch.items], committed)
+                session.add_items([dict(item) for item in items], committed)
             except BaseException:  # noqa: BLE001 - release the sources if submission raises
                 self._release_sources()
                 raise
@@ -444,9 +447,9 @@ class MediaDestinationFlow:
             if session.is_closed:
                 self._reject_expired_meeting()
                 return
-            if not batch.items:
+            if not batch.sources:
                 session.close()
-                self._complete(MediaDestinationOutcome(0, handled_sources=batch.handled_sources))
+                self._complete(MediaDestinationOutcome(0))
                 return
             try:
                 self._insert_in_meeting(session, target, batch)
@@ -466,7 +469,7 @@ class MediaDestinationFlow:
         if isinstance(result, MediaInsertResult):
             self._feedback.meeting_insertion(result)
             urls = tuple(str(item["url"]) for item in result.added_items if item.get("url"))
-            self._complete(MediaDestinationOutcome(result.added_count, urls, batch.handled_sources))
+            self._complete(MediaDestinationOutcome(result.added_count, urls, batch.source_ids))
         elif result is None:
             self._reject_expired_meeting()
         else:

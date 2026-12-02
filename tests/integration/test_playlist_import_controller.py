@@ -175,7 +175,7 @@ def test_prepare_destination_assets_preserves_direct_and_import_order(monkeypatc
         "Direct",
         "Imported",
     ]
-    assert results[0].handled_sources == (
+    assert results[0].source_ids == (
         "direct.mp4",
         "playlist.jwlplaylist",
     )
@@ -268,9 +268,10 @@ def test_pdf_preparation_uses_injected_document_conversion_service(monkeypatch):
     assert service.pdf_calls == [("document.pdf", {"parent": window})]
     assert service.threads[0].started is True
     assert controller._context.thread_registry.active_count == 1
-    service.threads[0].pages_ready.callbacks[0](["page-1.png"], "Document")
-    assert results[0].items[0]["url"] == "page-1.png"
-    assert results[0].handled_sources == ("document.pdf",)
+    service.threads[0].pages_ready.callbacks[0](["page-1.png", "page-2.png"], "Document")
+    (source,) = results[0].sources
+    assert source.source_id == "document.pdf"
+    assert [item["url"] for item in source.items] == ["page-1.png", "page-2.png"]
 
 
 def test_jwpub_preparation_uses_injected_worker_factory(monkeypatch):
@@ -316,7 +317,7 @@ def test_jwpub_preparation_uses_injected_worker_factory(monkeypatch):
         "Publication",
     )
     assert results[0].items[0]["url"] == "video.mp4"
-    assert results[0].handled_sources == ("publication.jwpub",)
+    assert results[0].source_ids == ("publication.jwpub",)
 
 
 def test_playlist_import_controller_uses_explicit_dependencies():

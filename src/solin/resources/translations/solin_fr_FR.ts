@@ -5447,6 +5447,19 @@ L’organisation actuelle et les fichiers seront conservés. Les modifications e
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
+    <message>
+        <location filename="../../controllers/playlist_transfer_controller.py" line="30"/>
+        <source>Could not save the playlist file.
+{save_error}
+
+Could not restore the previous playlist file.
+{rollback_error}</source>
+        <translation>Impossible d’enregistrer le fichier de playlist.
+{save_error}
+
+Impossible de restaurer le fichier de playlist précédent.
+{rollback_error}</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransferDialog</name>

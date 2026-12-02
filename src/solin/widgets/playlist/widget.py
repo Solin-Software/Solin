@@ -2298,13 +2298,16 @@ class PlaylistWidget(QWidget):
         root.setSpacing(0)
         self._stack = QStackedWidget(self)
 
+        def persist_playlists() -> None:
+            self._saved_playlists.persist()
+
         # Index 0: list view
         self._list_view = PlaylistListView(
             self._playlists,
             self.lang,
             media_ctrl=self._media_ctrl,
             watched_folder=self._watched_folder,
-            persist_playlists=self._saved_playlists.persist,
+            persist_playlists=persist_playlists,
             watched_folder_file_store=self._watched_folder_file_store,
             watched_folder_playlist_store=self._watched_folder_playlist_store,
             media_tree_runtime=self._media_tree_runtime,

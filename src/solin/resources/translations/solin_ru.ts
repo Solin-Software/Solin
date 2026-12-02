@@ -5475,6 +5475,19 @@ The current organization and files will be preserved. Pending changes from the p
         <source>Close</source>
         <translation>Закрыть</translation>
     </message>
+    <message>
+        <location filename="../../controllers/playlist_transfer_controller.py" line="30"/>
+        <source>Could not save the playlist file.
+{save_error}
+
+Could not restore the previous playlist file.
+{rollback_error}</source>
+        <translation>Не удалось сохранить файл плейлистов.
+{save_error}
+
+Не удалось восстановить предыдущий файл плейлистов.
+{rollback_error}</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransferDialog</name>

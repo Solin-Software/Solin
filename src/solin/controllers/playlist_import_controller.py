@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from zipfile import BadZipFile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +31,7 @@ from ..core.playlists.items import (
 from ..core.media.destinations import (
     MediaDestinationAsset,
     PreparedMediaBatch,
+    PreparedMediaSource,
 )
 from ..ui.media_insertion_feedback import PlaylistImportNotifications
 
@@ -79,24 +80,24 @@ class PlaylistImportController:
         """Resolve ordered direct/import assets into canonical playlist items."""
 
         pending = deque(assets)
-        prepared: list[dict[str, Any]] = []
-        handled_sources: list[str] = []
+        prepared: list[PreparedMediaSource] = []
+
+        def record(asset: MediaDestinationAsset, items: Sequence[dict[str, Any]]) -> None:
+            if items:
+                prepared.append(PreparedMediaSource(asset.source_id, tuple(items)))
 
         def finish_asset(
             asset: MediaDestinationAsset,
             items: list[dict[str, Any]],
         ) -> None:
-            if items:
-                prepared.extend(items)
-                handled_sources.append(asset.source_id)
+            record(asset, items)
             prepare_next()
 
         def prepare_next() -> None:
             while pending:
                 asset = pending.popleft()
                 if asset.item is not None:
-                    prepared.append(dict(asset.item))
-                    handled_sources.append(asset.source_id)
+                    record(asset, (dict(asset.item),))
                     continue
 
                 path = asset.import_path
@@ -113,17 +114,13 @@ class PlaylistImportController:
                         dict(item)
                         for item in self.items_from_jwlplaylist_for_playlist(path)
                     ]
-                    if items:
-                        prepared.extend(items)
-                        handled_sources.append(asset.source_id)
+                    record(asset, items)
                     continue
                 if kind == "pdf" or ext in PDF_EXTS:
                     cached_items = self._prepare_pdf_asset(asset, finish_asset)
                     if cached_items is None:
                         return
-                    if cached_items:
-                        prepared.extend(cached_items)
-                        handled_sources.append(asset.source_id)
+                    record(asset, cached_items)
                     continue
                 if kind == "jwpub" or ext in JWPUB_EXTS:
                     self._prepare_jwpub_asset(asset, finish_asset)
@@ -133,12 +130,7 @@ class PlaylistImportController:
                     PlaylistImportNotifications.unsupported_file(asset.title)
                 )
 
-            completed(
-                PreparedMediaBatch(
-                    tuple(prepared),
-                    tuple(handled_sources),
-                )
-            )
+            completed(PreparedMediaBatch(tuple(prepared)))
 
         prepare_next()
 

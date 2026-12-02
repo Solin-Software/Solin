@@ -24,6 +24,7 @@ from solin.core.media.destinations import (
     PlaylistDestinationTarget,
     PlaylistInsertResult,
     PreparedMediaBatch,
+    PreparedMediaSource,
     create_media_destination_request,
 )
 
@@ -69,7 +70,7 @@ def test_meeting_write_failure_reports_the_error_and_releases_the_session() -> N
     meetings.open_destination_session.return_value = session
     assets = Mock(spec=AssetOperations)
     assets.prepare_destination_assets.side_effect = lambda _assets, complete: complete(
-        PreparedMediaBatch(({"url": "clip.mp4"},), ("clip.mp4",))
+        PreparedMediaBatch((PreparedMediaSource("clip.mp4", ({"url": "clip.mp4"},)),))
     )
     feedback = Mock(spec=DestinationFeedback)
     completed = Mock()
@@ -190,10 +191,10 @@ def test_source_owner_receives_persisted_paths_after_request_preparation(playlis
     request = create_media_destination_request(resolved)
     assert request is not None
     assets.prepare_destination_assets.side_effect = lambda _assets, complete: complete(
-        PreparedMediaBatch((resolved,), ("resolved.mp4",)),
+        PreparedMediaBatch((PreparedMediaSource("resolved.mp4", (resolved,)),)),
     )
     session.add_items.side_effect = lambda items, complete: complete(
-        PlaylistInsertResult(added_items=tuple(items)),
+        PlaylistInsertResult(added_items=tuple(items), confirmed_item_indices=(0,)),
     )
 
     flow.start(lambda callback: callback())
@@ -245,7 +246,7 @@ def test_playlist_sources_release_if_processing_raises(playlist_route, stage):
         session.add_items.side_effect = error
         _requested, prepared = assets.prepare_destination_assets.call_args.args
         with pytest.raises(RuntimeError, match="Operation interrupted"):
-            prepared(PreparedMediaBatch(({"url": "clip.mp4"},), ("clip.mp4",)))
+            prepared(PreparedMediaBatch((PreparedMediaSource("clip.mp4", ({"url": "clip.mp4"},)),)))
 
     release.assert_called_once_with(())
     completed.assert_not_called()

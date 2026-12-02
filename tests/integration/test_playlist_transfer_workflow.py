@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import os
 import time
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import QThread, qInstallMessageHandler
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from solin.controllers.playlist_transfer_controller import (
     PlaylistTransferController,
@@ -19,6 +20,7 @@ from solin.controllers.playlist_transfer_workflow import (
     PlaylistTransferWorkflow,
     _items_with_persisted_thumbnails,
 )
+from solin.controllers.snapshot_write_coordinator import SnapshotWriteCoordinator
 from solin.core.media.thumbnail_identity import thumbnail_storage_id
 from solin.core.media.thumbnail_store import ThumbnailStore
 from solin.core.media.profile_store import ProfileMediaStore
@@ -195,7 +197,9 @@ def test_transfer_controller_cancels_cooperatively() -> None:
     parent.deleteLater()
 
 
-@pytest.mark.parametrize("failure", [None, "after-replace", "unconfirmed-rollback"])
+@pytest.mark.parametrize(
+    "failure", [None, "after-replace", "rollback-pending", "rollback-failed", "rollback-unavailable"],
+)
 def test_native_workflow_imports_persists_and_opens_atomically(
     tmp_path: Path, monkeypatch, request, failure,
 ) -> None:
@@ -226,15 +230,23 @@ def test_native_workflow_imports_persists_and_opens_atomically(
     request.addfinalizer(parent.deleteLater)
     notifications = _Notifications()
     repository = PlaylistRepository(tmp_path / "profile" / "playlists.json")
-    saved = SavedPlaylists(repository, ResourceLaneRegistry(), lambda *_args, **_kw: 0, Mock())
+    before_transfer = [{"id": "existing", "name": "Existing", "items": []}]
+    repository.save_strict(before_transfer)
+    lanes = ResourceLaneRegistry()
+    snapshots = SnapshotWriteCoordinator(debounce_ms=60_000, resource_lanes=lanes)
+    request.addfinalizer(snapshots.shutdown)
+    saved = SavedPlaylists(repository, lanes, snapshots.request, snapshots.discard_failed)
+    snapshots.writeCompleted.connect(saved.snapshot_written)
+    snapshots.writeFailed.connect(saved.snapshot_failed)
+    rollback_available = failure == "after-replace"
     if failure is not None:
         save_strict = repository.save_strict
 
         def fail_after_replace(playlists):
-            if playlists:
+            if len(playlists) > len(before_transfer):
                 save_strict(playlists)
                 raise JsonDirectorySyncError("failed directory sync")
-            if failure == "unconfirmed-rollback":
+            if not rollback_available:
                 raise OSError("failed rollback")
             save_strict(playlists)
 
@@ -265,21 +277,56 @@ def test_native_workflow_imports_persists_and_opens_atomically(
 
     playlists = saved.playlists
     if failure is not None:
-        assert playlists == refreshed == opened == notifications.successes == []
+        assert playlists == before_transfer
+        assert refreshed == opened == notifications.successes == []
         stored = repository.load_strict()
-        if failure == "unconfirmed-rollback":
-            assert Path(stored[0]["items"][0]["url"]).read_bytes() == b"portable-media"
+        if failure.startswith("rollback-"):
+            retained_media = Path(stored[-1]["items"][0]["url"])
+            assert retained_media.read_bytes() == b"portable-media"
+            dialog = parent.findChild(PlaylistTransferDialog)
+            assert dialog is not None and dialog.isVisible()
+            detail = dialog.findChild(QLabel, "TransferDetail")
+            assert detail is not None
+            assert "failed directory sync" in detail.text()
+            assert "failed rollback" in detail.text()
+
+            if failure == "rollback-failed":
+                failures: list[str] = []
+                snapshots.writeFailed.connect(lambda _key, _generation, error: failures.append(error))
+                snapshots.flush_pending(saved.snapshot_key, wait_ms=1_000)
+                assert failures == ["failed rollback"]
+                assert repository.load_strict() == stored
+
+            unrelated = Mock()
+            snapshots.request("unrelated", unrelated)
+            rollback_available = failure != "rollback-unavailable"
+            workflow.shutdown()
+            saved.flush_strict_rollback(
+                partial(snapshots.flush_pending, wait_ms=1_000, retry_failed=True),
+            )
+
+            unfinished = snapshots.shutdown()
+            assert "unrelated" in unfinished
+            unrelated.assert_not_called()
+            if rollback_available:
+                assert saved.snapshot_key not in unfinished
+                assert repository.load_strict() == before_transfer
+            else:
+                assert saved.snapshot_key in unfinished
+                assert repository.load_strict() == stored
+            assert retained_media.is_file()
         else:
-            assert stored == []
+            assert stored == before_transfer
             assert not any(path.is_file() for path in embedded_dir.rglob("*"))
         return
-    assert len(playlists) == 1
-    assert playlists[0]["name"] == "Portable"
-    assert playlists[0]["id"] != "source-playlist"
-    assert Path(playlists[0]["items"][0]["url"]).read_bytes() == b"portable-media"
+    existing, imported = playlists
+    assert [existing] == before_transfer
+    assert imported["name"] == "Portable"
+    assert imported["id"] != "source-playlist"
+    assert Path(imported["items"][0]["url"]).read_bytes() == b"portable-media"
     assert repository.load_strict() == playlists
     assert refreshed == [True]
-    assert opened == [playlists[0]["id"]]
+    assert opened == [imported["id"]]
     assert notifications.successes == ["1 playlist(s) imported"]
 
 

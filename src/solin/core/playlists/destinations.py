@@ -17,19 +17,66 @@ from solin.core.media.destinations import (
     PlaylistInsertResult,
     PlaylistWriteProblem,
 )
-from solin.core.media.identity import PLAYLIST_MEDIA_OCCURRENCES, partition_media_items
+from solin.core.media.identity import MediaPartition, PLAYLIST_MEDIA_OCCURRENCES, partition_media_items
 from solin.core.media.insertion import MediaInsertResult
 
 from .items import distinct_playlist_item_ids
 from .names import PlaylistNameConflictError, PlaylistNameError, ensure_unique_playlist_name
 from .saved import PlaylistSnapshotReceipt, SavedPlaylists, WrittenPlaylistSnapshot
-from .tree_editing import insert_playlist_media, remove_playlist_media_ids
+from .tree_editing import has_playlist_media_target, insert_playlist_media, remove_playlist_media_ids
 
 
 log = logging.getLogger(__name__)
 PlaylistInsertCallback = Callable[[PlaylistInsertResult], None]
 PublicationInsert = Callable[[list[dict], str, int, Callable[[MediaInsertResult], None]], None]
 _InsertionCompleted = Callable[[PlaylistInsertResult, dict | None], None]
+
+
+def _snapshot_items(snapshot: WrittenPlaylistSnapshot, playlist_id: str) -> list[dict]:
+    return next(
+        (
+            playlist.get("items", [])
+            for playlist in snapshot.playlists
+            if playlist["id"] == playlist_id
+        ),
+        [],
+    )
+
+
+def _confirm_duplicates(
+    result: PlaylistInsertResult, stored_items: list[dict], partition: MediaPartition,
+) -> PlaylistInsertResult:
+    if not partition.duplicate_items:
+        return result
+    # A duplicate of another candidate is safe to acknowledge only if the
+    # durable playlist still contains equivalent media.
+    confirmed = partition_media_items(
+        stored_items,
+        partition.duplicate_items,
+        occurrence_policy=PLAYLIST_MEDIA_OCCURRENCES,
+        match_within_batch=False,
+    )
+    stored_urls = {str(item["url"]) for item in stored_items if item.get("url")}
+    return replace(
+        result,
+        confirmed_item_indices=tuple(sorted((
+            *result.confirmed_item_indices,
+            *(partition.duplicate_indices[index] for index in confirmed.duplicate_indices),
+        ))),
+        existing_reference_urls=tuple(dict.fromkeys(
+            url for item in confirmed.duplicate_items
+            if (url := str(item.get("url") or "")) in stored_urls
+        )),
+    )
+
+
+def _notify_insertion(
+    completed: _InsertionCompleted, result: PlaylistInsertResult, playlist: dict | None,
+) -> None:
+    try:
+        completed(result, playlist)
+    except Exception:  # noqa: BLE001 - a consumer must not interrupt the destination queue
+        log_ignored_exception(__name__, "Could not report playlist destination result")
 
 
 class SelectPlaylistPublications(Protocol):
@@ -51,6 +98,7 @@ class _PendingInsertion:
     before: dict | None
     staged: dict | None
     result: PlaylistInsertResult
+    partition: MediaPartition
     is_current: Callable[[], bool]
     completed: _InsertionCompleted
     receipt: PlaylistSnapshotReceipt = PlaylistSnapshotReceipt(0, 0)
@@ -62,21 +110,29 @@ class _PendingInsertion:
     def generation(self) -> int:
         return self.rollback.generation or self.receipt.generation
 
-    def written_items(self, snapshot: WrittenPlaylistSnapshot) -> tuple[Mapping, ...]:
-        if snapshot.revision < self.receipt.revision:
-            return ()
-        target = next(
-            (playlist for playlist in snapshot.playlists if playlist["id"] == self.playlist["id"]),
-            None,
-        )
-        if target is None:
-            return ()
-        by_id = {item["id"]: item for item in target.get("items", [])}
+    def written_items(self, stored_items: list[dict]) -> tuple[Mapping, ...]:
+        by_id = {item["id"]: item for item in stored_items}
         return tuple(
             copy.deepcopy(by_id[item["id"]])
             for item in self.result.added_items
             if item["id"] in by_id
         )
+
+    def confirmed_result(
+        self, stored_items: list[dict], written_items: tuple[Mapping, ...],
+    ) -> PlaylistInsertResult:
+        written_ids = {item["id"] for item in written_items}
+        inserted = (
+            index
+            for index, item in zip(self.partition.unique_indices, self.result.added_items, strict=True)
+            if item["id"] in written_ids
+        )
+        result = replace(
+            self.result,
+            added_items=written_items,
+            confirmed_item_indices=tuple(inserted),
+        )
+        return _confirm_duplicates(result, stored_items, self.partition)
 
 
 class SavedPlaylistDestinations:
@@ -179,7 +235,7 @@ class SavedPlaylistDestinations:
         completed: _InsertionCompleted,
     ) -> None:
         if not is_current():
-            completed(PlaylistInsertResult(target_valid=False), None)
+            _notify_insertion(completed, PlaylistInsertResult(target_valid=False), None)
             return
         try:
             prepared = self._stage_insertion(target, playlist, items)
@@ -197,15 +253,16 @@ class SavedPlaylistDestinations:
                 target_valid=False, problem=PlaylistWriteProblem.SAVE_FAILED,
             )
         if isinstance(prepared, PlaylistInsertResult):
-            completed(prepared, None)
+            _notify_insertion(completed, prepared, None)
             return
-        staged, result = prepared
+        staged, result, partition = prepared
         if playlist is None:
-            pending = _PendingInsertion(staged, None, None, result, is_current, completed)
+            pending = _PendingInsertion(staged, None, None, result, partition, is_current, completed)
             self._saved.stage_creation(staged)
         else:
             pending = _PendingInsertion(
-                playlist, playlist.copy(), copy.deepcopy(staged), result, is_current, completed,
+                playlist, playlist.copy(), copy.deepcopy(staged), result, partition,
+                is_current, completed,
             )
             playlist.update(staged)
         self._pending = pending
@@ -215,7 +272,7 @@ class SavedPlaylistDestinations:
 
     def _stage_insertion(
         self, target: PlaylistDestinationTarget, playlist: dict | None, items: list[dict]
-    ) -> tuple[dict, PlaylistInsertResult] | PlaylistInsertResult:
+    ) -> tuple[dict, PlaylistInsertResult, MediaPartition] | PlaylistInsertResult:
         staged = playlist if playlist is not None else {
             "id": str(uuid.uuid4()),
             "name": ensure_unique_playlist_name(target.playlist_name, self._saved.playlists),
@@ -230,12 +287,18 @@ class SavedPlaylistDestinations:
         batch = distinct_playlist_item_ids(existing, partition.unique_items)
         result = PlaylistInsertResult(duplicate_items=partition.duplicate_items)
         if not batch:
-            return result
+            if not has_playlist_media_target(staged, target.list_id):
+                return replace(result, target_valid=False)
+            snapshot = self._saved.latest_written()
+            if not snapshot.durable:
+                return result
+            stored = _snapshot_items(snapshot, staged["id"])
+            return _confirm_duplicates(result, stored, partition)
         if playlist is not None:
             staged = copy.deepcopy(playlist)
         if not insert_playlist_media(staged, target.list_id, target.insert_index, batch):
             return replace(result, target_valid=False)
-        return staged, replace(result, added_items=tuple(batch))
+        return staged, replace(result, added_items=tuple(batch)), partition
 
     def _queue_write(self) -> PlaylistSnapshotReceipt:
         try:
@@ -249,7 +312,11 @@ class SavedPlaylistDestinations:
         if pending is None or generation < pending.generation:
             return False
         snapshot = self._saved.latest_written()
-        written_items = pending.written_items(snapshot)
+        stored_items = (
+            _snapshot_items(snapshot, pending.playlist["id"])
+            if snapshot.revision >= pending.receipt.revision else []
+        )
+        written_items = pending.written_items(stored_items)
         possibly_written = (
             pending.result.added_items
             if not snapshot.durable and snapshot.revision >= pending.receipt.revision
@@ -279,7 +346,7 @@ class SavedPlaylistDestinations:
         if durable and written_items and pending.is_current() and available:
             if creating:
                 self._saved.finish_creation(publish=True)
-            self._finish(replace(pending.result, added_items=written_items), publish=True)
+            self._finish(pending.confirmed_result(stored_items, written_items), publish=True)
             return True
         if error is not None:
             log.error("Could not save playlist destination: %s", error)
@@ -338,7 +405,7 @@ class SavedPlaylistDestinations:
         try:
             if publish:
                 self._publish_changed(pending.playlist["id"])
-            pending.completed(result, pending.playlist)
+            _notify_insertion(pending.completed, result, pending.playlist)
         finally:
             self._draining = was_draining
             self._drain()

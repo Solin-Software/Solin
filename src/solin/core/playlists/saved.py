@@ -23,6 +23,11 @@ log = logging.getLogger(__name__)
 class PlaylistRollbackUnconfirmed(RuntimeError):
     """A failed strict save may still reference files created by the transfer."""
 
+    def __init__(self, write_error: JsonDirectorySyncError, rollback_error: Exception) -> None:
+        super().__init__("Could not confirm rollback of the saved playlist transfer.")
+        self.write_error = write_error
+        self.rollback_error = rollback_error
+
 
 class QueueSnapshot(Protocol):
     """Queue an immutable snapshot and deliver its generation asynchronously."""
@@ -66,6 +71,7 @@ class SavedPlaylists:
         self._revision = 0
         self._staged_creation: dict | None = None
         self._last_queued: PlaylistSnapshotReceipt | None = None
+        self._strict_rollback_revision: int | None = None
         self._written = WrittenPlaylistSnapshot(0, stored, durable=True)
         self._written_lock = Lock()
         self._write_listeners: set[Callable[[int, str | None], bool]] = set()
@@ -127,21 +133,37 @@ class SavedPlaylists:
         except Exception as error:  # noqa: BLE001 - strict transfer rollback
             rollback()
             if isinstance(error, JsonDirectorySyncError):
-                self._confirm_strict_rollback()
+                self._confirm_strict_rollback(error)
             raise
 
-    def _confirm_strict_rollback(self) -> None:
+    def _confirm_strict_rollback(self, write_error: JsonDirectorySyncError) -> None:
         try:
             _, writer = self._snapshot_writer()
             writer()
-        except Exception as error:  # noqa: BLE001 - strict transfer rollback did not persist
+        except Exception as rollback_error:  # noqa: BLE001 - strict transfer rollback did not persist
+            self._strict_rollback_revision = self._revision
             try:
                 self.persist()
             except Exception:  # noqa: BLE001 - retain transfer files even if queuing fails
                 log.exception("Could not queue saved playlist rollback")
-            raise PlaylistRollbackUnconfirmed(
-                "Could not confirm rollback of the saved playlist transfer."
-            ) from error
+            raise PlaylistRollbackUnconfirmed(write_error, rollback_error) from rollback_error
+
+    def flush_strict_rollback(self, flush_snapshot: Callable[[str], None]) -> None:
+        """Try any outstanding transfer repair before closing the snapshot writer."""
+        revision = self._strict_rollback_revision
+        if revision is None:
+            return
+        # Any durable snapshot taken after the failed rollback contains the restored state.
+        written = self.latest_written()
+        if not written.durable or written.revision <= revision:
+            if self._last_queued is None or self._last_queued.revision <= revision:
+                self.persist()
+            flush_snapshot(self.snapshot_key)
+            written = self.latest_written()
+            if not written.durable or written.revision <= revision:
+                log.warning("Saved playlist transfer rollback remains unconfirmed: %s", self.snapshot_key)
+                return
+        self._strict_rollback_revision = None
 
     def subscribe_writes(
         self, listener: Callable[[int, str | None], bool],

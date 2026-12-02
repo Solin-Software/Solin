@@ -15,6 +15,7 @@ from solin.core.media.destinations import (
     PlaylistInsertResult,
     PlaylistWriteProblem,
     PreparedMediaBatch,
+    PreparedMediaSource,
 )
 from solin.core.media.insertion import MediaInsertResult
 from solin.ui.qml.media_destination import MediaDestinationDialog
@@ -77,13 +78,17 @@ class _PlaylistImportsStub:
 
     def insert(self, target, items, completed):
         self.calls.append((target, items))
-        completed(PlaylistInsertResult(added_items=tuple(items)))
+        completed(PlaylistInsertResult(
+            added_items=tuple(items), confirmed_item_indices=tuple(range(len(items))),
+        ))
 
     def prepare_destination_assets(self, assets, completed):
         completed(
             PreparedMediaBatch(
-                tuple(asset.item for asset in assets if asset.item is not None),
-                tuple(asset.source_id for asset in assets),
+                tuple(
+                    PreparedMediaSource(asset.source_id, (asset.item,))
+                    for asset in assets if asset.item is not None
+                ),
             )
         )
 
@@ -215,7 +220,9 @@ def test_playlist_route_returns_durable_references_to_source() -> None:
     assert outcomes == []
     assert held == [True]
     assert released == []
-    pending[0](PlaylistInsertResult(added_items=({"url": "stored/clip.mp4"},)))
+    pending[0](PlaylistInsertResult(
+        added_items=({"url": "stored/clip.mp4"},), confirmed_item_indices=(0,),
+    ))
     assert outcomes == [MediaDestinationOutcome(1, ("stored/clip.mp4",), ("clip.mp4",))]
     assert released == [("stored/clip.mp4",)]
 
@@ -328,7 +335,9 @@ def test_closing_presenter_still_acknowledges_a_confirmed_playlist_write():
     presenter.route(_request(), completed=outcomes.append)
 
     presenter.close()
-    pending[0](PlaylistInsertResult(added_items=({"url": "clip.mp4"},)))
+    pending[0](PlaylistInsertResult(
+        added_items=({"url": "clip.mp4"},), confirmed_item_indices=(0,),
+    ))
 
     assert notifications.events == []
     assert outcomes == [MediaDestinationOutcome(1, ("clip.mp4",), ("clip.mp4",))]
@@ -452,7 +461,9 @@ def test_automatic_publication_request_keeps_whole_import_and_existing_position_
 
     def prepare(assets, completed):
         prepared.extend(assets)
-        completed(PreparedMediaBatch(({"url": "all.png", "type": "image"},), ("source.jwpub",)))
+        completed(PreparedMediaBatch((
+            PreparedMediaSource("source.jwpub", ({"url": "all.png", "type": "image"},)),
+        )))
 
     imports.prepare_destination_assets = prepare
     presenter.route(_publication_request(select_contents=False))
@@ -679,9 +690,9 @@ def test_expired_meeting_rejects_assets_prepared_after_session_closure() -> None
     presenter.route(_request(), completed=outcomes.append)
 
     meetings.session.close()
-    pending[0](PreparedMediaBatch(
-        ({"url": "clip.mp4", "type": "video"},), ("clip.mp4",),
-    ))
+    pending[0](PreparedMediaBatch((
+        PreparedMediaSource("clip.mp4", ({"url": "clip.mp4", "type": "video"},)),
+    )))
 
     assert not meetings.session.added
     assert outcomes == [MediaDestinationOutcome(0, destination_accepted=False)]

@@ -375,7 +375,7 @@ def test_wifi_stop_during_mixed_batch_preparation_keeps_sources_until_write(
     items, commit = session.add_items.call_args.args
     assert [item["url"] for item in items] == [str(clip), str(page)]
     assert clip.is_file()
-    commit(PlaylistInsertResult(added_items=tuple(items)))
+    commit(PlaylistInsertResult(added_items=tuple(items), confirmed_item_indices=(0, 1)))
     assert clip.is_file()
 
 
@@ -388,7 +388,7 @@ def test_wifi_confirmed_write_keeps_file_when_feedback_interrupts_completion(wif
 
     feedback.playlist_insertion.side_effect = RuntimeError("feedback unavailable")
     with pytest.raises(RuntimeError, match="feedback unavailable"):
-        commit(PlaylistInsertResult(added_items=tuple(items)))
+        commit(PlaylistInsertResult(added_items=tuple(items), confirmed_item_indices=(0,)))
     assert clip.is_file()
 
 

@@ -131,13 +131,18 @@ class SnapshotWriteCoordinator(QObject):
             raise run.error
         return SnapshotWriteReceipt(generation, True)
 
-    def flush_pending(self, key: str, *, wait_ms: int = 250) -> None:
-        """Deliver outstanding receipts for one key within a bounded shutdown wait."""
+    def flush_pending(self, key: str, *, wait_ms: int = 250, retry_failed: bool = False) -> None:
+        """Settle one key within a bounded wait, optionally retrying its failed write once.
+
+        An active writer shares the wait budget, but other queued keys are left alone.
+        """
         deadline = time.monotonic() + max(0, wait_ms) / 1_000
         while not self._closing and time.monotonic() < deadline:
             inflight = self._inflight
             if key not in self._pending and (inflight is None or inflight[0].request.key != key):
-                return
+                if not retry_failed or not self.retry(key):
+                    return
+                retry_failed = False
             if inflight is None:
                 self._drain(priority_key=key)
                 inflight = self._inflight

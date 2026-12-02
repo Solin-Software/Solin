@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -17,6 +18,7 @@ from solin.core.media.destinations import (
     PlaylistDestinationTarget,
     PlaylistWriteProblem,
     PreparedMediaBatch,
+    PreparedMediaSource,
     create_media_destination_request,
 )
 from solin.core.playlists.destinations import SavedPlaylistDestinations
@@ -317,7 +319,7 @@ def test_direct_insertion_does_not_report_references_before_persistence(
 ):
     env = saved_destinations(playlist=_playlist())
     started, outcomes = _direct_flow(env)
-    started[0](PreparedMediaBatch((_item("new"),), ("incoming.mp4",)))
+    started[0](PreparedMediaBatch((PreparedMediaSource("incoming.mp4", (_item("new"),)),)))
 
     assert outcomes == []
     assert env.changed == []
@@ -342,11 +344,40 @@ def test_direct_destination_rejects_a_list_replaced_during_preparation(saved_des
     env = saved_destinations(playlist=_playlist())
     started, outcomes = _direct_flow(env)
     env.saved.playlists[:] = [_playlist(_item("replacement"))]
-    started[0](PreparedMediaBatch((_item("new"),), ("incoming.mp4",)))
+    started[0](PreparedMediaBatch((PreparedMediaSource("incoming.mp4", (_item("new"),)),)))
 
     assert outcomes == [MediaDestinationOutcome(0, destination_accepted=False)]
     assert env.snapshots.requests == []
     assert env.changed == []
+
+
+def test_direct_destination_only_acknowledges_sources_kept_in_a_newer_snapshot(saved_destinations):
+    env = saved_destinations(playlist=_playlist(_item("existing", "stored.mp3", type="audio")))
+    started, outcomes = _direct_flow(env)
+    started[0](PreparedMediaBatch((
+        PreparedMediaSource("kept.mp4", (_item("existing", "kept.mp4"),)),
+        PreparedMediaSource("removed.mp4", (_item("removed"),)),
+        PreparedMediaSource("document.pdf", (
+            _item("page-1", "page-1.png", type="image"),
+            _item("page-2", "page-2.png", type="image"),
+        )),
+        PreparedMediaSource("stored.mp3", (_item("stored-copy", "stored.mp3", type="audio"),)),
+        PreparedMediaSource("new-audio", (_item("audio", "new.mp3", type="audio"),)),
+        PreparedMediaSource("duplicate-audio", (_item("audio-copy", "new.mp3", type="audio"),)),
+    )))
+    playlist = env.saved.find("saved")
+    removed_ids = {"removed", "page-2", "audio"}
+    playlist["items"] = [item for item in playlist["items"] if item["id"] not in removed_ids]
+    env.saved.persist()
+    env.snapshots.complete_latest()
+
+    assert outcomes == [MediaDestinationOutcome(
+        2, ("kept.mp4", "page-1.png", "stored.mp3"), ("kept.mp4", "stored.mp3"),
+    )]
+    assert env.changed == ["saved"]
+    stored = _persisted_items(env)
+    assert [item["url"] for item in stored] == ["stored.mp3", "kept.mp4", "page-1.png"]
+    assert stored[0]["id"] != stored[1]["id"]
 
 
 def test_playlist_widget_reports_ordinary_save_failure_without_opening_editor(
@@ -403,7 +434,7 @@ def test_after_replace_failure_waits_for_compensation_and_preserves_other_edits(
 ):
     env = saved_destinations(playlist=_playlist())
     started, outcomes = _direct_flow(env)
-    started[0](PreparedMediaBatch((_item("new"),), ("incoming.mp4",)))
+    started[0](PreparedMediaBatch((PreparedMediaSource("incoming.mp4", (_item("new"),)),)))
     playlist = env.saved.find("saved")
     assert playlist is not None
     playlist["name"] = "Renamed"
@@ -491,7 +522,7 @@ def test_destination_receives_confirmation_from_the_real_background_writer(
     ))
     assert persisted == []
     if closing:
-        destinations.close(snapshots.flush_pending)
+        destinations.close(partial(snapshots.flush_pending, wait_ms=3_000))
         assert len(persisted) == 1
     wait_until(lambda: bool(persisted), description="durable playlist result")
     assert len(persisted) == 1
@@ -522,6 +553,31 @@ def test_reentrant_destination_insertion_cannot_overtake_a_queued_insertion(save
 
     assert received == ["first.mp4", "second.mp4", "reentrant.mp4"]
     assert [row["url"] for row in _persisted_items(env)][1:] == received
+
+
+def test_destination_ignores_a_queued_completion_error_and_continues_saving(saved_destinations):
+    env = saved_destinations(playlist=_playlist())
+    other = {**_playlist(), "id": "other", "name": "Other"}
+    env.saved.playlists.append(other)
+    first = Mock()
+    rejected = Mock(side_effect=RuntimeError("consumer failed"))
+    last = Mock()
+    session = _open(env)
+    session.add_items([_item("first")], first)
+    _open(env, PlaylistDestinationTarget("other", "Other")).add_items([_item("rejected")], rejected)
+    session.add_items([_item("last")], last)
+    env.saved.playlists.remove(other)
+
+    env.snapshots.complete_latest()
+    first.assert_called_once()
+    rejected.assert_called_once()
+    assert not rejected.call_args.args[0].target_valid
+    assert len(env.snapshots.requests) == 2
+    env.snapshots.complete_latest()
+
+    last.assert_called_once()
+    assert last.call_args.args[0].added_count == 1
+    assert [item["id"] for item in _persisted_items(env)] == ["existing", "first", "last"]
 
 
 def test_close_with_unsettled_write_rejects_the_queue_and_keeps_inflight_files(saved_destinations):
@@ -572,14 +628,18 @@ def test_newer_strict_save_wins_over_a_delayed_failure_signal(saved_destinations
     assert env.repository.load_strict() == env.saved.playlists
 
 
-@pytest.mark.parametrize("list_id", ["root", "section:talk"])
-def test_playlist_destination_inserts_at_chosen_position_and_saves_once(saved_destinations, list_id):
+@pytest.mark.parametrize(("list_id", "section_id"), [("root", None), ("section:talk", "talk")])
+def test_playlist_destination_inserts_at_chosen_position_and_saves_once(
+    saved_destinations, list_id, section_id,
+):
     env = saved_destinations(playlist=_playlist())
     result = _add(env, [_item("new")], target=PlaylistDestinationTarget(
         "saved", "Saved", list_id=list_id, insert_index=0,
     ))
     assert result.added_count == 1
-    assert [item["id"] for item in _persisted_items(env)] == ["new", "existing"]
+    stored = _persisted_items(env)
+    assert [item["id"] for item in stored] == ["new", "existing"]
+    assert stored[0]["section_id"] == section_id
     assert len(env.snapshots.requests) == 1
 
 
@@ -627,12 +687,18 @@ def test_playlist_view_refreshes_only_the_visible_saved_editor_after_confirmatio
     assert card.count_lbl.text() == tr_item_count(3)
 
 
-def test_playlist_destination_rejects_stale_section_and_does_not_save(saved_destinations):
-    env = saved_destinations(playlist=_playlist())
-    result = _add(env, [_item("new")], target=PlaylistDestinationTarget(
-        "saved", "Saved", list_id="section:removed", insert_index=0,
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_playlist_destination_rejects_stale_section_and_does_not_save(saved_destinations, duplicate):
+    env = saved_destinations(playlist=_playlist(_item("existing", "song.mp3", type="audio")))
+    session = _open(env, PlaylistDestinationTarget(
+        "saved", "Saved", list_id="section:talk", insert_index=0,
     ))
-    assert not result.target_valid
+    env.saved.find("saved")["sections"].clear()
+    results = []
+    url = "song.mp3" if duplicate else "new.mp3"
+    session.add_items([_item("new", url, type="audio")], results.append)
+
+    assert len(results) == 1 and not results[0].target_valid
     assert env.snapshots.requests == []
     assert [item["id"] for item in _persisted_items(env)] == ["existing"]
 
@@ -690,6 +756,7 @@ def test_playlist_destination_skips_duplicate_audio_without_saving(saved_destina
     assert result.target_valid
     assert result.duplicate_count == 1
     assert result.added_items == ()
+    assert result.confirmed_item_indices == (0,)
     assert env.snapshots.requests == []
 
 

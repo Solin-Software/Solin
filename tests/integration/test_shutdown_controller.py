@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 from solin.controllers.shutdown_controller import (
@@ -186,6 +187,20 @@ def test_shutdown_runs_owned_cleanup_boundaries_in_order():
     ]
     assert dependencies.projection_session.projection_windows == []
     assert dependencies.conversion_threads.active_count == 0
+
+
+def test_shutdown_flushes_playlist_recovery_after_transfer_cleanup_before_snapshots():
+    events = []
+    dependencies = replace(
+        _dependencies(events),
+        widget_providers=(lambda: _Recorder(events, "playlist-widget"),),
+        flush_playlist_recovery=lambda: events.append("playlist-recovery"),
+    )
+
+    ShutdownController(dependencies).shutdown()
+
+    assert events.index("playlist-widget.cleanup") < events.index("playlist-recovery")
+    assert events.index("playlist-recovery") < events.index("media-tree.shutdown")
 
 
 def test_scene_data_plane_stops_in_reverse_dependency_order():

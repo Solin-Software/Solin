@@ -89,9 +89,34 @@ MediaDestinationTarget = PlaylistDestinationTarget | MeetingDestinationTarget
 
 
 @dataclass(frozen=True, slots=True)
+class PreparedMediaSource:
+    source_id: str
+    items: tuple[Mapping[str, Any], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PreparedMediaBatch:
-    items: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
-    handled_sources: tuple[str, ...] = field(default_factory=tuple)
+    sources: tuple[PreparedMediaSource, ...] = ()
+
+    @property
+    def items(self) -> tuple[Mapping[str, Any], ...]:
+        return tuple(item for source in self.sources for item in source.items)
+
+    @property
+    def source_ids(self) -> tuple[str, ...]:
+        return tuple(source.source_id for source in self.sources)
+
+    def confirmed_sources(self, item_indices: tuple[int, ...]) -> tuple[str, ...]:
+        """Acknowledge a source only when all of its prepared items are confirmed."""
+        confirmed = set(item_indices)
+        incomplete = set()
+        start = 0
+        for source in self.sources:
+            end = start + len(source.items)
+            if start == end or any(index not in confirmed for index in range(start, end)):
+                incomplete.add(source.source_id)
+            start = end
+        return tuple(source_id for source_id in self.source_ids if source_id not in incomplete)
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +142,10 @@ class PlaylistWriteProblem(Enum):
 @dataclass(frozen=True, slots=True)
 class PlaylistInsertResult(MediaInsertResult):
     problem: PlaylistWriteProblem | None = None
+    confirmed_item_indices: tuple[int, ...] = ()
+    """Positions in the submitted batch that are durably represented."""
+    existing_reference_urls: tuple[str, ...] = ()
+    """Candidate URLs already referenced by the saved list."""
 
 
 PrepareMedia = Callable[
@@ -157,5 +186,6 @@ __all__ = [
     "PlaylistWriteProblem",
     "PrepareMedia",
     "PreparedMediaBatch",
+    "PreparedMediaSource",
     "RouteMediaDestination",
 ]

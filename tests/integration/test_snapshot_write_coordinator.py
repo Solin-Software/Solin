@@ -166,6 +166,7 @@ def test_latest_failed_snapshot_can_be_retried_without_rebuilding_it(automatical
     coordinator = SnapshotWriteCoordinator(debounce_ms=0)
     attempts = 0
     completed: list[tuple[str, int]] = []
+    manual_retries: list[bool] = []
 
     def writer() -> None:
         nonlocal attempts
@@ -173,16 +174,25 @@ def test_latest_failed_snapshot_can_be_retried_without_rebuilding_it(automatical
         if attempts == 1:
             raise OSError("disk busy")
 
+    def retry_after_first_failure(key: str, _generation: int, _message: str) -> None:
+        if not manual_retries:
+            manual_retries.append(coordinator.retry(key))
+
     coordinator.writeCompleted.connect(
         lambda key, generation: completed.append((key, generation))
     )
-    coordinator.request("playlists", writer)
     if not automatically:
-        _wait_until(lambda: attempts == 1 and coordinator.retry("playlists"))
-    _wait_until(lambda: completed == [("playlists", 1)])
+        coordinator.writeFailed.connect(retry_after_first_failure)
 
-    assert attempts == 2
-    coordinator.shutdown()
+    try:
+        coordinator.request("playlists", writer)
+        _wait_until(lambda: completed == [("playlists", 1)])
+
+        if not automatically:
+            assert manual_retries == [True]
+        assert attempts == 2
+    finally:
+        coordinator.shutdown()
 
 
 def test_discarded_failure_cannot_retry_or_block_shutdown() -> None:
