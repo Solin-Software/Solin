@@ -3070,6 +3070,11 @@
         <source>Play</source>
         <translation>Spela upp</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Otillgängligt – försök igen</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3535,7 +3540,7 @@ Manuellt tillagt innehåll, beskärningar, bildutsnitt och expanderat läge beh�
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Inga medier kunde läggas till.</translation>
     </message>
@@ -3781,6 +3786,28 @@ Mappen och dess synliga filer behålls.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Laddar…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Okänt lagringsfel.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Det gick inte att spara ändringarna för mötet.
+Frigör diskutrymme eller kontrollera behörigheterna och försök sedan igen.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Ändringarna för mötet sparades inte</translation>
     </message>
 </context>
 <context>

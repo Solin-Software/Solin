@@ -461,6 +461,9 @@ class JwpubSelectionBridge(QObject):
             if result.target_valid:
                 self._release_created_paths(result.added_items)
                 self.finished.emit(True)
+            elif result.storage_failed:
+                self._release_created_paths((*result.added_items, *result.retained_items))
+                self.finished.emit(False)
             elif self._is_current():
                 self._error = self.tr(
                     "The selected location is unavailable. Choose another location."

@@ -40,7 +40,7 @@ from .tree_store import (
     MeetingTreeStore,
     make_meeting_tree_key,
 )
-from .tree_types import Node
+from .tree_types import Node, iter_nodes
 
 if TYPE_CHECKING:
     from .publications import JwpubService
@@ -156,6 +156,16 @@ class _ImageRepairPhase(Enum):
     REBIND = "rebind"
 
 
+@dataclass(frozen=True, slots=True)
+class _PublicationReconciliation:
+    tree_key: str
+    canonical: list[Node]
+    overview: MeetingTreeOverview
+    source_checksum: str
+    canonical_complete: bool
+    dependencies: list[dict[str, str]]
+
+
 @dataclass(slots=True)
 class _PreparationJob:
     key: MeetingPreparationKey
@@ -166,6 +176,9 @@ class _PreparationJob:
     origin: MeetingRequestOrigin = MeetingRequestOrigin.MANUAL
     active: bool = True
     completed_publications: set[str] = field(default_factory=set)
+    pending_reconciliations: dict[str, _PublicationReconciliation] = field(default_factory=dict)
+    retried_tree_edits: set[str] = field(default_factory=set)
+    reconciliation_asset_owner: str = ""
     errors: dict[str, str] = field(default_factory=dict)
     terminal_statuses: dict[str, str] = field(default_factory=dict)
     repair_update_publications: set[str] = field(default_factory=set)
@@ -276,6 +289,7 @@ class _SourceMaintenanceReport:
 class MeetingPreparationService(QObject):
     """Prepare one durable meeting aggregate for every caller and policy."""
 
+    reconciliation_ready = Signal(object, str)
     tree_changed = Signal(object, str, object)
     state_changed = Signal(object, str, object)
     progress = Signal(object, str, int)
@@ -291,14 +305,19 @@ class MeetingPreparationService(QObject):
         parent: QObject | None = None,
         *,
         content_policy: MeetingContentPolicy | None = None,
+        tree_edits_pending: Callable[[], bool] | None = None,
+        settle_tree_edit: Callable[[str, bool], bool] | None = None,
     ) -> None:
         super().__init__(parent)
         self._publication_service = publication_service
+        self._publication_assets = getattr(publication_service, "asset_store", None)
         self._policy = content_policy or getattr(
             publication_service, "content_policy", MeetingContentPolicy()
         )
         self._pending_commands: dict[MeetingPreparationKey, list[_QueuedPreparation]] = {}
         self._store = store
+        self._tree_edits_pending = tree_edits_pending
+        self._settle_tree_edit = settle_tree_edit
         self._cache_manager = cache_manager
         self._builder = MeetingTreeBuilder()
         self._today = date.today
@@ -927,6 +946,7 @@ class MeetingPreparationService(QObject):
                 generation=job.generation,
             )
             self._discard_resolution_targets(key, job.generation)
+            self._release_reconciliation_assets(job)
             self._jobs.pop(key, None)
             self._publication_service.clear_week(key.monday)
         return self._store.prune_before(cutoff)
@@ -1047,6 +1067,8 @@ class MeetingPreparationService(QObject):
                     is_sign_language=job.key.is_sign_language,
                     generation=job.generation,
                 )
+                job.pending_reconciliations.clear()
+                self._release_reconciliation_assets(job)
                 job.active = False
                 job.completed_publications.update(job.publications)
                 self._finish_or_revalidate(job)
@@ -1089,6 +1111,7 @@ class MeetingPreparationService(QObject):
                     is_sign_language=key.is_sign_language,
                     generation=job.generation,
                 )
+            self._release_reconciliation_assets(job)
             self._jobs.pop(key, None)
             self._discard_resolution_targets(key, job.generation)
 
@@ -1118,6 +1141,8 @@ class MeetingPreparationService(QObject):
                 signal.disconnect(callback)
             except (RuntimeError, TypeError):
                 pass
+        for job in self._jobs.values():
+            self._release_reconciliation_assets(job)
         self._jobs.clear()
         self._pending_resolutions.clear()
         self._active_resolution = None
@@ -1165,15 +1190,62 @@ class MeetingPreparationService(QObject):
         status = wd.mwb_status if pub_type == "mwb" else wd.wt_status
         job.terminal_statuses[pub_type] = status
         if status == "ready":
-            self._reconcile_publication(job, pub_type, wd)
+            job.pending_reconciliations[pub_type] = self._build_reconciliation(job, pub_type, wd)
+            self._resume_job_reconciliation(job)
+            if job.pending_reconciliations and self._jobs.get(key) is job:
+                self._retain_reconciliation_assets(job)
+            return
         self._emit_states(key)
 
-    def _reconcile_publication(
+    @Slot()
+    def resume_reconciliations(self) -> None:
+        """Recheck deferred publication results after snapshot write delivery."""
+        if self._stopped:
+            return
+        for job in tuple(self._jobs.values()):
+            if job.active and job.pending_reconciliations and self._jobs.get(job.key) is job:
+                self._resume_job_reconciliation(job)
+
+    def _resume_job_reconciliation(self, job: _PreparationJob) -> None:
+        for pub_type, reconciliation in tuple(job.pending_reconciliations.items()):
+            self.reconciliation_ready.emit(job.key, pub_type)
+            if self._jobs.get(job.key) is not job or not job.active:
+                return
+            if self._tree_edits_pending is not None and self._tree_edits_pending():
+                return
+            if not self._reconcile_publication(job, pub_type, reconciliation):
+                return
+            if self._jobs.get(job.key) is not job or not job.active:
+                return
+            job.pending_reconciliations.pop(pub_type, None)
+        self._release_reconciliation_assets(job)
+        self._finish_or_revalidate(job)
+        self._emit_states(job.key)
+
+    def _retain_reconciliation_assets(self, job: _PreparationJob) -> None:
+        if self._publication_assets is None:
+            return
+        # The publication worker releases its pins when its load finishes.
+        if not job.reconciliation_asset_owner:
+            job.reconciliation_asset_owner = f"meeting-preparation:{uuid4().hex}"
+        self._publication_assets.retain(job.reconciliation_asset_owner, {
+            path
+            for reconciliation in job.pending_reconciliations.values()
+            for node in iter_nodes(reconciliation.canonical)
+            if (path := str((node.get("media_ref") or {}).get("file_path") or ""))
+        })
+
+    def _release_reconciliation_assets(self, job: _PreparationJob) -> None:
+        if self._publication_assets is not None and job.reconciliation_asset_owner:
+            self._publication_assets.release(job.reconciliation_asset_owner)
+            job.reconciliation_asset_owner = ""
+
+    def _build_reconciliation(
         self,
         job: _PreparationJob,
         pub_type: str,
         wd: WeekData,
-    ) -> None:
+    ) -> _PublicationReconciliation:
         if pub_type == "mwb":
             canonical = self._builder.build_midweek(wd)
             issue = wd.mwb_issue or ""
@@ -1195,37 +1267,55 @@ class MeetingPreparationService(QObject):
             issue,
             is_sign_language=job.key.is_sign_language,
         )
-        fallback = self._store.find_snapshot(
-            pub_type,
-            job.key.monday,
-            job.key.language_code,
-            job.key.is_sign_language,
+        return _PublicationReconciliation(
+            tree_key, canonical, overview,
+            source_checksum=wd.mwb_source_checksum if pub_type == "mwb" else wd.wt_source_checksum,
+            canonical_complete=pub_type != "mwb" or wd.cbs_status in {"idle", "ready", "empty"},
+            dependencies=wd.mwb_dependencies if pub_type == "mwb" else wd.wt_dependencies,
         )
-        canonical_complete = pub_type != "mwb" or wd.cbs_status in {"idle", "ready", "empty"}
+
+    def _reconcile_publication(
+        self,
+        job: _PreparationJob,
+        pub_type: str,
+        reconciliation: _PublicationReconciliation,
+    ) -> bool:
+        tree_key = reconciliation.tree_key
         try:
+            fallback = self._store.find_snapshot(
+                pub_type,
+                job.key.monday,
+                job.key.language_code,
+                job.key.is_sign_language,
+            )
+            if self._settle_tree_edit is not None:
+                edit_keys = (fallback.tree_key, tree_key) if (
+                    fallback is not None and fallback.tree_key != tree_key
+                ) else (tree_key,)
+                for edit_key in edit_keys:
+                    if not self._settle_tree_edit(edit_key, edit_key not in job.retried_tree_edits):
+                        job.retried_tree_edits.add(edit_key)
+                        return False
             snapshot = self._store.reconcile(
                 tree_key,
-                canonical,
-                self._builder.canonical_hash(canonical),
-                overview,
+                reconciliation.canonical,
+                self._builder.canonical_hash(reconciliation.canonical),
+                reconciliation.overview,
                 fallback=fallback,
-                source_checksum=(
-                    wd.mwb_source_checksum if pub_type == "mwb" else wd.wt_source_checksum
-                ),
-                canonical_complete=canonical_complete,
-                publication_dependencies=(
-                    wd.mwb_dependencies if pub_type == "mwb" else wd.wt_dependencies
-                ),
+                source_checksum=reconciliation.source_checksum,
+                canonical_complete=reconciliation.canonical_complete,
+                publication_dependencies=reconciliation.dependencies,
             )
         except (OSError, UnicodeError, ValueError) as exc:
             message = str(exc)
             job.errors[pub_type] = message
             self.error.emit(job.key, pub_type, message)
-            return
+            return True
         job.errors.pop(pub_type, None)
         self._repair_update_required.discard((job.key, pub_type))
         self.tree_changed.emit(job.key, pub_type, snapshot)
         self._schedule_snapshot_media(job, pub_type, snapshot)
+        return True
 
     def _schedule_snapshot_media(
         self,
@@ -1604,7 +1694,11 @@ class MeetingPreparationService(QObject):
         self._emit_states(key)
 
     def _finish_or_revalidate(self, job: _PreparationJob) -> None:
-        if not job.publications.issubset(job.completed_publications):
+        if (
+            self._jobs.get(job.key) is not job
+            or job.pending_reconciliations
+            or not job.publications.issubset(job.completed_publications)
+        ):
             return
         job.active = False
         queued = self._pending_commands.get(job.key, [])
@@ -1618,6 +1712,10 @@ class MeetingPreparationService(QObject):
             return
 
     def _emit_states(self, key: MeetingPreparationKey) -> None:
+        job = self._jobs.get(key)
+        if job is not None and job.pending_reconciliations:
+            # The snapshot writer can still hold the store lock needed by state().
+            return
         for pub_type in ("mwb", "wt"):
             self.state_changed.emit(key, pub_type, self.state(key, pub_type))
 

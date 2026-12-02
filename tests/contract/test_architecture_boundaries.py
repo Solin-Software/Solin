@@ -2251,13 +2251,43 @@ def test_media_destination_flow_is_independent_of_the_desktop_ui() -> None:
     assert violations == []
 
 
-def test_live_and_headless_meeting_trees_share_one_controller_factory() -> None:
-    path = PROJECT_ROOT / "src" / "solin" / "widgets" / "meetings" / "widget.py"
-    source = path.read_text(encoding="utf-8")
+def test_meeting_destinations_depend_on_controller_ports() -> None:
+    codebase = CODEBASES[0]
+    path = codebase.root / "core" / "meetings" / "destinations.py"
+    forbidden = {"controllers", "styles", "ui", "widgets"}
+    violations = [
+        _display(path, node)
+        for node in _imports(path)
+        for target, _ in _dependency_targets(codebase, path, node)
+        if target[:2] == ("PySide6", "QtWidgets")
+        or (len(target) > 1 and target[0] == "solin" and target[1] in forbidden)
+    ]
+    assert violations == []
 
-    assert "MeetingTreeController(" not in source
-    assert source.count("_controller_factory.create(") == 3
-    assert source.count("_tree_controller_factory.create(") == 1
+
+def test_main_window_shares_meeting_destinations_with_the_page() -> None:
+    source = PROJECT_ROOT / "src" / "solin"
+
+    def argument(path, call_name, arg_name):
+        return next(
+            keyword.value
+            for node in ast.walk(_tree(path))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == call_name
+            for keyword in node.keywords
+            if keyword.arg == arg_name
+        )
+
+    main = source / "main_window.py"
+    presenter = argument(main, "MediaDestinationPresenter", "meetings")
+    context = argument(main, "MainWindowUiContext", "meeting_destinations")
+    assert ast.dump(presenter) == ast.dump(context) == ast.dump(
+        ast.parse("self._meeting_destinations", mode="eval").body
+    )
+    widget = argument(
+        source / "controllers" / "main_window_ui_controller.py", "MeetingsWidget", "destinations",
+    )
+    assert ast.dump(widget) == ast.dump(ast.parse("context.meeting_destinations", mode="eval").body)
 
 
 def test_meeting_preparation_is_the_only_weekly_prefetch_pipeline() -> None:

@@ -3070,6 +3070,11 @@
         <source>Play</source>
         <translation>Abspielen</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Nicht verfügbar – erneut versuchen</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3535,7 +3540,7 @@ Manuell hinzugefügte Inhalte, Zuschnitte, Bildausschnitte und der ausgeklappte 
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Es konnten keine Medien hinzugefügt werden.</translation>
     </message>
@@ -3781,6 +3786,28 @@ Der Ordner und seine sichtbaren Dateien bleiben erhalten.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Wird geladen…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Unbekannter Speicherfehler.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Die Änderungen an der Zusammenkunft konnten nicht gespeichert werden.
+Geben Sie Speicherplatz frei oder prüfen Sie die Berechtigungen und versuchen Sie es erneut.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Änderungen an der Zusammenkunft nicht gespeichert</translation>
     </message>
 </context>
 <context>

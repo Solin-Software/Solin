@@ -1567,7 +1567,7 @@ class MeetingTreeControllerSyncTests(unittest.TestCase):
             )
             controller._start_media_requests = lambda: None
 
-            MeetingTreeController.inject_linked_folder_media(controller, str(root))
+            MeetingTreeController.set_sync_root(controller, str(root))
 
             self.assertTrue(controller._sync_enabled)
             self.assertEqual(controller._sync_revision, record.revision)

@@ -38,6 +38,7 @@ class DestinationProblem(Enum):
     INVALID_WEEK = auto()
     MEETING_NOT_READY = auto()
     MEETING_UNAVAILABLE = auto()
+    MEETING_INSERT_FAILED = auto()
     NO_MEDIA = auto()
 
 
@@ -48,9 +49,20 @@ class DestinationError:
 
 
 @dataclass(frozen=True, slots=True)
+class MeetingDestinationAvailability:
+    pub_type: str
+    subtitle: str
+    status: str
+
+    @property
+    def available(self) -> bool:
+        return self.status == "ready"
+
+
+@dataclass(frozen=True, slots=True)
 class WeekTargets:
     monday: str
-    targets: list[dict[str, object]]
+    targets: list[MeetingDestinationAvailability]
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +73,7 @@ class DestinationPlacement:
 
 DestinationUpdate = PreparationStatus | DestinationError | WeekTargets | DestinationPlacement
 CallbackScheduler = Callable[[Callable[[], None]], None]
+MeetingInsertCompletion = Callable[[MediaInsertResult | None], None]
 
 
 class MeetingSession(Protocol):
@@ -71,8 +84,9 @@ class MeetingSession(Protocol):
     def watch_closed(self, callback: Callable[[], None], /) -> Callable[[], None]: ...
     def import_publications(self, paths: list[str], /) -> MediaDestinationOutcome | None: ...
     def add_items(
-        self, items: list[dict[str, Any]], target: MeetingDestinationTarget, /
-    ) -> MediaInsertResult | str | None: ...
+        self, items: list[dict[str, Any]], target: MeetingDestinationTarget,
+        completed: MeetingInsertCompletion, /
+    ) -> None: ...
     def close(self) -> None: ...
 
 
@@ -103,7 +117,7 @@ class AssetOperations(Protocol):
     ) -> None: ...
 
 class MeetingDestinations(Protocol):
-    def destination_targets(self, monday: date, /) -> list[dict[str, object]]: ...
+    def destination_targets(self, monday: date, /) -> list[MeetingDestinationAvailability]: ...
     def request_destination_week(self, monday: date, /, *, force: bool) -> None: ...
     def prepare_destination_meeting(
         self, monday: date, pub_type: str, /, *, force: bool
@@ -244,6 +258,8 @@ class MediaDestinationFlow:
     def request_week(self, monday_text: str, force: bool) -> None:
         if self._publish is None:
             return
+        if self._meeting is not None and self._meeting.monday != monday_text:
+            self._close_meeting()
         monday = _parse_week(monday_text)
         self._publish_week(monday_text, monday)
         if monday is not None and self._publish is not None:
@@ -269,6 +285,7 @@ class MediaDestinationFlow:
     def choose_playlist(self, playlist_id: str, playlist_name: str) -> None:
         if self._publish is None:
             return
+        self._close_meeting()
         placement_ref = self._operations.playlists.playlist_placement_ref(playlist_id)
         if placement_ref is None:
             self._emit(DestinationError(DestinationProblem.PLAYLIST_UNAVAILABLE))
@@ -278,12 +295,12 @@ class MediaDestinationFlow:
     def choose_meeting(self, pub_type: str, monday_text: str) -> None:
         if self._publish is None:
             return
+        self._close_meeting()
         monday = _parse_week(monday_text)
         if monday is None:
             self._emit(DestinationError(DestinationProblem.INVALID_WEEK))
             return
 
-        self._close_meeting()
         session = self._operations.meetings.open_destination_session(monday, pub_type)
         if session is None or session.is_closed:
             self._emit(DestinationError(DestinationProblem.MEETING_NOT_READY))
@@ -347,16 +364,18 @@ class MediaDestinationFlow:
                 raise
             return
 
-        self._release_sources()
         if selection is None:
+            self._release_sources()
             self._close_meeting()
         elif selection.action is MediaRouteAction.PLAY:
+            self._release_sources()
             self._close_meeting()
             if self._play is not None:
                 self._play()
         elif isinstance(selection.target, MeetingDestinationTarget):
             self._add_to_meeting(selection.target)
         else:
+            self._release_sources()
             self._close_meeting()
 
     def _add_to_playlist(self, target: PlaylistDestinationTarget) -> None:
@@ -436,9 +455,12 @@ class MediaDestinationFlow:
             return
 
         if self._request.select_import_contents:
+            outcome = None
             try:
+                self._hold_sources()
                 outcome = session.import_publications(self._import_paths())
             finally:
+                self._release_sources(outcome.referenced_urls if outcome is not None else ())
                 session.close()
             self._report_import(outcome)
             return
@@ -447,35 +469,56 @@ class MediaDestinationFlow:
             if session.is_closed:
                 self._reject_expired_meeting()
                 return
-            if not batch.sources:
+            if not batch.items:
+                self._release_sources()
                 session.close()
                 self._complete(MediaDestinationOutcome(0))
                 return
             try:
                 self._insert_in_meeting(session, target, batch)
-            finally:
+            except BaseException:  # noqa: BLE001 - a failed submission owns no source hold
+                self._release_sources()
                 session.close()
+                raise
 
         try:
+            self._hold_sources()
             self._prepare_assets(add_prepared)
         except BaseException:  # noqa: BLE001 - close the meeting session if preparation raises before returning
+            self._release_sources()
             session.close()
             raise
 
     def _insert_in_meeting(
         self, session: MeetingSession, target: MeetingDestinationTarget, batch: PreparedMediaBatch
     ) -> None:
-        result = session.add_items([dict(item) for item in batch.items], target)
-        if isinstance(result, MediaInsertResult):
-            self._feedback.meeting_insertion(result)
-            urls = tuple(str(item["url"]) for item in result.added_items if item.get("url"))
-            self._complete(MediaDestinationOutcome(result.added_count, urls, batch.source_ids))
-        elif result is None:
-            self._reject_expired_meeting()
-        else:
-            self._feedback.error(result)
+        def inserted(result: MediaInsertResult | None) -> None:
+            try:
+                if result is None:
+                    self._reject_expired_meeting()
+                else:
+                    urls = tuple(dict.fromkeys(
+                        [str(item["url"]) for item in result.added_items if item.get("url")]
+                        + list(result.existing_reference_urls)
+                    ))
+                    retained = tuple(str(item["url"]) for item in result.retained_items if item.get("url"))
+                    self._release_sources((*urls, *retained))
+                    accepted = result.target_valid and bool(result.added_count or result.duplicate_count)
+                    if accepted:
+                        self._feedback.meeting_insertion(result)
+                    elif not result.storage_failed:
+                        self._feedback.error(DestinationError(DestinationProblem.MEETING_INSERT_FAILED))
+                    self._complete(MediaDestinationOutcome(
+                        result.added_count, urls, batch.confirmed_sources(result.confirmed_item_indices),
+                        destination_accepted=accepted,
+                    ))
+            finally:
+                session.close()
+
+        session.add_items([dict(item) for item in batch.items], target, inserted)
 
     def _reject_expired_meeting(self) -> None:
+        self._release_sources()
         self._feedback.error(DestinationError(DestinationProblem.MEETING_UNAVAILABLE))
         self._complete(MediaDestinationOutcome(0, destination_accepted=False))
 

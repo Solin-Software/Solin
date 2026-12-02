@@ -27,6 +27,7 @@ from solin.core.media.destinations import (
     PreparedMediaSource,
     create_media_destination_request,
 )
+from solin.core.media.insertion import MediaInsertResult
 
 
 def test_empty_request_reports_failure_without_preparing_or_writing() -> None:
@@ -65,7 +66,9 @@ def test_meeting_write_failure_reports_the_error_and_releases_the_session() -> N
     assert request is not None
     session = Mock(spec=MeetingSession, is_closed=False)
     session.placement_ref.return_value = {"items": [], "sections": []}
-    session.add_items.return_value = "Write failed"
+    session.add_items.side_effect = lambda _items, _target, complete: complete(
+        MediaInsertResult(target_valid=False)
+    )
     meetings = Mock(spec=MeetingDestinations)
     meetings.open_destination_session.return_value = session
     assets = Mock(spec=AssetOperations)
@@ -95,9 +98,9 @@ def test_meeting_write_failure_reports_the_error_and_releases_the_session() -> N
     flow.choose_meeting(target.pub_type, target.monday)
     flow.finish(MediaDestinationSelection(MediaRouteAction.ADD, target))
 
-    feedback.error.assert_called_once_with("Write failed")
+    feedback.error.assert_called_once_with(DestinationError(DestinationProblem.MEETING_INSERT_FAILED))
     feedback.meeting_insertion.assert_not_called()
-    completed.assert_not_called()
+    completed.assert_called_once_with(MediaDestinationOutcome(0, destination_accepted=False))
     session.close.assert_called_once()
     release.assert_called_once_with(())
 

@@ -142,10 +142,6 @@ class PlaylistWriteProblem(Enum):
 @dataclass(frozen=True, slots=True)
 class PlaylistInsertResult(MediaInsertResult):
     problem: PlaylistWriteProblem | None = None
-    confirmed_item_indices: tuple[int, ...] = ()
-    """Positions in the submitted batch that are durably represented."""
-    existing_reference_urls: tuple[str, ...] = ()
-    """Candidate URLs already referenced by the saved list."""
 
 
 PrepareMedia = Callable[

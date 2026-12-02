@@ -7,6 +7,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QTimer, QTranslator, Signal
 from PySide6.QtWidgets import QDialog
 
+from solin.core.media.destination_flow import MeetingDestinationAvailability
 from solin.core.media.destinations import (
     MediaDestinationAsset,
     MediaDestinationOutcome,
@@ -18,14 +19,14 @@ from solin.core.media.destinations import (
     PreparedMediaSource,
 )
 from solin.core.media.insertion import MediaInsertResult
+from solin.core.meetings.destinations import MeetingDestinationSession
 from solin.ui.qml.media_destination import MediaDestinationDialog
 from solin.ui.qml.media_destination_presenter import MediaDestinationPresenter
-from solin.widgets.meetings.destinations import MeetingDestinationSession
 from tests._translation_catalog import catalog_translation
 
 
 class _MeetingsStub(QObject):
-    destinationTargetsChanged = Signal(str)
+    targets_changed = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -41,18 +42,8 @@ class _MeetingsStub(QObject):
 
     def destination_targets(self, _monday):
         return [
-            {
-                "pub_type": "mwb",
-                "title": "Midweek",
-                "status": "ready",
-                "available": True,
-            },
-            {
-                "pub_type": "wt",
-                "title": "Weekend",
-                "status": "loading",
-                "available": False,
-            },
+            MeetingDestinationAvailability("mwb", "Midweek", "ready"),
+            MeetingDestinationAvailability("wt", "Weekend", "loading"),
         ]
 
     def open_destination_session(self, _monday, pub_type):
@@ -61,15 +52,15 @@ class _MeetingsStub(QObject):
 
 class _MeetingSession(MeetingDestinationSession):
     def __init__(self) -> None:
-        super().__init__(controller=None, owned_controller=False)
+        super().__init__(controller=None, is_current=lambda: True, release=lambda _session: None)
         self.added = []
 
     def placement_ref(self):
         return {"items": [], "sections": []}
 
-    def add_items(self, items, target):
+    def add_items(self, items, target, completed):
         self.added.append((items, target.list_id, target.insert_index))
-        return MediaInsertResult(added_items=tuple(items))
+        completed(MediaInsertResult(added_items=tuple(items), confirmed_item_indices=tuple(range(len(items)))))
 
 
 class _PlaylistImportsStub:
@@ -707,8 +698,8 @@ def test_meeting_duplicate_is_reported_as_warning_not_failure() -> None:
     presenter, meetings, _playlist_imports, notifications = _presenter(drive)
     outcomes = []
 
-    def reject_duplicate(items, _target):
-        return MediaInsertResult(duplicate_items=tuple(items))
+    def reject_duplicate(items, _target, completed):
+        completed(MediaInsertResult(duplicate_items=tuple(items), confirmed_item_indices=(0,)))
 
     meetings.session.add_items = reject_duplicate
     presenter.route(_request(), completed=outcomes.append)

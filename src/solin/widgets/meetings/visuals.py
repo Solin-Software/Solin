@@ -9,8 +9,6 @@ from ...styles.icons import (
     ICON_SEC_LIVING as _SVG_SHEEP,
 )
 
-MEETING_PURPLE = "#a371f7"
-
 MEETING_SECTION_ICONS: dict[str, tuple[str, int]] = {
     "tgw": (_SVG_DIAMOND, 14),
     "ayfm": (_SVG_WHEAT, 14),

@@ -3055,6 +3055,11 @@
         <source>Play</source>
         <translation>Putar</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Tidak tersedia — coba lagi</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3518,7 +3523,7 @@ Konten yang ditambahkan secara manual, pemangkasan, pembingkaian, dan status ter
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Tidak ada media yang dapat ditambahkan.</translation>
     </message>
@@ -3764,6 +3769,28 @@ Folder dan file yang terlihat di dalamnya akan tetap disimpan.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Memuat…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Kesalahan penyimpanan tidak diketahui.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Perubahan perhimpunan tidak dapat disimpan.
+Kosongkan ruang disk atau periksa izin akses, lalu coba lagi.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Perubahan perhimpunan tidak tersimpan</translation>
     </message>
 </context>
 <context>

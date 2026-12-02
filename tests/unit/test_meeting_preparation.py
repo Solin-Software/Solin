@@ -6,9 +6,10 @@ import threading
 import pytest
 from datetime import date
 
-from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal, Slot
 
 import solin.core.meetings.preparation as preparation_module
+from solin.controllers.snapshot_write_coordinator import SnapshotWriteCoordinator
 from solin.core.meetings.canonical_restore import canonical_tree_diff
 from solin.core.meetings.models import MeetingMedia, WeekData
 from solin.core.meetings.content_policy import (
@@ -28,10 +29,12 @@ from solin.core.meetings.tree_store import (
     MeetingTreeOverview,
     MeetingTreeSnapshot,
     MeetingTreeStore,
+    meeting_snapshot_write_key,
 )
 from solin.core.meetings.tree_types import clone_nodes, iter_nodes
 from solin.core.jw.language_context import JWMediaLanguageContext
 from solin.core.media.cache import MediaCacheManager
+from solin.core.media.publication_assets import PublicationAssetStore
 
 
 _APP = QCoreApplication.instance() or QCoreApplication([])
@@ -44,11 +47,19 @@ class _PublicationService(QObject):
     context_progress = Signal(str, str, int, str, bool, int)
     context_error = Signal(str, str, str, str, bool, int)
     context_load_finished = Signal(str, str, bool, int)
+    content_settled = Signal()
+    media_resolved = Signal(str, object)
 
     def __init__(self) -> None:
         super().__init__()
         self.loads: list[dict[str, object]] = []
         self.shutdown_calls = 0
+
+    def set_lang(self, _language):
+        pass
+
+    def set_sign_language(self, _is_sign_language):
+        pass
 
     def load_week(self, monday, force=False, **context) -> None:
         self.loads.append({"monday": monday, "force": force, **context})
@@ -178,7 +189,11 @@ def _wait_for_preparation_idle(service, key):
     ))
 
 
-def _service(monkeypatch, tmp_path, resolver_class=_ImmediateResolver, cache_factory=_CacheManager):
+def _service(
+    monkeypatch, tmp_path, resolver_class=_ImmediateResolver, cache_factory=_CacheManager,
+    asset_store=None,
+    **preparation_options,
+):
     monkeypatch.setattr(
         preparation_module,
         "MeetingMediaResolutionWorker",
@@ -186,8 +201,10 @@ def _service(monkeypatch, tmp_path, resolver_class=_ImmediateResolver, cache_fac
     )
     store = MeetingTreeStore(tmp_path / "meeting_trees.json")
     publication = _PublicationService()
+    if asset_store is not None:
+        publication.asset_store = asset_store
     cache = cache_factory(store)
-    service = MeetingPreparationService(publication, store, cache)
+    service = MeetingPreparationService(publication, store, cache, **preparation_options)
     service._today = lambda: date(2026, 5, 25)
     return service, publication, store, cache
 
@@ -223,6 +240,161 @@ def _week_data(
         mwb_all_media=media,
         cbs_status=cbs_status,
     )
+
+
+@pytest.fixture
+def preparation_with_editor_writes(monkeypatch, tmp_path):
+    writes = SnapshotWriteCoordinator(debounce_ms=0)
+    key = MeetingPreparationKey(date(2026, 5, 25), "T")
+    path = tmp_path / "meeting_trees.json"
+
+    def settle(tree_key: str, retry: bool) -> bool:
+        return writes.settle_failed_write(meeting_snapshot_write_key(path, tree_key), retry=retry)
+
+    service, publication, store, _cache = _service(
+        monkeypatch, tmp_path,
+        asset_store=PublicationAssetStore(tmp_path / "publication-assets"),
+        tree_edits_pending=lambda: writes.has_active_writes(meeting_snapshot_write_key(path, "")),
+        settle_tree_edit=settle,
+    )
+    writes.writeAttemptFinished.connect(service.resume_reconciliations, Qt.ConnectionType.QueuedConnection)
+    try:
+        service.prepare_meeting(key, "mwb")
+        week = _week_data(int(publication.loads[-1]["generation"]), with_media=False,
+                          source_checksum="original")
+        publication.mwb_ready.emit(key.monday.isoformat(), week)
+        publication.context_load_finished.emit(key.monday.isoformat(), "T", False,
+                                               week.request_generation)
+        original = service.snapshot(key, "mwb")
+        assert original is not None
+        service.prepare_meeting(key, "mwb", force=True)
+        _spin_until(lambda: key not in service._source_maintenance.pending)
+        week = _week_data(int(publication.loads[-1]["generation"]), with_media=False,
+                          source_checksum="updated")
+        week.mwb_issue = "20260700"
+        yield service, publication, store, writes, key, original, week
+    finally:
+        service.shutdown(wait_ms=1000)
+        writes.shutdown()
+
+
+def test_publication_reconciles_after_slow_editor_write(preparation_with_editor_writes, monkeypatch):
+    service, publication, store, writes, key, original, week = preparation_with_editor_writes
+    started = threading.Event()
+    release = threading.Event()
+    editor_finished = threading.Event()
+    errors = []
+    awaiting_ready = []
+    service.error.connect(lambda *args: errors.append(args))
+    original_write = store._write
+    asset_source = store.path.with_name("media.png")
+    asset_source.write_bytes(b"publication image")
+    assets = publication.asset_store
+    asset = assets.materialize(asset_source, title="Publication image")
+    week.mwb_all_media.append(MeetingMedia(file_path=asset, mime_type="image/png"))
+
+    def hold_store_write(data):
+        if not started.is_set():
+            started.set()
+            assert release.wait(3)
+        original_write(data)
+
+    monkeypatch.setattr(store, "_write", hold_store_write)
+    write_key = meeting_snapshot_write_key(store.path, original.tree_key)
+
+    def write_edit() -> None:
+        try:
+            store.save(original.tree_key, original.nodes, original.canonical_hash,
+                       original.deleted_source_keys, linked_folder_files={"media.png": "edit"})
+        finally:
+            editor_finished.set()
+
+    try:
+        # Queue a second preparation before the completion event of the first.
+        service.prepare_meeting(key, "mwb", force=True)
+        first_generation = writes.request(write_key, write_edit)
+
+        def enqueue_follow_up(completed_key, generation):
+            if (completed_key, generation) == (write_key, first_generation):
+                writes.request(write_key, lambda: store.save(
+                    original.tree_key, original.nodes, original.canonical_hash,
+                    original.deleted_source_keys, linked_folder_files={"follow-up.png": "edit"},
+                ))
+
+        writes.writeCompleted.connect(enqueue_follow_up)
+        _spin_until(started.is_set)
+        assert not editor_finished.is_set()
+        QTimer.singleShot(0, lambda: awaiting_ready.append(True))
+        publication.mwb_ready.emit(key.monday.isoformat(), week)
+        publication.context_load_finished.emit(key.monday.isoformat(), "T", False,
+                                               week.request_generation)
+        assert not editor_finished.is_set()
+        _spin_until(lambda: bool(awaiting_ready))
+        assert not editor_finished.is_set()
+        assert len(publication.loads) == 2
+        assert not errors
+        with pytest.raises(OSError, match="in use"):
+            assets.remove(asset)
+        release.set()
+
+        _spin_until(lambda: len(publication.loads) == 3)
+        applied = service.snapshot(key, "mwb")
+        assert applied is not None and applied.source_checksum == "updated"
+        assert applied.linked_folder_files == {"follow-up.png": "edit"}
+        assert any(node.get("media_ref", {}).get("file_path") == asset for node in iter_nodes(applied.nodes))
+        assert assets.collect(set) == [asset]  # Persistence has taken over pinning.
+        assert not errors
+    finally:
+        release.set()
+
+
+@pytest.mark.parametrize("permanent", [False, True])
+def test_deferred_publication_retries_failed_editor_write(preparation_with_editor_writes, permanent):
+    service, publication, store, writes, key, original, week = preparation_with_editor_writes
+    attempts = []
+    errors = []
+    service.error.connect(lambda *args: errors.append(args))
+
+    def write_edit() -> None:
+        attempts.append(True)
+        if len(attempts) == 1 or permanent:
+            raise OSError("editor storage failure")
+        store.save(original.tree_key, original.nodes, original.canonical_hash,
+                   original.deleted_source_keys, linked_folder_files={"media.png": "edit"})
+
+    writes.request(meeting_snapshot_write_key(store.path, original.tree_key), write_edit)
+    publication.mwb_ready.emit(key.monday.isoformat(), week)
+    publication.context_load_finished.emit(key.monday.isoformat(), "T", False, week.request_generation)
+    _wait_for_preparation_idle(service, key)
+    assert len(attempts) == 2
+    applied = service.snapshot(key, "mwb")
+    assert applied is not None
+    if permanent:
+        assert errors == [(key, "mwb", "editor storage failure")]
+        assert applied.source_checksum == "original"
+    else:
+        assert not errors
+        assert applied.source_checksum == "updated"
+        assert applied.linked_folder_files == {"media.png": "edit"}
+
+
+@pytest.mark.parametrize("retire", ["language", "shutdown"])
+def test_retired_publication_ignores_editor_write_completion(preparation_with_editor_writes, retire):
+    service, publication, store, writes, key, original, week = preparation_with_editor_writes
+    committed = []
+    service.tree_changed.connect(lambda *args: committed.append(args))
+    writes.request(meeting_snapshot_write_key(store.path, original.tree_key), lambda: None)
+    publication.mwb_ready.emit(key.monday.isoformat(), week)
+    publication.context_load_finished.emit(key.monday.isoformat(), "T", False, week.request_generation)
+    assert service.state(key, "mwb").refreshing
+    if retire == "language":
+        service.cancel_other_language_contexts(JWMediaLanguageContext("E", "T", False))
+    else:
+        service.shutdown(wait_ms=1_000)
+    _spin_until(lambda: not writes.has_active_writes(meeting_snapshot_write_key(store.path, "")))
+    _APP.processEvents()
+    assert committed == []
+    assert store.find_snapshot("mwb", key.monday, "T").source_checksum == "original"
 
 
 def test_identical_requests_coalesce_and_upgrade_download_policy(monkeypatch, tmp_path) -> None:

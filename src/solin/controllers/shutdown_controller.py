@@ -51,6 +51,7 @@ class ShutdownDependencies:
     cleanup_lazy_pages: Callable[[], None] | None
     cancel_ui_preparation: Callable[[], None] | None = None
     flush_playlist_recovery: Callable[[], None] | None = None
+    shutdown_meeting_destinations: Callable[[], None] | None = None
 
 
 class ShutdownController:
@@ -72,6 +73,7 @@ class ShutdownController:
             ("stop remote services", self.stop_remote_services),
             ("stop notifications", self.stop_notifications),
             ("clean up widgets", self.cleanup_widgets),
+            ("stop meeting destinations", self.shutdown_meeting_destinations),
             ("retry saved playlist rollback", self.flush_playlist_recovery),
             ("stop media-tree runtime", self.stop_media_tree_runtime),
             ("stop media services", self.stop_media_services),
@@ -134,6 +136,11 @@ class ShutdownController:
         flush = self._dependencies.flush_playlist_recovery
         if flush is not None:
             flush()
+
+    def shutdown_meeting_destinations(self) -> None:
+        shutdown = self._dependencies.shutdown_meeting_destinations
+        if shutdown is not None:
+            shutdown()
 
     def stop_media_services(self) -> None:
         services = self._dependencies.services

@@ -7,7 +7,7 @@ from concurrent.futures import CancelledError
 import logging
 from time import monotonic
 
-from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QThread, QTimer, Signal, Slot
 
 from solin.core.foundation.thread_workers import CancellationFlag
 from solin.core.foundation.resource_keys import ResourceClaim
@@ -313,6 +313,8 @@ class MediaOperationCoordinator(QObject):
                 log.warning("Media operation %s did not stop before shutdown", operation_id)
                 thread.setParent(None)
                 thread.finished.connect(thread.deleteLater)
+        # Joined workers may still have queued cancellation and rollback callbacks.
+        QCoreApplication.sendPostedEvents(self, QEvent.Type.MetaCall)
         return tuple(
             operation_id
             for operation_id, thread in self._threads.items()

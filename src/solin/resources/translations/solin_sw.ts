@@ -3070,6 +3070,11 @@
         <source>Play</source>
         <translation>Cheza</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Haipatikani — jaribu tena</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3535,7 +3540,7 @@ Maudhui yaliyoongezwa kwa mkono, upunguzaji, upangaji wa picha, na hali iliyopan
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Hakuna media iliyoweza kuongezwa.</translation>
     </message>
@@ -3781,6 +3786,28 @@ Folda na faili zake zinazoonekana zitahifadhiwa.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Inapakia…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Hitilafu isiyojulikana ya hifadhi.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Haikuwezekana kuhifadhi mabadiliko ya mkutano.
+Ongeza nafasi inayopatikana kwenye diski au hakikisha una ruhusa zinazohitajika, kisha ujaribu tena.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Mabadiliko ya mkutano hayakuhifadhiwa</translation>
     </message>
 </context>
 <context>

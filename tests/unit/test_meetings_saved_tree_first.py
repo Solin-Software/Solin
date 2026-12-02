@@ -9,6 +9,8 @@ from types import SimpleNamespace
 import pytest
 
 import solin.widgets.meetings.widget as meetings_widget_module
+from solin.core.jw.language_context import JWMediaLanguageContext
+from solin.core.meetings.destinations import MeetingDestinationService
 from solin.core.meetings.models import WeekData
 from solin.core.media.cache import MediaCacheManager
 from solin.core.meetings.content_policy import MeetingContentPolicy
@@ -21,7 +23,6 @@ from solin.core.meetings.preparation import (
 )
 from solin.core.meetings.publications import JwpubService
 from solin.core.meetings.jwpub_cache import JwpubChecksumStore
-from solin.core.meetings.meeting_weeks import current_monday
 from solin.core.meetings.tree_store import (
     MeetingTreeOverview,
     MeetingTreeSnapshot,
@@ -81,14 +82,6 @@ class _Signal:
         self.calls += 1
 
 
-class _ConnectSignal:
-    def __init__(self) -> None:
-        self.handlers = []
-
-    def connect(self, handler) -> None:
-        self.handlers.append(handler)
-
-
 @pytest.mark.parametrize("pub_type", ["mwb", "wt"])
 @pytest.mark.parametrize("error,source_status", [("", ""), ("Download failed", ""), ("", "not_found")])
 def test_absent_meeting_card_retry_refreshes_only_the_selected_publication(pub_type, error, source_status):
@@ -144,21 +137,16 @@ def _overview() -> SimpleNamespace:
     )
 
 
-@pytest.mark.parametrize("force", [False, True])
-def test_destination_preparation_preserves_the_publication_retry_scope(force) -> None:
-    monday = current_monday()
-    key = MeetingPreparationKey(monday, "T")
-    calls = []
-    widget = SimpleNamespace(
-        _preparation_key=lambda _monday: key,
-        _preparation=SimpleNamespace(
-            prepare_meeting=lambda *args, **kwargs: calls.append((args, kwargs)),
-        ),
+def _destination_service(preparation, publication):
+    return MeetingDestinationService(
+        preparation,
+        publication,
+        create_controller=lambda *_args: pytest.fail("Unexpected controller creation"),
+        language_context=lambda: JWMediaLanguageContext("T", "T", False),
+        auto_download=lambda: False,
+        watched_folder="",
+        today=lambda: date(2026, 5, 25),
     )
-
-    MeetingsWidget.prepare_destination_meeting(widget, monday, "wt", force=force)
-
-    assert calls == [((key, "wt"), {"force": force})]
 
 
 def _preparation(*, week_data: WeekData | None = None) -> SimpleNamespace:
@@ -175,7 +163,7 @@ def test_overview_uses_saved_tree_when_week_data_is_not_loaded() -> None:
     widget = SimpleNamespace(
         _cache={},
         _overview=overview,
-        _saved_snapshots_for=lambda _monday: {"mwb": _snapshot("mwb")},
+        _destinations=SimpleNamespace(saved_snapshots=lambda _monday: {"mwb": _snapshot("mwb")}),
         _preparation=_preparation(),
         _preparation_key=lambda monday_arg: MeetingPreparationKey(monday_arg, "T"),
         _apply_unavailable_card_state=lambda card, _monday, _pub: card.set_loading(),
@@ -197,7 +185,7 @@ def test_incomplete_base_reuses_manual_update_action_without_claiming_remote_cha
     state = MeetingPreparationState(MeetingPreparationPhase.AVAILABLE, snapshot=snapshot)
     widget = SimpleNamespace(
         _overview=overview,
-        _saved_snapshots_for=lambda _: {"mwb": snapshot},
+        _destinations=SimpleNamespace(saved_snapshots=lambda _: {"mwb": snapshot}),
         _preparation=SimpleNamespace(
             policy=MeetingContentPolicy(auto_update=auto_update), state=lambda *_: state
         ),
@@ -222,7 +210,7 @@ def test_unrecoverable_image_update_action_respects_policy_without_claiming_remo
     )
     widget = SimpleNamespace(
         _overview=overview,
-        _saved_snapshots_for=lambda _: {"mwb": _snapshot()},
+        _destinations=SimpleNamespace(saved_snapshots=lambda _: {"mwb": _snapshot()}),
         _preparation=SimpleNamespace(
             policy=MeetingContentPolicy(auto_update=auto_update), state=lambda *_: state
         ),
@@ -252,7 +240,7 @@ def test_saved_tree_prevents_progress_and_error_from_replacing_card() -> None:
     widget = SimpleNamespace(
         _monday=monday,
         _overview=overview,
-        destinationTargetsChanged=SimpleNamespace(emit=lambda _key: None),
+        _shell_ready=True,
         _refresh_overview_cards=lambda _monday: None,
         _saved_snapshot_for=lambda pub_type, _monday: (
             _snapshot(pub_type) if pub_type == "mwb" else None
@@ -326,146 +314,6 @@ def test_ready_week_data_still_opens_the_persisted_snapshot() -> None:
     MeetingsWidget._open_detail(widget, "mwb")
 
     assert captured["saved_snapshot"] is snapshot
-
-
-def test_detail_save_invalidates_cached_saved_snapshot_before_next_open() -> None:
-    monday = date(2026, 5, 25)
-    old_snapshot = _snapshot("mwb", title="Before edit")
-    updated_snapshot = _snapshot("mwb", title="After edit")
-    cache_key = f"{monday.isoformat()}:T:spoken"
-    refreshed: list[date] = []
-
-    class Store:
-        def __init__(self) -> None:
-            self.calls: list[tuple[str, date, str, bool]] = []
-
-        def snapshots_for_week(
-            self,
-            monday_arg: date,
-            language: str,
-            is_sign_language: bool = False,
-        ) -> dict[str, MeetingTreeSnapshot]:
-            self.calls.append(("week", monday_arg, language, is_sign_language))
-            return {"mwb": updated_snapshot}
-
-    store = Store()
-    widget = SimpleNamespace(
-        _saved_snapshots={cache_key: {"mwb": old_snapshot}},
-        _current_media_context=lambda: SimpleNamespace(
-            api_code="T",
-            is_sign_language=False,
-        ),
-        _meeting_tree_store=store,
-        _monday=monday,
-        _saved_snapshot_cache_key_for=lambda monday_arg, language, is_sign=False: (
-            f"{monday_arg.isoformat()}:{language}:{'sign' if is_sign else 'spoken'}"
-        ),
-        _saved_snapshot_cache_key=lambda monday_arg: f"{monday_arg.isoformat()}:T:spoken",
-        _refresh_saved_snapshots=lambda monday_arg: MeetingsWidget._refresh_saved_snapshots(
-            widget,
-            monday_arg,
-        ),
-        _refresh_overview_cards=lambda refreshed_monday: refreshed.append(refreshed_monday),
-    )
-
-    MeetingsWidget._on_detail_tree_saved(widget, old_snapshot.tree_key)
-
-    assert cache_key not in widget._saved_snapshots
-    assert refreshed == [monday]
-    assert MeetingsWidget._saved_snapshots_for(widget, monday)["mwb"] is updated_snapshot
-    assert store.calls == [("week", monday, "T", False)]
-
-
-def test_missing_canonical_media_recovery_is_sent_to_preparation_service() -> None:
-    calls: list[tuple[MeetingPreparationKey, str, str]] = []
-    widget = SimpleNamespace(
-        _preparation=SimpleNamespace(
-            recover_missing_canonical_media=lambda key, pub_type, source: calls.append(
-                (key, pub_type, source)
-            )
-        )
-    )
-
-    MeetingsWidget._on_canonical_media_recovery_requested(
-        widget,
-        "mwb:2026-05-25:T:20260500",
-        "C:/cache/jwpub/mwb_T/x_20260500/image.jpg",
-    )
-
-    assert calls == [
-        (
-            MeetingPreparationKey(date(2026, 5, 25), "T"),
-            "mwb",
-            "C:/cache/jwpub/mwb_T/x_20260500/image.jpg",
-        )
-    ]
-
-
-def test_show_detail_observes_tree_saved_during_detail_construction(monkeypatch) -> None:
-    monday = date(2026, 5, 25)
-    old_snapshot = _snapshot("mwb", title="Before constructor save")
-    cache_key = f"{monday.isoformat()}:T:spoken"
-    refreshed: list[date] = []
-    added = []
-
-    class FakeStudyDetailView:
-        def __init__(self, pub_type, _wd, **kwargs) -> None:
-            self.back_requested = _ConnectSignal()
-            self.play_requested = _ConnectSignal()
-            self.media_destination_requested = _ConnectSignal()
-            self.set_as_idle_requested = _ConnectSignal()
-            handler = kwargs["meeting_tree_saved_handler"]
-            assert handler is not None
-            handler(_snapshot(pub_type, title="Saved during construction").tree_key)
-
-    monkeypatch.setattr(
-        meetings_widget_module,
-        "StudyDetailView",
-        FakeStudyDetailView,
-    )
-    widget = SimpleNamespace(
-        _notifications=None,
-        _playback_protection=object(),
-        _current_media_context=lambda: SimpleNamespace(
-            api_code="T",
-            is_sign_language=False,
-        ),
-        _tree_controller_factory=object(),
-        _document_conversion_service=object(),
-        _jw_catalog_service_factory=object(),
-        _jw_catalog_thumbnail_session_factory=object(),
-        _jw_songs_store=object(),
-        _watched_folder="",
-        _saved_snapshots={cache_key: {"mwb": old_snapshot}},
-        _saved_snapshot_cache_key_for=lambda monday_arg, language, is_sign=False: (
-            f"{monday_arg.isoformat()}:{language}:{'sign' if is_sign else 'spoken'}"
-        ),
-        _monday=monday,
-        _refresh_overview_cards=lambda refreshed_monday: refreshed.append(refreshed_monday),
-        _on_detail_tree_saved=lambda tree_key: MeetingsWidget._on_detail_tree_saved(
-            widget,
-            tree_key,
-        ),
-        _on_canonical_media_recovery_requested=lambda _tree_key, _source_path: None,
-        _on_detail_back=lambda: None,
-        project_media=lambda _media: None,
-        media_destination_requested=_ConnectSignal(),
-        set_as_idle_requested=_ConnectSignal(),
-        _stack=SimpleNamespace(addWidget=lambda detail: added.append(detail)),
-        _details={},
-    )
-
-    MeetingsWidget._show_study_detail(
-        widget,
-        "mwb",
-        WeekData(monday=monday),
-        old_snapshot,
-    )
-
-    assert cache_key not in widget._saved_snapshots
-    assert refreshed == [monday]
-    assert len(added) == 1
-    assert widget._details[f"mwb:{monday.isoformat()}"] is added[0]
 
 
 def test_controller_load_saved_tree_uses_snapshot_nodes_without_saving_canonical() -> None:
@@ -933,7 +781,7 @@ def test_saved_image_card_and_destination_state_do_not_probe_files_on_gui(
 ):
     from tests.unit.test_meeting_preparation import _service, _spin_until
 
-    service, _publication, store, _cache = _service(monkeypatch, tmp_path)
+    service, publication, store, _cache = _service(monkeypatch, tmp_path)
     image = tmp_path / "official.jpg"
     image.write_bytes(b"official image")
     node = {"id": "image", "type": "media", "children": [], "meeting_generated": True,
@@ -941,9 +789,10 @@ def test_saved_image_card_and_destination_state_do_not_probe_files_on_gui(
             "media_ref": {"mime_type": "image/jpeg", "file_path": str(image)}}
     snapshot = store.save(f"{pub_type}:2026-05-25:T:20260500", [node], "baseline",
                           canonical_nodes=[node])
+    destinations = _destination_service(service, publication)
     widget = SimpleNamespace(
         _overview=_overview(),
-        _saved_snapshots_for=lambda _: {pub_type: snapshot},
+        _destinations=destinations,
         _preparation=service,
         _preparation_key=lambda day: MeetingPreparationKey(day, "T"),
         _apply_unavailable_card_state=lambda *_: None,
@@ -964,11 +813,12 @@ def test_saved_image_card_and_destination_state_do_not_probe_files_on_gui(
                 "saved", snapshot.tree_key,
             )
         else:
-            target = MeetingsWidget._destination_target(
-                widget, pub_type, snapshot.monday, None, snapshot,
+            target = next(
+                target for target in destinations.destination_targets(snapshot.monday)
+                if target.pub_type == pub_type
             )
-            assert target["available"]
-            assert target["status"] == "ready"
+            assert target.available
+            assert target.status == "ready"
 
     monkeypatch.setattr(Path, "is_file", worker_only_image_probe)
     try:
@@ -976,7 +826,7 @@ def test_saved_image_card_and_destination_state_do_not_probe_files_on_gui(
         _spin_until(lambda: not service._source_maintenance.pending)
         read_ui_state()
     finally:
-        service.shutdown(wait_ms=1000)
+        destinations.shutdown()
 
 
 def test_canonical_recovery_callback_keeps_enabled_sync_sources_authoritative(monkeypatch, tmp_path):
@@ -996,16 +846,16 @@ def test_canonical_recovery_callback_keeps_enabled_sync_sources_authoritative(mo
     )
     delivered = []
     service.tree_changed.connect(lambda *args: delivered.append(args))
-    widget = SimpleNamespace(_preparation=service)
+    destinations = _destination_service(service, publication)
     try:
-        MeetingsWidget._on_canonical_media_recovery_requested(widget, original.tree_key, "")
+        destinations._on_canonical_media_recovery_requested(original.tree_key, "")
         service._flush_canonical_media_recoveries()
         _spin_until(lambda: not service._source_maintenance.pending)
         assert not delivered
         assert not publication.loads
         assert store.snapshot(original.tree_key) == original
     finally:
-        service.shutdown(wait_ms=1000)
+        destinations.shutdown()
 
 
 @pytest.mark.parametrize("physical_missing", [False, True], ids=["predispatch", "postfinish"])
@@ -1143,7 +993,7 @@ def test_automatic_download_requests_current_and_next_week_through_preparation()
     )
 
 
-def test_initial_shell_schedules_automatic_downloads_before_snapshot_result() -> None:
+def test_initial_shell_schedules_automatic_downloads_before_snapshot_result(monkeypatch) -> None:
     monday = date(2026, 5, 25)
     calls: list[str] = []
     widget = SimpleNamespace(
@@ -1156,10 +1006,16 @@ def test_initial_shell_schedules_automatic_downloads_before_snapshot_result() ->
         _auto_download_timer=SimpleNamespace(
             start=lambda interval: calls.append(f"timer:{interval}")
         ),
-        _snapshot_preparation=SimpleNamespace(start=lambda: calls.append("snapshot")),
+        _destinations=SimpleNamespace(snapshot_generation=0),
+        _preparation_key=lambda day: MeetingPreparationKey(day, "T"),
+        _apply_initial_snapshots=lambda _result: None,
         update=lambda: calls.append("update"),
     )
 
+    monkeypatch.setattr(
+        meetings_widget_module, "AsyncLoadHandle",
+        lambda *_args, **_kwargs: SimpleNamespace(start=lambda: calls.append("snapshot")),
+    )
     MeetingsWidget._finish_initial_shell(widget)
 
     assert calls == [
@@ -1172,74 +1028,29 @@ def test_initial_shell_schedules_automatic_downloads_before_snapshot_result() ->
     ]
 
 
-def test_destination_empty_state_is_terminal_instead_of_loading() -> None:
-    monday = date(2026, 5, 25)
-    widget = SimpleNamespace(
-        _preparation=SimpleNamespace(
-            state=lambda _key, _pub_type: MeetingPreparationState(
-                MeetingPreparationPhase.IDLE,
-                source_status="empty",
-            )
-        ),
-        _preparation_key=lambda monday_arg: MeetingPreparationKey(monday_arg, "T"),
-    )
-
-    target = MeetingsWidget._destination_target(
-        widget,
-        "mwb",
-        monday,
-        None,
-        None,
-    )
-
-    assert target["status"] == "unavailable"
-    assert target["available"] is False
-
-
-def test_manual_mode_navigation_maintains_only_prepared_content() -> None:
-    monday = date(2026, 5, 25)
-    maintenance = []
-    preparation = []
-    widget = SimpleNamespace(
-        _media_settings=SimpleNamespace(meetings_auto_download=lambda: False),
-        _preparation=SimpleNamespace(maintain_prepared=maintenance.append),
-        _preparation_key=lambda day: MeetingPreparationKey(day, "T"),
-        _ensure_week=lambda *args, **kwargs: preparation.append((args, kwargs)),
-    )
-
-    MeetingsWidget._refresh_week_content(widget, monday)
-
-    assert maintenance == [MeetingPreparationKey(monday, "T")]
-    assert not preparation
-
-
 def test_periodic_maintenance_retires_expired_views_before_collecting(monkeypatch) -> None:
     weeks = (date(2026, 10, 19), date(2026, 10, 26), date(2026, 11, 2))
     monkeypatch.setattr("solin.widgets.meetings.widget.selectable_meeting_weeks", lambda: weeks)
     events = []
-    expired_session = SimpleNamespace(
-        tree_key="mwb:2026-10-12:T:20260900",
-        close=lambda: events.append("close session"),
-    )
     widget = SimpleNamespace(
         _preparation=SimpleNamespace(
             prune_expired=lambda: events.append("prune"),
             maintain_prepared=lambda key: events.append(key.monday),
         ),
         _monday=weeks[-1],
-        _destination_sessions=[expired_session],
+        _destinations=SimpleNamespace(
+            retire_expired_sessions=lambda: events.append("close session"),
+            request_assets_collection=lambda: events.append("collect"),
+        ),
         _details={"mwb:2026-10-12": object(), "wt:2026-11-02": object()},
         _discard_detail=lambda key: events.append(("discard", key)),
-        _saved_snapshots={"old": {}},
         _memorial_svc=SimpleNamespace(has_prepared_content=lambda: False),
         _preparation_key=lambda day: MeetingPreparationKey(day, "T"),
-        assets_collection_requested=SimpleNamespace(emit=lambda: events.append("collect")),
     )
 
     MeetingsWidget._maintain_prepared_meetings(widget)
 
     assert events == ["close session", "prune", ("discard", "mwb:2026-10-12"), "collect", *weeks]
-    assert not widget._saved_snapshots
 
 
 def test_memorial_maintenance_updates_an_open_view_without_closing_it(monkeypatch) -> None:
