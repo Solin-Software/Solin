@@ -451,10 +451,13 @@ class JwpubSelectionBridge(QObject):
         self.changed.emit()
 
         def completed(result: MediaInsertResult) -> None:
+            self._committing = False
             if not self._alive:
+                self._release_created_paths((*result.added_items, *result.retained_items))
+                if not self._operation_ids:
+                    self._finish_dispose()
                 return
             self._busy = False
-            self._committing = False
             if result.target_valid:
                 self._release_created_paths(result.added_items)
                 self.finished.emit(True)
@@ -470,6 +473,8 @@ class JwpubSelectionBridge(QObject):
                 self._show_placement = True
                 self.changed.emit()
             else:
+                if result.retained_items:
+                    self._release_created_paths(result.retained_items)
                 self.cancel()
 
         try:
@@ -626,7 +631,7 @@ class JwpubSelectionBridge(QObject):
             self._finish_dispose()
 
     def _finish_dispose(self) -> None:
-        if self._released:
+        if self._released or self._committing:
             return
         self._released = True
         self._rollback()

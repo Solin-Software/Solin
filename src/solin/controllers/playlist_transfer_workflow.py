@@ -39,6 +39,7 @@ from solin.core.playlists.native import (
     rollback_native_playlist_import,
 )
 from solin.core.playlists.names import PlaylistNameRegistry
+from solin.core.playlists.saved import PlaylistRollbackUnconfirmed, SavedPlaylists
 
 
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
@@ -91,8 +92,7 @@ class PlaylistTransferWorkflow(QObject):
         parent,
         notifications,
         language_manager,
-        playlists: list[dict],
-        playlist_repository,
+        saved_playlists: SavedPlaylists,
         profile_paths,
         profile_media_store,
         media_cache_manager,
@@ -103,8 +103,8 @@ class PlaylistTransferWorkflow(QObject):
         self._parent_widget = parent
         self._notifications = notifications
         self._language_manager = language_manager
-        self._playlists = playlists
-        self._playlist_repository = playlist_repository
+        self._playlists = saved_playlists.playlists
+        self._saved_playlists = saved_playlists
         self._profile_paths = profile_paths
         self._profile_media_store = profile_media_store
         self._media_cache_manager = media_cache_manager
@@ -237,6 +237,8 @@ class PlaylistTransferWorkflow(QObject):
                 raise TypeError("Invalid JWL item import result")
             try:
                 completed(list(imported.items))
+            except PlaylistRollbackUnconfirmed:
+                raise
             except Exception:  # noqa: BLE001 - imported-media rollback boundary
                 self._rollback_profile_files(imported.created_files)
                 raise
@@ -379,12 +381,11 @@ class PlaylistTransferWorkflow(QObject):
                 for result in reversed(results):
                     rollback_native_playlist_import(result)
                 raise
-            previous_count = len(self._playlists)
-            self._playlists.extend(imported)
             try:
-                self._playlist_repository.save_strict(self._playlists)
+                self._persist_imported_playlists(imported)
+            except PlaylistRollbackUnconfirmed:
+                raise
             except Exception:  # noqa: BLE001 - persistence rollback boundary
-                del self._playlists[previous_count:]
                 for result in reversed(results):
                     rollback_native_playlist_import(result)
                 raise
@@ -416,12 +417,11 @@ class PlaylistTransferWorkflow(QObject):
             except Exception:  # noqa: BLE001 - imported-media rollback boundary
                 self._rollback_profile_files(value.created_files)
                 raise
-            previous_count = len(self._playlists)
-            self._playlists.extend(value.playlists)
             try:
-                self._playlist_repository.save_strict(self._playlists)
+                self._persist_imported_playlists(value.playlists)
+            except PlaylistRollbackUnconfirmed:
+                raise
             except Exception:  # noqa: BLE001 - persistence rollback boundary
-                del self._playlists[previous_count:]
                 self._rollback_profile_files(value.created_files)
                 raise
             self._refresh_playlists()
@@ -437,6 +437,15 @@ class PlaylistTransferWorkflow(QObject):
             completed=commit,
             succeeded_message=self.tr("%n playlist(s) imported", "", count),
         )
+
+    def _persist_imported_playlists(self, playlists: list[dict] | tuple[dict, ...]) -> None:
+        previous_count = len(self._playlists)
+
+        def restore() -> None:
+            del self._playlists[previous_count:]
+
+        self._playlists.extend(playlists)
+        self._saved_playlists.save_now(rollback=restore)
 
     def _jwl_playlist_import_runner(self, paths: list[str]):
         fallback = self._fallback_language_code()

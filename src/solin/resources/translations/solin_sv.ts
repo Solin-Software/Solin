@@ -5446,6 +5446,19 @@ Den nuvarande ordningen och filerna bevaras. Väntande ändringar från den tidi
         <source>Close</source>
         <translation>Stäng</translation>
     </message>
+    <message>
+        <location filename="../../controllers/playlist_transfer_controller.py" line="30"/>
+        <source>Could not save the playlist file.
+{save_error}
+
+Could not restore the previous playlist file.
+{rollback_error}</source>
+        <translation>Det gick inte att spara spellistefilen.
+{save_error}
+
+Det gick inte att återställa den tidigare spellistefilen.
+{rollback_error}</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransferDialog</name>

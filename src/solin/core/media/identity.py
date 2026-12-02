@@ -288,6 +288,8 @@ class _MediaIdentityIndex:
 class MediaPartition:
     unique_items: tuple[Mapping[str, Any], ...]
     duplicate_items: tuple[Mapping[str, Any], ...]
+    unique_indices: tuple[int, ...]
+    duplicate_indices: tuple[int, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -427,15 +429,19 @@ def partition_media_items(
     candidates: Sequence[Mapping[str, Any]],
     *,
     occurrence_policy: MediaOccurrencePolicy = UNIQUE_MEDIA_OCCURRENCES,
+    match_within_batch: bool = True,
 ) -> MediaPartition:
+    """Partition candidates in input order, optionally matching only against existing media."""
     accepted: list[Mapping[str, Any]] = []
     duplicates: list[Mapping[str, Any]] = []
+    unique_indices: list[int] = []
+    duplicate_indices: list[int] = []
     identities = _MediaIdentityIndex(
         identity
         for item in existing_items
         if (identity := media_identity(item)) is not None
     )
-    for candidate in candidates:
+    for index, candidate in enumerate(candidates):
         identity = media_identity(candidate)
         if (
             identity is not None
@@ -443,14 +449,18 @@ def partition_media_items(
             and not occurrence_policy.allows_repeat(candidate)
         ):
             duplicates.append(candidate)
+            duplicate_indices.append(index)
             # Preserve aliases discovered in a duplicate record so later
             # candidates resolve through the same equivalence component.
             identities.add(identity)
             continue
         accepted.append(candidate)
-        if identity is not None:
+        unique_indices.append(index)
+        if match_within_batch and identity is not None:
             identities.add(identity)
-    return MediaPartition(tuple(accepted), tuple(duplicates))
+    return MediaPartition(
+        tuple(accepted), tuple(duplicates), tuple(unique_indices), tuple(duplicate_indices)
+    )
 
 
 __all__ = [

@@ -2234,12 +2234,18 @@ def test_media_destination_selection_stays_centralized() -> None:
 
 
 def test_media_destination_flow_is_independent_of_the_desktop_ui() -> None:
-    flow = PROJECT_ROOT / "src" / "solin" / "core" / "media" / "destination_flow.py"
+    core = PROJECT_ROOT / "src" / "solin" / "core"
+    paths = (
+        core / "media" / "destination_flow.py",
+        core / "playlists" / "destinations.py",
+        core / "playlists" / "saved.py",
+    )
     desktop_layers = {("solin", "ui"), ("solin", "widgets"), ("solin", "controllers")}
     violations = [
-        _display(flow, node)
-        for node in _imports(flow)
-        for target, _ in _dependency_targets(CODEBASES[0], flow, node)
+        _display(path, node)
+        for path in paths
+        for node in _imports(path)
+        for target, _ in _dependency_targets(CODEBASES[0], path, node)
         if target[:1] in {("PySide6",), ("shiboken6",)} or target[:2] in desktop_layers
     ]
     assert violations == []

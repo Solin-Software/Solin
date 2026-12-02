@@ -10,6 +10,7 @@ from typing import Any, Protocol
 
 from .destinations import (
     CompletionCallback,
+    HoldMediaSources,
     MediaDestinationAsset,
     MediaDestinationOutcome,
     MediaDestinationRequest,
@@ -18,6 +19,7 @@ from .destinations import (
     MediaRouteAction,
     MeetingDestinationTarget,
     PlaylistDestinationTarget,
+    PlaylistInsertResult,
     PrepareMedia,
     PreparedMediaBatch,
 )
@@ -74,11 +76,22 @@ class MeetingSession(Protocol):
     def close(self) -> None: ...
 
 
-class PlaylistDestinations(Protocol):
-    def playlist_placement_ref(self, playlist_id: str, /) -> Mapping[str, Any] | None: ...
-    def import_publications_to_playlist_target(
-        self, paths: list[str], target: PlaylistDestinationTarget, /
+class PlaylistDestinationSession(Protocol):
+    def import_publications(
+        self, paths: list[str], report_error: Callable[[PlaylistInsertResult], None], /
     ) -> MediaDestinationOutcome | None: ...
+
+    def add_items(
+        self, items: list[dict[str, Any]], completed: Callable[[PlaylistInsertResult], None], /
+    ) -> None: ...
+
+
+class PlaylistDestinations(Protocol):
+    def get_playlist_names(self) -> list[tuple[str, str]]: ...
+    def playlist_placement_ref(self, playlist_id: str, /) -> Mapping[str, Any] | None: ...
+    def open_playlist_destination(
+        self, target: PlaylistDestinationTarget, /
+    ) -> PlaylistDestinationSession | None: ...
 
 
 class AssetOperations(Protocol):
@@ -88,11 +101,6 @@ class AssetOperations(Protocol):
         completed: Callable[[PreparedMediaBatch], None],
         /,
     ) -> None: ...
-
-    def add_items_to_playlist_target(
-        self, target: PlaylistDestinationTarget, items: list[dict[str, Any]], source_name: str, /
-    ) -> MediaDestinationOutcome: ...
-
 
 class MeetingDestinations(Protocol):
     def destination_targets(self, monday: date, /) -> list[dict[str, object]]: ...
@@ -106,6 +114,9 @@ class MeetingDestinations(Protocol):
 class DestinationFeedback(Protocol):
     def error(self, error: DestinationError | str, /) -> None: ...
     def meeting_insertion(self, result: MediaInsertResult, /) -> None: ...
+    def playlist_insertion(
+        self, target: PlaylistDestinationTarget, result: PlaylistInsertResult, source_name: str, /
+    ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +134,11 @@ class _MeetingChoice:
     unwatch: Callable[[], None]
 
 
+@dataclass(slots=True)
+class _PreparationAttempt:
+    started: bool = False
+
+
 class MediaDestinationFlow:
     """Own preparation and the selected meeting session for one modal route."""
 
@@ -138,6 +154,7 @@ class MediaDestinationFlow:
         prepare: PrepareMedia | None,
         play: Callable[[], None] | None,
         completed: CompletionCallback | None,
+        hold_playlist_sources: HoldMediaSources | None = None,
     ) -> None:
         self._request = request
         self._operations = operations
@@ -148,11 +165,16 @@ class MediaDestinationFlow:
         self._prepare = prepare
         self._play = play
         self._completed = completed
-        self._attempt: object | None = None
+        self._hold_playlist_sources = hold_playlist_sources
+        self._release_playlist_sources: Callable[[tuple[str, ...]], None] | None = None
+        self._attempt: _PreparationAttempt | None = None
         self._meeting: _MeetingChoice | None = None
 
     def start(self, defer: CallbackScheduler) -> None:
         """Schedule automatic preparation after the dialog enters its event loop."""
+        if self._publish is None:
+            return
+        self._hold_sources()
         if not self._request.can_play and self._prepare is not None:
             self._start_preparation(defer)
 
@@ -167,7 +189,8 @@ class MediaDestinationFlow:
             self._emit(PreparationStatus.READY)
             return
 
-        attempt = object()
+        self._hold_sources()
+        attempt = _PreparationAttempt()
         self._attempt = attempt
         self._emit(PreparationStatus.PREPARING)
 
@@ -180,29 +203,43 @@ class MediaDestinationFlow:
         def run() -> None:
             if self._attempt is not attempt:
                 return
+            attempt.started = True
             try:
                 prepare(ready, failed)
             except (OSError, ValueError, RuntimeError) as error:
                 failed(str(error))
+            except BaseException:  # noqa: BLE001 - release if preparation cannot acknowledge
+                if self._settle_preparation(attempt):
+                    self._release_sources()
+                raise
 
         if defer is None:
             run()
         else:
             defer(run)
 
-    def _preparation_ready(self, attempt: object, request: MediaDestinationRequest) -> None:
-        if self._attempt is not attempt:
+    def _preparation_ready(
+        self, attempt: _PreparationAttempt, request: MediaDestinationRequest
+    ) -> None:
+        if not self._settle_preparation(attempt):
             return
-        self._attempt = None
         self._request = request
         self._prepare = None
         self._emit(PreparationStatus.READY)
 
-    def _preparation_failed(self, attempt: object, error: str) -> None:
-        if self._attempt is not attempt:
+    def _preparation_failed(self, attempt: _PreparationAttempt, error: str) -> None:
+        if not self._settle_preparation(attempt):
             return
-        self._attempt = None
         self._emit(DestinationError(DestinationProblem.PREPARATION_FAILED, error.strip()))
+
+    def _settle_preparation(self, attempt: _PreparationAttempt) -> bool:
+        if self._attempt is not attempt:
+            return False
+        self._attempt = None
+        if self._publish is not None:
+            return True
+        self._release_sources()
+        return False
 
     def request_week(self, monday_text: str, force: bool) -> None:
         if self._publish is None:
@@ -285,49 +322,104 @@ class MediaDestinationFlow:
         if self._publish is None:
             return
         self._publish = None
-        self._attempt = None
         self._prepare = None
+        if (
+            selection is None
+            and self._attempt is not None
+            and self._attempt.started
+            and self._release_playlist_sources is not None
+        ):
+            # The dialog is gone, but its request preparation can still read the sources.
+            self._close_meeting()
+            return
+        self._attempt = None
+        if (
+            selection is not None
+            and selection.action is MediaRouteAction.ADD
+            and isinstance(selection.target, PlaylistDestinationTarget)
+        ):
+            try:
+                self._close_meeting()
+                self._hold_sources()
+                self._add_to_playlist(selection.target)
+            except BaseException:  # noqa: BLE001 - release if the route cannot acknowledge
+                self._release_sources()
+                raise
+            return
+
+        self._release_sources()
         if selection is None:
             self._close_meeting()
         elif selection.action is MediaRouteAction.PLAY:
             self._close_meeting()
             if self._play is not None:
                 self._play()
-        elif isinstance(selection.target, PlaylistDestinationTarget):
-            self._close_meeting()
-            self._add_to_playlist(selection.target)
         elif isinstance(selection.target, MeetingDestinationTarget):
             self._add_to_meeting(selection.target)
         else:
             self._close_meeting()
 
     def _add_to_playlist(self, target: PlaylistDestinationTarget) -> None:
+        session = self._operations.playlists.open_playlist_destination(target)
+
+        def report(result: PlaylistInsertResult) -> None:
+            self._feedback.playlist_insertion(target, result, self._request.title)
+
+        if session is None:
+            self._release_sources()
+            try:
+                report(PlaylistInsertResult(target_valid=False))
+            finally:
+                self._complete(MediaDestinationOutcome(0, destination_accepted=False))
+            return
         if self._request.select_import_contents:
-            self._report_import(
-                self._operations.playlists.import_publications_to_playlist_target(
-                    self._import_paths(),
-                    target,
-                )
-            )
+            outcome = session.import_publications(self._import_paths(), report)
+            self._release_sources(outcome.referenced_urls if outcome is not None else ())
+            self._report_import(outcome)
             return
 
         def add_prepared(batch: PreparedMediaBatch) -> None:
-            if not batch.items:
-                self._complete(MediaDestinationOutcome(0, handled_sources=batch.handled_sources))
+            items = batch.items
+            if not items:
+                self._release_sources()
+                self._complete(MediaDestinationOutcome(0))
                 return
-            outcome = self._operations.assets.add_items_to_playlist_target(
-                target,
-                [dict(item) for item in batch.items],
-                self._request.title,
-            )
-            self._complete(
-                replace(
-                    outcome,
-                    handled_sources=batch.handled_sources if outcome.destination_accepted else (),
+
+            def committed(result: PlaylistInsertResult) -> None:
+                added = tuple(str(item["url"]) for item in result.added_items if item.get("url"))
+                added_urls = set(added)
+                urls = (*added, *(url for url in result.existing_reference_urls if url not in added_urls))
+                retained = tuple(
+                    str(item["url"]) for item in result.retained_items if item.get("url")
                 )
-            )
+                self._release_sources((*urls, *retained))
+                try:
+                    report(result)
+                finally:
+                    self._complete(MediaDestinationOutcome(
+                        result.added_count,
+                        urls,
+                        batch.confirmed_sources(result.confirmed_item_indices),
+                        result.target_valid,
+                    ))
+
+            try:
+                session.add_items([dict(item) for item in items], committed)
+            except BaseException:  # noqa: BLE001 - release the sources if submission raises
+                self._release_sources()
+                raise
 
         self._prepare_assets(add_prepared)
+
+    def _hold_sources(self) -> None:
+        if self._hold_playlist_sources is not None and self._release_playlist_sources is None:
+            self._release_playlist_sources = self._hold_playlist_sources()
+
+    def _release_sources(self, retained: tuple[str, ...] = ()) -> None:
+        release = self._release_playlist_sources
+        self._release_playlist_sources = None
+        if release is not None:
+            release(retained)
 
     def _add_to_meeting(self, target: MeetingDestinationTarget) -> None:
         choice = self._release_meeting()
@@ -355,9 +447,9 @@ class MediaDestinationFlow:
             if session.is_closed:
                 self._reject_expired_meeting()
                 return
-            if not batch.items:
+            if not batch.sources:
                 session.close()
-                self._complete(MediaDestinationOutcome(0, handled_sources=batch.handled_sources))
+                self._complete(MediaDestinationOutcome(0))
                 return
             try:
                 self._insert_in_meeting(session, target, batch)
@@ -377,7 +469,7 @@ class MediaDestinationFlow:
         if isinstance(result, MediaInsertResult):
             self._feedback.meeting_insertion(result)
             urls = tuple(str(item["url"]) for item in result.added_items if item.get("url"))
-            self._complete(MediaDestinationOutcome(result.added_count, urls, batch.handled_sources))
+            self._complete(MediaDestinationOutcome(result.added_count, urls, batch.source_ids))
         elif result is None:
             self._reject_expired_meeting()
         else:

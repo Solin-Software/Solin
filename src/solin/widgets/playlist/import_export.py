@@ -465,8 +465,13 @@ class PlaylistEditImportMixin:
             raise RuntimeError(self.tr("The destination playlist is no longer open."))
         if not items:
             return
-        target = self._pl.setdefault("items", [])
+        playlist = self._pl
+        target = playlist.setdefault("items", [])
         previous_items = list(target)
+
+        def restore() -> None:
+            playlist["items"] = previous_items
+
         if insert_at < 0 or insert_at >= len(target):
             target.extend(items)
         else:
@@ -477,9 +482,10 @@ class PlaylistEditImportMixin:
             elif self._is_watched:
                 self._save()
             else:
-                self._playlist_repository.save_strict(self._all_playlists)
+                self._saved_playlists.save_now(rollback=restore)
         except Exception:  # noqa: BLE001 - transactional playlist commit rollback
-            self._pl["items"] = previous_items
+            if self._is_watched:
+                restore()
             self._reconcile_playlist()
             raise
         self._reconcile_playlist()

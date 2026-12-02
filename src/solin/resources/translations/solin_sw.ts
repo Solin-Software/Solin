@@ -5447,6 +5447,19 @@ Mpangilio wa sasa na faili zitahifadhiwa. Mabadiliko yanayosubiri kutoka kwenye 
         <source>Close</source>
         <translation>Funga</translation>
     </message>
+    <message>
+        <location filename="../../controllers/playlist_transfer_controller.py" line="30"/>
+        <source>Could not save the playlist file.
+{save_error}
+
+Could not restore the previous playlist file.
+{rollback_error}</source>
+        <translation>Haikuwezekana kuhifadhi faili la orodha ya kucheza.
+{save_error}
+
+Haikuwezekana kurejesha faili la awali la orodha ya kucheza.
+{rollback_error}</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransferDialog</name>

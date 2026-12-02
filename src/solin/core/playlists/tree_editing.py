@@ -190,17 +190,29 @@ def move_playlist_node(
     return True
 
 
+def _playlist_media_children(
+    tree: list[PlaylistNode], target_list_id: str,
+) -> list[PlaylistNode] | None:
+    if not can_drop_tree_node("media", target_list_id):
+        return None
+    kind, target_id = parse_tree_list_id(target_list_id)
+    return children_for_tree_target(tree, kind, target_id)
+
+
+def has_playlist_media_target(playlist: dict[str, Any], target_list_id: str) -> bool:
+    return _playlist_media_children(build_playlist_tree(playlist), target_list_id) is not None
+
+
 def insert_playlist_media(
     playlist: dict[str, Any],
     target_list_id: str,
     insert_index: int,
     media_items: list[dict[str, Any]],
 ) -> bool:
-    if not media_items or not can_drop_tree_node("media", target_list_id):
+    if not media_items:
         return False
     tree = build_playlist_tree(playlist)
-    kind, target_id = parse_tree_list_id(target_list_id)
-    target = children_for_tree_target(tree, kind, target_id)
+    target = _playlist_media_children(tree, target_list_id)
     if target is None:
         return False
     row = _insert_row(insert_index, len(target))
@@ -210,6 +222,24 @@ def insert_playlist_media(
     ]
     target[row:row] = nodes
     flatten_playlist_tree(playlist, tree)
+    return True
+
+
+def remove_playlist_media_ids(playlist: dict[str, Any], item_ids: set[str]) -> bool:
+    """Remove occurrences while keeping the relative positions of structural nodes."""
+    if not any(str(item["id"]) in item_ids for item in playlist.get("items", [])):
+        return False
+
+    def remaining(nodes: list[PlaylistNode]) -> list[PlaylistNode]:
+        kept = []
+        for node in nodes:
+            if node["type"] == "media" and str(node["id"]) in item_ids:
+                continue
+            node["children"] = remaining(node["children"])
+            kept.append(node)
+        return kept
+
+    flatten_playlist_tree(playlist, remaining(build_playlist_tree(playlist)))
     return True
 
 

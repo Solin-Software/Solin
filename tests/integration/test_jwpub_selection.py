@@ -224,6 +224,26 @@ def test_rejected_target_reuses_prepared_batch_and_allows_new_placement(selector
     )
 
 
+def test_retired_selector_keeps_only_files_still_needed_after_write_failure(selector):
+    load(selector)
+    bridge = selector.bridge
+    bridge.toggleMedia("10", "1")
+    bridge.toggleMedia("20", "7")
+    bridge.importSelected()
+    bridge.confirmPlacement("bottom")
+    wait_for(lambda: bool(selector.insertions))
+
+    retained, discarded = selector.insertions[0][0]
+    assert retained["url"] != discarded["url"]
+    assert Path(retained["url"]).is_file() and Path(discarded["url"]).is_file()
+    selector.current[0] = False
+    bridge.dispose()
+    assert Path(retained["url"]).is_file() and Path(discarded["url"]).is_file()
+    selector.completions.pop()(MediaInsertResult(target_valid=False, retained_items=(retained,)))
+    assert Path(retained["url"]).is_file()
+    assert not Path(discarded["url"]).exists()
+
+
 def test_replacing_source_discards_prepared_media_from_previous_catalog(selector, tmp_path):
     load(selector)
     bridge = selector.bridge

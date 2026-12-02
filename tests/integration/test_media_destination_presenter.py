@@ -4,7 +4,7 @@ from threading import Thread
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QTimer, QTranslator, Signal
 from PySide6.QtWidgets import QDialog
 
 from solin.core.media.destinations import (
@@ -12,12 +12,16 @@ from solin.core.media.destinations import (
     MediaDestinationOutcome,
     MediaDestinationRequest,
     PlaylistDestinationTarget,
+    PlaylistInsertResult,
+    PlaylistWriteProblem,
     PreparedMediaBatch,
+    PreparedMediaSource,
 )
 from solin.core.media.insertion import MediaInsertResult
 from solin.ui.qml.media_destination import MediaDestinationDialog
 from solin.ui.qml.media_destination_presenter import MediaDestinationPresenter
 from solin.widgets.meetings.destinations import MeetingDestinationSession
+from tests._translation_catalog import catalog_translation
 
 
 class _MeetingsStub(QObject):
@@ -72,18 +76,19 @@ class _PlaylistImportsStub:
     def __init__(self) -> None:
         self.calls = []
 
-    def add_items_to_playlist_target(self, target, items, source_name):
-        self.calls.append((target, items, source_name))
-        return MediaDestinationOutcome(
-            len(items),
-            tuple(str(item["url"]) for item in items),
-        )
+    def insert(self, target, items, completed):
+        self.calls.append((target, items))
+        completed(PlaylistInsertResult(
+            added_items=tuple(items), confirmed_item_indices=tuple(range(len(items))),
+        ))
 
     def prepare_destination_assets(self, assets, completed):
         completed(
             PreparedMediaBatch(
-                tuple(asset.item for asset in assets if asset.item is not None),
-                tuple(asset.source_id for asset in assets),
+                tuple(
+                    PreparedMediaSource(asset.source_id, (asset.item,))
+                    for asset in assets if asset.item is not None
+                ),
             )
         )
 
@@ -135,11 +140,17 @@ def _presenter(
             return None
         return playlist_ref if playlist_ref is not None else {"items": [], "sections": []}
 
+    def open_destination(target):
+        return SimpleNamespace(
+            add_items=lambda items, completed: playlist_imports.insert(target, items, completed),
+            import_publications=lambda paths, _report: select_publications(paths, target),
+        )
+
     presenter = MediaDestinationPresenter(
         playlists=SimpleNamespace(
             get_playlist_names=lambda: [("saved", "Saved")],
             playlist_placement_ref=placement_ref,
-            import_publications_to_playlist_target=select_publications,
+            open_playlist_destination=open_destination,
         ),
         meetings=meetings,
         assets=playlist_imports,
@@ -189,18 +200,147 @@ def test_playlist_route_returns_durable_references_to_source() -> None:
 
     presenter, _meetings, playlist_imports, _notifications = _presenter(drive)
     outcomes = []
-    add = playlist_imports.add_items_to_playlist_target
+    pending = []
+    held = []
+    released = []
 
-    def persist(target, items, source_name):
-        outcome = add(target, items, source_name)
-        return MediaDestinationOutcome(outcome.added_count, ("stored/clip.mp4",))
+    def persist(target, items, completed):
+        playlist_imports.calls.append((target, items))
+        pending.append(completed)
 
-    playlist_imports.add_items_to_playlist_target = persist
+    playlist_imports.insert = persist
 
-    presenter.route(_request(), completed=outcomes.append)
+    def hold():
+        held.append(True)
+        return released.append
+
+    presenter.route(_request(), completed=outcomes.append, hold_playlist_sources=hold)
 
     assert playlist_imports.calls[0][0] == PlaylistDestinationTarget("saved", "Saved")
+    assert outcomes == []
+    assert held == [True]
+    assert released == []
+    pending[0](PlaylistInsertResult(
+        added_items=({"url": "stored/clip.mp4"},), confirmed_item_indices=(0,),
+    ))
     assert outcomes == [MediaDestinationOutcome(1, ("stored/clip.mp4",), ("clip.mp4",))]
+    assert released == [("stored/clip.mp4",)]
+
+
+@pytest.fixture
+def portuguese_notification_catalog(compiled_translation_catalogs):
+    app = QCoreApplication.instance()
+    translator = QTranslator()
+    assert translator.load(str(compiled_translation_catalogs / "solin_pt_BR.qm"))
+    assert app.installTranslator(translator)
+    try:
+        yield
+    finally:
+        app.removeTranslator(translator)
+
+
+def _playlist_notifications(result: PlaylistInsertResult, *, create_new: bool = False):
+    def drive(bridge):
+        bridge.showPlaylists()
+        if create_new:
+            bridge.createPlaylist("Saved")
+        else:
+            bridge.choosePlaylist("saved", "Saved")
+
+    presenter, _meetings, imports, notifications = _presenter(drive)
+    pending = []
+    imports.insert = lambda _target, _items, completed: pending.append(completed)
+    presenter.route(_request())
+    assert notifications.events == []
+    assert len(pending) == 1
+    pending[0](result)
+    return notifications.events
+
+
+@pytest.mark.parametrize(("added_count", "duplicate_count"), [(1, 0), (2, 1)])
+def test_existing_playlist_reports_added_count_and_partial_duplicates(
+    portuguese_notification_catalog, added_count, duplicate_count,
+):
+    result = PlaylistInsertResult(
+        added_items=tuple({"url": f"clip-{index}.mp4"} for index in range(added_count)),
+        duplicate_items=({"url": "existing.mp4"},) if duplicate_count else (),
+    )
+    added = catalog_translation(
+        "pt_BR", "PlaylistImportNotifications", "{playlist}: %n file(s) added",
+        plural_form=int(added_count > 1),
+    ).replace("%n", str(added_count)).format(playlist="Saved")
+    expected = [("success", added)]
+    if duplicate_count:
+        duplicate = catalog_translation(
+            "pt_BR", "MediaInsertionFeedback", "%n media item(s) were already added",
+            plural_form=0,
+        ).replace("%n", str(duplicate_count))
+        expected.append(("warning", duplicate))
+
+    assert _playlist_notifications(result) == expected
+
+
+@pytest.mark.parametrize(
+    ("create_new", "result", "level", "context", "source", "fields"),
+    [
+        pytest.param(
+            True,
+            PlaylistInsertResult(
+                added_items=({"url": "clip.mp4"},), duplicate_items=({"url": "duplicate.mp4"},),
+            ),
+            "success", "PlaylistImportNotifications",
+            'Playlist "{name}"\ncreated successfully!', {"name": "Saved"},
+            id="created-with-duplicates",
+        ),
+        pytest.param(
+            False, PlaylistInsertResult(duplicate_items=({"url": "clip.mp4"},)),
+            "warning", "PlaylistImportNotifications",
+            'This media is already in\nplaylist "{name}"', {"name": "Saved"},
+            id="duplicates-only",
+        ),
+        pytest.param(
+            False, PlaylistInsertResult(target_valid=False),
+            "error", "PlaylistImportNotifications",
+            'Could not add media to playlist "{name}" because the selected location no longer exists.',
+            {"name": "Saved"}, id="stale-placement",
+        ),
+        pytest.param(
+            True, PlaylistInsertResult(target_valid=False, problem=PlaylistWriteProblem.NAME_CONFLICT),
+            "warning", "PlaylistImportNotifications",
+            'A playlist named "{name}" already exists.', {"name": "Saved"},
+            id="name-conflict",
+        ),
+        pytest.param(
+            False, PlaylistInsertResult(target_valid=False, problem=PlaylistWriteProblem.SAVE_FAILED),
+            "error", "MediaInsertionFeedback", "Could not add “{title}”.", {"title": "Clip"},
+            id="write-failed",
+        ),
+    ],
+)
+def test_playlist_insertion_reports_one_notification_for_other_results(
+    portuguese_notification_catalog, create_new, result, level, context, source, fields,
+):
+    message = catalog_translation("pt_BR", context, source).format(**fields)
+
+    assert _playlist_notifications(result, create_new=create_new) == [(level, message)]
+
+
+def test_closing_presenter_still_acknowledges_a_confirmed_playlist_write():
+    presenter, _meetings, imports, notifications = _presenter(
+        lambda bridge: bridge.choosePlaylist("saved", "Saved"),
+    )
+    pending = []
+    outcomes = []
+    imports.insert = lambda _target, _items, completed: pending.append(completed)
+    presenter.route(_request(), completed=outcomes.append)
+
+    presenter.close()
+    pending[0](PlaylistInsertResult(
+        added_items=({"url": "clip.mp4"},), confirmed_item_indices=(0,),
+    ))
+
+    assert notifications.events == []
+    assert outcomes == [MediaDestinationOutcome(1, ("clip.mp4",), ("clip.mp4",))]
 
 
 def test_playlist_route_requests_placement_for_a_structured_playlist() -> None:
@@ -321,7 +461,9 @@ def test_automatic_publication_request_keeps_whole_import_and_existing_position_
 
     def prepare(assets, completed):
         prepared.extend(assets)
-        completed(PreparedMediaBatch(({"url": "all.png", "type": "image"},), ("source.jwpub",)))
+        completed(PreparedMediaBatch((
+            PreparedMediaSource("source.jwpub", ({"url": "all.png", "type": "image"},)),
+        )))
 
     imports.prepare_destination_assets = prepare
     presenter.route(_publication_request(select_contents=False))
@@ -548,9 +690,9 @@ def test_expired_meeting_rejects_assets_prepared_after_session_closure() -> None
     presenter.route(_request(), completed=outcomes.append)
 
     meetings.session.close()
-    pending[0](PreparedMediaBatch(
-        ({"url": "clip.mp4", "type": "video"},), ("clip.mp4",),
-    ))
+    pending[0](PreparedMediaBatch((
+        PreparedMediaSource("clip.mp4", ({"url": "clip.mp4", "type": "video"},)),
+    )))
 
     assert not meetings.session.added
     assert outcomes == [MediaDestinationOutcome(0, destination_accepted=False)]

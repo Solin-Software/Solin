@@ -104,6 +104,7 @@ class WifiMediaController:
         self._context.route_destination(
             request,
             completed=lambda outcome: self._complete_single(path, outcome),
+            hold_playlist_sources=lambda: self._hold_sources((path,)),
         )
 
     def on_wifi_add_all(self, entries: list[dict[str, Any]]) -> None:
@@ -117,6 +118,9 @@ class WifiMediaController:
         self._context.route_destination(
             request,
             completed=lambda outcome: self._complete_all(entries, outcome),
+            hold_playlist_sources=lambda: self._hold_sources(
+                tuple(asset.source_id for asset in assets),
+            ),
         )
 
     def item_from_wifi_entry(
@@ -198,6 +202,12 @@ class WifiMediaController:
         if wifi_receive is None:
             return {}
         return wifi_receive.received_entry(path)
+
+    def _hold_sources(self, paths: tuple[str, ...]) -> Callable[[tuple[str, ...]], None]:
+        wifi_receive = self._context.wifi_receive_widget()
+        if wifi_receive is not None:
+            return wifi_receive.hold_temp_files(paths)
+        return lambda _retained: None
 
     def _complete_single(
         self,
