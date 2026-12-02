@@ -2710,19 +2710,25 @@ class MeetingTreeControllerMeetingFolderImportTests(unittest.TestCase):
 
     def test_external_items_use_normal_target_and_insert_path_in_order(self):
         captured = []
+        results = []
 
         class FakeController:
+            _sync_enabled = True
+            _nodes = []
             _parse_list_id = staticmethod(lambda list_id: (list_id, ""))
             _children_for_target = staticmethod(lambda *_target: [])
             _media_identity_records = staticmethod(lambda: [])
             _node_from_playlist_item = staticmethod(
-                lambda item, title: {"title": title, "url": item["url"]}
+                lambda item, title: {"id": item["url"], "title": title, "url": item["url"]}
             )
-            _insert_nodes = staticmethod(
-                lambda list_id, index, nodes: captured.append((list_id, index, nodes)) or True
-            )
+            def _insert_nodes(self, list_id, index, nodes, *, on_completed, is_current, report_duplicates):
+                assert is_current()
+                assert not report_duplicates
+                captured.append((list_id, index, nodes))
+                self._nodes = [*self._nodes, *nodes]
+                on_completed(nodes)
 
-        added = MeetingTreeController.add_external_media_items(
+        MeetingTreeController.add_external_media_items(
             FakeController(),
             [
                 {"title": "First", "url": "first.mp4"},
@@ -2731,7 +2737,10 @@ class MeetingTreeControllerMeetingFolderImportTests(unittest.TestCase):
             ],
             list_id="section:talk",
             insert_index=3,
+            is_current=lambda: True,
+            completed=results.append,
         )
+        [added] = results
 
         self.assertEqual(added.added_count, 2)
         self.assertEqual(captured[0][0:2], ("section:talk", 3))
@@ -2824,19 +2833,25 @@ class MeetingTreeControllerMeetingFolderImportTests(unittest.TestCase):
 
     def test_external_batch_adds_only_unique_items_in_order(self):
         captured = []
+        results = []
 
         class FakeController:
+            _sync_enabled = True
+            _nodes = [{"id": "existing", "type": "media", "media_ref": {"file_path": "existing.mp4"}}]
             _parse_list_id = staticmethod(lambda list_id: (list_id, ""))
             _children_for_target = staticmethod(lambda *_target: [])
             _media_identity_records = staticmethod(lambda: [{"file_path": "existing.mp4"}])
             _node_from_playlist_item = staticmethod(
-                lambda item, title: {"title": title, "url": item["url"]}
+                lambda item, title: {"id": item["url"], "title": title, "url": item["url"]}
             )
-            _insert_nodes = staticmethod(
-                lambda list_id, index, nodes: captured.append((list_id, index, nodes)) or True
-            )
+            def _insert_nodes(self, list_id, index, nodes, *, on_completed, is_current, report_duplicates):
+                assert is_current()
+                assert not report_duplicates
+                captured.append((list_id, index, nodes))
+                self._nodes = [*self._nodes, *nodes]
+                on_completed(nodes)
 
-        result = MeetingTreeController.add_external_media_items(
+        MeetingTreeController.add_external_media_items(
             FakeController(),
             [
                 {"id": "old", "title": "Old", "url": "existing.mp4"},
@@ -2846,7 +2861,10 @@ class MeetingTreeControllerMeetingFolderImportTests(unittest.TestCase):
             ],
             list_id="root",
             insert_index=0,
+            is_current=lambda: True,
+            completed=results.append,
         )
+        [result] = results
 
         self.assertEqual(result.added_count, 2)
         self.assertEqual(result.duplicate_count, 2)

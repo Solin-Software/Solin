@@ -3070,6 +3070,11 @@
         <source>Play</source>
         <translation>Afspelen</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Niet beschikbaar — probeer het opnieuw</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3535,7 +3540,7 @@ Handmatig toegevoegde inhoud, bijgesneden delen, kadrering en de uitgeklapte sta
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Er kon geen media worden toegevoegd.</translation>
     </message>
@@ -3781,6 +3786,28 @@ De map en de zichtbare bestanden blijven behouden.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Laden…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Onbekende opslagfout.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Kan de wijzigingen aan de vergadering niet opslaan.
+Maak schijfruimte vrij of controleer de toegangsrechten en probeer het opnieuw.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Wijzigingen aan de vergadering niet opgeslagen</translation>
     </message>
 </context>
 <context>

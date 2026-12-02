@@ -3055,6 +3055,11 @@
         <source>Play</source>
         <translation>再生</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>利用できません。もう一度お試しください</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3518,7 +3523,7 @@ Manually added content, trims, framing and expanded state will be kept.</source>
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>メディアを追加できませんでした。</translation>
     </message>
@@ -3764,6 +3769,28 @@ The folder and its visible files will be kept.</source>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>読み込み中…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>不明なストレージエラーです。</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>集会の変更を保存できませんでした。
+ディスクの空き容量を増やすか、アクセス権限を確認してから、もう一度お試しください。
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>集会の変更が保存されませんでした</translation>
     </message>
 </context>
 <context>

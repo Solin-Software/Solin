@@ -3055,6 +3055,11 @@
         <source>Play</source>
         <translation>재생</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>사용할 수 없음. 다시 시도하세요</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3518,7 +3523,7 @@ Manually added content, trims, framing and expanded state will be kept.</source>
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>미디어를 추가할 수 없습니다.</translation>
     </message>
@@ -3764,6 +3769,28 @@ The folder and its visible files will be kept.</source>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>로드 중…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>알 수 없는 저장소 오류입니다.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>모임 변경 사항을 저장할 수 없습니다.
+디스크 공간을 확보하거나 권한을 확인한 후 다시 시도하세요.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>모임 변경 사항이 저장되지 않음</translation>
     </message>
 </context>
 <context>

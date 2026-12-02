@@ -3,8 +3,10 @@
 `MeetingPreparationService` owns weekly preparation, saved trees, maintenance,
 and optional audio/video prefetch. `PublicationContentRequest` distinguishes
 prepare, check, update, and repair operations and selects the meeting publication.
-The widget and destination picker use this coordinator rather than downloading
-publications themselves.
+The profile's `MeetingDestinationService` shares preparation and saved tree state
+with the meetings page and owns the media destination sessions. A destination
+uses the same tree controller as the open detail for that meeting, including
+edits still awaiting a local save.
 
 ## Preparation and maintenance
 

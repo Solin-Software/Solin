@@ -291,6 +291,7 @@ class MeetingPreparationService(QObject):
         parent: QObject | None = None,
         *,
         content_policy: MeetingContentPolicy | None = None,
+        settle_tree_edits: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._publication_service = publication_service
@@ -299,6 +300,7 @@ class MeetingPreparationService(QObject):
         )
         self._pending_commands: dict[MeetingPreparationKey, list[_QueuedPreparation]] = {}
         self._store = store
+        self._settle_tree_edits = settle_tree_edits
         self._cache_manager = cache_manager
         self._builder = MeetingTreeBuilder()
         self._today = date.today
@@ -1203,6 +1205,11 @@ class MeetingPreparationService(QObject):
         )
         canonical_complete = pub_type != "mwb" or wd.cbs_status in {"idle", "ready", "empty"}
         try:
+            if self._settle_tree_edits is not None:
+                if fallback is not None and fallback.tree_key != tree_key:
+                    self._settle_tree_edits(fallback.tree_key)
+                    fallback = self._store.snapshot(fallback.tree_key)
+                self._settle_tree_edits(tree_key)
             snapshot = self._store.reconcile(
                 tree_key,
                 canonical,

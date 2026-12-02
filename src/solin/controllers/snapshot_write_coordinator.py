@@ -131,6 +131,13 @@ class SnapshotWriteCoordinator(QObject):
             raise run.error
         return SnapshotWriteReceipt(generation, True)
 
+    def has_pending_write(self, key: str) -> bool:
+        return (
+            key in self._pending
+            or key in self._failed
+            or (self._inflight is not None and self._inflight[0].request.key == key)
+        )
+
     def flush_pending(self, key: str, *, wait_ms: int = 250, retry_failed: bool = False) -> None:
         """Settle one key within a bounded wait, optionally retrying its failed write once.
 

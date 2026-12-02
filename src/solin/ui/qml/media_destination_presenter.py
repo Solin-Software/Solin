@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import date
 from typing import Protocol, TYPE_CHECKING
 
 from PySide6.QtCore import (
@@ -17,6 +18,7 @@ from PySide6.QtCore import (
 from PySide6.QtWidgets import QDialog, QWidget
 from shiboken6 import isValid
 
+from solin.core.i18n.date import week_label
 from solin.core.i18n.media_placement import translate_media_placement
 from solin.core.media.destination_flow import (
     AssetOperations,
@@ -26,6 +28,7 @@ from solin.core.media.destination_flow import (
     DestinationProblem,
     DestinationUpdate,
     MediaDestinationFlow,
+    MeetingDestinationAvailability,
     MeetingDestinations,
     PlaylistDestinations,
     PreparationStatus,
@@ -43,6 +46,7 @@ from solin.core.media.destinations import (
 )
 from solin.core.media.identity import media_identity
 from solin.core.media.insertion import MediaInsertResult
+from solin.styles.theme import MEETING_PURPLE, PALETTE
 from solin.ui.media_insertion_feedback import (
     PlaylistImportNotifications,
     notify_media_duplicate,
@@ -145,12 +149,14 @@ _MEETING_PROBLEMS = {
 
 
 def _message(error: DestinationError) -> str:
+    if error.problem is DestinationProblem.MEETING_INSERT_FAILED:
+        return QCoreApplication.translate("MeetingDestinationSession", "No media could be added.")
     return error.detail or QCoreApplication.translate(_TR_CONTEXT, str(_MESSAGES[error.problem]))
 
 
 class DestinationMeetingSource(MeetingDestinations, Protocol):
     @property
-    def destinationTargetsChanged(self) -> SignalInstance: ...  # noqa: N802 - Qt signal
+    def targets_changed(self) -> SignalInstance: ...
 
 
 class DestinationDialog(Protocol):
@@ -182,7 +188,7 @@ class MediaDestinationPresenter(QObject):
             playlists=playlists, assets=assets, meetings=meetings
         )
         self._playlist_names = playlists.get_playlist_names
-        self._week_updates = meetings.destinationTargetsChanged
+        self._week_updates = meetings.targets_changed
         self._closed = False
         self._feedback = MediaDestinationNotifications(
             notifications, self, is_closed=lambda: self._closed,
@@ -286,9 +292,33 @@ def _apply_update(bridge: MediaDestinationBridge, update: DestinationUpdate) -> 
         else:
             bridge.showError(message)
     elif isinstance(update, WeekTargets):
-        bridge.update_meeting_targets(update.monday, update.targets)
+        bridge.update_meeting_targets(
+            update.monday, [_meeting_card(target, update.monday) for target in update.targets],
+        )
     elif isinstance(update, DestinationPlacement):
         bridge.prepare_selection(update.target, update.options)
+
+
+def _meeting_card(target: MeetingDestinationAvailability, monday: str) -> dict[str, object]:
+    midweek = target.pub_type == "mwb"
+    title = (
+        QCoreApplication.translate("_PubCard", "LIFE & MINISTRY")
+        if midweek else QCoreApplication.translate("_PubCard", "WATCHTOWER STUDY")
+    )
+    if target.status == "unavailable":
+        subtitle = QCoreApplication.translate("_PubCard", "No meeting this week")
+    elif target.status == "error":
+        subtitle = QCoreApplication.translate("MediaDestinationDialog", "Unavailable — try again")
+    else:
+        subtitle = target.subtitle or week_label(date.fromisoformat(monday))
+    return {
+        "pub_type": target.pub_type,
+        "title": title,
+        "subtitle": subtitle,
+        "status": target.status,
+        "available": target.available,
+        "color": str(PALETTE.accent if midweek else MEETING_PURPLE),
+    }
 
 
 __all__ = ["MediaDestinationPresenter"]

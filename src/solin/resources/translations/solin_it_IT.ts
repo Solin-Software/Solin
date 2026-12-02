@@ -3070,6 +3070,11 @@
         <source>Play</source>
         <translation>Riproduci</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Non disponibile. Riprova</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3535,7 +3540,7 @@ Il contenuto aggiunto manualmente, i tagli, l’inquadratura e lo stato espanso 
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Non è stato possibile aggiungere alcun contenuto.</translation>
     </message>
@@ -3781,6 +3786,28 @@ La cartella e i suoi file visibili verranno mantenuti.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Caricamento in corso…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Errore di archiviazione sconosciuto.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Impossibile salvare le modifiche all’adunanza.
+Libera spazio su disco o verifica le autorizzazioni, quindi riprova.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Modifiche all’adunanza non salvate</translation>
     </message>
 </context>
 <context>

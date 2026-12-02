@@ -3070,6 +3070,11 @@
         <source>Play</source>
         <translation>Reproduzir</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Indisponível. Tente novamente</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3535,7 +3540,7 @@ O conteúdo adicionado manualmente, os cortes, o enquadramento e o estado de exp
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Não foi possível adicionar nenhuma mídia.</translation>
     </message>
@@ -3781,6 +3786,28 @@ A pasta e seus arquivos visíveis serão mantidos.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Carregando…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Erro de armazenamento desconhecido.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Não foi possível salvar as alterações da reunião.
+Libere espaço em disco ou verifique as permissões e tente novamente.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Alterações da reunião não salvas</translation>
     </message>
 </context>
 <context>

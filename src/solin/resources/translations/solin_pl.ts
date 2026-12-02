@@ -3085,6 +3085,11 @@
         <source>Play</source>
         <translation>Odtwórz</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Niedostępne — spróbuj ponownie</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3552,7 +3557,7 @@ Ręcznie dodana treść, przycięcia, kadrowanie i stan rozwinięcia zostaną za
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Nie udało się dodać żadnych multimediów.</translation>
     </message>
@@ -3798,6 +3803,28 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Ładowanie…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Nieznany błąd zapisu.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Nie udało się zapisać zmian w zebraniu.
+Zwolnij miejsce na dysku lub sprawdź uprawnienia i spróbuj ponownie.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Nie zapisano zmian w zebraniu</translation>
     </message>
 </context>
 <context>

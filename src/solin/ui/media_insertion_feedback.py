@@ -137,6 +137,25 @@ def notify_media_insertion_failed(notifications, title: str) -> None:
     notifications.error(_tr(_FAILED_SOURCE).format(title=title or _tr(_THIS_MEDIA_SOURCE)))
 
 
+def notify_meeting_tree_save_failed(notifications, tree_key: str, error: str) -> None:
+    if notifications is None:
+        return
+    detail = (error or "").strip() or QCoreApplication.translate(
+        "MeetingTreeStorage", "Unknown storage error.",
+    )
+    if len(detail) > 500:
+        detail = f"{detail[:497]}..."
+    message = QCoreApplication.translate(
+        "MeetingTreeStorage",
+        "Could not save meeting changes.\nFree up disk space or check permissions, then try again.\n%1",
+    ).replace("%1", detail)
+    notifications.error(
+        message,
+        title=QCoreApplication.translate("MeetingTreeStorage", "Meeting changes not saved"),
+        dedupe_key=f"meeting-tree-save:{tree_key}:{detail}",
+    )
+
+
 def connect_media_duplicate_feedback(source, notifications) -> None:
     """Connect a duplicate-only insertion source to shared user feedback."""
 
@@ -175,5 +194,6 @@ __all__ = [
     "connect_media_picker_feedback",
     "notify_media_duplicate",
     "notify_media_insertion_failed",
+    "notify_meeting_tree_save_failed",
     "tr_media_already_added_count",
 ]

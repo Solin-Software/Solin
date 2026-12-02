@@ -17,11 +17,8 @@ from PySide6.QtWidgets import (
 from ...core.i18n.date import format_single_date
 from ...core.i18n.strings import tr_media_item_count
 from ...styles.icons import ICON_CHEVRON_RIGHT, make_icon
-from ...styles.theme import PALETTE
-from .visuals import (
-    MEETING_PURPLE,
-    rounded_meeting_pixmap,
-)
+from ...styles.theme import MEETING_PURPLE, PALETTE
+from .visuals import rounded_meeting_pixmap
 
 if TYPE_CHECKING:
     from ...core.meetings.tree_store import MeetingTreeSnapshot

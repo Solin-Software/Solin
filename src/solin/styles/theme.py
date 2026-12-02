@@ -90,6 +90,7 @@ class _QmlThemeProxy(Mapping[str, object]):
 
 
 PALETTE = _PaletteProxy()
+MEETING_PURPLE = "#a371f7"
 METRICS = _MetricsProxy()
 QML_THEME = _QmlThemeProxy()
 

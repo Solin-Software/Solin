@@ -871,6 +871,11 @@ def _decode_cover_bytes(value: object) -> bytes | None:
         return None
 
 
+def meeting_snapshot_write_key(path: Path, tree_key: str) -> str:
+    """Resource key shared by meeting editors and preparation."""
+    return f"meeting:{path}:{tree_key}"
+
+
 def make_meeting_tree_key(
     pub_type: str,
     monday: date,

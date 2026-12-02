@@ -38,22 +38,20 @@ from PySide6.QtWidgets import (
 
 from ...core.meetings.meeting_weeks import (
     current_monday,
-    is_selectable_meeting_week,
     selectable_meeting_weeks,
 )
+from ...core.meetings.destinations import MeetingDestinationService
 from ...core.meetings.models import MemorialData, WeekData
 from ...core.meetings.preparation import (
     MeetingPreparationKey,
     MeetingPreparationPhase,
     MeetingPreparationPriority,
     MeetingPreparationRequest,
-    MeetingPreparationService,
     MeetingPreparationState,
 )
 from ...core.meetings.content_policy import MeetingRequestOrigin
 from ...core.i18n.date import week_label, format_single_date
 from ...core.foundation.exception_logging import log_ignored_exception
-from ...core.foundation.runtime_paths import ProfilePaths, RuntimePaths
 from ...core.foundation.constants import (
     DOCX_EXTS,
     JWPUB_EXTS,
@@ -62,10 +60,7 @@ from ...core.foundation.constants import (
     PPTX_EXTS,
 )
 from ...core.media.formats import MEDIA_EXTS
-from ...core.jw.language_context import (
-    JWMediaLanguageContext,
-    jw_media_language_context,
-)
+from ...core.jw.language_context import JWMediaLanguageContext
 from ...core.jw.songs import JWSongsStore
 from ...ui.helpers import (
     QmlPointerCursorState,
@@ -73,29 +68,18 @@ from ...ui.helpers import (
 from ...ui.media_insertion_feedback import (
     connect_media_duplicate_feedback,
     connect_media_picker_feedback,
+    notify_meeting_tree_save_failed,
 )
-from ...core.meetings.tree_store import (
-    MeetingTreeSnapshot,
-    MeetingTreeStore,
-    parse_meeting_tree_key,
-)
+from ...core.meetings.tree_store import MeetingTreeSnapshot
 from ...core.media.cache import MediaCacheManager
 from ...core.media.settings import MediaSettingsStore
 from solin.ui.qml.jw_media_catalog import JWMediaCatalogBridge
 from solin.ui.qml.jw_songs import JWSongsBridge
 from solin.ui.qml.meeting_detail import MeetingDetailQmlHost
-from ...styles.theme import PALETTE
-from .controller_factory import (
-    MeetingTreeControllerDependencies,
-    MeetingTreeControllerFactory,
-)
-from .destinations import MeetingDestinationSession
+from ...styles.theme import MEETING_PURPLE, PALETTE
+from .controller_factory import MeetingTreeControllerFactory
 from .overview import Overview
-from .visuals import (
-    MEETING_PURPLE,
-)
 from .week_nav import WeekNavBar, WeekPicker
-from ...ui.media_info import MediaInfoQueue
 from ...ui.async_load import AsyncLoadHandle
 from ...ui.incremental_load import IncrementalLoadHandle
 from ...ui.loading_placeholder import DeferredLoadingPlaceholder
@@ -104,18 +88,11 @@ from ...ui.loading_placeholder import DeferredLoadingPlaceholder
 _POST_FRAME_TASK_FALLBACK_MS = 500
 
 if TYPE_CHECKING:
-    from ...ui.qml.jwpub_selection import JwpubSelectionFactory
-    from ...core.ingest.watched_folder_files import WatchedFolderFileStore
-    from ...core.ingest.watched_folder import WatchedFolderWatcher
     from ...core.jw.catalog_service import JWMediaCatalogService
-    from ...core.jw.jwpub_import_thread import JwpubImportThreadFactory
     from ...core.jw.thumbnail_fetch import JWCatalogThumbnailSessionFactory
-    from ...core.media.profile_store import ProfileMediaStore
-    from ...core.media.thumbnail_store import ThumbnailStore
-    from ...core.meetings.linked_folder_sync import MeetingLinkedFolderSync
     from ...core.meetings.memorial import MemorialService
-    from ...core.meetings.publications import JwpubService
     from ...core.rendering.document_conversion import DocumentConversionService
+    from .tree_controller import MeetingTreeController
 
 
 def _meeting_drop_exts(
@@ -142,30 +119,6 @@ def _configure_songs_bridge_language(
     )
 
 
-def _notify_meeting_tree_save_failed(
-    notifications,
-    tree_key: str,
-    error: str,
-) -> None:
-    if notifications is None:
-        return
-    detail = (error or "").strip() or _tr_ctx(
-        "MeetingTreeStorage",
-        "Unknown storage error.",
-    )
-    if len(detail) > 500:
-        detail = f"{detail[:497]}..."
-    message = _tr_ctx(
-        "MeetingTreeStorage",
-        "Could not save meeting changes.\nFree up disk space or check permissions, then try again.\n%1",
-    ).replace("%1", detail)
-    notifications.error(
-        message,
-        title=_tr_ctx("MeetingTreeStorage", "Meeting changes not saved"),
-        dedupe_key=f"meeting-tree-save:{tree_key}:{detail}",
-    )
-
-
 # ── Study detail view (QML-based) ─────────────────────────────────────────────
 
 
@@ -174,7 +127,6 @@ class StudyDetailView(QWidget):
     play_requested = Signal(object)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
-    meeting_tree_saved = Signal(str)
 
     def __init__(
         self,
@@ -184,15 +136,12 @@ class StudyDetailView(QWidget):
         notifications=None,
         playback_protection,
         language_context: JWMediaLanguageContext,
-        controller_factory: MeetingTreeControllerFactory,
+        destinations: MeetingDestinationService[MeetingTreeController],
         document_conversion_service: DocumentConversionService,
         jw_catalog_service_factory: Callable[[QObject], JWMediaCatalogService],
         jw_catalog_thumbnail_session_factory: JWCatalogThumbnailSessionFactory,
         jw_songs_store: JWSongsStore,
         saved_snapshot: MeetingTreeSnapshot,
-        meeting_tree_saved_handler: Callable[[str], None] | None = None,
-        canonical_media_recovery_handler: Callable[[str, str], None] | None = None,
-        watched_folder: str = "",
         parent=None,
     ):
         super().__init__(parent)
@@ -201,20 +150,29 @@ class StudyDetailView(QWidget):
         self._notifications = notifications
         self._playback_protection = playback_protection
         self._language_context = language_context
-        self._controller_factory = controller_factory
+        self._destinations = destinations
         self._document_conversion_service = document_conversion_service
         self._jw_catalog_service_factory = jw_catalog_service_factory
         self._jw_catalog_thumbnail_session_factory = jw_catalog_thumbnail_session_factory
         self._jw_songs_store = jw_songs_store
-        self._meeting_tree_saved_handler = meeting_tree_saved_handler
-        self._canonical_media_recovery_handler = canonical_media_recovery_handler
         self._saved_snapshot = saved_snapshot
-        self._watched_folder = watched_folder
         self._disposed = False
+        self._controller_connections = []
         self._post_frame_tasks_pending = False
         self._post_frame_window = None
         self.setAcceptDrops(True)
-        self._build()
+        binding = destinations.attach_detail(saved_snapshot, self)
+        if binding is not None:
+            self.controller, self._saved_snapshot = binding
+            try:
+                self._build()
+            except BaseException:  # noqa: BLE001 - release the attached tree on construction failure
+                self.dispose()
+                raise
+
+    @property
+    def is_bound(self) -> bool:
+        return hasattr(self, "controller")
 
     def _build(self):
         root = QVBoxLayout(self)
@@ -226,38 +184,18 @@ class StudyDetailView(QWidget):
         self._refresh_shell_texts(update_context=False)
 
         lang_code = self._language_context.api_code
-        self.controller = self._controller_factory.create(
-            self._pub,
-            self._language_context,
-            parent=self,
-        )
-        self.controller.backRequested.connect(self.back_requested.emit)
-        self.controller.projectRequested.connect(self.play_requested.emit)
-        self.controller.addToDestinationRequested.connect(
-            self.media_destination_requested.emit
-        )
-        self.controller.setAsIdleRequested.connect(self.set_as_idle_requested.emit)
-        self.controller.pointerEntered.connect(self.begin_qml_pointer_cursor)
-        self.controller.pointerCursorEntered.connect(self.begin_qml_shaped_pointer_cursor)
-        self.controller.pointerCursorChanged.connect(self.update_qml_pointer_cursor)
-        self.controller.pointerCursorExited.connect(self.end_qml_shaped_pointer_cursor)
-        self.controller.pointerExited.connect(self.end_qml_pointer_cursor)
-        self.controller.storageSaved.connect(self.meeting_tree_saved.emit)
-        if self._meeting_tree_saved_handler is not None:
-            self.controller.storageSaved.connect(self._meeting_tree_saved_handler)
-        if self._canonical_media_recovery_handler is not None:
-            self.controller.canonicalMediaRecoveryRequested.connect(
-                self._canonical_media_recovery_handler
-            )
-        self.controller.storageSaveFailed.connect(self._on_storage_save_failed)
-        connect_media_duplicate_feedback(self.controller, self._notifications)
-        self.controller.set_sync_root(self._watched_folder)
-        loaded_snapshot = self.controller.load_saved_tree(
-            self._saved_snapshot,
-            start_media_requests=False,
-        )
-        if loaded_snapshot is not None:
-            self._saved_snapshot = loaded_snapshot
+        for signal, handler in (
+            (self.controller.backRequested, self.back_requested.emit),
+            (self.controller.projectRequested, self.play_requested.emit),
+            (self.controller.addToDestinationRequested, self.media_destination_requested.emit),
+            (self.controller.setAsIdleRequested, self.set_as_idle_requested.emit),
+            (self.controller.pointerEntered, self.begin_qml_pointer_cursor),
+            (self.controller.pointerCursorEntered, self.begin_qml_shaped_pointer_cursor),
+            (self.controller.pointerCursorChanged, self.update_qml_pointer_cursor),
+            (self.controller.pointerCursorExited, self.end_qml_shaped_pointer_cursor),
+            (self.controller.pointerExited, self.end_qml_pointer_cursor),
+        ):
+            self._controller_connections.append(signal.connect(handler))
 
         self.catalog_bridge = JWMediaCatalogBridge(
             self._jw_catalog_service_factory,
@@ -275,8 +213,10 @@ class StudyDetailView(QWidget):
         self._sync_songs_bridge_language()
         connect_media_picker_feedback(self.catalog_bridge, self._notifications)
         connect_media_picker_feedback(self.songs_bridge, self._notifications)
-        self.controller.chromeChanged.connect(self._sync_catalog_placement)
-        self.controller.stateChanged.connect(self._sync_catalog_placement)
+        self._controller_connections.extend((
+            self.controller.chromeChanged.connect(self._sync_catalog_placement),
+            self.controller.stateChanged.connect(self._sync_catalog_placement),
+        ))
 
         self.qml_widget = MeetingDetailQmlHost(
             controller=self.controller,
@@ -331,24 +271,11 @@ class StudyDetailView(QWidget):
         self._post_frame_tasks_pending = False
         self._disconnect_post_frame_signal()
         self.controller.start_media_enrichment()
-        if self._watched_folder:
-            self.controller.inject_linked_folder_media(self._watched_folder)
 
     def update_snapshot(self, snapshot: MeetingTreeSnapshot) -> None:
         if self._disposed or snapshot.pub_type != self._pub:
             return
-        if (
-            snapshot.tree_key == self._saved_snapshot.tree_key
-            and snapshot.revision <= self._saved_snapshot.revision
-        ):
-            return
-        loaded_snapshot = self.controller.load_saved_tree(
-            snapshot,
-            start_media_requests=False,
-        )
-        if loaded_snapshot is None:
-            return
-        self._saved_snapshot = loaded_snapshot
+        self._saved_snapshot = snapshot
         self._schedule_post_frame_tasks()
         self._sync_catalog_placement()
 
@@ -360,9 +287,6 @@ class StudyDetailView(QWidget):
             self.catalog_bridge.set_playlist_ref(playlist_ref)
         if hasattr(self, "songs_bridge"):
             self.songs_bridge.set_playlist_ref(playlist_ref)
-
-    def _on_storage_save_failed(self, tree_key: str, error: str) -> None:
-        _notify_meeting_tree_save_failed(self._notifications, tree_key, error)
 
     def _sync_songs_bridge_language(self):
         if not hasattr(self, "songs_bridge"):
@@ -495,18 +419,20 @@ class StudyDetailView(QWidget):
         self._disposed = True
         self._post_frame_tasks_pending = False
         self._disconnect_post_frame_signal()
-        if hasattr(self, "controller"):
-            self.controller.cleanup()
-        if hasattr(self, "catalog_bridge"):
-            self.catalog_bridge.cleanup()
-        if hasattr(self, "songs_bridge"):
-            self.songs_bridge.cleanup()
-        if hasattr(self, "qml_widget"):
-            try:
+        try:
+            for connection in self._controller_connections:
+                QObject.disconnect(connection)
+            self._controller_connections.clear()
+            if hasattr(self, "catalog_bridge"):
+                self.catalog_bridge.cleanup()
+            if hasattr(self, "songs_bridge"):
+                self.songs_bridge.cleanup()
+            if hasattr(self, "qml_widget"):
                 self.qml_widget.removeEventFilter(self)
-            except Exception:  # noqa: BLE001 - Qt event-filter cleanup boundary
-                log_ignored_exception(__name__, "Could not remove meeting overview event filter")
-            self.qml_widget.clear_scene()
+                self.qml_widget.clear_scene()
+        finally:
+            if self.is_bound:
+                self._destinations.detach_detail(self._saved_snapshot)
 
     def deleteLater(self):
         self.dispose()
@@ -635,7 +561,7 @@ class _MemorialDetailView(QWidget):
             self.songs_bridge.set_playlist_ref(playlist_ref)
 
     def _on_storage_save_failed(self, tree_key: str, error: str) -> None:
-        _notify_meeting_tree_save_failed(self._notifications, tree_key, error)
+        notify_meeting_tree_save_failed(self._notifications, tree_key, error)
 
     def _sync_songs_bridge_language(self):
         if not hasattr(self, "songs_bridge"):
@@ -791,38 +717,21 @@ class MeetingsWidget(QWidget):
     project_media = Signal(object)  # MeetingMedia
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
-    destinationTargetsChanged = Signal(str)
-    assets_collection_requested = Signal()
 
     def __init__(
         self,
-        lang_manager=None,
         *,
         notifications=None,
         playback_protection,
-        meeting_tree_store: MeetingTreeStore,
-        profile_media_store: ProfileMediaStore,
-        meeting_thumbnail_store: ThumbnailStore,
-        watched_folder_file_store: WatchedFolderFileStore,
-        jwpub_import_thread_factory: JwpubImportThreadFactory,
-        jwpub_selection_factory: JwpubSelectionFactory,
         document_conversion_service: DocumentConversionService,
-        watched_folder_watcher_factory: Callable[[QObject], WatchedFolderWatcher],
-        profile_paths: ProfilePaths,
-        runtime_paths: RuntimePaths,
         cache_manager: MediaCacheManager,
-        media_tree_runtime,
         jw_catalog_service_factory: Callable[[QObject], JWMediaCatalogService],
         jw_catalog_thumbnail_session_factory: JWCatalogThumbnailSessionFactory,
         jw_songs_store: JWSongsStore,
         media_settings: MediaSettingsStore,
-        meeting_linked_folder_sync: MeetingLinkedFolderSync,
-        publication_service: JwpubService,
-        preparation_service: MeetingPreparationService,
+        destinations: MeetingDestinationService[MeetingTreeController],
+        controller_factory: MeetingTreeControllerFactory,
         memorial_service_factory: Callable[[QObject], MemorialService],
-        media_info_queue_factory: Callable[[QObject], MediaInfoQueue],
-        projection_aspect_ratio_provider: Callable[[], object] | None = None,
-        active_media_paths_provider: Callable[[], tuple[str, ...]] | None = None,
         parent=None,
     ):
         super().__init__(parent)
@@ -834,61 +743,28 @@ class MeetingsWidget(QWidget):
             self.tr("Loading…"),
             self,
         )
-        self._lang_mgr = lang_manager
         self._notifications = notifications
         self._playback_protection = playback_protection
         self._monday = current_monday()
-        self._saved_snapshots: dict[str, dict[str, MeetingTreeSnapshot]] = {}
         self._details: dict[str, StudyDetailView | _MemorialDetailView] = {}
-        self._destination_sessions: set[MeetingDestinationSession] = set()
         self._clear_details_pending = False
-        self._watched_folder: str = ""
-        self._meeting_tree_store = meeting_tree_store
-        self._profile_media_store = profile_media_store
-        self._meeting_thumbnail_store = meeting_thumbnail_store
-        self._watched_folder_file_store = watched_folder_file_store
-        self._jwpub_import_thread_factory = jwpub_import_thread_factory
-        self._jwpub_selection_factory = jwpub_selection_factory
+        self._shell_ready = False
+        self._snapshot_preparation: AsyncLoadHandle | None = None
         self._document_conversion_service = document_conversion_service
-        self._watched_folder_watcher_factory = watched_folder_watcher_factory
-        self._profile_paths = profile_paths
-        self._runtime_paths = runtime_paths
         self._cache_manager = cache_manager
-        self._media_tree_runtime = media_tree_runtime
         self._jw_catalog_service_factory = jw_catalog_service_factory
         self._jw_catalog_thumbnail_session_factory = jw_catalog_thumbnail_session_factory
         self._jw_songs_store = jw_songs_store
         self._media_settings = media_settings
-        self._meeting_linked_folder_sync = meeting_linked_folder_sync
-        self._media_info_queue_factory = media_info_queue_factory
-        self._projection_aspect_ratio_provider = projection_aspect_ratio_provider
+        self._destinations = destinations
+        self._preparation = destinations.preparation
+        self._tree_controller_factory = controller_factory
 
-        self._service = publication_service
-        self._preparation = preparation_service
-        self._tree_controller_factory = MeetingTreeControllerFactory(
-            MeetingTreeControllerDependencies(
-                service=self._service,
-                store=self._meeting_tree_store,
-                profile_media_store=self._profile_media_store,
-                meeting_thumbnail_store=self._meeting_thumbnail_store,
-                watched_folder_file_store=self._watched_folder_file_store,
-                jwpub_import_thread_factory=self._jwpub_import_thread_factory,
-                jwpub_selection_factory=self._jwpub_selection_factory,
-                document_conversion_service=self._document_conversion_service,
-                profile_paths=self._profile_paths,
-                runtime_paths=self._runtime_paths,
-                cache_manager=self._cache_manager,
-                media_tree_runtime=self._media_tree_runtime,
-                linked_folder_sync=self._meeting_linked_folder_sync,
-                media_info_queue_factory=self._media_info_queue_factory,
-                projection_aspect_ratio_provider=(self._projection_aspect_ratio_provider),
-                active_media_paths_provider=active_media_paths_provider,
-            )
-        )
-        startup.mark("meetings_controller_factory_ready")
-        self._set_lang_from_mgr()
-
-        self._preparation.tree_changed.connect(self._on_tree_changed)
+        destinations.snapshots_changed.connect(self._on_snapshots_changed)
+        destinations.snapshot_applied.connect(self._on_snapshot_applied)
+        destinations.context_changed.connect(self._reload_language)
+        destinations.linked_folder_root_changed.connect(self._set_memorial_sync_root)
+        destinations.linked_folder_changed.connect(self._refresh_memorial_sync)
         self._preparation.state_changed.connect(self._on_preparation_state_changed)
         self._preparation.progress.connect(self._on_preparation_progress)
         self._preparation.error.connect(self._on_preparation_error)
@@ -903,13 +779,6 @@ class MeetingsWidget(QWidget):
         self._memorial_svc.memorial_progress.connect(self._on_memorial_progress)
         startup.mark("meetings_memorial_service_ready")
 
-        if lang_manager and hasattr(lang_manager, "language_changed"):
-            lang_manager.language_changed.connect(self._on_lang_changed)
-
-        # Reload when the JW media language changes (independent of the UI).
-        if lang_manager and hasattr(lang_manager, "jw_lang_service"):
-            lang_manager.jw_lang_service.media_language_changed.connect(self._on_media_lang_changed)
-
         self._auto_download_timer = QTimer(self)
         self._auto_download_timer.setSingleShot(True)
         self._auto_download_timer.timeout.connect(self.sync_automatic_downloads)
@@ -918,31 +787,6 @@ class MeetingsWidget(QWidget):
         self._maintenance_timer.timeout.connect(self._maintain_prepared_meetings)
         self._maintenance_timer.start()
 
-        self._folder_watcher = self._watched_folder_watcher_factory(self)
-        self._folder_watcher.changed.connect(self._on_folder_changed)
-        self._folder_watcher.subfolder_changed.connect(self._on_folder_changed)
-        self._wf_debounce = QTimer(self)
-        self._wf_debounce.setSingleShot(True)
-        self._wf_debounce.setInterval(600)
-        self._wf_debounce.timeout.connect(self._do_folder_refresh)
-        startup.mark("meetings_watchers_ready")
-        initial_monday = self._monday
-        initial_context = self._current_media_context()
-        self._snapshot_preparation = AsyncLoadHandle(
-            lambda: (
-                initial_monday,
-                initial_context.api_code,
-                initial_context.is_sign_language,
-                self._meeting_tree_store.snapshots_for_week(
-                    initial_monday,
-                    initial_context.api_code,
-                    initial_context.is_sign_language,
-                ),
-            ),
-            self._apply_initial_snapshots,
-            self,
-            thread_name_prefix="meeting-startup",
-        )
         self.preparation_handle = IncrementalLoadHandle(
             (
                 self._build_root,
@@ -966,35 +810,33 @@ class MeetingsWidget(QWidget):
         self._overview.finish_build()
         self._navbar.update_week(self._monday)
         self._loading_placeholder.finish()
+        self._shell_ready = True
         from ...bootstrap.startup_timeline import startup_timeline
 
         startup_timeline().mark("meetings_shell_built")
         self._auto_download_timer.start(3000)
+        key = self._preparation_key(self._monday)
+        generation = self._destinations.snapshot_generation
+        self._snapshot_preparation = AsyncLoadHandle(
+            lambda: (key, generation, self._destinations.read_snapshots(key)),
+            self._apply_initial_snapshots,
+            self,
+            thread_name_prefix="meeting-startup",
+        )
         self._snapshot_preparation.start()
         self.update()
 
     def _apply_initial_snapshots(
         self,
-        result: tuple[date, str, bool, dict[str, MeetingTreeSnapshot]],
+        result: tuple[MeetingPreparationKey, int, dict[str, MeetingTreeSnapshot]],
     ) -> None:
-        monday, language, is_sign_language, snapshots = result
-        context = self._current_media_context()
-        if (
-            monday != self._monday
-            or language != context.api_code
-            or bool(is_sign_language) != context.is_sign_language
-        ):
+        key, generation, snapshots = result
+        if key != self._preparation_key(self._monday):
             return
-        cache_key = self._saved_snapshot_cache_key_for(
-            monday,
-            language,
-            is_sign_language,
-        )
-        self._saved_snapshots[cache_key] = snapshots
-        db_label = snapshots.get("mwb").overview.title if snapshots.get("mwb") else ""
-        self._navbar.update_week(monday, db_label)
-        self._refresh_overview_cards(monday)
-        self._refresh_week_content(monday)
+        self._destinations.accept_initial_snapshots(key, generation, snapshots)
+        self._on_snapshots_changed(key)
+        monday = key.monday
+        self._destinations.refresh_week_content(monday)
         if self._memorial_svc.is_memorial_week(monday) and (
             self._media_settings.meetings_auto_download()
             or self._memorial_svc.has_prepared_content()
@@ -1002,13 +844,10 @@ class MeetingsWidget(QWidget):
             self._memorial_svc.load()
 
     def _current_media_context(self) -> JWMediaLanguageContext:
-        return jw_media_language_context(self._lang_mgr, default_api_code="T")
+        return self._destinations.media_context
 
     def _preparation_key(self, monday: date) -> MeetingPreparationKey:
-        return MeetingPreparationKey.from_context(
-            monday,
-            self._current_media_context(),
-        )
+        return self._destinations.week_key(monday)
 
     def _ensure_week(
         self,
@@ -1029,17 +868,9 @@ class MeetingsWidget(QWidget):
             )
         )
 
-    def _refresh_week_content(self, monday: date) -> None:
-        self._preparation.maintain_prepared(self._preparation_key(monday))
-        if self._media_settings.meetings_auto_download():
-            self._ensure_week(monday)
-
     def _maintain_prepared_meetings(self) -> None:
         oldest = selectable_meeting_weeks()[0]
-        for session in tuple(self._destination_sessions):
-            key = parse_meeting_tree_key(session.tree_key)
-            if key is not None and key.monday < oldest:
-                session.close()
+        self._destinations.retire_expired_sessions()
         try:
             self._preparation.prune_expired()
         except (OSError, UnicodeError, ValueError):
@@ -1052,10 +883,9 @@ class MeetingsWidget(QWidget):
                 continue
             if detail_day < oldest:
                 self._discard_detail(detail_key)
-        self._saved_snapshots.clear()
         if self._monday < oldest:
             self._navigate_to(current_monday())
-        self.assets_collection_requested.emit()
+        self._destinations.request_assets_collection()
         if self._memorial_svc.has_prepared_content():
             self._memorial_svc.load()
         for monday in selectable_meeting_weeks():
@@ -1080,11 +910,6 @@ class MeetingsWidget(QWidget):
             self.sync_automatic_downloads()
         else:
             self._preparation.cancel_automatic_downloads()
-
-    def _set_lang_from_mgr(self):
-        context = self._current_media_context()
-        self._service.set_lang(context.api_code)
-        self._service.set_sign_language(context.is_sign_language)
 
     def _set_memorial_lang_from_mgr(self):
         """
@@ -1208,12 +1033,11 @@ class MeetingsWidget(QWidget):
 
     def _navigate_to(self, monday: date, reload: bool = False):
         self._monday = monday
-        self._refresh_saved_snapshots(monday)
-        snapshots = self._saved_snapshots_for(monday)
+        snapshots = self._destinations.saved_snapshots(monday, refresh=True)
         db_label = snapshots.get("mwb").overview.title if snapshots.get("mwb") else ""
         self._navbar.update_week(monday, db_label)
         self._refresh_overview_cards(monday)
-        self._refresh_week_content(monday)
+        self._destinations.refresh_week_content(monday)
         # Load Memorial media if this is the correct week.
         # MemorialService checks the seven-day window internally.
         if self._memorial_svc.is_memorial_week(monday) and (
@@ -1223,7 +1047,7 @@ class MeetingsWidget(QWidget):
             self._memorial_svc.load(force=reload)
 
     def _refresh_overview_cards(self, monday: date):
-        snapshots = self._saved_snapshots_for(monday)
+        snapshots = self._destinations.saved_snapshots(monday)
         mwb_snapshot = snapshots.get("mwb")
         wt_snapshot = snapshots.get("wt")
         if mwb_snapshot is not None:
@@ -1327,8 +1151,11 @@ class MeetingsWidget(QWidget):
         if detail_key not in self._details:
             self._show_study_detail(pub_type, wd, snapshot)
 
+        detail = self._details.get(detail_key)
+        if detail is None:
+            return
         self._navbar.setVisible(False)
-        self._stack.setCurrentWidget(self._details[detail_key])
+        self._stack.setCurrentWidget(detail)
 
     def _update_meeting(self, pub_type: str) -> None:
         self._preparation.prepare_meeting(
@@ -1353,18 +1180,16 @@ class MeetingsWidget(QWidget):
             notifications=self._notifications,
             playback_protection=self._playback_protection,
             language_context=self._current_media_context(),
-            controller_factory=self._tree_controller_factory,
+            destinations=self._destinations,
             document_conversion_service=self._document_conversion_service,
             jw_catalog_service_factory=self._jw_catalog_service_factory,
             jw_catalog_thumbnail_session_factory=(self._jw_catalog_thumbnail_session_factory),
             jw_songs_store=self._jw_songs_store,
-            meeting_tree_saved_handler=self._on_detail_tree_saved,
-            canonical_media_recovery_handler=(
-                self._on_canonical_media_recovery_requested
-            ),
             saved_snapshot=saved_snapshot,
-            watched_folder=self._watched_folder,
         )
+        if not d.is_bound:
+            d.deleteLater()
+            return
         d.back_requested.connect(self._on_detail_back)
         d.play_requested.connect(self.project_media)
         d.media_destination_requested.connect(self.media_destination_requested)
@@ -1374,41 +1199,6 @@ class MeetingsWidget(QWidget):
 
     def _on_detail_back(self):
         self._go_overview()
-
-    @Slot(str)
-    def _on_detail_tree_saved(self, tree_key: str) -> None:
-        key = parse_meeting_tree_key(tree_key)
-        if key is None or key.pub_type not in {"mwb", "wt"}:
-            return
-        self._saved_snapshots.pop(
-            self._saved_snapshot_cache_key_for(
-                key.monday,
-                key.language,
-                key.is_sign_language,
-            ),
-            None,
-        )
-        if key.monday == self._monday:
-            self._refresh_overview_cards(self._monday)
-
-    @Slot(str, str)
-    def _on_canonical_media_recovery_requested(
-        self,
-        tree_key: str,
-        source_path: str,
-    ) -> None:
-        parsed = parse_meeting_tree_key(tree_key)
-        if parsed is None or parsed.pub_type not in {"mwb", "wt"}:
-            return
-        self._preparation.recover_missing_canonical_media(
-            MeetingPreparationKey(
-                parsed.monday,
-                parsed.language,
-                parsed.is_sign_language,
-            ),
-            parsed.pub_type,
-            source_path,
-        )
 
     def _open_memorial_detail(self):
         md = self._memorial_svc.get_data()
@@ -1435,6 +1225,7 @@ class MeetingsWidget(QWidget):
                 jw_catalog_thumbnail_session_factory=(self._jw_catalog_thumbnail_session_factory),
                 jw_songs_store=self._jw_songs_store,
             )
+            d.controller.set_sync_root(self._destinations.watched_folder)
             d.back_requested.connect(self._on_detail_back)
             d.play_requested.connect(self.project_media)
             d.media_destination_requested.connect(self.media_destination_requested)
@@ -1447,36 +1238,17 @@ class MeetingsWidget(QWidget):
 
     # ── Preparation callbacks ─────────────────────────────────────────────────
 
-    @Slot(object, str, object)
-    def _on_tree_changed(
-        self,
-        key: MeetingPreparationKey,
-        pub_type: str,
-        snapshot: MeetingTreeSnapshot,
-    ) -> None:
-        cache_key = self._saved_snapshot_cache_key_for(
-            key.monday,
-            key.language_code,
-            key.is_sign_language,
-        )
-        self._saved_snapshots[cache_key] = self._meeting_tree_store.snapshots_for_week(
-            key.monday,
-            key.language_code,
-            key.is_sign_language,
-        )
-        monday_text = key.monday.isoformat()
-        self.destinationTargetsChanged.emit(monday_text)
-        detail = self._details.get(f"{pub_type}:{monday_text}")
+    @Slot(object)
+    def _on_snapshot_applied(self, snapshot: MeetingTreeSnapshot) -> None:
+        detail = self._details.get(f"{snapshot.pub_type}:{snapshot.monday.isoformat()}")
         if isinstance(detail, StudyDetailView):
             detail.update_snapshot(snapshot)
-        for session in list(self._destination_sessions):
-            if not (
-                isinstance(detail, StudyDetailView) and session.controller is detail.controller
-            ):
-                session.update_snapshot(snapshot)
-        if key == self._preparation_key(self._monday):
-            if pub_type == "mwb":
-                self._navbar.update_week(self._monday, snapshot.overview.title)
+
+    @Slot(object)
+    def _on_snapshots_changed(self, key: MeetingPreparationKey) -> None:
+        if self._shell_ready and key == self._preparation_key(self._monday):
+            snapshot = self._saved_snapshot_for("mwb", self._monday)
+            self._navbar.update_week(self._monday, snapshot.overview.title if snapshot else "")
             self._refresh_overview_cards(self._monday)
 
     @Slot(object, str, object)
@@ -1486,8 +1258,7 @@ class MeetingsWidget(QWidget):
         _pub_type: str,
         _state: MeetingPreparationState,
     ) -> None:
-        self.destinationTargetsChanged.emit(key.monday.isoformat())
-        if key == self._preparation_key(self._monday):
+        if self._shell_ready and key == self._preparation_key(self._monday):
             self._refresh_overview_cards(self._monday)
 
     @Slot(object, str, int)
@@ -1497,7 +1268,7 @@ class MeetingsWidget(QWidget):
         pub_type: str,
         percent: int,
     ) -> None:
-        if key != self._preparation_key(self._monday):
+        if not self._shell_ready or key != self._preparation_key(self._monday):
             return
         if self._saved_snapshot_for(pub_type, key.monday) is not None:
             return
@@ -1511,8 +1282,7 @@ class MeetingsWidget(QWidget):
         pub_type: str,
         _message: str,
     ) -> None:
-        self.destinationTargetsChanged.emit(key.monday.isoformat())
-        if key == self._preparation_key(self._monday):
+        if self._shell_ready and key == self._preparation_key(self._monday):
             self._refresh_overview_cards(self._monday)
 
     # ── Memorial callbacks ────────────────────────────────────────────────────
@@ -1576,29 +1346,11 @@ class MeetingsWidget(QWidget):
 
     # ── Language ──────────────────────────────────────────────────────────────
 
-    @Slot(str)
-    def _on_lang_changed(self, code: str):
-        self._preparation.cancel_other_language_contexts(self._current_media_context())
-        self._set_lang_from_mgr()
+    @Slot()
+    def _reload_language(self):
         self._set_memorial_lang_from_mgr()
-        self._saved_snapshots.clear()
-        self._clear_details()
-        self._overview.mwb_card.set_loading()
-        self._overview.wt_card.set_loading()
-        self._overview.memorial_card.set_loading()
-        self._navigate_to(self._monday, reload=True)
-        self.sync_automatic_downloads()
-
-    @Slot(str)
-    def _on_media_lang_changed(self, _code: str):
-        """
-        JW media language changed: reload meetings with the new code.
-        Use the centralized JW context rather than the interface fallback.
-        """
-        self._preparation.cancel_other_language_contexts(self._current_media_context())
-        self._set_lang_from_mgr()
-        self._set_memorial_lang_from_mgr()
-        self._saved_snapshots.clear()
+        if not self._shell_ready:
+            return
         self._clear_details()
         self._overview.mwb_card.set_loading()
         self._overview.wt_card.set_loading()
@@ -1608,231 +1360,30 @@ class MeetingsWidget(QWidget):
 
     # ── Public ────────────────────────────────────────────────────────────────
 
-    def set_watched_folder(self, path: str) -> None:
-        """Update the linked-folder path used for meeting auto-assignment."""
-        self._watched_folder = path or ""
-        if hasattr(self, "_folder_watcher"):
-            self._folder_watcher.set_root(self._watched_folder)
-        for detail_view in self._details.values():
-            if hasattr(detail_view, "controller"):
-                detail_view.controller.set_sync_root(self._watched_folder)
-        self._do_folder_refresh()
+    @Slot(str)
+    def _set_memorial_sync_root(self, path: str) -> None:
+        for detail in self._details.values():
+            if isinstance(detail, _MemorialDetailView):
+                detail.controller.set_sync_root(path)
 
-    def _on_folder_changed(self, *args):
-        self._wf_debounce.start()
+    @Slot()
+    def _refresh_memorial_sync(self) -> None:
+        self._set_memorial_sync_root(self._destinations.watched_folder)
 
-    def _do_folder_refresh(self):
-        if not getattr(self, "_watched_folder", ""):
-            return
-        for detail_view in self._details.values():
-            if hasattr(detail_view, "controller"):
-                detail_view.controller.inject_linked_folder_media(self._watched_folder)
-
-    def get_service(self) -> "JwpubService":
-        return self._service
-
-    def request_destination_week(self, monday: date, *, force: bool = False) -> None:
-        """Load destination availability without changing the meetings page."""
-
-        if not is_selectable_meeting_week(monday):
-            return
-        self._refresh_saved_snapshots(monday)
-        self.destinationTargetsChanged.emit(monday.isoformat())
-        if force:
-            self._ensure_week(monday, force=True, origin=MeetingRequestOrigin.MANUAL)
-        else:
-            self._refresh_week_content(monday)
-
-    def prepare_destination_meeting(
-        self, monday: date, pub_type: str, *, force: bool = False,
-    ) -> None:
-        if not is_selectable_meeting_week(monday) or pub_type not in {"mwb", "wt"}:
-            return
-        self._preparation.prepare_meeting(self._preparation_key(monday), pub_type, force=force)
-
-    def destination_targets(self, monday: date) -> list[dict[str, object]]:
-        if not is_selectable_meeting_week(monday):
-            return []
-        snapshots = self._saved_snapshots_for(monday)
-        week_data = self._preparation.week_data(self._preparation_key(monday))
-        return [
-            self._destination_target(
-                pub_type,
-                monday,
-                week_data,
-                snapshots.get(pub_type),
-            )
-            for pub_type in ("mwb", "wt")
-        ]
-
-    def open_destination_session(
-        self,
-        monday: date,
-        pub_type: str,
-    ) -> MeetingDestinationSession | None:
-        """Open a stable controller session for one external insertion."""
-
-        if pub_type not in {"mwb", "wt"} or not is_selectable_meeting_week(monday):
-            return None
-        key = monday.isoformat()
-        detail = self._details.get(f"{pub_type}:{key}")
-        if isinstance(detail, StudyDetailView):
-            session = MeetingDestinationSession(
-                detail.controller,
-                owned_controller=False,
-                parent=self,
-            )
-            return self._track_destination_session(session)
-
-        snapshots = self._saved_snapshots_for(monday)
-        snapshot = snapshots.get(pub_type)
-        if snapshot is None:
-            return None
-
-        context = self._current_media_context()
-        controller = self._tree_controller_factory.create(
-            pub_type,
-            context,
-            parent=self,
-        )
-        controller.storageSaved.connect(self._on_detail_tree_saved)
-        controller.storageSaveFailed.connect(self._on_destination_storage_failed)
-        controller.set_sync_root(self._watched_folder)
-        controller.load_saved_tree(snapshot)
-        if self._watched_folder:
-            controller.inject_linked_folder_media(self._watched_folder)
-
-        session = MeetingDestinationSession(
-            controller,
-            owned_controller=True,
-            parent=self,
-        )
-        return self._track_destination_session(session)
-
-    def _track_destination_session(
-        self,
-        session: MeetingDestinationSession,
-    ) -> MeetingDestinationSession:
-        self._destination_sessions.add(session)
-        session.closed.connect(self._destination_sessions.discard)
-        return session
-
-    def _destination_target(
-        self,
-        pub_type: str,
-        monday: date,
-        week_data: WeekData | None,
-        snapshot: MeetingTreeSnapshot | None,
-    ) -> dict[str, object]:
-        state = self._preparation.state(self._preparation_key(monday), pub_type)
-        available = snapshot is not None
-        if available:
-            display_status = "ready"
-        elif state.source_status == "empty":
-            display_status = "unavailable"
-        elif state.error:
-            display_status = "error"
-        elif state.phase == MeetingPreparationPhase.IDLE:
-            display_status = "download"
-        else:
-            display_status = "loading"
-
-        if pub_type == "mwb":
-            title = _tr_ctx("_PubCard", "LIFE & MINISTRY")
-            detail = str(getattr(week_data, "mwb_date_label", "") or "") or str(
-                getattr(week_data, "mwb_week_title", "") or ""
-            )
-            color = str(PALETTE.accent)
-        else:
-            title = _tr_ctx("_PubCard", "WATCHTOWER STUDY")
-            detail = str(getattr(week_data, "wt_study_title", "") or "")
-            color = str(MEETING_PURPLE)
-
-        if snapshot is not None:
-            detail = snapshot.overview.title or detail
-        if not detail:
-            detail = week_label(monday)
-        if display_status == "unavailable" and snapshot is None:
-            detail = _tr_ctx("_PubCard", "No meeting this week")
-        if display_status == "error" and snapshot is None:
-            detail = _tr_ctx("MediaDestinationDialog", "Unavailable — try again")
-
-        return {
-            "pub_type": pub_type,
-            "title": title,
-            "subtitle": detail,
-            "status": display_status,
-            "available": available,
-            "color": color,
-        }
-
-    def _on_destination_storage_failed(self, tree_key: str, error: str) -> None:
-        _notify_meeting_tree_save_failed(self._notifications, tree_key, error)
-
-    def _saved_snapshot_cache_key(self, monday: date) -> str:
-        context = self._current_media_context()
-        return self._saved_snapshot_cache_key_for(
-            monday,
-            context.api_code,
-            context.is_sign_language,
-        )
-
-    def _saved_snapshot_cache_key_for(
-        self,
-        monday: date,
-        language: str,
-        is_sign_language: bool = False,
-    ) -> str:
-        variant = "sign" if is_sign_language else "spoken"
-        return f"{monday.isoformat()}:{language}:{variant}"
-
-    def _refresh_saved_snapshots(
-        self,
-        monday: date,
-    ) -> dict[str, MeetingTreeSnapshot]:
-        context = self._current_media_context()
-        snapshots = self._meeting_tree_store.snapshots_for_week(
-            monday,
-            context.api_code,
-            context.is_sign_language,
-        )
-        cache_key = self._saved_snapshot_cache_key_for(
-            monday,
-            context.api_code,
-            context.is_sign_language,
-        )
-        self._saved_snapshots[cache_key] = snapshots
-        return snapshots
-
-    def _saved_snapshots_for(self, monday: date) -> dict[str, MeetingTreeSnapshot]:
-        cache_key = self._saved_snapshot_cache_key(monday)
-        if cache_key not in self._saved_snapshots:
-            return self._refresh_saved_snapshots(monday)
-        return self._saved_snapshots[cache_key]
-
-    def _saved_snapshot_for(
-        self,
-        pub_type: str,
-        monday: date,
-    ) -> MeetingTreeSnapshot | None:
-        return self._saved_snapshots_for(monday).get(pub_type)
+    def _saved_snapshot_for(self, pub_type: str, monday: date) -> MeetingTreeSnapshot | None:
+        return self._destinations.saved_snapshots(monday).get(pub_type)
 
     def cleanup(self) -> None:
-        """Stop QThread-based services before the main window is destroyed."""
+        """Release the page's views and their visual observers."""
+        self._shell_ready = False
         self.preparation_handle.cancel()
-        self._snapshot_preparation.cancel()
+        if self._snapshot_preparation is not None:
+            self._snapshot_preparation.cancel()
         timer = getattr(self, "_auto_download_timer", None)
         if timer:
             timer.stop()
         self._maintenance_timer.stop()
-        for session in list(self._destination_sessions):
-            session.close()
-        self._destination_sessions.clear()
         self._clear_details()
-        try:
-            self._preparation.shutdown()
-        except Exception:  # noqa: BLE001 - background service shutdown boundary
-            log_ignored_exception(__name__, "Could not shut down meeting preparation")
         try:
             self._memorial_svc.shutdown(delete_when_stopped=True)
         except Exception:  # noqa: BLE001 - background service shutdown boundary

@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..core.meetings.preparation import MeetingPreparationService
 from ..styles.icons import (
     ICON_CLAPPERBOARD,
     ICON_MENU,
@@ -68,6 +67,9 @@ from ..ui.async_load import AsyncLoadHandle
 from .lazy_page_controller import load_browser_widget_type
 
 if TYPE_CHECKING:
+    from ..core.meetings.destinations import MeetingDestinationService
+    from ..widgets.meetings.controller_factory import MeetingTreeControllerFactory
+    from ..widgets.meetings.tree_controller import MeetingTreeController
     from ..core.media.browser_downloads import BrowserDownloadService
     from ..core.network.browser_images import BrowserImageFetchService
     from ..core.playlists.saved import SavedPlaylists
@@ -130,8 +132,8 @@ class MainWindowUiContext:
     timer_bridge: Any
     playlist_storage_paths: Any
     saved_playlists: SavedPlaylists
-    meeting_tree_store: Any
-    meeting_linked_folder_sync: Any
+    meeting_destinations: MeetingDestinationService[MeetingTreeController]
+    meeting_tree_factory: MeetingTreeControllerFactory
     profile_media_store: Any
     jwpub_import_thread_factory: Any
     jwpub_selection_factory: Any
@@ -141,7 +143,6 @@ class MainWindowUiContext:
     cache_deletion_session_factory: Any
     qr_generation_session_factory: Any
     playlist_thumbnail_store: Any
-    meeting_thumbnail_store: Any
     watched_folder_file_store: Any
     watched_folder_playlist_store: Any
     wifi_receive_server_factory: Callable[[QObject], Any]
@@ -150,7 +151,6 @@ class MainWindowUiContext:
     jw_catalog_service_factory: Callable[[QObject], Any]
     jw_catalog_thumbnail_session_factory: Any
     jw_songs_store: Any
-    jwpub_service_factory: Callable[[QObject], Any]
     memorial_service_factory: Callable[[QObject], Any]
 
 
@@ -524,52 +524,19 @@ class MainWindowUiController:
             parent=context.parent,
         )
         timeline.mark("page_playlist_constructed")
-        meeting_publication_service = context.jwpub_service_factory(context.parent)
-        meeting_publication_service.asset_changed.connect(
-            context.media_cache_manager.notify_cached_threadsafe
-        )
-        meeting_preparation_service = MeetingPreparationService(
-            meeting_publication_service,
-            context.meeting_tree_store,
-            context.media_cache_manager,
-            parent=context.parent,
-        )
         meetings_widget = MeetingsWidget(
-            context.lang_manager,
             notifications=context.notifications,
             playback_protection=context.playback_protection,
-            meeting_tree_store=context.meeting_tree_store,
-            profile_media_store=context.profile_media_store,
-            jwpub_import_thread_factory=context.jwpub_import_thread_factory,
-            jwpub_selection_factory=context.jwpub_selection_factory,
             document_conversion_service=context.document_conversion_service,
-            meeting_thumbnail_store=context.meeting_thumbnail_store,
-            watched_folder_file_store=context.watched_folder_file_store,
-            watched_folder_watcher_factory=context.watched_folder_watcher_factory,
-            profile_paths=context.profile_paths,
-            runtime_paths=context.runtime_paths,
             cache_manager=context.media_cache_manager,
-            media_tree_runtime=context.media_tree_runtime,
             jw_catalog_service_factory=context.jw_catalog_service_factory,
-            jw_catalog_thumbnail_session_factory=(context.jw_catalog_thumbnail_session_factory),
+            jw_catalog_thumbnail_session_factory=context.jw_catalog_thumbnail_session_factory,
             jw_songs_store=context.jw_songs_store,
             media_settings=context.media_settings,
-            meeting_linked_folder_sync=context.meeting_linked_folder_sync,
-            publication_service=meeting_publication_service,
-            preparation_service=meeting_preparation_service,
-            active_media_paths_provider=lambda: tuple(
-                path for path in (
-                    context.media_controller.current_url,
-                    context.media_controller.local_path,
-                ) if path
-            ),
+            destinations=context.meeting_destinations,
+            controller_factory=context.meeting_tree_factory,
             memorial_service_factory=context.memorial_service_factory,
-            media_info_queue_factory=self._media_info_queue_factory,
-            projection_aspect_ratio_provider=(context.projection_aspect_ratio_provider),
             parent=context.parent,
-        )
-        meetings_widget.assets_collection_requested.connect(
-            meeting_publication_service.content_settled
         )
         timeline.mark("page_meetings_constructed")
         scenes_widget = DeferredScenesWidget(
@@ -580,7 +547,6 @@ class MainWindowUiController:
             parent=context.parent,
         )
         timeline.mark("page_scenes_constructed")
-        meetings_widget.set_watched_folder(watched_folder)
         settings_widget.general.meetings_auto_download_toggled.connect(
             meetings_widget.set_automatic_download_enabled
         )

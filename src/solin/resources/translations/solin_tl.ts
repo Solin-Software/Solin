@@ -3070,6 +3070,11 @@
         <source>Play</source>
         <translation>I-play</translation>
     </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Hindi available — subukan ulit</translation>
+    </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
@@ -3535,7 +3540,7 @@ Mananatili ang manual na idinagdag na nilalaman, mga trim, framing, at nakabukan
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Walang media na naidagdag.</translation>
     </message>
@@ -3781,6 +3786,28 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Nilu-load…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Hindi kilalang error sa storage.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Hindi ma-save ang mga pagbabago sa pulong.
+Magbakante ng espasyo sa disk o suriin ang mga pahintulot, pagkatapos ay subukan ulit.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Hindi na-save ang mga pagbabago sa pulong</translation>
     </message>
 </context>
 <context>

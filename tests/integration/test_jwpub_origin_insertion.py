@@ -42,7 +42,7 @@ def _meeting():
         _jwpub_selection_factory=selector,
         _media_tree_runtime=SimpleNamespace(operations=_Operations()),
         _jwpub_image_dir=lambda: "images",
-        _node_from_playlist_item=lambda item, title: {"type": "media", "title": title, **item},
+        _node_from_playlist_item=lambda item, title: {"id": title, "type": "media", "title": title, **item},
         _insert_nodes=lambda *args, **kwargs: pending.append((args, kwargs)) or True,
         placement_playlist_ref=lambda: {"items": [], "sections": []},
         parent=lambda: None,

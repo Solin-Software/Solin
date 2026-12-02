@@ -24,6 +24,29 @@ def test_all_declared_languages_have_loadable_catalogs(compiled_translation_cata
 
 
 @pytest.mark.parametrize(
+    "locale",
+    sorted(
+        path.stem for path in (application_translation_root() / "locales").glob("*.json")
+        if path.stem != "en"
+    ),
+)
+def test_meeting_destination_errors_are_localized(
+    compiled_translation_catalogs: Path, locale: str,
+) -> None:
+    translator = QTranslator()
+    assert translator.load(str(compiled_translation_catalogs / f"solin_{locale}.qm"))
+
+    assert translator.translate("MediaDestinationDialog", "Unavailable — try again")
+    assert translator.translate("MeetingTreeStorage", "Unknown storage error.")
+    assert translator.translate("MeetingTreeStorage", "Meeting changes not saved")
+    message = translator.translate(
+        "MeetingTreeStorage",
+        "Could not save meeting changes.\nFree up disk space or check permissions, then try again.\n%1",
+    )
+    assert message.count("%1") == 1
+
+
+@pytest.mark.parametrize(
     ("count", "plural_form"),
     [(0, 1), (1, 0), (2, 1)],
 )

@@ -132,7 +132,7 @@ from .core.integrations.automation.screen_share import (
     execute_stop_share,
     macos_accessibility_trusted,
 )
-from .core.jw.language_context import jw_media_language_context
+from .core.jw.language_context import JWMediaLanguageContext, jw_media_language_context
 from .core.jw.songs import JWSongsStore
 from .core.media.playback import MediaController
 from .core.media.cache import MediaCacheManager
@@ -151,11 +151,21 @@ from .styles.theme import activate_theme, app_stylesheet, apply_application_pale
 from .core.foundation.runtime_paths import ProfilePaths, RuntimePaths
 from .core.foundation.qt_threads import OwnedQThreadRegistry
 from .core.playlists.storage import PlaylistRepository, PlaylistStoragePaths
-from .core.meetings.tree_store import MeetingTreeStore
+from .core.meetings.tree_store import MeetingTreeStore, meeting_snapshot_write_key
+from .core.meetings.destinations import MeetingDestinationService
+from .core.meetings.preparation import MeetingPreparationService
 from .core.foundation.resource_lanes import ResourceLaneRegistry
 from .core.meetings.jwpub_cache import JwpubChecksumStore
 from .core.profiles.models import ProfileInfo
 from .widgets.projection.monitor_manager import MonitorManagerPopup
+from .widgets.meetings.controller_factory import (
+    MeetingTreeControllerDependencies,
+    MeetingTreeControllerFactory,
+)
+from .ui.media_insertion_feedback import (
+    connect_media_duplicate_feedback,
+    notify_meeting_tree_save_failed,
+)
 from .ui.qml.media_destination_presenter import MediaDestinationPresenter
 from .ui.qml.timer_bridge import TimerBridge
 from .ui.window_focus import raise_projection_window
@@ -211,6 +221,7 @@ if TYPE_CHECKING:
     from .core.playlists.cleanup import PlaylistCleanupQueue
     from .core.rendering.document_conversion import DocumentConversionService
     from .ui.media_info import MediaInfoQueue, MediaInfoService
+    from .widgets.meetings.tree_controller import MeetingTreeController
 
 # ── MainWindow ────────────────────────────────────────────────────────────────
 
@@ -665,6 +676,77 @@ class MainWindow(QWidget):
         )
         snapshots.writeCompleted.connect(saved_playlists.snapshot_written)
         snapshots.writeFailed.connect(saved_playlists.snapshot_failed)
+        meeting_publications = service_factories.jwpub(self)
+        meeting_publications.asset_changed.connect(self.media_cache_manager.notify_cached_threadsafe)
+
+        def settle_meeting_edits(tree_key: str) -> None:
+            key = meeting_snapshot_write_key(self.meeting_tree_store.path, tree_key)
+            snapshots.flush_pending(key, retry_failed=True)
+            if snapshots.has_pending_write(key):
+                raise OSError("Meeting changes are still being saved")
+
+        try:
+            meeting_preparation = MeetingPreparationService(
+                meeting_publications, self.meeting_tree_store, self.media_cache_manager, parent=self,
+                settle_tree_edits=settle_meeting_edits,
+            )
+        except BaseException:  # noqa: BLE001 - release the publication worker after partial startup
+            meeting_publications.shutdown(delete_when_stopped=True)
+            raise
+
+        def projection_aspect_ratio():
+            return projection_aspect_ratio_from_windows(tuple(self.projection_session.projection_windows))
+
+        meeting_tree_factory = MeetingTreeControllerFactory(MeetingTreeControllerDependencies(
+            service=meeting_publications,
+            store=self.meeting_tree_store,
+            profile_media_store=profile_media_store,
+            meeting_thumbnail_store=meeting_thumbnail_store,
+            watched_folder_file_store=watched_folder_file_store,
+            jwpub_import_thread_factory=jwpub_import_thread_factory,
+            jwpub_selection_factory=jwpub_selection_factory,
+            document_conversion_service=document_conversion_service,
+            profile_paths=self.profile_paths,
+            runtime_paths=self.runtime_paths,
+            cache_manager=self.media_cache_manager,
+            media_tree_runtime=self.media_tree_runtime,
+            linked_folder_sync=self.meeting_linked_folder_sync,
+            media_info_queue_factory=media_info_queue_factory,
+            projection_aspect_ratio_provider=projection_aspect_ratio,
+            active_media_paths_provider=lambda: tuple(
+                path for path in (self.media_ctrl.current_url, self.media_ctrl.local_path) if path
+            ),
+        ))
+
+        def create_destination_controller(
+            pub_type: str, language: JWMediaLanguageContext, owner: QObject,
+        ) -> MeetingTreeController:
+            controller = meeting_tree_factory.create(pub_type, language, parent=owner)
+            connect_media_duplicate_feedback(controller, self.notifications)
+            return controller
+
+        try:
+            self._meeting_destinations = MeetingDestinationService(
+                meeting_preparation,
+                meeting_publications,
+                create_controller=create_destination_controller,
+                language_context=lambda: jw_media_language_context(self.lang, default_api_code="T"),
+                auto_download=self._media_settings.meetings_auto_download,
+                watched_folder=self._watched_folder_settings.path(),
+                watched_folder_watcher_factory=watched_folder_watcher_factory,
+                parent=self,
+            )
+        except BaseException:  # noqa: BLE001 - release the preparation workers after partial startup
+            meeting_preparation.shutdown()
+            raise
+        self._meeting_destinations.save_failed.connect(
+            partial(notify_meeting_tree_save_failed, self.notifications)
+        )
+        self.lang.language_changed.connect(self._meeting_destinations.update_language)
+        self.lang.jw_lang_service.media_language_changed.connect(
+            self._meeting_destinations.update_language
+        )
+        startup.mark("meetings_controller_factory_ready")
         self._ui_controller = MainWindowUiController(
             MainWindowUiContext(
                 projection_playback=self._projection_playback,
@@ -716,17 +798,13 @@ class MainWindow(QWidget):
                 talk_theme_settings=profile_settings_bundle.talk_theme,
                 talk_theme_output_settings=talk_theme_output_settings,
                 window_geometry_settings=profile_settings_bundle.window_geometry,
-                projection_aspect_ratio_provider=(
-                    lambda: projection_aspect_ratio_from_windows(
-                        tuple(self.projection_session.projection_windows)
-                    )
-                ),
+                projection_aspect_ratio_provider=projection_aspect_ratio,
                 background_song_service=self._background_song_service,
                 timer_bridge=self.timer_bridge,
                 playlist_storage_paths=self.playlist_storage_paths,
                 saved_playlists=saved_playlists,
-                meeting_tree_store=self.meeting_tree_store,
-                meeting_linked_folder_sync=self.meeting_linked_folder_sync,
+                meeting_destinations=self._meeting_destinations,
+                meeting_tree_factory=meeting_tree_factory,
                 profile_media_store=profile_media_store,
                 jwpub_import_thread_factory=jwpub_import_thread_factory,
                 jwpub_selection_factory=jwpub_selection_factory,
@@ -736,7 +814,6 @@ class MainWindow(QWidget):
                 cache_deletion_session_factory=cache_deletion_session_factory,
                 qr_generation_session_factory=qr_generation_session_factory,
                 playlist_thumbnail_store=playlist_thumbnail_store,
-                meeting_thumbnail_store=meeting_thumbnail_store,
                 watched_folder_file_store=watched_folder_file_store,
                 watched_folder_playlist_store=watched_folder_playlist_store,
                 wifi_receive_server_factory=wifi_receive_server_factory,
@@ -745,7 +822,6 @@ class MainWindow(QWidget):
                 jw_catalog_service_factory=jw_catalog_service_factory,
                 jw_catalog_thumbnail_session_factory=(jw_catalog_thumbnail_session_factory),
                 jw_songs_store=self.jw_songs_store,
-                jwpub_service_factory=service_factories.jwpub,
                 memorial_service_factory=service_factories.memorial,
             ),
             MainWindowUiHandlers(
@@ -822,7 +898,7 @@ class MainWindow(QWidget):
         )
         self._media_destinations = MediaDestinationPresenter(
             playlists=self._saved_playlist_destinations,
-            meetings=self.meetings_widget,
+            meetings=self._meeting_destinations,
             assets=self._playlist_imports,
             notifications=self.notifications,
             parent=self,
@@ -944,7 +1020,7 @@ class MainWindow(QWidget):
                 playlist_edit_is_temp=lambda: getattr(
                     self.playlist_widget, "is_temporary_edit", False
                 ),
-                meeting_service=lambda: self.meetings_widget.get_service(),
+                meeting_service=lambda: meeting_publications,
                 dialog_parent=self,
                 sjjm_announce_mode=self._media_settings.sjjm_announce_mode,
                 start_videos_paused=self._media_settings.start_videos_paused,
@@ -1058,6 +1134,7 @@ class MainWindow(QWidget):
                 refresh_timer_meeting_schedule=self.timer_operations.on_meeting_schedule_changed,
                 open_meeting_schedule_settings=self._open_meeting_schedule_settings,
                 on_remote_control_settings_changed=self._on_remote_control_settings_changed,
+                set_meeting_watched_folder=self._meeting_destinations.set_watched_folder,
             ),
         )
         startup.mark("projection_controllers_ready")
@@ -1132,6 +1209,7 @@ class MainWindow(QWidget):
                 queue_pending_deletion=queue_pending_deletion,
                 cleanup_lazy_pages=self._lazy_pages.cleanup_browser,
                 cancel_ui_preparation=self._ui_preparation.cancel,
+                shutdown_meeting_destinations=self._meeting_destinations.shutdown,
                 flush_playlist_recovery=partial(
                     saved_playlists.flush_strict_rollback,
                     partial(snapshots.flush_pending, retry_failed=True),
@@ -1912,7 +1990,7 @@ class MainWindow(QWidget):
             return
         self._closing = True
 
-        self._close_saved_playlist_destinations()
+        self._close_media_destinations()
         if self._shutdown_controller is not None:
             self._shutdown_controller.shutdown()
         release_asset = getattr(self, "_release_projection_asset", None)
@@ -1931,10 +2009,15 @@ class MainWindow(QWidget):
         self._construction_cleanup.close()
         self._construction_finalized = True
 
-    def _close_saved_playlist_destinations(self) -> None:
+    def _close_media_destinations(self) -> None:
         presenter = getattr(self, "_media_destinations", None)
         if presenter is not None:
             presenter.close()
+        self._partial_cleanup_method(
+            "meeting destination sessions",
+            getattr(self, "_meeting_destinations", None),
+            "close",
+        )
         destinations = getattr(self, "_saved_playlist_destinations", None)
         if destinations is not None:
             self._partial_cleanup_call(
@@ -1944,7 +2027,7 @@ class MainWindow(QWidget):
             )
 
     def _abort_partial_resources(self) -> None:
-        self._close_saved_playlist_destinations()
+        self._close_media_destinations()
         release_asset = getattr(self, "_release_projection_asset", None)
         if release_asset is not None:
             self._partial_cleanup_call("publication projection lease", release_asset)
@@ -2024,6 +2107,11 @@ class MainWindow(QWidget):
                 getattr(self, attribute, None),
                 "cleanup",
             )
+        self._partial_cleanup_method(
+            "meeting destination service",
+            getattr(self, "_meeting_destinations", None),
+            "shutdown",
+        )
         lazy_pages = getattr(self, "_lazy_pages", None)
         self._partial_cleanup_method("lazy browser", lazy_pages, "cleanup_browser")
 

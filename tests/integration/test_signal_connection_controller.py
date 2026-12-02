@@ -104,7 +104,6 @@ class _WindowStub:
             ),
             remote=_signal_namespace("settings.remote", "remote_control_settings_changed"),
         )
-        self.meetings_widget.set_watched_folder = _slot("meetings_set_watched_folder")
 
         self._obs_service = _signal_namespace(
             "obs",
@@ -222,6 +221,7 @@ def _handlers(
         background_song_service=window._background_song_service,
         projection_integrations=window._projection_integrations,
         open_meeting_schedule_settings=_slot("open_meeting_schedule_settings"),
+        set_meeting_watched_folder=_slot("set_meeting_watched_folder"),
         on_remote_control_settings_changed=(
             on_remote_control_settings_changed or _slot("remote_control_settings_changed")
         ),
@@ -264,7 +264,7 @@ def test_connect_signals_wires_expected_signal_graph():
     ]
     assert window.settings_widget.general.watched_folder_changed.connected == [
         window.playlist_widget.set_watched_folder,
-        window.meetings_widget.set_watched_folder,
+        controller._handlers.set_meeting_watched_folder,
     ]
     assert window.settings_widget.remote.remote_control_settings_changed.connected == [changed]
     assert window.settings_widget.general.yearly_text_changed.connected == [

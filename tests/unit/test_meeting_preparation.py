@@ -44,11 +44,19 @@ class _PublicationService(QObject):
     context_progress = Signal(str, str, int, str, bool, int)
     context_error = Signal(str, str, str, str, bool, int)
     context_load_finished = Signal(str, str, bool, int)
+    content_settled = Signal()
+    media_resolved = Signal(str, object)
 
     def __init__(self) -> None:
         super().__init__()
         self.loads: list[dict[str, object]] = []
         self.shutdown_calls = 0
+
+    def set_lang(self, _language):
+        pass
+
+    def set_sign_language(self, _is_sign_language):
+        pass
 
     def load_week(self, monday, force=False, **context) -> None:
         self.loads.append({"monday": monday, "force": force, **context})
