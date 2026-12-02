@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 from shiboken6 import isValid
 
-from solin.core.media.destinations import MediaDestinationOutcome
+from solin.core.media.destinations import MediaDestinationOutcome, MeetingDestinationTarget
+from solin.core.media.insertion import MediaInsertResult
 from solin.core.meetings.catalog_placement import MeetingCatalogPlaylistRef
 from solin.core.meetings.tree_store import parse_meeting_tree_key
 
@@ -15,8 +17,6 @@ from solin.core.meetings.tree_store import parse_meeting_tree_key
 class MeetingDestinationSession(QObject):
     """Keep a live or headless meeting controller stable through one insertion."""
 
-    completed = Signal(object)
-    failed = Signal(str)
     closed = Signal(object)
 
     def __init__(self, controller, *, owned_controller: bool, parent=None) -> None:
@@ -60,23 +60,26 @@ class MeetingDestinationSession(QObject):
         self.controller.load_saved_tree(snapshot)
 
     def add_items(
-        self,
-        items: list[dict[str, Any]],
-        *,
-        list_id: str,
-        insert_index: int,
-    ) -> None:
+        self, items: list[dict[str, Any]], target: MeetingDestinationTarget, /
+    ) -> MediaInsertResult | str | None:
         if self._closed:
-            return
+            return None
         result = self.controller.add_external_media_items(
             items,
-            list_id=list_id,
-            insert_index=insert_index,
+            list_id=target.list_id,
+            insert_index=target.insert_index,
         )
         if result.added_count or result.duplicate_count:
-            self.completed.emit(result)
-        else:
-            self.failed.emit(self.tr("No media could be added."))
+            return result
+        return self.tr("No media could be added.")
+
+    def watch_closed(self, callback: Callable[[], None], /) -> Callable[[], None]:
+        connection = self.closed.connect(lambda _session: callback())
+
+        def unwatch() -> None:
+            QObject.disconnect(connection)
+
+        return unwatch
 
     def import_publications(self, paths: list[str]) -> MediaDestinationOutcome | None:
         """Select publication contents and placement within this meeting session."""

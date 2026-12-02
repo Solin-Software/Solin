@@ -3074,7 +3074,7 @@
 <context>
     <name>MediaDestinationNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/media_destination_controller.py" line="+60"/>
+        <location filename="../../ui/qml/media_destination_presenter.py" line="+63"/>
         <source>%n item(s) added to the meeting</source>
         <translation>
             <numerusform>%n item ang naidagdag sa pagpupulong</numerusform>
@@ -3082,22 +3082,22 @@
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Could not prepare this media.</source>
         <translation>Hindi maihanda ang media na ito.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This playlist is no longer available. Choose another one.</source>
         <translation>Hindi na available ang playlist na ito. Pumili ng iba.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid meeting week.</source>
         <translation>Hindi wastong linggo ng pagpupulong.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This meeting is not available yet. Try loading the week again.</source>
         <translation>Hindi pa available ang pagpupulong na ito. Subukang i-load muli ang linggo.</translation>
     </message>
@@ -3107,7 +3107,7 @@
         <translation>Hindi na available ang napiling pagpupulong.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>No media was available to add.</source>
         <translation>Walang available na media na maidaragdag.</translation>
     </message>
@@ -3535,7 +3535,7 @@ Mananatili ang manual na idinagdag na nilalaman, mga trim, framing, at nakabukan
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+73"/>
+        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
         <source>No media could be added.</source>
         <translation>Walang media na naidagdag.</translation>
     </message>

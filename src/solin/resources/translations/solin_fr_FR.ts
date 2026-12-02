@@ -3074,7 +3074,7 @@
 <context>
     <name>MediaDestinationNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/media_destination_controller.py" line="+60"/>
+        <location filename="../../ui/qml/media_destination_presenter.py" line="+63"/>
         <source>%n item(s) added to the meeting</source>
         <translation>
             <numerusform>%n élément ajouté à la réunion</numerusform>
@@ -3082,22 +3082,22 @@
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Could not prepare this media.</source>
         <translation>Impossible de préparer ce média.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This playlist is no longer available. Choose another one.</source>
         <translation>Cette playlist n’est plus disponible. En choisir une autre.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid meeting week.</source>
         <translation>Semaine de réunion non valide.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This meeting is not available yet. Try loading the week again.</source>
         <translation>Cette réunion n’est pas encore disponible. Recharger la semaine.</translation>
     </message>
@@ -3107,7 +3107,7 @@
         <translation>La réunion sélectionnée n’est plus disponible.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>No media was available to add.</source>
         <translation>Aucun média n’était disponible à ajouter.</translation>
     </message>
@@ -3535,7 +3535,7 @@ Le contenu ajouté manuellement, les découpes, le cadrage et l’état déplié
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+73"/>
+        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
         <source>No media could be added.</source>
         <translation>Aucun média n’a pu être ajouté.</translation>
     </message>

@@ -130,7 +130,6 @@ class _WindowStub:
         )
         self._media_destinations = SimpleNamespace(
             route=_slot("route_media_destination"),
-            route_projected_media=_slot("route_projected_media"),
         )
         self._auto_key_projection = SimpleNamespace(on_media_state=_slot("on_media_state"))
         self._projection_targets = SimpleNamespace(
@@ -214,7 +213,7 @@ def _handlers(
         media_projection=window._media_projection,
         timer_projection=window._timer_projection,
         playlist_imports=window._playlist_imports,
-        media_destinations=window._media_destinations,
+        route_media_destination=window._media_destinations.route,
         auto_key_projection=window._auto_key_projection,
         projection_stop=window._projection_stop,
         projection_targets=window._projection_targets,
@@ -252,6 +251,9 @@ def test_connect_signals_wires_expected_signal_graph():
         window._media_destinations.route
     ]
     assert window.playlist_widget.media_destination_requested.connected == [
+        window._media_destinations.route
+    ]
+    assert window.proj_bar.add_to_destination_requested.connected == [
         window._media_destinations.route
     ]
     assert window.meetings_widget.set_as_idle_requested.connected == [

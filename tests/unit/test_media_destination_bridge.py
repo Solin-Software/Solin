@@ -5,7 +5,6 @@ import pytest
 from solin.core.media.destinations import (
     create_media_destination_request,
     MediaDestinationAsset,
-    MediaDestinationKind,
     MediaRouteAction,
     MeetingDestinationTarget,
     PlaylistDestinationTarget,
@@ -70,7 +69,7 @@ def test_play_finishes_without_selecting_a_destination() -> None:
     assert finished == [True]
     assert bridge.result is not None
     assert bridge.result.action is MediaRouteAction.PLAY
-    assert bridge.result.destination is None
+    assert bridge.result.target is None
 
 
 def test_add_action_preserves_one_continuous_wizard_history() -> None:
@@ -96,24 +95,19 @@ def test_playlist_selection_returns_a_typed_target() -> None:
     )
 
     bridge.choosePlaylist("two", "Two")
-    bridge.prepare_playlist_selection(
-        playlist_id="two",
-        playlist_name="Two",
-        placement_options=[],
-    )
+    bridge.prepare_selection(PlaylistDestinationTarget("two", "Two"), [])
 
     assert requested == [("two", "Two")]
     assert bridge.result is not None
-    assert bridge.result.destination is MediaDestinationKind.PLAYLIST
+    assert bridge.result.action is MediaRouteAction.ADD
     assert bridge.result.target == PlaylistDestinationTarget("two", "Two")
 
 
 def test_playlist_selection_uses_shared_placement_choice() -> None:
     bridge = _bridge()
-    bridge.prepare_playlist_selection(
-        playlist_id="two",
-        playlist_name="Two",
-        placement_options=[
+    bridge.prepare_selection(
+        PlaylistDestinationTarget("two", "Two"),
+        [
             {
                 "id": "section:talk",
                 "label": "Talk",
@@ -179,10 +173,9 @@ def test_stale_meeting_response_does_not_replace_selected_week() -> None:
 def test_small_meeting_tree_inserts_at_end_without_extra_prompt() -> None:
     bridge = _bridge()
     monday = bridge.weekMonday
-    bridge.prepare_meeting_selection(
-        monday=monday,
-        pub_type="mwb",
-        placement_options=[],
+    bridge.prepare_selection(
+        MeetingDestinationTarget(monday, "mwb", "root", END_OF_LIST_INDEX),
+        [],
     )
 
     assert bridge.result is not None
@@ -196,10 +189,9 @@ def test_small_meeting_tree_inserts_at_end_without_extra_prompt() -> None:
 
 def test_meeting_placement_rejects_unknown_choice() -> None:
     bridge = _bridge()
-    bridge.prepare_meeting_selection(
-        monday=bridge.weekMonday,
-        pub_type="wt",
-        placement_options=[{"id": "top", "label": "Top", "type": "position", "color": ""}],
+    bridge.prepare_selection(
+        MeetingDestinationTarget(bridge.weekMonday, "wt", "root", END_OF_LIST_INDEX),
+        [{"id": "top", "label": "Top", "type": "position", "color": ""}],
     )
 
     bridge.confirmPlacement("unknown")
@@ -239,6 +231,22 @@ def test_meeting_error_retry_reloads_selected_week() -> None:
 
     assert bridge.step == "meeting"
     assert requested == [(bridge.weekMonday, True)]
+
+
+def test_expired_meeting_placement_retry_restores_back_navigation() -> None:
+    bridge = _bridge()
+    bridge.showMeetings()
+    bridge.prepare_selection(
+        MeetingDestinationTarget(bridge.weekMonday, "mwb", "root", END_OF_LIST_INDEX),
+        [{"id": "top", "label": "Top", "type": "position", "color": ""}],
+    )
+    assert bridge.step == "placement"
+
+    bridge.show_meeting_error("Unavailable")
+    bridge.retry()
+    assert bridge.step == "meeting"
+    bridge.back()
+    assert bridge.step == "destination"
 
 
 def test_manual_download_targets_one_meeting_and_coalesces_repeated_clicks() -> None:

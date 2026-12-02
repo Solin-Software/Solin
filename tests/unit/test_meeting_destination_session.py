@@ -4,10 +4,13 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject
 from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
 
-from solin.core.media.destinations import MediaDestinationOutcome
+from solin.core.media.destinations import MediaDestinationOutcome, MeetingDestinationTarget
 from solin.core.media.insertion import MediaInsertResult
 from solin.widgets.meetings.destinations import MeetingDestinationSession
 from solin.widgets.meetings.tree_controller import MeetingTreeController
+
+
+_TARGET = MeetingDestinationTarget("2026-05-25", "mwb", "root", 0)
 
 
 class _ControllerStub(QObject):
@@ -39,38 +42,26 @@ class _ControllerStub(QObject):
 def test_session_reports_completion_only_after_controller_accepts_insert() -> None:
     controller = _ControllerStub(1)
     session = MeetingDestinationSession(controller, owned_controller=False)
-    completed = []
-    failed = []
-    session.completed.connect(completed.append)
-    session.failed.connect(failed.append)
+    items = [{"title": "Clip", "url": "clip.mp4"}]
 
-    session.add_items(
-        [{"title": "Clip", "url": "clip.mp4"}],
-        list_id="root",
-        insert_index=0,
-    )
+    result = session.add_items(items, _TARGET)
 
-    assert len(completed) == 1
-    assert completed[0].added_count == 1
-    assert failed == []
+    assert controller.calls == [(items, _TARGET.list_id, _TARGET.insert_index)]
+    assert isinstance(result, MediaInsertResult)
+    assert result.added_items == tuple(items)
 
 
 def test_session_reports_failed_or_rejected_persistence() -> None:
     controller = _ControllerStub(0)
     session = MeetingDestinationSession(controller, owned_controller=False)
-    completed = []
-    failed = []
-    session.completed.connect(completed.append)
-    session.failed.connect(failed.append)
+    items = [{"title": "Clip", "url": "clip.mp4"}]
 
-    session.add_items(
-        [{"title": "Clip", "url": "clip.mp4"}],
-        list_id="root",
-        insert_index=0,
-    )
+    result = session.add_items(items, _TARGET)
 
-    assert completed == []
-    assert failed == ["No media could be added."]
+    assert isinstance(result, str) and result
+    session.close()
+    assert session.add_items(items, _TARGET) is None
+    assert len(controller.calls) == 1
 
 
 def test_session_reports_duplicate_separately() -> None:
@@ -79,17 +70,12 @@ def test_session_reports_duplicate_separately() -> None:
         duplicate_items=tuple(items)
     )
     session = MeetingDestinationSession(controller, owned_controller=False)
-    completed = []
-    session.completed.connect(completed.append)
 
-    session.add_items(
-        [{"title": "Clip", "url": "clip.mp4"}],
-        list_id="root",
-        insert_index=0,
-    )
+    result = session.add_items([{"title": "Clip", "url": "clip.mp4"}], _TARGET)
 
-    assert len(completed) == 1
-    assert completed[0].duplicate_count == 1
+    assert isinstance(result, MediaInsertResult)
+    assert result.added_count == 0
+    assert result.duplicate_count == 1
 
 
 def test_owned_session_cleans_up_headless_controller_once() -> None:

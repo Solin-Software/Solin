@@ -745,7 +745,6 @@ def test_shell_composition_controllers_do_not_store_main_window():
         "live_integration_controller.py",
         "main_window_bootstrap_controller.py",
         "main_window_ui_controller.py",
-        "media_destination_controller.py",
         "media_projection_controller.py",
         "navigation_controller.py",
         "open_media_controller.py",
@@ -2223,9 +2222,8 @@ def test_media_destination_selection_stays_centralized() -> None:
     assert not (source_root / "widgets" / "media_download_action_dialog.py").exists()
     assert not (source_root / "widgets" / "playlist" / "target_dialog.py").exists()
     assert not (source_root / "controllers" / "wifi_playlist_controller.py").exists()
+    assert not (source_root / "controllers" / "media_destination_controller.py").exists()
 
-    coordinator = source_root / "controllers" / "media_destination_controller.py"
-    assert coordinator.exists()
     for relative in (
         "controllers/wifi_media_controller.py",
         "widgets/browser/downloads.py",
@@ -2233,6 +2231,18 @@ def test_media_destination_selection_stays_centralized() -> None:
         text = (source_root / relative).read_text(encoding="utf-8")
         assert "PlaylistDestinationTarget" not in text
         assert "MeetingDestinationTarget" not in text
+
+
+def test_media_destination_flow_is_independent_of_the_desktop_ui() -> None:
+    flow = PROJECT_ROOT / "src" / "solin" / "core" / "media" / "destination_flow.py"
+    desktop_layers = {("solin", "ui"), ("solin", "widgets"), ("solin", "controllers")}
+    violations = [
+        _display(flow, node)
+        for node in _imports(flow)
+        for target, _ in _dependency_targets(CODEBASES[0], flow, node)
+        if target[:1] in {("PySide6",), ("shiboken6",)} or target[:2] in desktop_layers
+    ]
+    assert violations == []
 
 
 def test_live_and_headless_meeting_trees_share_one_controller_factory() -> None:
@@ -2266,13 +2276,12 @@ def test_meeting_preparation_is_the_only_weekly_prefetch_pipeline() -> None:
 
 def test_main_window_wires_media_destination_to_the_signal_graph() -> None:
     path = PROJECT_ROOT / "src" / "solin" / "main_window.py"
-    calls = {
-        node.func.id: {keyword.arg for keyword in node.keywords}
+    handlers = next(
+        node
         for node in ast.walk(_tree(path))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id in {"MediaDestinationContext", "MainWindowSignalHandlers"}
-    }
-
-    assert "media_destinations" not in calls["MediaDestinationContext"]
-    assert "media_destinations" in calls["MainWindowSignalHandlers"]
+        and node.func.id == "MainWindowSignalHandlers"
+    )
+    route = next(keyword.value for keyword in handlers.keywords if keyword.arg == "route_media_destination")
+    assert isinstance(route, ast.Attribute) and route.attr == "route"

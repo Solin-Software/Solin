@@ -210,7 +210,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
     timer_updated       = Signal(int, int)
     timer_blink         = Signal(bool)
     playlist_navigate   = Signal(int)        # absolute index for manual previous/next navigation
-    add_to_destination_requested = Signal(str, str, object)  # url, title, metadata
+    add_to_destination_requested = Signal(object)  # MediaDestinationRequest
     send_to_temp_playlist_requested = Signal(list)  # items in the current playlist
     source_duration_discovered = Signal(str, int)  # playlist item id, original duration ms
     monitor_manager_requested = Signal(object)   # QWidget (the button) for popup positioning

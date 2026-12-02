@@ -69,7 +69,7 @@ class _WindowStub:
 def _controller(window):
     return WifiMediaController(
         WifiMediaContext(
-            destination_controller=window.destination_controller,
+            route_destination=window.destination_controller.route,
             wifi_receive_widget=lambda: window.wifi_receive_widget,
         ),
         WifiMediaHandlers(

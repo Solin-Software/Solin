@@ -6,7 +6,10 @@ from collections.abc import Mapping
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QPixmap
 
+from solin.core.media.destinations import create_media_destination_request
 from solin.core.media.download_storage import completed_cached_path
+from solin.core.media.playback_request import TICKS_PER_MILLISECOND
+from solin.core.playlists.items import create_playlist_item
 from solin.core.projection.idle_media import existing_idle_media_path
 from solin.styles.icons import ICON_PANEL_RIGHT, ICON_SKIP_NEXT, ICON_SKIP_PREV, make_icon
 from solin.styles.theme import PALETTE
@@ -112,16 +115,15 @@ class ProjectionPlaylistMixin:
     def _on_panel_item_clicked(self, index: int):
         self.playlist_navigate.emit(index)
 
-    def _on_add_to_destination_clicked(self):
-        url = ""
-        title = ""
-        meta = {}
-
-        if self._playback.queue.items and self._playback.queue.index < len(self._playback.queue.items):
-            item = self._playback.queue.items[self._playback.queue.index]
-            url = item.get("url", "")
-            title = item.get("title", "")
-            meta = {
+    def _on_add_to_destination_clicked(self) -> None:
+        queue = self._playback.queue
+        if 0 <= queue.index < len(queue.items):
+            item = queue.items[queue.index]
+            url = item.get("url")
+            if not isinstance(url, str) or not url:
+                return
+            title = item.get("title")
+            metadata = {
                 k: item.get(k)
                 for k in (
                     "key_symbol",
@@ -138,22 +140,29 @@ class ProjectionPlaylistMixin:
                 )
                 if item.get(k) is not None
             }
-            live_dur = self.media.duration
-            if live_dur and live_dur > 0 and not meta.get("base_duration_ticks"):
-                meta["base_duration_ticks"] = live_dur * 10_000
+            media_type = str(metadata.pop("type", ""))
+            if media_type:
+                metadata["type"] = media_type
+            live_duration = self.media.duration
+            if live_duration and live_duration > 0 and not metadata.get("base_duration_ticks"):
+                metadata["base_duration_ticks"] = live_duration * TICKS_PER_MILLISECOND
         elif self._mode == "image":
-            title = self.ov_title.text()
-            if not self._image_file_path or not os.path.isfile(self._image_file_path):
-                return
             url = self._image_file_path
-            meta = {"type": "image"}
+            if not url or not os.path.isfile(url):
+                return
+            title = self.ov_title.text()
+            metadata = {"type": "image"}
         else:
             return
 
-        if not title and not url:
-            return
-
-        self.add_to_destination_requested.emit(url, title, meta)
+        destination_item = create_playlist_item(
+            title=title if isinstance(title, str) else "",
+            url=url,
+            **metadata,
+        )
+        request = create_media_destination_request(destination_item)
+        if request is not None:
+            self.add_to_destination_requested.emit(request)
 
     def _on_send_to_temp_playlist(self):
         if not self._playback.queue.items or self._playback.queue.from_saved_playlist:
