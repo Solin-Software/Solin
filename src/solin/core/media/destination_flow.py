@@ -366,7 +366,7 @@ class MediaDestinationFlow:
 
         try:
             self._prepare_assets(add_prepared)
-        except BaseException:
+        except BaseException:  # noqa: BLE001 - close the meeting session if preparation raises before returning
             session.close()
             raise
 
