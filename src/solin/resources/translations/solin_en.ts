@@ -2809,7 +2809,7 @@
 <context>
     <name>MediaDestinationNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/media_destination_controller.py" line="+60"/>
+        <location filename="../../ui/qml/media_destination_presenter.py" line="+63"/>
         <source>%n item(s) added to the meeting</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -2817,22 +2817,22 @@
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Could not prepare this media.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This playlist is no longer available. Choose another one.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid meeting week.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This meeting is not available yet. Try loading the week again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2842,7 +2842,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>No media was available to add.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3098,7 +3098,7 @@ Manually added content, trims, framing and expanded state will be kept.</source>
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+73"/>
+        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
         <source>No media could be added.</source>
         <translation type="unfinished"></translation>
     </message>

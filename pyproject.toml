@@ -150,6 +150,8 @@ include = [
     "src/solin/ui/qml/quick_toolbar.py",
     "src/solin/ui/qml/jwpub_selection.py",
     "src/solin/ui/qml/jwpub_selection_model.py",
+    "src/solin/ui/qml/media_destination.py",
+    "src/solin/ui/qml/media_destination_presenter.py",
     "src/solin/ui/qml/scenes.py",
     "src/solin/ui/qml/scenes_bridge.py",
     "src/solin/ui/qml/scenes_models.py",

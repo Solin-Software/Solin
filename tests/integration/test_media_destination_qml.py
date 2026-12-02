@@ -6,11 +6,13 @@ import sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtGui import QAccessible
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
+from solin.core.media.destinations import PlaylistDestinationTarget
 from solin.styles.theme import PALETTE
 from solin.ui.qml.host import configure_qml_host
 from solin.ui.qml.media_destination import (
@@ -103,10 +105,9 @@ def test_media_destination_qml_loads_and_follows_bridge_steps() -> None:
         - 4
     )
 
-    bridge.prepare_playlist_selection(
-        playlist_id="one",
-        playlist_name="Sunday",
-        placement_options=[{"id": "top", "label": "Top", "type": "position", "color": ""}],
+    bridge.prepare_selection(
+        PlaylistDestinationTarget("one", "Sunday"),
+        [{"id": "top", "label": "Top", "type": "position", "color": ""}],
     )
     _APP.processEvents()
     assert "Top" in _visible_texts(widget.quickWindow().contentItem())
@@ -182,3 +183,56 @@ def test_native_dialog_centers_on_its_parent_window() -> None:
 
     dialog.close()
     parent.close()
+
+
+@pytest.mark.usefixtures("all_controls_tab_focus")
+@pytest.mark.parametrize("status", ["download", "error"])
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space])
+def test_meeting_preparation_action_is_keyboard_accessible(status, key) -> None:
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    bridge = MediaDestinationBridge(
+        media_title="Synthetic", item_count=1, can_play=False, playlists=(),
+    )
+    bridge.showMeetings()
+    bridge.update_meeting_targets(bridge.weekMonday, [
+        {"pub_type": "mwb", "title": "Midweek", "available": False, "status": status},
+        {"pub_type": "wt", "title": "Weekend", "available": True, "status": "ready"},
+    ])
+    requested = []
+    bridge.meetingDownloadRequested.connect(lambda *args: requested.append(args))
+    dialog = MediaDestinationDialog(bridge)
+    try:
+        dialog.show()
+        dialog.activateWindow()
+        app.processEvents()
+        root = dialog.qml_widget.rootObject()
+        assert root is not None
+
+        def items(item):
+            yield item
+            for child in item.childItems():
+                yield from items(child)
+
+        actions = [
+            item for item in items(root)
+            if item.objectName() == "meetingPreparationAction" and item.isVisible()
+        ]
+        assert len(actions) == 1
+        action = actions[0]
+        accessible = QAccessible.queryAccessibleInterface(action)
+        assert accessible is not None
+        assert accessible.role() == QAccessible.Role.Button
+        assert accessible.text(QAccessible.Text.Name) == action.property("text")
+
+        dialog.qml_widget.setFocus()
+        root.forceActiveFocus()
+        QTest.keyClick(dialog.qml_widget, Qt.Key.Key_Tab)
+        assert action.hasActiveFocus()
+        QTest.keyClick(dialog.qml_widget, key)
+
+        assert requested == [("mwb", bridge.weekMonday, status == "error")]
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

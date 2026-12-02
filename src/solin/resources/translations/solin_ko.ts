@@ -3059,29 +3059,29 @@
 <context>
     <name>MediaDestinationNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/media_destination_controller.py" line="+60"/>
+        <location filename="../../ui/qml/media_destination_presenter.py" line="+63"/>
         <source>%n item(s) added to the meeting</source>
         <translation>
             <numerusform>집회에 항목 %n개를 추가했습니다</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Could not prepare this media.</source>
         <translation>이 미디어를 준비할 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This playlist is no longer available. Choose another one.</source>
         <translation>이 재생목록은 더 이상 사용할 수 없습니다. 다른 것을 선택하십시오.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid meeting week.</source>
         <translation>집회 주가 올바르지 않습니다.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This meeting is not available yet. Try loading the week again.</source>
         <translation>이 집회는 아직 사용할 수 없습니다. 주를 다시 로드해 보십시오.</translation>
     </message>
@@ -3091,7 +3091,7 @@
         <translation>선택한 집회는 더 이상 사용할 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>No media was available to add.</source>
         <translation>추가할 수 있는 미디어가 없었습니다.</translation>
     </message>
@@ -3518,7 +3518,7 @@ Manually added content, trims, framing and expanded state will be kept.</source>
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+73"/>
+        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
         <source>No media could be added.</source>
         <translation>미디어를 추가할 수 없습니다.</translation>
     </message>

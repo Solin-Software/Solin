@@ -12,6 +12,7 @@ from solin.controllers.playback_protection_controller import PlaybackProtectionC
 from solin.controllers.projection_playback_operations import ProjectionPlaybackOperations
 from solin.core.foundation.runtime_paths import ProfilePaths
 from solin.core.foundation.settings_store import SettingsStore
+from solin.core.media.destinations import MediaDestinationRequest
 from solin.core.media.playback_state import SolinPlaybackState
 from solin.core.media.profile_store import ProfileMediaStore
 from solin.core.media.settings import MediaSettingsStore, ProjectionPlaybackSettingsStore
@@ -311,6 +312,103 @@ def test_playlist_controls_emit_intent_without_mutating_queue(projection_control
     bar._on_panel_item_clicked(2)
     assert [intents.at(i)[0] for i in range(intents.count())] == [0, 2, 2]
     assert controls.playback.queue.index == 1
+
+
+@pytest.mark.parametrize(
+    ("source_type", "stored_ticks", "expected_type", "expected_ticks"),
+    [("video", 50_000_000, "video", 50_000_000), ("", 0, "audio", 80_000_000)],
+    ids=["explicit-type-and-stored-duration", "inferred-type-and-live-duration"],
+)
+def test_add_to_destination_emits_normalized_current_item(
+    projection_controls, source_type, stored_ticks, expected_type, expected_ticks,
+):
+    controls = projection_controls
+    controls.media.duration = 8_000
+    source = {
+        "id": "original-id",
+        "title": "Projected media",
+        "url": "https://example.test/media.mp3",
+        "type": source_type,
+        "key_symbol": "sjjm",
+        "track": 12,
+        "issue_tag": 20251200,
+        "doc_id": 12345,
+        "meps_language": 7,
+        "major_multimedia_type": "AUDIO",
+        "base_duration_ticks": stored_ticks,
+        "start_trim_ticks": 10_000_000,
+        "end_trim_ticks": 5_000_000,
+        "image_framing": {"schema": 1, "zoom": 1.5},
+    }
+    controls.playback.commit_queue(controls.playback.new_queue([{}, source], index=1))
+    bar = controls.bar
+    bar._ensure_overlay_ready()
+    requests = QSignalSpy(bar.add_to_destination_requested)
+
+    bar.ov_add_destination_btn.click()
+
+    assert requests.count() == 1
+    (request,) = requests.at(0)
+    assert isinstance(request, MediaDestinationRequest)
+    assert request.title == source["title"]
+    assert not request.can_play
+    (asset,) = request.assets
+    assert asset.title == source["title"]
+    assert asset.source_id == source["url"]
+    item = asset.item
+    assert item is not None
+    assert item["id"] and item["id"] != source["id"]
+    assert item["type"] == expected_type
+    assert item["base_duration_ticks"] == expected_ticks
+    assert item["jw_identity_authoritative"] is True
+    for key in (
+        "url", "key_symbol", "track", "issue_tag", "doc_id", "meps_language",
+        "major_multimedia_type", "start_trim_ticks", "end_trim_ticks", "image_framing",
+    ):
+        assert item[key] == source[key]
+    assert controls.playback.queue.current_item["base_duration_ticks"] == stored_ticks
+
+
+def test_add_to_destination_ignores_current_item_without_url(projection_controls):
+    controls = projection_controls
+    controls.media.duration = 8_000
+    controls.playback.commit_queue(controls.playback.new_queue([{"title": "Unresolved media"}]))
+    bar = controls.bar
+    bar._ensure_overlay_ready()
+    requests = QSignalSpy(bar.add_to_destination_requested)
+
+    bar.ov_add_destination_btn.click()
+
+    assert requests.count() == 0
+    assert controls.errors == []
+
+
+def test_add_to_destination_uses_persisted_projected_image(projection_controls, tmp_path):
+    bar = projection_controls.bar
+    image_path = tmp_path / "projected.png"
+    image = QPixmap(2, 2)
+    image.fill(QColor("white"))
+    assert image.save(str(image_path))
+    bar._profile_media_store.save_projected_image.return_value = str(image_path)
+    bar.activate_image("Projected slide", image_path.read_bytes())
+    requests = QSignalSpy(bar.add_to_destination_requested)
+
+    bar.ov_add_destination_btn.click()
+
+    assert requests.count() == 1
+    (request,) = requests.at(0)
+    assert isinstance(request, MediaDestinationRequest)
+    assert request.title == "Projected slide"
+    (asset,) = request.assets
+    assert asset.source_id == str(image_path)
+    assert asset.item is not None
+    assert asset.item["type"] == "image"
+
+    image_path.unlink()
+    bar.ov_add_destination_btn.click()
+
+    assert requests.count() == 1
+    assert projection_controls.errors == []
 
 
 def test_source_duration_is_published_without_reaching_into_playlist_widgets():

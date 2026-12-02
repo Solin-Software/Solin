@@ -4,6 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from solin.core.media.destinations import RouteMediaDestination
+
 
 @dataclass(frozen=True, slots=True)
 class MainWindowSignalSources:
@@ -32,7 +34,7 @@ class MainWindowSignalHandlers:
     media_projection: Any
     timer_projection: Any
     playlist_imports: Any
-    media_destinations: Any
+    route_media_destination: RouteMediaDestination
     auto_key_projection: Any
     projection_stop: Any
     projection_targets: Any
@@ -77,7 +79,7 @@ class SignalConnectionController:
         sources.library_widget.play_cached_media_signal.connect(media_projection.on_cache_play)
         sources.meetings_widget.project_media.connect(media_projection.on_meeting_media_project)
         sources.meetings_widget.media_destination_requested.connect(
-            handlers.media_destinations.route
+            handlers.route_media_destination
         )
         sources.meetings_widget.set_as_idle_requested.connect(
             handlers.projection_targets.request_idle_media
@@ -96,7 +98,7 @@ class SignalConnectionController:
 
         sources.playlist_widget.project_video_signal.connect(media_projection.on_playlist_project)
         sources.playlist_widget.media_destination_requested.connect(
-            handlers.media_destinations.route
+            handlers.route_media_destination
         )
         sources.playlist_widget.set_as_idle_requested.connect(
             handlers.projection_targets.request_idle_media
@@ -108,7 +110,7 @@ class SignalConnectionController:
         )
 
         projection_bar.add_to_destination_requested.connect(
-            handlers.media_destinations.route_projected_media
+            handlers.route_media_destination
         )
         projection_bar.send_to_temp_playlist_requested.connect(
             handlers.playlist_imports.send_to_temp_playlist

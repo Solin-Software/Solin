@@ -14,6 +14,7 @@ from solin.core.media.destinations import (
     MediaDestinationAsset,
     MediaDestinationOutcome,
     MediaDestinationRequest,
+    RouteMediaDestination,
 )
 from solin.core.media.formats import AUDIO_EXTS, IMAGE_EXTS, media_type_from_path
 from solin.core.playlists.items import create_playlist_item
@@ -38,7 +39,7 @@ def _tr_media() -> str:
 
 @dataclass(frozen=True, slots=True)
 class WifiMediaContext:
-    destination_controller: Any
+    route_destination: RouteMediaDestination
     wifi_receive_widget: Callable[[], Any | None]
 
 
@@ -100,7 +101,7 @@ class WifiMediaController:
             orig_name=orig_name,
         )
         request = MediaDestinationRequest(title=title, assets=(asset,))
-        self._context.destination_controller.route(
+        self._context.route_destination(
             request,
             completed=lambda outcome: self._complete_single(path, outcome),
         )
@@ -113,7 +114,7 @@ class WifiMediaController:
             title=self._batch_title(entries),
             assets=assets,
         )
-        self._context.destination_controller.route(
+        self._context.route_destination(
             request,
             completed=lambda outcome: self._complete_all(entries, outcome),
         )

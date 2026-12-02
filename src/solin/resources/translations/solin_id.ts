@@ -3059,29 +3059,29 @@
 <context>
     <name>MediaDestinationNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/media_destination_controller.py" line="+60"/>
+        <location filename="../../ui/qml/media_destination_presenter.py" line="+63"/>
         <source>%n item(s) added to the meeting</source>
         <translation>
             <numerusform>%n item ditambahkan ke perhimpunan</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Could not prepare this media.</source>
         <translation>Tidak dapat menyiapkan media ini.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This playlist is no longer available. Choose another one.</source>
         <translation>Daftar putar ini tidak tersedia lagi. Pilih yang lain.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid meeting week.</source>
         <translation>Minggu perhimpunan tidak valid.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This meeting is not available yet. Try loading the week again.</source>
         <translation>Perhimpunan ini belum tersedia. Coba muat minggunya lagi.</translation>
     </message>
@@ -3091,7 +3091,7 @@
         <translation>Perhimpunan yang dipilih tidak tersedia lagi.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>No media was available to add.</source>
         <translation>Tidak ada media yang tersedia untuk ditambahkan.</translation>
     </message>
@@ -3518,7 +3518,7 @@ Konten yang ditambahkan secara manual, pemangkasan, pembingkaian, dan status ter
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+73"/>
+        <location filename="../../widgets/meetings/destinations.py" line="+74"/>
         <source>No media could be added.</source>
         <translation>Tidak ada media yang dapat ditambahkan.</translation>
     </message>

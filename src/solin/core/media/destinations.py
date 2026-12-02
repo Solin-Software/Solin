@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import Any, Protocol
 
 from solin.core.media.placement import END_OF_LIST_INDEX
 
@@ -14,11 +14,6 @@ from solin.core.media.placement import END_OF_LIST_INDEX
 class MediaRouteAction(str, Enum):
     PLAY = "play"
     ADD = "add"
-
-
-class MediaDestinationKind(str, Enum):
-    PLAYLIST = "playlist"
-    MEETING = "meeting"
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +96,6 @@ class PreparedMediaBatch:
 @dataclass(frozen=True, slots=True)
 class MediaDestinationSelection:
     action: MediaRouteAction
-    destination: MediaDestinationKind | None = None
     target: MediaDestinationTarget | None = None
 
 
@@ -113,15 +107,36 @@ class MediaDestinationOutcome:
     destination_accepted: bool = True
 
 
+PrepareMedia = Callable[
+    [Callable[[MediaDestinationRequest], None], Callable[[str], None]], None
+]
+CompletionCallback = Callable[[MediaDestinationOutcome], None]
+
+
+class RouteMediaDestination(Protocol):
+    def __call__(
+        self,
+        request: MediaDestinationRequest,
+        /,
+        *,
+        play: Callable[[], None] | None = None,
+        prepare: PrepareMedia | None = None,
+        completed: CompletionCallback | None = None,
+    ) -> None: ...
+
+
 __all__ = [
     "create_media_destination_request",
-    "MediaDestinationKind",
+    "CompletionCallback",
     "MediaDestinationAsset",
     "MediaDestinationOutcome",
     "MediaDestinationRequest",
     "MediaDestinationSelection",
+    "MediaDestinationTarget",
     "MediaRouteAction",
     "MeetingDestinationTarget",
     "PlaylistDestinationTarget",
+    "PrepareMedia",
     "PreparedMediaBatch",
+    "RouteMediaDestination",
 ]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -22,10 +23,9 @@ from PySide6.QtWidgets import QDialog, QVBoxLayout
 from solin.core.i18n.date import week_label
 from solin.core.i18n.strings import tr_item_count
 from solin.core.media.destinations import (
-    MediaDestinationKind,
     MediaDestinationSelection,
+    MediaDestinationTarget,
     MediaRouteAction,
-    MeetingDestinationTarget,
     PlaylistDestinationTarget,
 )
 from solin.core.media.placement import resolve_media_placement
@@ -67,6 +67,7 @@ class MediaDestinationBridge(QObject):
     playlistTargetRequested = Signal(str, str)
     meetingTargetRequested = Signal(str, str)
     meetingDownloadRequested = Signal(str, str, bool)
+    placementAbandoned = Signal()
 
     def __init__(
         self,
@@ -93,11 +94,7 @@ class MediaDestinationBridge(QObject):
         self._week_index = self._weeks.index(current_monday())
         self._meeting_targets: list[dict[str, Any]] = []
         self._placement_options: list[dict[str, Any]] = []
-        self._pending_destination_kind = ""
-        self._pending_playlist_id = ""
-        self._pending_playlist_name = ""
-        self._pending_meeting_type = ""
-        self._pending_meeting_monday = ""
+        self._pending_target: MediaDestinationTarget | None = None
         self._result: MediaDestinationSelection | None = None
         self._completed = False
 
@@ -178,6 +175,10 @@ class MediaDestinationBridge(QObject):
         return self._result
 
     @property
+    def is_finished(self) -> bool:
+        return self._completed
+
+    @property
     def current_step(self) -> str:
         return self._step
 
@@ -195,14 +196,10 @@ class MediaDestinationBridge(QObject):
 
     @Slot()
     def showDestinations(self) -> None:  # noqa: N802 - QML API
-        if self._step == "preparing":
-            self._step = "destination"
+        if self._step in {"preparing", "error"}:
+            self._replace_step("destination")
         else:
             self._push_step("destination")
-            return
-        self._busy = False
-        self._error_text = ""
-        self.changed.emit()
 
     @Slot(str)
     def showPreparing(self, message: str = "") -> None:  # noqa: N802 - QML API
@@ -225,6 +222,7 @@ class MediaDestinationBridge(QObject):
         self._show_error(message, retry="meeting")
 
     def _show_error(self, message: str, *, retry: str) -> None:
+        self._clear_placement()
         self._step = "error"
         self._busy = False
         self._error_text = message
@@ -236,9 +234,7 @@ class MediaDestinationBridge(QObject):
         if self._busy:
             return
         if self._error_retry == "meeting":
-            self._step = "meeting"
-            self._error_text = ""
-            self.changed.emit()
+            self._replace_step("meeting")
             self.request_current_week(force=True)
             return
         self.retryRequested.emit()
@@ -268,7 +264,6 @@ class MediaDestinationBridge(QObject):
         self._finish(
             MediaDestinationSelection(
                 action=MediaRouteAction.ADD,
-                destination=MediaDestinationKind.PLAYLIST,
                 target=PlaylistDestinationTarget("", name, create_new=True),
             )
         )
@@ -336,51 +331,28 @@ class MediaDestinationBridge(QObject):
         self._busy = False
         self.changed.emit()
 
-    def prepare_meeting_selection(
+    def prepare_selection(
         self,
-        *,
-        monday: str,
-        pub_type: str,
+        target: MediaDestinationTarget,
         placement_options: Iterable[Mapping[str, Any]],
     ) -> None:
         self._busy = False
-        self._pending_destination_kind = "meeting"
-        self._pending_meeting_monday = monday
-        self._pending_meeting_type = pub_type
+        self._pending_target = target
         self._placement_options = [dict(option) for option in placement_options]
         if not self._placement_options:
-            self._finish_meeting("bottom")
-            return
-        self._push_step("placement")
-
-    def prepare_playlist_selection(
-        self,
-        *,
-        playlist_id: str,
-        playlist_name: str,
-        placement_options: Iterable[Mapping[str, Any]],
-    ) -> None:
-        self._busy = False
-        self._pending_destination_kind = "playlist"
-        self._pending_playlist_id = playlist_id
-        self._pending_playlist_name = playlist_name
-        self._placement_options = [dict(option) for option in placement_options]
-        if not self._placement_options:
-            self._finish_playlist("bottom")
+            self._finish_placement(target, "bottom")
             return
         self._push_step("placement")
 
     @Slot(str)
     def confirmPlacement(self, placement_id: str) -> None:  # noqa: N802 - QML API
-        if self._busy or not self._pending_destination_kind:
+        target = self._pending_target
+        if self._busy or self._step != "placement" or target is None:
             return
         valid_ids = {str(option.get("id") or "") for option in self._placement_options}
         if placement_id not in valid_ids:
             return
-        if self._pending_destination_kind == "playlist":
-            self._finish_playlist(placement_id)
-        else:
-            self._finish_meeting(placement_id)
+        self._finish_placement(target, placement_id)
 
     @Slot()
     def cancelSelection(self) -> None:  # noqa: N802 - shared placement API
@@ -388,10 +360,14 @@ class MediaDestinationBridge(QObject):
 
     @Slot()
     def back(self) -> None:
-        if not self._history or self._busy:
+        if not self._history or self._busy or self._completed:
             return
+        was_placing = self._step == "placement"
         self._step = self._history.pop()
         self._error_text = ""
+        if was_placing:
+            self._clear_placement()
+            self.placementAbandoned.emit()
         self.changed.emit()
         if self._step == "meeting":
             self.request_current_week()
@@ -431,33 +407,24 @@ class MediaDestinationBridge(QObject):
         self._error_text = ""
         self.changed.emit()
 
-    def _finish_meeting(self, placement_id: str) -> None:
-        list_id, insert_index = resolve_media_placement(placement_id)
-        self._finish(
-            MediaDestinationSelection(
-                action=MediaRouteAction.ADD,
-                destination=MediaDestinationKind.MEETING,
-                target=MeetingDestinationTarget(
-                    monday=self._pending_meeting_monday,
-                    pub_type=self._pending_meeting_type,
-                    list_id=list_id,
-                    insert_index=insert_index,
-                ),
-            )
-        )
+    def _replace_step(self, step: str) -> None:
+        if self._history and self._history[-1] == step:
+            self._history.pop()
+        self._step = step
+        self._busy = False
+        self._error_text = ""
+        self.changed.emit()
 
-    def _finish_playlist(self, placement_id: str) -> None:
+    def _clear_placement(self) -> None:
+        self._pending_target = None
+        self._placement_options = []
+
+    def _finish_placement(self, target: MediaDestinationTarget, placement_id: str) -> None:
         list_id, insert_index = resolve_media_placement(placement_id)
         self._finish(
             MediaDestinationSelection(
                 action=MediaRouteAction.ADD,
-                destination=MediaDestinationKind.PLAYLIST,
-                target=PlaylistDestinationTarget(
-                    playlist_id=self._pending_playlist_id,
-                    playlist_name=self._pending_playlist_name,
-                    list_id=list_id,
-                    insert_index=insert_index,
-                ),
+                target=replace(target, list_id=list_id, insert_index=insert_index),
             )
         )
 

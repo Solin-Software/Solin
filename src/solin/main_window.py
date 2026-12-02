@@ -41,10 +41,6 @@ from .controllers.media_projection_controller import (
     MediaProjectionHandlers,
 )
 from .controllers.media_tree_runtime import MediaTreeRuntime
-from .controllers.media_destination_controller import (
-    MediaDestinationContext,
-    MediaDestinationController,
-)
 from .controllers.media_countdown_automation_controller import (
     MediaCountdownAutomationController,
 )
@@ -156,6 +152,7 @@ from .core.foundation.resource_lanes import ResourceLaneRegistry
 from .core.meetings.jwpub_cache import JwpubChecksumStore
 from .core.profiles.models import ProfileInfo
 from .widgets.projection.monitor_manager import MonitorManagerPopup
+from .ui.qml.media_destination_presenter import MediaDestinationPresenter
 from .ui.qml.timer_bridge import TimerBridge
 from .ui.window_focus import raise_projection_window
 
@@ -796,19 +793,16 @@ class MainWindow(QWidget):
                 switch_to_playlist=lambda: self._navigation.switch_page(int(MainPage.PLAYLISTS)),
             ),
         )
-        self._media_destinations = MediaDestinationController(
-            MediaDestinationContext(
-                dialog_parent=self,
-                playlist_widget=self.playlist_widget,
-                meetings_widget=self.meetings_widget,
-                playlist_imports=self._playlist_imports,
-                notifications=self.notifications,
-            ),
+        self._media_destinations = MediaDestinationPresenter(
+            playlists=self.playlist_widget,
+            meetings=self.meetings_widget,
+            assets=self._playlist_imports,
+            notifications=self.notifications,
             parent=self,
         )
         self._wifi_media_controller = WifiMediaController(
             WifiMediaContext(
-                destination_controller=self._media_destinations,
+                route_destination=self._media_destinations.route,
                 wifi_receive_widget=lambda: self._lazy_pages.wifi_receive_widget,
             ),
             WifiMediaHandlers(
@@ -1023,7 +1017,7 @@ class MainWindow(QWidget):
                 media_projection=self._media_projection,
                 timer_projection=self._timer_projection_controller,
                 playlist_imports=self._playlist_imports,
-                media_destinations=self._media_destinations,
+                route_media_destination=self._media_destinations.route,
                 auto_key_projection=self._auto_key_projection,
                 projection_stop=self._projection_stop,
                 projection_targets=self._projection_targets,
