@@ -97,13 +97,12 @@ class RemoteMediaAdapterDependencies:
     media_controller: Any
     media_projection: Any
     projection_stop: Any
-    watched_folder_changed_signal: Any | None = None
 
 
 class RemoteMediaAdapter(QObject):
     """Owns media catalog projection, thumbnails, and playback command execution."""
 
-    catalog_invalidated = Signal()
+    _catalog_invalidated = Signal()
     playback_invalidated = Signal()
     snapshot_updated = Signal()
     catalog_became_ready = Signal()
@@ -165,7 +164,7 @@ class RemoteMediaAdapter(QObject):
         self._playback_timer.setInterval(160)
         self._playback_timer.timeout.connect(self._refresh_playback)
 
-        self.catalog_invalidated.connect(self._schedule_catalog_refresh)
+        self._catalog_invalidated.connect(self._schedule_catalog_refresh)
         self.playback_invalidated.connect(self._schedule_playback_refresh)
         self._connect_publishers()
 
@@ -252,6 +251,9 @@ class RemoteMediaAdapter(QObject):
     def on_language_changed(self) -> None:
         self._schedule_catalog_refresh()
 
+    def invalidate_catalog(self) -> None:
+        self._catalog_invalidated.emit()
+
     def ensure_initial_catalog_refresh(self) -> None:
         if self._catalog_refresh_shutdown or self._catalog_refresh_inflight is not None:
             return
@@ -274,13 +276,13 @@ class RemoteMediaAdapter(QObject):
     def _connect_publishers(self) -> None:
         dependencies = self._dependencies
         self._unsubscribers.append(
-            dependencies.playlist_repository.subscribe(self.catalog_invalidated.emit)
+            dependencies.playlist_repository.subscribe(self.invalidate_catalog)
         )
         self._unsubscribers.append(
-            dependencies.meeting_tree_store.subscribe(self.catalog_invalidated.emit)
+            dependencies.meeting_tree_store.subscribe(self.invalidate_catalog)
         )
         self._unsubscribers.append(
-            dependencies.watched_folder_playlist_store.subscribe(self.catalog_invalidated.emit)
+            dependencies.watched_folder_playlist_store.subscribe(self.invalidate_catalog)
         )
         self._unsubscribers.append(
             dependencies.projection_session.subscribe(self.playback_invalidated.emit)
@@ -291,12 +293,6 @@ class RemoteMediaAdapter(QObject):
         media.position_changed.connect(lambda _value: self.playback_invalidated.emit())
         media.error_occurred.connect(self._on_media_error)
         dependencies.projection_playback.changed.connect(self.playback_invalidated.emit)
-        if dependencies.watched_folder_changed_signal is not None:
-            dependencies.watched_folder_changed_signal.connect(self._on_watched_folder_changed)
-
-    @Slot(str)
-    def _on_watched_folder_changed(self, _path: str) -> None:
-        self.catalog_invalidated.emit()
 
     @Slot()
     def _schedule_catalog_refresh(self) -> None:

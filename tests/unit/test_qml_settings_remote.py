@@ -11,6 +11,7 @@ from solin.core.foundation.qr_codes import generate_qr_png
 from solin.core.foundation.settings_store import ProfileAppSettingsStore
 from solin.core.remote_control.features import TimerRemoteFeatureFlags
 from solin.core.remote_control.network import LanInterface
+from solin.core.remote_control.runtime_status import RemoteControlRuntimeStatus
 from solin.core.remote_control.security import (
     RemoteControlCredentialsStore,
     ScryptParameters,
@@ -124,17 +125,18 @@ def _running(
     timer_running=False,
 ):
     domain.set_remote_control_runtime_status(
-        running=True,
-        message="Secure remote control is running.",
-        media_running=media_running,
-        timer_running=timer_running,
-        fingerprint=":".join(f"{value:02X}" for value in range(32)),
-        media_access_url="https://192.168.1.8:8765/remote/media/",
-        media_setup_url="https://192.168.1.8:8765/remote/media/?setup=1",
-        timer_access_url="https://192.168.1.8:8765/remote/timer/",
-        timer_setup_url="https://192.168.1.8:8765/remote/timer/?setup=1",
-        verification_code=code,
-        certificate_der=b"certificate",
+        RemoteControlRuntimeStatus(
+            enabled=True,
+            running=True,
+            message="Secure remote control is running.",
+            media_running=media_running,
+            timer_running=timer_running,
+            fingerprint=":".join(f"{value:02X}" for value in range(32)),
+            media_access_url="https://192.168.1.8:8765/remote/media/",
+            timer_access_url="https://192.168.1.8:8765/remote/timer/",
+            verification_code=code,
+            certificate_der=b"certificate",
+        )
     )
 
 
@@ -392,7 +394,9 @@ def test_disable_and_failed_runtime_close_setup_and_block_old_qr(remote_settings
     domain, _, _, _, factory, _ = remote_settings
     _enable_media(remote_settings)
     _running(domain)
-    domain.set_remote_control_runtime_status(running=False, message="Cannot bind", status="error")
+    domain.set_remote_control_runtime_status(
+        RemoteControlRuntimeStatus(enabled=True, running=False, message="Cannot bind", status="error")
+    )
     assert domain.state["statusKind"] == "error"
     assert domain.state["remoteError"] == "Cannot bind"
     assert domain.state["remoteFeedback"] == ""
@@ -509,9 +513,12 @@ def test_runtime_missing_credentials_error_surfaces_in_remote_error(remote_setti
     domain.setValue("network", interface.selection_key)
     domain.setValue("enabled", True)
     domain.set_remote_control_runtime_status(
-        running=False,
-        message="Save Media credentials to start Media remote control.",
-        status="error",
+        RemoteControlRuntimeStatus(
+            enabled=True,
+            running=False,
+            message="Save Media credentials to start Media remote control.",
+            status="error",
+        )
     )
     assert domain.state["statusKind"] == "error"
     assert domain.state["remoteError"] == "Save Media credentials to start Media remote control."

@@ -15,6 +15,7 @@ from solin.core.remote_control.features import (
     TimerRemoteFeatureFlags,
 )
 from solin.core.remote_control.network import LanInterface, discover_lan_interfaces
+from solin.core.remote_control.runtime_status import RemoteControlRuntimeStatus
 from solin.core.remote_control.security import (
     PASSWORD_MIN_LENGTH,
     PasswordValidationError,
@@ -548,42 +549,34 @@ class RemoteSettings(SettingsDomain):
             return "invalid_credentials"
         return None
 
-    def set_remote_control_runtime_status(
-        self,
-        *,
-        running: bool,
-        message: str,
-        media_running: bool = False,
-        timer_running: bool = False,
-        fingerprint: str = "",
-        media_access_url: str = "",
-        media_setup_url: str = "",
-        timer_access_url: str = "",
-        timer_setup_url: str = "",
-        verification_code: str = "",
-        certificate_der: bytes = b"",
-        status: str | None = None,
-    ) -> None:
+    @Slot(object)
+    def set_remote_control_runtime_status(self, runtime: RemoteControlRuntimeStatus) -> None:
         if self._closed:
             return
         media_candidate = _SetupTarget(
             RemoteScope.MEDIA,
-            media_access_url,
-            media_setup_url,
-            verification_code,
-            fingerprint,
-            certificate_der,
+            runtime.media_access_url,
+            runtime.media_setup_url,
+            runtime.verification_code,
+            runtime.fingerprint,
+            runtime.certificate_der,
         )
         timer_candidate = _SetupTarget(
             RemoteScope.TIMER,
-            timer_access_url,
-            timer_setup_url,
-            verification_code,
-            fingerprint,
-            certificate_der,
+            runtime.timer_access_url,
+            runtime.timer_setup_url,
+            runtime.verification_code,
+            runtime.fingerprint,
+            runtime.certificate_der,
         )
-        next_media = media_candidate if running and media_running and media_candidate.ready else None
-        next_timer = timer_candidate if running and timer_running and timer_candidate.ready else None
+        next_media = (
+            media_candidate if runtime.running and runtime.media_running and media_candidate.ready
+            else None
+        )
+        next_timer = (
+            timer_candidate if runtime.running and runtime.timer_running and timer_candidate.ready
+            else None
+        )
         if self._active_setup is not None:
             current_for_scope = (
                 next_media if self._active_setup.scope is RemoteScope.MEDIA else next_timer
@@ -593,9 +586,9 @@ class RemoteSettings(SettingsDomain):
         self._media_setup = next_media
         self._timer_setup = next_timer
         self._runtime_known = True
-        self._running = running
-        self._runtime_message = message
-        self._runtime_kind = "running" if running else status or "error"
+        self._running = runtime.running
+        self._runtime_message = runtime.message
+        self._runtime_kind = "running" if runtime.running else runtime.status or "error"
         self._refresh_status()
 
         pending = self._pending_auto_open_scope

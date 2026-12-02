@@ -17,6 +17,7 @@ from PySide6.QtCore import (
     QTimer,
     QUrl,
     Signal,
+    Slot,
 )
 from PySide6.QtGui import QBitmap, QColor, QPainter, QRegion
 from PySide6.QtQuick import QQuickItem
@@ -29,6 +30,7 @@ from solin.core.integrations.automation.auto_key_actions import (
 )
 from solin.core.integrations.automation.settings import AutoKeySettingsStore, OBSSettingsStore
 from solin.core.foundation.settings_store import ProfileAppSettingsStore
+from solin.core.remote_control.runtime_status import RemoteControlRuntimeStatus
 from solin.core.remote_control.security import RemoteScope, RemoteSessionInfo
 from solin.ui.helpers import begin_qml_pointer_cursor, end_qml_pointer_cursor
 from solin.ui.macos_layer import apply_corner_radius
@@ -640,19 +642,13 @@ class QuickAccessToolbar(QQuickWidget):
         if not self._zoom.request_participant_action(action, reference):
             self._zoom_panel.reject_participant_action()
 
-    def set_remote_control_status(
-        self,
-        enabled: bool,
-        running: bool,
-        message: str,
-        media_active: bool = False,
-        timer_active: bool = False,
-    ) -> None:
-        self._remote_enabled = bool(enabled)
-        self._remote_running = bool(running)
-        self._remote_media_active = bool(media_active)
-        self._remote_timer_active = bool(timer_active)
-        self._remote_runtime_message = str(message or "")
+    @Slot(object)
+    def set_remote_control_status(self, runtime: RemoteControlRuntimeStatus) -> None:
+        self._remote_enabled = runtime.enabled
+        self._remote_running = runtime.running
+        self._remote_media_active = runtime.media_running
+        self._remote_timer_active = runtime.timer_running
+        self._remote_runtime_message = runtime.message
         self._bridge.set_remote_control_visible(self._remote_enabled)
         if self._remote_sessions_popup is not None:
             self._remote_sessions_popup.set_runtime_state(

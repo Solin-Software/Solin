@@ -26,14 +26,17 @@ from ..core.remote_control.network import (
     discover_lan_interfaces,
     resolve_selected_interface,
 )
+from ..core.remote_control.runtime_status import RemoteControlRuntimeStatus
 from ..core.remote_control.security import (
     InMemorySessionStore,
     LoginRateLimiter,
+    RemoteControlCredentialsStore,
     RemoteScope,
 )
 from ..core.remote_control.settings import (
     REMOTE_CONTROL_PORT,
     NetworkInterfaceSelection,
+    RemoteControlSettingsStore,
 )
 from ..core.remote_control.timer.state import RemoteTimerStateStore
 from ..core.remote_control.validation import JsonObject
@@ -57,9 +60,9 @@ class RemoteControlDependencies:
     active_profile_id: str
     active_profile_name: str
     active_profile_locale: Callable[[], str]
-    settings: Any
-    media_credentials: Any
-    timer_credentials: Any
+    settings: RemoteControlSettingsStore
+    media_credentials: RemoteControlCredentialsStore
+    timer_credentials: RemoteControlCredentialsStore
     playlist_repository: Any
     meeting_tree_store: Any
     watched_folder_settings: Any
@@ -73,8 +76,14 @@ class RemoteControlDependencies:
     media_projection: Any
     projection_stop: Any
     timer_operations: TimerOperations
-    settings_widget: Any
     timer_feature_flags: TimerRemoteFeatureFlags = DEFAULT_TIMER_REMOTE_FEATURE_FLAGS
+
+
+@dataclass(frozen=True, slots=True)
+class _RuntimeMessage:
+    running: bool
+    translate: Callable[[], str]
+    status: str | None
 
 
 class RemoteControlController(QObject):
@@ -82,7 +91,7 @@ class RemoteControlController(QObject):
 
     session_inventory_reported = Signal(object)
     public_viewers_reported = Signal(object)
-    runtime_status_reported = Signal(bool, bool, str, bool, bool)
+    runtime_status_reported = Signal(object)
     session_revocation_reported = Signal(str, bool)
 
     def __init__(self, dependencies: RemoteControlDependencies, parent: QObject) -> None:
@@ -97,21 +106,15 @@ class RemoteControlController(QObject):
         self._tls_identity: TLSIdentity | None = None
         self._next_tls_renewal_attempt_at = 0.0
         self._started = False
+        self._stopped = False
         self._media_serving = False
         self._timer_serving = False
-        self._runtime_message_factory: Callable[[], str] | None = None
-        self._last_runtime_running = False
-        self._last_runtime_status: str | None = None
+        self._runtime_message: _RuntimeMessage | None = None
 
         locale_code = dependencies.active_profile_locale()
         self._media_localization = remote_media_localization(locale_code)
         self._timer_localization = remote_timer_localization(locale_code)
 
-        watched_signal = getattr(
-            getattr(dependencies.settings_widget, "general", None),
-            "watched_folder_changed",
-            None,
-        )
         self._media_adapter = RemoteMediaAdapter(
             RemoteMediaAdapterDependencies(
                 active_profile_id=dependencies.active_profile_id,
@@ -129,7 +132,6 @@ class RemoteControlController(QObject):
                 media_controller=dependencies.media_controller,
                 media_projection=dependencies.media_projection,
                 projection_stop=dependencies.projection_stop,
-                watched_folder_changed_signal=watched_signal,
             ),
             self,
         )
@@ -152,11 +154,6 @@ class RemoteControlController(QObject):
         self._runtime_timer.setInterval(15_000)
         self._runtime_timer.timeout.connect(self._reconcile_runtime)
 
-        remote_settings = dependencies.settings_widget.remote
-        remote_settings.remote_control_settings_changed.connect(self.reconfigure)
-        remote_settings.remote_media_credentials_changed.connect(self.media_credentials_changed)
-        remote_settings.remote_timer_credentials_changed.connect(self.timer_credentials_changed)
-
     @property
     def media_state(self) -> RemoteControlStateStore:
         return self._media_adapter.state
@@ -167,7 +164,8 @@ class RemoteControlController(QObject):
 
     @Slot(object)
     def set_timer_hand_alert(self, alert: TimerHandAlert) -> None:
-        self._timer_adapter.set_hand_alert(alert)
+        if not self._stopped:
+            self._timer_adapter.set_hand_alert(alert)
 
     @property
     def is_running(self) -> bool:
@@ -182,13 +180,20 @@ class RemoteControlController(QObject):
         return self.is_running and self._timer_serving
 
     def start(self) -> None:
-        if self._started:
+        if self._started or self._stopped:
             return
         self._started = True
         self.reconfigure()
-        self._runtime_timer.start()
+        if not self._stopped:
+            self._runtime_timer.start()
 
     def stop(self) -> None:
+        if self._stopped:
+            if self._server is not None:
+                self._stop_server()
+            return
+        self._stopped = True
+        self._runtime_message = None
         self._runtime_timer.stop()
         self._media_serving = False
         self._timer_serving = False
@@ -201,7 +206,14 @@ class RemoteControlController(QObject):
         self.public_viewers_reported.emit({})
 
     @Slot()
+    def invalidate_media_catalog(self) -> None:
+        if not self._stopped:
+            self._media_adapter.invalidate_catalog()
+
+    @Slot()
     def reconfigure(self) -> None:
+        if self._stopped:
+            return
         settings = self._dependencies.settings
         master_enabled = bool(settings.enabled())
         if not master_enabled:
@@ -440,6 +452,8 @@ class RemoteControlController(QObject):
 
     @Slot()
     def _reconcile_runtime(self) -> None:
+        if self._stopped:
+            return
         settings = self._dependencies.settings
         if not settings.enabled():
             if self.is_running:
@@ -488,6 +502,8 @@ class RemoteControlController(QObject):
 
     @Slot()
     def media_credentials_changed(self) -> None:
+        if self._stopped:
+            return
         self._media_rate_limiter.clear()
         if self._server is not None and self.is_running:
             future = self._server.revoke_all_sessions(RemoteScope.MEDIA)
@@ -499,6 +515,8 @@ class RemoteControlController(QObject):
 
     @Slot()
     def timer_credentials_changed(self) -> None:
+        if self._stopped:
+            return
         self._timer_rate_limiter.clear()
         if self._server is not None and self.is_running:
             future = self._server.revoke_all_sessions(RemoteScope.TIMER)
@@ -511,6 +529,8 @@ class RemoteControlController(QObject):
 
     @Slot()
     def revoke_sessions(self) -> None:
+        if self._stopped:
+            return
         server = self._server
         if server is None:
             self._media_sessions.revoke_all()
@@ -525,6 +545,8 @@ class RemoteControlController(QObject):
 
     @Slot(str)
     def revoke_session(self, management_id: str) -> None:
+        if self._stopped:
+            return
         server = self._server
         if server is None:
             self.session_revocation_reported.emit(management_id, False)
@@ -551,26 +573,25 @@ class RemoteControlController(QObject):
         except Exception:  # noqa: BLE001 - cross-thread future boundary
             log.exception("Could not revoke remote-control session(s)")
             succeeded = False
-        self.session_revocation_reported.emit(management_id, succeeded)
+        if not self._stopped:
+            self.session_revocation_reported.emit(management_id, succeeded)
 
     @Slot(str)
     def on_language_changed(self, locale_code: str) -> None:
+        if self._stopped:
+            return
         self._media_localization = remote_media_localization(locale_code)
         self._timer_localization = remote_timer_localization(locale_code)
         self._media_adapter.on_language_changed()
         self._timer_adapter.on_language_changed()
         if self._server is not None:
             self._server.publish_profile()
-        if self._runtime_message_factory is not None:
-            self._show_runtime_status(
-                running=self._last_runtime_running,
-                message=self._runtime_message_factory,
-                status=self._last_runtime_status,
-            )
+        if self._runtime_message is not None:
+            self._publish_runtime_status(self._runtime_message)
 
     @Slot()
     def on_theme_changed(self) -> None:
-        if self._server is not None:
+        if not self._stopped and self._server is not None:
             self._server.publish_profile()
 
     @Slot()
@@ -587,59 +608,38 @@ class RemoteControlController(QObject):
         self,
         *,
         running: bool,
-        message: str | Callable[[], str],
+        message: Callable[[], str],
         status: str | None = None,
     ) -> None:
-        if callable(message):
-            self._runtime_message_factory = message
-            resolved_message = message()
-        else:
-            self._runtime_message_factory = lambda text=message: text
-            resolved_message = message
-        self._last_runtime_running = running
-        self._last_runtime_status = status
+        runtime_message = _RuntimeMessage(running, message, status)
+        self._runtime_message = runtime_message
+        self._publish_runtime_status(runtime_message)
 
+    def _publish_runtime_status(self, runtime_message: _RuntimeMessage) -> None:
         settings = self._dependencies.settings
-        master_enabled = bool(settings.enabled())
-        media_on = bool(master_enabled and settings.media_enabled())
-        timer_on = bool(master_enabled and settings.timer_enabled())
-        toolbar_enabled = bool(master_enabled and (media_on or timer_on))
-        self.runtime_status_reported.emit(
-            toolbar_enabled,
-            running,
-            resolved_message,
-            bool(running and self._media_serving),
-            bool(running and self._timer_serving),
-        )
+        enabled = settings.enabled() and (settings.media_enabled() or settings.timer_enabled())
+        running = runtime_message.running
+        media_running = running and self._media_serving
+        timer_running = running and self._timer_serving
         identity = self._tls_identity
+        fingerprint = identity.trust_anchor_fingerprint_sha256 if identity else ""
         binding = getattr(self._server, "binding", None)
-        media_url = (
-            binding.media_url
-            if binding is not None and running and self._media_serving
-            else ""
-        )
-        timer_url = (
-            binding.timer_url
-            if binding is not None and running and self._timer_serving
-            else ""
-        )
-        self._dependencies.settings_widget.remote.set_remote_control_runtime_status(
-            running=running,
-            message=resolved_message,
-            media_running=bool(running and self._media_serving),
-            timer_running=bool(running and self._timer_serving),
-            fingerprint=identity.trust_anchor_fingerprint_sha256 if identity else "",
-            media_access_url=media_url,
-            media_setup_url=f"{media_url}?setup=1" if media_url else "",
-            timer_access_url=timer_url,
-            timer_setup_url=f"{timer_url}?setup=1" if timer_url else "",
-            verification_code=(
-                self._verification_code(identity.trust_anchor_fingerprint_sha256)
-                if identity
-                else ""
+        media_url = binding.media_url if binding is not None and media_running else ""
+        timer_url = binding.timer_url if binding is not None and timer_running else ""
+        self.runtime_status_reported.emit(
+            RemoteControlRuntimeStatus(
+                enabled=enabled,
+                running=running,
+                message=runtime_message.translate(),
+                media_running=media_running,
+                timer_running=timer_running,
+                fingerprint=fingerprint,
+                media_access_url=media_url,
+                timer_access_url=timer_url,
+                verification_code=self._verification_code(fingerprint) if identity else "",
+                certificate_der=identity.trust_certificate_der() if identity and running else b"",
+                status=runtime_message.status,
             ),
-            certificate_der=(identity.trust_certificate_der() if identity and running else b""),
-            status=status,
         )
 
     def _tls_certificate_store(self) -> Any:
