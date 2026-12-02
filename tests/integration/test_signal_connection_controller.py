@@ -102,7 +102,7 @@ class _WindowStub:
                 "zoom_enabled_toggled",
                 "obs_stream_config_changed",
             ),
-            remote=SimpleNamespace(),
+            remote=_signal_namespace("settings.remote", "remote_control_settings_changed"),
         )
         self.meetings_widget.set_watched_folder = _slot("meetings_set_watched_folder")
 
@@ -207,7 +207,8 @@ def _sources(window):
 
 
 def _handlers(
-    window, *, timer_output=None, timer_bridge=None, apply_theme=None, refresh_timer_meeting_schedule=None,
+    window, *, timer_output=None, timer_bridge=None, apply_theme=None,
+    refresh_timer_meeting_schedule=None, on_remote_control_settings_changed=None,
 ):
     return MainWindowSignalHandlers(
         media_projection=window._media_projection,
@@ -222,6 +223,9 @@ def _handlers(
         background_song_service=window._background_song_service,
         projection_integrations=window._projection_integrations,
         open_meeting_schedule_settings=_slot("open_meeting_schedule_settings"),
+        on_remote_control_settings_changed=(
+            on_remote_control_settings_changed or _slot("remote_control_settings_changed")
+        ),
         timer_output=timer_output,
         timer_bridge=timer_bridge,
         refresh_timer_meeting_schedule=refresh_timer_meeting_schedule,
@@ -231,7 +235,10 @@ def _handlers(
 
 def test_connect_signals_wires_expected_signal_graph():
     window = _WindowStub()
-    controller = SignalConnectionController(_sources(window), _handlers(window))
+    changed = _slot("remote_control_settings_changed")
+    controller = SignalConnectionController(
+        _sources(window), _handlers(window, on_remote_control_settings_changed=changed)
+    )
 
     controller.connect_signals()
 
@@ -257,6 +264,7 @@ def test_connect_signals_wires_expected_signal_graph():
         window.playlist_widget.set_watched_folder,
         window.meetings_widget.set_watched_folder,
     ]
+    assert window.settings_widget.remote.remote_control_settings_changed.connected == [changed]
     assert window.settings_widget.general.yearly_text_changed.connected == [
         window._projection_targets.apply_yearly_text,
         window.proj_bar.set_yearly_text,

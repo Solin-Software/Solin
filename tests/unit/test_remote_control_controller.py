@@ -9,11 +9,11 @@ import threading
 import time
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import uuid
 
 from PIL import Image
-from PySide6.QtCore import QCoreApplication, QObject, Signal
+from PySide6.QtCore import QCoreApplication, QObject, Signal, QTranslator
 import pytest
 
 from solin.controllers.projection_playback_operations import (
@@ -54,6 +54,7 @@ from solin.core.remote_control.media.contracts import (
 )
 from solin.core.remote_control.media.state import ProjectionCommandSession
 from solin.core.remote_control.media.thumbnails import render_media_placeholder_thumbnail
+from solin.core.remote_control.runtime_status import RemoteControlRuntimeStatus
 from solin.core.remote_control.security import RemoteScope
 from solin.core.timer.models import (
     ClockConfig,
@@ -203,30 +204,6 @@ class _PlaybackSettings:
         return False
 
 
-class _RemoteSettings(QObject):
-    remote_control_settings_changed = Signal()
-    remote_media_credentials_changed = Signal()
-    remote_timer_credentials_changed = Signal()
-
-    def __init__(self, parent: QObject) -> None:
-        super().__init__(parent)
-        self.runtime_status: dict[str, Any] = {}
-
-    def set_remote_control_runtime_status(self, **values: Any) -> None:
-        self.runtime_status = values
-
-
-class _GeneralSettings(QObject):
-    watched_folder_changed = Signal(str)
-
-
-class _SettingsWidget(QObject):
-    def __init__(self) -> None:
-        super().__init__()
-        self.remote = _RemoteSettings(self)
-        self.general = _GeneralSettings(self)
-
-
 class _PlaybackProtection(QObject):
     lockedChanged = Signal()
     locked = False
@@ -360,7 +337,6 @@ def _controller(
             media_projection=media_projection,
             projection_stop=SimpleNamespace(stop_projection=lambda: None),
             timer_operations=timer_operations,
-            settings_widget=_SettingsWidget(),
             timer_feature_flags=timer_feature_flags,
         ),
         None,
@@ -405,31 +381,70 @@ def test_disabled_start_does_not_build_catalog_or_create_tls(tmp_path: Path) -> 
     controller.stop()
 
 
-@pytest.mark.parametrize(
-    "signal_name",
-    [
-        "remote_control_settings_changed",
-        "remote_media_credentials_changed",
-        "remote_timer_credentials_changed",
-    ],
-)
-def test_remote_domain_changes_reconfigure_and_publish_runtime_back_to_domain(
-    tmp_path: Path,
-    signal_name: str,
-) -> None:
+def test_stopped_controller_ignores_late_configuration_events(tmp_path: Path) -> None:
     controller, *_ = _controller(tmp_path, [])
-    remote = controller._dependencies.settings_widget.remote
+    reported: list[RemoteControlRuntimeStatus] = []
+    controller.runtime_status_reported.connect(reported.append)
+    controller._dependencies.settings.enabled = lambda: True
+    controller._dependencies.settings.media_enabled = lambda: False
+    controller._dependencies.settings.timer_enabled = lambda: True
+    controller._dependencies.settings.network_selection = object
+    controller._dependencies.timer_credentials.has_credentials = lambda: True
+    controller._resolve_selected_interface = lambda _selection: SimpleNamespace(
+        ipv4_address="192.168.1.10"
+    )
+    identity = SimpleNamespace(
+        trust_anchor_fingerprint_sha256="00",
+        trust_certificate_der=lambda: b"certificate",
+    )
+    controller._tls_store = SimpleNamespace(load_or_create=lambda _address: identity)
+    server = SimpleNamespace(
+        is_running=True,
+        binding=SimpleNamespace(timer_url="https://192.168.1.10/"),
+        stop=Mock(),
+    )
+    controller._start_server = lambda _identity: server
+
+    controller.start()
+    assert controller.is_running
+    media = controller._media_sessions.create("media")
+    timer = controller._timer_sessions.create("timer")
+    controller.stop()
+    reported.clear()
+
+    server.stop.assert_called_once_with()
+    assert controller._media_sessions.resolve(media.session_token) is None
+    assert controller._timer_sessions.resolve(timer.session_token) is None
+
+    controller.reconfigure()
+    assert not controller.is_running
+
+    controller.media_credentials_changed()
+    controller.timer_credentials_changed()
+    controller.on_language_changed("pt_BR")
+
+    assert not controller.is_running
+    assert reported == []
+
+
+def test_reconfigure_reports_missing_credentials_without_setup_data(tmp_path: Path) -> None:
+    controller, *_ = _controller(tmp_path, [])
+    reported: list[RemoteControlRuntimeStatus] = []
+    controller.runtime_status_reported.connect(reported.append)
     controller._dependencies.settings.enabled = lambda: True
     controller._dependencies.settings.network_selection = lambda: object()
     controller._resolve_selected_interface = lambda _selection: SimpleNamespace(
         ipv4_address="192.168.1.10"
     )
     try:
-        getattr(remote, signal_name).emit()
-        assert remote.runtime_status["running"] is False
-        assert remote.runtime_status["media_access_url"] == ""
-        assert remote.runtime_status["timer_access_url"] == ""
-        assert remote.runtime_status["certificate_der"] == b""
+        controller.reconfigure()
+        [status] = reported
+        assert status.enabled
+        assert not status.running
+        assert status.status == "error"
+        assert not status.media_access_url
+        assert not status.timer_access_url
+        assert not status.certificate_der
     finally:
         controller.stop()
 
@@ -486,6 +501,8 @@ def test_timer_only_start_launches_immediately_without_waiting_on_media_catalog(
     tmp_path: Path,
 ) -> None:
     controller, *_ = _controller(tmp_path, [])
+    reported: list[RemoteControlRuntimeStatus] = []
+    controller.runtime_status_reported.connect(reported.append)
     builds: list[bool] = []
     controller._media_adapter._catalog.build = lambda: builds.append(True)
     controller._dependencies.settings.enabled = lambda: True
@@ -517,12 +534,14 @@ def test_timer_only_start_launches_immediately_without_waiting_on_media_catalog(
     assert controller._server is server
     assert controller.timer_active is True
     assert controller.media_active is False
-    status = controller._dependencies.settings_widget.remote.runtime_status
-    assert status["running"] is True
-    assert status["timer_running"] is True
-    assert status["media_running"] is False
-    assert status["timer_access_url"] == "https://192.168.1.10:8765/remote/timer/"
-    assert status["media_access_url"] == ""
+    [status] = reported
+    assert status.running
+    assert status.timer_running
+    assert not status.media_running
+    assert status.timer_access_url == server.binding.timer_url
+    assert status.timer_setup_url == f"{status.timer_access_url}?setup=1"
+    assert status.certificate_der == identity.trust_certificate_der()
+    assert not status.media_access_url
     controller._server = None
     controller.stop()
 
@@ -696,14 +715,14 @@ def test_real_server_wiring_builds_media_and_timer_modules_cleanly(tmp_path: Pat
     controller.stop()
 
 
-def test_clearing_watched_folder_marks_catalog_dirty_without_building_while_disabled(
+def test_explicit_invalidation_marks_catalog_dirty_without_building_while_disabled(
     tmp_path: Path,
 ) -> None:
     controller, *_ = _controller(tmp_path, [])
     adapter = controller._media_adapter
     initial_generation = adapter._catalog_refresh_generation
 
-    controller._dependencies.settings_widget.general.watched_folder_changed.emit("")
+    controller.invalidate_media_catalog()
 
     assert adapter._catalog_refresh_generation == initial_generation + 1
     assert adapter._catalog_dirty is True
@@ -1028,38 +1047,38 @@ def test_catalog_commit_is_atomic_for_public_and_private_readers(tmp_path: Path)
 
 def test_language_change_publishes_profile_and_schedules_localized_catalog(
     tmp_path: Path,
+    compiled_translation_catalogs: Path,
+    request: pytest.FixtureRequest,
 ) -> None:
     controller, *_ = _controller(tmp_path, [])
+    request.addfinalizer(controller.stop)
+    statuses: list[RemoteControlRuntimeStatus] = []
+    controller.runtime_status_reported.connect(statuses.append)
+    controller.start()
+    [initial_status] = statuses
+
+    translator = QTranslator()
+    assert translator.load(str(compiled_translation_catalogs / "solin_pt_BR.qm"))
     events: list[str] = []
     controller._server = SimpleNamespace(
         publish_profile=lambda: events.append("profile"),
         publish_snapshot=lambda _scope=None: events.append("snapshot"),
+        stop=lambda: None,
     )
     controller._media_adapter._active = True
-    media_loc = {"locale": "pt-BR", "messages": {"app.mediaControl": "Controle de mídia"}}
-    timer_loc = {"locale": "pt-BR", "messages": {"timer.brand": "Cronômetro"}}
-
-    with (
-        patch(
-            "solin.controllers.remote_control_controller.remote_media_localization",
-            return_value=media_loc,
-        ) as build_media,
-        patch(
-            "solin.controllers.remote_control_controller.remote_timer_localization",
-            return_value=timer_loc,
-        ) as build_timer,
-    ):
+    assert _APP.installTranslator(translator)
+    try:
         controller.on_language_changed("pt_BR")
+    finally:
+        _APP.removeTranslator(translator)
 
-    build_media.assert_called_once_with("pt_BR")
-    build_timer.assert_called_once_with("pt_BR")
-    assert controller._media_localization == media_loc
-    assert controller._timer_localization == timer_loc
+    _, translated_status = statuses
+    assert translated_status.message != initial_status.message
+    assert translated_status.status == initial_status.status
+    assert controller._media_localization["locale"] == "pt-BR"
+    assert controller._timer_localization["locale"] == "pt-BR"
     assert events == ["profile"]
     assert controller._media_adapter._catalog_refresh_timer.isActive()
-    controller._media_adapter._catalog_refresh_timer.stop()
-    controller._server = None
-    controller.stop()
 
 
 def test_playback_origins_must_resolve_against_the_public_catalog(tmp_path: Path) -> None:
@@ -1600,25 +1619,30 @@ def test_playback_snapshot_sanitizes_private_titles_queue_and_errors(
 
 def test_failed_server_stop_keeps_lifecycle_ownership(tmp_path: Path) -> None:
     controller, *_ = _controller(tmp_path, [])
-
-    class _Server:
-        is_running = True
-
-        def stop(self) -> None:
-            raise TimeoutError
-
-    server = _Server()
+    server = SimpleNamespace(
+        is_running=True,
+        stop=Mock(side_effect=[TimeoutError, None]),
+        publish_profile=Mock(),
+        revoke_all_sessions=Mock(return_value=None),
+        revoke_session=Mock(return_value=None),
+    )
     identity = object()
     controller._server = server  # type: ignore[assignment]
     controller._tls_identity = identity  # type: ignore[assignment]
 
-    assert controller._stop_server() is False
-    assert controller._server is server
-    assert controller._tls_identity is identity
-
-    controller._server = None
-    controller._tls_identity = None
     controller.stop()
+    try:
+        assert controller._server is server
+        assert controller._tls_identity is identity
+        controller.on_theme_changed()
+        controller.revoke_sessions()
+        controller.revoke_session("previous-profile")
+        server.publish_profile.assert_not_called()
+        server.revoke_all_sessions.assert_not_called()
+        server.revoke_session.assert_not_called()
+    finally:
+        controller.stop()
+    assert not controller.is_running
 
 
 def test_tls_renewal_reloads_live_context_without_revoking_sessions_or_stopping_server(

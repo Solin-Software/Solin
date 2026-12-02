@@ -41,6 +41,7 @@ class MainWindowSignalHandlers:
     background_song_service: Any
     projection_integrations: Any
     open_meeting_schedule_settings: Any
+    on_remote_control_settings_changed: Callable[[], None]
     apply_theme: Any | None = None
     timer_output: Any | None = None
     timer_bridge: Any | None = None
@@ -139,6 +140,9 @@ class SignalConnectionController:
             handlers.language_controller.change_language
         )
         settings = sources.settings_widget
+        settings.remote.remote_control_settings_changed.connect(
+            handlers.on_remote_control_settings_changed
+        )
         settings.general.yearly_text_changed.connect(handlers.projection_targets.apply_yearly_text)
         settings.general.yearly_text_changed.connect(projection_bar.set_yearly_text)
         settings.general.watched_folder_changed.connect(sources.playlist_widget.set_watched_folder)

@@ -7,7 +7,7 @@ import weakref
 from typing import Any, TYPE_CHECKING
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
-from PySide6.QtCore import QObject, QPoint, QTimer, Signal, QEvent, Qt
+from PySide6.QtCore import QObject, QPoint, QTimer, Signal, Slot, QEvent, Qt
 
 from .controllers.auto_key_projection_controller import AutoKeyProjectionController
 from .controllers.language_controller import LanguageContext, LanguageController
@@ -190,6 +190,7 @@ log = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from .ui.qml.jwpub_selection import JwpubSelectionFactory
     from .bootstrap.application_window import ApplicationWindow
+    from .controllers.remote_control_controller import RemoteControlController
     from .core.ingest.watched_folder import WatchedFolderWatcher
     from .core.ingest.watched_folder_files import WatchedFolderFileStore
     from .core.ingest.watched_folder_playlists import WatchedFolderPlaylistStore
@@ -1035,18 +1036,13 @@ class MainWindow(QWidget):
                 timer_bridge=self.timer_bridge,
                 refresh_timer_meeting_schedule=self.timer_operations.on_meeting_schedule_changed,
                 open_meeting_schedule_settings=self._open_meeting_schedule_settings,
+                on_remote_control_settings_changed=self._on_remote_control_settings_changed,
             ),
         )
         startup.mark("projection_controllers_ready")
         self._signal_connections.connect_signals()
         self.settings_widget.general.yearly_text_changed.connect(
             self._program_content.update_yearly_text
-        )
-        self.settings_widget.remote.remote_control_settings_changed.connect(
-            self._ensure_remote_control_started
-        )
-        self.settings_widget.remote.remote_control_settings_changed.connect(
-            self._refresh_timer_hand_alert_outputs
         )
         startup.mark("main_window_signals_connected")
 
@@ -1510,13 +1506,23 @@ class MainWindow(QWidget):
             ),
         )
 
+    @Slot()
+    def _on_remote_control_settings_changed(self) -> None:
+        if getattr(self, "_closing", False):
+            return
+        self._refresh_timer_hand_alert_outputs()
+        if self._remote_control is None:
+            self._ensure_remote_control_started()
+        else:
+            self._remote_control.reconfigure()
+
     def _ensure_remote_control_started(self) -> None:
         if self._remote_control is not None or not self._remote_control_settings.enabled():
             return
         self._remote_control = self._create_remote_control()
         self._remote_control.start()
 
-    def _create_remote_control(self):
+    def _create_remote_control(self) -> RemoteControlController:
         from .controllers.remote_control_controller import (
             RemoteControlController,
             RemoteControlDependencies,
@@ -1552,14 +1558,20 @@ class MainWindow(QWidget):
                 media_projection=self._media_projection,
                 projection_stop=self._projection_stop,
                 timer_operations=self.timer_operations,
-                settings_widget=self.settings_widget,
                 timer_feature_flags=DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
             ),
             self,
         )
+        remote_settings = self.settings_widget.remote
+        remote_settings.remote_media_credentials_changed.connect(controller.media_credentials_changed)
+        remote_settings.remote_timer_credentials_changed.connect(controller.timer_credentials_changed)
+        self.settings_widget.general.watched_folder_changed.connect(
+            controller.invalidate_media_catalog
+        )
         self._timer_hand_alert.alert_changed.connect(controller.set_timer_hand_alert)
         controller.set_timer_hand_alert(self._timer_hand_alert.alert)
         controller.runtime_status_reported.connect(self._quick_toolbar.set_remote_control_status)
+        controller.runtime_status_reported.connect(remote_settings.set_remote_control_runtime_status)
         controller.session_inventory_reported.connect(self._quick_toolbar.set_remote_sessions)
         controller.public_viewers_reported.connect(self._quick_toolbar.set_remote_public_viewers)
         controller.session_revocation_reported.connect(
