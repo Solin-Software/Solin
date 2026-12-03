@@ -1438,6 +1438,7 @@ Item {
             ScrollBar.vertical: ScrollBar {
                 id: editorScroll
                 policy: ScrollBar.AsNeeded
+                visible: size < 1
                 width: 10
                 contentItem: Rectangle {
                     implicitWidth: 5

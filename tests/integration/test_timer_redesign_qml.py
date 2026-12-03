@@ -260,6 +260,33 @@ def test_resize_preserves_live_workspace_state_and_focus(timer_ui_factory) -> No
     assert action.hasActiveFocus()
 
 
+@pytest.mark.parametrize("organizing", [False, True], ids=["live", "organizer"])
+def test_timer_schedule_scrollbar_requires_overflow(timer_ui_factory, organizing) -> None:
+    ctx = timer_ui_factory(width=1040, height=740)
+    schedule_id = ctx.bridge.createCustomSchedule("Training", "Intro", 300)
+    for index in range(5):
+        revision = ctx.bridge.activeCustomSchedule["revision"]
+        assert ctx.bridge.addCustomPart(schedule_id, revision, f"Part {index + 2}", 300, "", "")
+    ctx.root.setProperty("editingCustomSchedule", organizing)
+
+    flick = _find_visual(ctx.root, "timerEditorFlickable" if organizing else "timerScheduleFlickable")
+    assert flick is not None
+    scrollbar = next(child for child in flick.childItems() if child.inherits("QQuickScrollBar"))
+    wait_until(lambda: flick.isVisible() and flick.height() > flick.property("contentHeight"),
+               description="schedule fits in the viewport")
+    assert not scrollbar.isVisible()
+
+    ctx.widget.resize(1040, 280)
+    wait_until(lambda: 0 < flick.height() < flick.property("contentHeight"),
+               description="schedule overflows after shrinking the viewport")
+    assert scrollbar.isVisible()
+
+    ctx.widget.resize(1040, 740)
+    wait_until(lambda: flick.height() > flick.property("contentHeight"),
+               description="schedule fits again after expanding the viewport")
+    assert not scrollbar.isVisible()
+
+
 def test_keyboard_reorder_keeps_focus_on_moved_part(timer_ui_factory) -> None:
     ctx = timer_ui_factory(width=1040, height=700)
     show_and_activate(ctx.widget)
