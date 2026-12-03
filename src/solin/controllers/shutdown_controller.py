@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -46,8 +45,7 @@ class ShutdownDependencies:
     services: ShutdownServices
     widget_providers: tuple[Callable[[], Any | None], ...]
     conversion_threads: OwnedQThreadRegistry
-    jwl_temp_files: set[str]
-    queue_pending_deletion: Callable[[str], None]
+    close_open_media: Callable[[], None]
     cleanup_lazy_pages: Callable[[], None] | None
     cancel_ui_preparation: Callable[[], None] | None = None
     flush_playlist_recovery: Callable[[], None] | None = None
@@ -79,7 +77,7 @@ class ShutdownController:
             ("stop media services", self.stop_media_services),
             ("stop conversion threads", self.stop_conversion_threads),
             ("close IPC", self.close_ipc),
-            ("clean up temporary files", self.cleanup_jwl_temp_files),
+            ("close file-open workflow", self._dependencies.close_open_media),
             ("clean up lazy pages", self.cleanup_lazy_pages),
         )
         for label, stage in stages:
@@ -176,10 +174,6 @@ class ShutdownController:
         if ipc is not None:
             ipc.close()
 
-    def cleanup_jwl_temp_files(self) -> None:
-        for tmp_path in self._dependencies.jwl_temp_files:
-            self._remove_or_queue_tmp_file(tmp_path)
-
     def cleanup_lazy_pages(self) -> None:
         cleanup = self._dependencies.cleanup_lazy_pages
         if cleanup is None:
@@ -201,13 +195,3 @@ class ShutdownController:
                 widget.cleanup()
             except Exception:  # noqa: BLE001 - application shutdown cleanup boundary
                 log.warning("Widget cleanup failed during shutdown", exc_info=True)
-
-    def _remove_or_queue_tmp_file(self, tmp_path: str) -> None:
-        try:
-            if os.path.isfile(tmp_path):
-                os.remove(tmp_path)
-        except OSError:
-            self._queue_pending_deletion(tmp_path)
-
-    def _queue_pending_deletion(self, tmp_path: str) -> None:
-        self._dependencies.queue_pending_deletion(tmp_path)

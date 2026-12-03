@@ -4676,7 +4676,6 @@ Libérez de l’espace disque ou vérifiez les autorisations, puis réessayez.
 <context>
     <name>OpenMediaNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/open_media_controller.py" line="+53"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name} : %n élément ajouté</numerusform>
@@ -4684,12 +4683,12 @@ Libérez de l’espace disque ou vérifiez les autorisations, puis réessayez.
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location filename="../../ui/open_media.py" line="+36"/>
         <source>Unsupported file</source>
         <translation>Fichier non pris en charge</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+35"/>
         <source>File format not supported. Use videos (mp4, mkv, mov…) or images (jpg, png, webp…).
 
 {files}</source>
@@ -4698,48 +4697,44 @@ Libérez de l’espace disque ou vérifiez les autorisations, puis réessayez.
 {files}</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>No media found</source>
         <translation>Aucun média trouvé</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>No media items found in {name}.</source>
         <translation>Aucun média trouvé dans {name}.</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Error opening .jwpub</source>
         <translation>Erreur à l’ouverture du fichier .jwpub</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Impossible d’ouvrir {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Invalid or corrupted .jwlplaylist file:
 {name}</source>
         <translation>Fichier .jwlplaylist non valide ou endommagé :
 {name}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Could not read {name}.
 {error}</source>
         <translation>Impossible de lire {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Error opening PDF</source>
         <translation>Erreur à l’ouverture du PDF</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
         <source>Could not convert PDF.
 {error}</source>
         <translation>Impossible de convertir le PDF.

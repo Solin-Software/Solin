@@ -101,8 +101,7 @@ def _dependencies(events=None):
         ),
         widget_providers=(lambda: widget,),
         conversion_threads=registry,
-        jwl_temp_files=set(),
-        queue_pending_deletion=lambda path: events.append(("pending", path)),
+        close_open_media=lambda: events.append("open-media.close"),
         cleanup_lazy_pages=lambda: events.append("lazy-pages"),
     )
 
@@ -183,6 +182,7 @@ def test_shutdown_runs_owned_cleanup_boundaries_in_order():
         "obs.stop",
         "zoom.stop",
         "ipc.close",
+        "open-media.close",
         "lazy-pages",
     ]
     assert dependencies.projection_session.projection_windows == []
@@ -233,8 +233,7 @@ def test_scene_data_plane_stops_in_reverse_dependency_order():
         ),
         widget_providers=dependencies.widget_providers,
         conversion_threads=dependencies.conversion_threads,
-        jwl_temp_files=dependencies.jwl_temp_files,
-        queue_pending_deletion=dependencies.queue_pending_deletion,
+        close_open_media=dependencies.close_open_media,
         cleanup_lazy_pages=dependencies.cleanup_lazy_pages,
     )
 
@@ -254,37 +253,6 @@ def test_scene_data_plane_stops_in_reverse_dependency_order():
         "scene-egress.close",
         "scenes.close",
     ]
-
-
-def test_remove_or_queue_tmp_file_queues_when_remove_fails(monkeypatch):
-    queued = []
-    monkeypatch.setattr(
-        "solin.controllers.shutdown_controller.os.path.isfile",
-        lambda path: True,
-    )
-    monkeypatch.setattr(
-        "solin.controllers.shutdown_controller.os.remove",
-        lambda path: (_ for _ in ()).throw(OSError()),
-    )
-    monkeypatch.setattr(
-        ShutdownController,
-        "_queue_pending_deletion",
-        lambda _self, path: queued.append(path),
-    )
-    controller = ShutdownController(_dependencies())
-
-    controller._remove_or_queue_tmp_file("temp.jwlplaylist")
-
-    assert queued == ["temp.jwlplaylist"]
-
-
-def test_queue_pending_deletion_delegates_to_dependency():
-    events = []
-    controller = ShutdownController(_dependencies(events))
-
-    controller._queue_pending_deletion("temp.jwlplaylist")
-
-    assert events == [("pending", "temp.jwlplaylist")]
 
 
 def test_shutdown_controller_uses_explicit_dependencies():
@@ -317,8 +285,7 @@ def test_shutdown_allows_deferred_resources_that_were_never_created():
         ),
         widget_providers=dependencies.widget_providers,
         conversion_threads=dependencies.conversion_threads,
-        jwl_temp_files=dependencies.jwl_temp_files,
-        queue_pending_deletion=dependencies.queue_pending_deletion,
+        close_open_media=dependencies.close_open_media,
         cleanup_lazy_pages=dependencies.cleanup_lazy_pages,
     )
 
