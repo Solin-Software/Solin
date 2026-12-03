@@ -399,7 +399,7 @@ The setup is simple: install DistroAV and the NDI 6 Runtime, restart OBS, turn o
 
 Download DistroAV 6.2.1 from [the DistroAV release page](https://github.com/DistroAV/DistroAV/releases/tag/6.2.1). On Windows, use `distroav-6.2.1-windows-x64-Installer.exe`. On macOS, use `distroav-6.2.1-macos-universal.pkg`.
 
-Then install the NDI 6 Runtime: [Windows](http://ndi.link/NDIRedistV6) or [macOS](http://ndi.link/NDIRedistV6Apple).
+Then install the NDI 6 Runtime: [Windows](https://ndi.link/NDIRedistV6) or [macOS](https://ndi.link/NDIRedistV6Apple).
 
 <!-- steps -->
 

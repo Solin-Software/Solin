@@ -399,7 +399,7 @@ A configuração é simples: instale o DistroAV e o NDI 6 Runtime, reinicie o OB
 
 Baixe o DistroAV 6.2.1 na [página de lançamento do DistroAV](https://github.com/DistroAV/DistroAV/releases/tag/6.2.1). No Windows, use `distroav-6.2.1-windows-x64-Installer.exe`. No macOS, use `distroav-6.2.1-macos-universal.pkg`.
 
-Depois instale o NDI 6 Runtime: [Windows](http://ndi.link/NDIRedistV6) ou [macOS](http://ndi.link/NDIRedistV6Apple).
+Depois instale o NDI 6 Runtime: [Windows](https://ndi.link/NDIRedistV6) ou [macOS](https://ndi.link/NDIRedistV6Apple).
 
 <!-- steps -->
 

@@ -399,7 +399,7 @@ NDI 可以让 Solin 接收 OBS 已经输出的视频。它可以作为 OBS Virtu
 
 请从 [DistroAV 发布页面](https://github.com/DistroAV/DistroAV/releases/tag/6.2.1) 下载 DistroAV 6.2.1。Windows 使用 `distroav-6.2.1-windows-x64-Installer.exe`。macOS 使用 `distroav-6.2.1-macos-universal.pkg`。
 
-然后安装 NDI 6 Runtime：[Windows](http://ndi.link/NDIRedistV6) 或 [macOS](http://ndi.link/NDIRedistV6Apple)。
+然后安装 NDI 6 Runtime：[Windows](https://ndi.link/NDIRedistV6) 或 [macOS](https://ndi.link/NDIRedistV6Apple)。
 
 <!-- steps -->
 

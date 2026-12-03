@@ -399,7 +399,7 @@ NDI を使うと、OBS が出している映像を Solin で受け取れます�
 
 DistroAV 6.2.1 は [DistroAV のリリースページ](https://github.com/DistroAV/DistroAV/releases/tag/6.2.1) からダウンロードします。Windows では `distroav-6.2.1-windows-x64-Installer.exe` を使います。macOS では `distroav-6.2.1-macos-universal.pkg` を使います。
 
-次に NDI 6 Runtime をインストールします: [Windows](http://ndi.link/NDIRedistV6) または [macOS](http://ndi.link/NDIRedistV6Apple)。
+次に NDI 6 Runtime をインストールします: [Windows](https://ndi.link/NDIRedistV6) または [macOS](https://ndi.link/NDIRedistV6Apple)。
 
 <!-- steps -->
 

@@ -399,7 +399,7 @@ La configuration est simple : installez DistroAV et le NDI 6 Runtime, redémarre
 
 Téléchargez DistroAV 6.2.1 depuis [la page de publication de DistroAV](https://github.com/DistroAV/DistroAV/releases/tag/6.2.1). Sous Windows, utilisez `distroav-6.2.1-windows-x64-Installer.exe`. Sous macOS, utilisez `distroav-6.2.1-macos-universal.pkg`.
 
-Installez ensuite le NDI 6 Runtime : [Windows](http://ndi.link/NDIRedistV6) ou [macOS](http://ndi.link/NDIRedistV6Apple).
+Installez ensuite le NDI 6 Runtime : [Windows](https://ndi.link/NDIRedistV6) ou [macOS](https://ndi.link/NDIRedistV6Apple).
 
 <!-- steps -->
 
