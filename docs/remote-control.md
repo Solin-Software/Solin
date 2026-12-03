@@ -22,7 +22,8 @@ remote-control switch and per-service toggles:
 - **Timer (`/remote/timer/` — Solin Timer):** Fullscreen-first live clock and active part
   accessible without signing in. The authenticated workspace runs and edits meeting and
   custom schedules according to server-authoritative capabilities. The authenticated
-  controller workspace shows the pacing forecast and schedule window when available.
+  controller workspace shows the pacing forecast and schedule window when available and can
+  export the active schedule as a PDF.
 
 Each application has its own PWA manifest (`id`, `scope`, `start_url`) and distinct icon set so
 both can be installed side by side on the same phone or tablet. Enabling or disabling one

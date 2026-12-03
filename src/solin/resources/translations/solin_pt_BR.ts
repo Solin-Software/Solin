@@ -13793,6 +13793,14 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation>Roteiros</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Exportar PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Falha na exportação</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Tipo de roteiro</translation>
     </message>

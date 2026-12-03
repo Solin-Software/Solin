@@ -26,6 +26,7 @@ export function createInitialState() {
     adjustOpen: false,
     browsingSchedules: false,
     scheduleSwitch: null,
+    exportingPdf: false,
     organizer: null,
     catalog: { status: "idle", schedules: [] },
     authenticated: false,
@@ -97,6 +98,7 @@ export function normalizeCapabilities(raw) {
     navigateWeeks: Boolean(src.navigateWeeks ?? DEFAULT_CAPABILITIES.navigateWeeks),
     manageCustomSchedules: src.manageCustomSchedules === true,
     managePacing: src.managePacing === true,
+    exportPdf: src.exportPdf === true,
   };
 }
 

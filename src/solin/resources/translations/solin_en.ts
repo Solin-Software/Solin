@@ -12411,6 +12411,14 @@ Click an item to project it · Drag the grip ⠿ to reorder</source>
         <translation>Schedules</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Export PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Export failed</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Schedule type</translation>
     </message>

@@ -13715,6 +13715,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>日程</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>导出 PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>导出失败</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>节目表类型</translation>
     </message>

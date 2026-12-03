@@ -13760,6 +13760,14 @@ Usa il pulsante di riproduzione per proiettare · Trascina la maniglia ⠿ per r
         <translation>Programmi</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Esporta PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Esportazione non riuscita</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Tipo di programma</translation>
     </message>

@@ -13760,6 +13760,14 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Schema's</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>PDF exporteren</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Exporteren mislukt</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Type schema</translation>
     </message>

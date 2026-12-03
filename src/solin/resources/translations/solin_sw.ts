@@ -13760,6 +13760,14 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <translation>Ratiba</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Hamisha PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Uhamishaji umeshindikana</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Aina ya ratiba</translation>
     </message>

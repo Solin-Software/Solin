@@ -13760,6 +13760,14 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Mga Iskedyul</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>I-export ang PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Nabigo ang pag-export</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Uri ng iskedyul</translation>
     </message>

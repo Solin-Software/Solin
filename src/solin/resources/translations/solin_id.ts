@@ -13715,6 +13715,14 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <translation>Jadwal</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Ekspor PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Ekspor gagal</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Jenis jadwal</translation>
     </message>

@@ -13760,6 +13760,14 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <translation>Zeitpläne</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>PDF exportieren</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Export fehlgeschlagen</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Zeitplanart</translation>
     </message>

@@ -48,6 +48,10 @@ export class Renderer {
     this.#syncStickyVisibility(state);
     this.#syncMeetingBar(state);
     this.#syncCatalog(state);
+    const exportPdf = byId("export-pdf-button");
+    exportPdf.disabled = !isControlInteractive(state) || !state.schedule.capabilities.exportPdf ||
+      Boolean(state.browsingSchedules || state.scheduleSwitch || state.organizer || state.exportingPdf);
+    exportPdf.setAttribute("aria-busy", String(state.exportingPdf));
     this.#syncScheduleList(state);
     this.renderLiveFrame(state);
     if (state.view === "control" && previous?.live.state !== state.live.state) {

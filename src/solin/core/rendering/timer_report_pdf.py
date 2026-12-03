@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP, QRectF, Qt
+from PySide6.QtCore import QCoreApplication, QIODevice, QT_TRANSLATE_NOOP, QRectF, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -20,10 +21,17 @@ from PySide6.QtGui import (
     QPen,
 )
 
-from ..i18n.date import format_datetime, format_time_with_seconds
+from ..i18n.date import format_datetime, format_time_with_seconds, week_label
 from ..i18n.timer_schedule_view import parts_model_for_schedule
 from ..meetings.colors import section_colors_from_hex
-from ..timer.models import CustomTimerSchedule, MeetingSchedule, MeetingType, PartState, Section
+from ..timer.models import (
+    CustomTimerSchedule,
+    MeetingSchedule,
+    MeetingType,
+    PartState,
+    Section,
+    TimerSchedule,
+)
 from ..timer.pacing import pacing_snapshot
 from ..timer.pacing_models import PacingMode
 
@@ -209,13 +217,45 @@ def default_pdf_filename(schedule: MeetingSchedule | CustomTimerSchedule) -> str
     return f"Solin timer {schedule.week_monday} {meeting}.pdf"
 
 
+@dataclass(frozen=True, slots=True)
+class TimerPdfReport:
+    schedule: TimerSchedule
+    date_format: str
+    time_format: str
+    pacing_mode: PacingMode
+
+    @property
+    def filename(self) -> str:
+        return default_pdf_filename(self.schedule)
+
+    def write(self, target: str | Path | QIODevice) -> None:
+        week = meeting = ""
+        if isinstance(self.schedule, MeetingSchedule):
+            week = week_label(date.fromisoformat(self.schedule.week_monday))
+            if self.schedule.meeting_type is MeetingType.WEEKEND:
+                meeting = QCoreApplication.translate("TimerBridge", "Weekend")
+            else:
+                meeting = QCoreApplication.translate("TimerBridge", "Midweek")
+        export_schedule_pdf(
+            self.schedule,
+            target,
+            week_label=week,
+            meeting_type_label=meeting,
+            date_format=self.date_format,
+            time_format=self.time_format,
+            pacing_mode=self.pacing_mode,
+        )
+
+
 class _PdfPainter:
-    def __init__(self, path: str | Path) -> None:
-        self.writer = QPdfWriter(str(path))
+    def __init__(self, target: str | QIODevice) -> None:
+        self.writer = QPdfWriter(target)
         self.writer.setResolution(96)
         self.writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
         self.writer.setPageOrientation(QPageLayout.Orientation.Landscape)
         self.painter = QPainter(self.writer)
+        if not self.painter.isActive():
+            raise OSError("Could not open the PDF output")
         self.painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         self.page_no = 1
@@ -427,7 +467,7 @@ class _PdfPainter:
 
 def export_schedule_pdf(
     schedule: MeetingSchedule | CustomTimerSchedule,
-    path: str | Path,
+    target: str | Path | QIODevice,
     *,
     week_label: str,
     meeting_type_label: str,
@@ -437,9 +477,11 @@ def export_schedule_pdf(
     now_epoch: float | None = None,
     pacing_mode: PacingMode = PacingMode.OFF,
 ) -> None:
-    """Render ``schedule`` to a polished PDF at ``path``."""
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    """Render a schedule to a filesystem path or open Qt I/O device."""
+    if not isinstance(target, QIODevice):
+        path = Path(target)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        target = str(path)
 
     generated = time.time() if generated_epoch is None else float(generated_epoch)
     now = time.time() if now_epoch is None else float(now_epoch)

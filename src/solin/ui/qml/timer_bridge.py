@@ -683,25 +683,8 @@ class TimerBridge(QObject):
 
     @Slot()
     def exportSchedulePdf(self) -> None:
-        if not self._can_export_pdf():
-            return
-        date_format = getattr(
-            self._language_manager,
-            "date_format",
-            "dd/MM/yyyy HH:mm",
-        )
-        meeting_type_label = (
-            self.tr("Weekend") if self._session.meeting_type is MeetingType.WEEKEND
-            else self.tr("Midweek")
-        )
-        self._pdf_export.export(
-            self._session.schedule,
-            week_label=self._week_label(),
-            meeting_type_label=meeting_type_label,
-            date_format=date_format,
-            time_format=self.operations.time_format,
-            pacing_mode=self._session.pacing_mode,
-        )
+        if self._can_export_pdf():
+            self._pdf_export.export(self.operations.pdf_report())
 
     # ── Exposed: part execution & meeting/inline editing ───────────────────
 

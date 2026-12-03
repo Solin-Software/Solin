@@ -170,6 +170,7 @@ def test_timer_operation_errors_use_central_notifications_outside_dialogs(timer_
 @pytest.mark.parametrize("fail", [False, True])
 def test_timer_pdf_reports_export_outcome_through_central_notifications(timer_context, tmp_path, monkeypatch, fail):
     from solin.controllers import timer_pdf_export_controller as export_module
+    from solin.core.rendering import timer_report_pdf
 
     output = tmp_path / "report.pdf"
     notifications = []
@@ -185,13 +186,9 @@ def test_timer_pdf_reports_export_outcome_through_central_notifications(timer_co
             report.write(b"%PDF")
 
     monkeypatch.setattr(export_module.QFileDialog, "getSaveFileName", lambda *_: (str(output), ""))
-    monkeypatch.setattr(export_module, "export_schedule_pdf", export)
+    monkeypatch.setattr(timer_report_pdf, "export_schedule_pdf", export)
     TimerPdfExportController(None, notifications_center).export(
-        timer_context.session.schedule,
-        week_label="Week",
-        meeting_type_label="Midweek",
-        date_format="dd/MM/yyyy",
-        time_format="HH:mm:ss",
+        timer_context.bridge.operations.pdf_report(),
     )
 
     assert [kind for kind, _ in notifications] == ["error" if fail else "success"]

@@ -13805,6 +13805,14 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Harmonogramy</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Eksportuj PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Eksport nie powiódł się</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Typ harmonogramu</translation>
     </message>

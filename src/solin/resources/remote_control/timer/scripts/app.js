@@ -143,6 +143,7 @@ function startLiveTicker() {
 }
 
 function bindStaticEvents() {
+  byId("export-pdf-button").addEventListener("click", exportSchedulePdf);
   const stageView = byId("stage-view");
   const stageHud = byId("stage-hud");
 
@@ -579,6 +580,7 @@ function downgradeToPublicStage({ reason = "", notify = false } = {}) {
     live: { ...current.live, handAlert: null },
     schedule: normalizeScheduleSnapshot(null),
     scheduleRevision: 0,
+    exportingPdf: false,
     selectedPartId: "",
     adjustOpen: false,
     browsingSchedules: false,
@@ -918,6 +920,39 @@ function handleScheduleClick(event) {
     store.update({ selectedPartId: partId, adjustOpen: false });
   } else if (action === "section-count") {
     void sendTimerCommand({ type: "set_section_count", section, count: Number(count) });
+  }
+}
+
+async function exportSchedulePdf() {
+  const downloadApi = api;
+  const { scheduleRevision, serverInstanceId } = store.state;
+  const isCurrent = () => downloadApi === api && store.state.authenticated &&
+    serverInstanceId === store.state.serverInstanceId;
+
+  store.update({ exportingPdf: true });
+  try {
+    const { blob, filename } = await downloadApi.getPdf(`/schedule.pdf?scheduleRevision=${scheduleRevision}`);
+    if (!isCurrent()) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  } catch (error) {
+    if (!isCurrent()) return;
+    if (error instanceof ApiError && error.status === 401) {
+      downgradeToPublicStage({ reason: "expired", notify: true });
+    } else if (error instanceof ApiError && error.status === 409) {
+      await refreshScheduleOnly();
+      if (isCurrent()) showToast(t("command.stateChanged"), "info");
+    } else {
+      showToast(t("workspace.exportFailed"), "error");
+    }
+  } finally {
+    if (downloadApi === api) store.update({ exportingPdf: false });
   }
 }
 

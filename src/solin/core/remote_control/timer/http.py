@@ -10,6 +10,7 @@ import logging
 from pathlib import Path
 import time
 from typing import Final
+from urllib.parse import quote
 
 from aiohttp import WSCloseCode, web
 
@@ -69,6 +70,12 @@ TimerCatalogHandler = Callable[
 ]
 
 
+@dataclass(frozen=True, slots=True)
+class TimerPdfDownload:
+    filename: str
+    content: bytes
+
+
 def _default_clock_ms() -> int:
     return int(time.time() * 1000)
 
@@ -90,6 +97,7 @@ class TimerRemoteDependencies:
     profile_name: str = ""
     clock_ms: Callable[[], int] = _default_clock_ms
     catalog_handler: TimerCatalogHandler | None = None
+    pdf_handler: Callable[[int], Awaitable[TimerPdfDownload | None]] | None = None
 
 
 class _TimerSessionWebSocket(web.WebSocketResponse):
@@ -137,6 +145,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
             max_auth_websockets=_MAX_AUTH_WEBSOCKETS,
         )
         self._dependencies = dependencies
+        self._pdf_in_progress = False
         self._public_websockets: dict[web.WebSocketResponse, asyncio.Lock] = {}
         self._public_websocket_addresses: dict[web.WebSocketResponse, str] = {}
         self._public_reservations: dict[str, int] = {}
@@ -164,6 +173,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
         app.router.add_get(f"{prefix}/api/public", self._public_bootstrap)
         app.router.add_get(f"{prefix}/api/ws/public", self._public_websocket)
         app.router.add_get(f"{prefix}/api/schedule", self._schedule)
+        app.router.add_get(f"{prefix}/api/schedule.pdf", self._schedule_pdf, allow_head=False)
         app.router.add_get(f"{prefix}/api/custom-schedules", self._custom_schedules)
         app.router.add_post(f"{prefix}/api/commands", self._command)
         app.router.add_get(f"{prefix}/api/ws", self._auth_websocket)
@@ -333,6 +343,47 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
     async def _schedule(self, request: web.Request) -> web.Response:
         self._require_session(request)
         return self._json_response(self._dependencies.state.schedule.to_dict())
+
+    async def _schedule_pdf(self, request: web.Request) -> web.Response:
+        self._require_session(request)
+        schedule = self._dependencies.state.schedule
+        revision = request.query.get("scheduleRevision", "")
+        if not revision.isascii() or not revision.isdecimal():
+            raise web.HTTPBadRequest()
+        if revision != str(schedule.schedule_revision):
+            raise web.HTTPConflict()
+        if not schedule.capabilities.can_export_pdf:
+            raise web.HTTPNotFound()
+        handler = self._dependencies.pdf_handler
+        if handler is None or self._pdf_in_progress:
+            raise web.HTTPServiceUnavailable()
+
+        self._pdf_in_progress = True
+        try:
+            download = await asyncio.wait_for(
+                handler(schedule.schedule_revision), COMMAND_TIMEOUT_SECONDS,
+            )
+        except TimeoutError as error:
+            raise web.HTTPServiceUnavailable() from error
+        finally:
+            self._pdf_in_progress = False
+
+        self._require_session(request)
+        if download is None:
+            if schedule.schedule_revision != self._dependencies.state.schedule_revision:
+                raise web.HTTPConflict()
+            raise web.HTTPServiceUnavailable()
+        filename = quote(download.filename, safe="")
+        return web.Response(
+            body=download.content,
+            content_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    'attachment; filename="Solin timer.pdf"; '
+                    f"filename*=UTF-8''{filename}"
+                ),
+            },
+        )
 
     async def _custom_schedules(self, request: web.Request) -> web.Response:
         self._require_session(request)

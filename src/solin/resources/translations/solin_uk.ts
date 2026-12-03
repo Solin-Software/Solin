@@ -13805,6 +13805,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Розклади</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Експорт у PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Не вдалося експортувати</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Тип розкладу</translation>
     </message>

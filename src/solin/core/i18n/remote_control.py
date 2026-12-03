@@ -350,6 +350,8 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "This timer action is disabled."),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "This action or timer part is no longer available."),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Schedules"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Export PDF"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Export failed"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Schedule type"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Choose a schedule"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "No saved schedules"),

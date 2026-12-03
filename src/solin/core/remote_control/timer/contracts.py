@@ -193,6 +193,7 @@ class TimerControlCapabilities:
     can_navigate_weeks: bool = True
     can_manage_custom_schedules: bool = False
     can_manage_pacing: bool = False
+    can_export_pdf: bool = False
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -204,6 +205,7 @@ class TimerControlCapabilities:
             "can_navigate_weeks",
             "can_manage_custom_schedules",
             "can_manage_pacing",
+            "can_export_pdf",
         ):
             if not isinstance(getattr(self, field_name), bool):
                 raise TypeError(f"{field_name} must be a boolean")
@@ -281,6 +283,7 @@ class TimerControlCapabilities:
         }
         result["manageCustomSchedules"] = self.can_manage_custom_schedules
         result["managePacing"] = self.can_manage_pacing
+        result["exportPdf"] = self.can_export_pdf
         return result
 
 

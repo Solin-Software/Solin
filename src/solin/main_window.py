@@ -544,6 +544,7 @@ class MainWindow(QWidget):
         self.timer_operations = TimerOperations(
             self.timer_engine,
             timer_session,
+            date_format=lambda: lang_manager.date_format,
             time_format=lambda: lang_manager.time_with_seconds_format,
             parent=self,
         )

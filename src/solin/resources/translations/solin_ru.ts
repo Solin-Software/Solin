@@ -13804,6 +13804,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Расписания</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Экспорт в PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Не удалось экспортировать</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Тип расписания</translation>
     </message>

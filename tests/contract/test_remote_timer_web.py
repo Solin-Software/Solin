@@ -149,6 +149,42 @@ def _schedule(**fields):
     }
 
 
+def test_authenticated_workspace_downloads_the_visible_schedule_pdf(open_stage):
+    schedule = _schedule(capabilities={"exportPdf": True}, parts=[_part("talk", "Talk")])
+    public, _, _, _ = open_stage(schedule=schedule)
+    expect(public.locator("#export-pdf-button")).to_be_hidden()
+
+    page, _, send, page_errors = open_stage(width=320, height=640, authenticated=True, schedule=schedule)
+    page.locator("#stage-control-button").click()
+    button = page.get_by_role("button", name="Export PDF")
+    expect(button).to_be_enabled()
+    assert page.locator(".topbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+
+    report = b"%PDF-1.4\n%%EOF\n"
+    url = f"{TIMER_URL}api/schedule.pdf?scheduleRevision=17"
+    page.route(url, lambda route: route.fulfill(status=409, json={"error": {}}), times=1)
+    page.route(
+        url,
+        lambda route: route.fulfill(
+            body=report,
+            content_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename*=UTF-8''Revis%C3%A3o.pdf"},
+        ),
+        times=1,
+    )
+    with page.expect_download() as downloaded:
+        button.click()
+    assert downloaded.value.suggested_filename == "Revisão.pdf"
+    assert downloaded.value.path().read_bytes() == report
+    button.click()
+    expect(page.get_by_text("Schedule updated. Try again.")).to_be_visible()
+    expect(button).to_be_enabled()
+
+    send("timer.schedule", _schedule(scheduleRevision=18, parts=[]), auth=True)
+    expect(button).to_be_disabled()
+    assert not page_errors
+
+
 def test_pacing_window_is_shown_in_control_workspace_and_absent_from_expanded_clock(open_stage):
     schedule = _schedule(
         pacingMode="monitor",

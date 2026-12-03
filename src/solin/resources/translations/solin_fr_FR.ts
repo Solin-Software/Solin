@@ -13760,6 +13760,14 @@ Utilisez le bouton de lecture pour projeter · Faites glisser la poignée ⠿ po
         <translation>Programmes</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Exporter en PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Échec de l’exportation</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Type de programme</translation>
     </message>

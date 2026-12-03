@@ -13715,6 +13715,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>일정</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>PDF 내보내기</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>내보내기 실패</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>일정 유형</translation>
     </message>

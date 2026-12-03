@@ -133,6 +133,8 @@
   "api.requestFailed": "Solin could not complete the request.",
   "workspace.meetings": "Meetings",
   "workspace.schedules": "Schedules",
+  "workspace.exportPdf": "Export PDF",
+  "workspace.exportFailed": "Export failed",
   "workspace.scheduleType": "Schedule type",
   "workspace.chooseSchedule": "Choose a schedule",
   "workspace.noSchedules": "No saved schedules",

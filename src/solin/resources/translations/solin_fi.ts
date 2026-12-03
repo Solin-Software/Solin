@@ -13760,6 +13760,14 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>Aikataulut</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Vie PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Vienti epäonnistui</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Aikataulun tyyppi</translation>
     </message>

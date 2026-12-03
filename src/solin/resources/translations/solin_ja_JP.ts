@@ -13715,6 +13715,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>スケジュール</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>PDF をエクスポート</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>エクスポートに失敗しました</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>プログラムの種類</translation>
     </message>

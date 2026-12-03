@@ -81,10 +81,10 @@ class _DummyMonitors:
 
 class _RecordingPdfExport:
     def __init__(self) -> None:
-        self.calls: list[dict] = []
+        self.calls = []
 
-    def export(self, schedule, **kwargs) -> None:
-        self.calls.append({"schedule": schedule, **kwargs})
+    def export(self, report) -> None:
+        self.calls.append(report)
 
 
 def _visual_items(item: QQuickItem):
@@ -626,7 +626,7 @@ def test_pacing_modes_missing_window_awaiting_reset_and_pdf(timer_ui_factory) ->
     # Export PDF passes active schedule and pacing mode
     ctx.bridge.exportSchedulePdf()
     assert len(ctx.pdf_export.calls) == 1
-    assert ctx.pdf_export.calls[-1]["pacing_mode"] is PacingMode.AUTOMATIC
+    assert ctx.pdf_export.calls[-1].pacing_mode is PacingMode.AUTOMATIC
 
     # Custom schedule: set window, observe automatic adjustment + awaiting_reset + budget error
     sid = ctx.bridge.createCustomSchedule("Training", "Talk", 600)

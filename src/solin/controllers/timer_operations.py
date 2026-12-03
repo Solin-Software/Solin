@@ -9,6 +9,7 @@ import logging
 from PySide6.QtCore import QObject, Signal, Slot
 
 from ..core.meetings.meeting_weeks import current_monday
+from ..core.rendering.timer_report_pdf import TimerPdfReport
 from ..core.timer.application import AssignmentAutofillScope, DetectedPartTiming, TimerSession
 from ..core.timer.custom_schedule import TimerOperationError
 from ..core.timer.models import CustomTimerSchedule, MeetingType, PartState, Section
@@ -36,12 +37,14 @@ class TimerOperations(QObject):
         engine: TimerEngine,
         session: TimerSession,
         *,
+        date_format: Callable[[], str] = lambda: "dd/MM/yyyy HH:mm",
         time_format: Callable[[], str] = lambda: "HH:mm:ss",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self.engine = engine
         self.session = session
+        self._date_format = date_format
         self._time_format = time_format
         self.engine.set_persistence(session.record_schedule_change)
         self.engine.set_direction(session.clock_config.direction)
@@ -53,6 +56,14 @@ class TimerOperations(QObject):
     @property
     def time_format(self) -> str:
         return self._time_format()
+
+    def pdf_report(self) -> TimerPdfReport:
+        return TimerPdfReport(
+            schedule=self.session.schedule,
+            date_format=self._date_format(),
+            time_format=self.time_format,
+            pacing_mode=self.session.pacing_mode,
+        )
 
     def _custom_version(self) -> tuple[str, int] | None:
         schedule = self.session.schedule

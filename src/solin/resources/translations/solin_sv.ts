@@ -13759,6 +13759,14 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <translation>Scheman</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Exportera PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Exporten misslyckades</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Schematyp</translation>
     </message>

@@ -13760,6 +13760,14 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
         <translation>Programas</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Exportar PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Error al exportar</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Tipo de programa</translation>
     </message>
