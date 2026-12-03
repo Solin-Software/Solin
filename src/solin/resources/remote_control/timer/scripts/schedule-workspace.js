@@ -116,6 +116,17 @@ export class ScheduleWorkspace {
     }
   }
 
+  confirmPartResultAction(part, { restart = false } = {}) {
+    const { scheduleRevision } = this.#store.state;
+    const action = restart ? "workspace.restart" : "part.reset";
+    this.#present(t(action), {
+      action,
+      danger: true,
+      text: t("part.recordedTimeWillBeLost", { title: part.title }),
+      command: () => ({ type: restart ? "start_part" : "reset_part", partId: part.id, scheduleRevision }),
+    });
+  }
+
   editPart(part) {
     const state = this.#store.state;
     if (state.live.state === "running" || state.organizer) return;

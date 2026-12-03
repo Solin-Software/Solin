@@ -107,6 +107,7 @@
   "part.start": "Start",
   "part.stop": "Stop",
   "part.reset": "Reset",
+  "part.recordedTimeWillBeLost": "The recorded time for “{title}” will be lost.",
   "part.startedAt": "Started {time}",
   "part.recordedDuration": "Duration {duration}",
   "part.minusMinute": "−1 min",

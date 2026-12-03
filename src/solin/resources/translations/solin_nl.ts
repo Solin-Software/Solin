@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>De geregistreerde tijd voor ‘%1’ gaat verloren.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -14130,6 +14134,10 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
     <message>
         <source>Projected finish {finish}</source>
         <translation>Verwacht einde {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>De geregistreerde tijd voor ‘{title}’ gaat verloren.</translation>
     </message>
 </context>
 <context>

@@ -821,6 +821,10 @@ Item {
                     scheduleKind: page.onCustom ? "custom" : "meeting"
                     onCustomTimingRequested: customDialogs.openTimingModal()
                     onResetAllRequested: customDialogs.openResetConfirm(page.summary.scheduleId || "", page.summary.scheduleRevision || 0)
+                    onPartResultActionRequested: function(partId, partTitle, restart) {
+                        customDialogs.openPartResultConfirm(page.summary.scheduleId || "", page.summary.scheduleRevision || 0,
+                                                            partId, partTitle, restart)
+                    }
                     onEditSelectedPartRequested: function(partRow) { customDialogs.openEditPart(partRow) }
                 }
             }

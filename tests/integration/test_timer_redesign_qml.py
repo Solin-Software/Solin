@@ -1109,13 +1109,13 @@ def test_reset_and_new_meeting_window_commit_together(timer_ui_factory, monkeypa
 
     with monkeypatch.context() as patch:
         patch.setattr(ctx.repo, "save_schedule", save)
-        assert not ctx.bridge.resetEditedPart(*binding)
+        assert not ctx.bridge.resetPartResult(*binding)
 
     assert writes == ["20:30"]
     assert ctx.bridge.parts[0]["state"] == "stopped"
     assert ctx.bridge.scheduleSummary["scheduleRevision"] == binding[1]
     assert ctx.session.schedule.pacing_window.start_time == "19:30"
-    assert ctx.bridge.resetEditedPart(*binding)
+    assert ctx.bridge.resetPartResult(*binding)
     assert ctx.bridge.parts[0]["state"] == "idle"
     assert ctx.bridge.scheduleSummary["scheduleRevision"] == binding[1] + 1
     stored = ctx.repo.load_schedule(_WEEK, ctx.session.meeting_type)
@@ -1400,6 +1400,40 @@ def test_schedule_editor_drag_and_drop_reorders_without_vanishing(timer_ui_facto
     assert entries[1]["type"] == "section"
     assert [p["title"] for p in entries[1]["parts"]] == ["First"]
     assert ctx.widget.errors() == []
+
+
+@pytest.mark.parametrize("width", [340, 1040], ids=["compact", "wide"])
+@pytest.mark.parametrize(("action", "expected_state"), [("reset", "idle"), ("restart", "running")])
+def test_clock_panel_confirms_before_discarding_part_result(timer_ui_factory, width, action, expected_state):
+    ctx = timer_ui_factory(width=width, height=720)
+    part_id = ctx.bridge.parts[0]["id"]
+    ctx.bridge.startPart(part_id)
+    ctx.clock.now += 42
+    ctx.bridge.stopPart(part_id)
+    ctx.engine._revert_timer.stop()
+    QTest.qWait(40)
+
+    if action == "restart":
+        name = "timerCompactPrimaryActionButton" if width < 500 else "timerPrimaryActionButton"
+    else:
+        name = "timerCompactResetSelectedPartButton" if width < 500 else "timerResetSelectedPartButton"
+    button = _find_visual(ctx.root, name)
+    assert button is not None and button.isVisible()
+    dialog = ctx.root.findChild(QObject, "timerResetResultsDialog")
+
+    assert QMetaObject.invokeMethod(button, "clicked")
+    assert dialog.property("opened")
+    assert ctx.bridge.parts[0]["state"] == "stopped"
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 42
+    assert QMetaObject.invokeMethod(dialog, "close")
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 42
+
+    assert QMetaObject.invokeMethod(button, "clicked")
+    confirm = ctx.root.findChild(QObject, "timerResetConfirmButton")
+    assert QMetaObject.invokeMethod(confirm, "clicked")
+    assert not dialog.property("opened")
+    assert ctx.bridge.parts[0]["state"] == expected_state
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 0
 
 
 def test_freeze_allows_part_switching_shows_reset_clock_scrolls_and_nav_aligns(

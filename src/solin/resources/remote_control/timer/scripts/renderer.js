@@ -11,7 +11,7 @@ import {
 } from "./timer-display.js";
 
 
-import { nextTimerPart, selectedTimerPart } from "./state.js";
+import { isStoppedTimerPart, nextTimerPart, selectedTimerPart } from "./state.js";
 
 import { applySectionColor, sectionMark } from "./section-mark.js";
 
@@ -245,7 +245,7 @@ export class Renderer {
     const running = evaluated.active && evaluated.state === "running";
     const showingLive = !state.browsingSchedules &&
       (running || (evaluated.active && part?.id === evaluated.activePartId));
-    const stopped = !running && (part?.state === "stopped" || (showingLive && evaluated.state === "stopped"));
+    const stopped = isStoppedTimerPart(state, part);
     const overrun = showingLive && evaluated.overrun;
 
     heroCard.dataset.state = running ? "running" : stopped ? "stopped" : "idle";
@@ -421,7 +421,7 @@ export class Renderer {
     stickyStop.disabled = !isInteractive;
     const canStart = !running && Boolean(part) && caps.controlParts;
     setButton("sticky-start-button", canStart, canStart && isInteractive);
-    setText(byId("sticky-start-label"), t(part?.state === "stopped" ? "workspace.restart" : "part.start"));
+    setText(byId("sticky-start-label"), t(isStoppedTimerPart(state, part) ? "workspace.restart" : "part.start"));
   }
 
   #renderRunningPartPills(evaluated) {

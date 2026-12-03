@@ -332,6 +332,7 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "More parts in {section}"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Start"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Reset"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "The recorded time for “{title}” will be lost."),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Started {time}"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Duration {duration}"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "−1 min"),

@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Записанное время для «%1» будет потеряно.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -14174,6 +14178,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>Ожидаемое окончание {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Записанное время для «{title}» будет потеряно.</translation>
     </message>
 </context>
 <context>

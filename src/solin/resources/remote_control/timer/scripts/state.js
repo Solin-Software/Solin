@@ -173,6 +173,13 @@ export function selectedTimerPart(state) {
     (running ? null : parts.find((part) => part.state === "idle") ?? parts[0] ?? null);
 }
 
+export function isStoppedTimerPart(state, part) {
+  const { live } = state;
+  return Boolean(part && live.state !== "running" &&
+    (part.state === "stopped" ||
+      (live.active && live.state === "stopped" && live.activePartId === part.id)));
+}
+
 export function timerContextChange(current, schedule) {
   const context = (snapshot) => snapshot.customSchedule?.id ||
     `${snapshot.weekMonday}:${snapshot.meetingType}`;

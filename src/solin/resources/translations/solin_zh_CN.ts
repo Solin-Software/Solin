@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1（%2）</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>“%1”的记录时间将丢失。</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -14085,6 +14089,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>预计结束 {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>“{title}”的记录时间将丢失。</translation>
     </message>
 </context>
 <context>

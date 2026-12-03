@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Mawawala ang naitalang oras para sa “%1”.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -14130,6 +14134,10 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     <message>
         <source>Projected finish {finish}</source>
         <translation>Inaasahang pagtatapos {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Mawawala ang naitalang oras para sa “{title}”.</translation>
     </message>
 </context>
 <context>

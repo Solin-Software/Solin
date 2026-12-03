@@ -348,6 +348,70 @@ def test_timer_workspace_selects_then_controls_a_part_without_layout_overflow(
     assert not page_errors
 
 
+@pytest.mark.parametrize(("action", "command_type"), [("Restart", "start_part"), ("Reset", "reset_part")])
+def test_timer_workspace_confirms_before_discarding_part_result(open_stage, action, command_type):
+    commands = []
+    schedule = _schedule(parts=[_part("talk", "Talk") | {"state": "stopped", "resultLabel": "00:42"}])
+
+    def on_command(command):
+        commands.append(command)
+        return {"ok": True, "scheduleRevision": schedule["scheduleRevision"]}
+
+    page, _, _, page_errors = open_stage(
+        width=320, height=640, authenticated=True, schedule=schedule, on_command=on_command,
+    )
+    page.locator("#stage-control-button").click()
+    button = page.locator("#hero-start-button" if action == "Restart" else "#hero-reset-button")
+    dialog = page.get_by_role("dialog", name=action)
+    button.click()
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("Talk")
+    assert not commands
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(dialog).to_be_hidden()
+    expect(button).to_be_focused()
+    assert not commands
+
+    button.click()
+    with page.expect_response(f"{TIMER_URL}api/commands"):
+        dialog.get_by_role("button", name=action).click()
+    expect(dialog).to_be_hidden()
+    assert len(commands) == 1
+    assert {key: commands[0][key] for key in ("type", "partId", "scheduleRevision")} == {
+        "type": command_type, "partId": "talk", "scheduleRevision": schedule["scheduleRevision"],
+    }
+    assert not page_errors
+
+
+def test_restart_confirms_after_live_stop_and_rejects_a_stale_schedule(open_stage):
+    commands = []
+    part = _part("talk", "Talk")
+    schedule = _schedule(parts=[part])
+    revision = schedule["scheduleRevision"]
+
+    def on_command(command):
+        commands.append(command)
+        assert command["scheduleRevision"] == revision
+        return {"ok": False, "error": {"code": "schedule_stale"}}
+
+    page, push, send, _ = open_stage(authenticated=True, schedule=schedule, on_command=on_command)
+    page.locator("#stage-control-button").click()
+    push(auth=True, active=True, state="stopped", activePartId="talk", elapsedSeconds=42)
+    page.get_by_role("button", name="Restart", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Restart")
+    expect(dialog).to_be_visible()
+    assert not commands
+
+    schedule.update(scheduleRevision=revision + 1, parts=[part | {"state": "stopped", "title": "Updated talk"}])
+    send("timer.schedule", schedule, auth=True)
+    expect(page.locator("#hero-title")).to_have_text("Updated talk")
+    confirm = dialog.get_by_role("button", name="Restart")
+    with page.expect_response(f"{TIMER_URL}api/commands"):
+        confirm.click()
+    expect(dialog.get_by_role("alert")).to_be_visible()
+    expect(confirm).to_be_disabled()
+
+
 @pytest.mark.parametrize("target", ["hero-adjust-button", "hero-plus-second", "sticky-minus-second"])
 def test_remote_stop_returns_focus_from_hidden_timer_actions(open_stage, target):
     parts = [_part(f"p{index}", f"Part {index}", index) for index in range(1, 19)]

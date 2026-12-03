@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Den registrerade tiden för ”%1” går förlorad.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -14129,6 +14133,10 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
     <message>
         <source>Projected finish {finish}</source>
         <translation>Beräknat slut {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Den registrerade tiden för ”{title}” går förlorad.</translation>
     </message>
 </context>
 <context>

@@ -35,6 +35,7 @@ Rectangle {
 
     signal customTimingRequested()
     signal resetAllRequested()
+    signal partResultActionRequested(string partId, string partTitle, bool restart)
     signal editSelectedPartRequested(var partRow)
 
     property bool adjustOpen: false
@@ -104,6 +105,8 @@ Rectangle {
     function activatePrimary() {
         if (isRunning)
             timer.stopPart(activePartId)
+        else if (targetIsCompleted)
+            partResultActionRequested(targetPartId, targetPartTitle, true)
         else if (targetPartId.length > 0)
             timer.startPart(targetPartId)
         else if (allCompleted)
@@ -491,7 +494,7 @@ Rectangle {
                 tip: qsTr("Reset this part")
                 variant: "ghost"
                 implicitHeight: 38
-                onClicked: timer.resetPart(panel.targetPartId)
+                onClicked: panel.partResultActionRequested(panel.targetPartId, panel.targetPartTitle, false)
             }
         }
 
@@ -881,6 +884,7 @@ Rectangle {
 
             TimerButton {
                 id: compactReset
+                objectName: "timerCompactResetSelectedPartButton"
                 visible: !panel.isRunning && panel.targetIsCompleted
                 iconName: "reset"
                 onActiveFocusChanged: panel.rememberFocus("reset", activeFocus)
@@ -890,7 +894,7 @@ Rectangle {
                 variant: "ghost"
                 Layout.preferredWidth: panel.narrowWidth ? 30 : -1
                 implicitHeight: 28
-                onClicked: timer.resetPart(panel.targetPartId)
+                onClicked: panel.partResultActionRequested(panel.targetPartId, panel.targetPartTitle, false)
             }
 
             TimerButton {

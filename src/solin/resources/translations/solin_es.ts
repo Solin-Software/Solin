@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Se perderá el tiempo registrado de “%1”.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -14130,6 +14134,10 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
     <message>
         <source>Projected finish {finish}</source>
         <translation>Final previsto {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Se perderá el tiempo registrado de “{title}”.</translation>
     </message>
 </context>
 <context>

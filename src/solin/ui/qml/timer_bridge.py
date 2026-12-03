@@ -739,7 +739,11 @@ class TimerBridge(QObject):
         )
 
     @Slot(str, int, str, result=bool)
-    def resetEditedPart(self, schedule_id: str, revision: int, part_id: str) -> bool:
+    def restartPart(self, schedule_id: str, revision: int, part_id: str) -> bool:
+        return self._apply_bound_command(schedule_id, revision, self.operations.start_part, part_id, scope=f"part:{part_id}")
+
+    @Slot(str, int, str, result=bool)
+    def resetPartResult(self, schedule_id: str, revision: int, part_id: str) -> bool:
         return self._apply_bound_command(schedule_id, revision, self.operations.reset_part, part_id, scope=f"part:{part_id}")
 
     @Slot(str, int, str, result=bool)

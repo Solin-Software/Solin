@@ -21,6 +21,7 @@ import {
   applyAuthenticatedBootstrap,
   applyHeartbeatClock,
   applyPublicBootstrap,
+  isStoppedTimerPart,
   normalizeLiveSnapshot,
   normalizeProfile,
   normalizeScheduleSnapshot,
@@ -875,13 +876,15 @@ function bindTimerWorkspace() {
   const selected = () => selectedTimerPart(store.state);
   const startSelected = () => {
     const part = selected();
-    if (part) void sendTimerCommand({ type: "start_part", partId: part.id });
+    if (!part) return;
+    if (isStoppedTimerPart(store.state, part)) workspace.confirmPartResultAction(part, { restart: true });
+    else void sendTimerCommand({ type: "start_part", partId: part.id });
   };
   byId("hero-start-button").addEventListener("click", startSelected);
   byId("sticky-start-button").addEventListener("click", startSelected);
   byId("hero-reset-button").addEventListener("click", () => {
     const part = selected();
-    if (part) void sendTimerCommand({ type: "reset_part", partId: part.id });
+    if (isStoppedTimerPart(store.state, part)) workspace.confirmPartResultAction(part);
   });
   byId("hero-edit-button").addEventListener("click", () => {
     const part = selected();

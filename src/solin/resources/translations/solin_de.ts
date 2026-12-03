@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Die aufgezeichnete Zeit für „%1“ geht verloren.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -14130,6 +14134,10 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
     <message>
         <source>Projected finish {finish}</source>
         <translation>Voraussichtliches Ende {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Die aufgezeichnete Zeit für „{title}“ geht verloren.</translation>
     </message>
 </context>
 <context>
