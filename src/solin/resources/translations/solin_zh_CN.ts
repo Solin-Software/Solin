@@ -4658,19 +4658,18 @@ Free up disk space or check permissions, then try again.
 <context>
     <name>OpenMediaNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/open_media_controller.py" line="+53"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}：已添加 %n 项</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location filename="../../ui/open_media.py" line="+36"/>
         <source>Unsupported file</source>
         <translation>不支持的文件</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+35"/>
         <source>File format not supported. Use videos (mp4, mkv, mov…) or images (jpg, png, webp…).
 
 {files}</source>
@@ -4679,48 +4678,44 @@ Free up disk space or check permissions, then try again.
 {files}</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>No media found</source>
         <translation>未找到媒体</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>No media items found in {name}.</source>
         <translation>在 {name} 中未找到媒体。</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Error opening .jwpub</source>
         <translation>打开 .jwpub 时出错</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>无法打开 {name}。
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Invalid or corrupted .jwlplaylist file:
 {name}</source>
         <translation>无效或损坏的 .jwlplaylist 文件：
 {name}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Could not read {name}.
 {error}</source>
         <translation>无法读取 {name}。
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Error opening PDF</source>
         <translation>打开 PDF 时出错</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
         <source>Could not convert PDF.
 {error}</source>
         <translation>无法转换 PDF。

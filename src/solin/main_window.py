@@ -45,11 +45,6 @@ from .controllers.media_tree_runtime import MediaTreeRuntime
 from .controllers.media_countdown_automation_controller import (
     MediaCountdownAutomationController,
 )
-from .controllers.open_media_controller import (
-    OpenMediaContext,
-    OpenMediaController,
-    OpenMediaHandlers,
-)
 from .controllers.playlist_import_controller import (
     PlaylistImportContext,
     PlaylistImportController,
@@ -127,6 +122,7 @@ from .core.scenes.workspace import SceneWorkspaceService
 from .core.meetings.workbook import fetch_workbook
 from .core.timer.application import DEFAULT_ASSIGNMENT_AUTOFILL_SCOPE, AssignmentAutofillScope, TimerSession
 from .core.i18n.manager import LanguageManager
+from .core.i18n.strings import tr_document_page_title
 from .core.integrations.automation.screen_share import (
     execute_start_share,
     execute_stop_share,
@@ -139,11 +135,13 @@ from .core.media.cache import MediaCacheManager
 from .core.media.profile_store import ProfileMediaStore
 from .core.media.thumbnail_store import ThumbnailStore
 from .core.media.destinations import MediaDestinationAsset, MediaDestinationRequest
+from .core.media.open_files import OpenMediaWorkflow
 from .core.playlists.destinations import SavedPlaylistDestinations
 from .core.playlists.items import create_playlist_item
 from .core.playlists.saved import SavedPlaylists
 from .core.rendering.fonts import FontManager
 from .ui.notifications import NotificationCenter
+from .ui.open_media import OpenDocumentConversions, OpenMediaPresenter
 from .ui.scene_engine_status import scene_engine_error_summary
 from .ui.scene_output_status import virtual_camera_failure_summary, virtual_camera_title
 from .ui.screens import ScreenManager
@@ -436,7 +434,6 @@ class MainWindow(QWidget):
         self._first_frame_presented = False
         self._deferred_startup_started = False
         self._application_maintenance = service_factories.application_maintenance
-        self._jwl_tmp_files: set[str] = set()
         self._conversion_threads = OwnedQThreadRegistry()
         self._shutdown_controller = None
         self._auto_keys = service_factories.auto_key_dispatcher(
@@ -925,36 +922,27 @@ class MainWindow(QWidget):
             ),
         )
 
-        self._open_media_controller = OpenMediaController(
-            OpenMediaContext(
-                dialog_parent=self,
-                document_conversion_service=document_conversion_service,
-                jwpub_selection_factory=jwpub_selection_factory,
-                media_operations=self.media_tree_runtime.operations,
+        self._open_media = OpenMediaWorkflow(
+            OpenDocumentConversions(document_conversion_service, self._conversion_threads, self),
+            OpenMediaPresenter(
+                self,
+                selector=jwpub_selection_factory,
+                operations=self.media_tree_runtime.operations,
                 dest_images_dir=str(profile_paths.images_dir),
-                is_current=lambda: not getattr(self, "_closing", False),
-                language_manager=self.lang,
-                notifications=self.notifications,
-                thread_registry=self._conversion_threads,
-                temp_files=self._jwl_tmp_files,
-            ),
-            OpenMediaHandlers(
                 switch_to_playlist=lambda: self._navigation.switch_page(int(MainPage.PLAYLISTS)),
-                project_media_at_index=lambda *args, **kwargs: (
-                    self._media_projection.project_media_at_index(*args, **kwargs)
-                ),
+                project=lambda item: self._media_projection.project_media_at_index([item]),
                 expand_projection_overlay=self.proj_bar.expand_overlay,
-                send_to_temp_playlist=self._playlist_imports.send_to_temp_playlist,
-                open_pdf_temp_playlist=(self.playlist_widget.open_pdf_as_temp_playlist),
-                open_named_temp_playlist=lambda items, name: (
-                    self.playlist_widget.open_temp_playlist(
-                        items,
-                        self.lang,
-                        name=name,
-                    )
+                open_temp_playlist=lambda items, name: self.playlist_widget.open_temp_playlist(
+                    items, self.lang, name=name,
                 ),
-                import_native_playlists=self._import_native_playlists_from_shell,
+                import_native_playlists=partial(
+                    self.playlist_widget.import_native_playlists, open_after=True,
+                ),
             ),
+            language=lambda: jw_media_language_context(self.lang),
+            page_title=tr_document_page_title,
+            is_current=lambda: not getattr(self, "_closing", False),
+            queue_pending_deletion=queue_pending_deletion,
         )
         startup.mark("media_routing_controllers_ready")
         self._auto_key_projection = AutoKeyProjectionController(self._auto_keys, self.proj_bar)
@@ -1212,8 +1200,7 @@ class MainWindow(QWidget):
                     lambda: self.scenes_widget,
                 ),
                 conversion_threads=self._conversion_threads,
-                jwl_temp_files=self._jwl_tmp_files,
-                queue_pending_deletion=queue_pending_deletion,
+                close_open_media=self._open_media.close,
                 cleanup_lazy_pages=self._lazy_pages.cleanup_browser,
                 cancel_ui_preparation=self._ui_preparation.cancel,
                 shutdown_meeting_destinations=self._meeting_destinations.shutdown,
@@ -1956,30 +1943,8 @@ class MainWindow(QWidget):
 
     # ── Open-with / Drag-to-exe ───────────────────────────────────────────
 
-    def open_media_files(self, paths: list):
-        self._open_media_controller.open_media_files(paths)
-
-    def _import_native_playlists_from_shell(
-        self,
-        paths: list[str],
-        open_after: bool,
-    ) -> None:
-        self._navigation.switch_page(int(MainPage.PLAYLISTS))
-        self.playlist_widget.import_native_playlists(paths, open_after=open_after)
-
-    def _project_media_at_index(
-        self,
-        playlist: list,
-        index: int = 0,
-        keep_expanded: bool = False,
-        playback_order: str | None = None,
-    ):
-        self._media_projection.project_media_at_index(
-            playlist,
-            index=index,
-            keep_expanded=keep_expanded,
-            playback_order=playback_order,
-        )
+    def open_media_files(self, paths: list[str]) -> None:
+        self._open_media.open_media_files(paths)
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -2200,6 +2165,11 @@ class MainWindow(QWidget):
         self._partial_cleanup_method(
             "IPC controller",
             getattr(self, "_ipc_controller", None),
+            "close",
+        )
+        self._partial_cleanup_method(
+            "file-open workflow",
+            getattr(self, "_open_media", None),
             "close",
         )
 

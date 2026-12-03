@@ -4676,7 +4676,6 @@ Vapauta levytilaa tai tarkista käyttöoikeudet ja yritä sitten uudelleen.
 <context>
     <name>OpenMediaNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/open_media_controller.py" line="+53"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}: %n kohde lisätty</numerusform>
@@ -4684,12 +4683,12 @@ Vapauta levytilaa tai tarkista käyttöoikeudet ja yritä sitten uudelleen.
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location filename="../../ui/open_media.py" line="+36"/>
         <source>Unsupported file</source>
         <translation>Tiedostoa ei tueta</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+35"/>
         <source>File format not supported. Use videos (mp4, mkv, mov…) or images (jpg, png, webp…).
 
 {files}</source>
@@ -4698,48 +4697,44 @@ Vapauta levytilaa tai tarkista käyttöoikeudet ja yritä sitten uudelleen.
 {files}</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>No media found</source>
         <translation>Mediaa ei löytynyt</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>No media items found in {name}.</source>
         <translation>Kohteesta {name} ei löytynyt mediaa.</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Error opening .jwpub</source>
         <translation>Virhe .jwpub-tiedoston avaamisessa</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Kohteen {name} avaaminen epäonnistui.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Invalid or corrupted .jwlplaylist file:
 {name}</source>
         <translation>Virheellinen tai vioittunut .jwlplaylist-tiedosto:
 {name}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Could not read {name}.
 {error}</source>
         <translation>Kohteen {name} lukeminen epäonnistui.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Error opening PDF</source>
         <translation>Virhe PDF-tiedoston avaamisessa</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
         <source>Could not convert PDF.
 {error}</source>
         <translation>PDF-tiedoston muuntaminen epäonnistui.

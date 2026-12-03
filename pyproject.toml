@@ -147,6 +147,7 @@ include = [
     "src/solin/core/scenes",
     "src/solin/core/timer",
     "src/solin/core/windowing",
+    "src/solin/ui/open_media.py",
     "src/solin/ui/qml/quick_toolbar.py",
     "src/solin/ui/qml/jwpub_selection.py",
     "src/solin/ui/qml/jwpub_selection_model.py",

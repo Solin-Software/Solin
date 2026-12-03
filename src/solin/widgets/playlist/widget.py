@@ -2624,15 +2624,6 @@ class PlaylistWidget(QWidget):
         if edit_view is not None:
             edit_view.load_playlist(pl)
 
-    def open_pdf_as_temp_playlist(self, items: list, pdf_stem: str) -> str:
-        playlist_id = self._ensure_edit_view().load_temp_playlist(
-            items,
-            self.lang,
-            name=f"📄  {pdf_stem}",
-        )
-        self._stack.setCurrentIndex(1)
-        return playlist_id
-
     def _on_project_items(self, items: list, start_idx: int, order: str):
         if not items:
             return

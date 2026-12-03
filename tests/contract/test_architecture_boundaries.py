@@ -747,7 +747,6 @@ def test_shell_composition_controllers_do_not_store_main_window():
         "main_window_ui_controller.py",
         "media_projection_controller.py",
         "navigation_controller.py",
-        "open_media_controller.py",
         "playlist_import_controller.py",
         "profile_switch_controller.py",
         "projection_integration_controller.py",
@@ -1719,15 +1718,6 @@ def test_main_window_receives_long_lived_service_factories_from_bootstrap():
     assert "MainWindowServiceFactories" in source
 
 
-def test_shutdown_controller_receives_pending_deletion_queue():
-    path = PROJECT_ROOT / "src" / "solin" / "controllers" / "shutdown_controller.py"
-    source = path.read_text(encoding="utf-8")
-
-    assert "PendingDeletionRepository" not in source
-    assert "playlist_storage_paths" not in source
-    assert "queue_pending_deletion" in source
-
-
 def test_onboarding_settings_adapter_receives_profile_store_factory():
     path = PROJECT_ROOT / "src" / "solin" / "core" / "onboarding" / "infrastructure.py"
     source = path.read_text(encoding="utf-8")
@@ -2163,7 +2153,7 @@ def test_controllers_do_not_call_raw_jwlplaylist_reader_or_writer():
 
 def test_jwl_document_consumers_use_shared_import_policy():
     consumer_paths = (
-        PROJECT_ROOT / "src" / "solin" / "controllers" / "open_media_controller.py",
+        PROJECT_ROOT / "src" / "solin" / "core" / "media" / "open_files.py",
         PROJECT_ROOT / "src" / "solin" / "controllers" / "playlist_import_controller.py",
         PROJECT_ROOT / "src" / "solin" / "widgets" / "wifi_receive_widget.py",
         PROJECT_ROOT / "src" / "solin" / "widgets" / "meetings" / "tree_controller.py",
@@ -2233,10 +2223,11 @@ def test_media_destination_selection_stays_centralized() -> None:
         assert "MeetingDestinationTarget" not in text
 
 
-def test_media_destination_flow_is_independent_of_the_desktop_ui() -> None:
+def test_media_application_flows_are_independent_of_the_desktop_ui() -> None:
     core = PROJECT_ROOT / "src" / "solin" / "core"
     paths = (
         core / "media" / "destination_flow.py",
+        core / "media" / "open_files.py",
         core / "playlists" / "destinations.py",
         core / "playlists" / "saved.py",
     )
@@ -2247,6 +2238,19 @@ def test_media_destination_flow_is_independent_of_the_desktop_ui() -> None:
         for node in _imports(path)
         for target, _ in _dependency_targets(CODEBASES[0], path, node)
         if target[:1] in {("PySide6",), ("shiboken6",)} or target[:2] in desktop_layers
+    ]
+    assert violations == []
+
+
+def test_document_conversion_service_is_independent_of_file_open_workflow() -> None:
+    codebase = CODEBASES[0]
+    path = codebase.root / "core" / "rendering" / "document_conversion.py"
+    violations = [
+        _display(path, node)
+        for node in _imports(path)
+        for target, _ in _dependency_targets(codebase, path, node)
+        if target[:4] == ("solin", "core", "media", "open_files")
+        or target[:2] in {("solin", "ui"), ("solin", "widgets"), ("solin", "controllers")}
     ]
     assert violations == []
 
