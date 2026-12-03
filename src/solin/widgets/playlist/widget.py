@@ -2344,6 +2344,11 @@ class PlaylistWidget(QWidget):
         )
 
     def _ensure_edit_view(self) -> PlaylistEditView:
+        # External opens can request the editor in the same event as navigation.
+        if not self._ui_ready and self.preparation_handle is not None:
+            self.preparation_handle.complete_now()
+        if not self._ui_ready:
+            raise RuntimeError("Playlist interface is unavailable")
         if self._edit_view is not None:
             return self._edit_view
         edit_view = PlaylistEditView(

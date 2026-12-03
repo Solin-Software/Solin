@@ -26,7 +26,7 @@ from solin.core.playlists.saved import SavedPlaylists
 from solin.core.playlists.storage import PlaylistRepository
 from solin.core.storage.json_files import JsonDirectorySyncError
 from solin.widgets.playlist.list_view import PlaylistListView
-from solin.widgets.playlist.widget import PlaylistWidget
+from solin.widgets.playlist.widget import PlaylistEditView, PlaylistWidget
 from tests._qt import dispose_widget, wait_until
 
 
@@ -380,36 +380,66 @@ def test_direct_destination_only_acknowledges_sources_kept_in_a_newer_snapshot(s
     assert stored[0]["id"] != stored[1]["id"]
 
 
+@pytest.fixture
+def build_playlist_widget(request, tmp_path):
+    def build(saved, notifications):
+        widget = PlaylistWidget(
+            None,
+            notifications=notifications,
+            playback_protection=Mock(),
+            profile_paths=SimpleNamespace(
+                embedded_dir=tmp_path / "embedded", thumb_cache_dir=tmp_path / "thumbnails",
+            ),
+            document_conversion_service=Mock(),
+            storage_paths=Mock(),
+            saved_playlists=saved,
+            profile_media_store=Mock(),
+            jwpub_selection_factory=Mock(),
+            playlist_thumbnail_store=Mock(),
+            watched_folder_file_store=Mock(),
+            watched_folder_playlist_store=Mock(),
+            watched_folder_watcher_factory=Mock(),
+            playlist_cleanup_queue_factory=Mock(),
+            media_cache_manager=Mock(),
+            media_tree_runtime=Mock(),
+            jw_catalog_service_factory=Mock(),
+            jw_catalog_thumbnail_session_factory=Mock(),
+            jw_songs_store=Mock(),
+            media_info_queue_factory=Mock(),
+            defer_editor_qml=True,
+            defer_build=True,
+        )
+        request.addfinalizer(lambda: dispose_widget(widget))
+        request.addfinalizer(widget.cleanup)
+        return widget
+
+    return build
+
+
+def test_open_temp_playlist_on_first_navigation(saved_destinations, build_playlist_widget):
+    env = saved_destinations()
+    widget = build_playlist_widget(env.saved, Mock())
+    items = [_item("video"), _item("image", "image.jpg", type="image")]
+
+    widget.show()
+    playlist_id = widget.open_temp_playlist(items)
+
+    assert widget.is_temporary_edit
+    editor = widget.findChild(PlaylistEditView)
+    assert editor is not None
+    playlist = editor.playlist_export_snapshot("solin")
+    assert playlist is not None
+    assert playlist["id"] == playlist_id
+    assert [item["url"] for item in playlist["items"]] == ["video.mp4", "image.jpg"]
+    wait_until(editor.isVisible, description="temporary playlist editor to become visible")
+
+
 def test_playlist_widget_reports_ordinary_save_failure_without_opening_editor(
-    saved_destinations, request, monkeypatch,
+    saved_destinations, build_playlist_widget, monkeypatch,
 ):
     env = saved_destinations(playlist=_playlist())
     notifications = Mock()
-    widget = PlaylistWidget(
-        Mock(),
-        notifications=notifications,
-        playback_protection=Mock(),
-        profile_paths=Mock(),
-        document_conversion_service=Mock(),
-        storage_paths=Mock(),
-        saved_playlists=env.saved,
-        profile_media_store=Mock(),
-        jwpub_selection_factory=Mock(),
-        playlist_thumbnail_store=Mock(),
-        watched_folder_file_store=Mock(),
-        watched_folder_playlist_store=Mock(),
-        watched_folder_watcher_factory=Mock(),
-        playlist_cleanup_queue_factory=Mock(),
-        media_cache_manager=Mock(),
-        media_tree_runtime=Mock(),
-        jw_catalog_service_factory=Mock(),
-        jw_catalog_thumbnail_session_factory=Mock(),
-        jw_songs_store=Mock(),
-        media_info_queue_factory=Mock(),
-        defer_build=True,
-    )
-    request.addfinalizer(lambda: dispose_widget(widget))
-    request.addfinalizer(widget.cleanup)
+    build_playlist_widget(env.saved, notifications)
     env.saved.find("saved")["name"] = "Renamed"
     env.saved.persist()
 
