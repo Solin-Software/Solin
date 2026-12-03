@@ -610,14 +610,19 @@ export class Renderer {
 
 function draftParts(parts, entries) {
   const persisted = new Map(parts.map((part) => [part.id, part]));
+  let number = 0;
   return entries.flatMap((entry) =>
     entry.type === "section" ? entry.parts.map((part) => [part, entry.id]) : [[entry, ""]]
-  ).map(([entry, section], index) => ({
-    state: "idle", ...persisted.get(entry.id), id: entry.id, title: entry.title, section,
-    effectiveSeconds: null,
-    displayNumber: index + 1, plannedSeconds: entry.plannedSeconds,
-    plannedLabel: formatPartLiveClock(entry.plannedSeconds),
-  }));
+  ).map(([entry, section]) => {
+    const saved = persisted.get(entry.id);
+    return {
+      state: "idle", ...saved, id: entry.id, title: entry.title, section,
+      effectiveSeconds: null,
+      displayNumber: saved?.displayNumber === null ? null : ++number,
+      plannedSeconds: entry.plannedSeconds,
+      plannedLabel: formatPartLiveClock(entry.plannedSeconds),
+    };
+  });
 }
 
 function isControlInteractive(state) {
@@ -920,10 +925,14 @@ function buildPartRow(part, { isInteractive, selectedId, canSelect, editing, can
   else row.disabled = !isInteractive || !canSelect;
 
   const info = element("span", { className: "part-info" });
-  info.append(element("span", {
-    className: "part-number",
-    text: part.state === "stopped" ? "✓" : String(part.displayNumber),
+  const leading = element("span", { className: "part-leading" });
+  leading.append(element("span", {
+    className: "part-status",
+    text: part.state === "stopped" ? "✓" : "",
     attrs: { "aria-hidden": "true" },
+  }), element("span", {
+    className: "part-number",
+    text: part.displayNumber === null ? "" : `${part.displayNumber}.`,
   }));
   const copy = element("span", { className: "part-copy" });
   copy.append(element("strong", { className: "part-title", text: part.title }));
@@ -933,7 +942,7 @@ function buildPartRow(part, { isInteractive, selectedId, canSelect, editing, can
       text: t("part.startedAt", { time: part.startedLabel }),
     }));
   }
-  info.append(copy);
+  info.append(leading, copy);
   row.append(info);
 
   const times = element("span", { className: "part-times" });

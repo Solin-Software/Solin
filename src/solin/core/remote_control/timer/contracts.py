@@ -424,7 +424,7 @@ class TimerLiveWireSnapshot:
 @dataclass(frozen=True, slots=True)
 class TimerPartWireItem:
     id: str
-    display_number: int
+    display_number: int | None
     section: Section | str | None
     section_key: str
     section_header_title: str
@@ -448,9 +448,10 @@ class TimerPartWireItem:
 
     def __post_init__(self) -> None:
         require_identifier(self.id, field_name="id")
-        require_nonnegative_int(self.display_number, field_name="display_number")
-        if self.display_number < 1:
-            raise ValueError("display_number must be positive")
+        if self.display_number is not None:
+            require_nonnegative_int(self.display_number, field_name="display_number")
+            if self.display_number < 1:
+                raise ValueError("display_number must be positive")
         if self.section is not None and not isinstance(self.section, str):
             raise TypeError("section must be a string or None")
         if self.section is not None:

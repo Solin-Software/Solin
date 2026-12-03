@@ -153,7 +153,7 @@ def test_timer_parts_model_uses_global_display_numbers():
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
     rows = parts_model_for_schedule(sch)
 
-    assert [row["displayNumber"] for row in rows] == list(range(1, len(rows) + 1))
+    assert [row["displayNumber"] for row in rows] == [None, *range(1, len(rows) - 1), None]
     assert rows[0]["section"] == Section.OPENING_COMMENTS.value
     assert rows[0]["title"] == QCoreApplication.translate(
         "_TimerPart",
@@ -177,7 +177,6 @@ def test_timer_parts_model_uses_global_display_numbers():
         CONCLUDING_COMMENTS_TITLE,
     )
     assert not rows[-1]["showSectionHeader"]
-    assert rows[-1]["displayNumber"] == len(rows)
 
 
 def test_timer_parts_model_formats_default_timer_part_titles():
@@ -247,10 +246,13 @@ def test_timer_pdf_rows_hide_section_headers_for_standalone_midweek_comments():
 
     assert rows[0].section is Section.OPENING_COMMENTS
     assert not rows[0].show_section_header
+    assert rows[0].number is None
     assert rows[1].section is Section.TREASURES
     assert rows[1].show_section_header
+    assert rows[1].number == 1
     assert rows[-1].section is Section.CONCLUDING_COMMENTS
     assert not rows[-1].show_section_header
+    assert rows[-1].number is None
 
 
 def test_timer_pdf_summary_counts_completed_parts_by_time_accuracy():

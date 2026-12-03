@@ -335,7 +335,10 @@ def duplicate_custom_schedule(source: CustomTimerSchedule, title: str) -> Custom
 
 
 def _duplicate_part(part: TimerPart, section_id: str | None) -> TimerPart:
-    duplicate = TimerPart.new(section_id, part.title, part.planned_seconds)
+    duplicate = TimerPart.new(
+        section_id, part.title, part.planned_seconds,
+        exclude_from_numbering=part.exclude_from_numbering,
+    )
     duplicate.adjustment_weight = part.adjustment_weight
     return duplicate
 

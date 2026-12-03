@@ -585,8 +585,10 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             headers = await _login_headers(client)
             boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
             rev = boot["scheduleRevision"]
-            first_part_id = boot["schedule"]["parts"][0]["id"]
-            second_part_id = boot["schedule"]["parts"][1]["id"]
+            parts = boot["schedule"]["parts"]
+            assert [part["displayNumber"] for part in parts] == [None, *range(1, len(parts) - 1), None]
+            first_part_id = parts[0]["id"]
+            second_part_id = parts[1]["id"]
 
             async def send(payload: dict[str, object]) -> dict:
                 res = await client.post(

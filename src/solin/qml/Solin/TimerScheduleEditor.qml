@@ -15,6 +15,7 @@ Item {
     objectName: "timerScheduleEditor"
 
     property var scheduleData: ({})
+    property var partsModel: []
     property bool draftSuspended: false
     property color pal_bg: appTheme.bg
     property color pal_surface: appTheme.surface
@@ -48,6 +49,24 @@ Item {
     property var draftEntries: []
     property bool hasUnsavedChanges: false
     property int _draftCounter: 1
+
+    readonly property var draftPartNumbers: {
+        const numbers = Object.create(null)
+        const unnumbered = new Set()
+        for (const part of partsModel) {
+            if (part.displayNumber == null)
+                unnumbered.add(part.id)
+        }
+        let position = 0
+        for (const entry of draftEntries) {
+            const parts = entry.type === "section" ? (entry.parts || []) : [entry]
+            for (const part of parts) {
+                if (!unnumbered.has(part.id))
+                    numbers[part.id] = ++position
+            }
+        }
+        return numbers
+    }
 
     // Layout geometry metrics
     readonly property int rowGap: 8
@@ -926,19 +945,18 @@ Item {
                                         anchors.fill: parent
                                         spacing: 6
 
-                                        Item {
+                                        PartOrderGrip {
                                             Layout.preferredWidth: 24
                                             Layout.preferredHeight: 32
-                                            TimerIcon {
-                                                anchors.centerIn: parent
-                                                width: 14; height: 14
-                                                rasterSize: 28
-                                                iconName: "grip"
-                                                tint: rootDragMouse.containsMouse ? editor.pal_textPrimary : editor.pal_textMuted
-                                            }
+                                            ordinal: editor.draftPartNumbers[entryWrapper.modelData.id] ?? 0
+                                            numberColor: editor.pal_textSecondary
+                                            gripColor: rootDragMouse.containsMouse ? editor.pal_textPrimary : editor.pal_textMuted
+                                            titleBaseline: rootPartTitle.y + rootPartTitle.baselineOffset
                                         }
 
                                         Text {
+                                            id: rootPartTitle
+                                            objectName: "timerEditorPartTitle"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             textFormat: Text.PlainText
@@ -1303,19 +1321,18 @@ Item {
                                                 anchors.fill: parent
                                                 spacing: 6
 
-                                                Item {
+                                                PartOrderGrip {
                                                     Layout.preferredWidth: 22
                                                     Layout.preferredHeight: 28
-                                                    TimerIcon {
-                                                        anchors.centerIn: parent
-                                                        width: 13; height: 13
-                                                        rasterSize: 26
-                                                        iconName: "grip"
-                                                        tint: childDragMouse.containsMouse ? editor.pal_textPrimary : editor.pal_textMuted
-                                                    }
+                                                    ordinal: editor.draftPartNumbers[childPartCard.modelData.id] ?? 0
+                                                    numberColor: sectionCard.secText
+                                                    gripColor: childDragMouse.containsMouse ? editor.pal_textPrimary : editor.pal_textMuted
+                                                    titleBaseline: childPartTitle.y + childPartTitle.baselineOffset
                                                 }
 
                                                 Text {
+                                                    id: childPartTitle
+                                                    objectName: "timerEditorPartTitle"
                                                     Layout.fillWidth: true
                                                     Layout.minimumWidth: 0
                                                     textFormat: Text.PlainText
@@ -1430,6 +1447,41 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                 }
             }
+        }
+    }
+
+    component PartOrderGrip: Item {
+        id: orderGrip
+        required property int ordinal
+        required property color numberColor
+        required property color gripColor
+        required property real titleBaseline
+
+        TimerIcon {
+            id: gripIcon
+            anchors.left: parent.left
+            anchors.leftMargin: -5
+            anchors.verticalCenter: parent.verticalCenter
+            width: 10
+            height: 10
+            rasterSize: 20
+            iconName: "grip"
+            tint: orderGrip.gripColor
+        }
+
+        TimerDigits {
+            objectName: "timerEditorPartNumber"
+            anchors.left: gripIcon.right
+            anchors.right: parent.right
+            anchors.rightMargin: -2
+            y: orderGrip.titleBaseline - orderGrip.y - baselineOffset
+            text: orderGrip.ordinal > 0 ? orderGrip.ordinal + "." : ""
+            visible: orderGrip.ordinal > 0
+            color: orderGrip.numberColor
+            font.pixelSize: 12
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
+            horizontalAlignment: Text.AlignRight
         }
     }
 

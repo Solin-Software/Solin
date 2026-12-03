@@ -752,6 +752,7 @@ Item {
                 visible: page.onCustom && page.hasActiveCustom && page.editingCustomSchedule
                 anchors.fill: parent
                 scheduleData: page.activeCustom
+                partsModel: timer.parts
                 draftSuspended: page.draftSuspended
                 onCancelRequested: page.editingCustomSchedule = false
                 onSaved: page.editingCustomSchedule = false

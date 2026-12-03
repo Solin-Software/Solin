@@ -593,6 +593,59 @@ def test_custom_workspace_creates_and_submits_an_atomic_revision_bound_draft(ope
     assert not page_errors
 
 
+@pytest.mark.parametrize("custom", [False, True], ids=["meeting", "custom"])
+def test_part_ordinals_follow_the_schedule_and_survive_completion(open_stage, custom):
+    opening = _part("opening", "Opening", None)
+    discussion = _part("discussion", "Discussion", 1) | {
+        "section": "treasures", "sectionKey": "treasures",
+        "showSectionHeader": True, "sectionHeaderTitle": "Group",
+    }
+    closing = _part("closing", "Closing", 2 if custom else None)
+    custom_schedule = {
+        "id": "plan", "title": "Plan", "revision": 2,
+        "entries": [
+            opening | {"type": "part"},
+            {"id": "empty", "type": "section", "title": "Empty", "parts": []},
+            {"id": "group", "type": "section", "title": "Group", "color": "#38b27b", "parts": [discussion]},
+            closing | {"type": "part"},
+        ],
+    } if custom else None
+    schedule = _schedule(customSchedule=custom_schedule, parts=[opening, discussion, closing])
+    page, _, send, page_errors = open_stage(
+        width=320, height=640, authenticated=True,
+        schedule=schedule,
+    )
+    page.locator("#stage-control-button").click()
+    numbers = page.locator("#schedule-list .part-number")
+    expect(numbers).to_have_text(["", "1.", "2." if custom else ""])
+    assert numbers.nth(0).evaluate("node => getComputedStyle(node).color") != numbers.nth(1).evaluate(
+        "node => getComputedStyle(node).color"
+    )
+    discussion_row = page.locator('[data-part-id="discussion"]')
+    title = discussion_row.locator(".part-title")
+    title_x = title.bounding_box()["x"]
+    check = discussion_row.get_by_text("✓", exact=True)
+    expect(check).to_be_hidden()
+
+    completed = discussion | {"state": "stopped", "resultLabel": "04:58"}
+    send("timer.schedule", schedule | {
+        "scheduleRevision": schedule["scheduleRevision"] + 1,
+        "parts": [opening, completed, closing],
+    }, auth=True)
+    result = discussion_row.locator(".part-secondary-time")
+    expect(result).to_contain_text("04:58")
+    expect(result).not_to_contain_text("✓")
+    expect(check).to_be_visible()
+    check_box = check.bounding_box()
+    number_box = discussion_row.locator(".part-number").bounding_box()
+    assert check_box["x"] + check_box["width"] <= number_box["x"]
+    assert title.bounding_box()["x"] == pytest.approx(title_x, abs=0.5)
+    if custom:
+        page.locator("#custom-organize").click()
+        expect(numbers).to_have_text(["", "1.", "2."])
+    assert not page_errors
+
+
 def test_tall_section_can_be_dragged_past_the_next_visible_section(open_stage):
     parts = [_part(f"p{index}", f"Part {index}", index) | {"type": "part"} for index in range(1, 14)]
     entries = [

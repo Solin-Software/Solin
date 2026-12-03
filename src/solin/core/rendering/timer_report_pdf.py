@@ -66,7 +66,7 @@ _TIMER_PDF_EXPORT_SOURCES = (
 
 @dataclass(frozen=True)
 class TimerPdfRow:
-    number: int
+    number: int | None
     section: Section | str | None
     show_section_header: bool
     section_label: str
@@ -403,7 +403,7 @@ class _PdfPainter:
         self.painter.drawLine(int(self.margin), int(self.y + row_h), int(self.width - self.margin), int(self.y + row_h))
 
         values = [
-            str(row.number),
+            str(row.number) if row.number is not None else "",
             row.title,
             row.planned_label,
             row.started_label or "-",

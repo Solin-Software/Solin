@@ -197,7 +197,7 @@ function normalizePartItem(raw) {
       : Boolean(raw.durationEditable && state === "idle");
   return {
     id: String(raw.id ?? ""),
-    displayNumber: Math.max(1, Math.trunc(Number(raw.displayNumber) || 1)),
+    displayNumber: Number.isSafeInteger(raw.displayNumber) && raw.displayNumber > 0 ? raw.displayNumber : null,
     section: String(raw.section ?? "opening_comments"),
     sectionKey: String(raw.sectionKey ?? raw.section ?? "opening_comments"),
     sectionIconKey: String(raw.sectionIconKey ?? ""),

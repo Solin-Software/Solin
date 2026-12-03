@@ -275,7 +275,7 @@ class RemoteTimerAdapter(QObject):
             items.append(
                 TimerPartWireItem(
                     id=str(raw["id"]),
-                    display_number=int(raw.get("displayNumber", index)),
+                    display_number=raw["displayNumber"],
                     section=section,
                     section_key=str(raw.get("sectionKey") or section_value),
                     section_icon_key=str(raw.get("sectionIconKey") or ""),

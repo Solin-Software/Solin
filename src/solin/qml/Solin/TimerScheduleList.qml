@@ -459,7 +459,9 @@ Item {
                             }
 
                             Accessible.role: Accessible.ListItem
-                            Accessible.name: (entryGroup.modelData.title || "") + ", " + (entryGroup.modelData.plannedLabel || "")
+                            Accessible.name: (partNumber.text ? partNumber.text + " " : "")
+                                             + (entryGroup.modelData.title || "") + ", "
+                                             + (entryGroup.modelData.plannedLabel || "")
                             Accessible.onPressAction: {
                                 if (!listRoot.isRunning)
                                     listRoot.partSelected(partRow.pid)
@@ -549,7 +551,6 @@ Item {
                             }
 
                             RowLayout {
-                                id: rowContent
                                 anchors.fill: parent
                                 anchors.leftMargin: 12 + (entryGroup.inSection ? (listRoot.narrowList ? 8 : 16) : 0)
                                 anchors.rightMargin: 12
@@ -557,38 +558,65 @@ Item {
                                 anchors.bottomMargin: 5
                                 spacing: 8
 
-                                // Status glyph (play triangle when running, check when completed)
                                 Item {
-                                    Layout.preferredWidth: 16
-                                    Layout.preferredHeight: 16
-                                    Layout.alignment: Qt.AlignVCenter
-
-                                    TimerIcon {
-                                        anchors.centerIn: parent
-                                        visible: partRow.isPartRunning || partRow.isPartStopped
-                                        width: partRow.isPartRunning ? 12 : 14
-                                        height: partRow.isPartRunning ? 12 : 14
-                                        rasterSize: 28
-                                        iconName: partRow.isPartRunning ? "play" : (partRow.isPartStopped ? "check" : "")
-                                        tint: partRow.isPartRunning ? (partRow.isOverrun ? listRoot.pal_danger : listRoot.pal_accentText) : (entryGroup.modelData.overTarget ? listRoot.pal_danger : listRoot.pal_textMuted)
-                                    }
-                                }
-
-                                // Part title (safe against accidental clicks; right-click or central edit to rename)
-                                Text {
-                                    id: titleText
-                                    objectName: "timerPartTitleText"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
+                                    Layout.preferredHeight: Math.max(statusSpace.height, titleText.implicitHeight)
                                     Layout.alignment: Qt.AlignVCenter
-                                    textFormat: Text.PlainText
-                                    text: entryGroup.modelData.title || ""
-                                    color: partRow.isActive || partRow.isSelected
-                                           ? listRoot.pal_textPrimary
-                                           : (partRow.isPartStopped ? listRoot.pal_textSecondary : listRoot.pal_textPrimary)
-                                    font.pixelSize: 13
-                                    font.weight: (partRow.isActive || partRow.isSelected) ? Font.DemiBold : Font.Normal
-                                    elide: Text.ElideRight
+
+                                    Item {
+                                        id: statusSpace
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 16
+                                        height: 16
+
+                                        TimerIcon {
+                                            anchors.centerIn: parent
+                                            visible: partRow.isPartRunning || partRow.isPartStopped
+                                            width: partRow.isPartRunning ? 12 : 14
+                                            height: width
+                                            rasterSize: 28
+                                            iconName: partRow.isPartRunning ? "play" : (partRow.isPartStopped ? "check" : "")
+                                            tint: partRow.isPartRunning
+                                                  ? (partRow.isOverrun ? listRoot.pal_danger : listRoot.pal_accentText)
+                                                  : (entryGroup.modelData.overTarget ? listRoot.pal_danger : listRoot.pal_textMuted)
+                                        }
+                                    }
+
+                                    TimerDigits {
+                                        id: partNumber
+                                        objectName: "timerPartNumber"
+                                        anchors.left: statusSpace.right
+                                        anchors.leftMargin: 3
+                                        anchors.baseline: titleText.baseline
+                                        width: 18
+                                        Accessible.ignored: true
+                                        text: entryGroup.modelData.displayNumber > 0 ? entryGroup.modelData.displayNumber + "." : ""
+                                        visible: text.length > 0
+                                        color: entryGroup.inSection ? entryGroup.sectionText : listRoot.pal_textSecondary
+                                        font.pixelSize: 12
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 8
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+
+                                    Text {
+                                        id: titleText
+                                        objectName: "timerPartTitleText"
+                                        anchors.left: partNumber.text.length > 0 ? partNumber.right : statusSpace.right
+                                        anchors.leftMargin: partNumber.text.length > 0 ? 4 : 8
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        textFormat: Text.PlainText
+                                        text: entryGroup.modelData.title || ""
+                                        color: partRow.isActive || partRow.isSelected
+                                               ? listRoot.pal_textPrimary
+                                               : (partRow.isPartStopped ? listRoot.pal_textSecondary : listRoot.pal_textPrimary)
+                                        font.pixelSize: 13
+                                        font.weight: (partRow.isActive || partRow.isSelected) ? Font.DemiBold : Font.Normal
+                                        elide: Text.ElideRight
+                                    }
                                 }
 
                                 // Planned duration column (+ adjusted target when pacing differs)

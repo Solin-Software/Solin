@@ -19,6 +19,7 @@ from solin.core.rendering.timer_report_pdf import (
     default_pdf_filename,
     export_schedule_pdf,
 )
+from solin.core.timer.custom_schedule import duplicate_custom_schedule
 from solin.core.timer.models import (
     CustomSectionIcon,
     CustomTimerSchedule,
@@ -145,6 +146,21 @@ def test_section_icon_keys_are_separate_from_grouping_and_preserve_official_symb
     assert styled_row["sectionBadgeBg"] != styled_row["sectionColor"]
     assert styled_row["sectionBadgeBg"].startswith("#")
     assert custom_rows[1]["sectionCustomColor"] == ""
+
+
+def test_internal_numbering_exclusions_survive_persistence_and_duplication():
+    schedule = CustomTimerSchedule.new("Training")
+    schedule.entries = [
+        TimerPart.new(None, "Welcome", 60),
+        TimerPart.new(None, "Break", 60, exclude_from_numbering=True),
+        TimerPart.new(None, "Practice", 60),
+    ]
+
+    restored = CustomTimerSchedule.from_dict(schedule.to_dict())
+    duplicate = duplicate_custom_schedule(restored, "Copy")
+    for candidate in (restored, duplicate):
+        assert [row["displayNumber"] for row in parts_model_for_schedule(candidate)] == [1, None, 2]
+        assert [row.number for row in build_timer_pdf_rows(candidate)] == [1, None, 2]
 
 
 def test_custom_schedule_exports_pdf_with_schedule_and_section_titles(tmp_path, monkeypatch):

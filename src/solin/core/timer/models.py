@@ -67,6 +67,9 @@ class Section(str, Enum):
     WATCHTOWER = "watchtower"      # Weekend Watchtower study
 
 
+_UNNUMBERED_MEETING_SECTIONS = frozenset({Section.OPENING_COMMENTS, Section.CONCLUDING_COMMENTS})
+
+
 class PartKind(str, Enum):
     STANDARD = "standard"
     CBS = "cbs"
@@ -352,6 +355,7 @@ class TimerPart:
     actual_stopped_epoch: float | None = None
     run_target_seconds: int | None = None
     workbook_title: str | None = None
+    exclude_from_numbering: bool = False
 
     @property
     def effective_seconds(self) -> int:
@@ -360,6 +364,12 @@ class TimerPart:
     @property
     def section_id(self) -> str | None:
         return section_id(self.section)
+
+    @property
+    def numbering_eligible(self) -> bool:
+        if self.exclude_from_numbering:
+            return False
+        return not isinstance(self.section, Section) or self.section not in _UNNUMBERED_MEETING_SECTIONS
 
     @property
     def effective_title(self) -> str:
@@ -380,6 +390,7 @@ class TimerPart:
         planned_seconds: int,
         *,
         kind: PartKind = PartKind.STANDARD,
+        exclude_from_numbering: bool = False,
     ) -> TimerPart:
         return TimerPart(
             id=f"{section.value if isinstance(section, Section) else 'part'}-{uuid.uuid4().hex}",
@@ -387,6 +398,7 @@ class TimerPart:
             title=title,
             planned_seconds=int(planned_seconds),
             kind=kind,
+            exclude_from_numbering=exclude_from_numbering,
         )
 
     # ── Live computation ─────────────────────────────────────────────────────
@@ -421,6 +433,7 @@ class TimerPart:
             "accumulated_seconds": float(self.accumulated_seconds),
             "title_override": self.title_override,
             **({"workbook_title": self.workbook_title} if self.workbook_title is not None else {}),
+            **({"exclude_from_numbering": True} if self.exclude_from_numbering else {}),
             "adjustment_weight": self.adjustment_weight,
             "actual_started_epoch": self.actual_started_epoch,
             "actual_stopped_epoch": self.actual_stopped_epoch,
@@ -437,6 +450,9 @@ class TimerPart:
         actual_start = data.get("actual_started_epoch")
         actual_stop = data.get("actual_stopped_epoch")
         target = data.get("run_target_seconds")
+        exclude_from_numbering = data.get("exclude_from_numbering", False)
+        if type(exclude_from_numbering) is not bool:
+            raise ValueError("Invalid timer part numbering exclusion.")
         if (
             type(weight) is not int or not 0 <= weight <= MAX_ADJUSTMENT_WEIGHT
             or any(value is not None and not isfinite(value) for value in (actual_start, actual_stop))
@@ -474,6 +490,7 @@ class TimerPart:
                 normalize_timer_title(data["workbook_title"])
                 if data.get("workbook_title") is not None else None
             ),
+            exclude_from_numbering=exclude_from_numbering,
         )
 
 

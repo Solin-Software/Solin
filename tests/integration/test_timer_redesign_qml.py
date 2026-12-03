@@ -689,6 +689,13 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
 
     # Selecting a meeting row updates the centralized clock panel to that part.
     meeting_parts = ctx.bridge.parts
+    numbers = _find_visuals(root, "timerPartNumber")
+    assert [item.property("text") for item in numbers] == [
+        "", *(f"{index}." for index in range(1, len(meeting_parts) - 1)), "",
+    ]
+    assert not numbers[0].isVisible() and not numbers[-1].isVisible()
+    section_index = next(index for index, row in enumerate(meeting_parts) if row["showSectionHeader"])
+    assert numbers[section_index].property("color").name() == meeting_parts[section_index]["sectionTextColor"]
     chosen_meeting_part = meeting_parts[2]
     root.setProperty("selectedPartId", chosen_meeting_part["id"])
     QTest.qWait(30)
@@ -713,11 +720,29 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
     assert demo_row["sectionColor"] == "#41b6c4"
     assert demo_row["sectionBadgeBg"].startswith("#")
     assert demo_row["sectionBadgeBg"] != demo_row["sectionColor"]
+    numbers = [item for item in _find_visuals(root, "timerPartNumber") if item.isVisible()]
+    assert [item.property("text") for item in numbers] == ["1.", "2."]
+    assert numbers[1].property("color").name() == demo_row["sectionTextColor"]
+    rows = [item for item in _find_visuals(root, "timerPartRow") if item.isVisible()]
+    idle_title_positions = []
+    for row in rows:
+        title = _find_visual(row, "timerPartTitleText")
+        number = _find_visual(row, "timerPartNumber")
+        idle_title_positions.append(title.mapToItem(row, QPointF()).x())
+        assert number.mapToItem(row, QPointF(0, number.property("baselineOffset"))).y() == pytest.approx(
+            title.mapToItem(row, QPointF(0, title.property("baselineOffset"))).y(), abs=0.5,
+        )
+    assert idle_title_positions[1] - idle_title_positions[0] == pytest.approx(16, abs=0.5)
 
     # Unified icon catalog includes canonical meeting symbols and color presets are exposed.
     icon_ids = {item["id"] for item in ctx.bridge.sectionIconCatalog}
     assert {"treasures", "ministry", "living", "public_talk", "watchtower", "book"}.issubset(icon_ids)
     assert len(ctx.bridge.sectionColorPresets) >= 5
+
+    # Compare the completion icon on a standalone part and on a section part.
+    welcome_id = ctx.bridge.parts[0]["id"]
+    ctx.bridge.startPart(welcome_id)
+    ctx.bridge.stopPart(welcome_id)
 
     # Clicking/selecting "Demo" updates the central panel; Start runs that selected part.
     root.setProperty("selectedPartId", demo_row["id"])
@@ -728,6 +753,18 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
     assert QMetaObject.invokeMethod(primary, "clicked")
     assert ctx.bridge.liveState["active_part_id"] == demo_row["id"]
     ctx.bridge.stopPart(demo_row["id"])
+    numbers = [item for item in _find_visuals(root, "timerPartNumber") if item.isVisible()]
+    assert [item.property("text") for item in numbers] == ["1.", "2."]
+    rows = [item for item in _find_visuals(root, "timerPartRow") if item.isVisible()]
+    wait_until(lambda: all(row.width() > 0 for row in rows), description="completed part layout")
+    for row, number, title_x in zip(rows, numbers, idle_title_positions, strict=True):
+        check = next(item for item in _visual_items(row) if item.property("iconName") == "check")
+        title = _find_visual(row, "timerPartTitleText")
+        assert check.isVisible()
+        check_right = check.mapToItem(row, QPointF(check.width(), 0)).x()
+        number_left = number.mapToItem(row, QPointF()).x()
+        assert number_left - check_right >= 3
+        assert title.mapToItem(row, QPointF()).x() == pytest.approx(title_x, abs=0.5)
 
     # 3. Dedicated Timing & Pacing modal exists under the ⋯ menu (separate from structure editor).
     timing_menu_item = root.findChild(QObject, "timerTimingMenuItem")
@@ -744,8 +781,38 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
     assert sub_bar is not None and not sub_bar.isVisible()
     editor = _find_visual(root, "timerScheduleEditor")
     assert editor is not None and editor.isVisible()
+    numbers = [item for item in _find_visuals(editor, "timerEditorPartNumber") if item.isVisible()]
+    assert [item.property("text") for item in numbers] == ["1.", "2."]
+    rows = [item for item in _find_visuals(editor, "timerEditorPartRow") if item.isVisible()]
+    for row, title_x in zip(rows, (38, 36), strict=True):
+        title = _find_visual(row, "timerEditorPartTitle")
+        number = _find_visual(row, "timerEditorPartNumber")
+        assert title.mapToItem(row, QPointF()).x() == pytest.approx(title_x, abs=0.5)
+        assert number.mapToItem(row, QPointF(0, number.property("baselineOffset"))).y() == pytest.approx(
+            title.mapToItem(row, QPointF(0, title.property("baselineOffset"))).y(), abs=0.5,
+        )
     assert editor.findChild(QObject, "timerWindowStartInput") is None
     assert ctx.widget.errors() == []
+
+
+def test_custom_editor_respects_internal_numbering_exclusions(timer_ui_factory):
+    ctx = timer_ui_factory()
+    schedule = models.CustomTimerSchedule.new("Training")
+    schedule.entries = [
+        models.TimerPart.new(None, "Welcome", 60),
+        models.TimerPart.new(None, "Break", 60, exclude_from_numbering=True),
+        models.TimerPart.new(None, "Practice", 60),
+    ]
+    ctx.custom.save_schedule(schedule)
+    assert ctx.bridge.selectCustomSchedule(schedule.id)
+    ctx.root.setProperty("editingCustomSchedule", True)
+    QTest.qWait(40)
+
+    editor = _find_visual(ctx.root, "timerScheduleEditor")
+    assert editor is not None and editor.isVisible()
+    numbers = _find_visuals(editor, "timerEditorPartNumber")
+    assert [item.property("text") for item in numbers] == ["1.", "", "2."]
+    assert not numbers[1].isVisible()
 
 
 @pytest.mark.parametrize("width", [340, 1040], ids=["compact", "wide"])
