@@ -28,7 +28,7 @@ from solin.core.meetings.meeting_weeks import current_monday
 from solin.core.timer.application import (
     DEFAULT_ASSIGNMENT_AUTOFILL_SCOPE,
     AssignmentAutofillScope,
-    DetectedPartTiming,
+    DetectedMeetingPart,
 )
 from solin.core.timer.custom_schedule import (
     TimerDurationBudgetError,
@@ -315,10 +315,12 @@ class TimerBridge(QObject):
             or self._assignment_lookup_deferred
             or not self._timer_page_visible
             or not self._assignments_mode_active
-            or not self._session.can_autofill_assignments(current_week)
         ):
             return None
-        return self._session.week_monday, jw_media_language_context(self._language_manager).api_code
+        api_code = jw_media_language_context(self._language_manager).api_code
+        if not self._session.needs_workbook(current_week, api_code):
+            return None
+        return self._session.week_monday, api_code
 
     def _refresh_assignment_lookup(self, _language: str = "") -> None:
         lookup = self._workbook_lookup
@@ -337,19 +339,20 @@ class TimerBridge(QObject):
     @Slot(object, object)
     def _apply_workbook(self, generation: int, workbook: Workbook) -> None:
         current_week = current_monday()
+        target = self._assignment_target
         if (
-            self._assignment_target is None
+            target is None
             or generation != self._assignment_generation
-            or self._assignment_target != self._eligible_assignment_target(current_week)
+            or target != self._eligible_assignment_target(current_week)
         ):
             return
-        timings = (
-            DetectedPartTiming(Section(part.section), PartKind(part.kind), part.duration_seconds)
+        detected_parts = (
+            DetectedMeetingPart(Section(part.section), PartKind(part.kind), part.duration_seconds, part.title)
             for part in workbook.parts
         )
         try:
             self.operations.apply_detected_assignments(
-                current_week, timings, self._assignment_scope,
+                current_week, detected_parts, self._assignment_scope, workbook_language=target[1],
             )
         except (OSError, RuntimeError, ValueError):
             log.warning("Could not adopt detected timer assignments for %s", self._assignment_target,

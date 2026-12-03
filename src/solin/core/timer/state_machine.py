@@ -261,7 +261,7 @@ class TimerStateMachine:
             wall_clock_epoch=snapshot_time,
             direction=self._direction,
             active_part_id=part.id,
-            active_part_title=part.title_override or part.title,
+            active_part_title=part.effective_title,
             active_section=part.section,
             planned_seconds=part.effective_seconds,
             elapsed_seconds=elapsed,

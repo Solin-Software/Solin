@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from ..core.meetings.meeting_weeks import current_monday
 from ..core.rendering.timer_report_pdf import TimerPdfReport
-from ..core.timer.application import AssignmentAutofillScope, DetectedPartTiming, TimerSession
+from ..core.timer.application import AssignmentAutofillScope, DetectedMeetingPart, TimerSession
 from ..core.timer.custom_schedule import TimerOperationError
 from ..core.timer.models import CustomTimerSchedule, MeetingType, PartState, Section
 from ..core.timer.pacing import PacingState
@@ -130,11 +130,15 @@ class TimerOperations(QObject):
     def apply_detected_assignments(
         self,
         current_week: date,
-        timings: Iterable[DetectedPartTiming],
+        detected_parts: Iterable[DetectedMeetingPart],
         scope: AssignmentAutofillScope,
+        *,
+        workbook_language: str,
     ) -> bool:
         return self._publish_schedule_edit(
-            self.session.apply_detected_assignments(current_week, timings, scope),
+            self.session.apply_detected_assignments(
+                current_week, detected_parts, scope, workbook_language=workbook_language,
+            ),
         )
 
     def start_part(self, part_id: str) -> bool:

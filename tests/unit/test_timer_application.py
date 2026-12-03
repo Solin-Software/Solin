@@ -6,7 +6,7 @@ import pytest
 
 from solin.core.timer.application import (
     AssignmentAutofillScope,
-    DetectedPartTiming,
+    DetectedMeetingPart,
     TimerSession,
 )
 from solin.core.timer.custom_schedule import TimerOperationError
@@ -152,9 +152,9 @@ def test_timer_session_updates_clock_and_visibility_through_repository() -> None
 
 
 
-def _detected_timings() -> list[DetectedPartTiming]:
+def _detected_parts() -> list[DetectedMeetingPart]:
     return [
-        DetectedPartTiming(section, kind, seconds)
+        DetectedMeetingPart(section, kind, seconds, f"Workbook {section.value} {number}")
         for section, kind, durations in [
             (Section.OPENING_COMMENTS, PartKind.STANDARD, (120,)),
             (Section.TREASURES, PartKind.STANDARD, (660, 540, 240)),
@@ -163,7 +163,7 @@ def _detected_timings() -> list[DetectedPartTiming]:
             (Section.LIVING, PartKind.CBS, (1500,)),
             (Section.CONCLUDING_COMMENTS, PartKind.STANDARD, (240,)),
         ]
-        for seconds in durations
+        for number, seconds in enumerate(durations, start=1)
     ]
 
 
@@ -174,7 +174,9 @@ def test_autofill_applies_only_enabled_parts_and_persists_once(scope) -> None:
     before = session.schedule.to_dict()
     ministry_ids = [part.id for part in session.schedule.parts_in(Section.MINISTRY)]
 
-    applied = session.apply_detected_assignments(_WEEK, _detected_timings(), scope)
+    applied = session.apply_detected_assignments(
+        _WEEK, _detected_parts(), scope, workbook_language="E",
+    )
 
     if scope is AssignmentAutofillScope.OFF:
         assert not applied
@@ -191,7 +193,9 @@ def test_autofill_applies_only_enabled_parts_and_persists_once(scope) -> None:
     assert [p.id for p in ministry[:3]] == ministry_ids
     assert [p.planned_seconds for p in ministry] == [180, 240, 300, 240]
     assert [p.planned_seconds for p in configurable_parts_in(schedule, Section.LIVING)] == [900]
-    assert all("Part" in p.title for p in ministry)
+    assert [p.effective_title for p in ministry] == [
+        part.title for part in _detected_parts() if part.section is Section.MINISTRY
+    ]
     extended = scope is AssignmentAutofillScope.ALL_MIDWEEK_DURATIONS
     assert schedule.parts_in(Section.LIVING)[-1].planned_seconds == (1500 if extended else 1800)
     assert schedule.parts_in(Section.TREASURES)[0].planned_seconds == (660 if extended else 600)
@@ -219,6 +223,26 @@ def test_legacy_autofill_checks_schedule_values_and_timing_without_ids(change) -
     assert session.can_autofill_assignments(_WEEK) is (change == "none")
 
 
+def test_an_already_detected_week_backfills_titles_without_changing_its_schedule() -> None:
+    repo = _Repository()
+    saved = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
+    saved.assignment_setup = AssignmentSetup.DETECTED
+    repo.schedules[(_WEEK, MeetingType.MIDWEEK)] = MeetingSchedule.from_dict(saved.to_dict())
+    session = TimerSession(repo, _WEEK)
+    before = [(part.id, part.planned_seconds) for part in session.schedule.parts]
+    detected = _detected_parts()
+
+    assert session.needs_workbook(_WEEK, "E")
+    assert session.apply_detected_assignments(
+        _WEEK, detected, AssignmentAutofillScope.VARIABLE_SECTIONS, workbook_language="E",
+    )
+    assert [(part.id, part.planned_seconds) for part in session.schedule.parts] == before
+    assert session.schedule.parts[0].effective_title == detected[0].title
+    # This fixture has a different number of ministry assignments than the saved week.
+    assert all(part.workbook_title is None for part in session.schedule.parts_in(Section.MINISTRY))
+    assert not session.needs_workbook(_WEEK, "E")
+
+
 def test_autofill_is_ineligible_in_the_past_or_for_weekend() -> None:
     repo = _Repository()
     session = TimerSession(repo, _WEEK)
@@ -237,9 +261,11 @@ def test_unknown_part_count_does_not_partially_apply_or_prevent_retry() -> None:
     repo = _Repository()
     session = TimerSession(repo, _WEEK)
     before = session.schedule.to_dict()
-    timings = [timing for timing in _detected_timings() if timing.section is not Section.LIVING]
+    detected = [part for part in _detected_parts() if part.section is not Section.LIVING]
 
-    assert not session.apply_detected_assignments(_WEEK, timings, AssignmentAutofillScope.VARIABLE_SECTIONS)
+    assert not session.apply_detected_assignments(
+        _WEEK, detected, AssignmentAutofillScope.VARIABLE_SECTIONS, workbook_language="E",
+    )
     assert session.schedule.to_dict() == before
     assert repo.saved_schedules == []
     assert session.can_autofill_assignments(_WEEK)

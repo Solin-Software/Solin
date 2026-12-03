@@ -351,6 +351,7 @@ class TimerPart:
     actual_started_epoch: float | None = None
     actual_stopped_epoch: float | None = None
     run_target_seconds: int | None = None
+    workbook_title: str | None = None
 
     @property
     def effective_seconds(self) -> int:
@@ -361,8 +362,16 @@ class TimerPart:
         return section_id(self.section)
 
     @property
-    def uses_canonical_title(self) -> bool:
-        return isinstance(self.section, Section) and self.title_override is None
+    def effective_title(self) -> str:
+        return self.title_override or self.workbook_title or self.title
+
+    @property
+    def uses_title_source(self) -> bool:
+        return (
+            isinstance(self.section, Section)
+            and self.title_override is None
+            and self.workbook_title is None
+        )
 
     @staticmethod
     def new(
@@ -411,6 +420,7 @@ class TimerPart:
             "first_started_epoch": self.first_started_epoch,
             "accumulated_seconds": float(self.accumulated_seconds),
             "title_override": self.title_override,
+            **({"workbook_title": self.workbook_title} if self.workbook_title is not None else {}),
             "adjustment_weight": self.adjustment_weight,
             "actual_started_epoch": self.actual_started_epoch,
             "actual_stopped_epoch": self.actual_stopped_epoch,
@@ -460,6 +470,10 @@ class TimerPart:
             actual_started_epoch=actual_start,
             actual_stopped_epoch=actual_stop,
             run_target_seconds=target,
+            workbook_title=(
+                normalize_timer_title(data["workbook_title"])
+                if data.get("workbook_title") is not None else None
+            ),
         )
 
 
@@ -525,6 +539,7 @@ class MeetingSchedule(_OrderedTimerParts):
     pacing_window: PacingWindow | None = None
     pacing_run: PacingRun | None = None
     has_unreadable_record: bool = field(default=False, compare=False, repr=False)
+    workbook_title_language: str | None = None
 
     def iter_parts(self) -> Iterator[TimerPart]:
         return iter(self.parts)
@@ -535,11 +550,16 @@ class MeetingSchedule(_OrderedTimerParts):
             "meeting_type": self.meeting_type.value,
             "parts": [p.to_dict() for p in self.parts],
             "assignment_setup": self.assignment_setup.value,
+            **(
+                {"workbook_title_language": self.workbook_title_language}
+                if self.workbook_title_language is not None else {}
+            ),
             **self._pacing_to_dict(),
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> "MeetingSchedule":
+        workbook_language = data.get("workbook_title_language")
         return cls(
             week_monday=str(data["week_monday"]),
             meeting_type=MeetingType(data["meeting_type"]),
@@ -554,6 +574,7 @@ class MeetingSchedule(_OrderedTimerParts):
             ),
             pacing_window=PacingWindow.from_dict(data.get("pacing_window")),
             pacing_run=PacingRun.from_dict(data.get("pacing_run")),
+            workbook_title_language=workbook_language if isinstance(workbook_language, str) else None,
         )
 
 

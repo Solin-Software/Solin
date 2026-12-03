@@ -180,9 +180,9 @@ class TimerEngine(QObject):
     def _display_title_for_part(self, part: TimerPart) -> str:
         schedule = self._state.schedule
         if schedule is None:
-            return part.title
+            return part.effective_title
         indexed_number: int | None = None
-        if part.uses_canonical_title and is_indexed_part_title_source(part.title):
+        if part.uses_title_source and is_indexed_part_title_source(part.title):
             section_position = 0
             for candidate in schedule.iter_parts():
                 if candidate.section is part.section:

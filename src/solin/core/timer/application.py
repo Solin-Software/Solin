@@ -36,7 +36,9 @@ from .models import (
     PartKind,
     PartState,
     Section,
+    TimerPart,
     TimerSchedule,
+    normalize_timer_title,
 )
 from .pacing_models import PacingMode, PacingWindow
 from .schedule_factory import (
@@ -62,10 +64,11 @@ DEFAULT_ASSIGNMENT_AUTOFILL_SCOPE = AssignmentAutofillScope.VARIABLE_SECTIONS
 
 
 @dataclass(frozen=True, slots=True)
-class DetectedPartTiming:
+class DetectedMeetingPart:
     section: Section
     kind: PartKind
     duration_seconds: int | None
+    title: str
 
 
 class TimerRepository(Protocol):
@@ -701,52 +704,93 @@ class TimerSession:
             and not schedule_has_timing_data(self._schedule)
         )
 
+    def needs_workbook(self, current_week_monday: date, workbook_language: str) -> bool:
+        schedule = self._schedule
+        if (
+            not isinstance(schedule, MeetingSchedule)
+            or schedule.meeting_type is not MeetingType.MIDWEEK
+            or self._week_monday < current_week_monday
+        ):
+            return False
+        if self.can_autofill_assignments(current_week_monday):
+            return True
+        return (
+            schedule.workbook_title_language != workbook_language
+            and (
+                schedule.assignment_setup is AssignmentSetup.DETECTED
+                or schedule.workbook_title_language is not None
+            )
+        )
+
     def apply_detected_assignments(
         self,
         current_week_monday: date,
-        timings: Iterable[DetectedPartTiming],
+        detected_parts: Iterable[DetectedMeetingPart],
         scope: AssignmentAutofillScope,
+        *,
+        workbook_language: str,
     ) -> bool:
         schedule = self._schedule
         if (
             not isinstance(schedule, MeetingSchedule)
             or scope is AssignmentAutofillScope.OFF
-            or not self.can_autofill_assignments(current_week_monday)
+            or not self.needs_workbook(current_week_monday, workbook_language)
         ):
             return False
 
-        durations: dict[tuple[Section, PartKind], list[int | None]] = {}
-        for timing in timings:
-            durations.setdefault((timing.section, timing.kind), []).append(timing.duration_seconds)
+        detected_groups: dict[tuple[Section, PartKind], list[DetectedMeetingPart]] = {}
+        for part in detected_parts:
+            detected_groups.setdefault((part.section, part.kind), []).append(part)
 
+        autofill = self.can_autofill_assignments(current_week_monday)
         candidate = deepcopy(schedule)
-        for section in CONFIGURABLE_PART_SECTIONS:
-            count = len(durations.get((section, PartKind.STANDARD), ()))
-            if not MIN_SECTION_PART_COUNT <= count <= MAX_SECTION_PART_COUNT:
-                return False
-            set_section_part_count(candidate, section, count)
+        duration_groups = set()
+        if autofill:
+            for section in CONFIGURABLE_PART_SECTIONS:
+                count = len(detected_groups.get((section, PartKind.STANDARD), ()))
+                if not MIN_SECTION_PART_COUNT <= count <= MAX_SECTION_PART_COUNT:
+                    return False
+                set_section_part_count(candidate, section, count)
+                duration_groups.add((section, PartKind.STANDARD))
 
-        groups = {(section, PartKind.STANDARD) for section in CONFIGURABLE_PART_SECTIONS}
-        if scope is AssignmentAutofillScope.ALL_MIDWEEK_DURATIONS:
-            groups.update(
-                (part.section, part.kind) for part in candidate.parts
-                if isinstance(part.section, Section)
-            )
+        schedule_groups: dict[tuple[Section, PartKind], list[TimerPart]] = {}
+        for part in candidate.parts:
+            if isinstance(part.section, Section):
+                schedule_groups.setdefault((part.section, part.kind), []).append(part)
+        if autofill and scope is AssignmentAutofillScope.ALL_MIDWEEK_DURATIONS:
+            duration_groups.update(schedule_groups)
 
-        for section, kind in groups:
-            parts = [part for part in candidate.parts_in(section) if part.kind is kind]
-            seconds_by_part = durations.get((section, kind), ())
-            if len(parts) != len(seconds_by_part):
-                return False
-            for part, seconds in zip(parts, seconds_by_part, strict=True):
-                if seconds is not None and MIN_PLANNED_PART_SECONDS <= seconds <= MAX_PLANNED_PART_SECONDS:
+        found_title = False
+        for group, parts in schedule_groups.items():
+            matches = detected_groups.get(group, ())
+            if len(parts) != len(matches):
+                if group in duration_groups:
+                    return False
+                # Keep known titles when the published group cannot be aligned.
+                continue
+            for part, detected in zip(parts, matches, strict=True):
+                seconds = detected.duration_seconds
+                if (
+                    group in duration_groups and seconds is not None
+                    and MIN_PLANNED_PART_SECONDS <= seconds <= MAX_PLANNED_PART_SECONDS
+                ):
                     set_part_seconds(part, seconds)
+                try:
+                    part.workbook_title = normalize_timer_title(detected.title)
+                except ValueError:
+                    continue
+                found_title = True
 
-        candidate.assignment_setup = AssignmentSetup.DETECTED
-        try:
-            _require_duration_budget(candidate)
-        except TimerDurationBudgetError:
+        if not autofill and not found_title:
             return False
+        if autofill:
+            candidate.assignment_setup = AssignmentSetup.DETECTED
+            try:
+                _require_duration_budget(candidate)
+            except TimerDurationBudgetError:
+                return False
+        if found_title:
+            candidate.workbook_title_language = workbook_language
         self._repository.save_schedule(candidate)
         self._schedule = candidate
         self._meeting_revision += 1

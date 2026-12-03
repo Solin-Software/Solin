@@ -13,7 +13,7 @@ from solin.core.foundation.settings_store import SettingsStore
 from solin.core.meetings.schedule import MeetingSchedule as ProfileMeetingSchedule
 from solin.core.meetings.schedule import MeetingSlot
 from solin.core.timer import models, state_machine
-from solin.core.timer.application import AssignmentAutofillScope, DetectedPartTiming, TimerSession
+from solin.core.timer.application import AssignmentAutofillScope, DetectedMeetingPart, TimerSession
 from solin.core.timer.custom_schedule import TimerDurationBudgetError, TimerOperationError
 from solin.core.timer.infrastructure import JsonCustomTimerRepository, QSettingsTimerRepository
 from solin.core.timer.models import (
@@ -450,12 +450,14 @@ def test_over_budget_workbook_application_keeps_blank_meeting_unchanged(timer_ru
     original = operations.session.schedule
     before = original.to_dict()
     timings = (
-        *(DetectedPartTiming(Section.MINISTRY, PartKind.STANDARD, 1200) for _ in range(3)),
-        *(DetectedPartTiming(Section.LIVING, PartKind.STANDARD, 1200) for _ in range(2)),
+        *(DetectedMeetingPart(Section.MINISTRY, PartKind.STANDARD, 1200, "Ministry") for _ in range(3)),
+        *(DetectedMeetingPart(Section.LIVING, PartKind.STANDARD, 1200, "Discussion") for _ in range(2)),
     )
     changes = QSignalSpy(operations.changed)
 
-    assert not operations.apply_detected_assignments(_WEEK, timings, AssignmentAutofillScope.VARIABLE_SECTIONS)
+    assert not operations.apply_detected_assignments(
+        _WEEK, timings, AssignmentAutofillScope.VARIABLE_SECTIONS, workbook_language="E",
+    )
     assert operations.session.schedule is original
     assert operations.session.schedule.to_dict() == before
     assert original.assignment_setup is AssignmentSetup.DEFAULT
@@ -624,7 +626,7 @@ def test_legacy_week_keeps_progress_and_renames_without_changing_canonical_part(
     assert operations.engine.snapshot().active_part_title == "Abertura da escola"
     assert operations.session.schedule.assignment_setup is AssignmentSetup.MANUAL
     assert not operations.apply_detected_assignments(
-        _WEEK, (), AssignmentAutofillScope.VARIABLE_SECTIONS,
+        _WEEK, (), AssignmentAutofillScope.VARIABLE_SECTIONS, workbook_language="E",
     )
     restored, _, _ = open_profile()
     restored_part = restored.session.schedule.part_by_id(part.id)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -359,7 +360,10 @@ def test_lookup_waits_for_visible_assignments_and_can_retry_on_reentry(timer_con
     assert ctx.engine.schedule is ctx.session.schedule
     assert len(ctx.bridge.parts) == 9
     assert [p.planned_seconds for p in ctx.session.schedule.parts_in(Section.MINISTRY)] == [180, 300]
-    assert all("Published" not in p.title for p in ctx.session.schedule.parts)
+    ministry_titles = [row["title"] for row in ctx.bridge.parts if row["section"] == "ministry"]
+    assert ministry_titles == [
+        part.title for part in _WORKBOOK.parts if part.section == "ministry"
+    ]
     assert ctx.repository.load_schedule(_WEEK, MeetingType.MIDWEEK).assignment_setup is AssignmentSetup.DETECTED
     ctx.bridge.set_timer_page_visible(False)
     ctx.bridge.set_timer_page_visible(True)
@@ -392,6 +396,44 @@ def test_stale_lookup_never_replaces_in_use_assignments(timer_context, action):
     assert ctx.session.schedule.assignment_setup is expected
     if action == "start-reset":
         assert ctx.repository.load_schedule(_WEEK, MeetingType.MIDWEEK).assignment_setup is expected
+
+
+def test_workbook_title_refresh_preserves_edits_and_changes_the_restore_target(timer_context):
+    ctx = timer_context
+    initial = _show_assignments(ctx)
+    ctx.lookup.completed.emit(initial, _WORKBOOK)
+    part = ctx.session.schedule.parts_in(Section.MINISTRY)[0]
+    assert ctx.bridge.operations.rename_part(part.id, "Local edit")
+    ctx.bridge.startPart(part.id)
+
+    ctx.language.language_changed.emit("es")
+    assert len(ctx.lookup.requests) == 1
+    ctx.language.media_api_code = "FI"
+    ctx.language.media_language_changed.emit("FI")
+    refresh, monday, language = ctx.lookup.requests[-1]
+    assert refresh != initial and (monday, language) == (_WEEK, "FI")
+
+    canonical = "Updated workbook title"
+    workbook = Workbook(tuple(
+        replace(item, title=canonical, duration_seconds=600)
+        if item.section == "ministry" and item.number == 4 else item
+        for item in _WORKBOOK.parts
+        if not (item.section == "living" and item.kind == "standard")
+    ))
+    ctx.lookup.completed.emit(refresh, workbook)
+    row = next(row for row in ctx.bridge.parts if row["id"] == part.id)
+    assert row["title"] == "Local edit" and row["canonicalTitle"] == canonical
+    current = ctx.session.schedule.part_by_id(part.id)
+    assert current.planned_seconds == 180 and current.state is PartState.RUNNING
+    assert ctx.engine.snapshot().active_part_title == "Local edit"
+
+    summary = ctx.bridge.scheduleSummary
+    assert ctx.bridge.restoreEditedPartTitle(summary["scheduleId"], summary["scheduleRevision"], part.id)
+    assert ctx.engine.snapshot().active_part_title == canonical
+    saved = ctx.repository.load_schedule(_WEEK, MeetingType.MIDWEEK)
+    assert saved.part_by_id(part.id).workbook_title == canonical
+    assert saved.workbook_title_language == "FI"
+    assert saved.parts_in(Section.LIVING)[0].workbook_title == _WORKBOOK.parts[2].title
 
 
 def test_inline_edit_defers_lookup_even_when_language_changes(timer_context):
