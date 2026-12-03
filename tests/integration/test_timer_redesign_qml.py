@@ -1104,7 +1104,7 @@ def test_reset_part_and_orphaned_pacing_run_heal_meeting_target_window(
     ctx.bridge.startPart(first_part)
     ctx.clock.now += 25
     ctx.bridge.stopPart(first_part)
-    ctx.bridge.resetPart(first_part)
+    assert ctx.operations.reset_part(first_part)
     assert ctx.session.schedule.pacing_run is None
 
     # Now update profile meeting time to 08:50 -> target updates cleanly to 10:35.
@@ -1485,6 +1485,90 @@ def test_clock_panel_confirms_before_discarding_part_result(timer_ui_factory, wi
     assert not dialog.property("opened")
     assert ctx.bridge.parts[0]["state"] == expected_state
     assert ctx.session.schedule.parts[0].accumulated_seconds == 0
+
+
+@pytest.mark.parametrize(("action", "expected_state"), [("reset", "idle"), ("restart", "running")])
+@pytest.mark.parametrize("custom", [False, True], ids=["meeting", "custom"])
+def test_part_context_menu_confirms_before_discarding_result(timer_ui_factory, action, expected_state, custom):
+    ctx = timer_ui_factory(width=1040, height=720)
+    if custom:
+        ctx.bridge.createCustomSchedule("Training", "Intro", 300)
+    show_and_activate(ctx.widget)
+    part = ctx.session.schedule.parts[0]
+    assert ctx.operations.start_part(part.id)
+    ctx.clock.now += 42
+    assert ctx.operations.stop_part(part.id)
+    ctx.engine._revert_timer.stop()
+
+    dialog = ctx.root.findChild(QObject, "timerResetResultsDialog")
+    menu = ctx.root.findChild(QObject, "timerRowContextMenu")
+    entry = menu.findChild(QObject, "timerCtxResetPart" if action == "reset" else "timerCtxStartPart")
+
+    def request_action():
+        row = _find_visual(ctx.root, "timerPartRow")
+        wait_until(lambda: row.isVisible() and row.width() > 0, description="part row laid out")
+        center = row.mapToScene(QPointF(row.width() / 2, row.height() / 2)).toPoint()
+        mouse_click(ctx.widget, Qt.MouseButton.RightButton, pos=center)
+        wait_until(lambda: menu.property("opened"), description="part context menu opened")
+        assert entry.isVisible() and entry.isEnabled()
+        assert QMetaObject.invokeMethod(entry, "activate")
+        assert dialog.property("opened") and not menu.property("opened")
+        assert dialog.property("partId") == part.id
+        assert part.accumulated_seconds == 42
+
+    request_action()
+    QTest.keyClick(ctx.widget, Qt.Key.Key_Escape)
+    assert not dialog.property("opened")
+    assert part.state.value == "stopped" and part.accumulated_seconds == 42
+
+    request_action()
+    confirm = ctx.root.findChild(QObject, "timerResetConfirmButton")
+    assert QMetaObject.invokeMethod(confirm, "clicked")
+    assert not dialog.property("opened")
+    assert part.state.value == expected_state and part.accumulated_seconds == 0
+
+
+def test_reset_from_part_editor_confirms_and_preserves_pending_edits(timer_ui_factory):
+    ctx = timer_ui_factory(width=1040, height=720)
+    ctx.bridge.createCustomSchedule("Training", "Intro", 300)
+    show_and_activate(ctx.widget)
+    part = ctx.session.schedule.parts[0]
+    assert ctx.operations.start_part(part.id)
+    ctx.clock.now += 42
+    assert ctx.operations.stop_part(part.id)
+    ctx.engine._revert_timer.stop()
+
+    edit_button = _find_visual(ctx.root, "timerEditSelectedPartButton")
+    assert edit_button.isEnabled() and QMetaObject.invokeMethod(edit_button, "clicked")
+    editor = ctx.root.findChild(QObject, "timerEditPartDialog")
+    dialog = ctx.root.findChild(QObject, "timerResetResultsDialog")
+    title = ctx.root.findChild(QObject, "timerEditPartTitleInput")
+    duration = ctx.root.findChild(QObject, "timerEditPartDurationInput")
+    reset = ctx.root.findChild(QObject, "timerEditPartResetButton")
+    title.setProperty("text", "New introduction")
+    assert editor.property("opened") and not duration.isEnabled()
+    assert QMetaObject.invokeMethod(reset, "clicked")
+    assert dialog.property("opened") and dialog.property("partId") == part.id
+    assert part.accumulated_seconds == 42
+
+    QTest.keyClick(ctx.widget, Qt.Key.Key_Escape)
+    assert not dialog.property("opened") and editor.property("opened")
+    assert title.property("text") == "New introduction"
+    assert not duration.isEnabled() and part.accumulated_seconds == 42
+
+    assert QMetaObject.invokeMethod(reset, "clicked")
+    confirm = ctx.root.findChild(QObject, "timerResetConfirmButton")
+    assert QMetaObject.invokeMethod(confirm, "clicked")
+    assert not dialog.property("opened") and editor.property("opened")
+    assert part.accumulated_seconds == 0 and duration.isEnabled()
+    assert title.property("text") == "New introduction"
+
+    duration.setProperty("text", "06:00")
+    save = ctx.root.findChild(QObject, "timerEditPartSaveButton")
+    assert QMetaObject.invokeMethod(save, "clicked")
+    assert not editor.property("opened")
+    assert ctx.bridge.parts[0]["title"] == "New introduction"
+    assert ctx.bridge.parts[0]["plannedSeconds"] == 360
 
 
 def test_freeze_allows_part_switching_shows_reset_clock_scrolls_and_nav_aligns(
@@ -2124,12 +2208,17 @@ def test_failed_creation_rollback_exposes_remaining_schedule(two_custom_schedule
     assert ctx.widget.errors() == []
 
 
-def test_part_editor_rejects_external_schedule_switch(timer_ui_factory) -> None:
+@pytest.mark.parametrize("action", ["save", "reset"])
+def test_part_editor_rejects_external_schedule_switch(timer_ui_factory, action) -> None:
     ctx = timer_ui_factory()
     root = ctx.root
     sid_a = ctx.bridge.createCustomSchedule("Schedule A", "Part A", 300)
     sid_b = ctx.bridge.createCustomSchedule("Schedule B", "Part B", 300)
     assert ctx.bridge.selectCustomSchedule(sid_a)
+    part = ctx.session.schedule.parts[0]
+    assert ctx.operations.start_part(part.id)
+    ctx.clock.now += 42
+    assert ctx.operations.stop_part(part.id)
     before_a = ctx.custom.load_schedule(sid_a)
     before_b = ctx.custom.load_schedule(sid_b)
     dialogs = next(
@@ -2141,9 +2230,16 @@ def test_part_editor_rejects_external_schedule_switch(timer_ui_factory) -> None:
     )
     title = root.findChild(QObject, "timerEditPartTitleInput")
     title.setProperty("text", "Edited")
+    button_name = "timerEditPartSaveButton"
+    if action == "reset":
+        reset = root.findChild(QObject, "timerEditPartResetButton")
+        assert QMetaObject.invokeMethod(reset, "clicked")
+        confirm = root.findChild(QObject, "timerResetResultsDialog")
+        assert confirm.property("opened") and part.accumulated_seconds == 42
+        button_name = "timerResetConfirmButton"
     ctx.operations.select_custom_schedule(sid_b)
-    save = root.findChild(QObject, "timerEditPartSaveButton")
-    assert QMetaObject.invokeMethod(save, "clicked")
+    button = root.findChild(QObject, button_name)
+    assert QMetaObject.invokeMethod(button, "clicked")
     assert ctx.bridge.feedback["code"] == "schedule_stale"
     assert ctx.custom.load_schedule(sid_a) == before_a
     assert ctx.custom.load_schedule(sid_b) == before_b

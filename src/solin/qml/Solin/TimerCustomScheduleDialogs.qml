@@ -366,6 +366,27 @@ Item {
             border.color: dialogs.pal_borderStrong; border.width: 1
         }
 
+        Connections {
+            target: resetDialog
+            function onPartResultReset(scheduleId, revision, partId) {
+                if (!editPartDialog.opened || editPartDialog.targetId !== scheduleId
+                        || editPartDialog.targetRevision !== revision || dialogs.editPartId !== partId)
+                    return
+
+                editPartDialog.targetRevision = timer.scheduleSummary.scheduleRevision
+                const row = timer.parts.find(function(part) { return part.id === partId })
+                if (row) {
+                    dialogs.editPartIsCompleted = row.state === "stopped"
+                    dialogs.editPartDurationEditable = row.durationEditable === true
+                }
+                editPartDialog.errorMessage = ""
+                if (dialogs.editPartDurationEditable)
+                    editPartDurationField.forceActiveFocus()
+                else
+                    editPartTitleField.forceActiveFocus()
+            }
+        }
+
         contentItem: ColumnLayout {
             width: editPartDialog.availableWidth
             spacing: 12
@@ -446,24 +467,14 @@ Item {
                         color: dialogs.pal_textMuted; font.pixelSize: 11; wrapMode: Text.WordWrap
                     }
                     TimerButton {
+                        objectName: "timerEditPartResetButton"
                         visible: dialogs.editPartIsCompleted && !dialogs.editPartDurationEditable
                         text: qsTr("Reset")
                         iconName: "reset"; iconSize: 12
                         variant: "soft"; accent: dialogs.pal_accent
                         implicitHeight: 32
-                        onClicked: {
-                            if (!timer.resetPartResult(editPartDialog.targetId, editPartDialog.targetRevision, dialogs.editPartId)) {
-                                editPartDialog.showFeedback()
-                                return
-                            }
-                            editPartDialog.targetRevision = timer.scheduleSummary.scheduleRevision
-                            var row = timer.parts.find(function(part) { return part.id === dialogs.editPartId })
-                            if (row) {
-                                dialogs.editPartIsCompleted = row.state === "stopped"
-                                dialogs.editPartDurationEditable = row.durationEditable === true
-                            }
-                            editPartDialog.errorMessage = ""
-                        }
+                        onClicked: dialogs.openPartResultConfirm(editPartDialog.targetId, editPartDialog.targetRevision,
+                                                                dialogs.editPartId, dialogs.editPartOriginalTitle, false)
                     }
                 }
             }
@@ -1369,6 +1380,7 @@ Item {
         property string partTitle: ""
         property bool restart: false
         readonly property string actionText: !partId ? qsTr("Reset results") : restart ? qsTr("Restart") : qsTr("Reset")
+        signal partResultReset(string scheduleId, int revision, string partId)
 
         function accept() {
             let success
@@ -1378,8 +1390,12 @@ Item {
                 success = timer.restartPart(targetId, targetRevision, partId)
             else
                 success = timer.resetPartResult(targetId, targetRevision, partId)
-            if (success) close()
-            else showFeedback()
+            if (!success) {
+                showFeedback()
+                return
+            }
+            close()
+            if (partId && !restart) partResultReset(targetId, targetRevision, partId)
         }
 
         parent: Overlay.overlay

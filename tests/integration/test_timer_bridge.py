@@ -321,7 +321,8 @@ def test_adjustment_clamps_elapsed_and_keeps_idle_and_stopped_semantics(timer_co
     assert states.count() == changes.count() == 0
     assert part.accumulated_seconds == 5.25
 
-    ctx.bridge.resetPart(part.id)
+    summary = ctx.bridge.scheduleSummary
+    assert ctx.bridge.resetPartResult(summary["scheduleId"], summary["scheduleRevision"], part.id)
     ctx.bridge.startPart(part.id)
     assert ctx.engine.snapshot().elapsed_seconds == 0.0
 
@@ -384,7 +385,7 @@ def test_stale_lookup_never_replaces_in_use_assignments(timer_context, action):
         assert ctx.bridge.operations.rename_part(part.id, "Edited assignment")
     elif action == "start-reset":
         ctx.bridge.startPart(part.id)
-        ctx.bridge.resetPart(part.id)
+        assert ctx.bridge.operations.reset_part(part.id)
     else:
         ctx.bridge.deferAssignmentLookupForEdit()
     before = ctx.session.schedule.to_dict()

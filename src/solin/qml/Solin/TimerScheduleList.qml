@@ -35,6 +35,7 @@ Item {
 
     signal partSelected(string partId)
     signal editPartRequested(var partRow)
+    signal partResultActionRequested(string partId, string partTitle, bool restart)
     signal renameSectionRequested(string sectionId, string sectionTitle)
     signal sectionAppearanceRequested(string sectionId, string sectionTitle, string iconChoice, string customColor)
     signal addPartToSectionRequested(string sectionId)
@@ -814,7 +815,14 @@ Item {
                 label: (listRoot.ctxPartRow && listRoot.ctxPartRow.state === "stopped")
                        ? qsTr("Restart")
                        : qsTr("Start")
-                onTriggered: if (listRoot.ctxPartRow) timer.startPart(listRoot.ctxPartRow.id)
+                onTriggered: {
+                    const part = listRoot.ctxPartRow
+                    if (!part) return
+                    if (part.state === "stopped")
+                        listRoot.partResultActionRequested(part.id, part.title, true)
+                    else
+                        timer.startPart(part.id)
+                }
             }
 
             ContextMenuRow {
@@ -823,7 +831,10 @@ Item {
                          && !!listRoot.ctxPartRow && listRoot.ctxPartRow.state === "stopped"
                 iconName: "reset"
                 label: qsTr("Reset this part")
-                onTriggered: if (listRoot.ctxPartRow) timer.resetPart(listRoot.ctxPartRow.id)
+                onTriggered: {
+                    const part = listRoot.ctxPartRow
+                    if (part) listRoot.partResultActionRequested(part.id, part.title, false)
+                }
             }
 
             ContextMenuRow {

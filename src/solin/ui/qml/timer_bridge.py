@@ -706,10 +706,6 @@ class TimerBridge(QObject):
     def stopPart(self, part_id: str) -> None:
         self._apply_command(self.operations.stop_part, part_id or None, notify=True)
 
-    @Slot(str)
-    def resetPart(self, part_id: str) -> None:
-        self._apply_command(self.operations.reset_part, part_id, notify=True)
-
     def _require_schedule_binding(self, expected_schedule_id: str, expected_revision: int) -> None:
         current_id, current_revision = self._current_schedule_binding()
         if (

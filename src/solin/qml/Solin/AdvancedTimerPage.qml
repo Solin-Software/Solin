@@ -75,6 +75,11 @@ Item {
         return list[0]
     }
 
+    function confirmPartResultAction(partId, partTitle, restart) {
+        customDialogs.openPartResultConfirm(summary.scheduleId || "", summary.scheduleRevision || 0,
+                                            partId, partTitle, restart)
+    }
+
     onIsRunningChanged: {
         if (isRunning && editingCustomSchedule) {
             draftSuspended = scheduleEditor.hasUnsavedChanges
@@ -789,6 +794,9 @@ Item {
                     selectedPartId: page.resolvedSelectedPart ? (page.resolvedSelectedPart.id || "") : ""
                     onPartSelected: function(partId) { page.selectedPartId = partId }
                     onEditPartRequested: function(partRow) { customDialogs.openEditPart(partRow) }
+                    onPartResultActionRequested: function(partId, partTitle, restart) {
+                        page.confirmPartResultAction(partId, partTitle, restart)
+                    }
                     onRenameSectionRequested: function(sectionId, sectionTitle) {
                         customDialogs.openRenameSection(sectionId, sectionTitle)
                     }
@@ -822,8 +830,7 @@ Item {
                     onCustomTimingRequested: customDialogs.openTimingModal()
                     onResetAllRequested: customDialogs.openResetConfirm(page.summary.scheduleId || "", page.summary.scheduleRevision || 0)
                     onPartResultActionRequested: function(partId, partTitle, restart) {
-                        customDialogs.openPartResultConfirm(page.summary.scheduleId || "", page.summary.scheduleRevision || 0,
-                                                            partId, partTitle, restart)
+                        page.confirmPartResultAction(partId, partTitle, restart)
                     }
                     onEditSelectedPartRequested: function(partRow) { customDialogs.openEditPart(partRow) }
                 }
