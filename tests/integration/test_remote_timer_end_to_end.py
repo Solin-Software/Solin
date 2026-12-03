@@ -773,6 +773,49 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
         engine._revert_timer.stop()
 
 
+def test_remote_elapsed_adjustment_respects_the_previous_part_end(monkeypatch) -> None:
+    now = float(int(time.time()))
+    monkeypatch.setattr("solin.core.timer.state_machine._now", lambda: now)
+    engine, session, bridge, adapter, app = _build_stack()
+
+    async def scenario() -> None:
+        nonlocal now
+        first, second = session.schedule.parts[:2]
+        assert bridge.operations.start_part(first.id)
+        now += 30
+        assert bridge.operations.stop_part(first.id)
+        now += 1
+        assert bridge.operations.start_part(second.id)
+
+        async with TestClient(TestServer(app.app)) as client:
+            headers = await _login_headers(client)
+
+            async def bootstrap():
+                return await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+
+            async def nudge():
+                response = await client.post("/remote/timer/api/commands", headers=headers, json={
+                    "commandId": str(uuid.uuid4()),
+                    "scheduleRevision": adapter.state.schedule_revision,
+                    "type": "adjust_part",
+                    "partId": second.id,
+                    "deltaSeconds": 1,
+                })
+                return await response.json()
+
+            assert (await bootstrap())["live"]["maxAddedElapsedSeconds"] == 1
+            assert (await nudge())["ok"] is True
+            assert (await bootstrap())["live"]["maxAddedElapsedSeconds"] == 0
+            assert (await nudge())["error"]["code"] == "blocked"
+            assert second.first_started_epoch == first.finished_epoch
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        adapter.stop()
+        engine._revert_timer.stop()
+
+
 def test_structure_edits_feature_flag_blocks_structural_mutations_end_to_end() -> None:
     engine, _session, _bridge, adapter, app = _build_stack(
         feature_flags=TimerRemoteFeatureFlags(allow_schedule_structure_edits=False)

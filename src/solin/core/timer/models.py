@@ -362,6 +362,14 @@ class TimerPart:
         return self.planned_seconds if self.run_target_seconds is None else self.run_target_seconds
 
     @property
+    def finished_epoch(self) -> float | None:
+        if self.state is not PartState.STOPPED:
+            return None
+        if self.first_started_epoch is not None:
+            return self.first_started_epoch + self.accumulated_seconds
+        return self.actual_stopped_epoch
+
+    @property
     def section_id(self) -> str | None:
         return section_id(self.section)
 
@@ -754,6 +762,7 @@ class TimerSnapshot:
     remaining_seconds: float = 0.0
     overrun: bool = False
     state: PartState = PartState.IDLE
+    max_added_elapsed_seconds: int | None = None
 
     def display_seconds(self) -> float:
         """Seconds the clock face should show given the configured direction."""
@@ -774,6 +783,7 @@ class TimerSnapshot:
     @classmethod
     def from_dict(cls, data: dict) -> "TimerSnapshot":
         section = data.get("active_section")
+        adjustment_limit = data.get("max_added_elapsed_seconds")
         return cls(
             active=bool(data.get("active", False)),
             wall_clock_epoch=float(data.get("wall_clock_epoch", 0.0)),
@@ -790,4 +800,5 @@ class TimerSnapshot:
             remaining_seconds=float(data.get("remaining_seconds", 0.0)),
             overrun=bool(data.get("overrun", False)),
             state=PartState(data.get("state", PartState.IDLE.value)),
+            max_added_elapsed_seconds=int(adjustment_limit) if adjustment_limit is not None else None,
         )

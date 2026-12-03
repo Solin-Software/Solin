@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from math import floor
 
 from .models import (
     Direction,
@@ -222,7 +223,13 @@ class TimerStateMachine:
         part = self._part(part_id)
         if part is None or part.state is not PartState.RUNNING or delta_seconds == 0:
             return False
+        if delta_seconds > 0:
+            limit = self._max_added_elapsed_seconds(part)
+            if limit is not None and delta_seconds > limit:
+                return False
         adjustment_time = _now() if now is None else now
+        if part.started_at_epoch is not None:
+            adjustment_time = max(adjustment_time, part.started_at_epoch)
         elapsed = part.elapsed(adjustment_time)
         adjusted = max(0.0, elapsed + delta_seconds)
         if adjusted == elapsed:
@@ -268,6 +275,9 @@ class TimerStateMachine:
             remaining_seconds=remaining,
             overrun=remaining < 0,
             state=part.state,
+            max_added_elapsed_seconds=(
+                self._max_added_elapsed_seconds(part) if part.state is PartState.RUNNING else None
+            ),
         )
 
     def pacing_state(self, mode: PacingMode, now: float | None = None) -> PacingState:
@@ -281,6 +291,23 @@ class TimerStateMachine:
             return None
         return self._schedule.part_by_id(part_id)
 
+    def _max_added_elapsed_seconds(self, part: TimerPart) -> int | None:
+        schedule = self._schedule
+        assert schedule is not None
+        # With one active part, completed results precede it in execution order.
+        latest_end = max(
+            (end for other in schedule.iter_parts()
+             if other is not part and (end := other.finished_epoch) is not None),
+            default=None,
+        )
+        if latest_end is None:
+            return None
+        start = part.first_started_epoch
+        if start is None:
+            assert part.started_at_epoch is not None
+            start = part.started_at_epoch - part.accumulated_seconds
+        return max(0, floor(start - latest_end))
+
     def _freeze_active(self, *, now: float) -> None:
         part = self._part(self._active_part_id)
         if part is not None and part.state is PartState.RUNNING:
@@ -291,15 +318,16 @@ class TimerStateMachine:
         part.started_at_epoch = None
         part.state = PartState.STOPPED
         if part.actual_started_epoch is not None:
-            now = max(now, part.actual_started_epoch)
-            part.actual_stopped_epoch = now
+            part.actual_stopped_epoch = max(now, part.actual_started_epoch)
         schedule = self._schedule
         if schedule is None or (run := schedule.pacing_run) is None:
             return
+        finished = part.finished_epoch
+        boundary = now if finished is None else finished
         complete = None
         if run.window is not None:
             parts = list(schedule.iter_parts())
             if all(item.id in run.reached_ids for item in parts):
                 _, closing = transition_budget(schedule, run.window, parts)
-                complete = now + closing
-        schedule.pacing_run = replace(run, boundary_epoch=now, completed_projection_epoch=complete)
+                complete = boundary + closing
+        schedule.pacing_run = replace(run, boundary_epoch=boundary, completed_projection_epoch=complete)

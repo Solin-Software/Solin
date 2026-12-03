@@ -391,6 +391,30 @@ def test_clock_renders_adjustments_from_live_engine(timer_ui_factory, direction,
         assert digits.property("text") == label
 
 
+@pytest.mark.parametrize("width", [340, 1040], ids=["compact", "wide"])
+def test_clock_disables_adjustments_that_would_overlap_a_completed_part(timer_ui_factory, width):
+    ctx = timer_ui_factory(width=width)
+    first, second = ctx.bridge.parts[:2]
+    assert ctx.operations.start_part(first["id"])
+    ctx.clock.now += 30
+    assert ctx.operations.stop_part(first["id"])
+    ctx.clock.now += 60
+    assert ctx.operations.start_part(second["id"])
+    panel = _find_visual(ctx.root, "timerCompactClockStrip" if width == 340 else "timerWideClockPanel")
+    panel.setProperty("adjustOpen", True)
+    buttons = {
+        item.property("text"): item for item in _visual_items(panel)
+        if item.isVisible() and item.metaObject().indexOfSignal("clicked()") >= 0
+        and item.property("text") in {"+1 s", "+1 min", "−1 s"}
+    }
+    assert buttons["+1 s"].isEnabled() and buttons["+1 min"].isEnabled()
+    assert QMetaObject.invokeMethod(buttons["+1 min"], "clicked")
+    assert not buttons["+1 s"].isEnabled() and not buttons["+1 min"].isEnabled()
+    assert buttons["−1 s"].isEnabled()
+    assert QMetaObject.invokeMethod(buttons["−1 s"], "clicked")
+    assert buttons["+1 s"].isEnabled() and not buttons["+1 min"].isEnabled()
+
+
 def test_manual_hand_exposes_accessible_action_and_state(timer_ui_factory) -> None:
     ctx = timer_ui_factory()
     ctx.hand_alert.set_outputs(available=True)

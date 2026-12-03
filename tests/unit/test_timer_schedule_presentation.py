@@ -193,7 +193,7 @@ def test_custom_schedule_exports_pdf_with_schedule_and_section_titles(tmp_path, 
     assert sections == [("Workshop", "Total 01:30")]
 
 
-def test_pdf_uses_observed_instants_and_adjusted_target():
+def test_pdf_uses_corrected_instants_and_adjusted_target():
     part = TimerPart.new(None, "Discussion", 120)
     part.state = PartState.STOPPED
     part.first_started_epoch = 900
@@ -206,8 +206,8 @@ def test_pdf_uses_observed_instants_and_adjusted_target():
     schedule.pacing_window = PacingWindow("19:00", "19:20")
 
     row = build_timer_pdf_rows(schedule, now_epoch=1200, include_pacing=True)[0]
-    assert row.started_label == format_time_with_seconds(1000)
-    assert row.finished_label == format_time_with_seconds(1090)
+    assert row.started_label == format_time_with_seconds(900)
+    assert row.finished_label == format_time_with_seconds(995)
     assert row.planned_label == "02:00"
     assert row.adjusted_label == "01:30"
     assert row.result_label == "01:35"

@@ -88,6 +88,12 @@ Rectangle {
     }
 
     readonly property bool isRunning: !!live && live.active === true && live.state === "running"
+
+    function canAdjustElapsed(delta) {
+        var limit = live.max_added_elapsed_seconds
+        return isRunning && (delta < 0 || typeof limit !== "number" || delta <= limit)
+    }
+
     readonly property bool isFrozenSelected: !isRunning
                                              && !!live && live.active === true && live.state === "stopped"
                                              && targetPartId.length > 0
@@ -528,6 +534,7 @@ Rectangle {
                         onActiveFocusChanged: panel.rememberFocus("delta:" + modelData.delta, activeFocus)
                         Layout.fillWidth: true
                         text: modelData.label
+                        enabled: panel.canAdjustElapsed(modelData.delta)
                         variant: "ghost"
                         implicitHeight: 30
                         onClicked: timer.adjustPart(panel.activePartId, modelData.delta)
@@ -931,6 +938,7 @@ Rectangle {
                     onActiveFocusChanged: panel.rememberFocus("delta:" + modelData.delta, activeFocus)
                     Layout.fillWidth: true
                     text: modelData.label
+                    enabled: panel.canAdjustElapsed(modelData.delta)
                     variant: "ghost"
                     implicitHeight: 28
                     onClicked: timer.adjustPart(panel.activePartId, modelData.delta)

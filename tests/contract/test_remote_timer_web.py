@@ -330,6 +330,14 @@ def test_timer_workspace_selects_then_controls_a_part_without_layout_overflow(
     page.locator("#hero-adjust-button").click()
     expect(page.locator("#hero-nudge-group")).to_be_visible()
     expect(page.locator("#hero-plus-second")).to_be_enabled()
+    running = {"active": True, "state": "running", "activePartId": "p2", "plannedSeconds": 360}
+    push(auth=True, **running, maxAddedElapsedSeconds=0)
+    for surface in ("hero", "sticky"):
+        expect(page.locator(f"#{surface}-plus-second")).to_be_disabled()
+        expect(page.locator(f"#{surface}-minus-second")).to_be_enabled()
+    push(auth=True, **running, maxAddedElapsedSeconds=1)
+    for surface in ("hero", "sticky"):
+        expect(page.locator(f"#{surface}-plus-second")).to_be_enabled()
     with page.expect_response(f"{TIMER_URL}api/commands"):
         page.get_by_role("button", name="Start next part").click()
     assert commands[-1]["type"] == "start_part"

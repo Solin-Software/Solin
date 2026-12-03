@@ -156,9 +156,7 @@ def build_timer_pdf_rows(
     for part, view in zip(schedule.parts, presentation, strict=True):
         section = part.section if isinstance(part.section, Section) else part.section_id
 
-        started_epoch = part.actual_started_epoch if show_pacing else part.first_started_epoch
-        if started_epoch is None:
-            started_epoch = part.first_started_epoch
+        started_epoch = part.first_started_epoch
         elapsed = part.elapsed(now)
         target = part.effective_seconds if show_pacing else part.planned_seconds
 
@@ -179,9 +177,7 @@ def build_timer_pdf_rows(
         elif part.state is PartState.STOPPED:
             result_label = _fmt_duration(elapsed)
             delta_label = _fmt_delta(_rounded_delta_seconds(elapsed, target))
-            finished_epoch = part.actual_stopped_epoch if show_pacing else None
-            if finished_epoch is None and part.first_started_epoch is not None:
-                finished_epoch = part.first_started_epoch + elapsed
+            finished_epoch = part.finished_epoch
             if finished_epoch is not None:
                 finished_label = format_time_with_seconds(finished_epoch, time_format)
             status_label = _tr("Completed")

@@ -305,6 +305,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
     ) -> JsonObject:
         payload = snapshot.live.to_dict()
         if not authenticated:
+            payload.pop("maxAddedElapsedSeconds")
             payload["liveRevision"] = snapshot.public_live_revision
             if not isinstance(snapshot.live.active_section, Section):
                 payload["activeSection"] = None

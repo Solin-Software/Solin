@@ -316,9 +316,8 @@ export class Renderer {
     setButton("hero-adjust-button", canStop, isInteractive && canStop);
     byId("hero-adjust-button").setAttribute("aria-expanded", String(canStop && state.adjustOpen));
     byId("hero-nudge-group").hidden = !canStop || !state.adjustOpen;
-    for (const sign of ["minus", "plus"]) {
-      setButton(`hero-${sign}-second`, canStop, isInteractive && canStop);
-    }
+    setButton("hero-minus-second", canStop, isInteractive && canStop);
+    setButton("hero-plus-second", canStop, isInteractive && canStop && state.live.maxAddedElapsedSeconds !== 0);
     byId("hero-actions").hidden = !canStart && !canStop && !canReset;
 
     const next = nextTimerPart(state);
@@ -414,7 +413,7 @@ export class Renderer {
     );
     byId("sticky-nudge-group").hidden = !canControlRunning;
     byId("sticky-minus-second").disabled = !canControlRunning || !isInteractive;
-    byId("sticky-plus-second").disabled = !canControlRunning || !isInteractive;
+    byId("sticky-plus-second").disabled = !canControlRunning || !isInteractive || state.live.maxAddedElapsedSeconds === 0;
 
     const stickyStop = byId("sticky-stop-button");
     stickyStop.hidden = !canControlRunning;

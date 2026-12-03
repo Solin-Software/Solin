@@ -251,6 +251,7 @@ class RemoteTimerAdapter(QObject):
             planned_seconds=max(0, int(snap.planned_seconds)),
             elapsed_seconds=max(0.0, float(snap.elapsed_seconds)),
             clock_config=wire_config,
+            max_added_elapsed_seconds=snap.max_added_elapsed_seconds,
         )
 
     def _build_schedule_snapshot(self) -> TimerScheduleWireSnapshot:
@@ -507,7 +508,11 @@ class RemoteTimerAdapter(QObject):
             elif isinstance(command, ResetPartCommand):
                 operations.reset_part(command.part_id)
             elif isinstance(command, AdjustPartCommand):
-                operations.adjust_part(command.part_id, command.delta_seconds)
+                adjusted = operations.adjust_part(command.part_id, command.delta_seconds)
+                if not adjusted and command.delta_seconds == 1:
+                    return TimerCommandError(
+                        TimerCommandErrorCode.BLOCKED, "The part cannot start before the previous part ended."
+                    )
             elif isinstance(command, SetPartSecondsCommand):
                 operations.set_part_seconds(command.part_id, command.planned_seconds)
             elif isinstance(command, EditPartCommand):

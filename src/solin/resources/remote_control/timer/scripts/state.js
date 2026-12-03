@@ -126,6 +126,8 @@ export function normalizeLiveSnapshot(raw) {
       active && typeof src.activeSection === "string" ? src.activeSection : null,
     plannedSeconds: Math.max(0, Math.trunc(Number(src.plannedSeconds) || 0)),
     elapsedSeconds: Math.max(0, Number(src.elapsedSeconds) || 0),
+    maxAddedElapsedSeconds: Number.isSafeInteger(src.maxAddedElapsedSeconds)
+      ? src.maxAddedElapsedSeconds : null,
     clockConfig,
     handAlert: normalizeHandAlert(src.handAlert),
   };

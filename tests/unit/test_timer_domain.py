@@ -484,6 +484,33 @@ def test_elapsed_adjustments_correct_start_and_preserve_plan_across_overrun():
     assert state.snapshot(now=140.0).elapsed_seconds == 0.0
 
 
+@pytest.mark.parametrize("legacy_result", [False, True])
+def test_elapsed_adjustment_cannot_cross_latest_recorded_end(legacy_result):
+    schedule = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
+    current, earlier, previous = schedule.parts[:3]
+    machine = TimerStateMachine()
+    machine.set_schedule(schedule)
+    assert machine.start_part(earlier.id, now=100.0)
+    assert machine.stop_part(earlier.id, now=120.0)
+    assert machine.start_part(previous.id, now=130.0)
+    assert machine.stop_part(previous.id, now=160.0)
+    if legacy_result:
+        previous.actual_started_epoch = previous.actual_stopped_epoch = None
+
+    # Chronology follows the recorded parts, even when a part is run out of order.
+    assert machine.start_part(current.id, now=220.0)
+    assert not machine.adjust_elapsed(current.id, 61, now=230.0)
+    assert machine.adjust_elapsed(current.id, 60, now=230.0)
+    assert current.first_started_epoch == 160.0
+
+    restored = MeetingSchedule.from_dict(schedule.to_dict())
+    machine.set_schedule(restored)
+    assert not machine.adjust_elapsed(current.id, 1, now=240.0)
+    assert machine.adjust_elapsed(current.id, -1, now=240.0)
+    assert machine.adjust_elapsed(current.id, 1, now=241.0)
+    assert machine.snapshot(now=242.0).elapsed_seconds == 82.0
+
+
 @pytest.mark.parametrize("delta", [-60, 60])
 def test_elapsed_adjustment_ignores_non_running_parts_and_missing_schedule(delta):
     state = TimerStateMachine()
