@@ -113,6 +113,11 @@ For betas, leave the generated `en.md` empty to use automatic PR and issue notes
 in GitHub and the application. Stable releases still require written, reviewed
 notes. See [release preparation](docs/releases.md#preparing-a-release-pull-request).
 
+## Public documentation
+
+The site publishes the [guide and FAQ](docs/public/README.md) from this repository.
+Update their Markdown alongside changes to the workflows they describe.
+
 ## Repository hygiene
 
 Do not commit:
