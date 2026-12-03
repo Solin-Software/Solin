@@ -177,7 +177,7 @@ class RemoteControlWebAssets:
             raise ValueError("Timer sprite placeholder must occur exactly once")
 
         from solin.core.timer.models import CUSTOM_SECTION_COLOR_PRESETS, CUSTOM_SECTION_ICON_CATALOG
-        from solin.styles.icons import ICON_BAN, ICON_CLOSE, ICON_EDIT, ICON_SLIDERS
+        from solin.styles.icons import ICON_BAN, ICON_CLOSE, ICON_EDIT, ICON_EXPORT, ICON_SLIDERS
         from solin.styles.timer_section_icons import TIMER_SECTION_ICONS
 
         icons = escape(json.dumps([icon.value for icon in CUSTOM_SECTION_ICON_CATALOG]), quote=True)
@@ -189,6 +189,7 @@ class RemoteControlWebAssets:
             "edit": ICON_EDIT,
             "ban": ICON_BAN,
             "close": ICON_CLOSE,
+            "export": ICON_EXPORT,
             "sliders": ICON_SLIDERS,
         }
         for key, svg in glyphs.items():

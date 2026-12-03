@@ -8,9 +8,11 @@ import threading
 import time
 from types import SimpleNamespace
 import uuid
+from urllib.parse import unquote
 
 from aiohttp.test_utils import TestClient, TestServer
 from PySide6.QtCore import QCoreApplication, QObject, Signal
+from PySide6.QtPdf import QPdfDocument
 import pytest
 
 from solin.controllers.remote_timer_adapter import (
@@ -41,6 +43,7 @@ from solin.core.remote_control.server import (
     TRUST_CERTIFICATE_ROUTE,
     RemoteControlHttpApplication,
 )
+from solin.core.rendering import timer_report_pdf
 from solin.core.timer.application import TimerSession
 from solin.core.timer.custom_schedule import TimerDurationBudgetError
 from solin.core.timer.hand_alert import TimerHandAlert
@@ -226,6 +229,87 @@ async def _login_headers(client: TestClient) -> dict[str, str]:
         "X-CSRF-Token": body["csrfToken"],
         "Cookie": f"{TIMER_SESSION_COOKIE_NAME}={cookie}",
     }
+
+
+def test_schedule_pdf_download_requires_timer_session_and_current_revision(tmp_path: Path, monkeypatch) -> None:
+    engine, _session, bridge, adapter, app = _build_stack(
+        feature_flags=TimerRemoteFeatureFlags(allow_custom_schedules=True, allow_pacing=True),
+        custom_directory=tmp_path / "schedules",
+    )
+
+    def pdf_url() -> str:
+        return f"/remote/timer/api/schedule.pdf?scheduleRevision={adapter.state.schedule_revision}"
+
+    summary_labels = set()
+    draw_summary = timer_report_pdf._PdfPainter.draw_summary
+
+    def record_summary(painter, items):
+        summary_labels.update(label for label, _ in items)
+        draw_summary(painter, items)
+
+    monkeypatch.setattr(timer_report_pdf._PdfPainter, "draw_summary", record_summary)
+
+    async def scenario() -> None:
+        async with TestClient(TestServer(app.app)) as client:
+            revision = adapter.state.schedule_revision
+            path = pdf_url()
+            async with client.get(path, headers={"Host": _HOST}) as response:
+                assert response.status == 401
+                assert response.headers["Cache-Control"] == "no-store"
+
+            headers = await _login_headers(client)
+            async with client.get(path, headers=headers) as response:
+                assert response.status == 200
+                assert response.content_type == "application/pdf"
+                assert response.headers["Content-Disposition"].startswith("attachment;")
+                assert response.headers["Cache-Control"] == "no-store"
+                pdf = await response.read()
+                assert pdf.startswith(b"%PDF-")
+                assert pdf.rstrip().endswith(b"%%EOF")
+            assert adapter.state.schedule_revision == revision
+
+            part_id = adapter.state.schedule.parts[0].id
+            bridge.startPart(part_id)
+            assert adapter.state.schedule_revision > revision
+            async with client.get(path, headers=headers) as response:
+                assert response.status == 409
+            bridge.stopPart(part_id)
+
+            bridge.operations.create_custom_schedule("Empty", select=True)
+            async with client.get(pdf_url(), headers=headers) as response:
+                assert response.status == 404
+
+            custom = bridge.operations.create_custom_schedule(
+                "Revisão", first_part_title="Abertura", first_part_seconds=60, select=True,
+            )
+            assert bridge.operations.replace_custom_timing_settings(
+                custom.id, custom.revision, start_time="19:00", end_time="19:20",
+            )
+            estimated_end = QCoreApplication.translate("TimerPdfExport", "Estimated end")
+            for mode in (PacingMode.OFF, PacingMode.MONITOR):
+                bridge.operations.set_pacing_mode(mode)
+                summary_labels.clear()
+                async with client.get(pdf_url(), headers=headers) as response:
+                    assert response.status == 200
+                    assert "Revisão.pdf" in unquote(response.headers["Content-Disposition"])
+                    target = tmp_path / f"{mode.value}.pdf"
+                    target.write_bytes(await response.read())
+
+                document = QPdfDocument()
+                assert document.load(str(target)) == QPdfDocument.Error.None_
+                document.close()
+                assert (estimated_end in summary_labels) == (mode is PacingMode.MONITOR)
+
+            async with client.post("/remote/timer/api/logout", headers=headers) as response:
+                assert response.ok
+            async with client.get(pdf_url(), headers=headers) as response:
+                assert response.status == 401
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        adapter.stop()
+        engine._revert_timer.stop()
 
 
 @pytest.mark.parametrize(
@@ -501,8 +585,10 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             headers = await _login_headers(client)
             boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
             rev = boot["scheduleRevision"]
-            first_part_id = boot["schedule"]["parts"][0]["id"]
-            second_part_id = boot["schedule"]["parts"][1]["id"]
+            parts = boot["schedule"]["parts"]
+            assert [part["displayNumber"] for part in parts] == [None, *range(1, len(parts) - 1), None]
+            first_part_id = parts[0]["id"]
+            second_part_id = parts[1]["id"]
 
             async def send(payload: dict[str, object]) -> dict:
                 res = await client.post(
@@ -679,6 +765,49 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             await public_ws.close()
         finally:
             await client.close()
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        adapter.stop()
+        engine._revert_timer.stop()
+
+
+def test_remote_elapsed_adjustment_respects_the_previous_part_end(monkeypatch) -> None:
+    now = float(int(time.time()))
+    monkeypatch.setattr("solin.core.timer.state_machine._now", lambda: now)
+    engine, session, bridge, adapter, app = _build_stack()
+
+    async def scenario() -> None:
+        nonlocal now
+        first, second = session.schedule.parts[:2]
+        assert bridge.operations.start_part(first.id)
+        now += 30
+        assert bridge.operations.stop_part(first.id)
+        now += 1
+        assert bridge.operations.start_part(second.id)
+
+        async with TestClient(TestServer(app.app)) as client:
+            headers = await _login_headers(client)
+
+            async def bootstrap():
+                return await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+
+            async def nudge():
+                response = await client.post("/remote/timer/api/commands", headers=headers, json={
+                    "commandId": str(uuid.uuid4()),
+                    "scheduleRevision": adapter.state.schedule_revision,
+                    "type": "adjust_part",
+                    "partId": second.id,
+                    "deltaSeconds": 1,
+                })
+                return await response.json()
+
+            assert (await bootstrap())["live"]["maxAddedElapsedSeconds"] == 1
+            assert (await nudge())["ok"] is True
+            assert (await bootstrap())["live"]["maxAddedElapsedSeconds"] == 0
+            assert (await nudge())["error"]["code"] == "blocked"
+            assert second.first_started_epoch == first.finished_epoch
 
     try:
         asyncio.run(scenario())

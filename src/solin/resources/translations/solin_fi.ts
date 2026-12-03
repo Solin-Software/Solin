@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Kohteen ”%1” tallennettu aika menetetään.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -13760,6 +13764,14 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>Aikataulut</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Vie PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Vienti epäonnistui</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Aikataulun tyyppi</translation>
     </message>
@@ -14122,6 +14134,10 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
     <message>
         <source>Projected finish {finish}</source>
         <translation>Arvioitu lopetus {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Kohteen ”{title}” tallennettu aika menetetään.</translation>
     </message>
 </context>
 <context>

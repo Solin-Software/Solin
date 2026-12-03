@@ -1078,33 +1078,44 @@
   box-shadow: inset 3px 0 0 var(--danger);
 }
 
-.part-row[data-part-state="stopped"] .part-number {
-  opacity: 0.72;
-}
-
 .part-info {
   display: flex;
   min-width: 0;
   max-width: 100%;
   flex: 1 1 210px;
-  align-items: center;
-  gap: 11px;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.part-leading {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 2px;
+  /* Use the row inset for the status so the title keeps its position. */
+  margin-inline-start: -8px;
+}
+
+.part-status {
+  flex: none;
+  inline-size: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
 }
 
 .part-number {
-  display: inline-grid;
-  min-width: 28px;
-  height: 28px;
+  min-inline-size: 3ch;
   flex: 0 0 auto;
-  place-items: center;
-  padding: 0 6px;
-  border-radius: 8px;
-  background: var(--section-badge);
   color: var(--section-text);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  transition: opacity 180ms ease;
+  font-weight: 500;
+  text-align: end;
+}
+
+.section-card--standalone .part-number {
+  color: var(--text-secondary);
 }
 
 .part-copy {
@@ -1232,11 +1243,7 @@
   }
 
   .part-info {
-    gap: 8px;
-  }
-
-  .part-number {
-    margin-top: 1px;
+    gap: 4px;
   }
 
   .part-duration-badge {

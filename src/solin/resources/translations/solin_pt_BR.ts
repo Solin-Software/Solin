@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>O tempo registrado de “%1” será perdido.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -13793,6 +13797,14 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation>Roteiros</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Exportar PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Falha na exportação</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Tipo de roteiro</translation>
     </message>
@@ -14155,6 +14167,10 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
     <message>
         <source>Projected finish {finish}</source>
         <translation>Término previsto {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>O tempo registrado de “{title}” será perdido.</translation>
     </message>
 </context>
 <context>

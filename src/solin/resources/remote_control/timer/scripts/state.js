@@ -26,6 +26,7 @@ export function createInitialState() {
     adjustOpen: false,
     browsingSchedules: false,
     scheduleSwitch: null,
+    exportingPdf: false,
     organizer: null,
     catalog: { status: "idle", schedules: [] },
     authenticated: false,
@@ -97,6 +98,7 @@ export function normalizeCapabilities(raw) {
     navigateWeeks: Boolean(src.navigateWeeks ?? DEFAULT_CAPABILITIES.navigateWeeks),
     manageCustomSchedules: src.manageCustomSchedules === true,
     managePacing: src.managePacing === true,
+    exportPdf: src.exportPdf === true,
   };
 }
 
@@ -124,6 +126,8 @@ export function normalizeLiveSnapshot(raw) {
       active && typeof src.activeSection === "string" ? src.activeSection : null,
     plannedSeconds: Math.max(0, Math.trunc(Number(src.plannedSeconds) || 0)),
     elapsedSeconds: Math.max(0, Number(src.elapsedSeconds) || 0),
+    maxAddedElapsedSeconds: Number.isSafeInteger(src.maxAddedElapsedSeconds)
+      ? src.maxAddedElapsedSeconds : null,
     clockConfig,
     handAlert: normalizeHandAlert(src.handAlert),
   };
@@ -171,6 +175,13 @@ export function selectedTimerPart(state) {
     (running ? null : parts.find((part) => part.state === "idle") ?? parts[0] ?? null);
 }
 
+export function isStoppedTimerPart(state, part) {
+  const { live } = state;
+  return Boolean(part && live.state !== "running" &&
+    (part.state === "stopped" ||
+      (live.active && live.state === "stopped" && live.activePartId === part.id)));
+}
+
 export function timerContextChange(current, schedule) {
   const context = (snapshot) => snapshot.customSchedule?.id ||
     `${snapshot.weekMonday}:${snapshot.meetingType}`;
@@ -195,7 +206,7 @@ function normalizePartItem(raw) {
       : Boolean(raw.durationEditable && state === "idle");
   return {
     id: String(raw.id ?? ""),
-    displayNumber: Math.max(1, Math.trunc(Number(raw.displayNumber) || 1)),
+    displayNumber: Number.isSafeInteger(raw.displayNumber) && raw.displayNumber > 0 ? raw.displayNumber : null,
     section: String(raw.section ?? "opening_comments"),
     sectionKey: String(raw.sectionKey ?? raw.section ?? "opening_comments"),
     sectionIconKey: String(raw.sectionIconKey ?? ""),

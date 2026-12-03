@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>“%1”에 기록된 시간이 사라집니다.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -13715,6 +13719,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>일정</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>PDF 내보내기</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>내보내기 실패</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>일정 유형</translation>
     </message>
@@ -14077,6 +14089,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>예상 종료 {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>“{title}”에 기록된 시간이 사라집니다.</translation>
     </message>
 </context>
 <context>

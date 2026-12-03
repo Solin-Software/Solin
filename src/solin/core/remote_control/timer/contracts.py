@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
 from typing import ClassVar, Final, NotRequired, TypeAlias, TypedDict, cast
@@ -193,6 +193,7 @@ class TimerControlCapabilities:
     can_navigate_weeks: bool = True
     can_manage_custom_schedules: bool = False
     can_manage_pacing: bool = False
+    can_export_pdf: bool = False
 
     def __post_init__(self) -> None:
         for field_name in (
@@ -204,6 +205,7 @@ class TimerControlCapabilities:
             "can_navigate_weeks",
             "can_manage_custom_schedules",
             "can_manage_pacing",
+            "can_export_pdf",
         ):
             if not isinstance(getattr(self, field_name), bool):
                 raise TypeError(f"{field_name} must be a boolean")
@@ -281,6 +283,7 @@ class TimerControlCapabilities:
         }
         result["manageCustomSchedules"] = self.can_manage_custom_schedules
         result["managePacing"] = self.can_manage_pacing
+        result["exportPdf"] = self.can_export_pdf
         return result
 
 
@@ -300,6 +303,7 @@ class TimerLiveWireSnapshot:
     planned_seconds: int = 0
     elapsed_seconds: float = 0.0
     clock_config: TimerClockWireConfig = TimerClockWireConfig()
+    max_added_elapsed_seconds: int | None = None
 
     def __post_init__(self) -> None:
         require_nonnegative_int(self.live_revision, field_name="live_revision")
@@ -324,6 +328,8 @@ class TimerLiveWireSnapshot:
         elapsed = require_finite_float(self.elapsed_seconds, field_name="elapsed_seconds")
         if elapsed < 0.0:
             raise ValueError("elapsed_seconds must not be negative")
+        if self.max_added_elapsed_seconds is not None:
+            require_nonnegative_int(self.max_added_elapsed_seconds, field_name="max_added_elapsed_seconds")
         if not isinstance(self.clock_config, TimerClockWireConfig):
             raise TypeError("clock_config must be a TimerClockWireConfig")
         if not self.active:
@@ -362,20 +368,7 @@ class TimerLiveWireSnapshot:
         if self.active and self.state is PartState.RUNNING:
             delta_seconds = max(0.0, (now_epoch_ms - self.server_epoch_ms) / 1000.0)
             elapsed = self.elapsed_seconds + delta_seconds
-        return TimerLiveWireSnapshot(
-            live_revision=self.live_revision,
-            server_epoch_ms=now_epoch_ms,
-            utc_offset_minutes=self.utc_offset_minutes,
-            active=self.active,
-            state=self.state,
-            direction=self.direction,
-            active_part_id=self.active_part_id,
-            active_part_title=self.active_part_title,
-            active_section=self.active_section,
-            planned_seconds=self.planned_seconds,
-            elapsed_seconds=elapsed,
-            clock_config=self.clock_config,
-        )
+        return replace(self, server_epoch_ms=now_epoch_ms, elapsed_seconds=elapsed)
 
     def comparable_key(self) -> tuple[object, ...]:
         """Identity key that ignores wall-clock drift while detecting anchor shifts."""
@@ -397,6 +390,7 @@ class TimerLiveWireSnapshot:
             self.planned_seconds,
             timing_identity,
             self.clock_config,
+            self.max_added_elapsed_seconds,
         )
 
     def to_dict(self) -> JsonObject:
@@ -415,13 +409,14 @@ class TimerLiveWireSnapshot:
             "plannedSeconds": self.planned_seconds,
             "elapsedSeconds": round(self.elapsed_seconds, 3),
             "clockConfig": self.clock_config.to_dict(),
+            "maxAddedElapsedSeconds": self.max_added_elapsed_seconds,
         }
 
 
 @dataclass(frozen=True, slots=True)
 class TimerPartWireItem:
     id: str
-    display_number: int
+    display_number: int | None
     section: Section | str | None
     section_key: str
     section_header_title: str
@@ -445,9 +440,10 @@ class TimerPartWireItem:
 
     def __post_init__(self) -> None:
         require_identifier(self.id, field_name="id")
-        require_nonnegative_int(self.display_number, field_name="display_number")
-        if self.display_number < 1:
-            raise ValueError("display_number must be positive")
+        if self.display_number is not None:
+            require_nonnegative_int(self.display_number, field_name="display_number")
+            if self.display_number < 1:
+                raise ValueError("display_number must be positive")
         if self.section is not None and not isinstance(self.section, str):
             raise TypeError("section must be a string or None")
         if self.section is not None:

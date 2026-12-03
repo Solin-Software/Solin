@@ -79,6 +79,10 @@ export class RemoteApi {
     return this.#request("/schedule");
   }
 
+  async getPdf(path) {
+    return this.#request(path, { accept: "application/pdf", readSuccess: readPdf });
+  }
+
   async command(command) {
     return this.#request("/commands", { method: "POST", body: command });
   }
@@ -89,10 +93,13 @@ export class RemoteApi {
     }
   }
 
-  async #request(path, { method = "GET", body, csrf = true, clientMode = "" } = {}) {
+  async #request(path, {
+    method = "GET", body, csrf = true, clientMode = "", accept = "application/json",
+    readSuccess = readJson,
+  } = {}) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    const headers = { Accept: "application/json" };
+    const headers = { Accept: accept };
 
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
@@ -115,8 +122,8 @@ export class RemoteApi {
         signal: controller.signal,
       });
 
-      const payload = await readJson(response);
       if (!response.ok) {
+        const payload = await readJson(response);
         const error = payload?.error ?? {};
         throw new ApiError(statusMessage(response.status), {
           status: response.status,
@@ -124,7 +131,7 @@ export class RemoteApi {
           retryable: Boolean(error.retryable),
         });
       }
-      return payload;
+      return await readSuccess(response);
     } catch (error) {
       if (error instanceof ApiError) {
         throw error;
@@ -145,6 +152,19 @@ function currentDisplayMode() {
     window.matchMedia?.("(display-mode: standalone)").matches ||
     window.navigator.standalone === true;
   return standalone ? "standalone" : "browser";
+}
+
+async function readPdf(response) {
+  const blob = await response.blob();
+  if (blob.type !== "application/pdf" || !blob.size) {
+    throw new ApiError(t("api.invalidResponse"), {
+      status: response.status,
+      code: "invalid_response",
+    });
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const encodedName = /;\s*filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  return { blob, filename: encodedName ? decodeURIComponent(encodedName) : "Solin timer.pdf" };
 }
 
 async function readJson(response) {

@@ -75,6 +75,11 @@ Item {
         return list[0]
     }
 
+    function confirmPartResultAction(partId, partTitle, restart) {
+        customDialogs.openPartResultConfirm(summary.scheduleId || "", summary.scheduleRevision || 0,
+                                            partId, partTitle, restart)
+    }
+
     onIsRunningChanged: {
         if (isRunning && editingCustomSchedule) {
             draftSuspended = scheduleEditor.hasUnsavedChanges
@@ -752,6 +757,7 @@ Item {
                 visible: page.onCustom && page.hasActiveCustom && page.editingCustomSchedule
                 anchors.fill: parent
                 scheduleData: page.activeCustom
+                partsModel: timer.parts
                 draftSuspended: page.draftSuspended
                 onCancelRequested: page.editingCustomSchedule = false
                 onSaved: page.editingCustomSchedule = false
@@ -788,6 +794,9 @@ Item {
                     selectedPartId: page.resolvedSelectedPart ? (page.resolvedSelectedPart.id || "") : ""
                     onPartSelected: function(partId) { page.selectedPartId = partId }
                     onEditPartRequested: function(partRow) { customDialogs.openEditPart(partRow) }
+                    onPartResultActionRequested: function(partId, partTitle, restart) {
+                        page.confirmPartResultAction(partId, partTitle, restart)
+                    }
                     onRenameSectionRequested: function(sectionId, sectionTitle) {
                         customDialogs.openRenameSection(sectionId, sectionTitle)
                     }
@@ -820,6 +829,9 @@ Item {
                     scheduleKind: page.onCustom ? "custom" : "meeting"
                     onCustomTimingRequested: customDialogs.openTimingModal()
                     onResetAllRequested: customDialogs.openResetConfirm(page.summary.scheduleId || "", page.summary.scheduleRevision || 0)
+                    onPartResultActionRequested: function(partId, partTitle, restart) {
+                        page.confirmPartResultAction(partId, partTitle, restart)
+                    }
                     onEditSelectedPartRequested: function(partRow) { customDialogs.openEditPart(partRow) }
                 }
             }

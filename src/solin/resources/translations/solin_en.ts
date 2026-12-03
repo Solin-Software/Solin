@@ -1083,6 +1083,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>The recorded time for “%1” will be lost.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -12411,6 +12415,14 @@ Click an item to project it · Drag the grip ⠿ to reorder</source>
         <translation>Schedules</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Export PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Export failed</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Schedule type</translation>
     </message>
@@ -12773,6 +12785,10 @@ Click an item to project it · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>Projected finish {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>The recorded time for “{title}” will be lost.</translation>
     </message>
 </context>
 <context>

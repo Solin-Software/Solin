@@ -216,8 +216,15 @@ Item {
     }
 
     function openResetConfirm(scheduleId, revision) {
+        openPartResultConfirm(scheduleId, revision, "", "", false)
+    }
+
+    function openPartResultConfirm(scheduleId, revision, partId, partTitle, restart) {
         resetDialog.targetId = scheduleId || ""
         resetDialog.targetRevision = revision !== undefined ? revision : 0
+        resetDialog.partId = partId
+        resetDialog.partTitle = partTitle
+        resetDialog.restart = restart
         resetDialog.errorMessage = ""
         resetDialog.open()
     }
@@ -359,6 +366,27 @@ Item {
             border.color: dialogs.pal_borderStrong; border.width: 1
         }
 
+        Connections {
+            target: resetDialog
+            function onPartResultReset(scheduleId, revision, partId) {
+                if (!editPartDialog.opened || editPartDialog.targetId !== scheduleId
+                        || editPartDialog.targetRevision !== revision || dialogs.editPartId !== partId)
+                    return
+
+                editPartDialog.targetRevision = timer.scheduleSummary.scheduleRevision
+                const row = timer.parts.find(function(part) { return part.id === partId })
+                if (row) {
+                    dialogs.editPartIsCompleted = row.state === "stopped"
+                    dialogs.editPartDurationEditable = row.durationEditable === true
+                }
+                editPartDialog.errorMessage = ""
+                if (dialogs.editPartDurationEditable)
+                    editPartDurationField.forceActiveFocus()
+                else
+                    editPartTitleField.forceActiveFocus()
+            }
+        }
+
         contentItem: ColumnLayout {
             width: editPartDialog.availableWidth
             spacing: 12
@@ -439,24 +467,14 @@ Item {
                         color: dialogs.pal_textMuted; font.pixelSize: 11; wrapMode: Text.WordWrap
                     }
                     TimerButton {
+                        objectName: "timerEditPartResetButton"
                         visible: dialogs.editPartIsCompleted && !dialogs.editPartDurationEditable
                         text: qsTr("Reset")
                         iconName: "reset"; iconSize: 12
                         variant: "soft"; accent: dialogs.pal_accent
                         implicitHeight: 32
-                        onClicked: {
-                            if (!timer.resetEditedPart(editPartDialog.targetId, editPartDialog.targetRevision, dialogs.editPartId)) {
-                                editPartDialog.showFeedback()
-                                return
-                            }
-                            editPartDialog.targetRevision = timer.scheduleSummary.scheduleRevision
-                            var row = timer.parts.find(function(part) { return part.id === dialogs.editPartId })
-                            if (row) {
-                                dialogs.editPartIsCompleted = row.state === "stopped"
-                                dialogs.editPartDurationEditable = row.durationEditable === true
-                            }
-                            editPartDialog.errorMessage = ""
-                        }
+                        onClicked: dialogs.openPartResultConfirm(editPartDialog.targetId, editPartDialog.targetRevision,
+                                                                dialogs.editPartId, dialogs.editPartOriginalTitle, false)
                     }
                 }
             }
@@ -1358,6 +1376,28 @@ Item {
     ScheduleBoundPopup {
         id: resetDialog
         objectName: "timerResetResultsDialog"
+        property string partId: ""
+        property string partTitle: ""
+        property bool restart: false
+        readonly property string actionText: !partId ? qsTr("Reset results") : restart ? qsTr("Restart") : qsTr("Reset")
+        signal partResultReset(string scheduleId, int revision, string partId)
+
+        function accept() {
+            let success
+            if (!partId)
+                success = timer.resetAllResults(targetId, targetRevision)
+            else if (restart)
+                success = timer.restartPart(targetId, targetRevision, partId)
+            else
+                success = timer.resetPartResult(targetId, targetRevision, partId)
+            if (!success) {
+                showFeedback()
+                return
+            }
+            close()
+            if (partId && !restart) partResultReset(targetId, targetRevision, partId)
+        }
+
         parent: Overlay.overlay
         x: parent ? Math.round((parent.width - width) / 2) : 0
         y: parent ? Math.round((parent.height - height) / 2) : 0
@@ -1365,6 +1405,7 @@ Item {
         padding: 20
         modal: true; dim: true; focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onOpened: resetCancel.forceActiveFocus()
 
         Overlay.modal: Rectangle { color: appTheme.black; opacity: 0.50 }
         background: Rectangle { radius: 16; color: dialogs.pal_surface; border.color: dialogs.pal_borderStrong; border.width: 1 }
@@ -1372,20 +1413,27 @@ Item {
         contentItem: ColumnLayout {
             width: resetDialog.availableWidth
             spacing: 12
-            Text { text: qsTr("Reset results?"); color: dialogs.pal_textPrimary; font.pixelSize: 16; font.weight: Font.Bold }
-            Text { Layout.fillWidth: true; text: qsTr("All recorded times in this schedule will be cleared. The structure stays intact."); color: dialogs.pal_textSecondary; font.pixelSize: 13; wrapMode: Text.WordWrap }
+            Text {
+                text: resetDialog.partId ? resetDialog.actionText : qsTr("Reset results?")
+                color: dialogs.pal_textPrimary; font.pixelSize: 16; font.weight: Font.Bold
+            }
+            Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: resetDialog.partId ? qsTr("The recorded time for “%1” will be lost.").arg(resetDialog.partTitle)
+                                          : qsTr("All recorded times in this schedule will be cleared. The structure stays intact.")
+                color: dialogs.pal_textSecondary; font.pixelSize: 13; wrapMode: Text.Wrap
+            }
             ModalFeedback { text: resetDialog.errorMessage }
             RowLayout {
                 Layout.fillWidth: true; spacing: 8
                 Item { Layout.fillWidth: true }
-                TimerButton { text: qsTr("Cancel"); variant: "ghost"; onClicked: resetDialog.close() }
+                TimerButton { id: resetCancel; text: qsTr("Cancel"); variant: "ghost"; onClicked: resetDialog.close() }
                 TimerButton {
                     objectName: "timerResetConfirmButton"
-                    text: qsTr("Reset results"); variant: "primary"; accent: dialogs.pal_accent
-                    onClicked: {
-                        if (timer.resetAllResults(resetDialog.targetId, resetDialog.targetRevision)) resetDialog.close()
-                        else resetDialog.showFeedback()
-                    }
+                    text: resetDialog.actionText; variant: "primary"
+                    accent: resetDialog.partId ? dialogs.pal_danger : dialogs.pal_accent
+                    onClicked: resetDialog.accept()
                 }
             }
         }

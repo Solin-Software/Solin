@@ -149,6 +149,42 @@ def _schedule(**fields):
     }
 
 
+def test_authenticated_workspace_downloads_the_visible_schedule_pdf(open_stage):
+    schedule = _schedule(capabilities={"exportPdf": True}, parts=[_part("talk", "Talk")])
+    public, _, _, _ = open_stage(schedule=schedule)
+    expect(public.locator("#export-pdf-button")).to_be_hidden()
+
+    page, _, send, page_errors = open_stage(width=320, height=640, authenticated=True, schedule=schedule)
+    page.locator("#stage-control-button").click()
+    button = page.get_by_role("button", name="Export PDF")
+    expect(button).to_be_enabled()
+    assert page.locator(".topbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+
+    report = b"%PDF-1.4\n%%EOF\n"
+    url = f"{TIMER_URL}api/schedule.pdf?scheduleRevision=17"
+    page.route(url, lambda route: route.fulfill(status=409, json={"error": {}}), times=1)
+    page.route(
+        url,
+        lambda route: route.fulfill(
+            body=report,
+            content_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename*=UTF-8''Revis%C3%A3o.pdf"},
+        ),
+        times=1,
+    )
+    with page.expect_download() as downloaded:
+        button.click()
+    assert downloaded.value.suggested_filename == "Revisão.pdf"
+    assert downloaded.value.path().read_bytes() == report
+    button.click()
+    expect(page.get_by_text("Schedule updated. Try again.")).to_be_visible()
+    expect(button).to_be_enabled()
+
+    send("timer.schedule", _schedule(scheduleRevision=18, parts=[]), auth=True)
+    expect(button).to_be_disabled()
+    assert not page_errors
+
+
 def test_pacing_window_is_shown_in_control_workspace_and_absent_from_expanded_clock(open_stage):
     schedule = _schedule(
         pacingMode="monitor",
@@ -294,6 +330,14 @@ def test_timer_workspace_selects_then_controls_a_part_without_layout_overflow(
     page.locator("#hero-adjust-button").click()
     expect(page.locator("#hero-nudge-group")).to_be_visible()
     expect(page.locator("#hero-plus-second")).to_be_enabled()
+    running = {"active": True, "state": "running", "activePartId": "p2", "plannedSeconds": 360}
+    push(auth=True, **running, maxAddedElapsedSeconds=0)
+    for surface in ("hero", "sticky"):
+        expect(page.locator(f"#{surface}-plus-second")).to_be_disabled()
+        expect(page.locator(f"#{surface}-minus-second")).to_be_enabled()
+    push(auth=True, **running, maxAddedElapsedSeconds=1)
+    for surface in ("hero", "sticky"):
+        expect(page.locator(f"#{surface}-plus-second")).to_be_enabled()
     with page.expect_response(f"{TIMER_URL}api/commands"):
         page.get_by_role("button", name="Start next part").click()
     assert commands[-1]["type"] == "start_part"
@@ -310,6 +354,70 @@ def test_timer_workspace_selects_then_controls_a_part_without_layout_overflow(
     expect(page.locator("#hero-nudge-group")).to_be_hidden()
     expect(page.locator("#tab-schedules")).to_be_enabled()
     assert not page_errors
+
+
+@pytest.mark.parametrize(("action", "command_type"), [("Restart", "start_part"), ("Reset", "reset_part")])
+def test_timer_workspace_confirms_before_discarding_part_result(open_stage, action, command_type):
+    commands = []
+    schedule = _schedule(parts=[_part("talk", "Talk") | {"state": "stopped", "resultLabel": "00:42"}])
+
+    def on_command(command):
+        commands.append(command)
+        return {"ok": True, "scheduleRevision": schedule["scheduleRevision"]}
+
+    page, _, _, page_errors = open_stage(
+        width=320, height=640, authenticated=True, schedule=schedule, on_command=on_command,
+    )
+    page.locator("#stage-control-button").click()
+    button = page.locator("#hero-start-button" if action == "Restart" else "#hero-reset-button")
+    dialog = page.get_by_role("dialog", name=action)
+    button.click()
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("Talk")
+    assert not commands
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(dialog).to_be_hidden()
+    expect(button).to_be_focused()
+    assert not commands
+
+    button.click()
+    with page.expect_response(f"{TIMER_URL}api/commands"):
+        dialog.get_by_role("button", name=action).click()
+    expect(dialog).to_be_hidden()
+    assert len(commands) == 1
+    assert {key: commands[0][key] for key in ("type", "partId", "scheduleRevision")} == {
+        "type": command_type, "partId": "talk", "scheduleRevision": schedule["scheduleRevision"],
+    }
+    assert not page_errors
+
+
+def test_restart_confirms_after_live_stop_and_rejects_a_stale_schedule(open_stage):
+    commands = []
+    part = _part("talk", "Talk")
+    schedule = _schedule(parts=[part])
+    revision = schedule["scheduleRevision"]
+
+    def on_command(command):
+        commands.append(command)
+        assert command["scheduleRevision"] == revision
+        return {"ok": False, "error": {"code": "schedule_stale"}}
+
+    page, push, send, _ = open_stage(authenticated=True, schedule=schedule, on_command=on_command)
+    page.locator("#stage-control-button").click()
+    push(auth=True, active=True, state="stopped", activePartId="talk", elapsedSeconds=42)
+    page.get_by_role("button", name="Restart", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Restart")
+    expect(dialog).to_be_visible()
+    assert not commands
+
+    schedule.update(scheduleRevision=revision + 1, parts=[part | {"state": "stopped", "title": "Updated talk"}])
+    send("timer.schedule", schedule, auth=True)
+    expect(page.locator("#hero-title")).to_have_text("Updated talk")
+    confirm = dialog.get_by_role("button", name="Restart")
+    with page.expect_response(f"{TIMER_URL}api/commands"):
+        confirm.click()
+    expect(dialog.get_by_role("alert")).to_be_visible()
+    expect(confirm).to_be_disabled()
 
 
 @pytest.mark.parametrize("target", ["hero-adjust-button", "hero-plus-second", "sticky-minus-second"])
@@ -554,6 +662,59 @@ def test_custom_workspace_creates_and_submits_an_atomic_revision_bound_draft(ope
         section | {"icon": "microphone", "color": "#4a6b8c",
                    "parts": [{"id": "part-1", "type": "part", "title": "Briefing", "plannedSeconds": 45}]}
     ]
+    assert not page_errors
+
+
+@pytest.mark.parametrize("custom", [False, True], ids=["meeting", "custom"])
+def test_part_ordinals_follow_the_schedule_and_survive_completion(open_stage, custom):
+    opening = _part("opening", "Opening", None)
+    discussion = _part("discussion", "Discussion", 1) | {
+        "section": "treasures", "sectionKey": "treasures",
+        "showSectionHeader": True, "sectionHeaderTitle": "Group",
+    }
+    closing = _part("closing", "Closing", 2 if custom else None)
+    custom_schedule = {
+        "id": "plan", "title": "Plan", "revision": 2,
+        "entries": [
+            opening | {"type": "part"},
+            {"id": "empty", "type": "section", "title": "Empty", "parts": []},
+            {"id": "group", "type": "section", "title": "Group", "color": "#38b27b", "parts": [discussion]},
+            closing | {"type": "part"},
+        ],
+    } if custom else None
+    schedule = _schedule(customSchedule=custom_schedule, parts=[opening, discussion, closing])
+    page, _, send, page_errors = open_stage(
+        width=320, height=640, authenticated=True,
+        schedule=schedule,
+    )
+    page.locator("#stage-control-button").click()
+    numbers = page.locator("#schedule-list .part-number")
+    expect(numbers).to_have_text(["", "1.", "2." if custom else ""])
+    assert numbers.nth(0).evaluate("node => getComputedStyle(node).color") != numbers.nth(1).evaluate(
+        "node => getComputedStyle(node).color"
+    )
+    discussion_row = page.locator('[data-part-id="discussion"]')
+    title = discussion_row.locator(".part-title")
+    title_x = title.bounding_box()["x"]
+    check = discussion_row.get_by_text("✓", exact=True)
+    expect(check).to_be_hidden()
+
+    completed = discussion | {"state": "stopped", "resultLabel": "04:58"}
+    send("timer.schedule", schedule | {
+        "scheduleRevision": schedule["scheduleRevision"] + 1,
+        "parts": [opening, completed, closing],
+    }, auth=True)
+    result = discussion_row.locator(".part-secondary-time")
+    expect(result).to_contain_text("04:58")
+    expect(result).not_to_contain_text("✓")
+    expect(check).to_be_visible()
+    check_box = check.bounding_box()
+    number_box = discussion_row.locator(".part-number").bounding_box()
+    assert check_box["x"] + check_box["width"] <= number_box["x"]
+    assert title.bounding_box()["x"] == pytest.approx(title_x, abs=0.5)
+    if custom:
+        page.locator("#custom-organize").click()
+        expect(numbers).to_have_text(["", "1.", "2."])
     assert not page_errors
 
 

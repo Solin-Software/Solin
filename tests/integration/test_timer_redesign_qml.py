@@ -81,10 +81,10 @@ class _DummyMonitors:
 
 class _RecordingPdfExport:
     def __init__(self) -> None:
-        self.calls: list[dict] = []
+        self.calls = []
 
-    def export(self, schedule, **kwargs) -> None:
-        self.calls.append({"schedule": schedule, **kwargs})
+    def export(self, report) -> None:
+        self.calls.append(report)
 
 
 def _visual_items(item: QQuickItem):
@@ -260,6 +260,33 @@ def test_resize_preserves_live_workspace_state_and_focus(timer_ui_factory) -> No
     assert action.hasActiveFocus()
 
 
+@pytest.mark.parametrize("organizing", [False, True], ids=["live", "organizer"])
+def test_timer_schedule_scrollbar_requires_overflow(timer_ui_factory, organizing) -> None:
+    ctx = timer_ui_factory(width=1040, height=740)
+    schedule_id = ctx.bridge.createCustomSchedule("Training", "Intro", 300)
+    for index in range(5):
+        revision = ctx.bridge.activeCustomSchedule["revision"]
+        assert ctx.bridge.addCustomPart(schedule_id, revision, f"Part {index + 2}", 300, "", "")
+    ctx.root.setProperty("editingCustomSchedule", organizing)
+
+    flick = _find_visual(ctx.root, "timerEditorFlickable" if organizing else "timerScheduleFlickable")
+    assert flick is not None
+    scrollbar = next(child for child in flick.childItems() if child.inherits("QQuickScrollBar"))
+    wait_until(lambda: flick.isVisible() and flick.height() > flick.property("contentHeight"),
+               description="schedule fits in the viewport")
+    assert not scrollbar.isVisible()
+
+    ctx.widget.resize(1040, 280)
+    wait_until(lambda: 0 < flick.height() < flick.property("contentHeight"),
+               description="schedule overflows after shrinking the viewport")
+    assert scrollbar.isVisible()
+
+    ctx.widget.resize(1040, 740)
+    wait_until(lambda: flick.height() > flick.property("contentHeight"),
+               description="schedule fits again after expanding the viewport")
+    assert not scrollbar.isVisible()
+
+
 def test_keyboard_reorder_keeps_focus_on_moved_part(timer_ui_factory) -> None:
     ctx = timer_ui_factory(width=1040, height=700)
     show_and_activate(ctx.widget)
@@ -362,6 +389,30 @@ def test_clock_renders_adjustments_from_live_engine(timer_ui_factory, direction,
     for action, label in zip(("+1 s", "−1 s", "+1 min", "−1 min"), labels, strict=True):
         assert QMetaObject.invokeMethod(buttons[action], "clicked")
         assert digits.property("text") == label
+
+
+@pytest.mark.parametrize("width", [340, 1040], ids=["compact", "wide"])
+def test_clock_disables_adjustments_that_would_overlap_a_completed_part(timer_ui_factory, width):
+    ctx = timer_ui_factory(width=width)
+    first, second = ctx.bridge.parts[:2]
+    assert ctx.operations.start_part(first["id"])
+    ctx.clock.now += 30
+    assert ctx.operations.stop_part(first["id"])
+    ctx.clock.now += 60
+    assert ctx.operations.start_part(second["id"])
+    panel = _find_visual(ctx.root, "timerCompactClockStrip" if width == 340 else "timerWideClockPanel")
+    panel.setProperty("adjustOpen", True)
+    buttons = {
+        item.property("text"): item for item in _visual_items(panel)
+        if item.isVisible() and item.metaObject().indexOfSignal("clicked()") >= 0
+        and item.property("text") in {"+1 s", "+1 min", "−1 s"}
+    }
+    assert buttons["+1 s"].isEnabled() and buttons["+1 min"].isEnabled()
+    assert QMetaObject.invokeMethod(buttons["+1 min"], "clicked")
+    assert not buttons["+1 s"].isEnabled() and not buttons["+1 min"].isEnabled()
+    assert buttons["−1 s"].isEnabled()
+    assert QMetaObject.invokeMethod(buttons["−1 s"], "clicked")
+    assert buttons["+1 s"].isEnabled() and not buttons["+1 min"].isEnabled()
 
 
 def test_manual_hand_exposes_accessible_action_and_state(timer_ui_factory) -> None:
@@ -626,7 +677,7 @@ def test_pacing_modes_missing_window_awaiting_reset_and_pdf(timer_ui_factory) ->
     # Export PDF passes active schedule and pacing mode
     ctx.bridge.exportSchedulePdf()
     assert len(ctx.pdf_export.calls) == 1
-    assert ctx.pdf_export.calls[-1]["pacing_mode"] is PacingMode.AUTOMATIC
+    assert ctx.pdf_export.calls[-1].pacing_mode is PacingMode.AUTOMATIC
 
     # Custom schedule: set window, observe automatic adjustment + awaiting_reset + budget error
     sid = ctx.bridge.createCustomSchedule("Training", "Talk", 600)
@@ -689,6 +740,13 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
 
     # Selecting a meeting row updates the centralized clock panel to that part.
     meeting_parts = ctx.bridge.parts
+    numbers = _find_visuals(root, "timerPartNumber")
+    assert [item.property("text") for item in numbers] == [
+        "", *(f"{index}." for index in range(1, len(meeting_parts) - 1)), "",
+    ]
+    assert not numbers[0].isVisible() and not numbers[-1].isVisible()
+    section_index = next(index for index, row in enumerate(meeting_parts) if row["showSectionHeader"])
+    assert numbers[section_index].property("color").name() == meeting_parts[section_index]["sectionTextColor"]
     chosen_meeting_part = meeting_parts[2]
     root.setProperty("selectedPartId", chosen_meeting_part["id"])
     QTest.qWait(30)
@@ -713,11 +771,29 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
     assert demo_row["sectionColor"] == "#41b6c4"
     assert demo_row["sectionBadgeBg"].startswith("#")
     assert demo_row["sectionBadgeBg"] != demo_row["sectionColor"]
+    numbers = [item for item in _find_visuals(root, "timerPartNumber") if item.isVisible()]
+    assert [item.property("text") for item in numbers] == ["1.", "2."]
+    assert numbers[1].property("color").name() == demo_row["sectionTextColor"]
+    rows = [item for item in _find_visuals(root, "timerPartRow") if item.isVisible()]
+    idle_title_positions = []
+    for row in rows:
+        title = _find_visual(row, "timerPartTitleText")
+        number = _find_visual(row, "timerPartNumber")
+        idle_title_positions.append(title.mapToItem(row, QPointF()).x())
+        assert number.mapToItem(row, QPointF(0, number.property("baselineOffset"))).y() == pytest.approx(
+            title.mapToItem(row, QPointF(0, title.property("baselineOffset"))).y(), abs=0.5,
+        )
+    assert idle_title_positions[1] - idle_title_positions[0] == pytest.approx(16, abs=0.5)
 
     # Unified icon catalog includes canonical meeting symbols and color presets are exposed.
     icon_ids = {item["id"] for item in ctx.bridge.sectionIconCatalog}
     assert {"treasures", "ministry", "living", "public_talk", "watchtower", "book"}.issubset(icon_ids)
     assert len(ctx.bridge.sectionColorPresets) >= 5
+
+    # Compare the completion icon on a standalone part and on a section part.
+    welcome_id = ctx.bridge.parts[0]["id"]
+    ctx.bridge.startPart(welcome_id)
+    ctx.bridge.stopPart(welcome_id)
 
     # Clicking/selecting "Demo" updates the central panel; Start runs that selected part.
     root.setProperty("selectedPartId", demo_row["id"])
@@ -728,6 +804,18 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
     assert QMetaObject.invokeMethod(primary, "clicked")
     assert ctx.bridge.liveState["active_part_id"] == demo_row["id"]
     ctx.bridge.stopPart(demo_row["id"])
+    numbers = [item for item in _find_visuals(root, "timerPartNumber") if item.isVisible()]
+    assert [item.property("text") for item in numbers] == ["1.", "2."]
+    rows = [item for item in _find_visuals(root, "timerPartRow") if item.isVisible()]
+    wait_until(lambda: all(row.width() > 0 for row in rows), description="completed part layout")
+    for row, number, title_x in zip(rows, numbers, idle_title_positions, strict=True):
+        check = next(item for item in _visual_items(row) if item.property("iconName") == "check")
+        title = _find_visual(row, "timerPartTitleText")
+        assert check.isVisible()
+        check_right = check.mapToItem(row, QPointF(check.width(), 0)).x()
+        number_left = number.mapToItem(row, QPointF()).x()
+        assert number_left - check_right >= 3
+        assert title.mapToItem(row, QPointF()).x() == pytest.approx(title_x, abs=0.5)
 
     # 3. Dedicated Timing & Pacing modal exists under the ⋯ menu (separate from structure editor).
     timing_menu_item = root.findChild(QObject, "timerTimingMenuItem")
@@ -744,8 +832,38 @@ def test_unified_selection_central_action_section_colors_and_dedicated_timing_mo
     assert sub_bar is not None and not sub_bar.isVisible()
     editor = _find_visual(root, "timerScheduleEditor")
     assert editor is not None and editor.isVisible()
+    numbers = [item for item in _find_visuals(editor, "timerEditorPartNumber") if item.isVisible()]
+    assert [item.property("text") for item in numbers] == ["1.", "2."]
+    rows = [item for item in _find_visuals(editor, "timerEditorPartRow") if item.isVisible()]
+    for row, title_x in zip(rows, (38, 36), strict=True):
+        title = _find_visual(row, "timerEditorPartTitle")
+        number = _find_visual(row, "timerEditorPartNumber")
+        assert title.mapToItem(row, QPointF()).x() == pytest.approx(title_x, abs=0.5)
+        assert number.mapToItem(row, QPointF(0, number.property("baselineOffset"))).y() == pytest.approx(
+            title.mapToItem(row, QPointF(0, title.property("baselineOffset"))).y(), abs=0.5,
+        )
     assert editor.findChild(QObject, "timerWindowStartInput") is None
     assert ctx.widget.errors() == []
+
+
+def test_custom_editor_respects_internal_numbering_exclusions(timer_ui_factory):
+    ctx = timer_ui_factory()
+    schedule = models.CustomTimerSchedule.new("Training")
+    schedule.entries = [
+        models.TimerPart.new(None, "Welcome", 60),
+        models.TimerPart.new(None, "Break", 60, exclude_from_numbering=True),
+        models.TimerPart.new(None, "Practice", 60),
+    ]
+    ctx.custom.save_schedule(schedule)
+    assert ctx.bridge.selectCustomSchedule(schedule.id)
+    ctx.root.setProperty("editingCustomSchedule", True)
+    QTest.qWait(40)
+
+    editor = _find_visual(ctx.root, "timerScheduleEditor")
+    assert editor is not None and editor.isVisible()
+    numbers = _find_visuals(editor, "timerEditorPartNumber")
+    assert [item.property("text") for item in numbers] == ["1.", "", "2."]
+    assert not numbers[1].isVisible()
 
 
 @pytest.mark.parametrize("width", [340, 1040], ids=["compact", "wide"])
@@ -986,7 +1104,7 @@ def test_reset_part_and_orphaned_pacing_run_heal_meeting_target_window(
     ctx.bridge.startPart(first_part)
     ctx.clock.now += 25
     ctx.bridge.stopPart(first_part)
-    ctx.bridge.resetPart(first_part)
+    assert ctx.operations.reset_part(first_part)
     assert ctx.session.schedule.pacing_run is None
 
     # Now update profile meeting time to 08:50 -> target updates cleanly to 10:35.
@@ -1042,13 +1160,13 @@ def test_reset_and_new_meeting_window_commit_together(timer_ui_factory, monkeypa
 
     with monkeypatch.context() as patch:
         patch.setattr(ctx.repo, "save_schedule", save)
-        assert not ctx.bridge.resetEditedPart(*binding)
+        assert not ctx.bridge.resetPartResult(*binding)
 
     assert writes == ["20:30"]
     assert ctx.bridge.parts[0]["state"] == "stopped"
     assert ctx.bridge.scheduleSummary["scheduleRevision"] == binding[1]
     assert ctx.session.schedule.pacing_window.start_time == "19:30"
-    assert ctx.bridge.resetEditedPart(*binding)
+    assert ctx.bridge.resetPartResult(*binding)
     assert ctx.bridge.parts[0]["state"] == "idle"
     assert ctx.bridge.scheduleSummary["scheduleRevision"] == binding[1] + 1
     stored = ctx.repo.load_schedule(_WEEK, ctx.session.meeting_type)
@@ -1333,6 +1451,124 @@ def test_schedule_editor_drag_and_drop_reorders_without_vanishing(timer_ui_facto
     assert entries[1]["type"] == "section"
     assert [p["title"] for p in entries[1]["parts"]] == ["First"]
     assert ctx.widget.errors() == []
+
+
+@pytest.mark.parametrize("width", [340, 1040], ids=["compact", "wide"])
+@pytest.mark.parametrize(("action", "expected_state"), [("reset", "idle"), ("restart", "running")])
+def test_clock_panel_confirms_before_discarding_part_result(timer_ui_factory, width, action, expected_state):
+    ctx = timer_ui_factory(width=width, height=720)
+    part_id = ctx.bridge.parts[0]["id"]
+    ctx.bridge.startPart(part_id)
+    ctx.clock.now += 42
+    ctx.bridge.stopPart(part_id)
+    ctx.engine._revert_timer.stop()
+    QTest.qWait(40)
+
+    if action == "restart":
+        name = "timerCompactPrimaryActionButton" if width < 500 else "timerPrimaryActionButton"
+    else:
+        name = "timerCompactResetSelectedPartButton" if width < 500 else "timerResetSelectedPartButton"
+    button = _find_visual(ctx.root, name)
+    assert button is not None and button.isVisible()
+    dialog = ctx.root.findChild(QObject, "timerResetResultsDialog")
+
+    assert QMetaObject.invokeMethod(button, "clicked")
+    assert dialog.property("opened")
+    assert ctx.bridge.parts[0]["state"] == "stopped"
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 42
+    assert QMetaObject.invokeMethod(dialog, "close")
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 42
+
+    assert QMetaObject.invokeMethod(button, "clicked")
+    confirm = ctx.root.findChild(QObject, "timerResetConfirmButton")
+    assert QMetaObject.invokeMethod(confirm, "clicked")
+    assert not dialog.property("opened")
+    assert ctx.bridge.parts[0]["state"] == expected_state
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 0
+
+
+@pytest.mark.parametrize(("action", "expected_state"), [("reset", "idle"), ("restart", "running")])
+@pytest.mark.parametrize("custom", [False, True], ids=["meeting", "custom"])
+def test_part_context_menu_confirms_before_discarding_result(timer_ui_factory, action, expected_state, custom):
+    ctx = timer_ui_factory(width=1040, height=720)
+    if custom:
+        ctx.bridge.createCustomSchedule("Training", "Intro", 300)
+    show_and_activate(ctx.widget)
+    part = ctx.session.schedule.parts[0]
+    assert ctx.operations.start_part(part.id)
+    ctx.clock.now += 42
+    assert ctx.operations.stop_part(part.id)
+    ctx.engine._revert_timer.stop()
+
+    dialog = ctx.root.findChild(QObject, "timerResetResultsDialog")
+    menu = ctx.root.findChild(QObject, "timerRowContextMenu")
+    entry = menu.findChild(QObject, "timerCtxResetPart" if action == "reset" else "timerCtxStartPart")
+
+    def request_action():
+        row = _find_visual(ctx.root, "timerPartRow")
+        wait_until(lambda: row.isVisible() and row.width() > 0, description="part row laid out")
+        center = row.mapToScene(QPointF(row.width() / 2, row.height() / 2)).toPoint()
+        mouse_click(ctx.widget, Qt.MouseButton.RightButton, pos=center)
+        wait_until(lambda: menu.property("opened"), description="part context menu opened")
+        assert entry.isVisible() and entry.isEnabled()
+        assert QMetaObject.invokeMethod(entry, "activate")
+        assert dialog.property("opened") and not menu.property("opened")
+        assert dialog.property("partId") == part.id
+        assert part.accumulated_seconds == 42
+
+    request_action()
+    QTest.keyClick(ctx.widget, Qt.Key.Key_Escape)
+    assert not dialog.property("opened")
+    assert part.state.value == "stopped" and part.accumulated_seconds == 42
+
+    request_action()
+    confirm = ctx.root.findChild(QObject, "timerResetConfirmButton")
+    assert QMetaObject.invokeMethod(confirm, "clicked")
+    assert not dialog.property("opened")
+    assert part.state.value == expected_state and part.accumulated_seconds == 0
+
+
+def test_reset_from_part_editor_confirms_and_preserves_pending_edits(timer_ui_factory):
+    ctx = timer_ui_factory(width=1040, height=720)
+    ctx.bridge.createCustomSchedule("Training", "Intro", 300)
+    show_and_activate(ctx.widget)
+    part = ctx.session.schedule.parts[0]
+    assert ctx.operations.start_part(part.id)
+    ctx.clock.now += 42
+    assert ctx.operations.stop_part(part.id)
+    ctx.engine._revert_timer.stop()
+
+    edit_button = _find_visual(ctx.root, "timerEditSelectedPartButton")
+    assert edit_button.isEnabled() and QMetaObject.invokeMethod(edit_button, "clicked")
+    editor = ctx.root.findChild(QObject, "timerEditPartDialog")
+    dialog = ctx.root.findChild(QObject, "timerResetResultsDialog")
+    title = ctx.root.findChild(QObject, "timerEditPartTitleInput")
+    duration = ctx.root.findChild(QObject, "timerEditPartDurationInput")
+    reset = ctx.root.findChild(QObject, "timerEditPartResetButton")
+    title.setProperty("text", "New introduction")
+    assert editor.property("opened") and not duration.isEnabled()
+    assert QMetaObject.invokeMethod(reset, "clicked")
+    assert dialog.property("opened") and dialog.property("partId") == part.id
+    assert part.accumulated_seconds == 42
+
+    QTest.keyClick(ctx.widget, Qt.Key.Key_Escape)
+    assert not dialog.property("opened") and editor.property("opened")
+    assert title.property("text") == "New introduction"
+    assert not duration.isEnabled() and part.accumulated_seconds == 42
+
+    assert QMetaObject.invokeMethod(reset, "clicked")
+    confirm = ctx.root.findChild(QObject, "timerResetConfirmButton")
+    assert QMetaObject.invokeMethod(confirm, "clicked")
+    assert not dialog.property("opened") and editor.property("opened")
+    assert part.accumulated_seconds == 0 and duration.isEnabled()
+    assert title.property("text") == "New introduction"
+
+    duration.setProperty("text", "06:00")
+    save = ctx.root.findChild(QObject, "timerEditPartSaveButton")
+    assert QMetaObject.invokeMethod(save, "clicked")
+    assert not editor.property("opened")
+    assert ctx.bridge.parts[0]["title"] == "New introduction"
+    assert ctx.bridge.parts[0]["plannedSeconds"] == 360
 
 
 def test_freeze_allows_part_switching_shows_reset_clock_scrolls_and_nav_aligns(
@@ -1972,12 +2208,17 @@ def test_failed_creation_rollback_exposes_remaining_schedule(two_custom_schedule
     assert ctx.widget.errors() == []
 
 
-def test_part_editor_rejects_external_schedule_switch(timer_ui_factory) -> None:
+@pytest.mark.parametrize("action", ["save", "reset"])
+def test_part_editor_rejects_external_schedule_switch(timer_ui_factory, action) -> None:
     ctx = timer_ui_factory()
     root = ctx.root
     sid_a = ctx.bridge.createCustomSchedule("Schedule A", "Part A", 300)
     sid_b = ctx.bridge.createCustomSchedule("Schedule B", "Part B", 300)
     assert ctx.bridge.selectCustomSchedule(sid_a)
+    part = ctx.session.schedule.parts[0]
+    assert ctx.operations.start_part(part.id)
+    ctx.clock.now += 42
+    assert ctx.operations.stop_part(part.id)
     before_a = ctx.custom.load_schedule(sid_a)
     before_b = ctx.custom.load_schedule(sid_b)
     dialogs = next(
@@ -1989,9 +2230,16 @@ def test_part_editor_rejects_external_schedule_switch(timer_ui_factory) -> None:
     )
     title = root.findChild(QObject, "timerEditPartTitleInput")
     title.setProperty("text", "Edited")
+    button_name = "timerEditPartSaveButton"
+    if action == "reset":
+        reset = root.findChild(QObject, "timerEditPartResetButton")
+        assert QMetaObject.invokeMethod(reset, "clicked")
+        confirm = root.findChild(QObject, "timerResetResultsDialog")
+        assert confirm.property("opened") and part.accumulated_seconds == 42
+        button_name = "timerResetConfirmButton"
     ctx.operations.select_custom_schedule(sid_b)
-    save = root.findChild(QObject, "timerEditPartSaveButton")
-    assert QMetaObject.invokeMethod(save, "clicked")
+    button = root.findChild(QObject, button_name)
+    assert QMetaObject.invokeMethod(button, "clicked")
     assert ctx.bridge.feedback["code"] == "schedule_stale"
     assert ctx.custom.load_schedule(sid_a) == before_a
     assert ctx.custom.load_schedule(sid_b) == before_b

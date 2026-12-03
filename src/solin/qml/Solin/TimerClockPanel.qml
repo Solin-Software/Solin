@@ -35,6 +35,7 @@ Rectangle {
 
     signal customTimingRequested()
     signal resetAllRequested()
+    signal partResultActionRequested(string partId, string partTitle, bool restart)
     signal editSelectedPartRequested(var partRow)
 
     property bool adjustOpen: false
@@ -87,6 +88,12 @@ Rectangle {
     }
 
     readonly property bool isRunning: !!live && live.active === true && live.state === "running"
+
+    function canAdjustElapsed(delta) {
+        var limit = live.max_added_elapsed_seconds
+        return isRunning && (delta < 0 || typeof limit !== "number" || delta <= limit)
+    }
+
     readonly property bool isFrozenSelected: !isRunning
                                              && !!live && live.active === true && live.state === "stopped"
                                              && targetPartId.length > 0
@@ -104,6 +111,8 @@ Rectangle {
     function activatePrimary() {
         if (isRunning)
             timer.stopPart(activePartId)
+        else if (targetIsCompleted)
+            partResultActionRequested(targetPartId, targetPartTitle, true)
         else if (targetPartId.length > 0)
             timer.startPart(targetPartId)
         else if (allCompleted)
@@ -491,7 +500,7 @@ Rectangle {
                 tip: qsTr("Reset this part")
                 variant: "ghost"
                 implicitHeight: 38
-                onClicked: timer.resetPart(panel.targetPartId)
+                onClicked: panel.partResultActionRequested(panel.targetPartId, panel.targetPartTitle, false)
             }
         }
 
@@ -525,6 +534,7 @@ Rectangle {
                         onActiveFocusChanged: panel.rememberFocus("delta:" + modelData.delta, activeFocus)
                         Layout.fillWidth: true
                         text: modelData.label
+                        enabled: panel.canAdjustElapsed(modelData.delta)
                         variant: "ghost"
                         implicitHeight: 30
                         onClicked: timer.adjustPart(panel.activePartId, modelData.delta)
@@ -881,6 +891,7 @@ Rectangle {
 
             TimerButton {
                 id: compactReset
+                objectName: "timerCompactResetSelectedPartButton"
                 visible: !panel.isRunning && panel.targetIsCompleted
                 iconName: "reset"
                 onActiveFocusChanged: panel.rememberFocus("reset", activeFocus)
@@ -890,7 +901,7 @@ Rectangle {
                 variant: "ghost"
                 Layout.preferredWidth: panel.narrowWidth ? 30 : -1
                 implicitHeight: 28
-                onClicked: timer.resetPart(panel.targetPartId)
+                onClicked: panel.partResultActionRequested(panel.targetPartId, panel.targetPartTitle, false)
             }
 
             TimerButton {
@@ -927,6 +938,7 @@ Rectangle {
                     onActiveFocusChanged: panel.rememberFocus("delta:" + modelData.delta, activeFocus)
                     Layout.fillWidth: true
                     text: modelData.label
+                    enabled: panel.canAdjustElapsed(modelData.delta)
                     variant: "ghost"
                     implicitHeight: 28
                     onClicked: timer.adjustPart(panel.activePartId, modelData.delta)

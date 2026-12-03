@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Записаний час для «%1» буде втрачено.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -13805,6 +13809,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Розклади</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Експорт у PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Не вдалося експортувати</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Тип розкладу</translation>
     </message>
@@ -14167,6 +14179,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>Очікуване завершення {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Записаний час для «{title}» буде втрачено.</translation>
     </message>
 </context>
 <context>

@@ -492,11 +492,6 @@ class _AdvancedTimerProbe(QObject):
         self.stopped_parts.append(part_id)
         self._set_part_state("stopped")
 
-    @Slot(str)
-    def resetPart(self, _part_id: str) -> None:  # noqa: N802 - QML API
-        self._set_part_state("idle")
-
-
 class _PlaybackProtectionProbe(QObject):
     enabledChanged = Signal()
     lockedChanged = Signal()
@@ -1616,13 +1611,9 @@ def test_advanced_timer_part_actions_remain_visible_in_live_states(
         assert action is not None and action.isVisible()
         assert (action.property("text") or action.property("tip")) == expected_tip
     else:
-        reset_btn = _find_visual(clock_panel, "timerResetSelectedPartButton") if split else next(
-            (
-                item
-                for item in _find_visuals(clock_panel, "")
-                if item.isVisible() and item.property("tip") == "Reset this part"
-            ),
-            None,
+        reset_btn = _find_visual(
+            clock_panel,
+            "timerResetSelectedPartButton" if split else "timerCompactResetSelectedPartButton",
         )
         assert reset_btn is not None and reset_btn.isVisible()
     assert widget.errors() == []
@@ -1784,7 +1775,7 @@ def test_advanced_timer_part_state_changes_keep_the_row_geometry_stable(
             elif next_state == "stopped":
                 timer.stopPart("part-1")
             else:
-                timer.resetPart("part-1")
+                timer._set_part_state("idle")
             assert polished_geometry(next_state) == pytest.approx(initial_geometry, abs=0.5)
 
         assert widget.errors() == []

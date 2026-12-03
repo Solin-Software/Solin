@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1（%2）</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>「%1」の記録時間は失われます。</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -13715,6 +13719,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>スケジュール</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>PDF をエクスポート</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>エクスポートに失敗しました</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>プログラムの種類</translation>
     </message>
@@ -14077,6 +14089,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>終了予測 {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>「{title}」の記録時間は失われます。</translation>
     </message>
 </context>
 <context>

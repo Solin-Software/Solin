@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -170,6 +171,7 @@ def test_timer_operation_errors_use_central_notifications_outside_dialogs(timer_
 @pytest.mark.parametrize("fail", [False, True])
 def test_timer_pdf_reports_export_outcome_through_central_notifications(timer_context, tmp_path, monkeypatch, fail):
     from solin.controllers import timer_pdf_export_controller as export_module
+    from solin.core.rendering import timer_report_pdf
 
     output = tmp_path / "report.pdf"
     notifications = []
@@ -185,13 +187,9 @@ def test_timer_pdf_reports_export_outcome_through_central_notifications(timer_co
             report.write(b"%PDF")
 
     monkeypatch.setattr(export_module.QFileDialog, "getSaveFileName", lambda *_: (str(output), ""))
-    monkeypatch.setattr(export_module, "export_schedule_pdf", export)
+    monkeypatch.setattr(timer_report_pdf, "export_schedule_pdf", export)
     TimerPdfExportController(None, notifications_center).export(
-        timer_context.session.schedule,
-        week_label="Week",
-        meeting_type_label="Midweek",
-        date_format="dd/MM/yyyy",
-        time_format="HH:mm:ss",
+        timer_context.bridge.operations.pdf_report(),
     )
 
     assert [kind for kind, _ in notifications] == ["error" if fail else "success"]
@@ -323,7 +321,8 @@ def test_adjustment_clamps_elapsed_and_keeps_idle_and_stopped_semantics(timer_co
     assert states.count() == changes.count() == 0
     assert part.accumulated_seconds == 5.25
 
-    ctx.bridge.resetPart(part.id)
+    summary = ctx.bridge.scheduleSummary
+    assert ctx.bridge.resetPartResult(summary["scheduleId"], summary["scheduleRevision"], part.id)
     ctx.bridge.startPart(part.id)
     assert ctx.engine.snapshot().elapsed_seconds == 0.0
 
@@ -362,7 +361,10 @@ def test_lookup_waits_for_visible_assignments_and_can_retry_on_reentry(timer_con
     assert ctx.engine.schedule is ctx.session.schedule
     assert len(ctx.bridge.parts) == 9
     assert [p.planned_seconds for p in ctx.session.schedule.parts_in(Section.MINISTRY)] == [180, 300]
-    assert all("Published" not in p.title for p in ctx.session.schedule.parts)
+    ministry_titles = [row["title"] for row in ctx.bridge.parts if row["section"] == "ministry"]
+    assert ministry_titles == [
+        part.title for part in _WORKBOOK.parts if part.section == "ministry"
+    ]
     assert ctx.repository.load_schedule(_WEEK, MeetingType.MIDWEEK).assignment_setup is AssignmentSetup.DETECTED
     ctx.bridge.set_timer_page_visible(False)
     ctx.bridge.set_timer_page_visible(True)
@@ -383,7 +385,7 @@ def test_stale_lookup_never_replaces_in_use_assignments(timer_context, action):
         assert ctx.bridge.operations.rename_part(part.id, "Edited assignment")
     elif action == "start-reset":
         ctx.bridge.startPart(part.id)
-        ctx.bridge.resetPart(part.id)
+        assert ctx.bridge.operations.reset_part(part.id)
     else:
         ctx.bridge.deferAssignmentLookupForEdit()
     before = ctx.session.schedule.to_dict()
@@ -395,6 +397,44 @@ def test_stale_lookup_never_replaces_in_use_assignments(timer_context, action):
     assert ctx.session.schedule.assignment_setup is expected
     if action == "start-reset":
         assert ctx.repository.load_schedule(_WEEK, MeetingType.MIDWEEK).assignment_setup is expected
+
+
+def test_workbook_title_refresh_preserves_edits_and_changes_the_restore_target(timer_context):
+    ctx = timer_context
+    initial = _show_assignments(ctx)
+    ctx.lookup.completed.emit(initial, _WORKBOOK)
+    part = ctx.session.schedule.parts_in(Section.MINISTRY)[0]
+    assert ctx.bridge.operations.rename_part(part.id, "Local edit")
+    ctx.bridge.startPart(part.id)
+
+    ctx.language.language_changed.emit("es")
+    assert len(ctx.lookup.requests) == 1
+    ctx.language.media_api_code = "FI"
+    ctx.language.media_language_changed.emit("FI")
+    refresh, monday, language = ctx.lookup.requests[-1]
+    assert refresh != initial and (monday, language) == (_WEEK, "FI")
+
+    canonical = "Updated workbook title"
+    workbook = Workbook(tuple(
+        replace(item, title=canonical, duration_seconds=600)
+        if item.section == "ministry" and item.number == 4 else item
+        for item in _WORKBOOK.parts
+        if not (item.section == "living" and item.kind == "standard")
+    ))
+    ctx.lookup.completed.emit(refresh, workbook)
+    row = next(row for row in ctx.bridge.parts if row["id"] == part.id)
+    assert row["title"] == "Local edit" and row["canonicalTitle"] == canonical
+    current = ctx.session.schedule.part_by_id(part.id)
+    assert current.planned_seconds == 180 and current.state is PartState.RUNNING
+    assert ctx.engine.snapshot().active_part_title == "Local edit"
+
+    summary = ctx.bridge.scheduleSummary
+    assert ctx.bridge.restoreEditedPartTitle(summary["scheduleId"], summary["scheduleRevision"], part.id)
+    assert ctx.engine.snapshot().active_part_title == canonical
+    saved = ctx.repository.load_schedule(_WEEK, MeetingType.MIDWEEK)
+    assert saved.part_by_id(part.id).workbook_title == canonical
+    assert saved.workbook_title_language == "FI"
+    assert saved.parts_in(Section.LIVING)[0].workbook_title == _WORKBOOK.parts[2].title
 
 
 def test_inline_edit_defers_lookup_even_when_language_changes(timer_context):

@@ -67,6 +67,9 @@ class Section(str, Enum):
     WATCHTOWER = "watchtower"      # Weekend Watchtower study
 
 
+_UNNUMBERED_MEETING_SECTIONS = frozenset({Section.OPENING_COMMENTS, Section.CONCLUDING_COMMENTS})
+
+
 class PartKind(str, Enum):
     STANDARD = "standard"
     CBS = "cbs"
@@ -351,18 +354,42 @@ class TimerPart:
     actual_started_epoch: float | None = None
     actual_stopped_epoch: float | None = None
     run_target_seconds: int | None = None
+    workbook_title: str | None = None
+    exclude_from_numbering: bool = False
 
     @property
     def effective_seconds(self) -> int:
         return self.planned_seconds if self.run_target_seconds is None else self.run_target_seconds
 
     @property
+    def finished_epoch(self) -> float | None:
+        if self.state is not PartState.STOPPED:
+            return None
+        if self.first_started_epoch is not None:
+            return self.first_started_epoch + self.accumulated_seconds
+        return self.actual_stopped_epoch
+
+    @property
     def section_id(self) -> str | None:
         return section_id(self.section)
 
     @property
-    def uses_canonical_title(self) -> bool:
-        return isinstance(self.section, Section) and self.title_override is None
+    def numbering_eligible(self) -> bool:
+        if self.exclude_from_numbering:
+            return False
+        return not isinstance(self.section, Section) or self.section not in _UNNUMBERED_MEETING_SECTIONS
+
+    @property
+    def effective_title(self) -> str:
+        return self.title_override or self.workbook_title or self.title
+
+    @property
+    def uses_title_source(self) -> bool:
+        return (
+            isinstance(self.section, Section)
+            and self.title_override is None
+            and self.workbook_title is None
+        )
 
     @staticmethod
     def new(
@@ -371,6 +398,7 @@ class TimerPart:
         planned_seconds: int,
         *,
         kind: PartKind = PartKind.STANDARD,
+        exclude_from_numbering: bool = False,
     ) -> TimerPart:
         return TimerPart(
             id=f"{section.value if isinstance(section, Section) else 'part'}-{uuid.uuid4().hex}",
@@ -378,6 +406,7 @@ class TimerPart:
             title=title,
             planned_seconds=int(planned_seconds),
             kind=kind,
+            exclude_from_numbering=exclude_from_numbering,
         )
 
     # ── Live computation ─────────────────────────────────────────────────────
@@ -411,6 +440,8 @@ class TimerPart:
             "first_started_epoch": self.first_started_epoch,
             "accumulated_seconds": float(self.accumulated_seconds),
             "title_override": self.title_override,
+            **({"workbook_title": self.workbook_title} if self.workbook_title is not None else {}),
+            **({"exclude_from_numbering": True} if self.exclude_from_numbering else {}),
             "adjustment_weight": self.adjustment_weight,
             "actual_started_epoch": self.actual_started_epoch,
             "actual_stopped_epoch": self.actual_stopped_epoch,
@@ -427,6 +458,9 @@ class TimerPart:
         actual_start = data.get("actual_started_epoch")
         actual_stop = data.get("actual_stopped_epoch")
         target = data.get("run_target_seconds")
+        exclude_from_numbering = data.get("exclude_from_numbering", False)
+        if type(exclude_from_numbering) is not bool:
+            raise ValueError("Invalid timer part numbering exclusion.")
         if (
             type(weight) is not int or not 0 <= weight <= MAX_ADJUSTMENT_WEIGHT
             or any(value is not None and not isfinite(value) for value in (actual_start, actual_stop))
@@ -460,6 +494,11 @@ class TimerPart:
             actual_started_epoch=actual_start,
             actual_stopped_epoch=actual_stop,
             run_target_seconds=target,
+            workbook_title=(
+                normalize_timer_title(data["workbook_title"])
+                if data.get("workbook_title") is not None else None
+            ),
+            exclude_from_numbering=exclude_from_numbering,
         )
 
 
@@ -525,6 +564,7 @@ class MeetingSchedule(_OrderedTimerParts):
     pacing_window: PacingWindow | None = None
     pacing_run: PacingRun | None = None
     has_unreadable_record: bool = field(default=False, compare=False, repr=False)
+    workbook_title_language: str | None = None
 
     def iter_parts(self) -> Iterator[TimerPart]:
         return iter(self.parts)
@@ -535,11 +575,16 @@ class MeetingSchedule(_OrderedTimerParts):
             "meeting_type": self.meeting_type.value,
             "parts": [p.to_dict() for p in self.parts],
             "assignment_setup": self.assignment_setup.value,
+            **(
+                {"workbook_title_language": self.workbook_title_language}
+                if self.workbook_title_language is not None else {}
+            ),
             **self._pacing_to_dict(),
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> "MeetingSchedule":
+        workbook_language = data.get("workbook_title_language")
         return cls(
             week_monday=str(data["week_monday"]),
             meeting_type=MeetingType(data["meeting_type"]),
@@ -554,6 +599,7 @@ class MeetingSchedule(_OrderedTimerParts):
             ),
             pacing_window=PacingWindow.from_dict(data.get("pacing_window")),
             pacing_run=PacingRun.from_dict(data.get("pacing_run")),
+            workbook_title_language=workbook_language if isinstance(workbook_language, str) else None,
         )
 
 
@@ -716,6 +762,7 @@ class TimerSnapshot:
     remaining_seconds: float = 0.0
     overrun: bool = False
     state: PartState = PartState.IDLE
+    max_added_elapsed_seconds: int | None = None
 
     def display_seconds(self) -> float:
         """Seconds the clock face should show given the configured direction."""
@@ -736,6 +783,7 @@ class TimerSnapshot:
     @classmethod
     def from_dict(cls, data: dict) -> "TimerSnapshot":
         section = data.get("active_section")
+        adjustment_limit = data.get("max_added_elapsed_seconds")
         return cls(
             active=bool(data.get("active", False)),
             wall_clock_epoch=float(data.get("wall_clock_epoch", 0.0)),
@@ -752,4 +800,5 @@ class TimerSnapshot:
             remaining_seconds=float(data.get("remaining_seconds", 0.0)),
             overrun=bool(data.get("overrun", False)),
             state=PartState(data.get("state", PartState.IDLE.value)),
+            max_added_elapsed_seconds=int(adjustment_limit) if adjustment_limit is not None else None,
         )

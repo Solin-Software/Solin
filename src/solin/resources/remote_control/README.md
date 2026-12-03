@@ -153,10 +153,13 @@ parts** when already authenticated:
   `scheduleRevision`, `weekMonday`, `weekLabel`, `isCurrentWeek`, `meetingType`, section-styled
   `parts` (including per-part `durationEditable` and `sectionIconKey`), and server-authoritative `capabilities`
   (`controlParts`, `adjustPlannedMinutes`, `setPlannedSeconds`, `setSectionCount`,
-  `switchMeetingType`, `navigateWeeks`, `manageCustomSchedules`, `managePacing`).
+  `switchMeetingType`, `navigateWeeks`, `manageCustomSchedules`, `managePacing`, `exportPdf`).
   With `manageCustomSchedules` enabled, `customSchedule` describes the active custom schedule,
   including its ID, title, revision, and ordered root parts and sections. Sections carry their
   persisted `icon` and `color` choices, including when empty.
+- `GET /remote/timer/api/schedule.pdf?scheduleRevision={revision}` — authenticated download of
+  the desktop timer report, available for a non-empty schedule with `exportPdf`. Returns an
+  `application/pdf` attachment with `Cache-Control: no-store`, or `409` for a stale revision.
 - `GET /remote/timer/api/custom-schedules` — authenticated, on-demand custom schedule catalog;
   unavailable when the capability or adapter is disabled. The Qt adapter obtains each snapshot on
   the main thread. Part progress contains `state`, accumulated `elapsedSeconds`,

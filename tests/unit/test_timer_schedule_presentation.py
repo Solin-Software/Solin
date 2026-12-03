@@ -19,6 +19,7 @@ from solin.core.rendering.timer_report_pdf import (
     default_pdf_filename,
     export_schedule_pdf,
 )
+from solin.core.timer.custom_schedule import duplicate_custom_schedule
 from solin.core.timer.models import (
     CustomSectionIcon,
     CustomTimerSchedule,
@@ -147,6 +148,21 @@ def test_section_icon_keys_are_separate_from_grouping_and_preserve_official_symb
     assert custom_rows[1]["sectionCustomColor"] == ""
 
 
+def test_internal_numbering_exclusions_survive_persistence_and_duplication():
+    schedule = CustomTimerSchedule.new("Training")
+    schedule.entries = [
+        TimerPart.new(None, "Welcome", 60),
+        TimerPart.new(None, "Break", 60, exclude_from_numbering=True),
+        TimerPart.new(None, "Practice", 60),
+    ]
+
+    restored = CustomTimerSchedule.from_dict(schedule.to_dict())
+    duplicate = duplicate_custom_schedule(restored, "Copy")
+    for candidate in (restored, duplicate):
+        assert [row["displayNumber"] for row in parts_model_for_schedule(candidate)] == [1, None, 2]
+        assert [row.number for row in build_timer_pdf_rows(candidate)] == [1, None, 2]
+
+
 def test_custom_schedule_exports_pdf_with_schedule_and_section_titles(tmp_path, monkeypatch):
     section = TimerSection.new("Workshop")
     section.parts.append(TimerPart.new(section.id, "Discussion", 90))
@@ -177,7 +193,7 @@ def test_custom_schedule_exports_pdf_with_schedule_and_section_titles(tmp_path, 
     assert sections == [("Workshop", "Total 01:30")]
 
 
-def test_pdf_uses_observed_instants_and_adjusted_target():
+def test_pdf_uses_corrected_instants_and_adjusted_target():
     part = TimerPart.new(None, "Discussion", 120)
     part.state = PartState.STOPPED
     part.first_started_epoch = 900
@@ -190,8 +206,8 @@ def test_pdf_uses_observed_instants_and_adjusted_target():
     schedule.pacing_window = PacingWindow("19:00", "19:20")
 
     row = build_timer_pdf_rows(schedule, now_epoch=1200, include_pacing=True)[0]
-    assert row.started_label == format_time_with_seconds(1000)
-    assert row.finished_label == format_time_with_seconds(1090)
+    assert row.started_label == format_time_with_seconds(900)
+    assert row.finished_label == format_time_with_seconds(995)
     assert row.planned_label == "02:00"
     assert row.adjusted_label == "01:30"
     assert row.result_label == "01:35"

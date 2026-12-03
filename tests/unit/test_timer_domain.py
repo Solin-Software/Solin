@@ -153,7 +153,7 @@ def test_timer_parts_model_uses_global_display_numbers():
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
     rows = parts_model_for_schedule(sch)
 
-    assert [row["displayNumber"] for row in rows] == list(range(1, len(rows) + 1))
+    assert [row["displayNumber"] for row in rows] == [None, *range(1, len(rows) - 1), None]
     assert rows[0]["section"] == Section.OPENING_COMMENTS.value
     assert rows[0]["title"] == QCoreApplication.translate(
         "_TimerPart",
@@ -177,7 +177,6 @@ def test_timer_parts_model_uses_global_display_numbers():
         CONCLUDING_COMMENTS_TITLE,
     )
     assert not rows[-1]["showSectionHeader"]
-    assert rows[-1]["displayNumber"] == len(rows)
 
 
 def test_timer_parts_model_formats_default_timer_part_titles():
@@ -247,10 +246,13 @@ def test_timer_pdf_rows_hide_section_headers_for_standalone_midweek_comments():
 
     assert rows[0].section is Section.OPENING_COMMENTS
     assert not rows[0].show_section_header
+    assert rows[0].number is None
     assert rows[1].section is Section.TREASURES
     assert rows[1].show_section_header
+    assert rows[1].number == 1
     assert rows[-1].section is Section.CONCLUDING_COMMENTS
     assert not rows[-1].show_section_header
+    assert rows[-1].number is None
 
 
 def test_timer_pdf_summary_counts_completed_parts_by_time_accuracy():
@@ -480,6 +482,33 @@ def test_elapsed_adjustments_correct_start_and_preserve_plan_across_overrun():
     assert part.accumulated_seconds == part.planned_seconds - 29.25
     state.start_part(part.id, now=140.0)
     assert state.snapshot(now=140.0).elapsed_seconds == 0.0
+
+
+@pytest.mark.parametrize("legacy_result", [False, True])
+def test_elapsed_adjustment_cannot_cross_latest_recorded_end(legacy_result):
+    schedule = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
+    current, earlier, previous = schedule.parts[:3]
+    machine = TimerStateMachine()
+    machine.set_schedule(schedule)
+    assert machine.start_part(earlier.id, now=100.0)
+    assert machine.stop_part(earlier.id, now=120.0)
+    assert machine.start_part(previous.id, now=130.0)
+    assert machine.stop_part(previous.id, now=160.0)
+    if legacy_result:
+        previous.actual_started_epoch = previous.actual_stopped_epoch = None
+
+    # Chronology follows the recorded parts, even when a part is run out of order.
+    assert machine.start_part(current.id, now=220.0)
+    assert not machine.adjust_elapsed(current.id, 61, now=230.0)
+    assert machine.adjust_elapsed(current.id, 60, now=230.0)
+    assert current.first_started_epoch == 160.0
+
+    restored = MeetingSchedule.from_dict(schedule.to_dict())
+    machine.set_schedule(restored)
+    assert not machine.adjust_elapsed(current.id, 1, now=240.0)
+    assert machine.adjust_elapsed(current.id, -1, now=240.0)
+    assert machine.adjust_elapsed(current.id, 1, now=241.0)
+    assert machine.snapshot(now=242.0).elapsed_seconds == 82.0
 
 
 @pytest.mark.parametrize("delta", [-60, 60])

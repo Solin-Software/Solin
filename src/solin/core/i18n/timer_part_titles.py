@@ -40,11 +40,8 @@ def format_indexed_part_title(source: str, number: int) -> str:
 
 
 def display_part_title(part: TimerPart, *, indexed_number: int | None = None) -> str:
-    override = part.title_override
-    if override is not None:
-        return override
-    if not part.uses_canonical_title:
-        return part.title
+    if not part.uses_title_source:
+        return part.effective_title
     if is_indexed_part_title_source(part.title) and indexed_number is not None:
         return format_indexed_part_title(part.title, indexed_number)
 

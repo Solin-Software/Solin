@@ -185,7 +185,12 @@ def parts_model_for_schedule(
     rows = []
     seen_sections: set[object] = set()
     section_positions: dict[object, int] = {}
-    for number, part in enumerate(parts, start=1):
+    number = 0
+    for part in parts:
+        display_number = None
+        if part.numbering_eligible:
+            number += 1
+            display_number = number
         section = part.section if is_meeting else part.section_id
         section_position = section_positions.get(section, 0) + 1
         section_positions[section] = section_position
@@ -204,7 +209,7 @@ def parts_model_for_schedule(
             "title": display_part_title(part, indexed_number=indexed_number),
             "hasTitleOverride": part.title_override is not None,
             **({"canonicalTitle": display_part_title(replace(part, title_override=None), indexed_number=indexed_number)} if is_meeting else {}),
-            "displayNumber": number,
+            "displayNumber": display_number,
             "plannedSeconds": part.planned_seconds,
             "plannedLabel": format_mmss(part.planned_seconds),
             "effectiveSeconds": part.effective_seconds,

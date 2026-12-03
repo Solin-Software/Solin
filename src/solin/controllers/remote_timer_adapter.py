@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QBuffer, QIODevice, QObject, Signal, Slot
 
 from ..core.i18n.date import week_label
 from ..core.i18n.timer_schedule_view import parts_model_for_schedule
@@ -60,7 +60,11 @@ from ..core.remote_control.timer.contracts import (
     TimerRemoteCommand,
     TimerScheduleWireSnapshot,
 )
-from ..core.remote_control.timer.http import TimerRemoteDependencies, TimerRemoteHttpModule
+from ..core.remote_control.timer.http import (
+    TimerPdfDownload,
+    TimerRemoteDependencies,
+    TimerRemoteHttpModule,
+)
 from ..core.remote_control.timer.state import RemoteTimerStateStore, TimerCommandSession
 from ..core.timer.custom_schedule import TimerDurationBudgetError, TimerOperationError
 from ..core.timer.hand_alert import TimerHandAlert
@@ -127,6 +131,9 @@ class RemoteTimerAdapter(QObject):
             ),
             self,
         )
+        self._pdf_bridge: QtCommandBridge[int, TimerPdfDownload | None] = QtCommandBridge(
+            self._build_schedule_pdf, lambda: None, self,
+        )
         self._connect_publishers()
 
     @property
@@ -171,6 +178,7 @@ class RemoteTimerAdapter(QObject):
                 shared_assets_directory=shared_assets_directory,
                 command_handler=self._bridge.execute,
                 catalog_handler=self._get_custom_catalog,
+                pdf_handler=self._pdf_bridge.execute,
                 setup_provider=setup_provider,
                 enabled_predicate=enabled_predicate,
                 theme_provider=current_theme_scheme,
@@ -182,11 +190,10 @@ class RemoteTimerAdapter(QObject):
     def abort_pending_commands(self) -> None:
         self._bridge.abort_pending()
         self._catalog_bridge.abort_pending()
+        self._pdf_bridge.abort_pending()
 
     def stop(self) -> None:
-        self._active = False
-        self._bridge.abort_pending()
-        self._catalog_bridge.abort_pending()
+        self.set_active(False)
         try:
             self._dependencies.timer_operations.changed.disconnect(self._on_operations_changed)
         except (RuntimeError, TypeError):
@@ -244,6 +251,7 @@ class RemoteTimerAdapter(QObject):
             planned_seconds=max(0, int(snap.planned_seconds)),
             elapsed_seconds=max(0.0, float(snap.elapsed_seconds)),
             clock_config=wire_config,
+            max_added_elapsed_seconds=snap.max_added_elapsed_seconds,
         )
 
     def _build_schedule_snapshot(self) -> TimerScheduleWireSnapshot:
@@ -268,7 +276,7 @@ class RemoteTimerAdapter(QObject):
             items.append(
                 TimerPartWireItem(
                     id=str(raw["id"]),
-                    display_number=int(raw.get("displayNumber", index)),
+                    display_number=raw["displayNumber"],
                     section=section,
                     section_key=str(raw.get("sectionKey") or section_value),
                     section_icon_key=str(raw.get("sectionIconKey") or ""),
@@ -306,6 +314,9 @@ class RemoteTimerAdapter(QObject):
                 can_switch_meeting_type=False,
                 can_navigate_weeks=False,
             )
+        can_export_pdf = bool(items) and (
+            not isinstance(schedule, CustomTimerSchedule) or capabilities.can_manage_custom_schedules
+        )
         return TimerScheduleWireSnapshot(
             schedule_revision=0,
             week_monday=monday.isoformat(),
@@ -313,7 +324,7 @@ class RemoteTimerAdapter(QObject):
             is_current_week=session.is_current_week,
             meeting_type=session.meeting_type,
             parts=tuple(items),
-            capabilities=capabilities,
+            capabilities=replace(capabilities, can_export_pdf=can_export_pdf),
             pacing=TimerPacingWireSnapshot.from_snapshot(pacing.projection) if pacing.projection else None,
             pacing_mode=pacing.mode,
             pacing_availability=pacing.availability,
@@ -334,6 +345,25 @@ class RemoteTimerAdapter(QObject):
                 TimerCommandErrorCode.FAILED, "The timer catalog could not be loaded."
             )
         return result
+
+    def _build_schedule_pdf(self, revision: int) -> TimerPdfDownload | None:
+        schedule = self._state.schedule
+        if (
+            not self._active
+            or schedule.schedule_revision != revision
+            or not schedule.capabilities.can_export_pdf
+        ):
+            return None
+
+        report = self._dependencies.timer_operations.pdf_report()
+        buffer = QBuffer()
+        if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise OSError("Could not open the PDF buffer")
+        try:
+            report.write(buffer)
+            return TimerPdfDownload(report.filename, bytes(buffer.data().data()))
+        finally:
+            buffer.close()
 
     def _build_custom_catalog(
         self,
@@ -478,7 +508,11 @@ class RemoteTimerAdapter(QObject):
             elif isinstance(command, ResetPartCommand):
                 operations.reset_part(command.part_id)
             elif isinstance(command, AdjustPartCommand):
-                operations.adjust_part(command.part_id, command.delta_seconds)
+                adjusted = operations.adjust_part(command.part_id, command.delta_seconds)
+                if not adjusted and command.delta_seconds == 1:
+                    return TimerCommandError(
+                        TimerCommandErrorCode.BLOCKED, "The part cannot start before the previous part ended."
+                    )
             elif isinstance(command, SetPartSecondsCommand):
                 operations.set_part_seconds(command.part_id, command.planned_seconds)
             elif isinstance(command, EditPartCommand):

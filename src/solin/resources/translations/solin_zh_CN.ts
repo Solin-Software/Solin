@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1（%2）</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>“%1”的记录时间将丢失。</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -13715,6 +13719,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>日程</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>导出 PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>导出失败</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>节目表类型</translation>
     </message>
@@ -14077,6 +14089,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>预计结束 {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>“{title}”的记录时间将丢失。</translation>
     </message>
 </context>
 <context>

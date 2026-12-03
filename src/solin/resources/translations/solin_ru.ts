@@ -1102,6 +1102,10 @@
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Записанное время для «%1» будет потеряно.</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
@@ -13804,6 +13808,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Расписания</translation>
     </message>
     <message>
+        <source>Export PDF</source>
+        <translation>Экспорт в PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Не удалось экспортировать</translation>
+    </message>
+    <message>
         <source>Schedule type</source>
         <translation>Тип расписания</translation>
     </message>
@@ -14166,6 +14178,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Projected finish {finish}</source>
         <translation>Ожидаемое окончание {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Записанное время для «{title}» будет потеряно.</translation>
     </message>
 </context>
 <context>
