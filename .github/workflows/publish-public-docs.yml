@@ -1,0 +1,32 @@
+name: Publish public documentation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/public/guide/*.md'
+      - 'docs/public/faq/*.md'
+      - 'docs/public/*/assets/**'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Trigger Solin-Web build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Call the Vercel deploy hook
+        shell: bash
+        env:
+          VERCEL_DOCS_DEPLOY_HOOK: ${{ secrets.VERCEL_DOCS_DEPLOY_HOOK }}
+        run: |
+          if [[ -z "$VERCEL_DOCS_DEPLOY_HOOK" ]]; then
+            echo "::error::Configure the VERCEL_DOCS_DEPLOY_HOOK Actions secret."
+            exit 1
+          fi
+          curl --fail --silent --show-error --proto '=https' \
+            --max-time 20 --retry 2 --retry-max-time 45 \
+            --request POST "$VERCEL_DOCS_DEPLOY_HOOK"
