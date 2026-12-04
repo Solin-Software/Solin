@@ -20,6 +20,7 @@ from solin.controllers.wifi_media_controller import (
     WifiMediaHandlers,
 )
 from solin.controllers.wifi_receive_session import WifiReceiveSession
+from solin.core.media import temporary_sources
 from solin.core.media.destination_flow import DestinationOperations, MediaDestinationFlow
 from solin.core.media.destinations import (
     MediaDestinationOutcome,
@@ -288,7 +289,7 @@ def wifi_playlist_route(tmp_path):
         wifi_receive_server_factory=Mock(),
     )
     clip = store.save_embedded(b"media", "clip.mp4")
-    widget._wifi_tmp_files.add(clip)  # An embedded file produced by Wi-Fi JWL expansion.
+    widget._temporary_sources.track((clip,))  # An embedded file produced by Wi-Fi JWL expansion.
     widget._append_received({"path": clip, "title": "Clip", "type": "video", "orig_name": "clip.mp4"})
     window = _WindowStub()
     window.wifi_receive_session = widget
@@ -630,13 +631,79 @@ def test_wifi_retries_locked_file_after_preview_releases_it_while_idle(
     wait_until(lambda: not clip.exists(), description="locked Wi-Fi file removed while idle")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows file sharing blocks unlink")
+@pytest.mark.parametrize("release_after_cleanup", [False, True], ids=["pending", "late-release"])
+def test_wifi_retries_locked_file_after_session_destruction(
+    wifi_playlist_route, monkeypatch, release_after_cleanup,
+):
+    _controller, session, clip, _conversion, _destination, _feedback = wifi_playlist_route
+    store = session._profile_media_store
+    remove = store.remove_file
+    deletion_blocked = Event()
+    deleted = Event()
+    destroyed = Event()
+    session.destroyed.connect(lambda *_: destroyed.set())
+
+    def observe_removal(path):
+        removed = remove(path)
+        (deleted if removed else deletion_blocked).set()
+        return removed
+
+    monkeypatch.setattr(store, "remove_file", observe_removal)
+    release = session.acquire_preview_source(str(clip)) if release_after_cleanup else None
+    assert (release is not None) == release_after_cleanup
+    with clip.open("rb"):
+        if release is None:
+            entry, = session.received_entries()
+            session.remove_received_entry(entry["media_id"])
+            assert deletion_blocked.is_set()
+
+        session.cleanup()
+        session.deleteLater()
+        QCoreApplication.sendPostedEvents(session, QEvent.Type.DeferredDelete)
+        assert destroyed.is_set()
+
+        if release is not None:
+            assert not deletion_blocked.is_set()
+            reader = Thread(target=release)
+            reader.start()
+            reader.join(timeout=2)
+            assert not reader.is_alive()
+            assert deletion_blocked.is_set()
+        assert clip.is_file()
+
+    # Native retirement and retry must work with no subsequent Qt event delivery.
+    assert deleted.wait(3), "expected the orphaned file to be retried after session teardown"
+    assert not clip.exists()
+
+
+def test_wifi_failed_deletion_exhausts_its_retry_budget(wifi_playlist_route, monkeypatch, caplog):
+    _controller, session, clip, _conversion, _destination, _feedback = wifi_playlist_route
+    store = session._profile_media_store
+    release = session.acquire_preview_source(str(clip))
+    assert release is not None
+    session.cleanup()
+    with monkeypatch.context() as patch:
+        remove = Mock(return_value=False)
+        retry_delays = (0.01, 0.02)
+        patch.setattr(store, "remove_file", remove)
+        patch.setattr(temporary_sources, "_RETRY_DELAYS_SECONDS", retry_delays)
+        release()
+        wait_until(
+            lambda: any(record.name == temporary_sources.__name__ for record in caplog.records),
+            description="a warning after the failed deletion has exhausted its retries",
+        )
+        assert remove.call_count == 1 + len(retry_delays)
+        assert clip.is_file()
+
+
 def test_wifi_retry_batch_keeps_sources_returned_to_the_gallery_or_transferred(
     wifi_playlist_route, monkeypatch
 ):
     _controller, session, returned, _conversion, _destination, _feedback = wifi_playlist_route
     store = session._profile_media_store
     transferred, discarded = (store.save_embedded(b"media", "clip.mp4") for _ in range(2))
-    session._wifi_tmp_files.update((transferred, discarded))
+    session._temporary_sources.track((transferred, discarded))
     for path in (transferred, discarded):
         session._append_received({"path": path, "title": "Clip"})
 
@@ -647,9 +714,9 @@ def test_wifi_retry_batch_keeps_sources_returned_to_the_gallery_or_transferred(
         session.remove_received_entry(entry["media_id"])
     wait_until(lambda: blocked.call_count >= 6, description="one retry for each orphaned source")
 
-    monkeypatch.setattr(store, "remove_file", remove)
     session.hold_temp_files((transferred,))((transferred,))
     session._append_received({"path": str(returned), "title": "Returned"})
+    monkeypatch.setattr(store, "remove_file", remove)
     wait_until(lambda: not Path(discarded).exists(), description="unblocked orphan removed")
 
     assert returned.is_file()
@@ -777,24 +844,27 @@ def test_wifi_gallery_cached_metadata_populates_only_the_new_duplicate_row(wifi_
     assert model.data(model.index(1)) == "Resolved"
 
 
-def test_wifi_preview_releases_only_its_temporary_copy_after_session_shutdown(wifi_playlist_route, tmp_path):
+@pytest.mark.parametrize("transferred", [False, True], ids=["discarded", "transferred"])
+def test_wifi_releases_only_its_owned_temporary_copy_after_session_shutdown(
+    wifi_playlist_route, tmp_path, transferred,
+):
     _controller, session, temporary, _conversion, _destination, _feedback = wifi_playlist_route
     original = tmp_path / "original.mp4"
     original.write_bytes(b"video")
     session._append_received({"path": str(original), "title": "Original", "type": "video"})
     assert session.acquire_preview_source(str(original)) is None
+    release_destination = session.hold_temp_files((str(temporary),))
     release_playback = session.acquire_preview_source(str(temporary))
-    release_metadata = session.acquire_preview_source(str(temporary))
-    assert release_playback is not None and release_metadata is not None
+    assert release_playback is not None
 
     session.cleanup()
     assert temporary.is_file()
-    release_playback()
+    release_destination((str(temporary),) if transferred else ())
     assert temporary.is_file()
-    reader = Thread(target=release_metadata)
+    reader = Thread(target=release_playback)
     reader.start()
     reader.join(timeout=2)
 
     assert not reader.is_alive()
-    assert not temporary.exists()
+    assert temporary.exists() == transferred
     assert original.read_bytes() == b"video"

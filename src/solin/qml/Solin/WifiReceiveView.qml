@@ -13,14 +13,41 @@ Rectangle {
     readonly property int sectionSpacing: Math.round(Math.max(8, Math.min(20, (width - 260) / 13)))
     readonly property bool activeSession: receiver.state === "active"
     readonly property bool showingSession: activeSession || receiver.state === "stopping"
+    property bool pendingActionFocus: false
     onActiveSessionChanged: if (!activeSession) removeDialog.close()
+    onShowingSessionChanged: if (showingSession) Qt.callLater(gallery.revealBeginning)
+    onActiveFocusChanged: if (!activeFocus) pendingActionFocus = false
 
     Connections {
         target: receiver
-        function onPage_hidden() { removeDialog.close() }
+        function onPage_hidden() {
+            root.pendingActionFocus = false
+            removeDialog.close()
+        }
+        function onState_changed() {
+            if (root.pendingActionFocus)
+                Qt.callLater(root.restoreActionFocus)
+        }
+    }
+
+    function holdActionFocus(keyboardFocus) {
+        pendingActionFocus = keyboardFocus
+        if (keyboardFocus)
+            forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    function restoreActionFocus() {
+        if (!pendingActionFocus)
+            return
+        const action = activeSession ? stopButton : startButton
+        if (action.visible && action.enabled) {
+            pendingActionFocus = false
+            action.forceActiveFocus(Qt.TabFocusReason)
+        }
     }
 
     function dismissFocusOutside(scenePosition) {
+        pendingActionFocus = false
         const focused = root.Window.window?.activeFocusItem
         if (focused && focused !== root && (gallery.navigationFocused
                 || !focused.contains(focused.mapFromItem(null, scenePosition)))) {
@@ -48,12 +75,13 @@ Rectangle {
         }
     }
 
-    ColumnLayout {
+    Item {
         anchors.fill: parent
-        spacing: 0
 
         AppPageHeader {
-            Layout.fillWidth: true
+            id: pageHeader
+            width: parent.width
+            height: implicitHeight
             sideMargin: root.pagePadding
             compact: root.width < 320
             minimumInlineSectionWidth: 140
@@ -64,6 +92,7 @@ Rectangle {
             }
 
             actions: WifiReceiveButton {
+                id: stopButton
                 objectName: "wifiStop"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -71,22 +100,29 @@ Rectangle {
                 visible: root.showingSession
                 enabled: root.activeSession
                 text: qsTranslate("WifiReceiveSession", "Stop receiving")
-                onClicked: receiver.stop()
+                onClicked: {
+                    root.holdActionFocus(visualFocus)
+                    receiver.stop()
+                }
             }
         }
 
         Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
+            id: pageDivider
+            anchors.top: pageHeader.bottom
+            width: parent.width
+            height: 1
             color: appTheme.border_
             opacity: 0.75
         }
 
         Item {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.leftMargin: root.pagePadding
-            Layout.rightMargin: root.pagePadding
+            anchors.top: pageDivider.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: root.pagePadding
+            anchors.rightMargin: root.pagePadding
             visible: !root.showingSession
 
             ColumnLayout {
@@ -137,6 +173,7 @@ Rectangle {
                 }
 
                 WifiReceiveButton {
+                    id: startButton
                     objectName: "wifiStart"
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 6
@@ -144,102 +181,125 @@ Rectangle {
                     enabled: receiver.state === "idle"
                     text: enabled ? qsTranslate("WifiReceiveSession", "Start server")
                         : qsTranslate("WifiReceiveSession", "Starting server…")
-                    onClicked: receiver.start()
+                    onClicked: {
+                        root.holdActionFocus(visualFocus)
+                        receiver.start()
+                    }
                 }
             }
         }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumWidth: 0
-            Layout.leftMargin: root.pagePadding
-            Layout.rightMargin: root.pagePadding
-            Layout.topMargin: root.sectionSpacing
-            Layout.bottomMargin: 12
+        Item {
+            id: sessionBody
+            // Keep the connection fixed whenever a whole row fits below it.
+            readonly property bool scrollWithGallery: height < sessionHeader.implicitHeight
+                + gallery.cellHeight
+            anchors.top: pageDivider.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: root.pagePadding
+            anchors.rightMargin: root.pagePadding
+            anchors.topMargin: root.sectionSpacing
+            anchors.bottomMargin: 12
             visible: root.showingSession
             enabled: root.activeSession
-            spacing: 0
+            onScrollWithGalleryChanged: if (visible) Qt.callLater(gallery.revealBeginning)
+            onHeightChanged: if (visible && gallery.count === 0 && scrollWithGallery)
+                Qt.callLater(gallery.revealBeginning)
 
-            WifiReceiveConnection {
-                id: connection
-                availableWidth: root.contentWidth
-                Layout.fillWidth: true
-                Layout.fillHeight: false
-                Layout.minimumWidth: 0
-            }
+            Item {
+                id: fixedSessionHeader
+                width: parent.width
+                height: sessionBody.scrollWithGallery ? 0 : sessionHeader.implicitHeight
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.topMargin: root.sectionSpacing
-                Layout.preferredHeight: 1
-                color: appTheme.borderChrome
-            }
+                ColumnLayout {
+                    id: sessionHeader
+                    parent: sessionBody.scrollWithGallery && gallery.headerItem
+                        ? gallery.headerItem : fixedSessionHeader
+                    width: root.contentWidth
+                    height: implicitHeight
+                    spacing: 0
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: false
-                Layout.minimumWidth: 0
-                Layout.minimumHeight: 36
-                Layout.topMargin: Math.round(root.sectionSpacing * 0.4)
-                Layout.bottomMargin: Layout.topMargin
-                spacing: 8
+                    WifiReceiveConnection {
+                        id: connection
+                        availableWidth: root.contentWidth
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        onKeyboardFocused: function(control) { gallery.revealConnectionControl(control) }
+                    }
 
-                Text {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.maximumWidth: implicitWidth
-                    text: qsTranslate("WifiReceiveSession", "Received media")
-                    textFormat: Text.PlainText
-                    color: appTheme.textPrimary
-                    font.pixelSize: 19
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.Wrap
-                    Accessible.role: Accessible.Heading
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.topMargin: root.sectionSpacing
+                        Layout.preferredHeight: 1
+                        color: appTheme.borderChrome
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: 36
+                        Layout.topMargin: Math.round(root.sectionSpacing * 0.4)
+                        Layout.bottomMargin: Layout.topMargin
+                        spacing: 8
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.maximumWidth: implicitWidth
+                            text: qsTranslate("WifiReceiveSession", "Received media")
+                            textFormat: Text.PlainText
+                            color: appTheme.textPrimary
+                            font.pixelSize: 19
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                            Accessible.role: Accessible.Heading
+                        }
+
+                        Text {
+                            objectName: "wifiMediaCount"
+                            text: "· " + Number(receivedMedia.count).toLocaleString(Qt.locale(), 'f', 0)
+                            textFormat: Text.PlainText
+                            color: appTheme.textMuted
+                            font.pixelSize: 15
+                            Accessible.name: Number(receivedMedia.count).toLocaleString(Qt.locale(), 'f', 0)
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.maximumWidth: addAll.implicitWidth
+                            implicitWidth: addAll.implicitWidth
+                            implicitHeight: addAll.implicitHeight
+
+                            WifiReceiveButton {
+                                id: addAll
+                                objectName: "wifiAddAll"
+                                anchors.fill: parent
+                                visible: receivedMedia.count > 0
+                                description: qsTranslate("WifiReceiveSession", "Add all to…")
+                                text: root.width < 320 ? "" : description
+                                iconName: text === "" ? "add" : ""
+                                accent: true
+                                onVisualFocusChanged: if (visualFocus) gallery.revealConnectionControl(addAll)
+                                onClicked: receiver.addAll()
+                            }
+                        }
+                    }
                 }
-
-                Text {
-                    objectName: "wifiMediaCount"
-                    text: "· " + Number(receivedMedia.count).toLocaleString(Qt.locale(), 'f', 0)
-                    textFormat: Text.PlainText
-                    color: appTheme.textMuted
-                    font.pixelSize: 15
-                    Accessible.name: Number(receivedMedia.count).toLocaleString(Qt.locale(), 'f', 0)
-                }
-
-                Item { Layout.fillWidth: true }
-
-                WifiReceiveButton {
-                    objectName: "wifiAddAll"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.maximumWidth: implicitWidth
-                    visible: receivedMedia.count > 0
-                    description: qsTranslate("WifiReceiveSession", "Add all to…")
-                    text: root.width < 320 ? "" : description
-                    iconName: text === "" ? "add" : ""
-                    accent: true
-                    onClicked: receiver.addAll()
-                }
-            }
-
-            Text {
-                objectName: "wifiEmpty"
-                Layout.fillWidth: true
-                Layout.topMargin: 8
-                visible: receivedMedia.count === 0
-                text: qsTranslate("WifiReceiveSession", "Files sent from your phone will appear here.")
-                textFormat: Text.PlainText
-                color: appTheme.textSecondary
-                font.pixelSize: 14
-                wrapMode: Text.Wrap
             }
 
             GridView {
                 id: gallery
                 objectName: "wifiGallery"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                anchors.top: fixedSessionHeader.bottom
+                anchors.bottom: parent.bottom
+                width: parent.width
                 clip: true
                 model: receivedMedia
                 reuseItems: true
@@ -261,7 +321,51 @@ Rectangle {
                 cellWidth: cardWidth + gap
                 cellHeight: previewHeight + footerHeight + gap
 
-                ScrollBar.vertical: AppScrollBar { visible: gallery.contentHeight > gallery.height }
+                header: Item {
+                    width: gallery.width
+                    height: sessionBody.scrollWithGallery ? sessionHeader.implicitHeight : 0
+                    onHeightChanged: if (sessionBody.visible && gallery.count === 0)
+                        Qt.callLater(gallery.revealBeginning)
+                }
+
+                footer: Item {
+                    width: gallery.width
+                    height: receivedMedia.count === 0 ? emptyMessage.implicitHeight : 0
+
+                    Text {
+                        id: emptyMessage
+                        objectName: "wifiEmpty"
+                        width: parent.width
+                        topPadding: 8
+                        visible: receivedMedia.count === 0
+                        text: qsTranslate("WifiReceiveSession", "Files sent from your phone will appear here.")
+                        textFormat: Text.PlainText
+                        color: appTheme.textSecondary
+                        font.pixelSize: 14
+                        wrapMode: Text.Wrap
+                    }
+                }
+
+                ScrollBar.vertical: AppScrollBar {}
+
+                function revealBeginning() {
+                    forceLayout()
+                    // GridView.positionViewAtBeginning() ignores its inline header with an empty model.
+                    if (count === 0 && sessionBody.scrollWithGallery)
+                        contentY = headerItem.y
+                    else
+                        positionViewAtBeginning()
+                }
+
+                function revealConnectionControl(control) {
+                    if (!sessionBody.scrollWithGallery)
+                        return
+                    const top = control.mapToItem(gallery, 0, 0).y
+                    if (top < 0)
+                        contentY += top
+                    else if (top + control.height > height)
+                        contentY += top + control.height - height
+                }
 
                 TapHandler {
                     onTapped: function(point) { root.dismissFocusOutside(point.scenePosition) }
@@ -291,6 +395,7 @@ Rectangle {
                     }
 
                     WifiReceivedMediaCard {
+                        objectName: "wifiMediaCard"
                         width: gallery.cardWidth
                         height: implicitHeight
                         previewHeight: gallery.previewHeight

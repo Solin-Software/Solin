@@ -11,6 +11,7 @@ GridLayout {
     readonly property int qrSize: Math.round(Math.max(112, Math.min(160, availableWidth * 0.36)))
     readonly property bool compact: availableWidth < 305
     readonly property int textGap: Math.round(Math.max(6, Math.min(12, (availableWidth - 300) / 14)))
+    signal keyboardFocused(Item control)
 
     columns: 2
     columnSpacing: Math.round(Math.max(16, Math.min(32, availableWidth * 0.055)))
@@ -121,6 +122,11 @@ GridLayout {
             text: receiver.url
             Accessible.name: qsTranslate("WifiReceiveSession", "Upload link")
             onTextChanged: cursorPosition = 0
+            onActiveFocusChanged: {
+                if (activeFocus && (focusReason === Qt.TabFocusReason
+                        || focusReason === Qt.BacktabFocusReason))
+                    connection.keyboardFocused(urlField)
+            }
 
             WifiReceiveButton {
                 id: copy
@@ -136,6 +142,7 @@ GridLayout {
                 description: copied.running ? qsTranslate("SettingsWidget", "Copied")
                     : qsTranslate("WifiReceiveSession", "Copy link")
                 onClicked: if (receiver.copyLink()) copied.restart()
+                onVisualFocusChanged: if (visualFocus) connection.keyboardFocused(copy)
 
                 Timer { id: copied; interval: 1600 }
                 Connections {

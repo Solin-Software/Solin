@@ -134,7 +134,11 @@ def test_wheel_build_stages_catalogs_outside_delivery_tree_and_reports_copied_ou
 def test_repeated_build_preserves_staging_cache_and_replaces_future_dated_delivery(
     build_command, monkeypatch,
 ):
-    command, _, output = build_command
+    command, source, output = build_command
+    qml = source.parents[1] / "qml" / "Solin" / "WheelView.qml"
+    qml.parent.mkdir(parents=True)
+    qml.write_bytes(b"import QtQuick\nItem {}\n")
+    delivered_qml = Path(command.build_lib) / "solin" / "qml" / "Solin" / qml.name
     staging = Path(command.get_finalized_command("build").build_base) / "translations" / "wheel"
     calls = []
 
@@ -159,12 +163,16 @@ def test_repeated_build_preserves_staging_cache_and_replaces_future_dated_delive
     delivered = output / "solin_en.qm"
     delivered.write_bytes(b"future dated stale translation")
     os.utime(delivered, (2_000_000_000, 2_000_000_000))
+    os.utime(delivered_qml, (2_000_000_000, 2_000_000_000))
+    current_qml = b"import QtQuick\nItem { width: 42 }\n"
+    qml.write_bytes(current_qml)
     previous_force = command.force
 
     command.run()
 
     assert calls == [staging, staging]
     assert delivered.read_bytes() == b"current translation"
+    assert delivered_qml.read_bytes() == current_qml
     assert command.force == previous_force
 
 

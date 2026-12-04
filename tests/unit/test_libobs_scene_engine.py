@@ -4881,6 +4881,87 @@ def test_close_retries_native_watch_removal_and_ignores_a_late_close(monkeypatch
         engine.shutdown()
 
 
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("observed", [True, False], ids=["native-marker", "unobserved"])
+def test_media_release_follows_an_in_flight_playing_snapshot(monkeypatch, slot, observed):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    native_destroy_callbacks = []
+    destroy_markers = []
+
+    def observe_destruction(_source, callback):
+        native_destroy_callbacks.append(callback)
+        return callback
+
+    if observed:
+        monkeypatch.setattr(runtime, "observe_source_destruction", observe_destruction, raising=False)
+        monkeypatch.setattr(runtime, "after_source_destruction", destroy_markers.append, raising=False)
+    start_poller = engine._ensure_media_poller
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    path = "/playing.mp4"
+    opening = _request("open_media", {"path": path, "slot": slot}, request_id="playing")
+    assert _ack_from_envelope(engine.handle(opening)).applied
+    _media_sources(runtime)[-1].showing = False
+    # Keep the poll worker running when the target slot closes.
+    assert _ack_from_envelope(engine.handle(_request(
+        "open_media", {"path": "/other.mp4", "slot": 1 - slot}, request_id="other",
+    ))).applied
+
+    sample_in_flight = threading.Event()
+    resume_sample = threading.Event()
+    decoded_states = []
+    control_thread = threading.current_thread()
+    event_lock = engine._media_event_lock
+
+    class ObservableEventLock:
+        def __enter__(self):
+            if threading.current_thread() is control_thread:
+                # Release must queue behind the in-flight sample without owning the decoder lock.
+                assert engine._media_lock.acquire(blocking=False)
+                engine._media_lock.release()
+                resume_sample.set()
+            event_lock.acquire()
+
+        def __exit__(self, *_exc):
+            event_lock.release()
+
+    def sink(event):
+        if event.message_type != "media_playback_state" or event.request_id != opening.request_id:
+            return
+        state = _media_playback_event_from_envelope(event).state
+        if state.state is MediaPlaybackState.PLAYING:
+            sample_in_flight.set()
+            if not resume_sample.wait(timeout=5):
+                return
+        decoded_states.append((state.state, state.path))
+        if state.source_released:
+            # Before the fix, release enters the sink without taking the lock.
+            resume_sample.set()
+
+    monkeypatch.setattr(engine, "_media_event_lock", ObservableEventLock())
+    engine.set_event_sink(sink)
+    try:
+        start_poller()
+        assert sample_in_flight.wait(timeout=5)
+        close = _request("control_media", {"action": "close", "slot": slot})
+        assert _ack_from_envelope(engine.handle(close)).applied
+        if observed:
+            native_destroy_callbacks[0]()
+            engine.poll_outputs()
+            assert len(destroy_markers) == 1
+            destroy_markers.pop()()
+            engine.poll_outputs()
+        engine._stop_media_poller()
+        assert decoded_states == [
+            (MediaPlaybackState.PLAYING, path),
+            (MediaPlaybackState.STOPPED, ""),
+        ]
+    finally:
+        resume_sample.set()
+        engine.shutdown()
+
+
 def test_reused_media_request_id_keeps_both_native_destroy_callbacks_alive():
     class Runtime(_CompositingRuntime):
         def __init__(self):

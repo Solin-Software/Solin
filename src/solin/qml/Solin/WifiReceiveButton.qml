@@ -1,8 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 
-AbstractButton {
+AppActionButton {
     id: control
 
     property string iconName: ""
@@ -22,14 +21,8 @@ AbstractButton {
     rightPadding: leftPadding
     topPadding: wrapLabel ? 6 : padding
     bottomPadding: wrapLabel ? 6 : padding
-    focusPolicy: Qt.StrongFocus
-    hoverEnabled: true
     opacity: enabled ? 1 : 0.55
     Accessible.name: description || text
-    AppPointerCursor {}
-
-    Keys.onReturnPressed: function(event) { if (!event.isAutoRepeat) control.clicked() }
-    Keys.onEnterPressed: function(event) { if (!event.isAutoRepeat) control.clicked() }
 
     contentItem: Item {
         implicitWidth: control.iconOnly ? 18 : label.implicitWidth

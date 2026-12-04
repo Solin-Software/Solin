@@ -9,14 +9,30 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QObject, QSettings, QTimer, QUrl
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QEventLoop,
+    QMetaObject,
+    QObject,
+    QSettings,
+    Qt,
+    QTimer,
+    QUrl,
+)
 from PySide6.QtQml import QQmlError
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QApplication, QWidget
 
 from solin.core.foundation.settings_store import SettingsNamespace, SettingsStore
 from solin.ui.qml.loader import QML_MODULE_URI, QML_SHELL_MODULE_URI, QmlLoadHandle, QmlLoadState
+
+if TYPE_CHECKING:
+    from solin.core.ingest.wifi_server import WifiReceiveServer
+    from solin.ui.qml.wifi_receive import WifiReceivePage
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +158,7 @@ def _mount_timer(
 
 def _mount_wifi(
     owner: QWidget, work_dir: Path, settings: SettingsStore, stack: ExitStack
-) -> QmlLoadHandle:
+) -> tuple[WifiReceivePage, WifiReceiveServer]:
     from solin.bootstrap.media import MediaComposition
     from solin.controllers.wifi_receive_session import WifiReceiveSession
     from solin.core.foundation.resources import application_translation_root
@@ -170,6 +186,7 @@ def _mount_wifi(
 
     embedded = work_dir / "embedded"
     images = work_dir / "images"
+    server = WifiReceiveServer(embedded_dir=embedded, parent=owner)
     session = WifiReceiveSession(
         language,
         notifications=NotificationCenter(owner),
@@ -180,10 +197,7 @@ def _mount_wifi(
         ),
         profile_media_store=ProfileMediaStore(embedded, images),
         jwpub_import_thread_factory=JwpubImportThreadFactory(images),
-        wifi_receive_server_factory=lambda parent: WifiReceiveServer(
-            embedded_dir=embedded,
-            parent=parent,
-        ),
+        wifi_receive_server_factory=lambda _parent: server,
         parent=owner,
     )
     stack.callback(session.cleanup)
@@ -195,7 +209,24 @@ def _mount_wifi(
         parent=owner,
     )
     stack.callback(page.cleanup)
-    return page.qml_load_handle
+    return page, server
+
+
+def _qualify_wifi_gallery(page: WifiReceivePage, server: WifiReceiveServer, work_dir: Path) -> None:
+    upload = work_dir / "embedded" / "Example.txt"
+    upload.parent.mkdir(exist_ok=True)
+    upload.write_text("Solin QML runtime verification\n", encoding="utf-8")
+    # Exercise the normal session and model path without starting a network listener.
+    server.server_started.emit("", 0, "")
+    server.file_received.emit(str(upload), upload.name)
+    page.show()
+    QCoreApplication.processEvents()
+    gallery = page.rootObject().findChild(QQuickItem, "wifiGallery")
+    if gallery is None or not QMetaObject.invokeMethod(gallery, "forceLayout"):
+        raise RuntimeError("WifiReceiveView did not expose the received-media gallery")
+    cell = gallery.property("currentItem")
+    if not isinstance(cell, QQuickItem) or cell.findChild(QQuickItem, "wifiMediaCard") is None:
+        raise RuntimeError("WifiReceiveView did not create a received-media delegate")
 
 
 def _verify() -> dict[str, str]:
@@ -212,6 +243,7 @@ def _verify() -> dict[str, str]:
             SettingsNamespace("Solin", "QML runtime"), work_dir / "settings.ini"
         )
         owner = QWidget()
+        owner.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         stack.callback(QCoreApplication.sendPostedEvents, owner, QEvent.Type.DeferredDelete)
         stack.callback(owner.deleteLater)
 
@@ -252,9 +284,13 @@ def _verify() -> dict[str, str]:
         timer = _qualify_load(timer_load, QML_MODULE_URI, "TimerView")
         sources["TimerView"] = timer.source().toString()
 
-        wifi_load = _mount_wifi(owner, work_dir, settings, stack)
-        _watch_qml_warnings(wifi_load.parent(), warnings)
-        wifi = _qualify_load(wifi_load, QML_MODULE_URI, "WifiReceiveView")
+        wifi, server = _mount_wifi(owner, work_dir, settings, stack)
+        wifi.resize(720, 560)
+        owner.resize(wifi.size())
+        _watch_qml_warnings(wifi, warnings)
+        _qualify_load(wifi.qml_load_handle, QML_MODULE_URI, "WifiReceiveView")
+        owner.show()
+        _qualify_wifi_gallery(wifi, server, work_dir)
         sources["WifiReceiveView"] = wifi.source().toString()
         app.processEvents()
     if warnings:

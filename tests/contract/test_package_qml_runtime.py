@@ -62,6 +62,7 @@ def test_app_qml_archive_exposes_the_named_modules(tmp_path):
         pytest.param("TimerView", None, False, None, id="timer-creation-failure"),
         pytest.param("WifiReceiveView", None, False, None, id="wifi-creation-failure"),
         pytest.param("WifiReceiveView", None, True, None, id="wifi-binding-failure"),
+        pytest.param("WifiReceivedMediaCard", None, True, None, id="wifi-card-binding-failure"),
     ],
 )
 def test_runtime_smoke_qualifies_packaged_timer_and_wifi_pages(
@@ -76,8 +77,12 @@ def test_runtime_smoke_qualifies_packaged_timer_and_wifi_pages(
             page = source_dir / "Solin" / f"{affected}.qml"
             qml = page.read_text(encoding="utf-8")
             if binding_error:
-                assert "color: appTheme.bg" in qml
-                qml = qml.replace("color: appTheme.bg", "color: missingSmokeColor", 1)
+                color = (
+                    "color: cardHover.hovered ? appTheme.hover : appTheme.surfaceChrome"
+                    if affected == "WifiReceivedMediaCard" else "color: appTheme.bg"
+                )
+                assert color in qml
+                qml = qml.replace(color, "color: missingSmokeColor", 1)
             else:
                 root = "Rectangle {"
                 assert root in qml

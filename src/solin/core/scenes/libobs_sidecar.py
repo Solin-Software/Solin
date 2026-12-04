@@ -412,6 +412,8 @@ class LibobsSidecarEngine:
         self._requested_video_epoch: int | None = None
         self._reported_video_epoch: int | None = None
         self._media_lock = threading.Lock()
+        # The poller acquires the event lock before sampling under the media lock.
+        # Release notifications must take the event lock outside the media lock.
         self._media_event_lock = threading.Lock()
         self._media_opens: dict[int, _MediaOpen] = {}
         self._media_poller: threading.Thread | None = None
@@ -1210,7 +1212,7 @@ class LibobsSidecarEngine:
         self._media_releases[opening] = None
         with self._media_lock:
             try:
-                self._retire_media_slot(media, slot)
+                retired_opening = self._retire_media_slot(media, slot)
             except Exception:  # noqa: BLE001 - native detachment may fail before open starts
                 log.warning("Could not retire the previous media source", exc_info=True)
                 # Only the new request can be released here: it never owned
@@ -1249,7 +1251,8 @@ class LibobsSidecarEngine:
                     media.seek(trim_start)
                 if epoch is not None and epoch == self._requested_video_epoch:
                     media.require_video_frame()
-                self._collect_retired_presentations()
+        if retired_opening is not None:
+            self._release_unobserved_media(retired_opening)
         if not opened:
             with self._media_event_lock:
                 self._emit_media_state(MediaPlaybackNativeState(
@@ -1259,6 +1262,8 @@ class LibobsSidecarEngine:
             self._release_unobserved_media(opening)
             return _ack(request, applied=False, error_code="media_open_failed",
                         error_message="could not open the media source")
+        if not slot:
+            self._collect_retired_presentations()
         self._ensure_media_poller()
         self._emit_media_state_now(slot)
         return _ack(request, applied=True)
@@ -1272,6 +1277,7 @@ class LibobsSidecarEngine:
         action = str(request.payload.get("action") or "")
         position_ms = max(0, _payload_int(request.payload, "position_ms"))
         trim_start = self._media_trim_start_ms if not slot else 0
+        retired_opening = None
         with self._media_lock:
             if action == "play":
                 media.play()
@@ -1299,7 +1305,7 @@ class LibobsSidecarEngine:
                     if current is None or current.request_id != source_request_id:
                         return _ack(request, applied=True)
                 try:
-                    self._retire_media_slot(media, slot)
+                    retired_opening = self._retire_media_slot(media, slot)
                 except Exception:  # noqa: BLE001 - keep the slot owned for a targeted retry
                     log.warning("Could not close media source", exc_info=True)
                     return _ack(request, applied=False, error_code="media_close_failed",
@@ -1312,6 +1318,8 @@ class LibobsSidecarEngine:
                 return _ack(request, applied=False, error_code="invalid_media_action",
                             error_message=f"unknown media action {action!r}")
         if action == "close":
+            if retired_opening is not None:
+                self._release_unobserved_media(retired_opening)
             self._maybe_stop_media_poller()
             if not slot:
                 self._collect_retired_presentations()
@@ -1339,7 +1347,8 @@ class LibobsSidecarEngine:
             return graph.content_source
         return None
 
-    def _retire_media_slot(self, media: Any, slot: int) -> None:
+    def _retire_media_slot(self, media: Any, slot: int) -> _MediaOpen | None:
+        """Detach the slot and return any opening ready for a release check."""
         source = None
         if slot:
             media.close()
@@ -1349,8 +1358,8 @@ class LibobsSidecarEngine:
         opening = self._media_opens.pop(slot, None)
         if source is not None:
             self._retired_media_sources.append((source, opening))
-        elif opening is not None:
-            self._release_unobserved_media(opening)
+            return None
+        return opening
 
     def _release_unobserved_media(self, opening: _MediaOpen) -> None:
         if self._media_releases.get(opening) is None:
@@ -1400,14 +1409,12 @@ class LibobsSidecarEngine:
             pending.request_id == opening.request_id and pending.slot == opening.slot
             for pending in self._media_releases
         ):
-            self._emit_media_release(opening.request_id, slot=opening.slot)
-
-    def _emit_media_release(self, request_id: str, *, slot: int = 0) -> None:
-        # A pathless STOPPED snapshot belongs to a closed source, unlike a
-        # transport STOPPED snapshot for a source which can still be replayed.
-        self._emit_media_state(MediaPlaybackNativeState(
-            MediaPlaybackState.STOPPED, 0, 0, slot=slot, source_request_id=request_id,
-        ))
+            # An in-flight sample must reach the sink before the pathless STOPPED
+            # that tells the client this decoder can no longer use the file.
+            with self._media_event_lock:
+                self._emit_media_state(MediaPlaybackNativeState(
+                    MediaPlaybackState.STOPPED, 0, 0, slot=opening.slot, source_request_id=opening.request_id,
+                ))
 
     def _release_retired_media_source(self, retired: tuple[Any, _MediaOpen | None]) -> None:
         source, opening = retired

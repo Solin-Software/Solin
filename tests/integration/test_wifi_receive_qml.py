@@ -7,6 +7,7 @@ from PySide6.QtCore import (
     QCoreApplication,
     QMetaObject,
     QObject,
+    QPoint,
     QPointF,
     QSize,
     Qt,
@@ -331,6 +332,84 @@ def test_receive_qml_compact_layout_keeps_a_media_row_visible(receiver):
         assert gallery.mapToScene(QPointF(gallery.width(), 0)).x() <= width
         qr_edge = qr.mapToScene(QPointF(qr.width(), 0))
         assert title.mapToScene(QPointF()).x() > qr_edge.x()
+
+
+@pytest.mark.parametrize(("language", "width", "height"), [
+    ("fr_FR", 240, 552), ("tl", 396, 552), ("tl", 396, 470),
+])
+def test_receive_qml_scrolls_connection_out_of_the_way_on_short_pages(
+    receiver, compiled_translation_catalogs, language, width, height,
+):
+    page, server, _qr, _media = receiver
+    translator = QTranslator()
+    assert translator.load(str(compiled_translation_catalogs / f"solin_{language}.qm"))
+    assert QCoreApplication.installTranslator(translator)
+    try:
+        show_and_activate(page, size=QSize(width, height))
+        _click(_item(page, "wifiStart"))
+        page.grabFramebuffer()
+        gallery = _item(page, "wifiGallery")
+        qr = _item(page, "wifiQr")
+        stop = _item(page, "wifiStop")
+        def connection_is_exposed():
+            return qr.mapToScene(QPointF()).y() >= stop.mapToScene(QPointF()).y() + stop.height()
+
+        wait_until(
+            connection_is_exposed,
+            description="the connection visible at the beginning of the scroll area",
+        )
+        qr_y = qr.mapToScene(QPointF()).y()
+        stop_y = stop.mapToScene(QPointF()).y()
+        shares_scroll = qr.mapToItem(gallery, QPointF()).y() >= 0
+        if height == 470:
+            assert shares_scroll
+        server.file_received.emit("file.jpg", "Picture.jpg")
+        wait_until(
+            lambda: gallery.property("currentItem") is not None and connection_is_exposed(),
+            description="the first media row without scrolling away from the connection",
+        )
+        assert gallery.height() >= gallery.property("previewHeight") + gallery.property(
+            "footerHeight"
+        )
+
+        assert QMetaObject.invokeMethod(gallery, "positionViewAtEnd")
+        page.grabFramebuffer()
+        card = gallery.property("currentItem")
+        assert isinstance(card, QQuickItem)
+        top = card.mapToItem(gallery, QPointF()).y()
+        assert 0 <= top and top + card.height() <= gallery.height() + 1
+        if shares_scroll:
+            assert qr.mapToScene(QPointF()).y() < qr_y
+            link = _item(page, "wifiUrl")
+            link.forceActiveFocus(Qt.FocusReason.BacktabFocusReason)
+            top = link.mapToItem(gallery, QPointF()).y()
+            assert 0 <= top and top + link.height() <= gallery.height()
+        else:
+            assert qr.mapToScene(QPointF()).y() == qr_y
+        assert stop.mapToScene(QPointF()).y() == stop_y
+    finally:
+        QCoreApplication.removeTranslator(translator)
+
+
+@pytest.mark.parametrize("click_away", [False, True])
+def test_receive_qml_hands_keyboard_focus_between_start_and_stop(receiver, click_away):
+    page, server, _qr, _media = receiver
+    show_and_activate(page, size=QSize(850, 600))
+    start = _item(page, "wifiStart")
+    stop = _item(page, "wifiStop")
+    start.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+    QTest.keyClick(page, Qt.Key.Key_Return)
+    QCoreApplication.processEvents()
+    assert server.running and stop.property("visualFocus")
+
+    QTest.keyClick(page, Qt.Key.Key_Return)
+    assert server.stopping
+    if click_away:
+        corner = page.rect().bottomRight() - QPoint(4, 4)
+        mouse_click(page, Qt.MouseButton.LeftButton, pos=corner)
+    server.finish_stop()
+    QCoreApplication.processEvents()
+    assert start.property("visualFocus") is (not click_away)
 
 
 def test_receive_qml_enter_activates_the_focused_action(receiver):

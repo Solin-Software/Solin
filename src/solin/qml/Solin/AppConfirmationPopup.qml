@@ -34,6 +34,9 @@ Popup {
 
     contentItem: ColumnLayout {
         spacing: 12
+        Accessible.role: Accessible.Dialog
+        Accessible.name: dialog.heading
+        Accessible.description: dialog.message
 
         Text {
             Layout.fillWidth: true
@@ -65,21 +68,31 @@ Popup {
             wrapMode: Text.Wrap
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
+        GridLayout {
+            id: actions
+            readonly property bool stacked: dialog.availableWidth
+                < cancel.implicitWidth + confirm.implicitWidth + columnSpacing
 
-            Item { Layout.fillWidth: true }
+            Layout.fillWidth: stacked
+            Layout.alignment: Qt.AlignRight
+            columns: stacked ? 1 : 2
+            columnSpacing: 8
+            rowSpacing: 8
 
             ConfirmationButton {
                 id: cancel
                 objectName: "confirmationCancel"
+                Layout.fillWidth: actions.stacked
+                Layout.minimumWidth: 0
                 text: qsTranslate("NameDialog", "Cancel")
                 onClicked: dialog.close()
             }
 
             ConfirmationButton {
+                id: confirm
                 objectName: dialog.confirmationObjectName
+                Layout.fillWidth: actions.stacked
+                Layout.minimumWidth: 0
                 text: dialog.confirmationText
                 primary: true
                 onClicked: dialog.confirmationRequested()
@@ -87,22 +100,22 @@ Popup {
         }
     }
 
-    component ConfirmationButton: AbstractButton {
+    component ConfirmationButton: AppActionButton {
         id: action
         property bool primary: false
-        implicitWidth: implicitContentWidth + leftPadding + rightPadding
-        implicitHeight: 34
-        leftPadding: 13
-        rightPadding: 13
-        hoverEnabled: true
-        focusPolicy: Qt.StrongFocus
-        Accessible.name: text
-        AppPointerCursor {}
+        implicitWidth: Math.ceil(labelMetrics.advanceWidth) + leftPadding + rightPadding
+        implicitHeight: Math.max(34, implicitContentHeight + topPadding + bottomPadding)
+        horizontalPadding: 13
+        verticalPadding: 6
 
-        Keys.onReturnPressed: clicked()
-        Keys.onEnterPressed: clicked()
+        TextMetrics {
+            id: labelMetrics
+            text: action.text
+            font: label.font
+        }
 
         contentItem: Text {
+            id: label
             text: action.text
             textFormat: Text.PlainText
             color: action.primary ? appTheme.white
@@ -111,19 +124,25 @@ Popup {
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
         }
 
         background: Rectangle {
             radius: 8
             color: action.primary
-                ? (action.hovered ? Qt.darker(dialog.accent, 1.12) : dialog.accent)
+                ? (action.down ? Qt.darker(dialog.accent, 1.28)
+                    : action.hovered ? Qt.darker(dialog.accent, 1.12) : dialog.accent)
+                : action.down ? appTheme.hoverStrong
                 : action.hovered ? appTheme.hover : "transparent"
             border.width: action.activeFocus ? 2 : 1
             border.color: action.activeFocus
                 ? (action.primary ? appTheme.white : dialog.accent)
                 : action.primary ? "transparent"
                 : action.hovered ? appTheme.borderStrong : appTheme.border_
-            Behavior on color { ColorAnimation { duration: 130 } }
+            Behavior on color {
+                enabled: !action.down
+                ColorAnimation { duration: 130 }
+            }
             Behavior on border.color { ColorAnimation { duration: 130 } }
         }
     }

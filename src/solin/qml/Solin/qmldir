@@ -5,6 +5,7 @@ AnalogClockFace AnalogClockFace.qml
 AnalogClockSector AnalogClockSector.qml
 AnalogClockSignature AnalogClockSignature.qml
 AnalogDigitalClockFace AnalogDigitalClockFace.qml
+AppActionButton AppActionButton.qml
 AppConfirmationPopup AppConfirmationPopup.qml
 AppPageHeader AppPageHeader.qml
 AppPointerCursor AppPointerCursor.qml

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections import Counter, deque
+from collections import deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import CancelledError
 from dataclasses import dataclass, field
@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import RLock
 from typing import TYPE_CHECKING, Any, Protocol
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from solin.core.foundation.constants import JWPUB_EXTS, PDF_EXTS, PLAYLIST_EXTS
 from solin.core.foundation.qt_threads import OwnedQThreadRegistry
@@ -19,6 +19,7 @@ from solin.core.foundation.thread_workers import CancellationFlag, ThreadedWorke
 from solin.core.i18n.strings import tr_document_page_title
 from solin.core.jw.language_context import jw_media_language_context
 from solin.core.media.formats import media_type_from_path
+from solin.core.media.temporary_sources import TemporaryMediaSources
 from solin.core.playlists.jwl_files import read_jwlplaylist_document
 from solin.core.playlists.jwl_import import playlist_items_from_jwl_document_items
 
@@ -31,9 +32,6 @@ if TYPE_CHECKING:
     from solin.core.rendering.document_conversion import DocumentConversionService
 
 log = logging.getLogger(__name__)
-
-_TEMP_RETRY_INITIAL_MS = 500
-_TEMP_RETRY_MAX_MS = 30_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +65,6 @@ class WifiReceiveSession(QObject):
     media_reset = Signal()
     title_changed = Signal(str, str)
     _jwl_import_finished = Signal(object, object, str)
-    _temp_file_retry_needed = Signal()
 
     def __init__(
         self,
@@ -94,13 +91,12 @@ class WifiReceiveSession(QObject):
         self._received_files: dict[str, dict[str, Any]] = {}
         self._media_ids_by_path: dict[str, dict[str, None]] = {}
         self._next_media_id = 0
-        self._wifi_tmp_files: set[str] = set()
-        self._temp_file_holds: Counter[str] = Counter()
         self._temp_file_lock = RLock()
-        self._pending_temp_removals: set[str] = set()
-        self._temp_file_retry = QTimer(self)
-        self._temp_file_retry.setSingleShot(True)
-        self._temp_file_retry.timeout.connect(self._retry_temp_file_removals)
+        self._temporary_sources = TemporaryMediaSources(
+            profile_media_store,
+            is_referenced=self._media_ids_by_path.__contains__,
+            lock=self._temp_file_lock,
+        )
         self._generation = 0
         self._closed = False
         self.state = "idle"
@@ -115,9 +111,6 @@ class WifiReceiveSession(QObject):
         self._server.inactivity_stopped.connect(self._on_inactivity_stopped)
         self._jwl_import_finished.connect(
             self._on_jwl_import_finished, Qt.ConnectionType.QueuedConnection
-        )
-        self._temp_file_retry_needed.connect(
-            self._schedule_temp_file_retry, Qt.ConnectionType.QueuedConnection
         )
 
     def set_visible(self, visible: bool) -> None:
@@ -176,7 +169,7 @@ class WifiReceiveSession(QObject):
                 self._received_files.clear()
                 self._media_ids_by_path.clear()
             self.media_reset.emit()
-        self._cleanup_temp_files()
+        self._temporary_sources.discard_unused()
         if reset:
             self._set_state("idle")
 
@@ -418,18 +411,15 @@ class WifiReceiveSession(QObject):
         # Make a successful queued result visible to session cleanup before delivery.
         # An import cancelled during a write rolls back its files here, even after shutdown.
         with self._temp_file_lock:
-            self._wifi_tmp_files.update(created)
+            self._temporary_sources.track(created)
             if prepared is None or request.cancelled.is_set():
                 prepared = None
-                for path in created:
-                    self._remove_unheld_temp_file(path)
+                self._temporary_sources.discard_unused(created)
         try:
             self._jwl_import_finished.emit(request, prepared, error)
         except RuntimeError:
             # The QObject can be gone if a worker outlived the bounded shutdown wait.
-            with self._temp_file_lock:
-                for path in created:
-                    self._remove_unheld_temp_file(path)
+            self._temporary_sources.discard_unused(created)
 
     @Slot(object, object, str)
     def _on_jwl_import_finished(
@@ -503,88 +493,14 @@ class WifiReceiveSession(QObject):
 
     def acquire_preview_source(self, path: str) -> Callable[[], None] | None:
         """Acquire a temporary source for playback without transferring ownership."""
-        with self._temp_file_lock:
-            if path not in self._wifi_tmp_files:
-                return None
-            release = self.hold_temp_files((path,))
-        return lambda: release(())
+        return self._temporary_sources.acquire(path)
 
     def hold_temp_files(
         self,
         paths: tuple[str, ...],
     ) -> Callable[[tuple[str, ...]], None]:
         """Keep temporary sources alive for an active consumer."""
-        with self._temp_file_lock:
-            held = self._wifi_tmp_files.intersection(paths)
-            self._temp_file_holds.update(held)
-
-        def release(retained: tuple[str, ...]) -> None:
-            # The decoder and metadata reader can finish on worker threads.
-            with self._temp_file_lock:
-                if not held:
-                    return
-                transferred = held.intersection(retained)
-                self._wifi_tmp_files.difference_update(transferred)
-                self._pending_temp_removals.difference_update(transferred)
-                for path in held:
-                    self._temp_file_holds[path] -= 1
-                    if self._temp_file_holds[path] == 0:
-                        del self._temp_file_holds[path]
-                        self._remove_unheld_temp_file(path)
-                held.clear()
-
-        return release
-
-    def _remove_unheld_temp_file(self, path: str) -> None:
-        if (
-            path not in self._wifi_tmp_files
-            or self._temp_file_holds[path]
-            or path in self._media_ids_by_path
-        ):
-            self._pending_temp_removals.discard(path)
-            return
-        if self._profile_media_store.remove_file(path) or self._temp_file_is_missing(path):
-            self._wifi_tmp_files.discard(path)
-            self._pending_temp_removals.discard(path)
-        elif not self._closed:
-            schedule = not self._pending_temp_removals
-            self._pending_temp_removals.add(path)
-            if schedule:
-                self._temp_file_retry_needed.emit()
-
-    @staticmethod
-    def _temp_file_is_missing(path: str) -> bool:
-        try:
-            Path(path).lstat()
-        except FileNotFoundError:
-            return True
-        except OSError:
-            pass
-        return False
-
-    @Slot()
-    def _schedule_temp_file_retry(self) -> None:
-        with self._temp_file_lock:
-            if not self._closed and self._pending_temp_removals:
-                # A new batch starts at the initial delay, even if an emptied batch
-                # had a timer scheduled farther out.
-                self._temp_file_retry.start(_TEMP_RETRY_INITIAL_MS)
-
-    @Slot()
-    def _retry_temp_file_removals(self) -> None:
-        with self._temp_file_lock:
-            if self._closed:
-                return
-            for path in tuple(self._pending_temp_removals):
-                self._remove_unheld_temp_file(path)
-            if self._pending_temp_removals:
-                delay = min(self._temp_file_retry.interval() * 2, _TEMP_RETRY_MAX_MS)
-                self._temp_file_retry.start(delay)
-
-    def _cleanup_temp_files(self) -> None:
-        with self._temp_file_lock:
-            for path in tuple(self._wifi_tmp_files):
-                self._remove_unheld_temp_file(path)
+        return self._temporary_sources.hold(paths)
 
     def _append_received(self, entry: dict[str, Any], *, resolve_title: bool = False) -> None:
         if not entry.get("type"):
@@ -597,7 +513,7 @@ class WifiReceiveSession(QObject):
             self._received_files[media_id] = entry
             path = entry["path"]
             self._media_ids_by_path.setdefault(path, {})[media_id] = None
-            self._pending_temp_removals.discard(path)
+            self._temporary_sources.cancel_retry(path)
         self.media_added.emit(dict(entry))
 
     def received_entries(self) -> list[dict[str, Any]]:
@@ -627,8 +543,7 @@ class WifiReceiveSession(QObject):
             if not media_ids:
                 del self._media_ids_by_path[path]
         self.media_removed.emit(media_id)
-        with self._temp_file_lock:
-            self._remove_unheld_temp_file(path)
+        self._temporary_sources.discard_unused((path,))
 
     def cleanup(self) -> None:
         """Stop the server and drain import workers before app teardown."""
@@ -636,8 +551,6 @@ class WifiReceiveSession(QObject):
             if self._closed:
                 return
             self._closed = True
-            self._pending_temp_removals.clear()
-        self._temp_file_retry.stop()
         self._cancel_jwl_imports()
         try:
             self._server.stop(wait=True)
@@ -650,4 +563,4 @@ class WifiReceiveSession(QObject):
                 finally:
                     if self._jwl_workers.shutdown(timeout=3.0):
                         log.warning("Wi-Fi JWL import did not stop within 3 seconds")
-                    self._cleanup_temp_files()
+                    self._temporary_sources.discard_unused()
