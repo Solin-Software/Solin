@@ -5,6 +5,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from threading import Event
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +17,7 @@ from solin.core.scenes.ipc_protocol import (  # noqa: E402
     write_envelope,
 )
 from solin.core.scenes.idle import IdleScreenState  # noqa: E402
+from solin.core.scenes.media_control import MediaPlaybackState  # noqa: E402
 
 
 def _respond(request: SceneIpcEnvelope, message_type: str, payload: dict[str, object]) -> None:
@@ -40,6 +42,27 @@ def _ack(request: SceneIpcEnvelope) -> None:
         "ack",
         {"applied": True, "error_code": "", "error_message": ""},
     )
+
+
+def _media_stopped(request: SceneIpcEnvelope, *, path: object = "") -> None:
+    write_envelope(sys.stdout.buffer, SceneIpcEnvelope(
+        message_type="media_playback_state",
+        request_id=request.request_id,
+        session_id=request.session_id,
+        process_generation=request.process_generation,
+        sequence=0,
+        document_revision=0,
+        deadline_monotonic_ms=int(time.monotonic() * 1000) + 2000,
+        payload={
+            "state": int(MediaPlaybackState.STOPPED),
+            "position_ms": 0,
+            "duration_ms": 0,
+            "path": path,
+            "error_code": "",
+            "slot": request.payload["slot"],
+            "audio_silent": True,
+        },
+    ))
 
 
 def _idle_state(request: SceneIpcEnvelope) -> IdleScreenState | None:
@@ -68,12 +91,22 @@ def _record_idle(request: SceneIpcEnvelope, state: IdleScreenState, marker: Path
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) >= 2 else "normal"
     marker = Path(sys.argv[2]) if len(sys.argv) >= 3 else None
+    late_camera_reply = mode in {"late_camera_before_open_ack", "late_camera_after_open_ack"}
+    track_media_lifetime = late_camera_reply or mode in {"media_lifetime", "media_lifetime_ignore_stop"}
+    media_source: SceneIpcEnvelope | None = None
+    unavailable_open: SceneIpcEnvelope | None = None
+    camera_request: SceneIpcEnvelope | None = None
+    hello_request: SceneIpcEnvelope | None = None
     crash_this_generation = mode == "crash_first" and marker is not None and not marker.exists()
     recording_path = ""
     while request := read_envelope(sys.stdin.buffer):
         if request.process_generation != os.environ["SOLIN_MEDIA_ENGINE_PROCESS_GENERATION"]:
             return 70
         if request.message_type == "hello":
+            hello_request = request
+            if mode == "wait_for_eof_before_hello_ack" and marker is not None:
+                marker.touch()
+                continue
             _respond(
                 request,
                 "hello_ack",
@@ -291,6 +324,9 @@ def main() -> int:
         }:
             _ack(request)
         elif request.message_type == "list_local_cameras":
+            if late_camera_reply:
+                camera_request = request
+                continue
             _respond(
                 request,
                 "local_camera_list",
@@ -363,19 +399,80 @@ def main() -> int:
             if set(request.payload) != {"content_media_epoch"}:
                 return 73
             _ack(request)
+            if mode == "write_on_listener_stop":
+                _respond(request, "source_health", {
+                    "source_id": "trigger-stop",
+                    "status": "stopped",
+                    "configuration_id": "",
+                    "error_code": "",
+                    "message": "",
+                })
         elif request.message_type == "reconcile_local_cameras":
+            _ack(request)
+        elif request.message_type == "open_media" and track_media_lifetime:
+            path = request.payload["path"]
+            if path in {"unavailable.mp4", "expired.mp4"}:
+                unavailable_open = request
+                continue
+            if path == "reject.mp4":
+                _respond(request, "ack", {
+                    "applied": False, "error_code": "media_open_failed", "error_message": "",
+                })
+                _media_stopped(request)
+                continue
+            if path == "crash.mp4":
+                return 71
+            media_source = request
+            if camera_request is not None:
+                if mode == "late_camera_after_open_ack":
+                    _ack(request)
+                _respond(camera_request, "error", {
+                    "error_code": "deadline_exceeded",
+                    "error_message": "The camera discovery request could not be completed",
+                })
+                camera_request = None
+                if mode == "late_camera_before_open_ack":
+                    _ack(request)
+            else:
+                _ack(request)
+        elif request.message_type == "control_media" and track_media_lifetime:
+            if unavailable_open is not None:
+                if unavailable_open.payload["path"] == "expired.mp4":
+                    _respond(unavailable_open, "error", {
+                        "error_code": "deadline_exceeded", "error_message": "",
+                    })
+                else:
+                    _respond(unavailable_open, "ack", {
+                        "applied": False, "error_code": "runtime_unavailable", "error_message": "",
+                    })
+                unavailable_open = None
+            if media_source is not None:
+                closed = request.payload["action"] == "close"
+                _media_stopped(media_source, path="" if closed else media_source.payload["path"])
+                if closed:
+                    media_source = None
             _ack(request)
         elif request.message_type == "cancel_preparation":
             continue  # fire-and-forget notifications — no response
-        elif request.message_type == "stop":
-            if mode == "ignore_stop":
-                continue
-            if mode == "slow_clean_stop" and marker is not None:
-                time.sleep(0.2)
-                marker.write_text("clean", encoding="utf-8")
-            return 0
         else:
             return 72
+
+    # Simulate work a sidecar might still be doing after its input closes.
+    if mode in {"ignore_stop", "media_lifetime_ignore_stop"}:
+        Event().wait()
+    if mode in {"write_on_stop", "write_on_listener_stop"} and hello_request is not None:
+        # Exceed the pipe capacity so the child needs an active reader to exit.
+        for _ in range(1024):
+            _respond(hello_request, "source_health", {
+                "source_id": "shutdown-source",
+                "status": "stopped",
+                "configuration_id": "",
+                "error_code": "",
+                "message": "x" * 1024,
+            })
+    if mode == "slow_clean_stop" and marker is not None:
+        time.sleep(0.2)
+        marker.write_text("clean", encoding="utf-8")
     return 0
 
 

@@ -1304,7 +1304,7 @@ def test_output_lifecycle_allows_bounded_broker_shutdown(
     transport._process_generation = engine.generation
     transport._document_revision = documents.document.revision
     sent: list[SceneIpcEnvelope] = []
-    monkeypatch.setattr(transport, "_write", sent.append)
+    monkeypatch.setattr(transport, "_write", lambda envelope, _process: sent.append(envelope))
     monkeypatch.setattr(engine, "set_output_enabled", transport.set_output_enabled)
 
     controller.set_output_enabled(BusId.VIRTUAL_CAMERA, enabled)

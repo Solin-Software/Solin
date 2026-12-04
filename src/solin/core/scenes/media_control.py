@@ -75,6 +75,11 @@ class MediaPlaybackNativeState:
     audio_silent: bool = False
     source_request_id: str = ""
 
+    @property
+    def source_released(self) -> bool:
+        """The sidecar retired the source identified by this snapshot."""
+        return self.state is MediaPlaybackState.STOPPED and not self.path
+
     def __post_init__(self) -> None:
         if not isinstance(self.state, MediaPlaybackState):
             raise ValueError("Invalid media playback state")

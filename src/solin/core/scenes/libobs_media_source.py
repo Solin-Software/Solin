@@ -6,6 +6,7 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any
@@ -85,6 +86,7 @@ class LibobsMediaSource:
         self._silence_hold_ms = silence_hold_ms
         self._audio_activity: MediaAudioActivity | None = None
         self._source: Any = None
+        self._closing_source: Any = None
         self._video_readiness: Any = None
         self._startup: _StartupTransport | None = None
         # The last explicit transport target survives startup acknowledgement.
@@ -188,14 +190,17 @@ class LibobsMediaSource:
         is_local_file: bool | None = None,
         volume_percent: int = 100,
         speed_percent: int = 100,
+        source_created: Callable[[Any], None] | None = None,
     ) -> bool:
         """Create a native decoder for ``path`` (local file or remote URL).
 
         ``is_local_file`` overrides the scheme-based guess (the app knows which);
         ``volume_percent`` / ``speed_percent`` set the initial volume and playback
-        rate (100 = unity / normal speed).
+        rate (100 = unity / normal speed). ``source_created`` receives the native
+        source before the input is assigned, including on opens that later fail.
         """
-        self.close()
+        if self._source is not None or self._closing_source is not None:
+            self.close()
         if not path:
             return False
         local = (not _is_remote(path)) if is_local_file is None else bool(is_local_file)
@@ -234,6 +239,8 @@ class LibobsMediaSource:
         self._source = source
         self._startup = _StartupTransport(STATE_PLAYING if autoplay else STATE_PAUSED)
         try:
+            if source_created is not None:
+                source_created(source)
             self._video_readiness = self._runtime.watch_source_video(source)
         except Exception:  # noqa: BLE001 - release a candidate whose preparation could not start
             self.close()
@@ -474,6 +481,10 @@ class LibobsMediaSource:
         outputs stop showing it, or when ready content replaces it. Keeping the
         source for a transition must not keep its decoder or input open.
         """
+        if self._closing_source is not None:
+            # A previous fallback close already detached the source and still
+            # owns its native reference. Finish releasing it before retiring.
+            self.close()
         source = self._source
         if source is not None:
             try:
@@ -518,14 +529,15 @@ class LibobsMediaSource:
         return source
 
     def close(self) -> None:
-        source = self._detach_source()
+        source = self._closing_source
         if source is None:
-            return
-        try:
-            source.media_stop()
-        except Exception:  # noqa: BLE001 - libobs boundary
-            log.debug("media_stop during close errored", exc_info=True)
-        try:
-            source.release()
-        except Exception:  # noqa: BLE001 - libobs boundary
-            log.debug("media source release errored", exc_info=True)
+            source = self._detach_source()
+            if source is None:
+                return
+            self._closing_source = source
+            try:
+                source.media_stop()
+            except Exception:  # noqa: BLE001 - releasing the native reference is still required
+                log.debug("media_stop during close errored", exc_info=True)
+        source.release()
+        self._closing_source = None
