@@ -161,7 +161,6 @@ class MainWindowUiHandlers:
     stop_projection: Callable[..., Any]
     project_tab_frame: Callable[..., Any]
     browser_media_destination: Callable[..., Any]
-    wifi_media_received: Callable[..., Any]
     wifi_add_single: Callable[..., Any]
     wifi_add_all: Callable[..., Any]
     wifi_play: Callable[..., Any]
@@ -420,7 +419,6 @@ class MainWindowUiController:
                 stop_projection=handlers.stop_projection,
                 project_tab_frame=handlers.project_tab_frame,
                 browser_media_destination=handlers.browser_media_destination,
-                wifi_media_received=handlers.wifi_media_received,
                 wifi_add_single=handlers.wifi_add_single,
                 wifi_add_all=handlers.wifi_add_all,
                 wifi_play=handlers.wifi_play,

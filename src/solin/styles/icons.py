@@ -27,6 +27,7 @@ ICON_RAISED_HAND_FILLED: str
 ICON_REMOTE_CONTROL: str
 ICON_SLIDERS: str
 ICON_VIDEO: str
+ICON_FILE: str
 ICON_ZOOM: str
 
 # Flag configuration
@@ -163,6 +164,7 @@ _ICON_NAMES = frozenset(
         "ICON_VIDEO",
         "ICON_CAMERA",
         "ICON_IMAGE",
+        "ICON_FILE",
         "ICON_CLOSE",
         "ICON_MORE_VERT",
         "ICON_MORE_HORIZ",
@@ -378,6 +380,13 @@ def _build_icon_svg(name: str) -> str:
             '<path d="M14.5 4.5 16.2 7H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3.8l1.7-2.5z"/>'
             '<circle cx="12" cy="13" r="3.5"/>'
             "</svg>"
+        )
+    elif name == "ICON_FILE":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+            ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+            '<path d="M14 2v6h6"/></svg>'
         )
     elif name == "ICON_IMAGE":
         return (

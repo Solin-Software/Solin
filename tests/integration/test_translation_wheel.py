@@ -16,6 +16,7 @@ from tests._paths import REPO_ROOT
 
 
 pytestmark = pytest.mark.integration
+BUILD_WHEEL = "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])"
 
 
 def _run_python(directory: Path, script: str, *arguments: Path) -> None:
@@ -37,8 +38,7 @@ def _run_python(directory: Path, script: str, *arguments: Path) -> None:
     assert result.returncode == 0, result.stdout
 
 
-def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(tmp_path):
-    repository = tmp_path / "repository"
+def _copy_project(repository: Path) -> None:
     shutil.copytree(
         REPO_ROOT / "src",
         repository / "src",
@@ -52,6 +52,45 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
     for filename in ("__init__.py", "setuptools_commands.py", "compile_translations.py"):
         shutil.copy2(REPO_ROOT / "scripts" / filename, repository / "scripts" / filename)
 
+
+def test_incremental_wheel_excludes_removed_modules_and_package_data(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    retired = {
+        "solin/widgets/retired_wheel_widget.py": "# A widget from the previous revision.\n",
+        "solin/qml/Solin/RetiredWheelView.qml": "import QtQuick\nItem {}\n",
+    }
+    for relative, contents in retired.items():
+        (repository / "src" / relative).write_text(contents, encoding="utf-8")
+
+    first = tmp_path / "first"
+    first.mkdir()
+    _run_python(repository, BUILD_WHEEL, first)
+    [wheel] = first.glob("*.whl")
+    with ZipFile(wheel) as archive:
+        assert retired.keys() <= set(archive.namelist())
+
+    for relative in retired:
+        (repository / "src" / relative).unlink()
+        assert (repository / "build" / "lib" / relative).is_file()
+
+    second = tmp_path / "second"
+    second.mkdir()
+    _run_python(repository, BUILD_WHEEL, second)
+    [wheel] = second.glob("*.whl")
+    with ZipFile(wheel) as archive:
+        files = set(archive.namelist())
+        assert not (stale := retired.keys() & files), stale
+        assert {
+            "solin/widgets/__init__.py",
+            "solin/qml/Solin/qmldir",
+            "solin/resources/translations/solin_en.qm",
+        } <= files
+
+
+def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
     source = repository / "src" / "solin" / "resources" / "translations"
     catalogs = {path.stem for path in source.glob("*.ts")}
     locales = {path.stem for path in (source / "locales").glob("*.json")}
@@ -82,11 +121,7 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
 
     [sdist_root] = extracted.iterdir()
     # The unpacked sdist is the only project input to this backend invocation.
-    _run_python(
-        sdist_root,
-        "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])",
-        artifacts,
-    )
+    _run_python(sdist_root, BUILD_WHEEL, artifacts)
     [wheel] = artifacts.glob("*.whl")
     installed = tmp_path / "site-packages"
     with ZipFile(wheel) as archive:

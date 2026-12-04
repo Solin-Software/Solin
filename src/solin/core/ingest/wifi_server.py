@@ -27,6 +27,7 @@ import socket
 import threading
 import time
 import uuid
+from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Callable, Optional
@@ -124,8 +125,7 @@ def build_upload_html(
     """
     Generate upload page HTML with localized text and an injected theme.
 
-    Expected keys: lang, title, subtitle, btn_label, success, error,
-    drop_hint, and no_port.
+    Expected keys: lang, title, subtitle, btn_label, success, error, and drop_hint.
     """
     lang = _html_language_tag(labels.get("lang", "en"))
     title = html.escape(labels.get("title", "Send Media"), quote=True)
@@ -434,6 +434,11 @@ def make_handler(token: str, html: str,
 
 # ── WifiReceiveServer ─────────────────────────────────────────────────────────
 
+class WifiReceiveStartError(StrEnum):
+    PORT_UNAVAILABLE = "port_unavailable"
+    BIND_FAILED = "bind_failed"
+
+
 class WifiReceiveServer(QObject):
     """
     Manage the Wi-Fi receive HTTP server lifecycle.
@@ -442,7 +447,7 @@ class WifiReceiveServer(QObject):
       server_started(ip, port, url) — server started successfully
       server_stopped() — server stopped manually or due to inactivity
       file_received(path, orig_name) — each successfully received file
-      error_occurred(message) — server could not start
+      error_occurred(code) — server could not start
       inactivity_stopped() — server stopped specifically due to inactivity
     """
 
@@ -469,9 +474,7 @@ class WifiReceiveServer(QObject):
         self._generation:    int                        = 0
         self._stopping:      bool                       = False
         self._shutdown_inactivity: bool                 = False
-        self._pending_start: Optional[
-            dict[str, str] | tuple[dict[str, str], dict[str, str]]
-        ] = None
+        self._pending_start: tuple[dict[str, str], dict[str, str]] | None = None
         # True while the Wi-Fi receive window is visible to the user.
         # Suspend the inactivity timer while open; restart it on close
         # (i.e. update _last_activity when the window closes).
@@ -546,12 +549,7 @@ class WifiReceiveServer(QObject):
 
         port = _find_free_port(*_PORT_RANGE)
         if port is None:
-            self.error_occurred.emit(
-                html_labels.get(
-                    "no_port",
-                    "No network port is available in the configured range.",
-                )
-            )
+            self.error_occurred.emit(WifiReceiveStartError.PORT_UNAVAILABLE.value)
             return False
 
         self._token = uuid.uuid4().hex[:12]   # short but sufficiently random token
@@ -573,8 +571,9 @@ class WifiReceiveServer(QObject):
 
         try:
             server = HTTPServer(("", port), handler_cls)
-        except OSError as exc:
-            self.error_occurred.emit(str(exc))
+        except OSError:
+            log.warning("Could not bind Wi-Fi receive server on port %d", port, exc_info=True)
+            self.error_occurred.emit(WifiReceiveStartError.BIND_FAILED.value)
             return False
 
         self._server = server
@@ -612,13 +611,13 @@ class WifiReceiveServer(QObject):
                         self._shutdown_inactivity,
                     )
             return
-        if not self.is_running:
+        server = self._server
+        if server is None:
             return
         timer = self._inactivity_timer
         if timer.isActive():
             timer.stop()
 
-        server = self._server
         server_thread = self._thread
         generation = self._generation
         self._server = None
@@ -711,6 +710,7 @@ class WifiReceiveServer(QObject):
 
 __all__ = [
     "WifiReceiveServer",
+    "WifiReceiveStartError",
     "build_upload_html",
     "get_local_ip",
     "make_handler",

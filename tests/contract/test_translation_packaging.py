@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Event
 
 import pytest
 from setuptools import Distribution
+from setuptools.errors import OptionError
 
 from scripts.setuptools_commands import BuildPy
 from solin.core.i18n import compiler
@@ -53,8 +59,10 @@ def test_sdist_carries_sources_and_build_adapters_without_generated_catalogs():
 
 
 @pytest.fixture
-def build_command(tmp_path):
+def build_command(tmp_path_factory):
     """Exercise setuptools copying with source and output trees owned by this test."""
+    # Setuptools memoizes paths, so a removed test directory must not be reused.
+    tmp_path = tmp_path_factory.mktemp("translation-wheel")
     source = tmp_path / "src" / "solin"
     translations = source / "resources" / "translations"
     locales = translations / "locales"
@@ -98,7 +106,8 @@ def test_wheel_build_stages_catalogs_outside_delivery_tree_and_reports_copied_ou
     staging = Path(command.get_finalized_command("build").build_base) / "translations" / "wheel"
     calls = []
 
-    def compile_catalogs(source_dir, output_dir):
+    @contextmanager
+    def prepared_catalogs(source_dir, output_dir, *, validate_cache):
         calls.append((source_dir, output_dir))
         assert output_dir == staging
         assert not compiled.exists(), "A tracked binary bypassed compilation"
@@ -106,9 +115,9 @@ def test_wheel_build_stages_catalogs_outside_delivery_tree_and_reports_copied_ou
         (output_dir / compiled.name).write_bytes(b"current binary")
         (output_dir / ".solin-translations.json").write_text("{}", encoding="utf-8")
         (output_dir / ".solin-translations.lock").write_bytes(b"\0")
-        return [output_dir / compiled.name]
+        yield [output_dir / compiled.name]
 
-    monkeypatch.setattr(compiler, "compile_catalogs", compile_catalogs)
+    monkeypatch.setattr(compiler, "prepared_catalogs", prepared_catalogs)
     command.run()
 
     assert calls == [(source, staging)]
@@ -129,7 +138,8 @@ def test_repeated_build_preserves_staging_cache_and_replaces_future_dated_delive
     staging = Path(command.get_finalized_command("build").build_base) / "translations" / "wheel"
     calls = []
 
-    def compile_catalogs(source_dir, output_dir):
+    @contextmanager
+    def prepared_catalogs(source_dir, output_dir, *, validate_cache):
         calls.append(output_dir)
         manifest = output_dir / ".solin-translations.json"
         lock = output_dir / ".solin-translations.lock"
@@ -142,9 +152,9 @@ def test_repeated_build_preserves_staging_cache_and_replaces_future_dated_delive
         else:
             assert manifest.read_text(encoding="utf-8") == "cached fingerprint"
             assert lock.read_bytes() == b"stable lock"
-        return [catalog]
+        yield [catalog]
 
-    monkeypatch.setattr(compiler, "compile_catalogs", compile_catalogs)
+    monkeypatch.setattr(compiler, "prepared_catalogs", prepared_catalogs)
     command.run()
     delivered = output / "solin_en.qm"
     delivered.write_bytes(b"future dated stale translation")
@@ -158,6 +168,125 @@ def test_repeated_build_preserves_staging_cache_and_replaces_future_dated_delive
     assert command.force == previous_force
 
 
+def test_wheel_waits_for_cache_cleanup_before_enumerating_shared_catalogs(build_command, monkeypatch):
+    command, source, output = build_command
+    (source / "solin_en.ts").write_text('<TS version="2.1" language="en"/>', encoding="utf-8")
+    cache = Path(command.get_finalized_command("build").build_base) / "translations" / "wheel"
+    cache.mkdir(parents=True)
+    work = cache / ".solin-translations-in-progress"
+    work_created = Event()
+    finish_work = Event()
+    output_lock = compiler._output_lock
+
+    def compile_in_parallel():
+        with output_lock(cache):
+            work.mkdir()
+            try:
+                work_created.set()
+                assert finish_work.wait(timeout=10)
+            finally:
+                work.rmdir()
+
+    @contextmanager
+    def allow_cleanup_before_acquiring_lock(path):
+        finish_work.set()
+        with output_lock(path):
+            yield
+
+    iterdir = type(cache).iterdir
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        owner = pool.submit(compile_in_parallel)
+        assert work_created.wait(timeout=10)
+
+        def enumerate_after_cleanup(path):
+            if path == work:
+                # Complete the other build between is_dir() and enumeration.
+                finish_work.set()
+                owner.result(timeout=10)
+            return iterdir(path)
+
+        monkeypatch.setattr(compiler, "_output_lock", allow_cleanup_before_acquiring_lock)
+        monkeypatch.setattr(type(cache), "iterdir", enumerate_after_cleanup)
+        try:
+            command.run()
+        finally:
+            finish_work.set()
+        owner.result(timeout=10)
+
+    assert (output / "solin_en.qm").is_file()
+
+
+def test_wheel_copies_catalogs_before_releasing_the_cache(build_command, monkeypatch):
+    command, source, output = build_command
+    (source / "solin_en.ts").write_text('<TS version="2.1" language="en"/>', encoding="utf-8")
+    output_lock = compiler._output_lock
+    catalog = None
+
+    @contextmanager
+    def prune_after_release(cache):
+        nonlocal catalog
+        with output_lock(cache):
+            yield
+        # Another build can prune a locale as soon as the cache becomes available.
+        with output_lock(cache):
+            catalog = cache / "solin_en.qm"
+            catalog.unlink()
+
+    monkeypatch.setattr(compiler, "_output_lock", prune_after_release)
+    command.run()
+
+    assert catalog is not None and not catalog.exists()
+    assert (output / "solin_en.qm").is_file()
+
+
+@pytest.mark.parametrize(
+    "linked_directory", ["wheel", "cache_parent", "cache_root", "cache_child", "cache_lock"],
+)
+def test_wheel_build_rejects_staging_links_before_copying(
+    build_command, linked_directory,
+):
+    command, source, output = build_command
+    staged_module = Path(command.build_lib) / "solin" / "__init__.py"
+    staged_module.parent.mkdir(parents=True)
+    staged_module.write_bytes(b"# previous wheel\n")
+    staged_catalog = output / "solin_en.qm"
+    if linked_directory != "wheel":
+        output.mkdir(parents=True)
+        staged_catalog.write_bytes(b"previous catalog")
+    command.force = True
+    cache = Path(command.get_finalized_command("build").build_base) / "translations" / "wheel"
+    link = {
+        "wheel": output,
+        "cache_parent": cache.parent,
+        "cache_root": cache,
+        "cache_child": cache / "interrupted-build",
+        "cache_lock": cache / ".solin-translations.lock",
+    }[linked_directory]
+    link.parent.mkdir(parents=True)
+    if sys.platform == "win32":
+        result = subprocess.run(
+            ["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(source)],
+            capture_output=True, check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert link.is_junction()
+    else:
+        link.symlink_to(source, target_is_directory=True)
+    before = {path.relative_to(source): path.read_bytes() for path in source.rglob("*") if path.is_file()}
+
+    expected_error = (
+        compiler.TranslationCompilationError if linked_directory == "cache_lock" else OptionError
+    )
+    with pytest.raises(expected_error, match="link"):
+        command.run()
+
+    assert link.samefile(source)
+    assert {path.relative_to(source): path.read_bytes() for path in source.rglob("*") if path.is_file()} == before
+    assert staged_module.read_bytes() == b"# previous wheel\n"
+    if linked_directory != "wheel":
+        assert staged_catalog.read_bytes() == b"previous catalog"
+
+
 @pytest.mark.parametrize("mode", ["editable_mode", "dry_run"])
 def test_editable_and_dry_run_builds_never_invoke_the_compiler(build_command, monkeypatch, mode):
     command, _, output = build_command
@@ -166,7 +295,7 @@ def test_editable_and_dry_run_builds_never_invoke_the_compiler(build_command, mo
     def unexpected(*args, **kwargs):
         pytest.fail("Non-delivery builds must not prepare translation catalogs")
 
-    monkeypatch.setattr(compiler, "compile_catalogs", unexpected)
+    monkeypatch.setattr(compiler, "prepared_catalogs", unexpected)
     command.run()
     assert not list(output.glob("*.qm"))
 
@@ -174,9 +303,9 @@ def test_editable_and_dry_run_builds_never_invoke_the_compiler(build_command, mo
 def test_wheel_build_propagates_compilation_failure(build_command, monkeypatch):
     command, _, _ = build_command
 
-    def fail(source_dir: Path, output_dir: Path):
+    def fail(source_dir: Path, output_dir: Path, *, validate_cache):
         raise compiler.TranslationCompilationError("invalid source catalog")
 
-    monkeypatch.setattr(compiler, "compile_catalogs", fail)
+    monkeypatch.setattr(compiler, "prepared_catalogs", fail)
     with pytest.raises(compiler.TranslationCompilationError, match="invalid source catalog"):
         command.run()

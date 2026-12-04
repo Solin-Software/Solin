@@ -40,58 +40,21 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: root.compactHeader ? 116 : 70
 
-            RowLayout {
+            AppPageHeader {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: 70
-                anchors.leftMargin: root.sideMargin
-                anchors.rightMargin: root.sideMargin
-                spacing: 14
-
-                Rectangle {
-                    Layout.preferredWidth: 40
-                    Layout.preferredHeight: 40
-                    Layout.alignment: Qt.AlignVCenter
-                    radius: 11
-                    color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
-                    border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.28)
-                    border.width: 1
-                    TimerIcon {
-                        anchors.centerIn: parent
-                        width: 20; height: 20
-                        rasterSize: 40
-                        iconName: "clock"
-                        tint: root.accentText
-                    }
+                sideMargin: root.sideMargin
+                title: qsTr("Timer")
+                subtitle: root.mode === 0
+                    ? qsTr("Clock & meeting parts on a dedicated monitor")
+                    : qsTr("Project a countdown on the media window")
+                icon: TimerIcon {
+                    iconName: "clock"
+                    tint: root.accentText
                 }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 2
-                    Text {
-                        Layout.fillWidth: true
-                        text: qsTr("Timer")
-                        color: root.textPrimary
-                        font.pixelSize: 20
-                        font.weight: Font.Bold
-                        horizontalAlignment: Text.AlignLeft
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: root.mode === 0
-                              ? qsTr("Clock & meeting parts on a dedicated monitor")
-                              : qsTr("Project a countdown on the media window")
-                        color: root.textMuted
-                        font.pixelSize: 12
-                        horizontalAlignment: Text.AlignLeft
-                        elide: Text.ElideRight
-                    }
-                }
-
-                TimerSegment {
+                actions: TimerSegment {
                     objectName: "timerModeSelectorWide"
                     visible: !root.compactHeader
                     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
