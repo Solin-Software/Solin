@@ -6501,90 +6501,64 @@ No se pudo restaurar el archivo anterior de la lista de reproducción.
 <context>
     <name>RemoteControlSetupDialog</name>
     <message>
-        <source>Set up a device</source>
-        <translation type="vanished">Configurar un dispositivo</translation>
-    </message>
-    <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="31"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Escanee una vez para abrir la configuración segura en su teléfono o tableta.</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Generating QR code…</source>
-        <translation>Generando código QR…</translation>
-    </message>
-    <message>
-        <location line="-5"/>
-        <location line="+21"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="32"/>
         <source>1  Scan the QR code</source>
         <translation>1  Escanee el código QR</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="34"/>
         <source>Keep Solin open and connect both devices to the same local network. The guide explains the certificate and app installation.</source>
         <translation>Mantenga Solin abierto y conecte ambos dispositivos a la misma red local. La guía explica la instalación del certificado y de la aplicación.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+6"/>
-        <source>Copy setup address</source>
-        <translation>Copiar dirección de configuración</translation>
-    </message>
-    <message>
-        <location line="+7"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="44"/>
         <source>On the first opening, the browser may show a privacy warning. Confirm that the local address matches, choose Advanced or Show Details, and continue only to this address. The warning disappears after the certificate is trusted.</source>
         <translation>Al abrirlo por primera vez, es posible que el navegador muestre una advertencia de privacidad. Confirme que la dirección local coincide, elija Opciones avanzadas o Mostrar detalles y continúe solo a esta dirección. La advertencia desaparecerá una vez que se confíe en el certificado.</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+12"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="60"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="72"/>
         <source>VERIFICATION CODE</source>
         <translation>CÓDIGO DE VERIFICACIÓN</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="76"/>
         <source>Compare this code on the device before installing the certificate.</source>
         <translation>Compare este código en el dispositivo antes de instalar el certificado.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+15"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="86"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="101"/>
         <source>Show full SHA-256 fingerprint</source>
         <translation>Mostrar huella digital SHA-256 completa</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="132"/>
         <source>Save certificate…</source>
         <translation>Guardar certificado…</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="142"/>
         <source>Done</source>
         <translation>Listo</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="+182"/>
-        <location line="+179"/>
-        <source>Could not generate the QR code. Copy the address instead.</source>
-        <translation>No se pudo generar el código QR. Copie la dirección en su lugar.</translation>
-    </message>
-    <message>
-        <location line="+40"/>
+        <location filename="../../ui/qml/settings/remote.py" line="711"/>
         <source>Save Solin certificate</source>
         <translation>Guardar certificado de Solin</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../../ui/qml/settings/remote.py" line="713"/>
         <source>Certificate files (*.cer)</source>
         <translation>Archivos de certificado (*.cer)</translation>
     </message>
     <message>
-        <source>Could not save certificate</source>
-        <translation type="vanished">No se pudo guardar el certificado</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location filename="../../ui/qml/settings/remote.py" line="294"/>
         <source>Choose another location and try again.</source>
         <translation>Elija otra ubicación e inténtelo de nuevo.</translation>
     </message>
@@ -9462,7 +9436,7 @@ Añada contenido, una cámara u otra escena.</translation>
     </message>
     <message>
         <location line="+86"/>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="-201"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="64"/>
         <source>Close</source>
         <translation>Cerrar</translation>
     </message>
@@ -9622,7 +9596,8 @@ Añada contenido, una cámara u otra escena.</translation>
         <translation>Guardado</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="-23"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="202"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="225"/>
         <source>Copied</source>
         <translation>copiado</translation>
     </message>
@@ -9784,6 +9759,23 @@ Añada contenido, una cámara u otra escena.</translation>
         <location filename="../../ui/qml/settings/remote.py" line="394"/>
         <source>Optional (fullscreen view only)</source>
         <translation>Opcional (solo vista en pantalla completa)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="156"/>
+        <source>Generating QR code…</source>
+        <translation>Generando código QR…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="654"/>
+        <source>Could not generate the QR code. Copy the address instead.</source>
+        <translation>No se pudo generar el código QR. Copie la dirección en su lugar.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="151"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="165"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="181"/>
+        <source>QR code</source>
+        <translation>Código QR</translation>
     </message>
 </context>
 <context>

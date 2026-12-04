@@ -6534,90 +6534,64 @@ Could not restore the previous playlist file.
 <context>
     <name>RemoteControlSetupDialog</name>
     <message>
-        <source>Set up a device</source>
-        <translation type="vanished">Налаштувати пристрій</translation>
-    </message>
-    <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="31"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Відскануйте один раз, щоб відкрити безпечне налаштування на телефоні або планшеті.</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Generating QR code…</source>
-        <translation>Створення QR-коду…</translation>
-    </message>
-    <message>
-        <location line="-5"/>
-        <location line="+21"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="32"/>
         <source>1  Scan the QR code</source>
         <translation>1  Відскануйте QR-код</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="34"/>
         <source>Keep Solin open and connect both devices to the same local network. The guide explains the certificate and app installation.</source>
         <translation>Тримайте Solin відкритим і під’єднайте обидва пристрої до однієї локальної мережі. У посібнику пояснюється, як встановити сертифікат і програму.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+6"/>
-        <source>Copy setup address</source>
-        <translation>Скопіювати адресу налаштування</translation>
-    </message>
-    <message>
-        <location line="+7"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="44"/>
         <source>On the first opening, the browser may show a privacy warning. Confirm that the local address matches, choose Advanced or Show Details, and continue only to this address. The warning disappears after the certificate is trusted.</source>
         <translation>Під час першого відкриття браузер може відобразити попередження про конфіденційність. Переконайтеся, що локальна адреса збігається, виберіть «Додатково» або «Показати деталі» і перейдіть лише за цією адресою. Попередження зникне після того, як сертифікат буде додано до довірених.</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+12"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="60"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="72"/>
         <source>VERIFICATION CODE</source>
         <translation>КОД ПЕРЕВІРКИ</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="76"/>
         <source>Compare this code on the device before installing the certificate.</source>
         <translation>Звірте цей код на пристрої перед встановленням сертифіката.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+15"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="86"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="101"/>
         <source>Show full SHA-256 fingerprint</source>
         <translation>Показати повний відбиток SHA-256</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="132"/>
         <source>Save certificate…</source>
         <translation>Зберегти сертифікат…</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="142"/>
         <source>Done</source>
         <translation>Готово</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="+182"/>
-        <location line="+179"/>
-        <source>Could not generate the QR code. Copy the address instead.</source>
-        <translation>Не вдалося згенерувати QR-код. Натомість скопіюйте адресу.</translation>
-    </message>
-    <message>
-        <location line="+40"/>
+        <location filename="../../ui/qml/settings/remote.py" line="711"/>
         <source>Save Solin certificate</source>
         <translation>Зберегти сертифікат Solin</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../../ui/qml/settings/remote.py" line="713"/>
         <source>Certificate files (*.cer)</source>
         <translation>Файли сертифіката (*.cer)</translation>
     </message>
     <message>
-        <source>Could not save certificate</source>
-        <translation type="vanished">Не вдалося зберегти сертифікат</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location filename="../../ui/qml/settings/remote.py" line="294"/>
         <source>Choose another location and try again.</source>
         <translation>Виберіть інше місце і спробуйте ще раз.</translation>
     </message>
@@ -9497,7 +9471,7 @@ Add content, a camera, or another scene.</source>
     </message>
     <message>
         <location line="+86"/>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="-201"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="64"/>
         <source>Close</source>
         <translation>Закрити</translation>
     </message>
@@ -9657,7 +9631,8 @@ Add content, a camera, or another scene.</source>
         <translation>Збережено</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="-23"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="202"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="225"/>
         <source>Copied</source>
         <translation>Скопійовано</translation>
     </message>
@@ -9819,6 +9794,23 @@ Add content, a camera, or another scene.</source>
         <location filename="../../ui/qml/settings/remote.py" line="394"/>
         <source>Optional (fullscreen view only)</source>
         <translation>Необов’язково (лише повноекранний перегляд)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="156"/>
+        <source>Generating QR code…</source>
+        <translation>Створення QR-коду…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="654"/>
+        <source>Could not generate the QR code. Copy the address instead.</source>
+        <translation>Не вдалося згенерувати QR-код. Натомість скопіюйте адресу.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="151"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="165"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="181"/>
+        <source>QR code</source>
+        <translation>QR-код</translation>
     </message>
 </context>
 <context>

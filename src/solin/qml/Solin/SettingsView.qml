@@ -410,5 +410,5 @@ Rectangle {
     SettingsTimeDialog { id: timeSelection }
     SettingsCongregationDialog { id: congregationSelection }
     SettingsShortcutDialog {}
-    SettingsRemoteSetup {}
+    SettingsRemoteAddressDialog {}
 }

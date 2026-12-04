@@ -93,6 +93,8 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
         files = {PurePosixPath(name) for name in archive.namelist() if not name.endswith("/")}
         assert {
             PurePosixPath("solin/qml/Solin/qmldir"),
+            PurePosixPath("solin/qml/Solin/AddressQrDialog.qml"),
+            PurePosixPath("solin/qml/Solin/SettingsRemoteAddressDialog.qml"),
             PurePosixPath("solin/qml/Solin/TimerToggle.qml"),
             PurePosixPath("solin/qml/Solin/Shell/qmldir"),
             PurePosixPath("solin/qml/Solin/Shell/QuickAccessToolbar.qml"),

@@ -245,6 +245,8 @@ Al abrir la dirección por primera vez, el navegador puede mostrar una advertenc
 
    Cuando el dispositivo confíe en el certificado, vuelva a abrir la guía de configuración y elija **Solin Media** o **Solin Timer** al final de la página. La guía muestra los controles remotos activos.
 
+   Para volver a entrar rápidamente, pulse **Código QR** junto a la dirección de la aplicación activa en los ajustes de acceso remoto de Solin. Escanee el código o copie la dirección.
+
 <!-- callout -->
 
 > **El certificado no da acceso**

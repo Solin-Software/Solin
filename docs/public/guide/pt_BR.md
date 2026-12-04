@@ -245,6 +245,8 @@ Na primeira abertura, o navegador pode mostrar um aviso de privacidade. Confira 
 
    Depois que o dispositivo confiar no certificado, reabra o guia de configuração e selecione **Solin Mídia** ou **Solin Cronômetro** no fim da página. O guia mostra os controles remotos ativos.
 
+   Nas próximas vezes, use **Código QR** ao lado do endereço da Mídia ou do Cronômetro em **Acesso remoto**. Escaneie o código ou copie o endereço.
+
 <!-- callout -->
 
 > **O certificado não concede acesso**

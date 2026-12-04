@@ -41,6 +41,8 @@ to the apps currently being served or a message when no remote controls are acti
 certificate. Its private key stays on the desktop. Trusting the certificate once on a device
 establishes a secure context for both apps, enabling Service Workers and standalone installation.
 Choose an app from the guide and install it from the app's install action or the browser menu.
+For direct access from a trusted device, the **QR code** button beside each active app's
+address in **Remote access** opens that app's QR code and copyable address.
 
 Renewing the 90-day server leaf hot-reloads TLS in place without replacing the Root CA or
 dropping active sessions. Changing the selected private IPv4 address restarts the listener on

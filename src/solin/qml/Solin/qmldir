@@ -1,4 +1,5 @@
 module Solin
+AddressQrDialog AddressQrDialog.qml
 AdvancedTimerPage AdvancedTimerPage.qml
 AnalogClockClassic AnalogClockClassic.qml
 AnalogClockFace AnalogClockFace.qml
@@ -62,7 +63,7 @@ SettingsGroupHeadingContent SettingsGroupHeadingContent.qml
 SettingsIcon SettingsIcon.qml
 SettingsPage SettingsPage.qml
 SettingsReleaseHistory SettingsReleaseHistory.qml
-SettingsRemoteSetup SettingsRemoteSetup.qml
+SettingsRemoteAddressDialog SettingsRemoteAddressDialog.qml
 SettingsRow SettingsRow.qml
 SettingsSectionHeader SettingsSectionHeader.qml
 SettingsSelectionDialog SettingsSelectionDialog.qml

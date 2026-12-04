@@ -245,6 +245,8 @@ On the first visit, the browser may show a privacy warning. Confirm that the loc
 
    Once your device trusts the certificate, reopen the shared setup guide and choose **Solin Media** or **Solin Timer** at the bottom. The guide lists the remote controls that are currently active.
 
+   For quick access later, open **QR code** beside the active app's address in Solin's remote access settings. Scan the code or copy the address.
+
 <!-- callout -->
 
 > **The certificate does not grant access**

@@ -245,6 +245,8 @@ L’accès à distance utilise HTTPS. Solin génère un certificat de sécurité
 
    Une fois le certificat approuvé sur l’appareil, rouvrez le guide de configuration et choisissez **Solin Media** ou **Solin Timer** en bas de la page. Le guide affiche les contrôles à distance actifs.
 
+   Pour y accéder rapidement par la suite, cliquez sur **Code QR** à côté de l’adresse de l’application active dans les paramètres d’accès à distance de Solin. Scannez le code ou copiez l’adresse.
+
 <!-- callout -->
 
 > **Le certificat ne donne pas accès**
