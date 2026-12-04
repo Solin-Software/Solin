@@ -219,6 +219,7 @@ class MediaProjectionController:
         *,
         keep_expanded: bool = False,
         announce_song: bool = False,
+        source_lease: Callable[[], Callable[[], None] | None] | None = None,
     ) -> bool:
         if not url.strip():
             return False
@@ -233,7 +234,8 @@ class MediaProjectionController:
             items, playback_order, index=index, from_saved_playlist=from_saved_playlist
         )
         return self._project_video(
-            url, title, queue, keep_expanded=keep_expanded, announce_song=announce_song
+            url, title, queue, keep_expanded=keep_expanded, announce_song=announce_song,
+            source_lease=source_lease,
         )
 
     def on_media_ended(self) -> None:
@@ -259,6 +261,7 @@ class MediaProjectionController:
         keep_expanded: bool,
         announce_song: bool = False,
         start_paused: bool = False,
+        source_lease: Callable[[], Callable[[], None] | None] | None = None,
     ) -> bool:
         context = self._context
         media_item = queue.current_item
@@ -317,13 +320,15 @@ class MediaProjectionController:
             )
             open_paused = start_paused or (profile_paused and not announce) or wait_for_auto_share
             session_id = self._session.session_id
-            context.media_controller.start_playback(
-                self._playback_request(
-                    media_item or {"url": url},
-                    source=url,
-                    autoplay=not open_paused,
-                )
+            request = self._playback_request(
+                media_item or {"url": url},
+                source=url,
+                autoplay=not open_paused,
             )
+            if source_lease is None:
+                context.media_controller.start_playback(request)
+            else:
+                context.media_controller.start_playback(request, source_lease=source_lease)
         if self._session.session_id != session_id:
             return False
         self._handlers.update_projection_status(

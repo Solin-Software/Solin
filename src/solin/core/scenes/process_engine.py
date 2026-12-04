@@ -374,6 +374,9 @@ class SubprocessSceneEngine:
         self._write_lock = threading.Lock()
         self._listeners: set[Callable[[SceneEngineEvent], None]] = set()
         self._pending: dict[str, _PendingRequest] = {}
+        self._media_source_releases: dict[
+            str, tuple[subprocess.Popen[bytes], Callable[[], None]]
+        ] = {}
         self._latency_samples_ms: deque[float] = deque(maxlen=1024)
         self._request_count = 0
         self._timeout_count = 0
@@ -1037,14 +1040,19 @@ class SubprocessSceneEngine:
         content_media_epoch: int | None = None,
         request_id: str,
         deadline_ms: int,
+        source_released: Callable[[], None] | None = None,
     ) -> Future[SceneEngineAck]:
         if not isinstance(path, str) or not path:
+            if source_released is not None:
+                source_released()
             return _failed_future(ValueError("Media path is required"))
         if content_media_epoch is not None and (
             isinstance(content_media_epoch, bool)
             or not isinstance(content_media_epoch, int)
             or not 0 <= content_media_epoch < 2**64
         ):
+            if source_released is not None:
+                source_released()
             return _failed_future(ValueError("Invalid content media epoch"))
         with self._lock:
             document_revision = self._document_revision
@@ -1067,6 +1075,7 @@ class SubprocessSceneEngine:
                 "content_media_epoch": content_media_epoch,
             },
             converter=_ack_from_envelope,
+            source_released=source_released,
         )
 
     def control_media(
@@ -1160,10 +1169,10 @@ class SubprocessSceneEngine:
             generation = uuid4().hex
             with self._lock:
                 self._process_generation = generation
+                self._generation_failed.clear()
                 self._last_received_monotonic = None
                 self._last_command_timeout_monotonic = None
                 self._heartbeat_request_id = None
-            self._generation_failed.clear()
             self._publish_health(SceneEngineStatus.STARTING, "engine_starting")
             try:
                 process = self._launch_process(generation)
@@ -1314,8 +1323,8 @@ class SubprocessSceneEngine:
                 self._protocol_error_count += 1
             _log_protocol_error(exc, stage="read_or_event")
         finally:
-            if not self._stop_event.is_set() and generation == self._process_generation:
-                self._generation_failed.set()
+            if not self._stop_event.is_set():
+                self._mark_generation_failed(generation)
 
     @staticmethod
     def _drain_stderr(process: subprocess.Popen[bytes]) -> None:
@@ -1337,6 +1346,8 @@ class SubprocessSceneEngine:
             ):
                 return
             self._last_received_monotonic = self._monotonic()
+            process = self._process
+            has_source_lease = envelope.request_id in self._media_source_releases
             if envelope.message_type in {
                 "source_health",
                 "output_health",
@@ -1361,11 +1372,28 @@ class SubprocessSceneEngine:
             self._emit_event(_program_recording_event_from_envelope(envelope))
             return
         if envelope.message_type == "media_playback_state":
-            self._emit_event(_media_playback_event_from_envelope(envelope))
+            event = _media_playback_event_from_envelope(envelope)
+            if event.state.source_released:
+                self._release_media_source(envelope.request_id, process)
+            self._emit_event(event)
             return
         if envelope.message_type == "media_video_ready":
             self._emit_event(_media_video_ready_from_envelope(envelope))
             return
+        if has_source_lease:
+            # These rejections leave no decoder to retire, even if the reply
+            # arrives after the app stopped waiting for the open acknowledgement.
+            error_code = envelope.payload.get("error_code")
+            rejected_open = (
+                envelope.message_type == "ack"
+                and envelope.payload.get("applied") is False
+                and error_code in ("invalid_path", "runtime_unavailable")
+            )
+            expired_before_dispatch = (
+                envelope.message_type == "error" and error_code == "deadline_exceeded"
+            )
+            if rejected_open or expired_before_dispatch:
+                self._release_media_source(envelope.request_id, process)
         if pending is None:
             return
         if pending.future.done():
@@ -1391,7 +1419,7 @@ class SubprocessSceneEngine:
             error = SceneEngineProtocolError("Invalid engine response")
             error.__cause__ = exc
             pending.future.set_exception(error)
-            self._generation_failed.set()
+            self._mark_generation_failed(generation)
             return
         pending.future.set_result(result)
 
@@ -1420,6 +1448,7 @@ class SubprocessSceneEngine:
         converter: Callable[[SceneIpcEnvelope], _T],
         require_ready: bool = True,
         is_liveness_probe: bool = False,
+        source_released: Callable[[], None] | None = None,
     ) -> Future[_T]:
         try:
             _validate_identity(request_id, "request id")
@@ -1427,12 +1456,22 @@ class SubprocessSceneEngine:
             _validate_non_negative_int(document_revision, "document revision")
             _validate_deadline(deadline_ms)
         except (TypeError, ValueError) as exc:
+            if source_released is not None:
+                source_released()
             return _failed_future(exc)
         with self._lock:
             if not self._started or (require_ready and not self._ready):
+                if source_released is not None:
+                    source_released()
                 return _failed_future(SceneEngineNotReadyError("Scene engine is not ready"))
-            if request_id in self._pending:
+            if request_id in self._pending or request_id in self._media_source_releases:
+                if source_released is not None:
+                    source_released()
                 return _failed_future(SceneEngineProcessError("Duplicate scene engine request id"))
+            process = self._process
+            if source_released is not None and process is None:
+                source_released()
+                return _failed_future(SceneEngineNotReadyError("Scene engine is not ready"))
             generation = self._process_generation
             session_id = self._session_id
             deadline_monotonic_ms = int(self._monotonic() * 1000) + deadline_ms
@@ -1447,7 +1486,9 @@ class SubprocessSceneEngine:
                 payload=payload,
             )
             result: Future[object] = Future()
-            self._pending[request_id] = _PendingRequest(
+            if source_released is not None and process is not None:
+                self._media_source_releases[request_id] = (process, source_released)
+            pending = _PendingRequest(
                 expected_message_type=expected_message_type,
                 session_id=session_id,
                 process_generation=generation,
@@ -1462,20 +1503,25 @@ class SubprocessSceneEngine:
                     "list_local_cameras", "query_local_camera_modes",
                 },
             )
+            self._pending[request_id] = pending
             self._request_count += 1
         try:
-            self._write(envelope)
+            self._write(envelope, process)
         except (OSError, SceneIpcError):
             with self._lock:
-                self._pending.pop(request_id, None)
-            result.set_exception(SceneEngineProcessError("Scene engine command write failed"))
-            self._generation_failed.set()
+                still_pending = self._pending.get(request_id) is pending
+                if still_pending:
+                    del self._pending[request_id]
+            self._mark_generation_failed(generation)
+            if still_pending:
+                result.set_exception(SceneEngineProcessError("Scene engine command write failed"))
         return cast(Future[_T], result)
 
     def _notify(self, *, message_type: str, payload: dict[str, object]) -> None:
         with self._lock:
             if not self._started or not self._ready:
                 return
+            process = self._process
             envelope = SceneIpcEnvelope(
                 message_type=message_type,
                 request_id=uuid4().hex,
@@ -1487,18 +1533,28 @@ class SubprocessSceneEngine:
                 payload=payload,
             )
         try:
-            self._write(envelope)
+            self._write(envelope, process)
         except (OSError, SceneIpcError):
-            self._generation_failed.set()
+            self._mark_generation_failed(envelope.process_generation)
 
-    def _write(self, envelope: SceneIpcEnvelope) -> None:
+    def _write(self, envelope: SceneIpcEnvelope, process: subprocess.Popen[bytes] | None) -> None:
         with self._write_lock:
             with self._lock:
-                process = self._process
-                stream = None if process is None else process.stdin
+                if (
+                    process is not self._process
+                    or envelope.process_generation != self._process_generation
+                    or envelope.session_id != self._session_id
+                ):
+                    raise OSError("Scene engine command belongs to a previous process")
+            stream = None if process is None else process.stdin
             if stream is None:
                 raise OSError("Scene engine stdin is unavailable")
             write_envelope(cast(BinaryIO, stream), envelope)
+
+    def _mark_generation_failed(self, generation: str) -> None:
+        with self._lock:
+            if generation == self._process_generation:
+                self._generation_failed.set()
 
     def _send_heartbeat(self) -> None:
         with self._lock:
@@ -1506,6 +1562,7 @@ class SubprocessSceneEngine:
                 return
             request_id = f"heartbeat-{uuid4().hex}"
             self._heartbeat_request_id = request_id
+            generation = self._process_generation
         future = self._request(
             message_type="ping",
             expected_message_type="heartbeat",
@@ -1527,7 +1584,7 @@ class SubprocessSceneEngine:
             except (SceneEngineProcessError, SceneIpcError):
                 command_deadline = self._command_liveness_deadline()
                 if command_deadline is None or self._monotonic() > command_deadline:
-                    self._generation_failed.set()
+                    self._mark_generation_failed(generation)
 
         future.add_done_callback(completed)
 
@@ -1630,9 +1687,7 @@ class SubprocessSceneEngine:
                     process.wait(timeout=self._config.stop_timeout_ms / 1000.0)
                 except subprocess.TimeoutExpired:
                     pass
-        with self._lock:
-            if self._process is process:
-                self._process = None
+        self._forget_exited_process(process)
 
     def _stop_process_gracefully(self, process: subprocess.Popen[bytes]) -> None:
         if process.poll() is None:
@@ -1641,9 +1696,31 @@ class SubprocessSceneEngine:
             except subprocess.TimeoutExpired:
                 self._terminate_process(process)
                 return
+        self._forget_exited_process(process)
+
+    def _forget_exited_process(self, process: subprocess.Popen[bytes]) -> None:
+        if process.poll() is None:
+            return
         with self._lock:
             if self._process is process:
                 self._process = None
+            requests = [
+                request_id for request_id, (owner, _release) in self._media_source_releases.items()
+                if owner is process
+            ]
+        for request_id in requests:
+            self._release_media_source(request_id, process)
+
+    def _release_media_source(self, request_id: str, owner: subprocess.Popen[bytes] | None) -> None:
+        with self._lock:
+            entry = self._media_source_releases.get(request_id)
+            if entry is None or entry[0] is not owner:
+                return
+            _, release = self._media_source_releases.pop(request_id)
+        try:
+            release()
+        except Exception:  # noqa: BLE001 - consumers cannot own the sidecar lifecycle
+            log.warning("Could not release a media source lease", exc_info=True)
 
     def _fail_generation(self, generation: str, error: BaseException) -> None:
         with self._lock:

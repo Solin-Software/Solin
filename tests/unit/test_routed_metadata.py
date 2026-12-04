@@ -338,3 +338,30 @@ def test_parent_destruction_cancels_active_work_and_stops_owned_pool(qt_object_o
     assert pool.active_count == 0
     QCoreApplication.processEvents()
     assert results == []
+
+
+def test_cancelled_metadata_read_keeps_its_lease_until_the_worker_exits(make_extractor):
+    started = threading.Event()
+    finish = threading.Event()
+    released = threading.Event()
+
+    def read(_request, *, cancel):
+        started.set()
+        assert finish.wait(2)
+        assert cancel.is_set()
+        raise MediaExtractCancelled
+
+    extractor, pending, results = make_extractor(read)
+    extractor.request(1, "clip.mp4", source_released=released.set)
+    worker = threading.Thread(target=pending.pop())
+    worker.start()
+    try:
+        assert started.wait(2)
+        extractor.cancel()
+        assert not released.is_set()
+    finally:
+        finish.set()
+        worker.join(timeout=2)
+    assert not worker.is_alive()
+    assert released.is_set()
+    assert results == []

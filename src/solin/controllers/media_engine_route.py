@@ -80,8 +80,10 @@ class SceneEngineMediaRoute:
         speed_percent: int,
         trim_start_ms: int,
         trim_end_ms: int,
+        source_released: Callable[[], None] | None = None,
     ) -> tuple[str, Future[SceneEngineAck]]:
         request_id = self._request_id("open")
+        options = {"source_released": source_released} if source_released is not None else {}
         future = self._engine.open_media(
             path,
             is_local_file=is_local_file,
@@ -94,6 +96,7 @@ class SceneEngineMediaRoute:
             content_media_epoch=(self._presentation_id() if self._presentation_id is not None else None),
             request_id=request_id,
             deadline_ms=self._deadline_ms,
+            **options,
         )
         return request_id, future
 

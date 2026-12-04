@@ -6,6 +6,7 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any
@@ -188,14 +189,17 @@ class LibobsMediaSource:
         is_local_file: bool | None = None,
         volume_percent: int = 100,
         speed_percent: int = 100,
+        source_created: Callable[[Any], None] | None = None,
     ) -> bool:
         """Create a native decoder for ``path`` (local file or remote URL).
 
         ``is_local_file`` overrides the scheme-based guess (the app knows which);
         ``volume_percent`` / ``speed_percent`` set the initial volume and playback
-        rate (100 = unity / normal speed).
+        rate (100 = unity / normal speed). ``source_created`` receives the native
+        source before the input is assigned, including on opens that later fail.
         """
-        self.close()
+        if self._source is not None:
+            self.close()
         if not path:
             return False
         local = (not _is_remote(path)) if is_local_file is None else bool(is_local_file)
@@ -234,6 +238,8 @@ class LibobsMediaSource:
         self._source = source
         self._startup = _StartupTransport(STATE_PLAYING if autoplay else STATE_PAUSED)
         try:
+            if source_created is not None:
+                source_created(source)
             self._video_readiness = self._runtime.watch_source_video(source)
         except Exception:  # noqa: BLE001 - release a candidate whose preparation could not start
             self.close()

@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 
 import pytest
 
@@ -16,7 +18,7 @@ from solin.core.scenes.engine import (
 )
 from solin.core.scenes.ipc_protocol import PROTOCOL_VERSION
 from solin.core.scenes.idle import IdleScreenState
-from solin.core.scenes.media_control import ContentSourceKind
+from solin.core.scenes.media_control import ContentSourceKind, MediaControlAction
 from solin.core.scenes.model import (
     DELIVERY_BUSES,
     BusId,
@@ -28,6 +30,7 @@ from solin.core.scenes.presets import CAMERA_SCENE_ID, CONTENT_SCENE_ID, SceneSe
 from solin.core.scenes.process_engine import (
     SceneEngineCommandRejectedError,
     SceneEngineProcessConfig,
+    SceneEngineProcessError,
     SceneEngineProtocolError,
     SceneEngineRequestTimeoutError,
     SubprocessSceneEngine,
@@ -585,5 +588,118 @@ def test_content_source_kinds_roundtrip_through_prepare_and_take(kind):
             prepared, request_id="take-content-kind", sequence=3, deadline_ms=1000,
         ).result(2)
         assert taken.applied
+    finally:
+        engine.stop()
+
+
+def test_media_source_lease_ends_when_the_source_retires_or_its_process_exits():
+    engine = _engine("media_lifetime")
+    retired = Event()
+    second_released = Event()
+    try:
+        engine.start(session_id="media-lifetime", deadline_ms=2000).result(3)
+        assert engine.open_media(
+            "first.mp4", is_local_file=True, request_id="open-1", deadline_ms=1000,
+            source_released=retired.set,
+        ).result(2).applied
+
+        assert engine.control_media(
+            MediaControlAction.STOP, request_id="stop-1", deadline_ms=1000,
+        ).result(2).applied
+        assert not retired.is_set()  # transport can still replay this source
+
+        assert engine.control_media(
+            MediaControlAction.CLOSE, request_id="close-1", deadline_ms=1000,
+        ).result(2).applied
+        assert retired.wait(2)
+
+        assert engine.open_media(
+            "second.mp4", is_local_file=True, request_id="open-2", deadline_ms=1000,
+            source_released=second_released.set,
+        ).result(2).applied
+        assert not second_released.is_set()
+    finally:
+        engine.stop()
+    assert second_released.is_set()
+
+
+def test_media_open_stays_bound_to_its_process_during_restart(monkeypatch):
+    engine = _engine("media_lifetime")
+    old_send_waiting, resume_old_send = Event(), Event()
+    new_send_waiting, resume_new_send = Event(), Event()
+    old_lease_released, new_lease_released = Event(), Event()
+    write = engine._write
+
+    def delay_open(envelope, *args):
+        if envelope.payload.get("path") == "old.mp4":
+            old_send_waiting.set()
+            assert resume_old_send.wait(8)
+        elif envelope.payload.get("path") == "new.mp4":
+            new_send_waiting.set()
+            assert resume_new_send.wait(8)
+        write(envelope, *args)
+
+    monkeypatch.setattr(engine, "_write", delay_open)
+    with ThreadPoolExecutor(max_workers=2) as callers:
+        try:
+            initial = engine.start(session_id="media-rollover", deadline_ms=2000).result(3)
+            old_open = callers.submit(
+                engine.open_media, "old.mp4", is_local_file=True, request_id="open",
+                deadline_ms=10_000, source_released=old_lease_released.set,
+            )
+            assert old_send_waiting.wait(3)
+
+            with pytest.raises(SceneEngineProcessError):
+                engine.open_media(
+                    "crash.mp4", is_local_file=True, request_id="crash", deadline_ms=3000,
+                ).result(4)
+            assert old_lease_released.wait(3)
+            _wait_until(
+                lambda: engine.health.status is SceneEngineStatus.READY
+                and engine.health.process_generation != initial.process_generation,
+                timeout=4,
+            )
+            replacement_generation = engine.health.process_generation
+
+            # The replacement may reuse the ID after the original process exits.
+            new_open = callers.submit(
+                engine.open_media, "new.mp4", is_local_file=True, request_id="open",
+                deadline_ms=10_000, source_released=new_lease_released.set,
+            )
+            assert new_send_waiting.wait(3)
+            resume_old_send.set()
+            with pytest.raises(SceneEngineProcessError):
+                old_open.result(3).result(3)
+            resume_new_send.set()
+
+            assert new_open.result(3).result(3).applied
+            assert not new_lease_released.is_set()
+            assert engine.control_media(
+                MediaControlAction.CLOSE, request_id="close", deadline_ms=1000,
+            ).result(2).applied
+            assert new_lease_released.wait(2)
+            assert engine.health.process_generation == replacement_generation
+        finally:
+            resume_old_send.set()
+            resume_new_send.set()
+            engine.stop()
+
+
+@pytest.mark.parametrize("failure", ["reject", "crash"])
+def test_failed_media_open_releases_the_source_after_rejection_or_process_exit(failure):
+    engine = _engine("media_lifetime")
+    released = Event()
+    try:
+        engine.start(session_id="media-failure", deadline_ms=2000).result(3)
+        result = engine.open_media(
+            f"{failure}.mp4", is_local_file=True, request_id="open-1", deadline_ms=1000,
+            source_released=released.set,
+        )
+        if failure == "crash":
+            with pytest.raises(SceneEngineProcessError):
+                result.result(3)
+        else:
+            assert not result.result(2).applied
+        assert released.wait(2)
     finally:
         engine.stop()

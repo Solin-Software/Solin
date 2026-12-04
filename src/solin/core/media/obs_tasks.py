@@ -12,6 +12,7 @@ from typing import Any, TypeVar
 
 log = logging.getLogger(__name__)
 _T = TypeVar("_T")
+_OBS_TASK_DESTROY = 3
 
 
 def _retain_mta() -> Callable[[], None]:
@@ -72,7 +73,7 @@ class _NativeTaskBridge:
         self._lib.obs_set_ui_task_handler(self._callback)
 
     def inside(self) -> bool:
-        return bool(self._lib.obs_in_task_thread(3))  # OBS_TASK_DESTROY
+        return bool(self._lib.obs_in_task_thread(_OBS_TASK_DESTROY))
 
     def queue(self, callback: Callable[[], None], *, wait: bool) -> None:
         handle = self._ffi.new_handle(callback)
@@ -80,7 +81,7 @@ class _NativeTaskBridge:
         with self._lock:
             self._handles[key] = handle
         try:
-            self._lib.obs_queue_task(3, self._task_callback, handle, wait)
+            self._lib.obs_queue_task(_OBS_TASK_DESTROY, self._task_callback, handle, wait)
         except BaseException:  # noqa: BLE001 - release the retained handle before propagating enqueue failure
             with self._lock:
                 self._handles.pop(key, None)
@@ -88,12 +89,13 @@ class _NativeTaskBridge:
 
 
 class ObsTaskDispatcher:
-    """Route UI tasks and monitoring changes onto OBS_TASK_DESTROY.
+    """Order application work on OBS_TASK_DESTROY on every platform.
 
     The lifecycle owner installs after startup, quiesces before native shutdown,
     and closes after shutdown. Native submissions may arrive from any thread.
     Lifecycle calls must be serialized and run outside the destruction lane.
-    The MTA guard outlives quiescence to support final native source destruction.
+    On Windows, UI and monitoring work use the same lane and MTA guard. The
+    guard outlives quiescence to support final native source destruction.
     """
 
     def __init__(self) -> None:
@@ -106,19 +108,21 @@ class ObsTaskDispatcher:
         self._release_mta: Callable[[], None] | None = None
 
     def install(self) -> None:
-        """Retain MTA support and register the UI handler before module loading."""
+        """Bind the native queue, including the UI handler on Windows."""
         if self._quiesced or self._closed:
             raise RuntimeError("OBS task dispatcher cannot be reinstalled after quiescence")
         if self._bridge is not None:
             return
         try:
-            self._release_mta = _retain_mta()
+            if sys.platform == "win32":
+                self._release_mta = _retain_mta()
             self._bridge = _NativeTaskBridge(self._dispatch)
             with self._condition:
                 self._accepting = True
-            self._bridge.install()
-            # Registration queues OBS' thread-local UI marker on this same lane.
-            self.run(lambda: None)
+            if self._release_mta is not None:
+                self._bridge.install()
+                # Registration queues OBS' thread-local UI marker on this same lane.
+                self.run(lambda: None)
         except BaseException:  # noqa: BLE001 - quiesce partial registration before propagating failure
             self.quiesce()
             raise
@@ -129,6 +133,11 @@ class ObsTaskDispatcher:
         if result is None:
             raise RuntimeError("OBS task dispatcher is not accepting work")
         return result.result()
+
+    def post(self, callback: Callable[[], None]) -> None:
+        """Queue work from outside the destruction lane without waiting."""
+        if self._submit(callback, wait=False, native=False) is None:
+            raise RuntimeError("OBS task dispatcher is not accepting work")
 
     def quiesce(self) -> None:
         """Reject and drain work, retaining the MTA guard and inert UI handler."""

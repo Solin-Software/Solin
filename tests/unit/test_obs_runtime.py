@@ -67,6 +67,7 @@ def test_monitoring_configuration_failure_is_nonfatal_and_does_not_cache_success
 
 
 def test_monitoring_mutations_run_on_the_native_lifetime_lane(monkeypatch):
+    monkeypatch.setattr(obs_runtime.sys, "platform", "win32")
     executing = False
     changes = []
 
@@ -181,6 +182,7 @@ def test_leaving_monitor_only_does_not_restore_mixer_tracks(monkeypatch):
 @pytest.mark.parametrize("dispatched", [False, True])
 @pytest.mark.parametrize("failure_stage", ["mixers", "monitoring"])
 def test_monitoring_failure_keeps_safe_routing_and_propagates(monkeypatch, dispatched, failure_stage):
+    monkeypatch.setattr(obs_runtime.sys, "platform", "win32")
     source = SimpleNamespace(
         _ptr=object(), audio_mixers=0b1, monitoring_enabled=False, muted=False, volume=0.4,
     )
@@ -219,6 +221,7 @@ def test_monitoring_failure_keeps_safe_routing_and_propagates(monkeypatch, dispa
 
 
 def test_rejected_monitoring_task_does_not_mutate_the_source(monkeypatch):
+    monkeypatch.setattr(obs_runtime.sys, "platform", "win32")
     error = RuntimeError("OBS task dispatcher is not accepting work")
 
     def reject(_operation):
@@ -515,7 +518,44 @@ def _runtime_with_fake_libobs(
     monkeypatch.setattr(obs_runtime, "libobs_available", lambda: True)
     monkeypatch.setattr(obs_runtime, "_graphics_module_path", lambda: "libobs-opengl.so")
     monkeypatch.setattr(runtime, "_configure_monitoring", lambda: None)
+    monkeypatch.setitem(sys.modules, "solin.core.media.obs_tasks", SimpleNamespace(
+        ObsTaskDispatcher=lambda: SimpleNamespace(
+            install=lambda: None, quiesce=lambda: None, close=lambda: None,
+        ),
+    ))
     return runtime
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_portable_runtime_uses_the_destruction_queue_without_rerouting_monitoring(
+    monkeypatch, platform,
+):
+    events = []
+    runtime = _runtime_with_fake_libobs(monkeypatch, events)
+    monkeypatch.setattr(obs_runtime.sys, "platform", platform)
+    monkeypatch.setattr(runtime, "_configure_nix_platform", lambda: False)
+    queued = []
+    tasks = SimpleNamespace(
+        install=lambda: events.append("install"),
+        post=queued.append,
+        quiesce=lambda: events.append("quiesce"),
+        close=lambda: events.append("close"),
+    )
+    monkeypatch.setitem(sys.modules, "solin.core.media.obs_tasks", SimpleNamespace(
+        ObsTaskDispatcher=lambda: tasks,
+    ))
+    runtime.ob.set_audio_monitoring_device = lambda *_args: True
+
+    runtime.ensure_started()
+    try:
+        assert runtime.set_monitoring_device("Default", "default")
+        runtime.after_source_destruction(lambda: events.append("release"))
+        assert "release" not in events and len(queued) == 1
+        queued.pop()()
+        assert events == ["startup", "install", "video", "audio", "modules", "release"]
+    finally:
+        runtime.shutdown()
+    assert events[-3:] == ["quiesce", "shutdown", "close"]
 
 
 @pytest.mark.parametrize("failure", [None, "install", "video", "audio", "modules", "notifications"])

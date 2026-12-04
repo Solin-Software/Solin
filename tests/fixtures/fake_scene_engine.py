@@ -68,6 +68,7 @@ def _record_idle(request: SceneIpcEnvelope, state: IdleScreenState, marker: Path
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) >= 2 else "normal"
     marker = Path(sys.argv[2]) if len(sys.argv) >= 3 else None
+    media_source: SceneIpcEnvelope | None = None
     crash_this_generation = mode == "crash_first" and marker is not None and not marker.exists()
     recording_path = ""
     while request := read_envelope(sys.stdin.buffer):
@@ -364,6 +365,35 @@ def main() -> int:
                 return 73
             _ack(request)
         elif request.message_type == "reconcile_local_cameras":
+            _ack(request)
+        elif request.message_type == "open_media" and mode == "media_lifetime":
+            path = request.payload["path"]
+            if path == "reject.mp4":
+                _respond(request, "ack", {
+                    "applied": False, "error_code": "media_open_failed", "error_message": "",
+                })
+                _respond(request, "media_playback_state", {
+                    "state": 5, "position_ms": 0, "duration_ms": 0, "path": "", "slot": 0,
+                })
+                continue
+            if path == "crash.mp4":
+                return 71
+            media_source = request
+            _ack(request)
+        elif request.message_type == "control_media" and mode == "media_lifetime":
+            if media_source is not None:
+                closed = request.payload["action"] == "close"
+                _respond(media_source, "media_playback_state", {
+                    "state": 5,
+                    "position_ms": 0,
+                    "duration_ms": 0,
+                    "path": "" if closed else media_source.payload["path"],
+                    "error_code": "",
+                    "slot": 0,
+                    "audio_silent": True,
+                })
+                if closed:
+                    media_source = None
             _ack(request)
         elif request.message_type == "cancel_preparation":
             continue  # fire-and-forget notifications — no response

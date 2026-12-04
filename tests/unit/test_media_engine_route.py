@@ -511,8 +511,10 @@ class _FakeExtractor(QObject):
         self.requests: list = []
         self.cancels = 0
 
-    def request(self, session_id: int, path: str) -> None:
+    def request(self, session_id: int, path: str, *, source_released=None) -> None:
         self.requests.append((session_id, path))
+        if source_released is not None:
+            source_released()
 
     def cancel(self) -> None:
         self.cancels += 1
@@ -617,3 +619,74 @@ def test_stop_cancels_metadata_extraction(tmp_path):
     controller.title_from_metadata.connect(titles.append)
     extractor.metadata_ready.emit(controller.session_id, "Late", None)
     assert titles == []
+
+
+@pytest.mark.parametrize("fail_open", [False, True])
+def test_playback_keeps_old_source_leased_until_native_retirement(tmp_path, fail_open):
+    controller, _extractor = _controller_with_extractor(tmp_path)
+    engine = _FakeEngine()
+    engine.health = SimpleNamespace(status=SceneEngineStatus.READY)
+    controller.set_engine_media_route(SceneEngineMediaRoute(engine))
+    active = set()
+
+    def take_lease():
+        token = object()
+        active.add(token)
+        return lambda: active.remove(token)
+
+    controller.start_playback(MediaPlaybackRequest("first.mp4"), source_lease=take_lease)
+    _, _, options = engine.calls[0]
+    release_first = options["source_released"]
+    assert len(active) == 1  # the metadata reader finished independently
+
+    if fail_open:
+        engine.opens[0].set_exception(OSError("native open failed"))
+        QCoreApplication.processEvents()
+        assert engine.calls[-1][:2] == ("control_media", MediaControlAction.CLOSE)
+        assert len(active) == 1  # a failed acknowledgement alone proves nothing
+
+    with controller.replace_playback():
+        controller.start_playback(MediaPlaybackRequest("second.mp4"), source_lease=take_lease)
+    _, _, options = next(call for call in engine.calls if call[:2] == ("open_media", "second.mp4"))
+    assert len(active) == 2
+    release_first()
+    assert len(active) == 1
+    controller.stop()
+    assert len(active) == 1
+    options["source_released"]()
+    assert not active
+
+
+@pytest.mark.parametrize("leased", [False, True])
+@pytest.mark.parametrize("error_code, stop_on_error", [
+    ("", False), ("media_open_failed", False), ("media_open_failed", True),
+])
+def test_terminal_error_closes_the_route_once(tmp_path, leased, error_code, stop_on_error):
+    controller, _extractor = _controller_with_extractor(tmp_path)
+    route = _FakeRoute()
+    controller.set_engine_media_route(route)
+    errors = []
+
+    def on_error(code):
+        errors.append(code)
+        if stop_on_error:
+            controller.stop()  # The foreground projection stops in its error listener.
+
+    controller.error_occurred.connect(on_error)
+    controller.start_playback(
+        MediaPlaybackRequest("clip.mp4"),
+        source_lease=(lambda: lambda: None) if leased else None,
+    )
+    controller.on_engine_media_state(MediaPlaybackNativeState(
+        MediaPlaybackState.ERROR, 0, 0, "clip.mp4",
+        error_code=error_code,
+    ))
+    assert errors == ([error_code] if error_code else [])
+    assert _tags(route).count("close") == int(leased or stop_on_error)
+
+    controller.stop()
+    assert _tags(route).count("close") == 1
+
+    controller.start_playback(MediaPlaybackRequest("next.mp4"))
+    controller.stop()
+    assert _tags(route).count("close") == 2

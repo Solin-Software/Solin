@@ -4336,14 +4336,60 @@ def test_native_terminal_state_survives_a_decoder_position_reset(slot, duration,
         engine.shutdown()
 
 
+@pytest.mark.parametrize("slot, retire", [(0, "detach_presentation"), (1, "close")])
+def test_failed_retirement_releases_only_the_open_that_never_started(monkeypatch, slot, retire):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+
+    def released_ids():
+        return [
+            event.request_id for event in events
+            if event.message_type == "media_playback_state"
+            and event.payload["state"] == MediaPlaybackState.STOPPED
+            and not event.payload["path"]
+        ]
+
+    try:
+        original = _request("open_media", {"path": "/first.mp4", "slot": slot}, request_id="first")
+        assert _ack_from_envelope(engine.handle(original)).applied
+        decoder = _media_sources(runtime)[-1]
+        decoder.showing = False  # No scene has taken the decoder in this test.
+
+        def fail_detach():
+            raise RuntimeError("native presentation could not detach")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(engine._media_for_slot(slot), retire, fail_detach)
+            rejected = _request("open_media", {"path": "/second.mp4", "slot": slot}, request_id="second")
+            assert not _ack_from_envelope(engine.handle(rejected)).applied
+            engine.handle(_request("ping"))
+            assert _media_sources(runtime)[-1] is decoder and decoder.released == 0
+            assert released_ids() == [rejected.request_id]
+
+        close = _request("control_media", {"action": "close", "slot": slot})
+        assert _ack_from_envelope(engine.handle(close)).applied
+        engine.handle(_request("ping"))
+        assert released_ids() == [rejected.request_id, original.request_id]
+    finally:
+        engine.shutdown()
+
+
 def test_engine_control_media_close_retires_a_silent_picture_and_stops_poller():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
-    engine.set_event_sink(lambda _e: None)
+    events = []
+    engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC,
                                         "active_scenes": {"virtual_camera": "s1"}}))
-    engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True, "content_media_epoch": 1}))
+    opened = _request(
+        "open_media", {"path": "/c.mp4", "is_local_file": True, "content_media_epoch": 1},
+        request_id="original-video",
+    )
+    engine.handle(opened)
     _take_native_content(engine)
     media = _media_sources(runtime)[-1]
     assert engine._media_poller is not None  # poller running while media is open
@@ -4353,20 +4399,30 @@ def test_engine_control_media_close_retires_a_silent_picture_and_stops_poller():
     assert media.stops == media.released == 0
     assert media.volume == 0.0 and media.play_pause_calls[-1] is True
     assert engine._media_source.source is None
-    assert media in engine._retired_media_sources
+    assert any(source is media for source, _ in engine._retired_media_sources)
     assert engine._media_poller is None  # poller stopped
     assert any(i.source is media for i in engine._scene_graph._scenes["s1"].items)
     engine.handle(_request("control_media", {"action": "close"}))
-    assert media in engine._retired_media_sources  # repeated close preserves the picture
+    assert any(source is media for source, _ in engine._retired_media_sources)  # repeated close preserves the picture
     engine.handle(_request("ping"))
     assert media.stops == media.released == 0  # at least one output still shows it
     media.showing = False
     engine.handle(_request("ping"))
     assert media.stops == media.released == 0  # committed composition still owns it
-    assert media in engine._retired_media_sources
-    engine.handle(_request("ping"))
+    assert any(source is media for source, _ in engine._retired_media_sources)
+    def releases():
+        return [
+            event for event in events
+            if event.message_type == "media_playback_state"
+            and event.request_id == opened.request_id
+            and event.payload["state"] == MediaPlaybackState.STOPPED
+            and not event.payload["path"]
+        ]
+
+    assert releases() == []
     engine.shutdown()
     assert media.released == 1
+    assert len(releases()) == 1
 
 
 class _PreparedContentConsumer:
@@ -4612,7 +4668,7 @@ def test_retired_media_never_restores_stale_ingress_and_releases_on_replacement(
                 engine._preview_egress.set_scene_source(None)
                 engine.handle(_request("ping"))
         assert media.stops == media.released == 1
-        assert engine._retired_media_sources == []
+        assert not engine._retired_media_sources
     finally:
         engine.shutdown()
 
@@ -4786,7 +4842,7 @@ def test_background_close_does_not_retire_or_replace_foreground_content():
         engine.handle(_request("control_media", {"action": "close", "slot": 1}))
         assert background.stops == background.released == 1
         assert engine._media_source.source is foreground
-        assert engine._retired_media_sources == []
+        assert not engine._retired_media_sources
         assert engine._effective_content_source() is None  # decoder was never taken
     finally:
         engine.shutdown()
@@ -5880,7 +5936,7 @@ def test_process_editor_preview_roundtrip_and_cancelled_late_response(editor_sou
     client._session_id = "sess-1"
     client._process_generation = "gen-1"
     requests = []
-    monkeypatch.setattr(client, "_write", requests.append)
+    monkeypatch.setattr(client, "_write", lambda envelope, _process: requests.append(envelope))
     begin = client.set_editor_source_preview(
         "edit", "layer", document_revision=7, request_id="begin", sequence=10, deadline_ms=2000,
     )
@@ -5912,7 +5968,7 @@ def test_process_editor_preview_roundtrip_and_cancelled_late_response(editor_sou
 def test_process_editor_preview_rejects_invalid_identities_before_writing(scene_id, layer_id, monkeypatch):
     client = SubprocessSceneEngine(SceneEngineProcessConfig(executable=Path(sys.executable)))
     requests = []
-    monkeypatch.setattr(client, "_write", requests.append)
+    monkeypatch.setattr(client, "_write", lambda envelope, _process: requests.append(envelope))
     result = client.set_editor_source_preview(
         scene_id, layer_id, document_revision=7, request_id="request", sequence=1, deadline_ms=2000,
     )

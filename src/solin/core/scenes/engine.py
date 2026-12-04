@@ -1031,6 +1031,7 @@ class SceneEngine(Protocol):
         content_media_epoch: int | None = None,
         request_id: str,
         deadline_ms: int,
+        source_released: Callable[[], None] | None = None,
     ) -> Future[SceneEngineAck]: ...
 
     def control_media(
