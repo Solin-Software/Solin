@@ -23,7 +23,7 @@ from solin.controllers.wifi_receive_session import WifiReceiveSession
 from solin.core.foundation.qr_codes import generate_qr_png
 from solin.core.ingest import wifi_server
 from solin.ui.qml.wifi_receive import WifiReceivePage
-from tests._qt import mouse_click, show_and_activate, wait_until
+from tests._qt import mouse_click, show_and_activate, wait_for_input_exposure, wait_until
 
 _URL = "http://192.0.2.7:8123/example"
 
@@ -555,6 +555,7 @@ def test_receive_qml_confirms_before_removing_only_the_selected_card(receiver):
     assert not dialog.property("opened")
     assert gallery.property("count") == 2
 
+    wait_for_input_exposure(page)
     mouse_click(page, Qt.MouseButton.LeftButton, pos=center)
     assert dialog.property("opened")
     confirm = dialog.findChild(QQuickItem, "wifiRemoveMediaConfirm")
