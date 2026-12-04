@@ -4,7 +4,8 @@ from threading import Event, Thread, get_ident
 from unittest.mock import Mock
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QElapsedTimer, QEvent, QObject, Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QWidget
 
 from solin.controllers import wifi_receive_session
@@ -29,6 +30,7 @@ from solin.core.media.destinations import (
 )
 from solin.core.media.profile_store import ProfileMediaStore
 from solin.core.playlists.jwl_files import JwlPlaylistDocument, write_jwlplaylist_document
+from solin.ui.qml.wifi_receive import WifiReceiveBridge
 from tests._qt import wait_until
 
 
@@ -404,7 +406,7 @@ def test_adding_one_of_two_entries_for_the_same_file_keeps_the_other(wifi_playli
     receive._append_received({"path": str(clip), "title": "Second title", "type": "video"})
     first, second = receive.received_entries()
 
-    receive.update_title(str(clip), "Metadata title")
+    receive.update_title(receive.received_ids_for_path(str(clip)), "Metadata title")
     controller.on_wifi_request_add_single(second)
     items, commit = destination.add_items.call_args.args
     assert [item["title"] for item in items] == ["Second title"]
@@ -601,20 +603,178 @@ def test_wifi_retries_file_removal_on_stop_after_a_reader_releases_it(
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows file sharing blocks unlink")
-def test_wifi_retries_locked_file_after_preview_releases_it_while_idle(wifi_playlist_route):
+def test_wifi_retries_locked_file_after_preview_releases_it_while_idle(
+    wifi_playlist_route, monkeypatch
+):
     _controller, session, clip, _conversion, _destination, _feedback = wifi_playlist_route
     session._on_server_started("127.0.0.1", 8000, "http://127.0.0.1:8000/clips")
     release = session.acquire_preview_source(str(clip))
     assert release is not None
     session._on_server_stopped()
+    store = session._profile_media_store
+    remove = Mock(wraps=store.remove_file)
+    monkeypatch.setattr(store, "remove_file", remove)
     with clip.open("rb"):
+        lock_duration = QElapsedTimer()
+        lock_duration.start()
         reader = Thread(target=release)
         reader.start()
         reader.join(timeout=2)
         assert not reader.is_alive()
+        wait_until(
+            lambda: remove.call_count >= 2 and lock_duration.hasExpired(550),
+            description="a retry under the Windows lock held past 500 ms",
+        )
         assert clip.is_file()
 
     wait_until(lambda: not clip.exists(), description="locked Wi-Fi file removed while idle")
+
+
+def test_wifi_retry_batch_keeps_sources_returned_to_the_gallery_or_transferred(
+    wifi_playlist_route, monkeypatch
+):
+    _controller, session, returned, _conversion, _destination, _feedback = wifi_playlist_route
+    store = session._profile_media_store
+    transferred, discarded = (store.save_embedded(b"media", "clip.mp4") for _ in range(2))
+    session._wifi_tmp_files.update((transferred, discarded))
+    for path in (transferred, discarded):
+        session._append_received({"path": path, "title": "Clip"})
+
+    remove = store.remove_file
+    blocked = Mock(return_value=False)
+    monkeypatch.setattr(store, "remove_file", blocked)
+    for entry in session.received_entries():
+        session.remove_received_entry(entry["media_id"])
+    wait_until(lambda: blocked.call_count >= 6, description="one retry for each orphaned source")
+
+    monkeypatch.setattr(store, "remove_file", remove)
+    session.hold_temp_files((transferred,))((transferred,))
+    session._append_received({"path": str(returned), "title": "Returned"})
+    wait_until(lambda: not Path(discarded).exists(), description="unblocked orphan removed")
+
+    assert returned.is_file()
+    session.cleanup()
+    assert not returned.exists()
+    assert Path(transferred).is_file()
+
+
+class _GalleryMediaInfo(QObject):
+    info_ready = Signal(str, QPixmap, str)
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.request = Mock()
+        self.clear = Mock()
+
+
+@pytest.fixture
+def wifi_gallery(wifi_playlist_route):
+    _controller, session, clip, _conversion, _destination, _feedback = wifi_playlist_route
+    owner = QObject()
+    bridge = WifiReceiveBridge(
+        session,
+        locale=lambda: "en",
+        qr_generation_session_factory=Mock(),
+        media_info_service_factory=_GalleryMediaInfo,
+        parent=owner,
+    )
+    try:
+        yield session, str(clip), bridge, bridge.findChild(_GalleryMediaInfo)
+    finally:
+        bridge.cleanup()
+
+
+def test_wifi_gallery_updates_duplicate_paths_after_row_removal(wifi_gallery):
+    session, shared, bridge, metadata = wifi_gallery
+    model = bridge.media
+    for path in (shared, "other.mp4", shared):
+        session._append_received(
+            {"path": path, "title": "Original", "orig_name": "upload.mp4"}, resolve_title=True
+        )
+    fixed, removed, other, shifted = (entry["media_id"] for entry in session.received_entries())
+    roles = {name: role for role, name in model.roleNames().items()}
+    updated = []
+    model.dataChanged.connect(
+        lambda first, last, changed: updated.append((model.data(first, roles[b"mediaId"]), changed))
+    )
+
+    session.remove_received_entry(removed)
+    pixmap = QPixmap(8, 8)
+    pixmap.fill(Qt.GlobalColor.blue)
+    metadata.info_ready.emit(shared, pixmap, "Resolved")
+
+    rows = [model.index(i) for i in range(model.rowCount())]
+    assert [model.data(row, roles[b"mediaId"]) for row in rows] == [fixed, other, shifted]
+    assert [session.received_entry(media_id)["title"] for media_id in (fixed, other, shifted)] == [
+        "Clip", "Original", "Resolved"
+    ]
+    assert model.data(rows[-1], roles[b"mediaTitle"]) == "Resolved"
+    thumbnails = [model.data(row, roles[b"thumbnailSource"]) for row in rows]
+    assert thumbnails[0] and not thumbnails[1] and thumbnails[2]
+    assert thumbnails[0] != thumbnails[2]
+    assert {media_id for media_id, _roles in updated} == {fixed, shifted}
+
+    session.remove_received_entry(other)
+    updated.clear()
+    metadata.info_ready.emit("other.mp4", pixmap, "Late")
+    assert not updated
+
+
+@pytest.mark.parametrize("restart_session", [False, True])
+def test_wifi_gallery_does_not_apply_a_result_to_a_row_added_during_delivery(
+    wifi_gallery, restart_session
+):
+    session, _clip, bridge, metadata = wifi_gallery
+    path = "reused.mp4"
+    entry = {"path": path, "title": "Original", "orig_name": "upload.mp4"}
+    session._append_received(dict(entry), resolve_title=True)
+    old_id = session.received_entries()[-1]["media_id"]
+
+    def replace_row(*_args):
+        bridge.media.dataChanged.disconnect(replace_row)
+        if restart_session:
+            session._on_server_stopped()
+            session._on_server_started("127.0.0.1", 8000, "http://127.0.0.1:8000/clips")
+        else:
+            session.remove_received_entry(old_id)
+        session._append_received(dict(entry), resolve_title=True)
+
+    bridge.media.dataChanged.connect(replace_row)
+    pixmap = QPixmap(8, 8)
+    pixmap.fill(Qt.GlobalColor.blue)
+    metadata.info_ready.emit(path, pixmap, "Stale")
+
+    new_entry, = (entry for entry in session.received_entries() if entry["path"] == path)
+    assert new_entry["media_id"] != old_id
+    assert new_entry["title"] == "Original"
+    row = bridge.media.index(bridge.media.rowCount() - 1)
+    assert bridge.media.data(row) == "Original"
+
+    metadata.info_ready.emit(path, QPixmap(), "Fresh title only")
+    assert session.received_entry(new_entry["media_id"])["title"] == "Fresh title only"
+    assert bridge.media.data(row) == "Fresh title only"
+
+
+def test_wifi_gallery_cached_metadata_populates_only_the_new_duplicate_row(wifi_gallery):
+    session, path, bridge, metadata = wifi_gallery
+    model = bridge.media
+    pixmap = QPixmap(8, 8)
+    pixmap.fill(Qt.GlobalColor.blue)
+    metadata.info_ready.emit(path, pixmap, "Resolved")
+    thumbnail_role = next(role for role, name in model.roleNames().items() if name == b"thumbnailSource")
+    original_thumbnail = model.data(model.index(0), thumbnail_role)
+
+    def replay_cached(source, _kind, **_options):
+        metadata.info_ready.emit(source, pixmap, "Resolved")
+
+    metadata.request.side_effect = replay_cached
+    session._append_received(
+        {"path": path, "title": "Original", "orig_name": "upload.mp4"}, resolve_title=True
+    )
+
+    assert model.data(model.index(0), thumbnail_role) == original_thumbnail
+    assert model.data(model.index(1), thumbnail_role)
+    assert model.data(model.index(1)) == "Resolved"
 
 
 def test_wifi_preview_releases_only_its_temporary_copy_after_session_shutdown(wifi_playlist_route, tmp_path):

@@ -10,20 +10,36 @@ Item {
     property Component icon
     property int sideMargin: 20
     property bool compact: false
-    property alias actions: row.data
+    property int minimumInlineSectionWidth: 0
+    property alias actions: actionRow.data
 
-    implicitHeight: Math.max(70, row.implicitHeight + 16)
+    readonly property bool hasActions: actionRow.implicitWidth > 0
+    readonly property int horizontalSpacing: compact ? 8 : 14
+    readonly property int verticalSpacing: 4
+    readonly property real contentWidth: Math.max(0, width - 2 * sideMargin)
+    readonly property real inlineActionWidth: Math.max(0, contentWidth - iconTile.implicitWidth
+        - minimumInlineSectionWidth - 2 * horizontalSpacing)
+    readonly property bool stackActions: minimumInlineSectionWidth > 0 && hasActions
+        && inlineActionWidth < Math.min(actionRow.implicitWidth, minimumInlineSectionWidth)
+    readonly property real contentHeight: stackActions
+        ? titleRow.height + verticalSpacing + actionRow.height
+        : Math.max(titleRow.height, actionRow.height)
+
+    implicitHeight: Math.max(70, contentHeight + 16)
 
     RowLayout {
-        id: row
-        anchors.fill: parent
-        anchors.leftMargin: header.sideMargin
-        anchors.rightMargin: header.sideMargin
-        spacing: header.compact ? 8 : 14
+        id: titleRow
+        x: header.sideMargin
+        y: (header.height - (header.stackActions ? header.contentHeight : height)) / 2
+        width: Math.max(0, header.contentWidth
+            - (header.hasActions && !header.stackActions ? actionRow.width + spacing : 0))
+        height: implicitHeight
+        spacing: header.horizontalSpacing
 
         Rectangle {
-            Layout.preferredWidth: 40
-            Layout.preferredHeight: 40
+            id: iconTile
+            implicitWidth: 40
+            implicitHeight: 40
             Layout.alignment: Qt.AlignVCenter
             radius: 11
             readonly property color accent: appTheme.accent
@@ -67,5 +83,16 @@ Item {
                 elide: Text.ElideRight
             }
         }
+    }
+
+    RowLayout {
+        id: actionRow
+        x: header.width - header.sideMargin - width
+        y: header.stackActions ? titleRow.y + titleRow.height + header.verticalSpacing
+            : (header.height - height) / 2
+        width: Math.min(implicitWidth, header.minimumInlineSectionWidth > 0 && !header.stackActions
+            ? header.inlineActionWidth : header.contentWidth)
+        height: implicitHeight
+        spacing: header.horizontalSpacing
     }
 }

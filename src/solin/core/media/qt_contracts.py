@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import Future
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 from PySide6.QtCore import QObject
@@ -42,6 +43,12 @@ class MediaMetadataExtractor(Protocol):
     def cancel(self) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class MediaCloseResult:
+    error_code: str = ""
+    retryable: bool = False
+
+
 class MediaPlaybackRoute(Protocol):
     def open(
         self, path: str, *, is_local_file: bool, autoplay: bool,
@@ -53,7 +60,7 @@ class MediaPlaybackRoute(Protocol):
 
     def pause(self) -> None: ...
 
-    def close(self) -> None: ...
+    def close(self, source_request_id: str) -> Future[MediaCloseResult]: ...
 
     def restart(self) -> None: ...
 

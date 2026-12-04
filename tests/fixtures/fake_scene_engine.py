@@ -16,6 +16,7 @@ from solin.core.scenes.ipc_protocol import (  # noqa: E402
     write_envelope,
 )
 from solin.core.scenes.idle import IdleScreenState  # noqa: E402
+from solin.core.scenes.media_control import MediaPlaybackState  # noqa: E402
 
 
 def _respond(request: SceneIpcEnvelope, message_type: str, payload: dict[str, object]) -> None:
@@ -40,6 +41,18 @@ def _ack(request: SceneIpcEnvelope) -> None:
         "ack",
         {"applied": True, "error_code": "", "error_message": ""},
     )
+
+
+def _media_stopped(request: SceneIpcEnvelope, *, path: object = "") -> None:
+    _respond(request, "media_playback_state", {
+        "state": int(MediaPlaybackState.STOPPED),
+        "position_ms": 0,
+        "duration_ms": 0,
+        "path": path,
+        "error_code": "",
+        "slot": request.payload["slot"],
+        "audio_silent": True,
+    })
 
 
 def _idle_state(request: SceneIpcEnvelope) -> IdleScreenState | None:
@@ -68,6 +81,7 @@ def _record_idle(request: SceneIpcEnvelope, state: IdleScreenState, marker: Path
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) >= 2 else "normal"
     marker = Path(sys.argv[2]) if len(sys.argv) >= 3 else None
+    track_media_lifetime = mode in {"media_lifetime", "media_lifetime_ignore_stop"}
     media_source: SceneIpcEnvelope | None = None
     crash_this_generation = mode == "crash_first" and marker is not None and not marker.exists()
     recording_path = ""
@@ -366,39 +380,29 @@ def main() -> int:
             _ack(request)
         elif request.message_type == "reconcile_local_cameras":
             _ack(request)
-        elif request.message_type == "open_media" and mode == "media_lifetime":
+        elif request.message_type == "open_media" and track_media_lifetime:
             path = request.payload["path"]
             if path == "reject.mp4":
                 _respond(request, "ack", {
                     "applied": False, "error_code": "media_open_failed", "error_message": "",
                 })
-                _respond(request, "media_playback_state", {
-                    "state": 5, "position_ms": 0, "duration_ms": 0, "path": "", "slot": 0,
-                })
+                _media_stopped(request)
                 continue
             if path == "crash.mp4":
                 return 71
             media_source = request
             _ack(request)
-        elif request.message_type == "control_media" and mode == "media_lifetime":
+        elif request.message_type == "control_media" and track_media_lifetime:
             if media_source is not None:
                 closed = request.payload["action"] == "close"
-                _respond(media_source, "media_playback_state", {
-                    "state": 5,
-                    "position_ms": 0,
-                    "duration_ms": 0,
-                    "path": "" if closed else media_source.payload["path"],
-                    "error_code": "",
-                    "slot": 0,
-                    "audio_silent": True,
-                })
+                _media_stopped(media_source, path="" if closed else media_source.payload["path"])
                 if closed:
                     media_source = None
             _ack(request)
         elif request.message_type == "cancel_preparation":
             continue  # fire-and-forget notifications — no response
         elif request.message_type == "stop":
-            if mode == "ignore_stop":
+            if mode in {"ignore_stop", "media_lifetime_ignore_stop"}:
                 continue
             if mode == "slow_clean_stop" and marker is not None:
                 time.sleep(0.2)

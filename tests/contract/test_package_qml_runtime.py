@@ -12,6 +12,23 @@ from scripts import package_qml_runtime
 from tests._paths import REPO_ROOT
 
 
+_RUN_QML_RUNTIME = """\
+import faulthandler
+import sys
+
+faulthandler.dump_traceback_later(20)
+try:
+    from solin.bootstrap.entrypoint import run
+    from solin.ui.qml import loader
+
+    loader.__file__ = sys.argv[1]
+    sys.argv[1:] = ["--verify-qml-runtime"]
+    run()
+finally:
+    faulthandler.cancel_dump_traceback_later()
+"""
+
+
 def test_app_qml_archive_exposes_the_named_modules(tmp_path):
     source_dir = REPO_ROOT / "src" / "solin" / "qml"
     archive = tmp_path / "output with spaces" / "solin-qml.rcc"
@@ -32,45 +49,65 @@ def test_app_qml_archive_exposes_the_named_modules(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("missing", "affected"),
-    [(None, None), ("AppPageHeader", "TimerView"), ("WifiReceiveConnection", "WifiReceiveView")],
+    ("affected", "missing"),
+    [
+        pytest.param(None, None, id="complete-archive"),
+        pytest.param("TimerView", "AppPageHeader", id="timer-missing-resource"),
+        pytest.param("WifiReceiveView", "WifiReceiveConnection", id="wifi-missing-resource"),
+        pytest.param("TimerView", None, id="timer-creation-failure"),
+        pytest.param("WifiReceiveView", None, id="wifi-creation-failure"),
+    ],
 )
-def test_runtime_smoke_qualifies_packaged_timer_and_wifi_dependencies(tmp_path, missing, affected):
+def test_runtime_smoke_qualifies_packaged_timer_and_wifi_pages(tmp_path, affected, missing):
     source_dir = REPO_ROOT / "src" / "solin" / "qml"
-    if missing is not None:
+    if affected is not None:
         source_dir = shutil.copytree(source_dir, tmp_path / "input")
-        (source_dir / "Solin" / f"{missing}.qml").unlink()
+        if missing is not None:
+            (source_dir / "Solin" / f"{missing}.qml").unlink()
+        else:
+            page = source_dir / "Solin" / f"{affected}.qml"
+            qml = page.read_text(encoding="utf-8")
+            root = "Rectangle {"
+            assert root in qml
+            page.write_text(
+                qml.replace(root, f"{root}\n    required property string smokeRequired", 1),
+                encoding="utf-8",
+            )
     package_qml_runtime.build_qml_archive(source_dir, tmp_path / "qml" / "solin-qml.rcc")
     # Resource registration and QML import caching are process-wide.
-    process = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; "
-            "from solin.bootstrap.entrypoint import run; "
-            "from solin.ui.qml import loader; "
-            "loader.__file__ = sys.argv[1]; "
-            "sys.argv[1:] = ['--verify-qml-runtime']; "
-            "run()",
-            str(tmp_path / "ui" / "qml" / "loader.py"),
-        ],
-        cwd=REPO_ROOT / "src",
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=30,
-        check=False,
-    )
-    if missing is None:
+    try:
+        process = subprocess.run(
+            [sys.executable, "-c", _RUN_QML_RUNTIME, str(tmp_path / "ui" / "qml" / "loader.py")],
+            cwd=REPO_ROOT / "src",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        stderr = (error.stderr or b"").decode("utf-8", errors="replace")
+        pytest.fail(f"Packaged QML runtime timed out after {error.timeout:g}s.\n{stderr}")
+    if affected is None:
         assert process.returncode == 0, process.stderr
-        sources = json.loads(process.stdout)["sources"]
-        for name in ("TimerView", "WifiReceiveView"):
-            assert sources[name] == f"qrc:/qt/qml/Solin/{name}.qml"
+        result = json.loads(process.stdout)
+        assert result["ok"] is True
+        for name, module in (
+            ("QuickAccessToolbar", "Solin/Shell"),
+            ("TimerToggle", "Solin"),
+            ("TimerView", "Solin"),
+            ("WifiReceiveView", "Solin"),
+        ):
+            assert result["sources"][name] == f"qrc:/qt/qml/{module}/{name}.qml"
+        assert not any(
+            line.startswith(("qrc:/qt/qml/", "QQml", "QML "))
+            for line in process.stderr.splitlines()
+        ), process.stderr
     else:
-        assert process.returncode == 1, process.stderr
+        assert process.returncode == 1, (process.stdout, process.stderr)
         assert json.loads(process.stdout)["ok"] is False
         assert affected in process.stderr
-        assert missing in process.stderr
+        assert (missing or "smokeRequired") in process.stderr
 
 
 def test_find_qt_library_dir_skips_candidates_without_required_frameworks(tmp_path, monkeypatch):

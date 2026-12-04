@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 
 import pytest
 
@@ -685,21 +685,114 @@ def test_media_open_stays_bound_to_its_process_during_restart(monkeypatch):
             engine.stop()
 
 
-@pytest.mark.parametrize("failure", ["reject", "crash"])
-def test_failed_media_open_releases_the_source_after_rejection_or_process_exit(failure):
+@pytest.mark.parametrize("shutdown", ["stop", "restart"])
+def test_media_source_lease_is_retired_after_a_late_process_exit(monkeypatch, shutdown):
+    mode = "media_lifetime_ignore_stop" if shutdown == "stop" else "media_lifetime"
+    engine = _engine(mode)
+    released, kill_requested = Event(), Event()
+    release_exit_codes: list[int | None] = []
+    replacement_released = Event()
+    initial = engine.start(session_id="late-exit", deadline_ms=2000).result(3)
+    process = engine._current_process()
+    assert process is not None
+    kill = process.kill
+
+    def record_release():
+        release_exit_codes.append(process.poll())
+        released.set()
+
+    # Keep only the original child alive through both escalation waits.
+    monkeypatch.setattr(process, "terminate", lambda: None)
+    monkeypatch.setattr(process, "kill", kill_requested.set)
+    try:
+        assert engine.open_media(
+            "old.mp4", is_local_file=True, request_id="old-open", deadline_ms=1000,
+            source_released=record_release,
+        ).result(2).applied
+
+        if shutdown == "stop":
+            stopper = Thread(target=engine.stop, daemon=True)
+            stopper.start()
+            stopper.join(timeout=4)
+            assert not stopper.is_alive()
+            assert engine.health.status is SceneEngineStatus.STOPPED
+        else:
+            engine._mark_generation_failed(initial.process_generation)
+            _wait_until(
+                lambda: engine.health.status is SceneEngineStatus.READY
+                and engine.health.process_generation != initial.process_generation,
+                timeout=4,
+            )
+            replacement_generation = engine.health.process_generation
+            assert engine.open_media(
+                "replacement.mp4", is_local_file=True, request_id="replacement-open",
+                deadline_ms=1000, source_released=replacement_released.set,
+            ).result(2).applied
+
+        assert kill_requested.is_set()
+        assert process.poll() is None
+        assert not released.is_set()
+        kill()
+        assert released.wait(3)
+        assert process.returncode is not None
+        assert release_exit_codes == [process.returncode]
+        _wait_until(
+            lambda: all(
+                stream is not None and stream.closed
+                for stream in (process.stdin, process.stdout, process.stderr)
+            )
+        )
+        if shutdown == "restart":
+            assert not replacement_released.is_set()
+            assert engine.control_media(
+                MediaControlAction.CLOSE, request_id="replacement-close", deadline_ms=1000,
+            ).result(2).applied
+            assert replacement_released.wait(2)
+            assert engine.health.process_generation == replacement_generation
+    finally:
+        if process.poll() is None:
+            kill()
+        process.wait(timeout=3)
+        engine.stop()
+
+
+def test_rejected_media_open_retires_the_source_in_the_same_process():
+    engine = _engine("media_lifetime")
+    released = Event()
+    try:
+        initial = engine.start(session_id="media-rejection", deadline_ms=2000).result(3)
+        process = engine._current_process()
+        assert process is not None
+        result = engine.open_media(
+            "reject.mp4", is_local_file=True, request_id="rejected-open", deadline_ms=1000,
+            source_released=released.set,
+        ).result(2)
+        assert not result.applied
+        assert result.error_code == "media_open_failed"
+        assert released.wait(2)
+        assert process.poll() is None
+        assert engine.open_media(
+            "working.mp4", is_local_file=True, request_id="rejected-open", deadline_ms=1000,
+        ).result(2).applied
+        assert engine.health.status is SceneEngineStatus.READY
+        assert engine.health.process_generation == initial.process_generation
+        assert engine.health.restart_count == 0
+        assert engine.metrics.protocol_error_count == 0
+    finally:
+        engine.stop()
+
+
+def test_media_open_releases_the_source_if_the_process_crashes():
     engine = _engine("media_lifetime")
     released = Event()
     try:
         engine.start(session_id="media-failure", deadline_ms=2000).result(3)
         result = engine.open_media(
-            f"{failure}.mp4", is_local_file=True, request_id="open-1", deadline_ms=1000,
+            "crash.mp4", is_local_file=True, request_id="open-1", deadline_ms=1000,
             source_released=released.set,
         )
-        if failure == "crash":
-            with pytest.raises(SceneEngineProcessError):
-                result.result(3)
-        else:
-            assert not result.result(2).applied
+        with pytest.raises(SceneEngineProcessError):
+            result.result(3)
         assert released.wait(2)
     finally:
         engine.stop()

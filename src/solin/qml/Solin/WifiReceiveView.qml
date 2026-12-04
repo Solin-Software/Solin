@@ -55,6 +55,7 @@ Rectangle {
             Layout.fillWidth: true
             sideMargin: root.pagePadding
             compact: root.width < 320
+            minimumInlineSectionWidth: 140
             title: qsTranslate("WifiReceiveSession", "Receive via Wi-Fi")
 
             icon: Image {
@@ -63,9 +64,9 @@ Rectangle {
 
             actions: WifiReceiveButton {
                 objectName: "wifiStop"
-                Layout.fillWidth: false
-                Layout.maximumWidth: Math.min(implicitWidth,
-                    Math.max(0, root.width - 2 * root.pagePadding) * 0.42)
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapLabel: true
                 visible: root.showingSession
                 enabled: root.activeSession
                 text: qsTranslate("WifiReceiveSession", "Stop receiving")

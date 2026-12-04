@@ -19,7 +19,12 @@ from concurrent.futures import Future
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from solin.core.media.qt_contracts import MediaCloseResult
 from solin.core.scenes.media_control import MediaControlAction
+from solin.core.scenes.process_engine import (
+    SceneEngineCommandRejectedError,
+    SceneEngineRequestTimeoutError,
+)
 
 if TYPE_CHECKING:
     from solin.core.scenes.engine import SceneEngineAck
@@ -27,6 +32,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 _DEFAULT_DEADLINE_MS = 4000
+_RETRYABLE_CLOSE_ERRORS = frozenset({"media_close_failed", "deadline_exceeded"})
 
 
 class SceneEngineMediaRoute:
@@ -100,17 +106,22 @@ class SceneEngineMediaRoute:
         )
         return request_id, future
 
-    def _control(self, action: MediaControlAction, *, position_ms: int = 0) -> None:
-        self._watch(
-            self._engine.control_media(
-                action,
-                position_ms=position_ms,
-                slot=self._slot,
-                request_id=self._request_id(action.value),
-                deadline_ms=self._deadline_ms,
-            ),
-            action.value,
+    def _send_control(
+        self, action: MediaControlAction, *, position_ms: int = 0,
+        source_request_id: str | None = None,
+    ) -> Future[SceneEngineAck]:
+        options = {"source_request_id": source_request_id} if source_request_id is not None else {}
+        return self._engine.control_media(
+            action,
+            position_ms=position_ms,
+            slot=self._slot,
+            request_id=self._request_id(action.value),
+            deadline_ms=self._deadline_ms,
+            **options,
         )
+
+    def _control(self, action: MediaControlAction, *, position_ms: int = 0) -> None:
+        self._watch(self._send_control(action, position_ms=position_ms), action.value)
 
     def play(self) -> None:
         self._control(MediaControlAction.PLAY)
@@ -127,8 +138,35 @@ class SceneEngineMediaRoute:
     def seek(self, position_ms: int) -> None:
         self._control(MediaControlAction.SEEK, position_ms=max(0, int(position_ms)))
 
-    def close(self) -> None:
-        self._control(MediaControlAction.CLOSE)
+    def close(self, source_request_id: str) -> Future[MediaCloseResult]:
+        outcome: Future[MediaCloseResult] = Future()
+
+        def failed(error: Exception) -> None:
+            if isinstance(error, SceneEngineCommandRejectedError):
+                result = MediaCloseResult(error.error_code, error.error_code in _RETRYABLE_CLOSE_ERRORS)
+            else:
+                log.debug("engine media close request failed", exc_info=True)
+                result = MediaCloseResult(
+                    type(error).__name__, isinstance(error, (OSError, SceneEngineRequestTimeoutError)),
+                )
+            outcome.set_result(result)
+
+        def complete(done: Future[SceneEngineAck]) -> None:
+            try:
+                ack = done.result()
+            except Exception as error:  # noqa: BLE001 - the close outcome can be unknown
+                failed(error)
+            else:
+                error_code = ack.error_code
+                outcome.set_result(MediaCloseResult(error_code, error_code in _RETRYABLE_CLOSE_ERRORS))
+
+        try:
+            future = self._send_control(MediaControlAction.CLOSE, source_request_id=source_request_id)
+        except Exception as error:  # noqa: BLE001 - dispatch can fail before creating a future
+            failed(error)
+        else:
+            future.add_done_callback(complete)
+        return outcome
 
     def set_properties(self, *, volume_percent: int, speed_percent: int) -> None:
         self._watch(

@@ -9,6 +9,7 @@ AbstractButton {
     property string description: ""
     property bool primary: false
     property bool accent: false
+    property bool wrapLabel: false
 
     readonly property bool iconOnly: text === ""
     readonly property color foreground: primary ? appTheme.textOnAccent
@@ -16,9 +17,11 @@ AbstractButton {
         : hovered ? appTheme.textPrimary : appTheme.textSecondary
 
     implicitWidth: iconOnly ? 36 : implicitContentWidth + leftPadding + rightPadding
-    implicitHeight: 36
+    implicitHeight: wrapLabel ? Math.max(36, implicitContentHeight + topPadding + bottomPadding) : 36
     leftPadding: iconOnly ? 0 : 12
     rightPadding: leftPadding
+    topPadding: wrapLabel ? 6 : padding
+    bottomPadding: wrapLabel ? 6 : padding
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     opacity: enabled ? 1 : 0.55
@@ -52,7 +55,8 @@ AbstractButton {
             font.weight: Font.Medium
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+            wrapMode: control.wrapLabel ? Text.Wrap : Text.NoWrap
+            elide: control.wrapLabel ? Text.ElideNone : Text.ElideRight
         }
     }
 

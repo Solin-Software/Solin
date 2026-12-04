@@ -32,6 +32,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+_TEMP_RETRY_INITIAL_MS = 500
+_TEMP_RETRY_MAX_MS = 30_000
+
 
 @dataclass(frozen=True, slots=True)
 class _JwlImport:
@@ -89,13 +92,13 @@ class WifiReceiveSession(QObject):
         self._jwl_pending: deque[_JwlImport] = deque()
         self._jwl_active: _JwlImport | None = None
         self._received_files: dict[str, dict[str, Any]] = {}
+        self._media_ids_by_path: dict[str, dict[str, None]] = {}
         self._next_media_id = 0
         self._wifi_tmp_files: set[str] = set()
         self._temp_file_holds: Counter[str] = Counter()
         self._temp_file_lock = RLock()
         self._pending_temp_removals: set[str] = set()
         self._temp_file_retry = QTimer(self)
-        self._temp_file_retry.setInterval(500)
         self._temp_file_retry.setSingleShot(True)
         self._temp_file_retry.timeout.connect(self._retry_temp_file_removals)
         self._generation = 0
@@ -171,6 +174,7 @@ class WifiReceiveSession(QObject):
             self.url = ""
             with self._temp_file_lock:
                 self._received_files.clear()
+                self._media_ids_by_path.clear()
             self.media_reset.emit()
         self._cleanup_temp_files()
         if reset:
@@ -522,24 +526,27 @@ class WifiReceiveSession(QObject):
                 transferred = held.intersection(retained)
                 self._wifi_tmp_files.difference_update(transferred)
                 self._pending_temp_removals.difference_update(transferred)
-                visible = {entry["path"] for entry in self._received_files.values()}
                 for path in held:
                     self._temp_file_holds[path] -= 1
                     if self._temp_file_holds[path] == 0:
                         del self._temp_file_holds[path]
-                        if path not in visible:
-                            self._remove_unheld_temp_file(path)
+                        self._remove_unheld_temp_file(path)
                 held.clear()
 
         return release
 
-    def _remove_unheld_temp_file(self, path: str, *, retry: bool = True) -> None:
-        if path not in self._wifi_tmp_files or self._temp_file_holds[path]:
+    def _remove_unheld_temp_file(self, path: str) -> None:
+        if (
+            path not in self._wifi_tmp_files
+            or self._temp_file_holds[path]
+            or path in self._media_ids_by_path
+        ):
+            self._pending_temp_removals.discard(path)
             return
         if self._profile_media_store.remove_file(path) or self._temp_file_is_missing(path):
             self._wifi_tmp_files.discard(path)
             self._pending_temp_removals.discard(path)
-        elif retry and not self._closed:
+        elif not self._closed:
             schedule = not self._pending_temp_removals
             self._pending_temp_removals.add(path)
             if schedule:
@@ -557,16 +564,22 @@ class WifiReceiveSession(QObject):
 
     @Slot()
     def _schedule_temp_file_retry(self) -> None:
-        if not self._closed and not self._temp_file_retry.isActive():
-            self._temp_file_retry.start()
+        with self._temp_file_lock:
+            if not self._closed and self._pending_temp_removals:
+                # A new batch starts at the initial delay, even if an emptied batch
+                # had a timer scheduled farther out.
+                self._temp_file_retry.start(_TEMP_RETRY_INITIAL_MS)
 
     @Slot()
     def _retry_temp_file_removals(self) -> None:
         with self._temp_file_lock:
-            paths = tuple(self._pending_temp_removals)
-            self._pending_temp_removals.clear()
-            for path in paths:
-                self._remove_unheld_temp_file(path, retry=False)
+            if self._closed:
+                return
+            for path in tuple(self._pending_temp_removals):
+                self._remove_unheld_temp_file(path)
+            if self._pending_temp_removals:
+                delay = min(self._temp_file_retry.interval() * 2, _TEMP_RETRY_MAX_MS)
+                self._temp_file_retry.start(delay)
 
     def _cleanup_temp_files(self) -> None:
         with self._temp_file_lock:
@@ -582,15 +595,23 @@ class WifiReceiveSession(QObject):
         entry["resolve_title"] = resolve_title
         with self._temp_file_lock:
             self._received_files[media_id] = entry
+            path = entry["path"]
+            self._media_ids_by_path.setdefault(path, {})[media_id] = None
+            self._pending_temp_removals.discard(path)
         self.media_added.emit(dict(entry))
 
     def received_entries(self) -> list[dict[str, Any]]:
         """Snapshot a batch for destination selection without consuming it."""
         return [dict(entry) for entry in self._received_files.values()]
 
-    def update_title(self, path: str, title: str) -> None:
-        for media_id, entry in self._received_files.items():
-            if entry["path"] == path and entry["resolve_title"] and entry["title"] != title:
+    def received_ids_for_path(self, path: str) -> tuple[str, ...]:
+        """Snapshot the gallery IDs targeted by an incoming metadata result."""
+        return tuple(self._media_ids_by_path.get(path, ()))
+
+    def update_title(self, media_ids: tuple[str, ...], title: str) -> None:
+        for media_id in media_ids:
+            entry = self._received_files.get(media_id)
+            if entry is not None and entry["resolve_title"] and entry["title"] != title:
                 entry["title"] = title
                 self.title_changed.emit(media_id, title)
 
@@ -598,19 +619,24 @@ class WifiReceiveSession(QObject):
         """Remove a handled item and release its source once it has no users."""
         with self._temp_file_lock:
             entry = self._received_files.pop(media_id, None)
-        if entry is None:
-            return
-        path = entry["path"]
+            if entry is None:
+                return
+            path = entry["path"]
+            media_ids = self._media_ids_by_path[path]
+            del media_ids[media_id]
+            if not media_ids:
+                del self._media_ids_by_path[path]
         self.media_removed.emit(media_id)
         with self._temp_file_lock:
-            if not any(item["path"] == path for item in self._received_files.values()):
-                self._remove_unheld_temp_file(path)
+            self._remove_unheld_temp_file(path)
 
     def cleanup(self) -> None:
         """Stop the server and drain import workers before app teardown."""
-        if self._closed:
-            return
-        self._closed = True
+        with self._temp_file_lock:
+            if self._closed:
+                return
+            self._closed = True
+            self._pending_temp_removals.clear()
         self._temp_file_retry.stop()
         self._cancel_jwl_imports()
         try:

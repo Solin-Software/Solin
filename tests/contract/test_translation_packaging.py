@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
 import pytest
 from setuptools import Distribution
+from setuptools.errors import OptionError
 
 from scripts.setuptools_commands import BuildPy
 from solin.core.i18n import compiler
@@ -156,6 +159,38 @@ def test_repeated_build_preserves_staging_cache_and_replaces_future_dated_delive
     assert calls == [staging, staging]
     assert delivered.read_bytes() == b"current translation"
     assert command.force == previous_force
+
+
+@pytest.mark.parametrize("linked_directory", ["wheel", "catalog_cache"])
+def test_wheel_build_rejects_staging_links_before_writing_to_the_source(
+    build_command, monkeypatch, linked_directory,
+):
+    command, source, output = build_command
+    build_base = Path(command.get_finalized_command("build").build_base)
+    link = output if linked_directory == "wheel" else build_base / "translations"
+    link.parent.mkdir(parents=True)
+    if sys.platform == "win32":
+        result = subprocess.run(
+            ["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(source)],
+            capture_output=True, check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert link.is_junction()
+    else:
+        link.symlink_to(source, target_is_directory=True)
+    before = {path.relative_to(source): path.read_bytes() for path in source.rglob("*") if path.is_file()}
+
+    def compile_catalogs(_source_dir, staging):
+        staging.mkdir(parents=True, exist_ok=True)
+        (staging / "solin_en.qm").write_bytes(b"current binary")
+        return [staging / "solin_en.qm"]
+
+    monkeypatch.setattr(compiler, "compile_catalogs", compile_catalogs)
+    with pytest.raises(OptionError, match="staging"):
+        command.run()
+
+    assert link.samefile(source)
+    assert {path.relative_to(source): path.read_bytes() for path in source.rglob("*") if path.is_file()} == before
 
 
 @pytest.mark.parametrize("mode", ["editable_mode", "dry_run"])

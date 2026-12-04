@@ -157,8 +157,8 @@ def _click(item):
     QCoreApplication.processEvents()
 
 
-@pytest.mark.parametrize("language", ["de", "fr_FR", "ru"])
-def test_receive_qml_header_keeps_the_translated_title_visible_with_stop_action(
+@pytest.mark.parametrize("language", ["de", "fr_FR", "ru", "tl"])
+def test_receive_qml_header_keeps_the_translated_title_and_stop_action_readable(
     receiver,
     compiled_translation_catalogs,
     language,
@@ -178,15 +178,29 @@ def test_receive_qml_header_keeps_the_translated_title_visible_with_stop_action(
             if item.property("text") == text
         )
         stop = _item(page, "wifiStop")
-        for width in (396, 240):
+        stop_text = translator.translate("WifiReceiveSession", "Stop receiving")
+        stop_label = next(
+            item for item in stop.findChildren(QQuickItem)
+            if item.property("text") == stop_text
+        )
+        for width in (396, 240, 620):
             page.resize(width, 552)
             page.grabFramebuffer()
             assert stop.isVisible() and stop.isEnabled()
+            assert stop_label.isVisible() and not stop_label.property("truncated"), (
+                width, stop_text, stop_label.width(), stop_label.implicitWidth(),
+                stop_label.property("contentWidth"),
+            )
+            assert stop_label.property("contentWidth") <= stop_label.width() + 1
+            assert stop_label.property("contentHeight") <= stop_label.height() + 1
             assert title.isVisible() and not title.property("truncated")
             title_edge = title.mapToScene(QPointF(title.width(), title.height()))
-            assert title_edge.x() <= stop.mapToScene(QPointF()).x()
-            assert title_edge.y() <= _item(page, "wifiConnection").mapToScene(QPointF()).y()
-            assert stop.mapToScene(QPointF(stop.width(), 0)).x() <= width
+            stop_start = stop.mapToScene(QPointF())
+            stop_edge = stop.mapToScene(QPointF(stop.width(), stop.height()))
+            assert title_edge.x() <= stop_start.x() or title_edge.y() <= stop_start.y()
+            connection_top = _item(page, "wifiConnection").mapToScene(QPointF()).y()
+            assert max(title_edge.y(), stop_edge.y()) <= connection_top
+            assert stop_edge.x() <= width
     finally:
         QCoreApplication.removeTranslator(translator)
 

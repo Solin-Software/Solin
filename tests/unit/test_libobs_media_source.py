@@ -911,6 +911,26 @@ def test_failed_readiness_close_retains_both_owners_for_explicit_retry(monkeypat
     assert source.released == 1
 
 
+def test_failed_native_release_is_retried_without_stopping_the_decoder_twice(monkeypatch):
+    runtime = _Runtime()
+    media = LibobsMediaSource(runtime)
+    assert media.open("/clip.mp4")
+    source = media.source
+
+    with monkeypatch.context() as patch:
+        def fail_release():
+            raise RuntimeError("native release failed")
+
+        patch.setattr(source, "release", fail_release)
+        with pytest.raises(RuntimeError, match="native release failed"):
+            media.close()
+        assert source.stops == 1 and source.released == 0
+
+    media.close()
+    media.close()
+    assert source.stops == source.released == 1
+
+
 @pytest.mark.parametrize("url", ["rtsp://camera/live", "rtmp://server/live", "srt://host:9000"])
 def test_nonseekable_startup_ignores_trim_without_stranding_requested_pause(url):
     runtime = _Runtime()

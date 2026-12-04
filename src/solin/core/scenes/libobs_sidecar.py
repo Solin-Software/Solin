@@ -349,6 +349,14 @@ class _CameraHealthBinding:
     configuration_id: str
 
 
+@dataclass(eq=False, frozen=True, slots=True)
+class _MediaOpen:
+    """An individual decoder lifetime, even when a peer reuses an IPC ID."""
+
+    request_id: str
+    slot: int
+
+
 class LibobsSidecarEngine:
     """Owns the libobs runtime lifecycle behind the control protocol.
 
@@ -391,11 +399,11 @@ class LibobsSidecarEngine:
         self._bg_media_source: Any | None = None
         # Transport close must not replace the outgoing picture with old ingress
         # pixels. Keep sources while compositions or native outputs reference them.
-        self._retired_media_sources: list[tuple[Any, str | None]] = []
-        self._released_media: SimpleQueue[tuple[str, int]] = SimpleQueue()
-        self._destroying_media: SimpleQueue[tuple[str, int]] = SimpleQueue()
-        # The native signal borrows its trampoline until the destroy task finishes.
-        self._media_destruction_callbacks: dict[str, object] = {}
+        self._retired_media_sources: list[tuple[Any, _MediaOpen | None]] = []
+        self._released_media: SimpleQueue[_MediaOpen] = SimpleQueue()
+        self._destroying_media: SimpleQueue[_MediaOpen] = SimpleQueue()
+        # Keep each trampoline alive through its own native destroy task.
+        self._media_releases: dict[_MediaOpen, object | None] = {}
         self._retired_frame_sources: list[Any] = []
         self._prepared_content: dict[str, _PreparedContentBinding] = {}
         self._empty_content_source: Any | None = None
@@ -405,7 +413,7 @@ class LibobsSidecarEngine:
         self._reported_video_epoch: int | None = None
         self._media_lock = threading.Lock()
         self._media_event_lock = threading.Lock()
-        self._media_request_ids: dict[int, str] = {}
+        self._media_opens: dict[int, _MediaOpen] = {}
         self._media_poller: threading.Thread | None = None
         self._media_poll_stop = threading.Event()
         self._media_trim_start_ms = 0
@@ -1198,6 +1206,8 @@ class LibobsSidecarEngine:
         trim_start = max(0, _payload_int(payload, "trim_start_ms"))
         trim_end = max(0, _payload_int(payload, "trim_end_ms"))
         epoch = _content_media_epoch(payload)
+        opening = _MediaOpen(request.request_id, slot)
+        self._media_releases[opening] = None
         with self._media_lock:
             try:
                 self._retire_media_slot(media, slot)
@@ -1205,24 +1215,22 @@ class LibobsSidecarEngine:
                 log.warning("Could not retire the previous media source", exc_info=True)
                 # Only the new request can be released here: it never owned
                 # a decoder, while the old request is still tracked.
-                self._released_media.put((request.request_id, slot))
+                self._released_media.put(opening)
                 return _ack(request, applied=False, error_code="media_open_failed",
                             error_message="could not retire the previous media source")
             if not slot:
                 self._reported_video_epoch = None
-            self._media_request_ids[slot] = request.request_id
+            self._media_opens[slot] = opening
             opened = media.open(
                 path,
                 autoplay=autoplay,
                 is_local_file=is_local,
                 volume_percent=volume,
                 speed_percent=speed,
-                source_created=lambda source: self._observe_media_destruction(
-                    source, request.request_id, slot,
-                ),
+                source_created=lambda source: self._observe_media_destruction(source, opening),
             )
             if not opened:
-                self._media_request_ids.pop(slot, None)
+                self._media_opens.pop(slot)
             if opened and not slot:
                 if self._scene_graph is not None:
                     for token, binding in tuple(self._prepared_content.items()):
@@ -1248,7 +1256,7 @@ class LibobsSidecarEngine:
                     MediaPlaybackState.ERROR, 0, 0, path, error_code="media_open_failed",
                     slot=slot, source_request_id=request.request_id,
                 ))
-            self._release_unobserved_media(request.request_id, slot=slot)
+            self._release_unobserved_media(opening)
             return _ack(request, applied=False, error_code="media_open_failed",
                         error_message="could not open the media source")
         self._ensure_media_poller()
@@ -1282,7 +1290,20 @@ class LibobsSidecarEngine:
                 if not slot:
                     self._media_trim_ended = False  # re-evaluated on the next poll
             elif action == "close":
-                self._retire_media_slot(media, slot)
+                if "source_request_id" in request.payload:
+                    source_request_id = request.payload["source_request_id"]
+                    if not isinstance(source_request_id, str) or not source_request_id:
+                        return _ack(request, applied=False, error_code="invalid_media_source_id",
+                                    error_message="a valid media source request ID is required")
+                    current = self._media_opens.get(slot)
+                    if current is None or current.request_id != source_request_id:
+                        return _ack(request, applied=True)
+                try:
+                    self._retire_media_slot(media, slot)
+                except Exception:  # noqa: BLE001 - keep the slot owned for a targeted retry
+                    log.warning("Could not close media source", exc_info=True)
+                    return _ack(request, applied=False, error_code="media_close_failed",
+                                error_message="could not retire the media source")
                 if not slot:
                     self._media_trim_start_ms = 0
                     self._media_trim_end_from_ms = 0
@@ -1325,25 +1346,25 @@ class LibobsSidecarEngine:
         else:
             source = media.detach_presentation()
             self._media_epoch = None
-        request_id = self._media_request_ids.pop(slot, None)
+        opening = self._media_opens.pop(slot, None)
         if source is not None:
-            self._retired_media_sources.append((source, request_id))
-        elif request_id is not None:
-            self._release_unobserved_media(request_id, slot=slot)
+            self._retired_media_sources.append((source, opening))
+        elif opening is not None:
+            self._release_unobserved_media(opening)
 
-    def _release_unobserved_media(self, request_id: str, *, slot: int = 0) -> None:
-        if request_id not in self._media_destruction_callbacks:
-            self._emit_media_release(request_id, slot=slot)
+    def _release_unobserved_media(self, opening: _MediaOpen) -> None:
+        if self._media_releases.get(opening) is None:
+            self._complete_media_release(opening)
 
-    def _observe_media_destruction(self, source: Any, request_id: str, slot: int) -> None:
+    def _observe_media_destruction(self, source: Any, opening: _MediaOpen) -> None:
         observe = getattr(self._runtime, "observe_source_destruction", None)
         if observe is not None:
             destroying = self._destroying_media
-            self._media_destruction_callbacks[request_id] = observe(
-                source, lambda: destroying.put((request_id, slot)),
+            self._media_releases[opening] = observe(
+                source, lambda: destroying.put(opening),
             )
 
-    def _schedule_media_release(self, release: tuple[str, int]) -> None:
+    def _schedule_media_release(self, release: _MediaOpen) -> None:
         after_destruction = getattr(self._runtime, "after_source_destruction", None)
         if after_destruction is None:
             return
@@ -1364,11 +1385,22 @@ class LibobsSidecarEngine:
             self._schedule_media_release(destroying)
         while True:
             try:
-                request_id, slot = self._released_media.get_nowait()
+                released = self._released_media.get_nowait()
             except Empty:
                 return
-            self._media_destruction_callbacks.pop(request_id, None)
-            self._emit_media_release(request_id, slot=slot)
+            self._complete_media_release(released)
+
+    def _complete_media_release(self, opening: _MediaOpen) -> None:
+        if opening not in self._media_releases:
+            return
+        del self._media_releases[opening]
+        # A pathless STOPPED event uses the wire ID. Withhold it while another
+        # decoder still owns that identity in the same slot.
+        if not any(
+            pending.request_id == opening.request_id and pending.slot == opening.slot
+            for pending in self._media_releases
+        ):
+            self._emit_media_release(opening.request_id, slot=opening.slot)
 
     def _emit_media_release(self, request_id: str, *, slot: int = 0) -> None:
         # A pathless STOPPED snapshot belongs to a closed source, unlike a
@@ -1377,8 +1409,8 @@ class LibobsSidecarEngine:
             MediaPlaybackState.STOPPED, 0, 0, slot=slot, source_request_id=request_id,
         ))
 
-    def _release_retired_media_source(self, retired: tuple[Any, str | None]) -> None:
-        source, request_id = retired
+    def _release_retired_media_source(self, retired: tuple[Any, _MediaOpen | None]) -> None:
+        source, opening = retired
         try:
             source.media_stop()
         except Exception:  # noqa: BLE001 - cleanup must still release the native reference
@@ -1389,8 +1421,8 @@ class LibobsSidecarEngine:
             log.warning("Could not release the retired media presentation", exc_info=True)
             return
         self._retired_media_sources.remove(retired)
-        if request_id is not None:
-            self._release_unobserved_media(request_id)
+        if opening is not None:
+            self._release_unobserved_media(opening)
 
     def _collect_retired_presentations(self) -> None:
         """Collect on the control thread after all libobs showing refs disappear.
@@ -1416,7 +1448,7 @@ class LibobsSidecarEngine:
             except Exception:  # noqa: BLE001 - cleanup must not break supervision
                 log.warning("Could not collect retired content scenes", exc_info=True)
         for retired in tuple(self._retired_media_sources):
-            source, _request_id = retired
+            source, _opening = retired
             try:
                 if source.showing:
                     continue
@@ -1501,7 +1533,7 @@ class LibobsSidecarEngine:
                 media.path,
                 slot=slot,
                 audio_silent=not slot and media.audio_is_silent(state, position),
-                source_request_id=self._media_request_ids[slot],
+                source_request_id=self._media_opens[slot].request_id,
             )
 
     def _emit_media_state_now(self, slot: int = 0) -> None:
@@ -2518,7 +2550,7 @@ class LibobsSidecarEngine:
                 log.warning("Could not release the empty content source", exc_info=True)
         self._content_presentation_epoch = None
         self._media_epoch = None
-        self._media_request_ids.clear()
+        self._media_opens.clear()
         idle, self._idle_source = self._idle_source, None
         for owner, _source in tuple(self._idle_presentations.values()):
             try:
@@ -2543,7 +2575,7 @@ class LibobsSidecarEngine:
                 exc_info=True,
             )
         else:
-            self._media_destruction_callbacks.clear()
+            self._media_releases.clear()
 
 
 def serve(

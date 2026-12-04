@@ -105,7 +105,6 @@ _THUMBNAIL_ROLE = _ID_ROLE + 3
 @dataclass(slots=True)
 class _MediaRow:
     media_id: str
-    path: str
     title: str
     kind: str
     image_key: str
@@ -125,6 +124,7 @@ class WifiReceivedMediaModel(QAbstractListModel):
     def __init__(self, images: _Images, parent: QObject) -> None:
         super().__init__(parent)
         self._rows: list[_MediaRow] = []
+        self._position_by_id: dict[str, int] = {}
         self._images = images
         self._thumbnail_revision = 0
 
@@ -162,7 +162,6 @@ class WifiReceivedMediaModel(QAbstractListModel):
         kind = entry["type"]
         row = _MediaRow(
             media_id=entry["media_id"],
-            path=entry["path"],
             title=entry["title"],
             kind=kind if kind in _MEDIA_TYPES else "file",
             image_key=f"item-{entry['media_id']}",
@@ -171,21 +170,24 @@ class WifiReceivedMediaModel(QAbstractListModel):
         position = len(self._rows)
         self.beginInsertRows(QModelIndex(), position, position)
         self._rows.append(row)
+        self._position_by_id[row.media_id] = position
         self.endInsertRows()
         self.count_changed.emit()
         return row
 
     @Slot(str)
     def remove_entry(self, media_id: str) -> None:
-        for position, row in enumerate(self._rows):
-            if row.media_id != media_id:
-                continue
-            self.beginRemoveRows(QModelIndex(), position, position)
-            self._rows.pop(position)
-            self.endRemoveRows()
-            self._images.discard(row.image_key)
-            self.count_changed.emit()
-            break
+        position = self._position_by_id.get(media_id)
+        if position is None:
+            return
+        self.beginRemoveRows(QModelIndex(), position, position)
+        row = self._rows.pop(position)
+        del self._position_by_id[media_id]
+        for shifted in range(position, len(self._rows)):
+            self._position_by_id[self._rows[shifted].media_id] = shifted
+        self._images.discard(row.image_key)
+        self.endRemoveRows()
+        self.count_changed.emit()
 
     @Slot()
     def clear(self) -> None:
@@ -195,28 +197,36 @@ class WifiReceivedMediaModel(QAbstractListModel):
         for row in self._rows:
             self._images.discard(row.image_key)
         self._rows.clear()
+        self._position_by_id.clear()
         self.endResetModel()
         self.count_changed.emit()
 
     @Slot(str, str)
     def set_title(self, media_id: str, title: str) -> None:
-        for position, row in enumerate(self._rows):
-            if row.media_id == media_id and row.title != title:
-                row.title = title
-                index = self.index(position)
-                self.dataChanged.emit(index, index, [_TITLE_ROLE, Qt.ItemDataRole.DisplayRole])
+        position = self._position_by_id.get(media_id)
+        if position is None:
+            return
+        row = self._rows[position]
+        if row.title != title:
+            row.title = title
+            index = self.index(position)
+            self.dataChanged.emit(index, index, [_TITLE_ROLE, Qt.ItemDataRole.DisplayRole])
 
-    def set_thumbnail(self, path: str, pixmap: QPixmap) -> None:
-        if pixmap.isNull():
+    def set_thumbnail(self, media_ids: tuple[str, ...], pixmap: QPixmap) -> None:
+        if not media_ids or pixmap.isNull():
             return
         image = pixmap.toImage()
         self._thumbnail_revision += 1
-        for position, row in enumerate(self._rows):
-            if row.path == path:
-                self._images.put(row.image_key, image)
-                row.thumbnail = f"image://wifiimages/{row.image_key}/{self._thumbnail_revision}"
-                index = self.index(position)
-                self.dataChanged.emit(index, index, [_THUMBNAIL_ROLE])
+        revision = self._thumbnail_revision
+        for media_id in media_ids:
+            position = self._position_by_id.get(media_id)
+            if position is None:
+                continue
+            row = self._rows[position]
+            self._images.put(row.image_key, image)
+            row.thumbnail = f"image://wifiimages/{row.image_key}/{revision}"
+            index = self.index(position)
+            self.dataChanged.emit(index, index, [_THUMBNAIL_ROLE])
 
 
 class WifiReceiveBridge(QObject):
@@ -246,6 +256,8 @@ class WifiReceiveBridge(QObject):
         self._qr = qr_generation_session_factory.create(parent=self)
         self._media_info = media_info_service_factory(self)
         self._has_media_requests = False
+        self._media_generation = 0
+        self._requesting_media: tuple[str, str] | None = None
         self._qr_url = ""
         self._qr_source = ""
         self._qr_failed = False
@@ -324,23 +336,39 @@ class WifiReceiveBridge(QObject):
 
     @Slot(dict)
     def _add_media(self, entry: dict[str, Any]) -> None:
+        generation = self._media_generation
         row = self.media.append(entry)
-        if row.kind in _MEDIA_TYPES:
+        if generation == self._media_generation and row.kind in _MEDIA_TYPES:
             self._has_media_requests = True
-            self._media_info.request(row.path, row.kind, require_title=entry["resolve_title"])
+            path = entry["path"]
+            previous_request = self._requesting_media
+            self._requesting_media = path, row.media_id
+            try:
+                self._media_info.request(path, row.kind, require_title=entry["resolve_title"])
+            finally:
+                self._requesting_media = previous_request
 
     @Slot()
     def _reset_media(self) -> None:
+        self._media_generation += 1
         if self._has_media_requests:
-            self._media_info.clear()
             self._has_media_requests = False
+            self._media_info.clear()
         self.media.clear()
 
     @Slot(str, QPixmap, str)
     def _on_media_info(self, path: str, pixmap: QPixmap, title: str) -> None:
-        self.media.set_thumbnail(path, pixmap)
+        if not self._has_media_requests:
+            return
+        request = self._requesting_media
+        if request is not None and request[0] == path:
+            # Inline cache replay only needs to populate the newly appended row.
+            media_ids = (request[1],)
+        else:
+            media_ids = self._session.received_ids_for_path(path)
+        self.media.set_thumbnail(media_ids, pixmap)
         if title:
-            self._session.update_title(path, title)
+            self._session.update_title(media_ids, title)
 
     @Slot()
     def start(self) -> None:

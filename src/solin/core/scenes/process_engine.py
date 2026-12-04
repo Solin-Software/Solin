@@ -374,8 +374,8 @@ class SubprocessSceneEngine:
         self._write_lock = threading.Lock()
         self._listeners: set[Callable[[SceneEngineEvent], None]] = set()
         self._pending: dict[str, _PendingRequest] = {}
-        self._media_source_releases: dict[
-            str, tuple[subprocess.Popen[bytes], Callable[[], None]]
+        self._media_sources: dict[
+            str, tuple[subprocess.Popen[bytes], Callable[[], None] | None]
         ] = {}
         self._latency_samples_ms: deque[float] = deque(maxlen=1024)
         self._request_count = 0
@@ -1084,11 +1084,25 @@ class SubprocessSceneEngine:
         *,
         position_ms: int = 0,
         slot: int = 0,
+        source_request_id: str | None = None,
         request_id: str,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]:
         if not isinstance(action, MediaControlAction):
             return _failed_future(TypeError("Invalid media control action"))
+        payload: dict[str, object] = {
+            "action": action.value,
+            "position_ms": int(position_ms),
+            "slot": int(slot),
+        }
+        if source_request_id is not None:
+            if action is not MediaControlAction.CLOSE:
+                return _failed_future(ValueError("A media source target is supported only for CLOSE"))
+            try:
+                _validate_identity(source_request_id, "media source request id")
+            except ValueError as error:
+                return _failed_future(error)
+            payload["source_request_id"] = source_request_id
         with self._lock:
             document_revision = self._document_revision
         return self._request(
@@ -1098,11 +1112,7 @@ class SubprocessSceneEngine:
             sequence=0,
             document_revision=document_revision,
             deadline_ms=deadline_ms,
-            payload={
-                "action": action.value,
-                "position_ms": int(position_ms),
-                "slot": int(slot),
-            },
+            payload=payload,
             converter=_ack_from_envelope,
         )
 
@@ -1311,11 +1321,12 @@ class SubprocessSceneEngine:
     def _read_stdout(self, process: subprocess.Popen[bytes], generation: str) -> None:
         stream = cast(BinaryIO, process.stdout)
         try:
-            while not self._stop_event.is_set():
-                envelope = read_envelope(stream)
-                if envelope is None:
-                    break
-                self._receive(envelope, generation)
+            with stream:
+                while not self._stop_event.is_set():
+                    envelope = read_envelope(stream)
+                    if envelope is None:
+                        break
+                    self._receive(envelope, generation)
         except OSError:
             pass
         except (SceneIpcError, ValueError) as exc:
@@ -1330,10 +1341,11 @@ class SubprocessSceneEngine:
     def _drain_stderr(process: subprocess.Popen[bytes]) -> None:
         stream = cast(BinaryIO, process.stderr)
         try:
-            while raw_line := stream.readline(8192):
-                message = raw_line.decode("utf-8", errors="replace").strip()
-                if message:
-                    log.warning("Native scene engine: %s", redact_secrets(message))
+            with stream:
+                while raw_line := stream.readline(8192):
+                    message = raw_line.decode("utf-8", errors="replace").strip()
+                    if message:
+                        log.warning("Native scene engine: %s", redact_secrets(message))
         except OSError:
             pass
 
@@ -1347,7 +1359,7 @@ class SubprocessSceneEngine:
                 return
             self._last_received_monotonic = self._monotonic()
             process = self._process
-            has_source_lease = envelope.request_id in self._media_source_releases
+            has_media_source = envelope.request_id in self._media_sources
             if envelope.message_type in {
                 "source_health",
                 "output_health",
@@ -1380,7 +1392,7 @@ class SubprocessSceneEngine:
         if envelope.message_type == "media_video_ready":
             self._emit_event(_media_video_ready_from_envelope(envelope))
             return
-        if has_source_lease:
+        if has_media_source:
             # These rejections leave no decoder to retire, even if the reply
             # arrives after the app stopped waiting for the open acknowledgement.
             error_code = envelope.payload.get("error_code")
@@ -1464,7 +1476,7 @@ class SubprocessSceneEngine:
                 if source_released is not None:
                     source_released()
                 return _failed_future(SceneEngineNotReadyError("Scene engine is not ready"))
-            if request_id in self._pending or request_id in self._media_source_releases:
+            if request_id in self._pending or request_id in self._media_sources:
                 if source_released is not None:
                     source_released()
                 return _failed_future(SceneEngineProcessError("Duplicate scene engine request id"))
@@ -1486,8 +1498,10 @@ class SubprocessSceneEngine:
                 payload=payload,
             )
             result: Future[object] = Future()
-            if source_released is not None and process is not None:
-                self._media_source_releases[request_id] = (process, source_released)
+            if message_type == "open_media" and process is not None:
+                # A release event carries the OPEN ID even for an unleased
+                # decoder. Reserve it until that event or confirmed child exit.
+                self._media_sources[request_id] = (process, source_released)
             pending = _PendingRequest(
                 expected_message_type=expected_message_type,
                 session_id=session_id,
@@ -1677,17 +1691,20 @@ class SubprocessSceneEngine:
         self._stop_event.wait(max(0.0, delay_ms / 1000.0))
 
     def _terminate_process(self, process: subprocess.Popen[bytes]) -> None:
-        if process.poll() is None:
-            process.terminate()
+        timeout = self._config.stop_timeout_ms / 1000.0
+        for signal in (process.terminate, process.kill):
+            if process.poll() is not None:
+                break
             try:
-                process.wait(timeout=self._config.stop_timeout_ms / 1000.0)
+                signal()
+                process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                process.kill()
-                try:
-                    process.wait(timeout=self._config.stop_timeout_ms / 1000.0)
-                except subprocess.TimeoutExpired:
-                    pass
-        self._forget_exited_process(process)
+                continue
+            except OSError:
+                log.warning("Could not stop scene engine process %d", process.pid, exc_info=True)
+            else:
+                break
+        self._retire_process(process)
 
     def _stop_process_gracefully(self, process: subprocess.Popen[bytes]) -> None:
         if process.poll() is None:
@@ -1696,27 +1713,52 @@ class SubprocessSceneEngine:
             except subprocess.TimeoutExpired:
                 self._terminate_process(process)
                 return
-        self._forget_exited_process(process)
+        self._retire_process(process)
 
-    def _forget_exited_process(self, process: subprocess.Popen[bytes]) -> None:
-        if process.poll() is None:
-            return
+    def _retire_process(self, process: subprocess.Popen[bytes]) -> None:
         with self._lock:
-            if self._process is process:
-                self._process = None
+            # The stop fallback and supervisor can both reach teardown.
+            if self._process is not process:
+                return
+            self._process = None
+        if process.poll() is not None:
+            self._finish_process_retirement(process)
+            return
+
+        # The child can still be alive after the final timed wait. Keep its
+        # leases until confirmed exit while allowing stop or restart to finish.
+        log.warning("Scene engine process %d exceeded its shutdown deadline", process.pid)
+        threading.Thread(
+            target=self._finish_process_retirement,
+            args=(process,),
+            name=f"solin-scene-engine-reaper-{process.pid}",
+            daemon=True,
+        ).start()
+
+    def _finish_process_retirement(self, process: subprocess.Popen[bytes]) -> None:
+        process.wait()
+        with self._lock:
             requests = [
-                request_id for request_id, (owner, _release) in self._media_source_releases.items()
+                request_id for request_id, (owner, _release) in self._media_sources.items()
                 if owner is process
             ]
         for request_id in requests:
             self._release_media_source(request_id, process)
+        with self._write_lock:
+            if process.stdin is not None:
+                try:
+                    process.stdin.close()
+                except OSError:
+                    log.warning("Could not close scene engine stdin", exc_info=True)
 
     def _release_media_source(self, request_id: str, owner: subprocess.Popen[bytes] | None) -> None:
         with self._lock:
-            entry = self._media_source_releases.get(request_id)
+            entry = self._media_sources.get(request_id)
             if entry is None or entry[0] is not owner:
                 return
-            _, release = self._media_source_releases.pop(request_id)
+            _, release = self._media_sources.pop(request_id)
+        if release is None:
+            return
         try:
             release()
         except Exception:  # noqa: BLE001 - consumers cannot own the sidecar lifecycle
