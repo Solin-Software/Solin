@@ -24,6 +24,7 @@ class _NativeLane:
         self.markers = []
         self.errors = []
         self.available = True
+        self.require_mta = True
         self.mta_active = False
         self.worker = threading.Thread(target=self._work, name="test-native-destruction")
         self.worker.start()
@@ -53,7 +54,7 @@ class _NativeLane:
 
     def obs_queue_task(self, kind, task, param, wait):
         assert self.available, "OBS API used after native shutdown"
-        assert self.mta_active, "Native work dispatched without an MTA guard"
+        assert not self.require_mta or self.mta_active, "Native work dispatched without an MTA guard"
         assert kind == 3
         self.calls.append((kind, wait))
         concrete = self.ffi.cast("void (*)(void *)", task)
@@ -106,6 +107,7 @@ def dispatcher(monkeypatch):
     monkeypatch.setattr(pylibobs_ffi, "ffi", ffi)
     monkeypatch.setattr(pylibobs_ffi, "get_lib", lambda: lane)
     monkeypatch.setattr(obs_tasks, "_retain_mta", retain_mta)
+    monkeypatch.setattr(obs_tasks.sys, "platform", "win32")
     tasks = obs_tasks.ObsTaskDispatcher()
     try:
         yield tasks, lane, com
@@ -122,6 +124,37 @@ def test_install_retains_mta_before_registering_and_dispatching_native_work(disp
     assert com == [("acquire", threading.get_ident())]
     assert lane.markers == [lane.worker.ident]
     assert tasks.run(lambda: (37, threading.get_ident())) == (37, lane.worker.ident)
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_portable_post_waits_behind_native_destruction_without_blocking_the_caller(
+    dispatcher, monkeypatch, platform,
+):
+    tasks, lane, com = dispatcher
+    lane.require_mta = False
+    monkeypatch.setattr(obs_tasks.sys, "platform", platform)
+    tasks.install()
+    assert com == []
+    assert lane.markers == []  # The portable queue does not replace OBS' UI handler.
+
+    destroy_entered = threading.Event()
+    allow_destroy = threading.Event()
+    events = []
+
+    def destroy():
+        destroy_entered.set()
+        assert allow_destroy.wait(4), "The destruction marker blocked the caller"
+        events.append("destroy")
+
+    lane.schedule(destroy)
+    try:
+        assert destroy_entered.wait(4)
+        tasks.post(lambda: events.append("release"))
+        assert events == []
+    finally:
+        allow_destroy.set()
+    tasks.quiesce()
+    assert events == ["destroy", "release"]
 
 
 def test_ui_resets_share_ordering_with_native_source_destruction(dispatcher):

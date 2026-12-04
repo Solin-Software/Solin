@@ -349,9 +349,9 @@ def ready_process_engine(monkeypatch):
     engine._last_received_monotonic = clock[0]
     engine._publish_health(SceneEngineStatus.READY, "")
     sent = []
-    monkeypatch.setattr(engine, "_write", sent.append)
+    monkeypatch.setattr(engine, "_write", lambda envelope, _process: sent.append(envelope))
     yield engine, sent, clock
-    engine._fail_all(SceneEngineProcessError("Test finished"))
+    engine.stop()
 
 
 def _request_metadata(engine, metadata_type, *, request_id="metadata", deadline_ms=20_000):
@@ -482,7 +482,7 @@ def test_supervisor_checks_engine_health_while_camera_metadata_hangs(
     metadata = []
     started = clock[0]
 
-    def write(request):
+    def write(request, _process):
         sent.append(request)
         if request.message_type == "hello":
             response = replace(request, message_type="hello_ack", payload={
