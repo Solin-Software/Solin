@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import (
-    Q_ARG, QCoreApplication, QMetaObject, QObject, QPointF, QSettings, QSize, Qt, QTranslator, Signal,
+    Q_ARG, QCoreApplication, QMetaObject, QObject, QPointF, QSettings, Qt, QTranslator, Signal,
 )
 from PySide6.QtGui import QAccessible, QAccessibleActionInterface
 from PySide6.QtQuick import QQuickItem
@@ -45,7 +45,6 @@ from tests._qt import (
     mouse_press,
     mouse_release,
     show_and_activate,
-    wait_for_geometry,
     wait_until,
 )
 from tests._translation_catalog import catalog_translation
@@ -1503,7 +1502,7 @@ def german_reset_confirmation(timer_ui_factory, compiled_translation_catalogs):
 
     def open_confirmation(width):
         ctx = timer_ui_factory(width=width)
-        show_and_activate(ctx.widget, size=QSize(width, 720))
+        show_and_activate(ctx.widget)
         assert ctx.bridge.createCustomSchedule("Training", "Intro", 300)
         part = ctx.session.schedule.parts[0]
         assert ctx.operations.start_part(part.id)
@@ -1539,10 +1538,21 @@ def test_timer_reset_confirmation_keeps_translated_actions_inside(german_reset_c
         assert expected != source
         assert button.property("text") == expected
 
+    window = ctx.widget.windowHandle()
+    assert window is not None
+    margins = window.frameMargins()
+    available_width = window.screen().availableGeometry().width() - margins.left() - margins.right()
     for width in (340, 220, 1040):
-        size = QSize(width, ctx.widget.height())
-        ctx.widget.resize(size)
-        wait_for_geometry(ctx.widget, size=size)
+        effective_width = min(width, available_width)
+        ctx.widget.resize(effective_width, ctx.widget.height())
+        # The dialog responds to width. Native window managers can constrain
+        # the height during a resize, so wait for the actual viewport to settle.
+        wait_until(
+            lambda effective_width=effective_width: ctx.widget.width() == effective_width
+            and window.size() == ctx.widget.size()
+            and (ctx.root.width(), ctx.root.height()) == (ctx.widget.width(), ctx.widget.height()),
+            description=f"confirmation layout at {effective_width}px",
+        )
         ctx.widget.grabFramebuffer()
         if width == 220:
             wait_until(lambda: confirm.y() > cancel.y(), description="stacked confirmation actions")

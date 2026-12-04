@@ -530,16 +530,20 @@ def test_receive_qml_confirms_before_removing_only_the_selected_card(receiver):
         lambda: gallery.property("currentItem") is not None,
         description="the current received-media card",
     )
-    first_card = gallery.property("currentItem")
-    assert first_card.property("mediaTitle") == "First.jpg"
-    remove = _visual_item(first_card, "wifiRemoveMedia")
-    assert remove is not None
-    center = remove.mapToScene(QPointF(remove.width() / 2, remove.height() / 2)).toPoint()
     dialog = page.rootObject().findChild(QObject, "wifiRemoveMediaDialog")
     assert dialog is not None
 
-    mouse_click(page, Qt.MouseButton.LeftButton, pos=center)
-    assert dialog.property("opened")
+    def open_remove_confirmation():
+        wait_for_input_exposure(page)
+        first_card = gallery.property("currentItem")
+        assert first_card is not None and first_card.property("mediaTitle") == "First.jpg"
+        remove = _visual_item(first_card, "wifiRemoveMedia")
+        assert remove is not None
+        center = remove.mapToScene(QPointF(remove.width() / 2, remove.height() / 2)).toPoint()
+        mouse_click(page, Qt.MouseButton.LeftButton, pos=center)
+        assert dialog.property("opened")
+
+    open_remove_confirmation()
     assert gallery.property("count") == 2
 
     page.hide()
@@ -547,17 +551,15 @@ def test_receive_qml_confirms_before_removing_only_the_selected_card(receiver):
     assert gallery.property("count") == 2
     show_and_activate(page)
 
-    mouse_click(page, Qt.MouseButton.LeftButton, pos=center)
-    assert dialog.property("opened")
+    open_remove_confirmation()
     cancel = dialog.findChild(QQuickItem, "confirmationCancel")
     assert cancel is not None and cancel.hasActiveFocus()
     QTest.keyClick(page, Qt.Key.Key_Return)
     assert not dialog.property("opened")
     assert gallery.property("count") == 2
 
+    open_remove_confirmation()
     wait_for_input_exposure(page)
-    mouse_click(page, Qt.MouseButton.LeftButton, pos=center)
-    assert dialog.property("opened")
     confirm = dialog.findChild(QQuickItem, "wifiRemoveMediaConfirm")
     assert confirm is not None
     confirm_center = confirm.mapToScene(
