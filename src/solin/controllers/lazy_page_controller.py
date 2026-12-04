@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
@@ -15,6 +16,9 @@ def load_browser_widget_type():
 
 
 if TYPE_CHECKING:
+    from solin.controllers.wifi_receive_session import WifiReceiveSession
+    from solin.ui.qml.load_failure import QmlPageLoadFailure
+    from solin.ui.qml.wifi_receive import WifiReceivePage
     from solin.core.foundation.runtime_paths import ProfilePaths
     from solin.ui.qr_generation import QrGenerationSessionFactory
     from solin.core.jw.jwpub_import_thread import JwpubImportThreadFactory
@@ -25,6 +29,9 @@ if TYPE_CHECKING:
     from solin.core.network.browser_settings import BrowserZoomSettings
     from solin.core.rendering.document_conversion import DocumentConversionService
     from solin.ui.media_info import MediaInfoService
+
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +65,6 @@ class LazyPageHandlers:
     stop_projection: Callable[[], None]
     project_tab_frame: Callable[..., None]
     browser_media_destination: Callable[..., None]
-    wifi_media_received: Callable[..., None]
     wifi_add_single: Callable[..., None]
     wifi_add_all: Callable[..., None]
     wifi_play: Callable[..., None]
@@ -78,21 +84,26 @@ class LazyPageController:
         self._context = context
         self._handlers = handlers
         self._browser_widget = None
-        self._wifi_receive_widget = None
+        self._wifi_receive_page: WifiReceivePage | None = None
+        self._wifi_receive_session: WifiReceiveSession | None = None
+        self._wifi_load_failure: QmlPageLoadFailure | None = None
         self._browser_preparation = None
         self._browser_widget_type = None
         self._browser_installed: Callable[[], None] = lambda: None
         self._browser_requested = False
         self._browser_signals_connected = False
-        self._wifi_signals_connected = False
 
     @property
     def browser_widget(self):
         return self._browser_widget
 
     @property
-    def wifi_receive_widget(self):
-        return self._wifi_receive_widget
+    def wifi_receive_page(self) -> WifiReceivePage | None:
+        return self._wifi_receive_page
+
+    @property
+    def wifi_receive_session(self) -> WifiReceiveSession | None:
+        return self._wifi_receive_session
 
     def placeholder(self) -> QWidget:
         page = QWidget(self._context.parent)
@@ -103,7 +114,7 @@ class LazyPageController:
         if index == self.BROWSER_INDEX:
             self._request_browser_widget()
         elif index == self.WIFI_INDEX:
-            self.ensure_wifi_receive_widget()
+            self.ensure_wifi_receive_page()
 
     def set_browser_preparation(self, preparation) -> None:
         self._browser_preparation = preparation
@@ -133,7 +144,7 @@ class LazyPageController:
 
         for widget in (
             self._browser_widget,
-            self._wifi_receive_widget,
+            self._wifi_receive_page,
         ):
             if widget is None:
                 continue
@@ -175,27 +186,66 @@ class LazyPageController:
         self._replace_stack_widget(self.BROWSER_INDEX, browser)
         self._browser_installed()
 
-    def ensure_wifi_receive_widget(self):
-        if self._wifi_receive_widget is not None:
-            return self._wifi_receive_widget
+    def ensure_wifi_receive_page(self) -> WifiReceivePage | None:
+        if self._wifi_receive_page is None and self._wifi_load_failure is None:
+            self._load_wifi_receive_page()
+        return self._wifi_receive_page
 
-        from ..widgets.wifi_receive_widget import WifiReceiveWidget
+    def _load_wifi_receive_page(self) -> None:
+        from solin.controllers.wifi_receive_session import WifiReceiveSession
+        from solin.ui.qml.loader import QmlLoadState
+        from solin.ui.qml.wifi_receive import WifiReceivePage
 
         context = self._context
-        self._wifi_receive_widget = WifiReceiveWidget(
+        session = WifiReceiveSession(
             context.lang_manager,
             notifications=context.notifications,
             document_conversion_service=context.document_conversion_service,
             profile_media_store=context.profile_media_store,
             jwpub_import_thread_factory=context.jwpub_import_thread_factory,
-            qr_generation_session_factory=context.qr_generation_session_factory,
             wifi_receive_server_factory=context.wifi_receive_server_factory,
+            parent=context.parent,
+        )
+        page = WifiReceivePage(
+            session,
+            locale=lambda: context.lang_manager.current_code,
+            qr_generation_session_factory=context.qr_generation_session_factory,
             media_info_service_factory=context.media_info_service_factory,
             parent=context.parent,
         )
-        self._replace_stack_widget(self.WIFI_INDEX, self._wifi_receive_widget)
-        self._connect_wifi_receive_signals()
-        return self._wifi_receive_widget
+        load = page.qml_load_handle
+        if load.state is not QmlLoadState.READY or page.rootObject() is None:
+            log.error(
+                "Could not load the Wi-Fi receive page (%s): %s",
+                load.state,
+                load.failure_message or "no root object",
+            )
+            self._show_wifi_load_failure()
+            for resource in (session, page):
+                try:
+                    resource.cleanup()
+                except Exception:  # noqa: BLE001 - separate recovery boundaries
+                    log.exception("Could not clean up failed Wi-Fi %s", type(resource).__name__)
+                finally:
+                    resource.deleteLater()
+            return
+
+        page.bridge.add_requested.connect(self._handlers.wifi_add_single)
+        page.bridge.add_all_requested.connect(self._handlers.wifi_add_all)
+        page.bridge.play_requested.connect(self._handlers.wifi_play)
+        self._wifi_receive_session = session
+        self._wifi_receive_page = page
+        self._wifi_load_failure = None
+        self._replace_stack_widget(self.WIFI_INDEX, page)
+
+    def _show_wifi_load_failure(self) -> None:
+        from solin.ui.qml.load_failure import QmlPageLoadFailure
+
+        if self._wifi_load_failure is None:
+            fallback = QmlPageLoadFailure(self._context.parent)
+            fallback.retry_requested.connect(self._load_wifi_receive_page)
+            self._wifi_load_failure = fallback
+            self._replace_stack_widget(self.WIFI_INDEX, fallback)
 
     def stop_browser_tab_projection(self) -> None:
         if self._browser_widget is not None:
@@ -237,15 +287,3 @@ class LazyPageController:
     def _project_browser_video(self, url: str, title: str) -> None:
         item = {"url": url, "title": title, "type": "video"}
         self._handlers.project_video(url, title, [item], None)
-
-    def _connect_wifi_receive_signals(self) -> None:
-        wifi_receive = self._wifi_receive_widget
-        if self._wifi_signals_connected or wifi_receive is None:
-            return
-
-        handlers = self._handlers
-        wifi_receive.media_received.connect(handlers.wifi_media_received)
-        wifi_receive.request_add_to_destination.connect(handlers.wifi_add_single)
-        wifi_receive.request_add_all_to_destination.connect(handlers.wifi_add_all)
-        wifi_receive.request_play.connect(handlers.wifi_play)
-        self._wifi_signals_connected = True

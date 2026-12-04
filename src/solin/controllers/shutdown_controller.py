@@ -4,9 +4,12 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..core.foundation.qt_threads import OwnedQThreadRegistry
+
+if TYPE_CHECKING:
+    from solin.controllers.wifi_receive_session import WifiReceiveSession
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +53,7 @@ class ShutdownDependencies:
     cancel_ui_preparation: Callable[[], None] | None = None
     flush_playlist_recovery: Callable[[], None] | None = None
     shutdown_meeting_destinations: Callable[[], None] | None = None
+    wifi_receive_session: Callable[[], WifiReceiveSession | None] | None = None
 
 
 class ShutdownController:
@@ -70,6 +74,7 @@ class ShutdownController:
             ("close projection targets", self.close_projection_targets),
             ("stop remote services", self.stop_remote_services),
             ("stop notifications", self.stop_notifications),
+            ("stop Wi-Fi receive", self.stop_wifi_receive),
             ("clean up widgets", self.cleanup_widgets),
             ("stop meeting destinations", self.shutdown_meeting_destinations),
             ("retry saved playlist rollback", self.flush_playlist_recovery),
@@ -125,6 +130,12 @@ class ShutdownController:
             services.playback_notifications.stop()
         if services.notifications is not None:
             services.notifications.shutdown()
+
+    def stop_wifi_receive(self) -> None:
+        provider = self._dependencies.wifi_receive_session
+        session = provider() if provider is not None else None
+        if session is not None:
+            session.cleanup()
 
     def cleanup_widgets(self) -> None:
         for provider in self._dependencies.widget_providers:

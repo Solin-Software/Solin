@@ -658,8 +658,8 @@ def test_widgets_do_not_own_jw_catalog_thumbnail_download_workers():
     )
 
 
-def test_wifi_widget_does_not_own_qr_generation_workers():
-    path = PROJECT_ROOT / "src" / "solin" / "widgets" / "wifi_receive_widget.py"
+def test_wifi_presentation_does_not_own_qr_generation_workers():
+    path = PROJECT_ROOT / "src" / "solin" / "ui" / "qml" / "wifi_receive.py"
     forbidden_imports = {"QThread", "qrcode"}
     violations: list[str] = []
 
@@ -1998,14 +1998,15 @@ def test_media_info_workers_are_injected_from_composition():
     assert "_media_info_workers" in composition_source
 
 
-def test_profile_media_bytes_are_persisted_outside_widgets():
-    widget_root = PROJECT_ROOT / "src" / "solin" / "widgets"
+def test_profile_media_bytes_are_persisted_outside_presentation():
+    solin = PROJECT_ROOT / "src" / "solin"
+    widget_root = solin / "widgets"
     paths = (
         widget_root / "playlist" / "import_export.py",
         widget_root / "playlist" / "list_view.py",
         widget_root / "meetings" / "tree_controller.py",
-        widget_root / "wifi_receive_widget.py",
         widget_root / "projection" / "bar.py",
+        solin / "ui" / "qml" / "wifi_receive.py",
     )
     violations: list[str] = []
 
@@ -2155,7 +2156,7 @@ def test_jwl_document_consumers_use_shared_import_policy():
     consumer_paths = (
         PROJECT_ROOT / "src" / "solin" / "core" / "media" / "open_files.py",
         PROJECT_ROOT / "src" / "solin" / "controllers" / "playlist_import_controller.py",
-        PROJECT_ROOT / "src" / "solin" / "widgets" / "wifi_receive_widget.py",
+        PROJECT_ROOT / "src" / "solin" / "controllers" / "wifi_receive_session.py",
         PROJECT_ROOT / "src" / "solin" / "widgets" / "meetings" / "tree_controller.py",
         PROJECT_ROOT / "src" / "solin" / "controllers" / "playlist_transfer_workflow.py",
     )

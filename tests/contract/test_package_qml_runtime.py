@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
+import sys
+
 import pytest
 from PySide6.QtCore import QFile, QIODevice, QResource
 
@@ -24,6 +29,48 @@ def test_app_qml_archive_exposes_the_named_modules(tmp_path):
                 resource.close()
     finally:
         QResource.unregisterResource(str(archive))
+
+
+@pytest.mark.parametrize(
+    ("missing", "affected"),
+    [(None, None), ("AppPageHeader", "TimerView"), ("WifiReceiveConnection", "WifiReceiveView")],
+)
+def test_runtime_smoke_qualifies_packaged_timer_and_wifi_dependencies(tmp_path, missing, affected):
+    source_dir = REPO_ROOT / "src" / "solin" / "qml"
+    if missing is not None:
+        source_dir = shutil.copytree(source_dir, tmp_path / "input")
+        (source_dir / "Solin" / f"{missing}.qml").unlink()
+    package_qml_runtime.build_qml_archive(source_dir, tmp_path / "qml" / "solin-qml.rcc")
+    # Resource registration and QML import caching are process-wide.
+    process = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; "
+            "from solin.bootstrap.entrypoint import run; "
+            "from solin.ui.qml import loader; "
+            "loader.__file__ = sys.argv[1]; "
+            "sys.argv[1:] = ['--verify-qml-runtime']; "
+            "run()",
+            str(tmp_path / "ui" / "qml" / "loader.py"),
+        ],
+        cwd=REPO_ROOT / "src",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=30,
+        check=False,
+    )
+    if missing is None:
+        assert process.returncode == 0, process.stderr
+        sources = json.loads(process.stdout)["sources"]
+        for name in ("TimerView", "WifiReceiveView"):
+            assert sources[name] == f"qrc:/qt/qml/Solin/{name}.qml"
+    else:
+        assert process.returncode == 1, process.stderr
+        assert json.loads(process.stdout)["ok"] is False
+        assert affected in process.stderr
+        assert missing in process.stderr
 
 
 def test_find_qt_library_dir_skips_candidates_without_required_frameworks(tmp_path, monkeypatch):

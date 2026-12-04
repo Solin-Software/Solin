@@ -7,8 +7,16 @@ import sys
 from collections.abc import Sequence
 
 
+def _packaged_source(module: str, name: str, source: str) -> str:
+    expected = f"qrc:/qt/qml/{module.replace('.', '/')}/{name}.qml"
+    if source != expected:
+        raise RuntimeError(f"{module}.{name} loaded from {source!r}, expected {expected!r}")
+    return source
+
+
 def _verify() -> dict[str, str]:
     from PySide6.QtCore import QEventLoop, QTimer
+    from PySide6.QtQml import QQmlComponent
     from PySide6.QtQuickWidgets import QQuickWidget
     from PySide6.QtWidgets import QApplication
 
@@ -58,15 +66,23 @@ def _verify() -> dict[str, str]:
                 raise RuntimeError(
                     f"{module}.{name} failed to load (state: {handle.state}): {detail}"
                 )
-            source = widget.source().toString()
-            expected = f"qrc:/qt/qml/{module.replace('.', '/')}/{name}.qml"
-            if source != expected:
-                raise RuntimeError(f"{module}.{name} loaded from {source!r}, expected {expected!r}")
-            sources[name] = source
+            sources[name] = _packaged_source(module, name, widget.source().toString())
             if name == "TimerToggle":
                 root = widget.rootObject()
                 if not root.setProperty("checked", True) or root.property("checked") is not True:
                     raise RuntimeError("TimerToggle did not expose its checked property")
+
+        # Resolve the complete page trees in the host's configured import root
+        # without starting the profile services their runtime bindings use.
+        engine = widgets[-1].engine()
+        for name in ("TimerView", "WifiReceiveView"):
+            component = QQmlComponent(
+                engine, QML_MODULE_URI, name, QQmlComponent.CompilationMode.PreferSynchronous
+            )
+            if not component.isReady():
+                detail = component.errorString() or f"component state: {component.status()}"
+                raise RuntimeError(f"{QML_MODULE_URI}.{name} failed to compile: {detail}")
+            sources[name] = _packaged_source(QML_MODULE_URI, name, component.url().toString())
         app.processEvents()
         return sources
     finally:

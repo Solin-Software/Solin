@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QStackedWidget, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QStackedWidget, QWidget
 
 from solin.controllers.lazy_page_controller import (
     LazyPageContext,
@@ -144,7 +144,6 @@ def _controller(window, *, project_video=None):
             stop_projection=lambda: None,
             project_tab_frame=lambda *_args: None,
             browser_media_destination=lambda *_args: None,
-            wifi_media_received=lambda *_args: None,
             wifi_add_single=lambda *_args: None,
             wifi_add_all=lambda *_args: None,
             wifi_play=lambda *_args: None,
@@ -158,7 +157,7 @@ def test_lazy_page_controller_owns_lazy_widget_state():
     controller = _controller(window)
 
     assert controller.browser_widget is None
-    assert controller.wifi_receive_widget is None
+    assert controller.wifi_receive_page is None
     assert not hasattr(controller, "_window")
 
 
@@ -255,7 +254,7 @@ def test_lazy_page_controller_routes_known_stack_indices(monkeypatch):
     )
     monkeypatch.setattr(
         controller,
-        "ensure_wifi_receive_widget",
+        "ensure_wifi_receive_page",
         lambda: calls.append("wifi"),
     )
 
@@ -272,14 +271,14 @@ def test_lazy_page_controller_applies_theme_to_materialized_pages_only(monkeypat
     browser = _ThemeAwareWidgetStub()
     wifi = _ThemeAwareWidgetStub()
     controller._browser_widget = browser
-    controller._wifi_receive_widget = wifi
+    controller._wifi_receive_page = wifi
 
     def fail_if_materialized():
         raise AssertionError("apply_theme should not materialize lazy pages")
 
     for name in (
         "ensure_browser_widget",
-        "ensure_wifi_receive_widget",
+        "ensure_wifi_receive_page",
     ):
         monkeypatch.setattr(controller, name, fail_if_materialized)
 
@@ -356,47 +355,136 @@ def test_lazy_page_controller_reconciles_toolbar_after_browser_install():
     assert reconciled == [True]
 
 
-def test_lazy_page_controller_builds_wifi_with_injected_jwpub_factory(monkeypatch):
-    import solin.widgets.wifi_receive_widget as wifi_module
+def test_lazy_page_controller_composes_wifi_session_and_view_once(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
 
-    class _WifiFactory:
-        def __init__(
-            self,
-            lang_manager,
-            *,
-            notifications,
-            document_conversion_service,
-            profile_media_store,
-            jwpub_import_thread_factory,
-            qr_generation_session_factory,
-            wifi_receive_server_factory,
-            media_info_service_factory,
-            parent,
-        ):
-            self.lang_manager = lang_manager
-            self.notifications = notifications
-            self.document_conversion_service = document_conversion_service
-            self.profile_media_store = profile_media_store
-            self.jwpub_import_thread_factory = jwpub_import_thread_factory
-            self.qr_generation_session_factory = qr_generation_session_factory
-            self.wifi_receive_server_factory = wifi_receive_server_factory
-            self.media_info_service_factory = media_info_service_factory
-            self.parent = parent
+    from solin.controllers import wifi_receive_session
+    from solin.ui.qml import wifi_receive
+    from solin.ui.qml.loader import QmlLoadState
+
+    session = Mock()
+    create_session = Mock(return_value=session)
+    bridge = SimpleNamespace(add_requested=Mock(), add_all_requested=Mock(), play_requested=Mock())
+    page = SimpleNamespace(
+        bridge=bridge,
+        qml_load_handle=SimpleNamespace(state=QmlLoadState.READY),
+        rootObject=object,
+    )
+    create_page = Mock(return_value=page)
+    monkeypatch.setattr(wifi_receive_session, "WifiReceiveSession", create_session)
+    monkeypatch.setattr(wifi_receive, "WifiReceivePage", create_page)
 
     window = _WindowStub()
     controller = _controller(window)
-    monkeypatch.setattr(wifi_module, "WifiReceiveWidget", _WifiFactory)
-    monkeypatch.setattr(controller, "_connect_wifi_receive_signals", lambda: None)
+    replace_page = Mock()
+    monkeypatch.setattr(controller, "_replace_stack_widget", replace_page)
 
-    wifi = controller.ensure_wifi_receive_widget()
+    assert controller.ensure_wifi_receive_page() is page
+    assert controller.ensure_wifi_receive_page() is page
+    assert controller.wifi_receive_page is page
+    assert controller.wifi_receive_session is session
+    assert create_session.call_args.kwargs["jwpub_import_thread_factory"] is (
+        window.jwpub_import_thread_factory
+    )
+    assert create_session.call_args.kwargs["wifi_receive_server_factory"] is (
+        window.wifi_receive_server_factory
+    )
+    assert create_page.call_args.args == (session,)
+    assert create_page.call_args.kwargs["qr_generation_session_factory"] is (
+        window.qr_generation_session_factory
+    )
+    assert create_page.call_args.kwargs["media_info_service_factory"] is (
+        window.media_info_service_factory
+    )
+    replace_page.assert_called_once_with(controller.WIFI_INDEX, page)
+    bridge.add_requested.connect.assert_called_once()
+    bridge.add_all_requested.connect.assert_called_once()
+    bridge.play_requested.connect.assert_called_once()
 
-    assert wifi is controller.wifi_receive_widget
-    assert wifi.lang_manager is window.lang
-    assert wifi.notifications is window.notifications
-    assert wifi.document_conversion_service is window.document_conversion_service
-    assert wifi.profile_media_store is window.profile_media_store
-    assert wifi.jwpub_import_thread_factory is window.jwpub_import_thread_factory
-    assert wifi.qr_generation_session_factory is window.qr_generation_session_factory
-    assert wifi.wifi_receive_server_factory is window.wifi_receive_server_factory
-    assert wifi.media_info_service_factory is window.media_info_service_factory
-    assert wifi.parent is window
+
+def test_lazy_wifi_page_recovers_from_qml_load_failure(monkeypatch, caplog):
+    from unittest.mock import Mock
+
+    from PySide6.QtQuickWidgets import QQuickWidget
+
+    from solin.controllers import wifi_receive_session
+    from solin.controllers.navigation_controller import NavigationController
+    from solin.ui.qml import wifi_receive
+    from solin.ui.qml.host import configure_qml_host
+
+    class Window(QWidget, _WindowStub):
+        def __init__(self):
+            QWidget.__init__(self)
+            _WindowStub.__init__(self)
+            self.stack = QStackedWidget(self)
+            for _ in range(8):
+                self.stack.addWidget(QWidget())
+
+    window = Window()
+    controller = _controller(window)
+    navigation = NavigationController(
+        window.stack,
+        controller,
+        nav_buttons=tuple,
+        projection_bar=lambda: None,
+        quick_toolbar=lambda: None,
+    )
+    sessions = [Mock(), Mock(), Mock()]
+    create_session = Mock(side_effect=sessions)
+    monkeypatch.setattr(wifi_receive_session, "WifiReceiveSession", create_session)
+    pages = []
+
+    def create_page(_session, *, parent, **_options):
+        page = QQuickWidget(parent)
+        page.bridge = Mock()
+        page.cleanup = Mock()
+        page.qml_load_handle = configure_qml_host(
+            page,
+            type_name="MissingWifiPage" if len(pages) < 2 else "TimerToggle",
+            clear_color="transparent",
+        )
+        pages.append(page)
+        return page
+
+    monkeypatch.setattr(wifi_receive, "WifiReceivePage", create_page)
+    try:
+        navigation.switch_page(controller.WIFI_INDEX)
+        failure = window.stack.currentWidget()
+        assert pages[0].rootObject() is None
+        assert failure is not pages[0]
+        assert failure.findChild(QLabel).text()
+        assert controller.wifi_receive_page is None
+        assert controller.wifi_receive_session is None
+        assert "MissingWifiPage" in caplog.text
+        pages[0].cleanup.assert_called_once_with()
+        sessions[0].cleanup.assert_called_once_with()
+        sessions[0].deleteLater.assert_called_once_with()
+        pages[0].bridge.add_requested.connect.assert_not_called()
+
+        navigation.switch_page(0)
+        navigation.switch_page(controller.WIFI_INDEX)
+        assert window.stack.currentWidget() is failure
+        failure.findChild(QPushButton).click()
+
+        assert window.stack.currentWidget() is failure
+        assert controller.wifi_receive_page is None
+        assert controller.wifi_receive_session is None
+        pages[1].cleanup.assert_called_once_with()
+        sessions[1].cleanup.assert_called_once_with()
+        sessions[1].deleteLater.assert_called_once_with()
+
+        failure.findChild(QPushButton).click()
+
+        assert window.stack.currentWidget() is pages[2]
+        assert window.stack.indexOf(failure) == -1
+        assert window.stack.count() == 8
+        assert pages[2].rootObject() is not None
+        assert controller.wifi_receive_page is pages[2]
+        assert controller.wifi_receive_session is sessions[2]
+        sessions[2].cleanup.assert_not_called()
+        navigation.switch_page(0)
+        navigation.switch_page(controller.WIFI_INDEX)
+        assert create_session.call_count == 3
+    finally:
+        window.deleteLater()
