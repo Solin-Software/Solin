@@ -889,6 +889,7 @@ def test_remote_qr_keeps_the_address_usable_when_generation_fails(create_view, t
     assert view.warnings == []
 
 
+@pytest.mark.usefixtures("all_controls_tab_focus")
 @pytest.mark.parametrize("destination", ["setup", "media", "timer"])
 def test_remote_qr_copy_confirmation_is_local_and_resets(create_view, destination):
     view = create_view(width=360, height=380)
