@@ -17,6 +17,7 @@ from pprint import pformat
 from queue import Empty, SimpleQueue
 from tempfile import TemporaryDirectory
 from threading import Event
+from uuid import uuid4
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, Signal
@@ -928,21 +929,19 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
             expected = bytes((0, 0, 255, 255)) if cycle == 0 else bytes((255, 0, 0, 255))
             with _record_program_centers(program) as entry_samples:
                 projection.set_state({"type": "video", "title": f"Video {cycle}"})
-                assert (
-                    engine.open_media(
-                        str(path),
-                        content_media_epoch=projection.presentation_session_id,
-                        is_local_file=True,
-                        autoplay=autoplay,
-                        request_id=f"video-open-{cycle}",
-                        deadline_ms=4000,
-                    )
-                    .result(5)
-                    .applied
+                source_id, opened = engine.open_media(
+                    str(path),
+                    content_media_epoch=projection.presentation_session_id,
+                    is_local_file=True,
+                    autoplay=autoplay,
+                    request_id=f"video-open-{cycle}",
+                    deadline_ms=4000,
                 )
+                assert opened.result(5).applied
                 assert _wait_for(
-                    lambda current_path=str(path): any(
+                    lambda current_path=str(path), current_source_id=source_id: any(
                         isinstance(event, MediaPlaybackEvent)
+                        and event.state.source_id == current_source_id
                         and event.state.slot == 0 and event.state.path == current_path
                         and event.state.state
                         is (MediaPlaybackState.PLAYING if autoplay else MediaPlaybackState.PAUSED)
@@ -980,8 +979,9 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
                     application=application,
                 ), observation()
                 assert _wait_for(
-                    lambda current_path=str(path): any(
+                    lambda current_path=str(path), current_source_id=source_id: any(
                         isinstance(event, MediaPlaybackEvent)
+                        and event.state.source_id == current_source_id
                         and event.state.slot == 0 and event.state.path == current_path
                         and event.state.state is MediaPlaybackState.PLAYING
                         and event.state.position_ms > 800 and not event.state.error_code
@@ -1036,6 +1036,7 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
                 assert (
                     engine.control_media(
                         MediaControlAction.CLOSE,
+                        source_id=source_id,
                         request_id=f"video-close-{cycle}",
                         deadline_ms=4000,
                     )
@@ -1191,11 +1192,12 @@ def test_slow_native_video_loading_preserves_image_then_updates_every_bus(
         assert _wait_for(lambda: not controller._pending, application=application)
         image_takes = len(takes)
         projection.set_state({"type": "video", "title": "Slow video"})
-        assert engine.open_media(
+        _source_id, opened = engine.open_media(
             f"http://127.0.0.1:{server.server_port}/video.gif", is_local_file=False,
             autoplay=autoplay, content_media_epoch=projection.presentation_session_id,
             request_id="slow-video-open", deadline_ms=4000,
-        ).result(5).applied
+        )
+        assert opened.result(5).applied
         assert _wait_for(requested.is_set, application=application)
         # Real loading outlasts the one-second Take budget. Keep Qt, IPC and the
         # native renderer running while the origin deliberately withholds bytes.
@@ -1286,20 +1288,22 @@ def test_replacing_native_video_preserves_the_outgoing_picture_during_dissolve(
             ),
             request_id="native-video-replacement-hydrate", deadline_ms=10_000,
         ).result(15).applied
-        assert engine.open_media(
+        _source_id, opened = engine.open_media(
             str(paths[0]), is_local_file=True, content_media_epoch=1,
             request_id="native-video-first", deadline_ms=4000,
-        ).result(5).applied
+        )
+        assert opened.result(5).applied
         for bus in (BusId.VIRTUAL_CAMERA, BusId.MEDIA_WINDOWS, BusId.EDITOR):
             take(prepare(1, bus))
         assert _wait_for(lambda: is_color(bytes((0, 0, 255, 255))))
         # Preparation precedes opening on the ordered stream, as in production.
         prepared = prepare(2, BusId.VIRTUAL_CAMERA)
         with _record_program_centers(program) as samples:
-            assert engine.open_media(
+            _source_id, opened = engine.open_media(
                 str(paths[1]), is_local_file=True, autoplay=autoplay, content_media_epoch=2,
                 request_id="native-video-second", deadline_ms=4000,
-            ).result(5).applied
+            )
+            assert opened.result(5).applied
             time.sleep(0.1)
             assert samples and all(pixel[2] >= 240 and pixel[0] <= 6 for _, pixel in samples)
             take(prepared)
@@ -1346,6 +1350,7 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
         from pathlib import Path
         from queue import SimpleQueue
         from threading import Event, Thread
+        from uuid import uuid4
         from pylibobs._ffi import ffi, get_lib
         from solin.core.media.obs_runtime import ObsRuntime
         from solin.core.media.obs_source_render import render_source_to_bgra
@@ -1456,8 +1461,9 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
             }, "active_scenes": dict.fromkeys(buses, "idle")})
             previous = []
             for epoch in range(1, 7):
+                source_id = uuid4().hex
                 send("open_media", {
-                    "path": path, "autoplay": autoplay,
+                    "source_id": source_id, "path": path, "autoplay": autoplay,
                     "is_local_file": local, "content_media_epoch": epoch,
                 })
                 for bus in buses:
@@ -1496,7 +1502,7 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
                 ]
                 weak_refs.extend(previous)
                 assert not any(lib.obs_weak_source_expired(weak) for weak in previous)
-                send("control_media", {"action": "close"})
+                send("control_media", {"action": "close", "source_id": source_id})
                 deadline = time.monotonic() + 4
                 while media.media_duration != 0:
                     assert time.monotonic() < deadline, "Closed presentation still owns its decoder/input"
@@ -1987,7 +1993,7 @@ def _assert_unified_content_modes(directory: Path, arrangement: str) -> None:
             native._wait_for(finished, deadline)
             return samples
 
-        send("open_media", {"path": str(foreground), "autoplay": False,
+        send("open_media", {"source_id": uuid4().hex, "path": str(foreground), "autoplay": False,
                             "is_local_file": True, "content_media_epoch": 1})
         take(prepare(1, ContentSourceKind.NATIVE_MEDIA))
         entered = settle((green, green))
@@ -2005,7 +2011,8 @@ def _assert_unified_content_modes(directory: Path, arrangement: str) -> None:
         native._wait_for(blue_on_air, deadline)
 
         # Return while the outgoing blue idle still belongs to a live transition.
-        send("open_media", {"path": str(foreground), "autoplay": False,
+        source_id = uuid4().hex
+        send("open_media", {"source_id": source_id, "path": str(foreground), "autoplay": False,
                             "is_local_file": True, "content_media_epoch": 3})
         take(prepare(3, ContentSourceKind.NATIVE_MEDIA, duration=2000))
         rapid = prepare(4, ContentSourceKind.IDLE)
@@ -2023,7 +2030,7 @@ def _assert_unified_content_modes(directory: Path, arrangement: str) -> None:
         assert runtime.active_source_tree_contains(graph.scene_source(scene_id), rapid_source)
         assert runtime.active_source_tree_contains(projection.scene_source, rapid_source)
 
-        send("control_media", {"action": "close"})
+        send("control_media", {"action": "close", "source_id": source_id})
         lib = get_lib()
         get_weak = ffi.cast("obs_weak_source_t *(*)(obs_source_t *)", lib.obs_source_get_weak_source)
         preparation_ms, switch_ms, retirement_ms = [], [], []
@@ -2328,7 +2335,7 @@ def _assert_native_video_replacement_dissolve_phases() -> None:
             }]}],
         }, "active_scenes": dict.fromkeys((bus.value for bus in BusId), "idle")})
         send("open_media", {
-            "path": str(outgoing_path), "autoplay": False,
+            "source_id": uuid4().hex, "path": str(outgoing_path), "autoplay": False,
             "is_local_file": True, "content_media_epoch": 1,
         })
         take(prepare(1, "cut"))
@@ -2337,7 +2344,7 @@ def _assert_native_video_replacement_dissolve_phases() -> None:
         assert outgoing_weak != ffi.NULL
         prepared = prepare(2, "dissolve")
         send("open_media", {
-            "path": str(incoming_path), "autoplay": False,
+            "source_id": uuid4().hex, "path": str(incoming_path), "autoplay": False,
             "is_local_file": True, "content_media_epoch": 2,
         })
         transition = engine._scene_graph._transitions.prepared("dissolve")

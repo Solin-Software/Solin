@@ -1032,7 +1032,9 @@ class SceneEngine(Protocol):
         request_id: str,
         deadline_ms: int,
         source_released: Callable[[], None] | None = None,
-    ) -> Future[SceneEngineAck]: ...
+    ) -> tuple[str, Future[SceneEngineAck]]:
+        """Return the opening identity immediately alongside its acknowledgement."""
+        ...
 
     def control_media(
         self,
@@ -1040,7 +1042,7 @@ class SceneEngine(Protocol):
         *,
         position_ms: int = 0,
         slot: int = 0,
-        source_request_id: str | None = None,
+        source_id: str | None = None,
         request_id: str,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...

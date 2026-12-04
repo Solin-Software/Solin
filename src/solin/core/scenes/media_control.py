@@ -79,6 +79,7 @@ class MediaPlaybackNativeState:
     slot: int = MEDIA_SLOT_FOREGROUND
     audio_silent: bool = False
     source_request_id: str = ""
+    source_id: str = ""
 
     @property
     def source_released(self) -> bool:

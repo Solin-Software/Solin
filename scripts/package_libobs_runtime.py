@@ -1040,6 +1040,7 @@ def _decoded_media_event(response: SceneIpcEnvelope, request: SceneIpcEnvelope) 
         and response.request_id == request.request_id
         and response.session_id == request.session_id
         and response.process_generation == request.process_generation
+        and payload.get("source_id") == request.payload["source_id"]
         and payload.get("path") == request.payload["path"]
         and type(payload.get("slot")) is int
         and payload["slot"] == 0
@@ -1218,7 +1219,13 @@ def verify_packaged_sidecar(executable: Path, *, timeout: float = 45.0) -> None:
             ),
             (
                 "open_media",
-                {"path": str(media), "is_local_file": True, "autoplay": True, "volume_percent": 0},
+                {
+                    "source_id": uuid.uuid4().hex,
+                    "path": str(media),
+                    "is_local_file": True,
+                    "autoplay": True,
+                    "volume_percent": 0,
+                },
             ),
             ("ping", {}),
         )

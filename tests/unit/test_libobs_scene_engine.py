@@ -20,10 +20,11 @@ import types
 import weakref
 from dataclasses import replace
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
-from solin.core.scenes.engine import FrameEgressReadyEvent, MediaPlaybackEvent, SceneEngineStatus, SceneSourcePreview
+from solin.core.scenes.engine import FrameEgressReadyEvent, SceneEngineStatus, SceneSourcePreview
 from solin.core.scenes.recording import (
     AudioDeviceSelection,
     AudioSelectionMode,
@@ -92,6 +93,9 @@ def _request(
     sequence: int = 0,
     document_revision: int = 0,
 ) -> SceneIpcEnvelope:
+    payload = payload or {}
+    if message_type == "open_media":
+        payload = {"source_id": uuid4().hex, **payload}
     return SceneIpcEnvelope(
         message_type=message_type,
         request_id=request_id,
@@ -100,7 +104,7 @@ def _request(
         sequence=sequence,
         document_revision=document_revision,
         deadline_monotonic_ms=int(time.monotonic() * 1000) + 60_000,
-        payload=payload or {},
+        payload=payload,
     )
 
 
@@ -3985,11 +3989,11 @@ def test_engine_open_media_decodes_privately_without_changing_the_live_content()
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC,
                                         "active_scenes": {"virtual_camera": "s1"}}))
 
-    ack = _ack_from_envelope(engine.handle(_request("open_media", {
+    opening = _request("open_media", {
         "path": "/clip.mp4", "is_local_file": True, "autoplay": True,
         "volume_percent": 80, "speed_percent": 100, "trim_start_ms": 0, "trim_end_ms": 0,
-    })))
-    assert ack.applied is True
+    })
+    assert _ack_from_envelope(engine.handle(opening)).applied
     media = _media_sources(runtime)[-1]
     assert media.settings["local_file"] == "/clip.mp4"
     assert media.play_pause_calls == []  # Input update starts playback, without an early action.
@@ -4000,6 +4004,8 @@ def test_engine_open_media_decodes_privately_without_changing_the_live_content()
     event = _media_playback_event_from_envelope(events[-1])
     assert event.state.path == "/clip.mp4"
     assert event.state.state is MediaPlaybackState.PLAYING
+    assert event.state.source_request_id == opening.request_id
+    assert event.state.source_id == opening.payload["source_id"]
     engine.shutdown()
 
 
@@ -4853,15 +4859,21 @@ def test_background_close_does_not_retire_or_replace_foreground_content():
 
 
 @pytest.mark.parametrize("slot", [0, 1])
-def test_close_retries_native_watch_removal_and_ignores_a_late_close(monkeypatch, slot):
+@pytest.mark.parametrize("reuse_request_id", [False, True], ids=["new-id", "reused-id"])
+def test_close_retries_native_watch_removal_and_ignores_a_late_close(
+    monkeypatch, slot, reuse_request_id,
+):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
     try:
-        engine.handle(_request("open_media", {"path": "/first.mp4", "slot": slot}, request_id="first"))
+        opening = _request("open_media", {"path": "/first.mp4", "slot": slot}, request_id="first")
+        assert _ack_from_envelope(engine.handle(opening)).applied
         first = _media_sources(runtime)[-1]
         first.showing = False
-        close = _request("control_media", {"action": "close", "slot": slot, "source_request_id": "first"})
+        close = _request("control_media", {
+            "action": "close", "slot": slot, "source_id": opening.payload["source_id"],
+        })
         with monkeypatch.context() as patch:
             def fail_close():
                 raise RuntimeError("watch removal failed")
@@ -4873,11 +4885,20 @@ def test_close_retries_native_watch_removal_and_ignores_a_late_close(monkeypatch
 
         assert _ack_from_envelope(engine.handle(close)).applied
         assert first.released == 1
-        engine.handle(_request("open_media", {"path": "/next.mp4", "slot": slot}, request_id="next"))
+        next_id = "first" if reuse_request_id else "next"
+        next_open = _request("open_media", {"path": "/next.mp4", "slot": slot}, request_id=next_id)
+        assert _ack_from_envelope(engine.handle(next_open)).applied
         replacement = _media_sources(runtime)[-1]
         assert _ack_from_envelope(engine.handle(close)).applied
         assert engine._media_for_slot(slot).source is replacement
         assert replacement.stops == replacement.released == 0
+
+        replacement.showing = False
+        close_next = _request("control_media", {
+            "action": "close", "slot": slot, "source_id": next_open.payload["source_id"],
+        })
+        assert _ack_from_envelope(engine.handle(close_next)).applied
+        assert replacement.released == 1
     finally:
         engine.shutdown()
 
@@ -4989,14 +5010,18 @@ def test_reused_media_request_id_keeps_both_native_destroy_callbacks_alive():
 
     def releases():
         return [
-            event.request_id for event in events
+            (event.request_id, event.payload["source_id"]) for event in events
             if event.message_type == "media_playback_state"
             and _media_playback_event_from_envelope(event).state.source_released
         ]
 
     try:
-        for path in ("/first.mp4", "/next.mp4"):
-            assert _ack_from_envelope(engine.handle(_request("open_media", {"path": path}))).applied
+        first_open = _request("open_media", {"path": "/first.mp4"}, request_id="reused")
+        next_open = _request("open_media", {"path": "/next.mp4"}, request_id=first_open.request_id)
+        for opening in (first_open, next_open):
+            assert _ack_from_envelope(engine.handle(opening)).applied
+        first_release = (first_open.request_id, first_open.payload["source_id"])
+        next_release = (next_open.request_id, next_open.payload["source_id"])
         first, next_callback = runtime.callbacks
         assert first() is not None and next_callback() is not None
         old_source, current_source = _media_sources(runtime)
@@ -5009,17 +5034,18 @@ def test_reused_media_request_id_keeps_both_native_destroy_callbacks_alive():
         runtime.markers.pop(0)()
         engine.poll_outputs()
         assert first() is None and next_callback() is not None
-        assert releases() == []  # the reused wire ID still has a live source
+        assert releases() == [first_release]
+        assert current_source.released == 0
 
         current_source.showing = False
         assert _ack_from_envelope(engine.handle(_request("control_media", {"action": "close"}))).applied
         assert current_source.released == 1
         next_callback()()
         engine.poll_outputs()
-        assert next_callback() is not None and releases() == []
+        assert next_callback() is not None and releases() == [first_release]
         runtime.markers.pop(0)()
         engine.poll_outputs()
-        assert next_callback() is None and releases() == ["req-1"]
+        assert next_callback() is None and releases() == [first_release, next_release]
         assert _ack_from_envelope(engine.handle(_request("open_media", {"path": "/shutdown.mp4"}))).applied
         shutdown_callback = runtime.callbacks[-1]
     finally:
@@ -5069,7 +5095,7 @@ def test_failed_open_ack_preserves_candidate_until_targeted_close(
     hello = _request("hello", request_id="hello")
     opening = _request("open_media", {"path": "/candidate.mp4", "slot": slot}, request_id="candidate")
     close = _request("control_media", {
-        "action": "close", "slot": slot, "source_request_id": opening.request_id,
+        "action": "close", "slot": slot, "source_id": opening.payload["source_id"],
     }, request_id="close-candidate")
     play = _request("control_media", {"action": "play", "slot": slot}, request_id="play")
     before_play = b"".join(map(encode_envelope, (hello, opening)))
@@ -5081,9 +5107,11 @@ def test_failed_open_ack_preserves_candidate_until_targeted_close(
         stream = io.BytesIO(sink.getvalue())
         return list(iter(lambda: read_envelope(stream), None))
 
+    release_identity = (opening.request_id, opening.payload["source_id"])
+
     def releases():
         return [
-            event.request_id for event in replies()
+            (event.request_id, event.payload["source_id"]) for event in replies()
             if event.message_type == "media_playback_state"
             and _media_playback_event_from_envelope(event).state.source_released
         ]
@@ -5098,6 +5126,11 @@ def test_failed_open_ack_preserves_candidate_until_targeted_close(
                 assert ack.message_type == "ack"
                 outcome = _ack_from_envelope(ack)
                 assert not outcome.applied and outcome.error_code == "media_open_failed"
+                failure, = (
+                    item for item in replies() if item.message_type == "media_playback_state"
+                )
+                assert (failure.request_id, failure.payload["source_id"]) == release_identity
+                assert failure.payload["state"] == MediaPlaybackState.ERROR
                 decoder, = _media_sources(runtime)
                 assert decoder.released == 0 and releases() == []
             elif self.tell() == len(before_close):
@@ -5116,7 +5149,7 @@ def test_failed_open_ack_preserves_candidate_until_targeted_close(
                     marker, = destroy_markers
                     marker()
                     engine.poll_outputs()
-                assert releases() == [opening.request_id]
+                assert releases() == [release_identity]
             return super().read(size)
 
     serve(Source(wire), sink, engine=engine)
@@ -5140,7 +5173,7 @@ def test_serve_filters_only_idle_worker_events_when_media_reuses_idle_id(monkeyp
         request_id="new-idle", sequence=2,
     )
     close = _request("control_media", {
-        "action": "close", "slot": 1, "source_request_id": opening.request_id,
+        "action": "close", "slot": 1, "source_id": opening.payload["source_id"],
     }, request_id="close")
     worker_waiting = threading.Event()
     resume_worker = threading.Event()
@@ -5203,6 +5236,7 @@ def test_serve_filters_only_idle_worker_events_when_media_reuses_idle_id(monkeyp
         and _media_playback_event_from_envelope(item).state.source_released
     ]
     assert release.state.source_request_id == old_idle.request_id and release.state.slot == 1
+    assert release.state.source_id == opening.payload["source_id"]
     assert [(item.request_id, item.sequence) for item in replies if item.message_type == "source_health"] == [
         (reconcile.request_id, reconcile.sequence),
         (new_idle.request_id, new_idle.sequence),
@@ -5249,44 +5283,42 @@ serve(sys.stdin.buffer, sys.stdout.buffer, engine=LibobsSidecarEngine(FailFirstW
     first_release = threading.Event()
     next_release = threading.Event()
 
-    def record_release(event):
-        if isinstance(event, MediaPlaybackEvent) and event.state.source_released:
-            if event.state.source_request_id == "first":
-                first_release.set()
-
-    client.subscribe(record_release)
-
-    def open_media(source_request_id, released=None):
+    def open_media(path, released):
         return client.open_media(
-            f"/{source_request_id}.mp4", is_local_file=True, slot=1,
-            request_id=source_request_id, deadline_ms=2000,
-            source_released=released.set if released is not None else None,
-        ).result(3)
+            path, is_local_file=True, slot=1,
+            request_id="reused-open", deadline_ms=2000, source_released=released.set,
+        )
 
-    def close_media(request_id, source_request_id):
+    def close_media(request_id, source_id):
         return client.control_media(
-            MediaControlAction.CLOSE, slot=1, source_request_id=source_request_id,
+            MediaControlAction.CLOSE, slot=1, source_id=source_id,
             request_id=request_id, deadline_ms=2000,
         ).result(3)
 
     try:
         client.start(session_id="close-target", deadline_ms=5000).result(6)
-        assert open_media("first").applied
-        rejected_release = threading.Event()
+        first_source_id, first_open = open_media("/first.mp4", first_release)
+        assert first_open.result(3).applied
+        duplicate_release = threading.Event()
+        _, duplicate_open = open_media("/duplicate.mp4", duplicate_release)
         with pytest.raises(SceneEngineProcessError, match="Duplicate scene engine request id"):
-            open_media("first", rejected_release)
-        assert rejected_release.is_set()
-        rejected = close_media("close-first", "first")
+            duplicate_open.result(3)
+        assert duplicate_release.is_set()
+
+        rejected = close_media("close-first", first_source_id)
         assert not rejected.applied and rejected.error_code == "media_close_failed"
         assert not first_release.is_set()
 
-        assert open_media("replacement", next_release).applied
-        assert first_release.is_set()
-        assert close_media("retry-first", "first").applied
+        assert close_media("retire-first", first_source_id).applied
+        assert first_release.wait(2)
+        next_source_id, next_open = open_media("/replacement.mp4", next_release)
+        assert next_open.result(3).applied
+        assert first_source_id != next_source_id
+        assert close_media("retry-first", first_source_id).applied
         assert not next_release.is_set()
 
-        assert close_media("close-replacement", "replacement").applied
-        assert next_release.is_set()
+        assert close_media("close-replacement", next_source_id).applied
+        assert next_release.wait(2)
     finally:
         client.stop()
 
@@ -5399,6 +5431,63 @@ def test_engine_open_media_missing_path_fails():
         "path": "", "is_local_file": True,
     })))
     assert ack.applied is False and ack.error_code == "invalid_path"
+
+
+@pytest.mark.parametrize("source_fields", [
+    pytest.param({}, id="missing"),
+    pytest.param({"source_id": None}, id="null"),
+    pytest.param({"source_id": 7}, id="non-string"),
+    pytest.param({"source_id": ""}, id="empty"),
+    pytest.param({"source_id": "two words"}, id="space"),
+    pytest.param({"source_id": "id\x7f"}, id="non-printable"),
+    pytest.param({"source_id": "x" * 257}, id="too-long"),
+])
+def test_invalid_open_source_id_leaves_current_source_open(source_fields):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        assert _ack_from_envelope(engine.handle(_request("open_media", {
+            "path": "/current.mp4", "slot": 1, "source_id": "x" * 256,
+        }))).applied
+        current, = _media_sources(runtime)
+        replacement = replace(
+            _request("open_media", request_id="replacement"),
+            payload={"path": "/replacement.mp4", "slot": 1, **source_fields},
+        )
+        rejected = _ack_from_envelope(engine.handle(replacement))
+        assert not rejected.applied and rejected.error_code == "invalid_media_source_id"
+        assert _media_sources(runtime) == [current]
+        assert current.released == 0
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("target_fields, error_code", [
+    pytest.param({"source_request_id": "current"}, "invalid_media_control", id="legacy-target"),
+    pytest.param({"source-id": "decoding"}, "invalid_media_control", id="unknown-field"),
+    pytest.param({"source_id": None}, "invalid_media_source_id", id="null-target"),
+    pytest.param({"source_id": ""}, "invalid_media_source_id", id="empty-target"),
+    pytest.param({"source_id": "x" * 257}, "invalid_media_source_id", id="overlong-target"),
+])
+def test_invalid_close_target_never_becomes_an_untargeted_close(target_fields, error_code):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        opening = _request("open_media", {"path": "/current.mp4", "slot": 1}, request_id="current")
+        assert _ack_from_envelope(engine.handle(opening)).applied
+        current, = _media_sources(runtime)
+        close = _request("control_media", {"action": "close", "slot": 1, **target_fields})
+        rejected = _ack_from_envelope(engine.handle(close))
+        assert not rejected.applied and rejected.error_code == error_code
+        assert current.released == 0
+
+        untargeted = _request("control_media", {"action": "close", "slot": 1})
+        assert _ack_from_envelope(engine.handle(untargeted)).applied
+        assert current.released == 1
+    finally:
+        engine.shutdown()
 
 
 def test_engine_control_media_unknown_action_is_rejected():

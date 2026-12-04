@@ -84,6 +84,7 @@ from solin.core.scenes.ipc_protocol import (
     SceneIpcMessageError,
     read_envelope,
     require_bool,
+    require_identity,
     require_non_negative_int,
     require_payload_fields,
     require_text,
@@ -165,7 +166,7 @@ _PROGRAM_RECORDING_STATE_FIELDS = frozenset(
     }
 )
 _MEDIA_PLAYBACK_STATE_FIELDS = frozenset(
-    {"state", "position_ms", "duration_ms", "path", "error_code", "slot", "audio_silent"}
+    {"state", "position_ms", "duration_ms", "path", "error_code", "slot", "audio_silent", "source_id"}
 )
 _T = TypeVar("_T")
 log = logging.getLogger(__name__)
@@ -377,6 +378,7 @@ class _PendingRequest(_RequestIdentity):
 class _MediaSource:
     process: subprocess.Popen[bytes]
     identity: _RequestIdentity
+    source_id: str
     slot: int
     release: Callable[[], None] | None
 
@@ -1068,11 +1070,12 @@ class SubprocessSceneEngine:
         request_id: str,
         deadline_ms: int,
         source_released: Callable[[], None] | None = None,
-    ) -> Future[SceneEngineAck]:
+    ) -> tuple[str, Future[SceneEngineAck]]:
+        source_id = uuid4().hex
         if not isinstance(path, str) or not path:
             if source_released is not None:
                 source_released()
-            return _failed_future(ValueError("Media path is required"))
+            return source_id, _failed_future(ValueError("Media path is required"))
         if content_media_epoch is not None and (
             isinstance(content_media_epoch, bool)
             or not isinstance(content_media_epoch, int)
@@ -1080,10 +1083,10 @@ class SubprocessSceneEngine:
         ):
             if source_released is not None:
                 source_released()
-            return _failed_future(ValueError("Invalid content media epoch"))
+            return source_id, _failed_future(ValueError("Invalid content media epoch"))
         with self._lock:
             document_revision = self._document_revision
-        return self._request(
+        completion = self._request(
             message_type="open_media",
             expected_message_type="ack",
             request_id=request_id,
@@ -1100,10 +1103,12 @@ class SubprocessSceneEngine:
                 "trim_end_ms": int(trim_end_ms),
                 "slot": normalize_media_slot(int(slot)),
                 "content_media_epoch": content_media_epoch,
+                "source_id": source_id,
             },
             converter=_ack_from_envelope,
             source_released=source_released,
         )
+        return source_id, completion
 
     def control_media(
         self,
@@ -1111,7 +1116,7 @@ class SubprocessSceneEngine:
         *,
         position_ms: int = 0,
         slot: int = 0,
-        source_request_id: str | None = None,
+        source_id: str | None = None,
         request_id: str,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]:
@@ -1122,14 +1127,13 @@ class SubprocessSceneEngine:
             "position_ms": int(position_ms),
             "slot": normalize_media_slot(int(slot)),
         }
-        if source_request_id is not None:
+        if source_id is not None:
             if action is not MediaControlAction.CLOSE:
                 return _failed_future(ValueError("A media source target is supported only for CLOSE"))
             try:
-                _validate_identity(source_request_id, "media source request id")
+                payload["source_id"] = require_identity(source_id, "media source id")
             except ValueError as error:
                 return _failed_future(error)
-            payload["source_request_id"] = source_request_id
         with self._lock:
             document_revision = self._document_revision
         return self._request(
@@ -1440,14 +1444,16 @@ class SubprocessSceneEngine:
             return
         if envelope.message_type == "media_playback_state":
             event = _media_playback_event_from_envelope(envelope)
-            # The sidecar publishes retirement with the source ID and slot.
-            # Its event header is independent of the OPEN response header.
+            # A request ID can be reused once its decoder retires. Match the
+            # opening itself before releasing a lease on a later decoder.
             if (
                 event.state.source_released
                 and media_source is not None
+                and media_source.process is process
+                and event.state.source_id == media_source.source_id
                 and event.state.slot == media_source.slot
             ):
-                self._release_media_source(envelope.request_id, process)
+                self._release_media_source(envelope.request_id, media_source)
             self._emit_event(event)
             return
         if envelope.message_type == "media_video_ready":
@@ -1455,13 +1461,13 @@ class SubprocessSceneEngine:
             return
         if pending is not None and pending.future.done():
             pending = None
-        media_response = (
+        open_response_source = media_source if (
             media_source is not None
             and media_source.process is process
             and envelope.message_type in {"ack", "error"}
             and media_source.identity.matches(envelope)
-        )
-        if pending is None and not media_response:
+        ) else None
+        if pending is None and open_response_source is None:
             return
         try:
             if pending is not None:
@@ -1470,20 +1476,20 @@ class SubprocessSceneEngine:
             if envelope.message_type == "error":
                 rejection = _command_error_from_envelope(envelope)
                 # This error is sent before dispatch, so no decoder can hold the file.
-                if media_response and rejection.error_code == "deadline_exceeded":
-                    self._release_media_source(envelope.request_id, process)
+                if open_response_source is not None and rejection.error_code == "deadline_exceeded":
+                    self._release_media_source(envelope.request_id, open_response_source)
                 if pending is not None and pending.future.set_running_or_notify_cancel():
                     with self._lock:
                         self._rejected_count += 1
                     pending.future.set_exception(rejection)
                 return
-            if media_response:
+            if open_response_source is not None:
                 ack = _ack_from_envelope(envelope)
                 # Only these OPEN replies prove a decoder was never acquired.
                 # Keep waiting for native retirement on other failures, even
                 # when the caller's future has already expired.
                 if not ack.applied and ack.error_code in {"invalid_path", "runtime_unavailable"}:
-                    self._release_media_source(envelope.request_id, process)
+                    self._release_media_source(envelope.request_id, open_response_source)
                 result = ack
             else:
                 assert pending is not None
@@ -1576,11 +1582,12 @@ class SubprocessSceneEngine:
             result: Future[object] = Future()
             is_media_open = message_type == "open_media"
             if is_media_open and process is not None:
-                # A release event carries the OPEN ID even for an unleased
-                # decoder. Reserve it until that event or confirmed child exit.
+                # Reserve the request ID for response correlation until the
+                # opening retires or its process exits.
                 self._media_sources[request_id] = _MediaSource(
                     process,
                     _RequestIdentity(session_id, generation, sequence, document_revision, deadline_monotonic_ms),
+                    cast(str, payload["source_id"]),
                     cast(int, payload["slot"]),
                     source_released,
                 )
@@ -1858,12 +1865,12 @@ class SubprocessSceneEngine:
     def _finish_process_retirement(self, process: subprocess.Popen[bytes]) -> None:
         process.wait()
         with self._lock:
-            requests = [
-                request_id for request_id, source in self._media_sources.items()
+            sources = [
+                (request_id, source) for request_id, source in self._media_sources.items()
                 if source.process is process
             ]
-        for request_id in requests:
-            self._release_media_source(request_id, process)
+        for request_id, source in sources:
+            self._release_media_source(request_id, source)
         self._close_process_input(process)
 
     def _close_process_input(self, process: subprocess.Popen[bytes], *, timeout: float = -1) -> bool:
@@ -1880,10 +1887,9 @@ class SubprocessSceneEngine:
             self._write_lock.release()
         return True
 
-    def _release_media_source(self, request_id: str, owner: subprocess.Popen[bytes] | None) -> None:
+    def _release_media_source(self, request_id: str, source: _MediaSource) -> None:
         with self._lock:
-            entry = self._media_sources.get(request_id)
-            if entry is None or entry.process is not owner:
+            if self._media_sources.get(request_id) is not source:
                 return
             release = self._media_sources.pop(request_id).release
         if release is None:
@@ -2510,6 +2516,7 @@ def _media_playback_event_from_envelope(
             slot=slot,
             audio_silent=require_bool(payload["audio_silent"], "Media audio silence state"),
             source_request_id=envelope.request_id,
+            source_id=require_identity(payload["source_id"], "media source id"),
         )
     )
 

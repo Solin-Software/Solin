@@ -15,6 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
 import time
+from uuid import uuid4
 import wave
 
 import pytest
@@ -955,6 +956,7 @@ def _assert_released_source_allows_immediate_file_removal(slot: int) -> None:
         engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
         events = SimpleQueue()
         engine.set_event_sink(events.put)
+        source_id = uuid4().hex
 
         def send(kind, request_id, **payload):
             response = engine.handle(SceneIpcEnvelope(
@@ -966,9 +968,16 @@ def _assert_released_source_allows_immediate_file_removal(slot: int) -> None:
             ))
             assert response is not None and response.payload.get("applied", True), response
 
+        def is_source_event(event):
+            return (
+                event.message_type == "media_playback_state"
+                and event.payload["source_id"] == source_id
+                and event.payload["slot"] == slot
+            )
+
         def is_released(event):
             return (
-                event.request_id == "first"
+                is_source_event(event)
                 and event.payload["state"] == MediaPlaybackState.STOPPED
                 and not event.payload["path"]
             )
@@ -988,11 +997,11 @@ def _assert_released_source_allows_immediate_file_removal(slot: int) -> None:
 
         try:
             send("hello", "startup")
-            send("open_media", "first", path=str(path), volume_percent=0, slot=slot)
+            send("open_media", "first", source_id=source_id, path=str(path), volume_percent=0, slot=slot)
             deadline = time.monotonic() + 4
             while True:
                 event = events.get(timeout=max(0, deadline - time.monotonic()))
-                if event.request_id == "first" and event.payload["position_ms"] > 0:
+                if is_source_event(event) and event.payload["position_ms"] > 0:
                     break
             runtime._native_tasks.post(hold_destruction)
             try:
@@ -1004,7 +1013,7 @@ def _assert_released_source_allows_immediate_file_removal(slot: int) -> None:
                 source = engine._media_for_slot(slot).source
                 retained = lib.obs_source_get_ref(source._ptr)
                 runtime._native_tasks.post(lambda: lib.obs_source_release(retained))
-                send("control_media", "close", action="close", slot=slot)
+                send("control_media", "close", action="close", slot=slot, source_id=source_id)
                 runtime._native_tasks.post(hold_after_release)
                 send("ping", "release-poll")
                 while not events.empty():

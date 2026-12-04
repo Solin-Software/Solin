@@ -31,6 +31,7 @@ from solin.core.scenes.ipc_protocol import (
     SceneIpcError,
     read_envelope,
     reserve_protocol_stream,
+    require_identity,
     require_payload_fields,
     require_non_negative_int,
     require_text,
@@ -355,6 +356,7 @@ class _MediaOpen:
     """An individual decoder lifetime, even when a peer reuses an IPC ID."""
 
     request_id: str
+    source_id: str
     slot: int
 
 
@@ -1214,6 +1216,11 @@ class LibobsSidecarEngine:
         if not path:
             return _ack(request, applied=False, error_code="invalid_path",
                         error_message="a media path is required")
+        try:
+            source_id = require_identity(payload.get("source_id"), "media source id")
+        except SceneIpcError as exc:
+            return _ack(request, applied=False, error_code="invalid_media_source_id",
+                        error_message=str(exc))
         is_local = bool(payload.get("is_local_file", True))
         autoplay = bool(payload.get("autoplay", True))
         volume = _payload_int(payload, "volume_percent", 100)
@@ -1221,7 +1228,7 @@ class LibobsSidecarEngine:
         trim_start = max(0, _payload_int(payload, "trim_start_ms"))
         trim_end = max(0, _payload_int(payload, "trim_end_ms"))
         epoch = _content_media_epoch(payload)
-        opening = _MediaOpen(request.request_id, slot)
+        opening = _MediaOpen(request.request_id, source_id, slot)
         self._media_releases[opening] = None
         with self._media_lock:
             try:
@@ -1272,7 +1279,7 @@ class LibobsSidecarEngine:
             with self._media_event_lock:
                 self._emit_media_state(MediaPlaybackNativeState(
                     MediaPlaybackState.ERROR, 0, 0, path, error_code="media_open_failed",
-                    slot=slot, source_request_id=request.request_id,
+                    slot=slot, source_request_id=opening.request_id, source_id=opening.source_id,
                 ))
             if not retained_candidate:
                 self._release_unobserved_media(opening)
@@ -1285,13 +1292,25 @@ class LibobsSidecarEngine:
         return _ack(request, applied=True)
 
     def _handle_control_media(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
-        slot = self._media_slot(request.payload)
+        payload = request.payload
+        slot = self._media_slot(payload)
         media = self._media_for_slot(slot)
         if not self._runtime_started or media is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
                         error_message="the libobs runtime is not running")
-        action = str(request.payload.get("action") or "")
-        position_ms = max(0, _payload_int(request.payload, "position_ms"))
+        action = str(payload.get("action") or "")
+        source_id = None
+        if action == "close":
+            if payload.keys() - {"action", "position_ms", "slot", "source_id"}:
+                return _ack(request, applied=False, error_code="invalid_media_control",
+                            error_message="invalid fields for media CLOSE")
+            if "source_id" in payload:
+                try:
+                    source_id = require_identity(payload["source_id"], "media source id")
+                except SceneIpcError as exc:
+                    return _ack(request, applied=False, error_code="invalid_media_source_id",
+                                error_message=str(exc))
+        position_ms = max(0, _payload_int(payload, "position_ms"))
         trim_start = self._media_trim_start_ms if not slot else 0
         retired_opening = None
         with self._media_lock:
@@ -1312,13 +1331,9 @@ class LibobsSidecarEngine:
                 if not slot:
                     self._media_trim_ended = False  # re-evaluated on the next poll
             elif action == "close":
-                if "source_request_id" in request.payload:
-                    source_request_id = request.payload["source_request_id"]
-                    if not isinstance(source_request_id, str) or not source_request_id:
-                        return _ack(request, applied=False, error_code="invalid_media_source_id",
-                                    error_message="a valid media source request ID is required")
+                if source_id is not None:
                     current = self._media_opens.get(slot)
-                    if current is None or current.request_id != source_request_id:
+                    if current is None or current.source_id != source_id:
                         return _ack(request, applied=True)
                 try:
                     retired_opening = self._retire_media_slot(media, slot)
@@ -1419,18 +1434,13 @@ class LibobsSidecarEngine:
         if opening not in self._media_releases:
             return
         del self._media_releases[opening]
-        # A pathless STOPPED event uses the wire ID. Withhold it while another
-        # decoder still owns that identity in the same slot.
-        if not any(
-            pending.request_id == opening.request_id and pending.slot == opening.slot
-            for pending in self._media_releases
-        ):
-            # An in-flight sample must reach the sink before the pathless STOPPED
-            # that tells the client this decoder can no longer use the file.
-            with self._media_event_lock:
-                self._emit_media_state(MediaPlaybackNativeState(
-                    MediaPlaybackState.STOPPED, 0, 0, slot=opening.slot, source_request_id=opening.request_id,
-                ))
+        # An in-flight sample must reach the sink before the pathless STOPPED
+        # that tells the client this opening can no longer use the file.
+        with self._media_event_lock:
+            self._emit_media_state(MediaPlaybackNativeState(
+                MediaPlaybackState.STOPPED, 0, 0, slot=opening.slot,
+                source_request_id=opening.request_id, source_id=opening.source_id,
+            ))
 
     def _release_retired_media_source(self, retired: tuple[Any, _MediaOpen | None]) -> None:
         source, opening = retired
@@ -1549,6 +1559,7 @@ class LibobsSidecarEngine:
             if not slot and self._media_trim_ended:
                 state = STATE_ENDED  # latched: keep reporting ENDED past the trim end
             window_end = effective_end or duration
+            opening = self._media_opens[slot]
             return MediaPlaybackNativeState(
                 MediaPlaybackState(state),
                 max(0, position - start),
@@ -1556,7 +1567,8 @@ class LibobsSidecarEngine:
                 media.path,
                 slot=slot,
                 audio_silent=not slot and media.audio_is_silent(state, position),
-                source_request_id=self._media_opens[slot].request_id,
+                source_request_id=opening.request_id,
+                source_id=opening.source_id,
             )
 
     def _emit_media_state_now(self, slot: int = 0) -> None:
@@ -1584,6 +1596,7 @@ class LibobsSidecarEngine:
                 "path": snapshot.path,
                 "error_code": snapshot.error_code,
                 "slot": snapshot.slot,
+                "source_id": snapshot.source_id,
                 "audio_silent": snapshot.audio_silent,
             },
         )
@@ -1631,7 +1644,7 @@ class LibobsSidecarEngine:
             with self._media_event_lock:
                 snapshot = self._sample_media()
                 if snapshot is not None:
-                    current = (snapshot.source_request_id, snapshot.state, snapshot.audio_silent)
+                    current = (snapshot.source_id, snapshot.state, snapshot.audio_silent)
                     if transport_due or current != last_foreground:
                         self._emit_media_state(snapshot)
                     last_foreground = current

@@ -94,7 +94,7 @@ class _FakeRoute:
     def seek(self, ms):
         self.calls.append("seek")
 
-    def close(self, _source_request_id):
+    def close(self, _source_id):
         self.calls.append("close")
         completion = Future()
         completion.set_result(MediaCloseResult())

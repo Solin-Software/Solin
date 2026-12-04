@@ -90,7 +90,7 @@ class SceneEngineMediaRoute:
     ) -> tuple[str, Future[SceneEngineAck]]:
         request_id = self._request_id("open")
         options = {"source_released": source_released} if source_released is not None else {}
-        future = self._engine.open_media(
+        return self._engine.open_media(
             path,
             is_local_file=is_local_file,
             autoplay=autoplay,
@@ -104,13 +104,12 @@ class SceneEngineMediaRoute:
             deadline_ms=self._deadline_ms,
             **options,
         )
-        return request_id, future
 
     def _send_control(
         self, action: MediaControlAction, *, position_ms: int = 0,
-        source_request_id: str | None = None,
+        source_id: str | None = None,
     ) -> Future[SceneEngineAck]:
-        options = {"source_request_id": source_request_id} if source_request_id is not None else {}
+        options = {"source_id": source_id} if source_id is not None else {}
         return self._engine.control_media(
             action,
             position_ms=position_ms,
@@ -138,7 +137,7 @@ class SceneEngineMediaRoute:
     def seek(self, position_ms: int) -> None:
         self._control(MediaControlAction.SEEK, position_ms=max(0, int(position_ms)))
 
-    def close(self, source_request_id: str) -> Future[MediaCloseResult]:
+    def close(self, source_id: str) -> Future[MediaCloseResult]:
         outcome: Future[MediaCloseResult] = Future()
 
         def failed(error: Exception) -> None:
@@ -161,7 +160,7 @@ class SceneEngineMediaRoute:
                 outcome.set_result(MediaCloseResult(error_code, error_code in _RETRYABLE_CLOSE_ERRORS))
 
         try:
-            future = self._send_control(MediaControlAction.CLOSE, source_request_id=source_request_id)
+            future = self._send_control(MediaControlAction.CLOSE, source_id=source_id)
         except Exception as error:  # noqa: BLE001 - dispatch can fail before creating a future
             failed(error)
         else:

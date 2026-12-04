@@ -4,6 +4,7 @@ from __future__ import annotations
 from concurrent.futures import Future
 from contextlib import nullcontext
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -74,7 +75,7 @@ class _FakeRoute:
     def seek(self, ms):
         self.calls.append(("seek", ms))
 
-    def close(self, _source_request_id):
+    def close(self, _source_id):
         self.calls.append(("close",))
         completion = Future()
         completion.set_result(MediaCloseResult())
@@ -349,10 +350,11 @@ class _FakeEngine:
         self.controls: list[Future] = []
 
     def open_media(self, path, **kwargs):
-        self.calls.append(("open_media", path, kwargs))
+        source_id = uuid4().hex
+        self.calls.append(("open_media", path, {**kwargs, "source_id": source_id}))
         pending = Future()
         self.opens.append(pending)
-        return pending
+        return source_id, pending
 
     def control_media(self, action, **kwargs):
         self.calls.append(("control_media", action, kwargs))
@@ -381,12 +383,12 @@ def test_toggle_during_buffering_uses_latest_requested_intent_through_engine_rou
     controller.set_engine_media_route(SceneEngineMediaRoute(engine))
     controller.start_playback(MediaPlaybackRequest("https://cdn.example/clip.mp4", autoplay=autoplay))
     assert engine.calls[0][0] == "open_media"
-    request_id = engine.calls[0][2]["request_id"]
+    source_id = engine.calls[0][2]["source_id"]
     engine.calls.clear()
 
     controller.on_engine_media_state(
         MediaPlaybackNativeState(
-            MediaPlaybackState.BUFFERING, 1200, 5000, source_request_id=request_id,
+            MediaPlaybackState.BUFFERING, 1200, 5000, source_id=source_id,
         )
     )
     controller.toggle_play_pause()
@@ -400,13 +402,13 @@ def test_scene_engine_route_translates_to_engine_calls():
     engine = _FakeEngine()
     route = SceneEngineMediaRoute(engine)
 
-    source_request_id, _ = route.open(
+    source_id, _ = route.open(
         "/c.mp4", is_local_file=True, autoplay=True, volume_percent=80,
         speed_percent=100, trim_start_ms=0, trim_end_ms=0,
     )
     route.play()
     route.seek(1500)
-    route.close(source_request_id)
+    route.close(source_id)
     route.set_properties(volume_percent=50, speed_percent=150)
 
     kinds = [c[0] for c in engine.calls]
@@ -417,7 +419,8 @@ def test_scene_engine_route_translates_to_engine_calls():
     assert engine.calls[2][1] is MediaControlAction.SEEK
     assert engine.calls[2][2]["position_ms"] == 1500
     assert engine.calls[3][1] is MediaControlAction.CLOSE
-    assert engine.calls[3][2]["source_request_id"] == source_request_id
+    assert engine.calls[3][2]["source_id"] == source_id == engine.calls[0][2]["source_id"]
+    assert source_id != engine.calls[0][2]["request_id"]
     assert engine.calls[4][1]["volume_percent"] == 50
 
 
@@ -433,37 +436,37 @@ def test_playback_audio_tracks_silence_end_and_replacement_of_the_same_url(
     controller.playback_audio_expected_changed.connect(changes.append)
     request = MediaPlaybackRequest("https://cdn.example/clip.mp4")
 
-    def report(state, *, source_request_id, audio_silent=False):
+    def report(state, *, source_id, audio_silent=False):
         controller.on_engine_media_state(MediaPlaybackNativeState(
             state, 1500, 5000, path=request.source, audio_silent=audio_silent,
-            source_request_id=source_request_id,
+            source_id=source_id,
         ))
 
     controller.start_playback(request)
-    first_request = engine.calls[-1][2]["request_id"]
-    report(MediaPlaybackState.PLAYING, source_request_id=first_request)
-    report(MediaPlaybackState.PLAYING, source_request_id=first_request, audio_silent=True)
+    first_source_id = engine.calls[-1][2]["source_id"]
+    report(MediaPlaybackState.PLAYING, source_id=first_source_id)
+    report(MediaPlaybackState.PLAYING, source_id=first_source_id, audio_silent=True)
     assert controller.is_playing
     assert changes == [True, False]
 
-    report(MediaPlaybackState.PLAYING, source_request_id=first_request)
-    report(MediaPlaybackState.BUFFERING, source_request_id=first_request)
+    report(MediaPlaybackState.PLAYING, source_id=first_source_id)
+    report(MediaPlaybackState.BUFFERING, source_id=first_source_id)
     assert changes == [True, False, True]
 
     with controller.replace_playback() if stop_before_open else nullcontext():
         controller.start_playback(request)
-    second_request = engine.calls[-1][2]["request_id"]
+    second_source_id = engine.calls[-1][2]["source_id"]
     assert changes == [True, False, True]
-    report(MediaPlaybackState.OPENING, source_request_id=second_request)
+    report(MediaPlaybackState.OPENING, source_id=second_source_id)
     assert changes == [True, False, True]
-    report(MediaPlaybackState.PLAYING, source_request_id=second_request)
-    report(MediaPlaybackState.PLAYING, source_request_id=first_request, audio_silent=True)
-    report(MediaPlaybackState.ENDED, source_request_id=first_request)
+    report(MediaPlaybackState.PLAYING, source_id=second_source_id)
+    report(MediaPlaybackState.PLAYING, source_id=first_source_id, audio_silent=True)
+    report(MediaPlaybackState.ENDED, source_id=first_source_id)
     assert changes == [True, False, True]
     assert controller.is_playing
-    report(MediaPlaybackState.PLAYING, source_request_id=second_request, audio_silent=True)
-    report(MediaPlaybackState.PLAYING, source_request_id=second_request)
-    report(MediaPlaybackState.ENDED, source_request_id=second_request)
+    report(MediaPlaybackState.PLAYING, source_id=second_source_id, audio_silent=True)
+    report(MediaPlaybackState.PLAYING, source_id=second_source_id)
+    report(MediaPlaybackState.ENDED, source_id=second_source_id)
     assert changes == [True, False, True, False, True, False]
 
 
@@ -478,9 +481,9 @@ def test_failed_open_releases_audio_expectation_only_for_the_current_replacement
     controller.playback_audio_expected_changed.connect(changes.append)
 
     controller.start_playback(request)
-    first_request_id = engine.calls[-1][2]["request_id"]
+    first_source_id = engine.calls[-1][2]["source_id"]
     controller.on_engine_media_state(MediaPlaybackNativeState(
-        MediaPlaybackState.PLAYING, 1000, 5000, source_request_id=first_request_id,
+        MediaPlaybackState.PLAYING, 1000, 5000, source_id=first_source_id,
     ))
     with controller.replace_playback():
         controller.start_playback(request)
@@ -721,10 +724,10 @@ def test_close_retry_keeps_the_original_source_target(tmp_path, failure, replace
     controller.set_engine_media_route(SceneEngineMediaRoute(engine))
     controller.error_occurred.connect(lambda _code: controller.stop())
     controller.start_playback(MediaPlaybackRequest("first.mp4"), source_lease=lambda: lambda: None)
-    first = engine.calls[0][2]["request_id"]
+    first = engine.calls[0][2]["source_id"]
     controller.on_engine_media_state(MediaPlaybackNativeState(
         MediaPlaybackState.ERROR, 0, 0, "first.mp4", error_code="decode_failed",
-        source_request_id=first,
+        source_id=first,
     ))
     controller.stop()
     assert len(engine.controls) == 1
@@ -741,7 +744,7 @@ def test_close_retry_keeps_the_original_source_target(tmp_path, failure, replace
 
     closes = [call[2] for call in engine.calls if call[:2] == ("control_media", MediaControlAction.CLOSE)]
     assert len(closes) == 2
-    assert [close["source_request_id"] for close in closes] == [first, first]
+    assert [close["source_id"] for close in closes] == [first, first]
     assert closes[0]["request_id"] != closes[1]["request_id"]
     engine.controls[1].set_result(SceneEngineAck(
         closes[1]["request_id"], "session", "process", 0, 0, True,
@@ -761,7 +764,7 @@ def test_close_failure_is_bounded_and_another_stop_can_retry(tmp_path, caplog, e
     engine.health = SimpleNamespace(status=SceneEngineStatus.READY)
     controller.set_engine_media_route(SceneEngineMediaRoute(engine))
     controller.start_playback(MediaPlaybackRequest("clip.mp4"))
-    source_request_id = engine.calls[0][2]["request_id"]
+    source_id = engine.calls[0][2]["source_id"]
 
     controller.stop()
     for index in range(attempts):
@@ -775,7 +778,7 @@ def test_close_failure_is_bounded_and_another_stop_can_retry(tmp_path, caplog, e
     assert error_code in caplog.text
     controller.stop()
     assert len(engine.controls) == attempts + 1
-    assert engine.calls[-1][2]["source_request_id"] == source_request_id
+    assert engine.calls[-1][2]["source_id"] == source_id
 
 
 @pytest.mark.parametrize("opened", [False, True])
@@ -785,7 +788,7 @@ def test_replacement_clears_old_close_ownership_only_after_applied_open(tmp_path
     engine.health = SimpleNamespace(status=SceneEngineStatus.READY)
     controller.set_engine_media_route(SceneEngineMediaRoute(engine))
     controller.start_playback(MediaPlaybackRequest("first.mp4"))
-    first = engine.calls[-1][2]["request_id"]
+    first = engine.calls[-1][2]["source_id"]
     controller.stop()
     for index in range(2):
         engine.controls[index].set_result(SceneEngineAck(
@@ -793,14 +796,15 @@ def test_replacement_clears_old_close_ownership_only_after_applied_open(tmp_path
         ))
         QCoreApplication.processEvents()
     controller.start_playback(MediaPlaybackRequest("next.mp4"))
-    replacement = engine.calls[-1][2]["request_id"]
+    replacement = engine.calls[-1][2]["source_id"]
     engine.opens[-1].set_result(SceneEngineAck(
-        replacement, "session", "process", 0, 0, opened, "" if opened else "media_open_failed",
+        engine.calls[-1][2]["request_id"], "session", "process", 0, 0, opened,
+        "" if opened else "media_open_failed",
     ))
     QCoreApplication.processEvents()
     before_stop = len(engine.calls)
 
     controller.stop()
 
-    targets = [kwargs["source_request_id"] for _, _, kwargs in engine.calls[before_stop:]]
+    targets = [kwargs["source_id"] for _, _, kwargs in engine.calls[before_stop:]]
     assert targets == ([replacement] if opened else [first, replacement])

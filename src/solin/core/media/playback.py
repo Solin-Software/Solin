@@ -116,7 +116,7 @@ class MediaController(QObject):
 
         # libobs sidecar route: the only decode path.
         self._engine_route: MediaPlaybackRoute | None = None
-        self._engine_request_id: str | None = None
+        self._engine_source_id: str | None = None
         self._engine_source_leased = False
         self._engine_sources: dict[str, _EngineSource] = {}
         self._engine_audio_silent = False
@@ -214,7 +214,7 @@ class MediaController(QObject):
 
     @property
     def _engine_route_active(self) -> bool:
-        return self._engine_request_id is not None
+        return self._engine_source_id is not None
 
     def set_engine_media_route(self, route: MediaPlaybackRoute | None) -> None:
         """Install (or clear with ``None``) the libobs sidecar media route."""
@@ -274,7 +274,7 @@ class MediaController(QObject):
         try:
             if source_lease is not None and release_decoder is not None:
                 release_metadata = source_lease()
-            request_id, completion = route.open(
+            source_id, completion = route.open(
                 url,
                 is_local_file=not is_remote,  # libobs ffmpeg_source streams remote URLs
                 autoplay=request.autoplay,
@@ -290,10 +290,10 @@ class MediaController(QObject):
             if release_metadata is not None:
                 release_metadata()
             raise
-        self._engine_request_id = request_id
+        self._engine_source_id = source_id
         self._engine_source_leased = release_decoder is not None
-        self._engine_sources[request_id] = _EngineSource(route)
-        completion.add_done_callback(partial(self._engine_open_finished.emit, request_id))
+        self._engine_sources[source_id] = _EngineSource(route)
+        completion.add_done_callback(partial(self._engine_open_finished.emit, source_id))
         # The sidecar decodes the media; read its title + cover here for the UI.
         if release_metadata is not None:
             self._metadata_extractor.request(
@@ -328,9 +328,9 @@ class MediaController(QObject):
 
     def _apply_engine_media_state(self, state: MediaPlaybackNativeState) -> None:
         if state.source_released:
-            self._engine_sources.pop(state.source_request_id, None)
+            self._engine_sources.pop(state.source_id, None)
             return
-        if state.source_request_id != self._engine_request_id:
+        if state.source_id != self._engine_source_id:
             return
         # Publish a coherent sample to duration and position listeners.
         engine_state = state.state
@@ -339,7 +339,7 @@ class MediaController(QObject):
             and self._engine_state is not MediaPlaybackState.ERROR
             and self._engine_source_leased
         ):
-            self._close_engine_source(state.source_request_id)
+            self._close_engine_source(state.source_id)
         state_changed = engine_state != self._engine_state
         self._engine_state = engine_state
         self._engine_audio_silent = state.audio_silent
@@ -370,7 +370,7 @@ class MediaController(QObject):
         if state.error_code:
             self.error_occurred.emit(state.error_code)
 
-    def _apply_engine_open_result(self, request_id: str, completion: Future[SceneEngineAck]) -> None:
+    def _apply_engine_open_result(self, source_id: str, completion: Future[SceneEngineAck]) -> None:
         try:
             ack = completion.result()
         except Exception:  # noqa: BLE001 - IPC can fail before the sidecar sends a state
@@ -378,24 +378,24 @@ class MediaController(QObject):
             error_code = "media_open_failed"
         else:
             if ack.applied:
-                source = self._engine_sources.get(request_id)
+                source = self._engine_sources.get(source_id)
                 if source is not None:
                     # An applied OPEN retired every earlier source on this route.
                     for previous_id, previous in tuple(self._engine_sources.items()):
-                        if previous_id == request_id:
+                        if previous_id == source_id:
                             break
                         if previous.route is source.route:
                             del self._engine_sources[previous_id]
                 return
             error_code = ack.error_code
         if (
-            request_id != self._engine_request_id
+            source_id != self._engine_source_id
             or self._engine_state not in (None, MediaPlaybackState.OPENING)
         ):
             return
         self._apply_engine_media_state(MediaPlaybackNativeState(
             MediaPlaybackState.ERROR, self.position, self.duration,
-            error_code=error_code, source_request_id=request_id,
+            error_code=error_code, source_id=source_id,
         ))
 
     # ── Playback control ─────────────────────────────────────────────────────
@@ -424,7 +424,7 @@ class MediaController(QObject):
         url = request.source
         self._request = request
         self._session.begin_playback(url, requested_playing=request.autoplay)
-        self._engine_request_id = None
+        self._engine_source_id = None
         self._engine_source_leased = False
 
         if not self._route_should_handle(url):
@@ -482,40 +482,40 @@ class MediaController(QObject):
             self._publish_playback_audio_expected()
             self._engine_route.pause()
 
-    def _close_engine_source(self, request_id: str, *, retry: bool = True) -> None:
-        source = self._engine_sources.get(request_id)
+    def _close_engine_source(self, source_id: str, *, retry: bool = True) -> None:
+        source = self._engine_sources.get(source_id)
         if source is None or source.close_completion is not None:
             return
-        completion = source.route.close(request_id)
+        completion = source.route.close(source_id)
         source.close_completion = completion
-        completion.add_done_callback(partial(self._engine_close_finished.emit, request_id, retry))
+        completion.add_done_callback(partial(self._engine_close_finished.emit, source_id, retry))
 
     def _apply_engine_close_result(
-        self, request_id: str, retry: bool, completion: Future[MediaCloseResult],
+        self, source_id: str, retry: bool, completion: Future[MediaCloseResult],
     ) -> None:
-        source = self._engine_sources.get(request_id)
+        source = self._engine_sources.get(source_id)
         if source is None or source.close_completion is not completion:
             return
         result = completion.result()
         if not result.error_code:
-            del self._engine_sources[request_id]
+            del self._engine_sources[source_id]
             return
         # Retain the target after a terminal failure so a later Stop can retry.
         source.close_completion = None
         if retry and result.retryable:
-            self._close_engine_source(request_id, retry=False)
+            self._close_engine_source(source_id, retry=False)
         else:
-            log.warning("Could not close engine media source %s: %s", request_id, result.error_code)
+            log.warning("Could not close engine media source %s: %s", source_id, result.error_code)
 
     def stop(self):
         self._metadata_extractor.cancel()
         self._caching_remote = False
         self._downloader.cancel()
-        for request_id in tuple(self._engine_sources):
-            self._close_engine_source(request_id)
+        for source_id in tuple(self._engine_sources):
+            self._close_engine_source(source_id)
         if not self._engine_route_active and self._request is None:
             return
-        self._engine_request_id = None
+        self._engine_source_id = None
         self._engine_source_leased = False
         self._session.begin_stop()
         self._session.finish_stop()

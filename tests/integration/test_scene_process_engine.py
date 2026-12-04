@@ -695,7 +695,7 @@ def test_media_source_lease_ends_when_the_source_retires_or_its_process_exits(sl
         assert engine.open_media(
             "first.mp4", is_local_file=True, request_id="open-1", deadline_ms=1000,
             slot=slot, source_released=retired.set,
-        ).result(2).applied
+        )[1].result(2).applied
 
         assert engine.control_media(
             MediaControlAction.STOP, request_id="stop-1", deadline_ms=1000, slot=slot,
@@ -710,11 +710,40 @@ def test_media_source_lease_ends_when_the_source_retires_or_its_process_exits(sl
         assert engine.open_media(
             "second.mp4", is_local_file=True, request_id="open-2", deadline_ms=1000,
             source_released=second_released.set,
-        ).result(2).applied
+        )[1].result(2).applied
         assert not second_released.is_set()
     finally:
         engine.stop()
     assert second_released.is_set()
+
+
+def test_late_media_retirement_does_not_release_an_open_that_reuses_the_request_id():
+    engine = _engine("late_media_retirement")
+    first_released = Event()
+    replacement_released = Event()
+    try:
+        engine.start(session_id="late-media-retirement", deadline_ms=2000).result(3)
+        assert engine.open_media(
+            "first.mp4", is_local_file=True, request_id="reused-open", deadline_ms=1000,
+            source_released=first_released.set,
+        )[1].result(2).applied
+        assert engine.control_media(
+            MediaControlAction.CLOSE, request_id="close-first", deadline_ms=1000,
+        ).result(2).applied
+        assert first_released.is_set()
+
+        assert engine.open_media(
+            "replacement.mp4", is_local_file=True, request_id="reused-open", deadline_ms=1000,
+            source_released=replacement_released.set,
+        )[1].result(2).applied
+        assert not replacement_released.is_set()
+
+        assert engine.control_media(
+            MediaControlAction.CLOSE, request_id="close-replacement", deadline_ms=1000,
+        ).result(2).applied
+        assert replacement_released.is_set()
+    finally:
+        engine.stop()
 
 
 @pytest.mark.parametrize("reply_order", ["before", "after"])
@@ -730,7 +759,7 @@ def test_expired_camera_reply_does_not_retire_a_media_open_that_reuses_its_id(re
         assert engine.open_media(
             "working.mp4", is_local_file=True, request_id="reused", deadline_ms=1000,
             source_released=released.set,
-        ).result(2).applied
+        )[1].result(2).applied
 
         # A reply to this command follows both replies on the same pipe.
         assert engine.control_media(
@@ -777,7 +806,7 @@ def test_media_open_stays_bound_to_its_process_during_restart(monkeypatch):
             with pytest.raises(SceneEngineProcessError):
                 engine.open_media(
                     "crash.mp4", is_local_file=True, request_id="crash", deadline_ms=3000,
-                ).result(4)
+                )[1].result(4)
             assert old_lease_released.wait(3)
             _wait_until(
                 lambda: engine.health.status is SceneEngineStatus.READY
@@ -794,10 +823,10 @@ def test_media_open_stays_bound_to_its_process_during_restart(monkeypatch):
             assert new_send_waiting.wait(3)
             resume_old_send.set()
             with pytest.raises(SceneEngineProcessError):
-                old_open.result(3).result(3)
+                old_open.result(3)[1].result(3)
             resume_new_send.set()
 
-            assert new_open.result(3).result(3).applied
+            assert new_open.result(3)[1].result(3).applied
             assert not new_lease_released.is_set()
             assert engine.control_media(
                 MediaControlAction.CLOSE, request_id="close", deadline_ms=1000,
@@ -833,7 +862,7 @@ def test_media_source_lease_is_retired_after_a_late_process_exit(monkeypatch, sh
         assert engine.open_media(
             "old.mp4", is_local_file=True, request_id="old-open", deadline_ms=1000,
             source_released=record_release,
-        ).result(2).applied
+        )[1].result(2).applied
 
         if shutdown == "stop":
             stopper = Thread(target=engine.stop, daemon=True)
@@ -852,7 +881,7 @@ def test_media_source_lease_is_retired_after_a_late_process_exit(monkeypatch, sh
             assert engine.open_media(
                 "replacement.mp4", is_local_file=True, request_id="replacement-open",
                 deadline_ms=1000, source_released=replacement_released.set,
-            ).result(2).applied
+            )[1].result(2).applied
 
         assert kill_requested.is_set()
         assert process.poll() is None
@@ -891,14 +920,14 @@ def test_rejected_media_open_retires_the_source_in_the_same_process():
         result = engine.open_media(
             "reject.mp4", is_local_file=True, request_id="rejected-open", deadline_ms=1000,
             source_released=released.set,
-        ).result(2)
+        )[1].result(2)
         assert not result.applied
         assert result.error_code == "media_open_failed"
         assert released.wait(2)
         assert process.poll() is None
         assert engine.open_media(
             "working.mp4", is_local_file=True, request_id="rejected-open", deadline_ms=1000,
-        ).result(2).applied
+        )[1].result(2).applied
         assert engine.health.status is SceneEngineStatus.READY
         assert engine.health.process_generation == initial.process_generation
         assert engine.health.restart_count == 0
@@ -913,7 +942,7 @@ def test_late_open_rejection_without_a_decoder_retires_its_own_lease(path):
     released = Event()
     try:
         initial = engine.start(session_id="late-open-rejection", deadline_ms=2000).result(3)
-        opening = engine.open_media(
+        _, opening = engine.open_media(
             path, is_local_file=True, request_id="open", deadline_ms=100,
             source_released=released.set,
         )
@@ -942,7 +971,7 @@ def test_cancelling_open_during_rejection_leaves_the_same_process_ready(path):
         initial = engine.start(session_id="cancel-media-open", deadline_ms=2000).result(3)
         process = engine._current_process()
         assert process is not None
-        opening = engine.open_media(
+        _, opening = engine.open_media(
             path, is_local_file=True, request_id="open", deadline_ms=4000,
             source_released=release,
         )
@@ -955,7 +984,7 @@ def test_cancelling_open_during_rejection_leaves_the_same_process_ready(path):
         # A rejected OPEN can be reused without restarting the sidecar.
         assert engine.open_media(
             "working.mp4", is_local_file=True, request_id="open", deadline_ms=1000,
-        ).result(2).applied
+        )[1].result(2).applied
         assert process.poll() is None
         assert engine.health.process_generation == initial.process_generation
         assert engine.health.restart_count == engine.metrics.protocol_error_count == 0
@@ -982,7 +1011,7 @@ def test_invalid_media_open_envelope_releases_without_sending_a_command(
             return write(envelope, process)
 
         monkeypatch.setattr(engine, "_write", record_write)
-        opening = engine.open_media(
+        _, opening = engine.open_media(
             "clip.mp4", is_local_file=True, request_id=request_id, deadline_ms=deadline_ms,
             source_released=lambda: released.append(True),
         )
@@ -999,7 +1028,7 @@ def test_media_open_releases_the_source_if_the_process_crashes():
     released = Event()
     try:
         engine.start(session_id="media-failure", deadline_ms=2000).result(3)
-        result = engine.open_media(
+        _, result = engine.open_media(
             "crash.mp4", is_local_file=True, request_id="open-1", deadline_ms=1000,
             source_released=released.set,
         )

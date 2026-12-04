@@ -61,6 +61,7 @@ def _media_stopped(request: SceneIpcEnvelope, *, path: object = "") -> None:
             "error_code": "",
             "slot": MEDIA_SLOT_BACKGROUND if request.payload["slot"] else 0,
             "audio_silent": True,
+            "source_id": request.payload["source_id"],
         },
     ))
 
@@ -92,8 +93,9 @@ def main() -> int:
     mode = sys.argv[1] if len(sys.argv) >= 2 else "normal"
     marker = Path(sys.argv[2]) if len(sys.argv) >= 3 else None
     late_camera_reply = mode in {"late_camera_before_open_ack", "late_camera_after_open_ack"}
-    track_media_lifetime = late_camera_reply or mode in {"media_lifetime", "media_lifetime_ignore_stop"}
+    track_media_lifetime = late_camera_reply or mode in {"media_lifetime", "media_lifetime_ignore_stop", "late_media_retirement"}
     media_source: SceneIpcEnvelope | None = None
+    retired_media_source: SceneIpcEnvelope | None = None
     unavailable_open: SceneIpcEnvelope | None = None
     camera_request: SceneIpcEnvelope | None = None
     hello_request: SceneIpcEnvelope | None = None
@@ -423,6 +425,8 @@ def main() -> int:
             if path == "crash.mp4":
                 return 71
             media_source = request
+            if mode == "late_media_retirement" and retired_media_source is not None:
+                _media_stopped(retired_media_source)
             if camera_request is not None:
                 if mode == "late_camera_after_open_ack":
                     _ack(request)
@@ -450,6 +454,7 @@ def main() -> int:
                 closed = request.payload["action"] == "close"
                 _media_stopped(media_source, path="" if closed else media_source.payload["path"])
                 if closed:
+                    retired_media_source = media_source
                     media_source = None
             _ack(request)
         elif request.message_type == "cancel_preparation":
