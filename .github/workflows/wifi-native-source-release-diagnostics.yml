@@ -1,0 +1,62 @@
+name: Wi-Fi native source release diagnostics
+
+on:
+  push:
+    branches: [diag/wifi-native-source-release]
+
+permissions:
+  contents: read
+
+jobs:
+  native-source-release:
+    name: OBS source release (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            python: "3.13.18"
+            qt-platform: offscreen
+          - runner: macos-15-intel
+            python: "3.13.17"
+            qt-platform: cocoa
+          - runner: macos-15
+            python: "3.13.17"
+            qt-platform: cocoa
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: ${{ matrix.qt-platform }}
+      PYTHONFAULTHANDLER: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Linux runtime dependencies
+        if: runner.os == 'Linux'
+        run: |
+          apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          sudo apt-get "${apt_options[@]}" update
+          mapfile -t native_packages < <(bash scripts/build_solin.sh --print-native-packages)
+          sudo apt-get "${apt_options[@]}" install --no-install-recommends -y \
+            "${native_packages[@]}" binutils build-essential cmake libegl1 libgl1 \
+            libopengl0 patchelf pkg-config xauth xvfb
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install project and test dependencies
+        run: python -m pip install -r requirements-dev.txt -e .
+      - name: Build playback module and verify native decoder teardown
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            display=(xvfb-run --auto-servernum)
+          fi
+          "${display[@]}" python scripts/build_media_playback.py
+          "${display[@]}" python -m pytest -v -ra \
+            tests/integration/test_native_media_startup.py::test_native_released_source_allows_immediate_file_removal
