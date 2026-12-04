@@ -5,6 +5,9 @@ AnalogClockFace AnalogClockFace.qml
 AnalogClockSector AnalogClockSector.qml
 AnalogClockSignature AnalogClockSignature.qml
 AnalogDigitalClockFace AnalogDigitalClockFace.qml
+AppActionButton AppActionButton.qml
+AppConfirmationPopup AppConfirmationPopup.qml
+AppPageHeader AppPageHeader.qml
 AppPointerCursor AppPointerCursor.qml
 AppScrollBar AppScrollBar.qml
 AppSelectionList AppSelectionList.qml
@@ -93,3 +96,8 @@ TimerSlider TimerSlider.qml
 TimerStepper TimerStepper.qml
 TimerToggle TimerToggle.qml
 TimerView TimerView.qml
+
+WifiReceiveView WifiReceiveView.qml
+WifiReceiveConnection WifiReceiveConnection.qml
+WifiReceivedMediaCard WifiReceivedMediaCard.qml
+WifiReceiveButton WifiReceiveButton.qml

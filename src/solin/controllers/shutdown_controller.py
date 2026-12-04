@@ -50,6 +50,7 @@ class ShutdownDependencies:
     cancel_ui_preparation: Callable[[], None] | None = None
     flush_playlist_recovery: Callable[[], None] | None = None
     shutdown_meeting_destinations: Callable[[], None] | None = None
+    cleanup_wifi_receive: Callable[[], None] | None = None
 
 
 class ShutdownController:
@@ -70,6 +71,7 @@ class ShutdownController:
             ("close projection targets", self.close_projection_targets),
             ("stop remote services", self.stop_remote_services),
             ("stop notifications", self.stop_notifications),
+            ("stop Wi-Fi receive", self.stop_wifi_receive),
             ("clean up widgets", self.cleanup_widgets),
             ("stop meeting destinations", self.shutdown_meeting_destinations),
             ("retry saved playlist rollback", self.flush_playlist_recovery),
@@ -125,6 +127,11 @@ class ShutdownController:
             services.playback_notifications.stop()
         if services.notifications is not None:
             services.notifications.shutdown()
+
+    def stop_wifi_receive(self) -> None:
+        cleanup = self._dependencies.cleanup_wifi_receive
+        if cleanup is not None:
+            cleanup()
 
     def cleanup_widgets(self) -> None:
         for provider in self._dependencies.widget_providers:

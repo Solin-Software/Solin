@@ -6,7 +6,9 @@ from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, QSettings, Qt, Signal
+from PySide6.QtCore import (
+    Q_ARG, QCoreApplication, QMetaObject, QObject, QPointF, QSettings, QSize, Qt, QTranslator, Signal,
+)
 from PySide6.QtGui import QAccessible, QAccessibleActionInterface
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
@@ -43,6 +45,7 @@ from tests._qt import (
     mouse_press,
     mouse_release,
     show_and_activate,
+    wait_for_geometry,
     wait_until,
 )
 
@@ -1481,9 +1484,112 @@ def test_clock_panel_confirms_before_discarding_part_result(timer_ui_factory, wi
 
     assert QMetaObject.invokeMethod(button, "clicked")
     confirm = ctx.root.findChild(QObject, "timerResetConfirmButton")
+    if width == 1040:
+        cancel = ctx.root.findChild(QQuickItem, "confirmationCancel")
+        wait_until(lambda: confirm.x() > cancel.x(), description="inline confirmation actions")
+        assert confirm.y() == pytest.approx(cancel.y(), abs=1)
     assert QMetaObject.invokeMethod(confirm, "clicked")
     assert not dialog.property("opened")
     assert ctx.bridge.parts[0]["state"] == expected_state
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 0
+
+
+@pytest.fixture
+def german_reset_confirmation(timer_ui_factory, compiled_translation_catalogs):
+    translator = QTranslator()
+    assert translator.load(str(compiled_translation_catalogs / "solin_de.qm"))
+    assert QCoreApplication.installTranslator(translator)
+
+    def open_confirmation(width):
+        ctx = timer_ui_factory(width=width)
+        show_and_activate(ctx.widget, size=QSize(width, 720))
+        assert ctx.bridge.createCustomSchedule("Training", "Intro", 300)
+        part = ctx.session.schedule.parts[0]
+        assert ctx.operations.start_part(part.id)
+        ctx.clock.now += 42
+        assert ctx.operations.stop_part(part.id)
+        ctx.engine._revert_timer.stop()
+
+        name = "timerCompactResetAllCompletedButton" if width < 500 else "timerResetAllCompletedButton"
+        reset = _find_visual(ctx.root, name)
+        wait_until(lambda: reset.isVisible(), description="reset all results action")
+        assert QMetaObject.invokeMethod(reset, "clicked")
+        dialog = ctx.root.findChild(QObject, "timerResetResultsDialog")
+        wait_until(lambda: dialog.property("opened"), description="reset confirmation opened")
+        ctx.widget.grabFramebuffer()
+        return ctx, dialog
+
+    try:
+        yield open_confirmation
+    finally:
+        QCoreApplication.removeTranslator(translator)
+
+
+def test_timer_reset_confirmation_keeps_translated_actions_inside(german_reset_confirmation):
+    ctx, dialog = german_reset_confirmation(340)
+    content = dialog.property("contentItem")
+    cancel = ctx.root.findChild(QQuickItem, "confirmationCancel")
+    confirm = ctx.root.findChild(QQuickItem, "timerResetConfirmButton")
+
+    for width in (340, 220, 1040):
+        size = QSize(width, ctx.widget.height())
+        ctx.widget.resize(size)
+        wait_for_geometry(ctx.widget, size=size)
+        ctx.widget.grabFramebuffer()
+        if width == 220:
+            wait_until(lambda: confirm.y() > cancel.y(), description="stacked confirmation actions")
+        cancel_rect = cancel.mapRectToItem(content, cancel.boundingRect())
+        confirm_rect = confirm.mapRectToItem(content, confirm.boundingRect())
+        for button, rect in ((cancel, cancel_rect), (confirm, confirm_rect)):
+            assert button.isVisible() and button.isEnabled()
+            assert rect.width() > 0 and rect.height() > 0
+            assert content.boundingRect().contains(rect), width
+            label = button.property("contentItem")
+            assert label.property("contentWidth") <= label.width() + 1
+            assert label.property("contentHeight") <= label.height() + 1
+        if width == 220:
+            assert cancel_rect.bottom() < confirm_rect.top()
+        assert cancel.hasActiveFocus()
+
+
+def test_timer_reset_confirmation_exposes_dialog_and_focused_cancel(
+    german_reset_confirmation, all_controls_tab_focus,
+):
+    ctx, dialog = german_reset_confirmation(340)
+    content = dialog.property("contentItem")
+    accessible = QAccessible.queryAccessibleInterface(content)
+    assert accessible is not None and accessible.role() == QAccessible.Role.Dialog
+    assert accessible.text(QAccessible.Text.Name) == dialog.property("heading")
+    assert accessible.text(QAccessible.Text.Description) == dialog.property("message")
+
+    cancel = ctx.root.findChild(QQuickItem, "confirmationCancel")
+    assert cancel.hasActiveFocus()
+    confirm = ctx.root.findChild(QQuickItem, "timerResetConfirmButton")
+    QTest.keyClick(ctx.widget, Qt.Key.Key_Tab)
+    assert confirm.hasActiveFocus()
+    QTest.keyClick(ctx.widget, Qt.Key.Key_Backtab)
+    assert cancel.hasActiveFocus()
+    QTest.keyClick(ctx.widget, Qt.Key.Key_Return)
+    assert not dialog.property("opened")
+    assert ctx.session.schedule.parts[0].accumulated_seconds == 42
+
+
+def test_timer_reset_confirmation_shows_pressed_state_before_activation(german_reset_confirmation):
+    ctx, dialog = german_reset_confirmation(340)
+    confirm = ctx.root.findChild(QQuickItem, "timerResetConfirmButton")
+    confirm.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+    background = confirm.property("background")
+    resting = background.property("color")
+
+    QTest.keyPress(ctx.widget, Qt.Key.Key_Space)
+    try:
+        assert confirm.property("down")
+        wait_until(lambda: background.property("color") != resting, description="pressed button fill")
+        assert dialog.property("opened")
+        assert ctx.session.schedule.parts[0].accumulated_seconds == 42
+    finally:
+        QTest.keyRelease(ctx.widget, Qt.Key.Key_Space)
+    assert not dialog.property("opened")
     assert ctx.session.schedule.parts[0].accumulated_seconds == 0
 
 

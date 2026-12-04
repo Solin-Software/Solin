@@ -1373,16 +1373,25 @@ Item {
         }
     }
 
-    ScheduleBoundPopup {
+    AppConfirmationPopup {
         id: resetDialog
         objectName: "timerResetResultsDialog"
+        property string targetId: ""
+        property int targetRevision: 0
         property string partId: ""
         property string partTitle: ""
         property bool restart: false
         readonly property string actionText: !partId ? qsTr("Reset results") : restart ? qsTr("Restart") : qsTr("Reset")
         signal partResultReset(string scheduleId, int revision, string partId)
 
-        function accept() {
+        heading: partId ? actionText : qsTr("Reset results?")
+        message: partId ? qsTr("The recorded time for “%1” will be lost.").arg(partTitle)
+                        : qsTr("All recorded times in this schedule will be cleared. The structure stays intact.")
+        confirmationText: actionText
+        confirmationObjectName: "timerResetConfirmButton"
+        accent: partId ? dialogs.pal_danger : appTheme.accentSelection
+
+        onConfirmationRequested: {
             let success
             if (!partId)
                 success = timer.resetAllResults(targetId, targetRevision)
@@ -1391,51 +1400,11 @@ Item {
             else
                 success = timer.resetPartResult(targetId, targetRevision, partId)
             if (!success) {
-                showFeedback()
+                errorMessage = (timer.feedback && timer.feedback.message) || ""
                 return
             }
             close()
             if (partId && !restart) partResultReset(targetId, targetRevision, partId)
-        }
-
-        parent: Overlay.overlay
-        x: parent ? Math.round((parent.width - width) / 2) : 0
-        y: parent ? Math.round((parent.height - height) / 2) : 0
-        width: Math.max(0, Math.min(360, parent ? parent.width - 32 : 360))
-        padding: 20
-        modal: true; dim: true; focus: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        onOpened: resetCancel.forceActiveFocus()
-
-        Overlay.modal: Rectangle { color: appTheme.black; opacity: 0.50 }
-        background: Rectangle { radius: 16; color: dialogs.pal_surface; border.color: dialogs.pal_borderStrong; border.width: 1 }
-
-        contentItem: ColumnLayout {
-            width: resetDialog.availableWidth
-            spacing: 12
-            Text {
-                text: resetDialog.partId ? resetDialog.actionText : qsTr("Reset results?")
-                color: dialogs.pal_textPrimary; font.pixelSize: 16; font.weight: Font.Bold
-            }
-            Text {
-                Layout.fillWidth: true
-                textFormat: Text.PlainText
-                text: resetDialog.partId ? qsTr("The recorded time for “%1” will be lost.").arg(resetDialog.partTitle)
-                                          : qsTr("All recorded times in this schedule will be cleared. The structure stays intact.")
-                color: dialogs.pal_textSecondary; font.pixelSize: 13; wrapMode: Text.Wrap
-            }
-            ModalFeedback { text: resetDialog.errorMessage }
-            RowLayout {
-                Layout.fillWidth: true; spacing: 8
-                Item { Layout.fillWidth: true }
-                TimerButton { id: resetCancel; text: qsTr("Cancel"); variant: "ghost"; onClicked: resetDialog.close() }
-                TimerButton {
-                    objectName: "timerResetConfirmButton"
-                    text: resetDialog.actionText; variant: "primary"
-                    accent: resetDialog.partId ? dialogs.pal_danger : dialogs.pal_accent
-                    onClicked: resetDialog.accept()
-                }
-            }
         }
     }
 

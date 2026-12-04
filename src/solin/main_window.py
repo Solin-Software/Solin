@@ -849,23 +849,11 @@ class MainWindow(QWidget):
                         can_play,
                     )
                 ),
-                wifi_media_received=lambda path, original_name: (
-                    self._wifi_media_controller.on_wifi_media_received(
-                        path,
-                        original_name,
-                    )
-                ),
-                wifi_add_single=lambda path, title, original_name: (
-                    self._wifi_media_controller.on_wifi_request_add_single(
-                        path,
-                        title,
-                        original_name,
-                    )
+                wifi_add_single=lambda entry: self._wifi_media_controller.on_wifi_request_add_single(
+                    entry,
                 ),
                 wifi_add_all=lambda items: self._wifi_media_controller.on_wifi_add_all(items),
-                wifi_play=lambda path, title: self._wifi_media_controller.on_wifi_request_play(
-                    path, title
-                ),
+                wifi_play=lambda entry: self._wifi_media_controller.on_wifi_request_play(entry),
                 monitor_manager_requested=(self._projection_targets.on_monitor_manager_requested),
                 quick_obs_scene_change=lambda scene_name: (
                     self._live_integrations.on_quick_obs_scene_change(scene_name)
@@ -911,7 +899,7 @@ class MainWindow(QWidget):
         self._wifi_media_controller = WifiMediaController(
             WifiMediaContext(
                 route_destination=self._media_destinations.route,
-                wifi_receive_widget=lambda: self._lazy_pages.wifi_receive_widget,
+                receive_session=lambda: self._lazy_pages.wifi_receive_session,
             ),
             WifiMediaHandlers(
                 play_cached_media=lambda *args, **kwargs: self._media_projection.on_cache_play(
@@ -1195,7 +1183,6 @@ class MainWindow(QWidget):
                     lambda: self.settings_widget,
                     lambda: self.meetings_widget,
                     lambda: self.library_widget,
-                    lambda: self._lazy_pages.wifi_receive_widget,
                     lambda: self.playlist_widget,
                     lambda: self.timer_widget,
                     lambda: self.scenes_widget,
@@ -1203,6 +1190,7 @@ class MainWindow(QWidget):
                 conversion_threads=self._conversion_threads,
                 close_open_media=self._open_media.close,
                 cleanup_lazy_pages=self._lazy_pages.cleanup_browser,
+                cleanup_wifi_receive=self._lazy_pages.cleanup_wifi_receive,
                 cancel_ui_preparation=self._ui_preparation.cancel,
                 shutdown_meeting_destinations=self._meeting_destinations.shutdown,
                 flush_playlist_recovery=partial(

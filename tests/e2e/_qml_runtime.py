@@ -34,7 +34,12 @@ def assert_packaged_qml_runtime(exe_path: Path, *, env: dict[str, str] | None = 
     )
     sources = result.get("sources")
     assert isinstance(sources, dict), f"Missing packaged QML sources: {result!r}\n{stderr}"
-    for name, module in (("QuickAccessToolbar", "Solin/Shell"), ("TimerToggle", "Solin")):
+    for name, module in (
+        ("QuickAccessToolbar", "Solin/Shell"),
+        ("TimerToggle", "Solin"),
+        ("TimerView", "Solin"),
+        ("WifiReceiveView", "Solin"),
+    ):
         expected = f"qrc:/qt/qml/{module}/{name}.qml"
         assert sources.get(name) == expected, (
             f"{name} did not load from {expected}: {result!r}\n{stderr}"

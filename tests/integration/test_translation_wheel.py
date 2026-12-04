@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from zipfile import ZipFile
 
 import pytest
@@ -16,16 +17,28 @@ from tests._paths import REPO_ROOT
 
 
 pytestmark = pytest.mark.integration
+BUILD_WHEEL = "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])"
+BUILD_PREBUILT_WHEEL = """
+import runpy
+import sys
+
+sys.argv = ['setup.py', 'build', 'bdist_wheel', '--skip-build', '--dist-dir', sys.argv[1]]
+runpy.run_path('setup.py', run_name='__main__')
+"""
 
 
-def _run_python(directory: Path, script: str, *arguments: Path) -> None:
+def _build_environment() -> dict[str, str]:
     environment = os.environ.copy()
     environment.pop("PYTHONPATH", None)
     environment.update(PIP_NO_INDEX="1", PYTHONDONTWRITEBYTECODE="1")
+    return environment
+
+
+def _run_python(directory: Path, script: str, *arguments: Path) -> None:
     result = subprocess.run(
         [sys.executable, "-c", script, *(str(argument) for argument in arguments)],
         cwd=directory,
-        env=environment,
+        env=_build_environment(),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -37,8 +50,7 @@ def _run_python(directory: Path, script: str, *arguments: Path) -> None:
     assert result.returncode == 0, result.stdout
 
 
-def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(tmp_path):
-    repository = tmp_path / "repository"
+def _copy_project(repository: Path) -> None:
     shutil.copytree(
         REPO_ROOT / "src",
         repository / "src",
@@ -52,6 +64,129 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
     for filename in ("__init__.py", "setuptools_commands.py", "compile_translations.py"):
         shutil.copy2(REPO_ROOT / "scripts" / filename, repository / "scripts" / filename)
 
+
+def test_incremental_wheel_delivers_current_package_data_and_excludes_removed_files(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    retired = {
+        "solin/widgets/retired_wheel_widget.py": "# A widget from the previous revision.\n",
+        "solin/qml/Solin/RetiredWheelView.qml": "import QtQuick\nItem {}\n",
+    }
+    for relative, contents in retired.items():
+        (repository / "src" / relative).write_text(contents, encoding="utf-8")
+    qml = "solin/qml/Solin/WifiReceiveConnection.qml"
+    source_qml = repository / "src" / qml
+
+    first = tmp_path / "first"
+    _run_python(repository, BUILD_PREBUILT_WHEEL, first)
+    [wheel] = first.glob("*.whl")
+    with ZipFile(wheel) as archive:
+        assert retired.keys() <= set(archive.namelist())
+
+    for relative in retired:
+        (repository / "src" / relative).unlink()
+        assert (repository / "build" / "lib" / relative).is_file()
+    staged_qml = repository / "build" / "lib" / qml
+    os.utime(staged_qml, (2_000_000_000, 2_000_000_000))
+    current_qml = source_qml.read_bytes() + b"\n// Current wheel source\n"
+    source_qml.write_bytes(current_qml)
+
+    second = tmp_path / "second"
+    second.mkdir()
+    _run_python(repository, BUILD_WHEEL, second)
+    [wheel] = second.glob("*.whl")
+    with ZipFile(wheel) as archive:
+        files = set(archive.namelist())
+        assert archive.read(qml) == current_qml
+        assert not (stale := retired.keys() & files), stale
+        assert {
+            "solin/widgets/__init__.py",
+            "solin/qml/Solin/qmldir",
+            "solin/resources/translations/solin_en.qm",
+        } <= files
+
+
+def test_overlapping_wheels_keep_their_built_qml_until_archiving(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    # Both invocations use setuptools' same configured build_lib and different delivery directories.
+    (repository / "setup.cfg").write_text("[build]\nbuild_lib = build/shared\n", encoding="utf-8")
+    qml = "solin/qml/Solin/WifiReceiveConnection.qml"
+    source_qml = repository / "src" / qml
+    original_qml = source_qml.read_bytes()
+    current_qml = original_qml + b"\n// Second wheel source\n"
+    built, resume = tmp_path / "built", tmp_path / "resume"
+    first, second = tmp_path / "first", tmp_path / "second"
+    wait_before_install = """
+from pathlib import Path
+import sys
+import time
+from setuptools import build_meta
+from setuptools.command.install_lib import install_lib
+
+install = install_lib.install
+def wait(self):
+    Path(built).touch()
+    deadline = time.monotonic() + 45
+    while not Path(resume).exists():
+        if time.monotonic() >= deadline:
+            raise TimeoutError('first wheel was not resumed')
+        time.sleep(0.05)
+    return install(self)
+
+_, dist_dir, built, resume = sys.argv
+install_lib.install = wait
+build_meta.build_wheel(dist_dir)
+"""
+    with (tmp_path / "first-wheel.log").open("w+b") as log, subprocess.Popen(
+        [sys.executable, "-c", wait_before_install, str(first), str(built), str(resume)],
+        cwd=repository, stdout=log, stderr=subprocess.STDOUT,
+        env=_build_environment(),
+    ) as process:
+        try:
+            deadline = time.monotonic() + 30
+            while not built.exists() and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert built.exists()
+            source_qml.write_bytes(current_qml)
+            _run_python(repository, BUILD_WHEEL, second)
+        finally:
+            resume.touch()
+            try:
+                process.wait(timeout=50)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise
+    assert process.returncode == 0, (tmp_path / "first-wheel.log").read_text(encoding="utf-8", errors="replace")
+
+    [first_wheel] = first.glob("*.whl")
+    [second_wheel] = second.glob("*.whl")
+    with ZipFile(first_wheel) as archive:
+        assert archive.read(qml) == original_qml
+    with ZipFile(second_wheel) as archive:
+        assert archive.read(qml) == current_qml
+
+
+def test_editable_wheel_does_not_stage_delivery_catalogs(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    artifacts = tmp_path / "editable"
+    _run_python(
+        repository,
+        "import sys; from setuptools import build_meta; build_meta.build_editable(sys.argv[1])",
+        artifacts,
+    )
+    [editable] = artifacts.glob("*.whl")
+    with ZipFile(editable) as archive:
+        assert any(name.endswith(".pth") for name in archive.namelist())
+        assert not any(name.endswith(".qm") for name in archive.namelist())
+    assert not list(repository.rglob("*.qm"))
+
+
+def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
     source = repository / "src" / "solin" / "resources" / "translations"
     catalogs = {path.stem for path in source.glob("*.ts")}
     locales = {path.stem for path in (source / "locales").glob("*.json")}
@@ -84,7 +219,17 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
     # The unpacked sdist is the only project input to this backend invocation.
     _run_python(
         sdist_root,
-        "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])",
+        """
+from pathlib import Path
+import sys
+from setuptools import build_meta
+
+artifacts = Path(sys.argv[1])
+metadata = artifacts / 'metadata'
+metadata.mkdir()
+name = build_meta.prepare_metadata_for_build_wheel(str(metadata))
+build_meta.build_wheel(str(artifacts), metadata_directory=str(metadata / name))
+""",
         artifacts,
     )
     [wheel] = artifacts.glob("*.whl")
