@@ -284,7 +284,7 @@ class MediaController(QObject):
                 trim_end_ms=end_trim_ms,
                 **lease_options,
             )
-        except BaseException:
+        except BaseException:  # noqa: BLE001 - release leases if opening is interrupted
             if release_decoder is not None:
                 release_decoder()
             if release_metadata is not None:

@@ -163,7 +163,7 @@ class RoutedMediaMetadataExtractor(QObject):
             assert workers is not None
             if workers.submit("solin-routed-metadata", _work) is not None:
                 return
-        except BaseException:
+        except BaseException:  # noqa: BLE001 - release the source if worker submission is interrupted
             if source_released is not None:
                 source_released()
             raise
