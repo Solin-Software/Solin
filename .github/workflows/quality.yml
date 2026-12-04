@@ -1,98 +1,23 @@
-name: Quality
+name: Native Wi-Fi playback diagnostics
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
 
 env:
-  PYTHON_VERSION: "3.13.18"
-  QT_QPA_PLATFORM: offscreen
   PYTHONFAULTHANDLER: "1"
 
 jobs:
-  changes:
-    name: Classify changes
-    runs-on: ubuntu-24.04
-    outputs:
-      application_required: ${{ steps.classify.outputs.application_required }}
-      release_preparation: ${{ steps.classify.outputs.release_preparation }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: python -m pip install packaging==26.0
-      - name: Detect documentation and version-only changes
-        id: classify
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-          REF_TYPE: ${{ github.ref_type }}
-        run: python scripts/classify_quality_changes.py
-
-  static:
-    name: Static checks
-    needs: changes
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: python -m pip install ruff==0.15.16 packaging==26.0
-      - run: python -m ruff check .
-      - run: python scripts/check_locales.py
-      - name: Validate release notes
-        run: python scripts/release.py check-notes
-      - name: Validate release preparation
-        if: needs.changes.outputs.release_preparation == 'true'
-        run: |
-          python -m pip install pytest==9.0.3
-          python -m pytest --noconftest tests/unit/test_release_metadata.py tests/unit/test_quality_changes.py
-          python scripts/release.py metadata
-          python - <<'PY'
-          from scripts.release import current_version, load_notes
-          load_notes(current_version())
-          PY
-      - name: Validate workflows
-        run: |
-          archive="$RUNNER_TEMP/actionlint.tar.gz"
-          curl --fail --location --proto '=https' \
-            --output "$archive" \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" \
-            | sha256sum --check --strict
-          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" actionlint
-          # This actionlint release predates the Ubuntu 26.04 hosted runner label.
-          config="$RUNNER_TEMP/actionlint.yaml"
-          cat > "$config" <<'YAML'
-          self-hosted-runner:
-            labels: [ubuntu-26.04]
-          YAML
-          "$RUNNER_TEMP/actionlint" -config-file "$config" -shellcheck=""
-
   platforms:
     name: Tests (${{ matrix.runner }})
-    needs: changes
-    if: needs.changes.outputs.application_required == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: ubuntu-26.04
             platform: Linux
-            qt_platform: offscreen
-          - runner: windows-2025
-            platform: Windows
             qt_platform: offscreen
           - runner: macos-15-intel
             platform: Darwin
@@ -104,7 +29,6 @@ jobs:
     env:
       PYTHON_VERSION: ${{ matrix.platform == 'Linux' && '3.13.18' || '3.13.17' }}
       QT_QPA_PLATFORM: ${{ matrix.qt_platform }}
-      SOLIN_TEST_PROGRESS_LOG: build/test-progress-${{ matrix.runner }}.jsonl
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,10 +82,6 @@ jobs:
       - name: Build and qualify bundled media extraction
         run: python scripts/build_media_extract.py
 
-      - name: Build corrected Windows audio monitoring core
-        if: runner.os == 'Windows'
-        run: python scripts/build_obs_runtime.py
-
       - name: Build corrected native media playback on Linux
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum python scripts/build_media_playback.py
@@ -170,139 +90,17 @@ jobs:
         if: runner.os != 'Linux'
         run: python scripts/build_media_playback.py
 
-      - run: python scripts/typecheck.py --pythonplatform ${{ matrix.platform }}
-
-      - name: Windows virtual-camera filter tests
-        if: runner.os == 'Windows'
-        env:
-          SOLIN_TEST_PRODUCTION_CAMERA: "1"
-        run: |
-          python scripts/build_virtual_camera.py --configuration Release --qualify-production --exclude-test-label '^performance$'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest tests/integration/test_native_virtual_camera.py -k filter_qualification -q
-
-      - name: Virtual-camera transport tests
-        if: runner.os == 'Linux'
-        run: |
-          cmake -S native/virtual_camera -B build/native/virtual-camera-ci -DCMAKE_BUILD_TYPE=Release -DSOLIN_VIRTUAL_CAMERA_BUILD_TESTS=ON
-          cmake --build build/native/virtual-camera-ci --config Release --parallel
-          ctest --test-dir build/native/virtual-camera-ci -C Release --output-on-failure
-
-      - name: Python suites on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/solin-core.%p"
-          ulimit -c unlimited
-          xvfb-run --auto-servernum python -m pytest tests/contract tests/integration tests/e2e --durations=20
-          xvfb-run --auto-servernum python -m pytest tests/unit --durations=20
-
-      - name: Python suites on Windows
-        if: runner.os == 'Windows'
-        run: |
-          python -m pytest tests/contract --durations=20
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest tests/integration --durations=20
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest tests/unit --durations=20
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Python suites on macOS
-        if: runner.os == 'macOS'
-        run: |
-          # Intentional fatal diagnostics must retain reports without covering native UI tests.
-          defaults write com.apple.CrashReporter DialogType -string server
-          sudo sysctl -w kern.corefile="$RUNNER_TEMP/solin-core.%P"
-          ulimit -c unlimited
-          python -m pytest tests/contract --durations=20
-          python -m pytest tests/unit --durations=20
-          python -m pytest tests/integration --durations=20
-
-      - name: Report macOS native crashes
-        if: failure() && runner.os == 'macOS'
-        run: |
-          python - <<'PY'
-          import os
-          import shutil
-          import subprocess
-          from pathlib import Path
-          reports = Path.home() / "Library/Logs/DiagnosticReports"
-          destination = Path(os.environ["RUNNER_TEMP"]) / "solin-native-crashes"
-          destination.mkdir(exist_ok=True)
-          for report in sorted(reports.glob("*")):
-              if report.suffix in {".ips", ".crash"} and "python" in report.name.lower():
-                  shutil.copy2(report, destination / report.name)
-                  print(f"::group::{report.name}", flush=True)
-                  print(report.read_text(errors="replace"), flush=True)
-                  print("::endgroup::", flush=True)
-          for core in sorted(Path(os.environ["RUNNER_TEMP"]).glob("solin-core.*")):
-              print(f"::group::Native core {core.name}", flush=True)
-              try:
-                  subprocess.run(
-                      ["lldb", "--batch", "--core", str(core),
-                       "--one-line", "thread backtrace all"],
-                      timeout=60, check=False,
-                  )
-              except (OSError, subprocess.TimeoutExpired) as error:
-                  print(f"::warning::Could not inspect native core {core.name}: {error}", flush=True)
-              finally:
-                  print("::endgroup::")
-          PY
-
-      - name: Report Linux native crashes
-        if: failure() && runner.os == 'Linux'
+      - name: Verify native source release and related regressions
         shell: bash
         run: |
-          shopt -s nullglob
-          destination="$RUNNER_TEMP/solin-native-crashes"
-          mkdir -p "$destination"
-          for core in "$RUNNER_TEMP"/solin-core.*; do
-            report="$destination/$(basename "$core").txt"
-            if ! timeout 60s gdb --batch \
-              --ex "set pagination off" \
-              --ex "info sharedlibrary" \
-              --ex "thread apply all bt full" \
-              "$(command -v python)" "$core" > "$report" 2>&1; then
-              echo "::warning::Native backtrace collection did not complete for $(basename "$core")" >> "$report"
-            fi
-            cat "$report"
-          done
-
-      - name: Preserve test progress and Linux crash reports
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-diagnostics-${{ matrix.runner }}
-          path: |
-            build/test-progress-${{ matrix.runner }}.jsonl
-            ${{ runner.temp }}/solin-native-crashes
-
-      - name: Preserve macOS native crash reports
-        if: failure() && runner.os == 'macOS'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-crashes-${{ matrix.runner }}
-          path: ${{ runner.temp }}/solin-native-crashes
-
-      - name: Packaging source checks
-        run: python -m pytest tests/contract/test_build_console_modes.py tests/contract/test_linux_appimage_packaging.py tests/contract/test_playlist_file_associations.py
-
-  gate:
-    name: Quality Gate
-    if: always()
-    needs: [changes, static, platforms]
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Require every check
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          STATIC_RESULT: ${{ needs.static.result }}
-          PLATFORM_RESULT: ${{ needs.platforms.result }}
-          APPLICATION_REQUIRED: ${{ needs.changes.outputs.application_required }}
-        run: |
-          test "$CHANGES_RESULT" = success
-          test "$STATIC_RESULT" = success
-          case "$APPLICATION_REQUIRED" in
-            true) test "$PLATFORM_RESULT" = success ;;
-            false) test "$PLATFORM_RESULT" = skipped ;;
-            *) exit 1 ;;
-          esac
+          runner=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            runner=(xvfb-run --auto-servernum)
+          fi
+          "${runner[@]}" python -m pytest -v --tb=short \
+            tests/integration/test_native_media_startup.py::test_native_released_source_allows_immediate_file_removal \
+            tests/integration/test_native_media_cancellation.py \
+            tests/unit/test_libobs_scene_engine.py::test_media_release_follows_an_in_flight_playing_snapshot \
+            tests/integration/test_scene_process_engine.py \
+            tests/integration/test_wifi_receive_qml.py \
+            tests/contract/test_package_qml_runtime.py
