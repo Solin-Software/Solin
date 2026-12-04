@@ -62,6 +62,11 @@ MEDIA_SLOT_FOREGROUND = 0
 MEDIA_SLOT_BACKGROUND = 1
 
 
+def normalize_media_slot(slot: int) -> int:
+    """Map legacy nonzero slot values to the background player."""
+    return MEDIA_SLOT_BACKGROUND if slot else MEDIA_SLOT_FOREGROUND
+
+
 @dataclass(frozen=True, slots=True)
 class MediaPlaybackNativeState:
     """A snapshot of a sidecar media source's playback state."""

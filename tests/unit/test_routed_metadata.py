@@ -345,10 +345,13 @@ def test_cancelled_metadata_read_keeps_its_lease_until_the_worker_exits(make_ext
     finish = threading.Event()
     released = threading.Event()
 
+    cancellation_observed = []
+
     def read(_request, *, cancel):
         started.set()
-        assert finish.wait(2)
-        assert cancel.is_set()
+        if not finish.wait(2):
+            raise TimeoutError("Test did not let metadata extraction finish")
+        cancellation_observed.append(cancel.is_set())
         raise MediaExtractCancelled
 
     extractor, pending, results = make_extractor(read)
@@ -364,4 +367,32 @@ def test_cancelled_metadata_read_keeps_its_lease_until_the_worker_exits(make_ext
         worker.join(timeout=2)
     assert not worker.is_alive()
     assert released.is_set()
+    assert cancellation_observed == [True]
+    QCoreApplication.processEvents()
     assert results == []
+
+
+@pytest.mark.parametrize("runs_inline", [True, False])
+def test_runner_that_raises_releases_once_and_leaves_no_read_after_release(
+    qt_object_owner, runs_inline,
+):
+    queued = []
+    actions = []
+
+    def submit(work):
+        if runs_inline:
+            work()
+        else:
+            queued.append(work)
+        raise RuntimeError("worker submission failed")
+
+    def read(_request, *, cancel):
+        actions.append("read")
+        return MediaExtractResult(title="Title")
+
+    extractor = RoutedMediaMetadataExtractor(qt_object_owner, metadata_fn=read, runner=submit)
+    with pytest.raises(RuntimeError, match="worker submission failed"):
+        extractor.request(1, "clip.mp4", source_released=lambda: actions.append("release"))
+    for work in queued:
+        work()
+    assert actions == (["read", "release"] if runs_inline else ["release"])

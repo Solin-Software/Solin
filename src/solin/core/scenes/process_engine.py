@@ -62,6 +62,7 @@ from solin.core.scenes.media_control import (
     MediaControlAction,
     MediaPlaybackNativeState,
     MediaPlaybackState,
+    normalize_media_slot,
 )
 from solin.core.scenes.recording import (
     MAXIMUM_AUDIO_DEVICES,
@@ -1097,7 +1098,7 @@ class SubprocessSceneEngine:
                 "speed_percent": int(speed_percent),
                 "trim_start_ms": int(trim_start_ms),
                 "trim_end_ms": int(trim_end_ms),
-                "slot": int(slot),
+                "slot": normalize_media_slot(int(slot)),
                 "content_media_epoch": content_media_epoch,
             },
             converter=_ack_from_envelope,
@@ -1119,7 +1120,7 @@ class SubprocessSceneEngine:
         payload: dict[str, object] = {
             "action": action.value,
             "position_ms": int(position_ms),
-            "slot": int(slot),
+            "slot": normalize_media_slot(int(slot)),
         }
         if source_request_id is not None:
             if action is not MediaControlAction.CLOSE:
@@ -1163,7 +1164,7 @@ class SubprocessSceneEngine:
             payload={
                 "volume_percent": int(volume_percent),
                 "speed_percent": int(speed_percent),
-                "slot": int(slot),
+                "slot": normalize_media_slot(int(slot)),
             },
             converter=_ack_from_envelope,
         )
@@ -1185,7 +1186,7 @@ class SubprocessSceneEngine:
             shutdown_worker = self._begin_process_shutdown(graceful=True)
         error = SceneEngineProcessError("Scene engine stopped")
         for pending in pending_requests:
-            if not pending.future.done():
+            if pending.future.set_running_or_notify_cancel():
                 pending.future.set_exception(error)
         if start_future is not None and not start_future.done():
             start_future.set_exception(error)
@@ -1471,7 +1472,7 @@ class SubprocessSceneEngine:
                 # This error is sent before dispatch, so no decoder can hold the file.
                 if media_response and rejection.error_code == "deadline_exceeded":
                     self._release_media_source(envelope.request_id, process)
-                if pending is not None:
+                if pending is not None and pending.future.set_running_or_notify_cancel():
                     with self._lock:
                         self._rejected_count += 1
                     pending.future.set_exception(rejection)
@@ -1500,10 +1501,12 @@ class SubprocessSceneEngine:
             )
             error = SceneEngineProtocolError("Invalid engine response")
             error.__cause__ = exc
-            pending.future.set_exception(error)
+            if pending.future.set_running_or_notify_cancel():
+                pending.future.set_exception(error)
             self._mark_generation_failed(generation)
             return
-        if pending is not None:
+        # Delivery and cancellation compete independently of source retirement.
+        if pending is not None and pending.future.set_running_or_notify_cancel():
             pending.future.set_result(result)
 
     @staticmethod
@@ -1555,16 +1558,21 @@ class SubprocessSceneEngine:
             session_id = self._session_id
             started_monotonic = self._monotonic()
             deadline_monotonic_ms = int(started_monotonic * 1000) + deadline_ms
-            envelope = SceneIpcEnvelope(
-                message_type=message_type,
-                request_id=request_id,
-                session_id=session_id,
-                process_generation=generation,
-                sequence=sequence,
-                document_revision=document_revision,
-                deadline_monotonic_ms=deadline_monotonic_ms,
-                payload=payload,
-            )
+            try:
+                envelope = SceneIpcEnvelope(
+                    message_type=message_type,
+                    request_id=request_id,
+                    session_id=session_id,
+                    process_generation=generation,
+                    sequence=sequence,
+                    document_revision=document_revision,
+                    deadline_monotonic_ms=deadline_monotonic_ms,
+                    payload=payload,
+                )
+            except SceneIpcError as exc:
+                if source_released is not None:
+                    source_released()
+                return _failed_future(exc)
             result: Future[object] = Future()
             is_media_open = message_type == "open_media"
             if is_media_open and process is not None:
@@ -1602,7 +1610,7 @@ class SubprocessSceneEngine:
                 if still_pending:
                     del self._pending[request_id]
             self._mark_generation_failed(generation)
-            if still_pending:
+            if still_pending and result.set_running_or_notify_cancel():
                 result.set_exception(SceneEngineProcessError("Scene engine command write failed"))
         return cast(Future[_T], result)
 
@@ -1694,7 +1702,7 @@ class SubprocessSceneEngine:
             ):
                 self._last_command_timeout_monotonic = now
         for pending in pending_requests:
-            if not pending.future.done():
+            if pending.future.set_running_or_notify_cancel():
                 with self._lock:
                     self._timeout_count += 1
                 pending.future.set_exception(
@@ -1894,7 +1902,7 @@ class SubprocessSceneEngine:
             ]
             pending_requests = [self._pending.pop(request_id) for request_id in request_ids]
         for pending in pending_requests:
-            if not pending.future.done():
+            if pending.future.set_running_or_notify_cancel():
                 pending.future.set_exception(error)
 
     def _fail_start(self, error: BaseException) -> None:

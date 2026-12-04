@@ -50,6 +50,7 @@ from solin.core.scenes.media_control import (
     ContentSourceKind,
     MediaPlaybackNativeState,
     MediaPlaybackState,
+    normalize_media_slot,
 )
 from solin.core.scenes.idle import IdleScreenState
 from solin.core.scenes.output_health import OutputHealth, OutputHealthStatus
@@ -422,6 +423,7 @@ class LibobsSidecarEngine:
         self._media_trim_end_from_ms = 0  # ms trimmed from the END (0 = play to natural end)
         self._media_trim_ended = False  # latched once the trim window's end is reached
         self._event_sink: Callable[[SceneIpcEnvelope], None] | None = None
+        self._idle_update_event_sink: Callable[[SceneIpcEnvelope], None] | None = None
         self._session_id = "not-started"
         self._process_generation = "not-started"
         self._document_revision: int | None = None
@@ -440,9 +442,15 @@ class LibobsSidecarEngine:
     def runtime_started(self) -> bool:
         return self._runtime_started
 
-    def set_event_sink(self, sink: Callable[[SceneIpcEnvelope], None] | None) -> None:
-        """Register the (thread-safe) writer serve() uses for unsolicited events."""
+    def set_event_sink(
+        self,
+        sink: Callable[[SceneIpcEnvelope], None] | None,
+        *,
+        idle_update_sink: Callable[[SceneIpcEnvelope], None] | None = None,
+    ) -> None:
+        """Register thread-safe sinks for engine events and idle update events."""
         self._event_sink = sink
+        self._idle_update_event_sink = sink if idle_update_sink is None else idle_update_sink
         self._output_health = None
 
     def _capabilities(self) -> dict[str, bool]:
@@ -649,7 +657,7 @@ class LibobsSidecarEngine:
             self._validate_idle_request(request)
             assert self._idle_source is not None
             self._idle_source.apply(state, request.deadline_monotonic_ms)
-            self._publish_idle_health(request, "")
+            self._publish_idle_health(request, "", from_idle_update=True)
             self._reconcile_idle_demand()
             return _ack(request, applied=True)
         except (ValueError, IdleScreenError) as exc:
@@ -658,12 +666,17 @@ class LibobsSidecarEngine:
                         error_message="The idle screen could not be applied")
 
     def _publish_idle_health(
-        self, request: SceneIpcEnvelope, error_code: str, *, message: str | None = None,
+        self,
+        request: SceneIpcEnvelope,
+        error_code: str,
+        *,
+        message: str | None = None,
+        from_idle_update: bool = False,
     ) -> None:
         # A control update supersedes any transport notification, including a
         # recovery that installs annual text while preserving its own error.
         self._idle_transport_health = None
-        sink = self._event_sink
+        sink = self._idle_update_event_sink if from_idle_update else self._event_sink
         if sink is None:
             return
         if message is None:
@@ -1185,7 +1198,7 @@ class LibobsSidecarEngine:
     # ── media control (Fork A: libobs decodes; app drives over IPC) ─────────
 
     def _media_slot(self, payload: Mapping[str, object]) -> int:
-        return MEDIA_SLOT_BACKGROUND if _payload_int(payload, "slot") else 0
+        return normalize_media_slot(_payload_int(payload, "slot"))
 
     def _media_for_slot(self, slot: int) -> Any | None:
         return self._bg_media_source if slot else self._media_source
@@ -1231,7 +1244,9 @@ class LibobsSidecarEngine:
                 speed_percent=speed,
                 source_created=lambda source: self._observe_media_destruction(source, opening),
             )
-            if not opened:
+            # A rejected candidate can still own a native reference and need targeted CLOSE.
+            retained_candidate = not opened and media.owns_source
+            if not opened and not retained_candidate:
                 self._media_opens.pop(slot)
             if opened and not slot:
                 if self._scene_graph is not None:
@@ -1259,7 +1274,8 @@ class LibobsSidecarEngine:
                     MediaPlaybackState.ERROR, 0, 0, path, error_code="media_open_failed",
                     slot=slot, source_request_id=request.request_id,
                 ))
-            self._release_unobserved_media(opening)
+            if not retained_candidate:
+                self._release_unobserved_media(opening)
             return _ack(request, applied=False, error_code="media_open_failed",
                         error_message="could not open the media source")
         if not slot:
@@ -2616,7 +2632,7 @@ def serve(
         active._local_camera_list, emit, query_modes=active._local_camera_modes,
         cancel=camera_catalog().cancel_discovery,
     )
-    active.set_event_sink(idle_updates.emit_event)
+    active.set_event_sink(emit, idle_update_sink=idle_updates.emit_update_event)
     try:
         while True:
             try:

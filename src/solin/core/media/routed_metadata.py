@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import weakref
 from collections.abc import Callable
+from threading import Lock
 from typing import Protocol
 
 import shiboken6
@@ -148,7 +149,26 @@ class RoutedMediaMetadataExtractor(QObject):
 
             cancellation.run_if_active(_emit_result)
 
+        claim_lock = Lock()
+        claimed = False
+
+        def _claim() -> bool:
+            # A worker that started owns the source until it exits. If submission
+            # fails first, any queued callback must leave the released source alone.
+            nonlocal claimed
+            with claim_lock:
+                if claimed:
+                    return False
+                claimed = True
+                return True
+
+        def _release_unstarted_work() -> None:
+            if _claim() and source_released is not None:
+                source_released()
+
         def _work() -> None:
+            if not _claim():
+                return
             try:
                 _extract()
             finally:
@@ -163,12 +183,10 @@ class RoutedMediaMetadataExtractor(QObject):
             assert workers is not None
             if workers.submit("solin-routed-metadata", _work) is not None:
                 return
-        except BaseException:  # noqa: BLE001 - release the source if worker submission is interrupted
-            if source_released is not None:
-                source_released()
+        except BaseException:  # noqa: BLE001 - release unaccepted work if submission is interrupted
+            _release_unstarted_work()
             raise
-        if source_released is not None:
-            source_released()
+        _release_unstarted_work()
 
     def cancel(self) -> None:
         """Cancel the active extraction and invalidate any queued result."""

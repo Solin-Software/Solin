@@ -685,7 +685,8 @@ def test_content_source_kinds_roundtrip_through_prepare_and_take(kind):
         engine.stop()
 
 
-def test_media_source_lease_ends_when_the_source_retires_or_its_process_exits():
+@pytest.mark.parametrize("slot", [0, 2])
+def test_media_source_lease_ends_when_the_source_retires_or_its_process_exits(slot):
     engine = _engine("media_lifetime")
     retired = Event()
     second_released = Event()
@@ -693,16 +694,16 @@ def test_media_source_lease_ends_when_the_source_retires_or_its_process_exits():
         engine.start(session_id="media-lifetime", deadline_ms=2000).result(3)
         assert engine.open_media(
             "first.mp4", is_local_file=True, request_id="open-1", deadline_ms=1000,
-            source_released=retired.set,
+            slot=slot, source_released=retired.set,
         ).result(2).applied
 
         assert engine.control_media(
-            MediaControlAction.STOP, request_id="stop-1", deadline_ms=1000,
+            MediaControlAction.STOP, request_id="stop-1", deadline_ms=1000, slot=slot,
         ).result(2).applied
         assert not retired.is_set()  # transport can still replay this source
 
         assert engine.control_media(
-            MediaControlAction.CLOSE, request_id="close-1", deadline_ms=1000,
+            MediaControlAction.CLOSE, request_id="close-1", deadline_ms=1000, slot=slot,
         ).result(2).applied
         assert retired.wait(2)
 
@@ -925,6 +926,70 @@ def test_late_open_rejection_without_a_decoder_retires_its_own_lease(path):
         assert released.is_set()
         assert engine.health.process_generation == initial.process_generation
         assert engine.health.restart_count == engine.metrics.protocol_error_count == 0
+    finally:
+        engine.stop()
+
+
+@pytest.mark.parametrize("path", ["unavailable.mp4", "expired.mp4"])
+def test_cancelling_open_during_rejection_leaves_the_same_process_ready(path):
+    engine = _engine("media_lifetime")
+    cancellations = []
+
+    def release():
+        cancellations.append(opening.cancel())
+
+    try:
+        initial = engine.start(session_id="cancel-media-open", deadline_ms=2000).result(3)
+        process = engine._current_process()
+        assert process is not None
+        opening = engine.open_media(
+            path, is_local_file=True, request_id="open", deadline_ms=4000,
+            source_released=release,
+        )
+        # The fixture sends the OPEN rejection before this command's ACK.
+        assert engine.control_media(
+            MediaControlAction.STOP, request_id="stop", deadline_ms=2000,
+        ).result(3).applied
+        assert opening.cancelled()
+        assert cancellations == [True]
+        # A rejected OPEN can be reused without restarting the sidecar.
+        assert engine.open_media(
+            "working.mp4", is_local_file=True, request_id="open", deadline_ms=1000,
+        ).result(2).applied
+        assert process.poll() is None
+        assert engine.health.process_generation == initial.process_generation
+        assert engine.health.restart_count == engine.metrics.protocol_error_count == 0
+    finally:
+        engine.stop()
+
+
+@pytest.mark.parametrize(("request_id", "deadline_ms"), [
+    ("", 1000), ("bad id", 1000), ("a" * 257, 1000), ("valid", 2**63),
+])
+def test_invalid_media_open_envelope_releases_without_sending_a_command(
+    request_id, deadline_ms, monkeypatch,
+):
+    engine = _engine("media_lifetime")
+    released = []
+    try:
+        engine.start(session_id="invalid-open", deadline_ms=2000).result(3)
+        sent = []
+        write = engine._write
+
+        def record_write(envelope, process):
+            if envelope.message_type == "open_media":
+                sent.append(envelope)
+            return write(envelope, process)
+
+        monkeypatch.setattr(engine, "_write", record_write)
+        opening = engine.open_media(
+            "clip.mp4", is_local_file=True, request_id=request_id, deadline_ms=deadline_ms,
+            source_released=lambda: released.append(True),
+        )
+        with pytest.raises(ValueError, match="request id|deadline"):
+            opening.result(2)
+        assert released == [True]
+        assert sent == []
     finally:
         engine.stop()
 

@@ -29,6 +29,7 @@ from solin.core.scenes.recording import (
     AudioSelectionMode,
     ProgramRecordingStatus,
 )
+from solin.core.scenes.idle import IdleScreenState
 from solin.core.scenes.ipc_protocol import (
     PROTOCOL_VERSION,
     SceneIpcEnvelope,
@@ -5024,6 +5025,194 @@ def test_reused_media_request_id_keeps_both_native_destroy_callbacks_alive():
     finally:
         engine.shutdown()
     assert shutdown_callback() is None
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("cleanup_failure", ["release", "unwatch"])
+@pytest.mark.parametrize("observed", [False, True], ids=["unobserved", "native-marker"])
+def test_failed_open_ack_preserves_candidate_until_targeted_close(
+    monkeypatch, slot, cleanup_failure, observed,
+):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    destruction_callbacks = []
+    destroy_markers = []
+
+    def observe_destruction(_source, callback):
+        destruction_callbacks.append(callback)
+        return callback
+
+    if observed:
+        monkeypatch.setattr(runtime, "observe_source_destruction", observe_destruction, raising=False)
+        monkeypatch.setattr(runtime, "after_source_destruction", destroy_markers.append, raising=False)
+
+    watch_source = runtime.watch_source_video
+
+    def watch_with_failed_update(source):
+        watch = watch_source(source)
+
+        def fail_update(_settings):
+            raise RuntimeError("update failed")
+
+        owner, method = (source, "release") if cleanup_failure == "release" else (watch, "close")
+        cleanup = getattr(owner, method)
+
+        def fail_cleanup_once():
+            setattr(owner, method, cleanup)
+            raise RuntimeError("candidate cleanup failed")
+
+        monkeypatch.setattr(watch, "update", fail_update)
+        monkeypatch.setattr(owner, method, fail_cleanup_once)
+        return watch
+
+    monkeypatch.setattr(runtime, "watch_source_video", watch_with_failed_update)
+    hello = _request("hello", request_id="hello")
+    opening = _request("open_media", {"path": "/candidate.mp4", "slot": slot}, request_id="candidate")
+    close = _request("control_media", {
+        "action": "close", "slot": slot, "source_request_id": opening.request_id,
+    }, request_id="close-candidate")
+    play = _request("control_media", {"action": "play", "slot": slot}, request_id="play")
+    before_play = b"".join(map(encode_envelope, (hello, opening)))
+    before_close = before_play + encode_envelope(play)
+    wire = before_close + encode_envelope(close)
+    sink = io.BytesIO()
+
+    def replies():
+        stream = io.BytesIO(sink.getvalue())
+        return list(iter(lambda: read_envelope(stream), None))
+
+    def releases():
+        return [
+            event.request_id for event in replies()
+            if event.message_type == "media_playback_state"
+            and _media_playback_event_from_envelope(event).state.source_released
+        ]
+
+    class Source(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() == len(before_play):
+                ack, = (
+                    item for item in replies()
+                    if item.request_id == opening.request_id and item.message_type in {"ack", "error"}
+                )
+                assert ack.message_type == "ack"
+                outcome = _ack_from_envelope(ack)
+                assert not outcome.applied and outcome.error_code == "media_open_failed"
+                decoder, = _media_sources(runtime)
+                assert decoder.released == 0 and releases() == []
+            elif self.tell() == len(before_close):
+                decoder, = _media_sources(runtime)
+                assert not decoder.play_pause_calls
+                assert engine._sample_media(slot) is None
+            elif self.tell() == len(wire):
+                decoder, = _media_sources(runtime)
+                assert decoder.released == 1
+                if observed:
+                    assert releases() == []
+                    destroyed, = destruction_callbacks
+                    destroyed()
+                    engine.poll_outputs()
+                    assert releases() == []
+                    marker, = destroy_markers
+                    marker()
+                    engine.poll_outputs()
+                assert releases() == [opening.request_id]
+            return super().read(size)
+
+    serve(Source(wire), sink, engine=engine)
+    ack, = (item for item in replies() if item.request_id == close.request_id)
+    assert _ack_from_envelope(ack).applied
+    assert _media_sources(runtime)[0].stops == 1
+
+
+def test_serve_filters_only_idle_worker_events_when_media_reuses_idle_id(monkeypatch):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    engine._idle_definitions = ("idle-source",)
+    old_idle = _request(
+        "set_idle_screen", {"idle_screen": IdleScreenState(revision=1).to_record()},
+        request_id="reused", sequence=1,
+    )
+    opening = _request("open_media", {"path": "/clip.mp4", "slot": 1}, request_id=old_idle.request_id)
+    new_idle = _request(
+        "set_idle_screen", {"idle_screen": IdleScreenState(revision=2).to_record()},
+        request_id="new-idle", sequence=2,
+    )
+    close = _request("control_media", {
+        "action": "close", "slot": 1, "source_request_id": opening.request_id,
+    }, request_id="close")
+    worker_waiting = threading.Event()
+    resume_worker = threading.Event()
+    worker_drained = threading.Event()
+    idle = engine._idle_source
+    apply = idle.apply
+    cancel = engine.cancel_idle_preparation
+
+    def apply_then_wait(state, deadline):
+        apply(state, deadline)
+        if state.revision == 1:
+            worker_waiting.set()
+            assert resume_worker.wait(5)
+
+    def cancel_idle():
+        resume_worker.set()
+        cancel()
+
+    monkeypatch.setattr(idle, "apply", apply_then_wait)
+    monkeypatch.setattr(engine, "cancel_idle_preparation", cancel_idle)
+
+    # A separate producer may also send source_health. Its type and ID are
+    # identical to the obsolete worker's event, but its message must get through.
+    reconcile = _request("ping", request_id=old_idle.request_id, sequence=3)
+    handle = engine.handle
+
+    def handle_with_health(request):
+        if request == reconcile:
+            engine._publish_idle_health(request, "")
+        return handle(request)
+
+    monkeypatch.setattr(engine, "handle", handle_with_health)
+    first = encode_envelope(old_idle)
+    wire = b"".join((first, *map(encode_envelope, (opening, new_idle, reconcile, close))))
+
+    class Source(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() == len(first):
+                assert worker_waiting.wait(5)
+            elif self.tell() == len(wire):
+                resume_worker.set()
+                assert worker_drained.wait(5)
+            return super().read(size)
+
+    class Sink(io.BytesIO):
+        def write(self, data):
+            event = read_envelope(io.BytesIO(data))
+            size = super().write(data)
+            if event.message_type == "ack" and event.request_id == new_idle.request_id:
+                worker_drained.set()
+            return size
+
+    sink = Sink()
+    serve(Source(wire), sink, engine=engine)
+    stream = io.BytesIO(sink.getvalue())
+    replies = list(iter(lambda: read_envelope(stream), None))
+    release, = [
+        _media_playback_event_from_envelope(item) for item in replies
+        if item.message_type == "media_playback_state"
+        and _media_playback_event_from_envelope(item).state.source_released
+    ]
+    assert release.state.source_request_id == old_idle.request_id and release.state.slot == 1
+    assert [(item.request_id, item.sequence) for item in replies if item.message_type == "source_health"] == [
+        (reconcile.request_id, reconcile.sequence),
+        (new_idle.request_id, new_idle.sequence),
+    ]
+    old_reply, = (
+        item for item in replies
+        if item.message_type == "ack" and item.request_id == old_idle.request_id
+        and item.sequence == old_idle.sequence
+    )
+    assert _ack_from_envelope(old_reply).error_code == "stale_revision"
 
 
 def test_subprocess_close_target_survives_native_rejection_and_replacement():

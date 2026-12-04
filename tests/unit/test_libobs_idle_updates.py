@@ -71,6 +71,7 @@ class _Engine(LibobsSidecarEngine):
         self.events = []
         self.cancel_count = 0
         self.admissions = []
+        self._idle_definitions = ("idle-source",)
         self.release_on_cancel = release_on_cancel
         self.failure = None
 
@@ -87,8 +88,7 @@ class _Engine(LibobsSidecarEngine):
                 if isinstance(self.failure, Exception):
                     raise self.failure
                 return replace(request, message_type="ack", payload=self.failure)
-            if self._event_sink is not None:
-                self._event_sink(replace(request, message_type="source_health", payload={}))
+            self._publish_idle_health(request, "", from_idle_update=True)
             return replace(
                 request,
                 message_type="ack",
@@ -155,7 +155,7 @@ def test_latest_pending_only_and_obsolete_handlers_cannot_publish():
     updates = IdleScreenUpdates(
         engine.handle, replies.emit, engine.cancel_idle_preparation, admit=engine.admit_idle_screen
     )
-    engine.set_event_sink(updates.emit_event)
+    engine.set_event_sink(replies.emit, idle_update_sink=updates.emit_update_event)
     a, b, c = map(_request, (1, 2, 3))
     try:
         updates.submit(a)

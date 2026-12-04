@@ -17,7 +17,7 @@ from solin.core.scenes.ipc_protocol import (  # noqa: E402
     write_envelope,
 )
 from solin.core.scenes.idle import IdleScreenState  # noqa: E402
-from solin.core.scenes.media_control import MediaPlaybackState  # noqa: E402
+from solin.core.scenes.media_control import MEDIA_SLOT_BACKGROUND, MediaPlaybackState  # noqa: E402
 
 
 def _respond(request: SceneIpcEnvelope, message_type: str, payload: dict[str, object]) -> None:
@@ -59,7 +59,7 @@ def _media_stopped(request: SceneIpcEnvelope, *, path: object = "") -> None:
             "duration_ms": 0,
             "path": path,
             "error_code": "",
-            "slot": request.payload["slot"],
+            "slot": MEDIA_SLOT_BACKGROUND if request.payload["slot"] else 0,
             "audio_silent": True,
         },
     ))
