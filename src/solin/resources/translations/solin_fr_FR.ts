@@ -11435,6 +11435,12 @@ Cliquez sur « Télécharger » pour ouvrir la page de téléchargement.</transl
         <translation>« %1 » sera retiré de la galerie.</translation>
     </message>
     <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Retirer le média</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
         <source>Remove</source>
         <translation>Retirer</translation>

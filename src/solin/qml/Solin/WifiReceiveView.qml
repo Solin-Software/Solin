@@ -64,7 +64,7 @@ Rectangle {
         objectName: "wifiRemoveMediaDialog"
         property string mediaId: ""
         property string mediaTitle: ""
-        heading: qsTranslate("ScenesEditorView", "Remove media")
+        heading: qsTranslate("WifiReceiveSession", "Remove media")
         message: qsTranslate("WifiReceiveSession", "“%1” will be removed from the gallery.").arg(mediaTitle)
         confirmationText: qsTranslate("WifiReceiveSession", "Remove")
         confirmationObjectName: "wifiRemoveMediaConfirm"

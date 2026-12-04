@@ -11475,6 +11475,12 @@ Kliknij „Pobierz&quot;, aby otworzyć stronę pobierania.</translation>
         <translation>Element „%1” zostanie usunięty z galerii.</translation>
     </message>
     <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Usuń multimedia</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
         <source>Remove</source>
         <translation>Usuń</translation>

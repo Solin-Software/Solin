@@ -175,7 +175,7 @@ Item {
                 objectName: "wifiRemoveMedia"
                 width: actions.buttonWidth
                 iconName: "trash"
-                description: qsTranslate("ScenesEditorView", "Remove media")
+                description: qsTranslate("WifiReceiveSession", "Remove media")
                 Accessible.description: card.mediaTitle
                 onClicked: card.removeRequested()
                 onVisualFocusChanged: if (visualFocus) card.keyboardFocused()

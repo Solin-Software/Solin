@@ -11475,6 +11475,12 @@ Click &apos;Download&apos; to open the download page.</source>
         <translation>«%1» буде вилучено з галереї.</translation>
     </message>
     <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Вилучити медіафайл</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
         <source>Remove</source>
         <translation>Вилучити</translation>

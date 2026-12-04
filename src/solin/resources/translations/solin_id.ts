@@ -11395,6 +11395,12 @@ Klik &apos;Unduh&apos; untuk membuka halaman unduhan.</translation>
         <translation>“%1” akan dihapus dari galeri.</translation>
     </message>
     <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Hapus media</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
         <source>Remove</source>
         <translation>Hapus</translation>

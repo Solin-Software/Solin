@@ -11352,7 +11352,7 @@ Click &apos;Download&apos; to open the download page.</source>
     <message>
         <location filename="../../ui/qml/load_failure.py" line="33"/>
         <source>Try again</source>
-        <translation>Попытка еще раз</translation>
+        <translation>Повторить попытку</translation>
     </message>
 </context>
 
@@ -11472,6 +11472,12 @@ Click &apos;Download&apos; to open the download page.</source>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="40"/>
         <source>“%1” will be removed from the gallery.</source>
         <translation>«%1» будет удалён из галереи.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Удалить медиафайл</translation>
     </message>
     <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>

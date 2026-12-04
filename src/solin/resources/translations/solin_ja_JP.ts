@@ -11395,6 +11395,12 @@ Click &apos;Download&apos; to open the download page.</source>
         <translation>「%1」がギャラリーから削除されます。</translation>
     </message>
     <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>メディアを削除</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
         <source>Remove</source>
         <translation>削除</translation>

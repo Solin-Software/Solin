@@ -48,6 +48,7 @@ from tests._qt import (
     wait_for_geometry,
     wait_until,
 )
+from tests._translation_catalog import catalog_translation
 
 
 _WEEK = date(2026, 11, 23)
@@ -1530,6 +1531,13 @@ def test_timer_reset_confirmation_keeps_translated_actions_inside(german_reset_c
     content = dialog.property("contentItem")
     cancel = ctx.root.findChild(QQuickItem, "confirmationCancel")
     confirm = ctx.root.findChild(QQuickItem, "timerResetConfirmButton")
+    for button, context, source in (
+        (cancel, "NameDialog", "Cancel"),
+        (confirm, "AdvancedTimerPage", "Reset results"),
+    ):
+        expected = catalog_translation("de", context, source)
+        assert expected != source
+        assert button.property("text") == expected
 
     for width in (340, 220, 1040):
         size = QSize(width, ctx.widget.height())

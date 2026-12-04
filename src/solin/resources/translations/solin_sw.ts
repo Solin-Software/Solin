@@ -11435,6 +11435,12 @@ Bofya &apos;Pakua&apos; ili kufungua ukurasa wa kupakua.</translation>
         <translation>“%1” itaondolewa kwenye ghala.</translation>
     </message>
     <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Ondoa media</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
         <source>Remove</source>
         <translation>Ondoa</translation>

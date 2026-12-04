@@ -11435,6 +11435,12 @@ Auf „Herunterladen&quot; klicken, um die Download-Seite zu öffnen.</translati
         <translation>„%1“ wird aus der Galerie entfernt.</translation>
     </message>
     <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Medien entfernen</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
         <source>Remove</source>
         <translation>Entfernen</translation>

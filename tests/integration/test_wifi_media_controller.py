@@ -402,15 +402,22 @@ def test_wifi_session_stop_waits_for_overlapping_holds(wifi_playlist_route):
     assert not clip.exists()
 
 
-def test_adding_one_of_two_entries_for_the_same_file_keeps_the_other(wifi_playlist_route):
-    controller, receive, clip, _conversion, destination, _feedback = wifi_playlist_route
-    receive._append_received({"path": str(clip), "title": "Second title", "type": "video"})
+def test_adding_one_of_two_entries_for_the_same_file_uses_its_latest_title(wifi_playlist_route, wifi_gallery):
+    controller, _session, clip, _conversion, destination, _feedback = wifi_playlist_route
+    receive, path, bridge, metadata = wifi_gallery
+    bridge.add_requested.connect(controller.on_wifi_request_add_single)
+    receive._on_server_started("127.0.0.1", 8000, "http://127.0.0.1:8000/clips")
+    receive._append_received(
+        {"path": path, "title": "Second title", "type": "video"},
+        resolve_title=True,
+    )
     first, second = receive.received_entries()
 
-    receive.update_title(receive.received_ids_for_path(str(clip)), "Metadata title")
-    controller.on_wifi_request_add_single(second)
+    metadata.info_ready.emit(path, QPixmap(), "Metadata title")
+    assert receive.received_entry(second["media_id"])["title"] == "Metadata title"
+    bridge.addMedia(second["media_id"])
     items, commit = destination.add_items.call_args.args
-    assert [item["title"] for item in items] == ["Second title"]
+    assert [item["title"] for item in items] == ["Metadata title"]
 
     commit(PlaylistInsertResult(added_items=tuple(items), confirmed_item_indices=(0,)))
     assert receive.received_entries() == [first]
