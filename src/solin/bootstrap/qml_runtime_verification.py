@@ -7,8 +7,10 @@ import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
+from math import ceil
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
@@ -35,6 +37,10 @@ if TYPE_CHECKING:
     from solin.ui.qml.wifi_receive import WifiReceivePage
 
 
+# Packaged callers allow 30 seconds. Reserve time for process startup and cleanup.
+_VERIFICATION_BUDGET_SECONDS = 20
+
+
 @dataclass(frozen=True, slots=True)
 class _VerificationSettings(SettingsStore):
     path: Path
@@ -43,22 +49,40 @@ class _VerificationSettings(SettingsStore):
         return QSettings(str(self.path), QSettings.Format.IniFormat)
 
 
-def _qualify_load(handle: QmlLoadHandle, module: str, name: str) -> QQuickWidget:
-    if not handle.is_terminal:
-        loop = QEventLoop()
-        timer = QTimer()
-        timer.setSingleShot(True)
-        timer.timeout.connect(loop.quit)
-        handle.completed.connect(loop.quit)
-        handle.failed.connect(loop.quit)
-        handle.start()
+def _remaining_verification_ms(deadline: float, operation: str) -> int:
+    remaining_ms = ceil((deadline - monotonic()) * 1000)
+    if remaining_ms <= 0:
+        raise TimeoutError(f"QML runtime qualification budget exceeded while {operation}")
+    return remaining_ms
+
+
+def _qualify_load(handle: QmlLoadHandle, module: str, name: str, *, deadline: float) -> QQuickWidget:
+    operation = f"loading {module}.{name}"
+    try:
+        _remaining_verification_ms(deadline, operation)
         if not handle.is_terminal:
-            timer.start(10_000)
-            loop.exec()
-        timer.stop()
+            handle.start()
+        if not handle.is_terminal:
+            loop = QEventLoop()
+            timer = QTimer()
+            timer.setSingleShot(True)
+            timer.setTimerType(Qt.TimerType.PreciseTimer)
+            timer.timeout.connect(loop.quit)
+            completed = handle.completed.connect(loop.quit)
+            failed = handle.failed.connect(loop.quit)
+            try:
+                timer.start(_remaining_verification_ms(deadline, operation))
+                loop.exec()
+            finally:
+                timer.stop()
+                QObject.disconnect(completed)
+                QObject.disconnect(failed)
+            if not handle.is_terminal:
+                raise TimeoutError(f"QML runtime qualification budget exceeded while {operation}")
+        _remaining_verification_ms(deadline, operation)
+    finally:
         if not handle.is_terminal:
             handle.cancel()
-            raise RuntimeError(f"{module}.{name} did not load within 10 seconds")
 
     widget = handle.parent()
     if (
@@ -225,11 +249,21 @@ def _qualify_wifi_gallery(page: WifiReceivePage, server: WifiReceiveServer, work
     if gallery is None or not QMetaObject.invokeMethod(gallery, "forceLayout"):
         raise RuntimeError("WifiReceiveView did not expose the received-media gallery")
     cell = gallery.property("currentItem")
-    if not isinstance(cell, QQuickItem) or cell.findChild(QQuickItem, "wifiMediaCard") is None:
+    card = cell.findChild(QQuickItem, "wifiMediaCard") if isinstance(cell, QQuickItem) else None
+    if card is None:
         raise RuntimeError("WifiReceiveView did not create a received-media delegate")
+    bounds = card.boundingRect()
+    if (
+        not card.isVisible()
+        or card.opacity() <= 0
+        or bounds.isEmpty()
+        or not card.mapRectToItem(gallery, bounds).intersects(gallery.boundingRect())
+    ):
+        raise RuntimeError("WifiReceiveView received-media card is not visible in the gallery viewport")
 
 
 def _verify() -> dict[str, str]:
+    deadline = monotonic() + _VERIFICATION_BUDGET_SECONDS
     from solin.ui.qml.host import configure_qml_host
     from solin.ui.qml.quick_toolbar import QUICK_TOOLBAR_ICON_SVGS, QuickToolbarBridge
     from solin.ui.qml.svg_icons import SvgIconProvider
@@ -261,8 +295,9 @@ def _verify() -> dict[str, str]:
                 "icons": SvgIconProvider(QUICK_TOOLBAR_ICON_SVGS, default_icon="monitor")
             },
             mouse_tracking=True,
+            defer_load=True,
         )
-        _qualify_load(toolbar_load, QML_SHELL_MODULE_URI, "QuickAccessToolbar")
+        _qualify_load(toolbar_load, QML_SHELL_MODULE_URI, "QuickAccessToolbar", deadline=deadline)
         sources["QuickAccessToolbar"] = toolbar.source().toString()
 
         toggle = QQuickWidget(owner)
@@ -274,25 +309,26 @@ def _verify() -> dict[str, str]:
             defer_load=True,
         )
         stack.callback(toggle_load.cancel)
-        root = _qualify_load(toggle_load, QML_MODULE_URI, "TimerToggle").rootObject()
+        root = _qualify_load(toggle_load, QML_MODULE_URI, "TimerToggle", deadline=deadline).rootObject()
         if not root.setProperty("checked", True) or root.property("checked") is not True:
             raise RuntimeError("TimerToggle did not expose its checked property")
         sources["TimerToggle"] = toggle.source().toString()
 
         timer_load = _mount_timer(owner, work_dir, settings, stack)
         _watch_qml_warnings(timer_load.parent(), warnings)
-        timer = _qualify_load(timer_load, QML_MODULE_URI, "TimerView")
+        timer = _qualify_load(timer_load, QML_MODULE_URI, "TimerView", deadline=deadline)
         sources["TimerView"] = timer.source().toString()
 
         wifi, server = _mount_wifi(owner, work_dir, settings, stack)
         wifi.resize(720, 560)
         owner.resize(wifi.size())
         _watch_qml_warnings(wifi, warnings)
-        _qualify_load(wifi.qml_load_handle, QML_MODULE_URI, "WifiReceiveView")
+        _qualify_load(wifi.qml_load_handle, QML_MODULE_URI, "WifiReceiveView", deadline=deadline)
         owner.show()
         _qualify_wifi_gallery(wifi, server, work_dir)
         sources["WifiReceiveView"] = wifi.source().toString()
         app.processEvents()
+        _remaining_verification_ms(deadline, "checking the received-media gallery")
     if warnings:
         raise RuntimeError("QML runtime emitted warnings:\n" + "\n".join(dict.fromkeys(warnings)))
     return sources
@@ -308,6 +344,7 @@ def main(arguments: Sequence[str]) -> int:
         exit_code = 0
     except Exception as error:  # noqa: BLE001 - qualification process boundary
         result["error"] = type(error).__name__
+        result["message"] = str(error)
         print(f"QML runtime qualification failed: {error}", file=sys.stderr, flush=True)
         if isinstance(error, ValueError):
             exit_code = 2

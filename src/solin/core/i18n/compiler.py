@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 import errno
 import hashlib
 import importlib.metadata
@@ -58,11 +58,8 @@ def _compiler_identity(tool: Path, options: tuple[str, ...]) -> dict:
 
 
 @contextmanager
-def _output_lock(output_dir: Path) -> Iterator[None]:
-    """OS-owned locks survive neither crashes nor terminated build processes."""
-    lock_path = output_dir / ".solin-translations.lock"
-    if lock_path.is_symlink() or lock_path.is_junction():
-        raise TranslationCompilationError(f"The translation cache lock is a link: {lock_path}")
+def file_lock(lock_path: Path, *, on_timeout: Callable[[], Exception]) -> Iterator[None]:
+    """Hold an exclusive OS lock that is released if the owning process exits."""
     with lock_path.open("a+b") as lock:
         if sys.platform == "win32":
             import msvcrt
@@ -93,14 +90,24 @@ def _output_lock(output_dir: Path) -> Iterator[None]:
                 if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
                     raise
                 if time.monotonic() >= deadline:
-                    raise TranslationCompilationError(
-                        f"Timed out waiting for translation compilation in {output_dir}"
-                    ) from exc
+                    raise on_timeout() from exc
                 time.sleep(0.05)
         try:
             yield
         finally:
             release()
+
+
+def _output_lock(output_dir: Path) -> AbstractContextManager[None]:
+    lock_path = output_dir / ".solin-translations.lock"
+    if lock_path.is_symlink() or lock_path.is_junction():
+        raise TranslationCompilationError(f"The translation cache lock is a link: {lock_path}")
+    return file_lock(
+        lock_path,
+        on_timeout=lambda: TranslationCompilationError(
+            f"Timed out waiting for translation compilation in {output_dir}"
+        ),
+    )
 
 
 def _read_manifest(path: Path) -> dict:

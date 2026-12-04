@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
@@ -13,9 +14,11 @@ from threading import Event
 
 import pytest
 from setuptools import Distribution
+from setuptools.command.bdist_wheel import bdist_wheel
+from setuptools.command.build_py import build_py
 from setuptools.errors import OptionError
 
-from scripts.setuptools_commands import BuildPy
+from scripts.setuptools_commands import BdistWheel, BuildPy
 from solin.core.i18n import compiler
 from tests._paths import REPO_ROOT
 
@@ -87,6 +90,40 @@ def build_command(tmp_path_factory):
     command.build_lib = str(tmp_path / "lib")
     command.ensure_finalized()
     return command, translations, tmp_path / "lib" / "solin" / "resources" / "translations"
+
+
+@pytest.mark.parametrize("keep_temp", [False, True])
+def test_explicit_wheel_staging_stays_inside_configured_directory(
+    build_command, tmp_path, monkeypatch, caplog, keep_temp,
+):
+    staging = tmp_path / "explicit wheel directory"
+    staging.mkdir()
+    module, _, _ = build_command
+    distribution = module.distribution
+    distribution.cmdclass.update(bdist_wheel=BdistWheel, build_py=BuildPy)
+    distribution.script_args = ["bdist_wheel", "--bdist-dir", str(staging)]
+    if keep_temp:
+        distribution.script_args.append("--keep-temp")
+    distribution.parse_command_line()
+    wheel = distribution.get_command_obj("bdist_wheel")
+    wheel.ensure_finalized()
+
+    def stage_wheel(command):
+        payload = Path(command.bdist_dir)
+        assert payload.parent.parent == staging
+        payload.mkdir()
+
+    monkeypatch.setattr(bdist_wheel, "run", stage_wheel)
+    with caplog.at_level(logging.INFO):
+        wheel.run()
+
+    assert wheel.bdist_dir == str(staging)
+    if keep_temp:
+        [workspace] = staging.iterdir()
+        assert (workspace / "wheel").is_dir()
+        assert str(workspace) in caplog.text
+    else:
+        assert not list(staging.iterdir())
 
 
 def test_wheel_build_stages_catalogs_outside_delivery_tree_and_reports_copied_outputs(
@@ -224,27 +261,35 @@ def test_wheel_waits_for_cache_cleanup_before_enumerating_shared_catalogs(build_
     assert (output / "solin_en.qm").is_file()
 
 
-def test_wheel_copies_catalogs_before_releasing_the_cache(build_command, monkeypatch):
+def test_wheel_releases_cache_before_copying_payload_and_delivers_snapshot(build_command, monkeypatch):
     command, source, output = build_command
     (source / "solin_en.ts").write_text('<TS version="2.1" language="en"/>', encoding="utf-8")
     output_lock = compiler._output_lock
     catalog = None
+    expected = None
 
     @contextmanager
     def prune_after_release(cache):
-        nonlocal catalog
+        nonlocal catalog, expected
         with output_lock(cache):
             yield
         # Another build can prune a locale as soon as the cache becomes available.
         with output_lock(cache):
             catalog = cache / "solin_en.qm"
+            expected = catalog.read_bytes()
             catalog.unlink()
 
+    copy_payload = build_py.run
+
+    def copy_after_release(command):
+        assert catalog is not None and not catalog.exists()
+        copy_payload(command)
+
     monkeypatch.setattr(compiler, "_output_lock", prune_after_release)
+    monkeypatch.setattr(build_py, "run", copy_after_release)
     command.run()
 
-    assert catalog is not None and not catalog.exists()
-    assert (output / "solin_en.qm").is_file()
+    assert (output / "solin_en.qm").read_bytes() == expected
 
 
 @pytest.mark.parametrize(
@@ -310,6 +355,9 @@ def test_editable_and_dry_run_builds_never_invoke_the_compiler(build_command, mo
 
 def test_wheel_build_propagates_compilation_failure(build_command, monkeypatch):
     command, _, _ = build_command
+    staged_module = Path(command.build_lib) / "solin" / "__init__.py"
+    staged_module.parent.mkdir(parents=True)
+    staged_module.write_bytes(b"# previous wheel\n")
 
     def fail(source_dir: Path, output_dir: Path, *, validate_cache):
         raise compiler.TranslationCompilationError("invalid source catalog")
@@ -317,3 +365,4 @@ def test_wheel_build_propagates_compilation_failure(build_command, monkeypatch):
     monkeypatch.setattr(compiler, "prepared_catalogs", fail)
     with pytest.raises(compiler.TranslationCompilationError, match="invalid source catalog"):
         command.run()
+    assert staged_module.read_bytes() == b"# previous wheel\n"

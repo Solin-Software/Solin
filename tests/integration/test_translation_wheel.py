@@ -17,6 +17,7 @@ from tests._paths import REPO_ROOT
 
 
 pytestmark = pytest.mark.integration
+BUILD_TIMEOUT_SECONDS = 60
 BUILD_WHEEL = "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])"
 BUILD_PREBUILT_WHEEL = """
 import runpy
@@ -44,7 +45,7 @@ def _run_python(directory: Path, script: str, *arguments: Path) -> None:
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=60,
+        timeout=BUILD_TIMEOUT_SECONDS,
         check=False,
     )
     assert result.returncode == 0, result.stdout
@@ -83,27 +84,31 @@ def test_incremental_wheel_delivers_current_package_data_and_excludes_removed_fi
     with ZipFile(wheel) as archive:
         assert retired.keys() <= set(archive.namelist())
 
+    build_lib = repository / "build" / "lib"
     for relative in retired:
         (repository / "src" / relative).unlink()
-        assert (repository / "build" / "lib" / relative).is_file()
-    staged_qml = repository / "build" / "lib" / qml
+        assert (build_lib / relative).is_file()
+    staged_qml = build_lib / qml
     os.utime(staged_qml, (2_000_000_000, 2_000_000_000))
     current_qml = source_qml.read_bytes() + b"\n// Current wheel source\n"
     source_qml.write_bytes(current_qml)
 
-    second = tmp_path / "second"
-    second.mkdir()
-    _run_python(repository, BUILD_WHEEL, second)
-    [wheel] = second.glob("*.whl")
-    with ZipFile(wheel) as archive:
-        files = set(archive.namelist())
-        assert archive.read(qml) == current_qml
-        assert not (stale := retired.keys() & files), stale
-        assert {
-            "solin/widgets/__init__.py",
-            "solin/qml/Solin/qmldir",
-            "solin/resources/translations/solin_en.qm",
-        } <= files
+    for name, command in (("isolated", BUILD_WHEEL), ("reused", BUILD_PREBUILT_WHEEL)):
+        dist = tmp_path / name
+        dist.mkdir()
+        _run_python(repository, command, dist)
+        [wheel] = dist.glob("*.whl")
+        with ZipFile(wheel) as archive:
+            files = set(archive.namelist())
+            assert archive.read(qml) == current_qml
+            assert not (stale := retired.keys() & files), stale
+            assert {
+                "solin/widgets/__init__.py",
+                "solin/qml/Solin/qmldir",
+                "solin/resources/translations/solin_en.qm",
+            } <= files
+    assert all(not (build_lib / relative).exists() for relative in retired)
+    assert staged_qml.read_bytes() == current_qml
 
 
 def test_overlapping_wheels_keep_their_built_qml_until_archiving(tmp_path):
@@ -126,20 +131,23 @@ from setuptools.command.install_lib import install_lib
 
 install = install_lib.install
 def wait(self):
+    deadline = time.monotonic() + float(pause_timeout)
     Path(built).touch()
-    deadline = time.monotonic() + 45
     while not Path(resume).exists():
         if time.monotonic() >= deadline:
             raise TimeoutError('first wheel was not resumed')
         time.sleep(0.05)
     return install(self)
 
-_, dist_dir, built, resume = sys.argv
+_, dist_dir, built, resume, pause_timeout = sys.argv
 install_lib.install = wait
 build_meta.build_wheel(dist_dir)
 """
     with (tmp_path / "first-wheel.log").open("w+b") as log, subprocess.Popen(
-        [sys.executable, "-c", wait_before_install, str(first), str(built), str(resume)],
+        [
+            sys.executable, "-c", wait_before_install, str(first), str(built), str(resume),
+            str(BUILD_TIMEOUT_SECONDS + 15),
+        ],
         cwd=repository, stdout=log, stderr=subprocess.STDOUT,
         env=_build_environment(),
     ) as process:

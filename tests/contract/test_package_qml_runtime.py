@@ -30,6 +30,28 @@ finally:
 """
 
 
+def _run_packaged_qml(tmp_path, *, platform=None, setup="", env=None):
+    environment = os.environ | (env or {})
+    if platform:
+        environment["QT_QPA_PLATFORM"] = platform
+    try:
+        return subprocess.run(
+            [sys.executable, "-c", setup + _RUN_QML_RUNTIME, str(tmp_path / "ui" / "qml" / "loader.py")],
+            cwd=REPO_ROOT / "src",
+            env=environment,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        stderr = error.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        pytest.fail(f"Packaged QML runtime timed out after {error.timeout:g}s.\n{stderr}")
+
+
 def test_app_qml_archive_exposes_the_named_modules(tmp_path):
     source_dir = REPO_ROOT / "src" / "solin" / "qml"
     archive = tmp_path / "output with spaces" / "solin-qml.rcc"
@@ -52,7 +74,7 @@ def test_app_qml_archive_exposes_the_named_modules(tmp_path):
 @pytest.mark.parametrize(
     ("affected", "missing", "binding_error", "platform"),
     [
-        pytest.param(None, None, False, None, id="complete-archive"),
+        pytest.param(None, None, False, "offscreen", id="complete-archive"),
         pytest.param(
             None, None, False, "windows", id="complete-archive-windows",
             marks=pytest.mark.skipif(sys.platform != "win32", reason="Requires the Qt Windows platform"),
@@ -90,22 +112,7 @@ def test_runtime_smoke_qualifies_packaged_timer_and_wifi_pages(
             page.write_text(qml, encoding="utf-8")
     package_qml_runtime.build_qml_archive(source_dir, tmp_path / "qml" / "solin-qml.rcc")
     # Resource registration and QML import caching are process-wide.
-    try:
-        process = subprocess.run(
-            [sys.executable, "-c", _RUN_QML_RUNTIME, str(tmp_path / "ui" / "qml" / "loader.py")],
-            cwd=REPO_ROOT / "src",
-            env=os.environ | {"QT_QPA_PLATFORM": platform} if platform else None,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=30,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as error:
-        stderr = error.stderr or ""
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode("utf-8", errors="replace")
-        pytest.fail(f"Packaged QML runtime timed out after {error.timeout:g}s.\n{stderr}")
+    process = _run_packaged_qml(tmp_path, platform=platform)
     if affected is None:
         assert process.returncode == 0, process.stderr
         result = json.loads(process.stdout)
@@ -127,6 +134,110 @@ def test_runtime_smoke_qualifies_packaged_timer_and_wifi_pages(
         assert affected in process.stderr
         expected = missing or ("missingSmokeColor" if binding_error else "smokeRequired")
         assert expected in process.stderr
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        pytest.param(
+            'objectName: "wifiMediaCard"',
+            'objectName: "wifiMediaCard"; visible: false',
+            id="hidden",
+        ),
+        pytest.param("width: gallery.cardWidth", "width: 0", id="zero-size"),
+        pytest.param(
+            'objectName: "wifiMediaCard"',
+            'objectName: "wifiMediaCard"; x: gallery.width + 1',
+            id="outside-viewport",
+        ),
+    ],
+)
+def test_runtime_smoke_rejects_a_created_card_outside_visible_gallery(tmp_path, original, replacement):
+    source_dir = shutil.copytree(REPO_ROOT / "src" / "solin" / "qml", tmp_path / "input")
+    view = source_dir / "Solin" / "WifiReceiveView.qml"
+    qml = view.read_text(encoding="utf-8")
+    assert original in qml
+    view.write_text(qml.replace(original, replacement, 1), encoding="utf-8")
+    package_qml_runtime.build_qml_archive(source_dir, tmp_path / "qml" / "solin-qml.rcc")
+
+    process = _run_packaged_qml(tmp_path, platform="offscreen")
+
+    assert process.returncode == 1, (process.stdout, process.stderr)
+    assert json.loads(process.stdout)["ok"] is False
+    assert "received-media card is not visible in the gallery viewport" in process.stderr
+
+
+_CONSUME_LOAD_BUDGET = """\
+import sys
+
+from solin.bootstrap import qml_runtime_verification as verification
+from solin.ui.qml.loader import QmlLoadHandle, QmlLoadState
+from solin.ui.qml.wifi_receive import WifiReceivePage
+
+clock = [0.0]
+verification.monotonic = lambda: clock[0]
+verification._VERIFICATION_BUDGET_SECONDS = 20
+start = QmlLoadHandle.start
+cleanup = WifiReceivePage.cleanup
+wifi_waits = []
+waiting_for_wifi = False
+
+class ObserveLoadTimer(verification.QTimer):
+    def start(self, milliseconds):
+        if waiting_for_wifi:
+            wifi_waits.append(milliseconds)
+        super().start(milliseconds)
+
+def consume_budget(handle):
+    global waiting_for_wifi
+    if handle._type_name in ("TimerToggle", "TimerView"):
+        # Charge the time when each load finishes so real compilation speed
+        # does not affect how much budget is left for the stalled load.
+        def charge_load():
+            clock[0] += 9.9
+        handle.completed.connect(charge_load)
+    if handle._type_name == "WifiReceiveView":
+        waiting_for_wifi = True
+        handle._set_state(QmlLoadState.LOADING)
+        return
+    start(handle)
+
+def report_cleanup(page):
+    cleanup(page)
+    print(f"Wi-Fi cleanup: {page.qml_load_handle.state}", file=sys.stderr)
+    print(f"Wi-Fi waits: {wifi_waits}", file=sys.stderr)
+
+verification.QTimer = ObserveLoadTimer
+QmlLoadHandle.start = consume_budget
+WifiReceivePage.cleanup = report_cleanup
+
+"""
+
+
+def test_runtime_smoke_cancels_a_load_using_the_remaining_verification_budget(tmp_path):
+    source_dir = REPO_ROOT / "src" / "solin" / "qml"
+    package_qml_runtime.build_qml_archive(source_dir, tmp_path / "qml" / "solin-qml.rcc")
+    temp_directory = tmp_path / "verification-tmp"
+    temp_directory.mkdir()
+
+    process = _run_packaged_qml(
+        tmp_path,
+        platform="offscreen",
+        setup=_CONSUME_LOAD_BUDGET,
+        env=dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(temp_directory)),
+    )
+
+    assert process.returncode == 1, (process.stdout, process.stderr)
+    result = json.loads(process.stdout)
+    assert result["schema"] == "solin.qml-runtime.v1"
+    assert result["ok"] is False
+    assert result["error"] == "TimeoutError"
+    assert "Solin.WifiReceiveView" in result["message"]
+    assert "Wi-Fi cleanup: cancelled" in process.stderr
+    waits = next(line for line in process.stderr.splitlines() if line.startswith("Wi-Fi waits: "))
+    (wait_ms,) = json.loads(waits.removeprefix("Wi-Fi waits: "))
+    assert 0 < wait_ms < 300
+    assert not list(temp_directory.glob("solin-qml-runtime-*"))
 
 
 def test_find_qt_library_dir_skips_candidates_without_required_frameworks(tmp_path, monkeypatch):
