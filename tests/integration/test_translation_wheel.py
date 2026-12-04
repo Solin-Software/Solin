@@ -111,7 +111,8 @@ def test_incremental_wheel_delivers_current_package_data_and_excludes_removed_fi
     assert staged_qml.read_bytes() == current_qml
 
 
-def test_overlapping_wheels_keep_their_built_qml_until_archiving(tmp_path):
+@pytest.mark.parametrize("reuse_build", [False, True], ids=["isolated", "reused"])
+def test_overlapping_wheels_keep_their_built_qml_until_archiving(tmp_path, reuse_build):
     repository = tmp_path / "repository"
     _copy_project(repository)
     # Both invocations use setuptools' same configured build_lib and different delivery directories.
@@ -122,11 +123,11 @@ def test_overlapping_wheels_keep_their_built_qml_until_archiving(tmp_path):
     current_qml = original_qml + b"\n// Second wheel source\n"
     built, resume = tmp_path / "built", tmp_path / "resume"
     first, second = tmp_path / "first", tmp_path / "second"
+    build_wheel = BUILD_PREBUILT_WHEEL if reuse_build else BUILD_WHEEL
     wait_before_install = """
 from pathlib import Path
 import sys
 import time
-from setuptools import build_meta
 from setuptools.command.install_lib import install_lib
 
 install = install_lib.install
@@ -141,12 +142,12 @@ def wait(self):
 
 _, dist_dir, built, resume, pause_timeout = sys.argv
 install_lib.install = wait
-build_meta.build_wheel(dist_dir)
+sys.argv = [sys.argv[0], dist_dir]
 """
     with (tmp_path / "first-wheel.log").open("w+b") as log, subprocess.Popen(
         [
-            sys.executable, "-c", wait_before_install, str(first), str(built), str(resume),
-            str(BUILD_TIMEOUT_SECONDS + 15),
+            sys.executable, "-c", wait_before_install + build_wheel, str(first), str(built),
+            str(resume), str(BUILD_TIMEOUT_SECONDS + 15),
         ],
         cwd=repository, stdout=log, stderr=subprocess.STDOUT,
         env=_build_environment(),
@@ -157,7 +158,7 @@ build_meta.build_wheel(dist_dir)
                 time.sleep(0.05)
             assert built.exists()
             source_qml.write_bytes(current_qml)
-            _run_python(repository, BUILD_WHEEL, second)
+            _run_python(repository, build_wheel, second)
         finally:
             resume.touch()
             try:

@@ -31,6 +31,20 @@ def _verify_staging_tree(root: Path) -> None:
             pending.extend(path.iterdir())
 
 
+def _wheel_payload_lock(build_lib: Path) -> AbstractContextManager[None]:
+    from solin.core.i18n.compiler import file_lock
+
+    _require_unlinked_staging_path(build_lib)
+    payload = build_lib.resolve()
+    lock_path = payload.parent / f".{payload.name}.solin-wheel-payload.lock"
+    _require_unlinked_staging_path(lock_path)
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    return file_lock(
+        lock_path,
+        on_timeout=lambda: OptionError(f"Timed out waiting for the wheel payload in {build_lib}"),
+    )
+
+
 class BdistWheel(bdist_wheel):
     """Give each wheel its own payload until setuptools has archived it."""
 
@@ -57,31 +71,41 @@ class BdistWheel(bdist_wheel):
         catalog_root = Path(build_command.build_base).resolve() / WHEEL_CATALOG_CACHE
         if staging_parent_root.is_relative_to(catalog_root):
             raise OptionError("The wheel staging package must be separate from the translation cache")
+        previous_build_lib = build_command.build_lib
+        reused_payload = Path(previous_build_lib) if self.skip_build else None
+        if reused_payload is not None and staging_parent_root.is_relative_to(reused_payload.resolve()):
+            raise OptionError("The wheel staging directory must be outside the reusable build payload")
         staging_parent.mkdir(parents=True, exist_ok=True)
 
-        previous_build_lib = build_command.build_lib
         previous_build_run = self.distribution.have_run.get("build", False)
         with TemporaryDirectory(prefix="solin-wheel-", dir=staging_parent, delete=not self.keep_temp) as work:
             workspace = Path(work)
+            private_payload = workspace / "lib"
+            if reused_payload is not None:
+                with _wheel_payload_lock(reused_payload):
+                    _verify_staging_tree(reused_payload)
+                    if reused_payload.is_dir():
+                        shutil.copytree(reused_payload, private_payload)
+
             self.bdist_dir = str(workspace / "wheel")
-            metadata = cast(egg_info, self.reinitialize_command("egg_info"))
-            metadata.egg_base = work
-            if not self.skip_build:
-                # install_lib reads build.build_lib after build_py has returned.
-                build_command.build_lib = str(workspace / "lib")
-                build_py_command = cast(BuildPy, self.reinitialize_command("build_py"))
-                build_py_command.build_lib = build_command.build_lib
-                build_py_command._isolated_payload = True
-                self.distribution.have_run["build"] = False
+            # install_lib reads build.build_lib after build_py has returned.
+            build_command.build_lib = str(private_payload)
             try:
+                metadata = cast(egg_info, self.reinitialize_command("egg_info"))
+                metadata.egg_base = work
+                if not self.skip_build:
+                    build_py_command = cast(BuildPy, self.reinitialize_command("build_py"))
+                    build_py_command.build_lib = build_command.build_lib
+                    build_py_command._isolated_payload = True
+                    self.distribution.have_run["build"] = False
                 super().run()
             finally:
                 if self.keep_temp:
                     self.announce(f"Retained wheel workspace at {workspace}", level=INFO)
                 self.bdist_dir = previous_bdist_dir
+                build_command.build_lib = previous_build_lib
                 self.reinitialize_command("egg_info")
                 if not self.skip_build:
-                    build_command.build_lib = previous_build_lib
                     self.reinitialize_command("build_py")
                     self.distribution.have_run["build"] = previous_build_run
 
@@ -122,22 +146,12 @@ class BuildPy(build_py):
         _require_unlinked_staging_path(staging_dir.parent)
         _require_unlinked_staging_path(staging_dir)
 
-        from solin.core.i18n.compiler import file_lock, prepared_catalogs
+        from solin.core.i18n.compiler import prepared_catalogs
 
         source_dir = source_package / "resources" / "translations"
         output_dir = output_package / "resources" / "translations"
 
-        payload_lock: AbstractContextManager[None] = nullcontext()
-        if not self._isolated_payload:
-            # Keep reusable builds serialized without blocking isolated wheels on payload I/O.
-            lock_path = staging_dir.parent / ".solin-wheel-payload.lock"
-            _require_unlinked_staging_path(lock_path)
-            lock_path.parent.mkdir(parents=True, exist_ok=True)
-            payload_lock = file_lock(
-                lock_path,
-                on_timeout=lambda: OptionError(f"Timed out waiting for the wheel payload in {build_lib}"),
-            )
-
+        payload_lock = nullcontext() if self._isolated_payload else _wheel_payload_lock(build_lib)
         with payload_lock:
             # Setuptools may overwrite existing files through links during its first copy.
             _require_unlinked_staging_path(build_lib)
