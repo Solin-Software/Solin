@@ -6505,12 +6505,7 @@ Aiemman soittolistatiedoston palauttaminen epäonnistui.
         <translation type="vanished">Määritä laite</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Määritä Solin Media</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Skannaa kerran avataksesi suojatun määrityksen puhelimellasi tai tabletillasi.</translation>
     </message>
@@ -6592,11 +6587,6 @@ Aiemman soittolistatiedoston palauttaminen epäonnistui.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Valitse toinen sijainti ja yritä uudelleen.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Määritä Solin Timer</translation>
     </message>
 </context>
 <context>
@@ -12661,27 +12651,7 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>Määritä tämä laite</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>TURVALLINEN MÄÄRITYS</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Määritä Solin Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Takaisin kirjautumiseen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Luota tähän Soliniin kerran ja asenna sitten Solin Media nopeaa ja turvallista lähiverkkokäyttöä varten.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Määritystiedot eivät ole saatavilla. Pidä Solin auki ja tarkista laitteen verkkoyhteys.</translation>
     </message>
@@ -12781,12 +12751,7 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>Palaa iPhonella tai iPadilla Safariin täyden luottamuksen käyttöönoton jälkeen ja avaa osoite uudelleen.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Asenna Solin Media tälle laitteelle nopeaa käyttöä varten aloitusnäytöstä.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Avaa Chromessa ⋮-valikko, valitse Lisää kotinäyttöön ja valitse sitten Asenna sen sijaan, että valitsisit Lisää pikakuvake.</translation>
     </message>
@@ -12801,12 +12766,7 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>Käytä selaimen valikkoa ja valitse Asenna sovellus tai Lisää kotinäyttöön.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Jatka kirjautumiseen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Tämän laitteen yhteys Soliniin katkesi. Kirjaudu uudelleen muodostaaksesi yhteyden.</translation>
     </message>
@@ -13461,31 +13421,6 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>Kirjauduttu sisään. Ajastimen ohjaus yhdistetty.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Määritä Solin Timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Takaisin ajastimeen</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Luota tähän Soliniin kerran ja asenna sitten Solin Timer koko näytön esitystä ja nopeaa ohjausta varten lähiverkossa.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Asenna Solin Timer tälle laitteelle nopeaa koko näytön käyttöä varten aloitusnäytöstä.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Avaa Solin Timer</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Tämän laitteen yhteys katkaistiin Solinissa. Palattiin koko näytön näkymään.</translation>
@@ -14138,6 +14073,36 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>Kohteen ”{title}” tallennettu aika menetetään.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Asenna Solinin varmenne tähän laitteeseen kerran, niin voit käyttää kaikkia saatavilla olevia etäohjauksia.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Mikään etäohjaus ei ole käytössä.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Avaa {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Muut laitteet</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Etäohjaukset</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Asenna sovellus avaamalla se ja käyttämällä selaimen asennustoimintoa.</translation>
     </message>
 </context>
 <context>

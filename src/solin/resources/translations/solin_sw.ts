@@ -6505,12 +6505,7 @@ Haikuwezekana kurejesha faili la awali la orodha ya kucheza.
         <translation type="vanished">Sanidi kifaa</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Sanidi Solin Media</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Changanua mara moja ili kufungua usanidi salama kwenye simu au kompyuta yako kibao.</translation>
     </message>
@@ -6592,11 +6587,6 @@ Haikuwezekana kurejesha faili la awali la orodha ya kucheza.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Chagua eneo lingine na ujaribu tena.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Sanidi Solin Timer</translation>
     </message>
 </context>
 <context>
@@ -12661,27 +12651,7 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <translation>Sanidi kifaa hiki</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>SANIDI KWA USALAMA</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Sanidi Solin Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Rudi kwenye kuingia</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Amini Solin hii mara moja, kisha usakinishe Solin Media kwa ufikiaji wa haraka na salama kwenye mtandao wa ndani.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Taarifa za usanidi hazipatikani. Acha Solin ikiwa wazi na uangalie mtandao wa kifaa hiki.</translation>
     </message>
@@ -12781,12 +12751,7 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <translation>Kwenye iPhone au iPad, rudi kwenye Safari baada ya kuwezesha full trust kisha ufungue tena anwani hiyo.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Sakinisha Solin Media kwenye kifaa hiki kwa ufikiaji wa haraka kutoka skrini ya mwanzo.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Katika Chrome, fungua menyu ya ⋮, chagua Add to Home screen, kisha chagua Install badala ya Add shortcut.</translation>
     </message>
@@ -12801,12 +12766,7 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <translation>Tumia menyu ya kivinjari chako na uchague Install app au Add to Home Screen.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Endelea kuingia</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Kifaa hiki kimetenganishwa katika Solin. Ingia tena ili kukiunganisha.</translation>
     </message>
@@ -13461,31 +13421,6 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <translation>Umeingia. Udhibiti wa kipima muda umeunganishwa.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Sanidi Solin Timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Rudi kwenye kipima muda</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Amini Solin hii mara moja, kisha usakinishe Solin Timer kwa skrini nzima na udhibiti wa haraka kwenye mtandao wa ndani.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Sakinisha Solin Timer kwenye kifaa hiki kwa ufikiaji wa moja kwa moja wa skrini nzima kutoka skrini ya mwanzo.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Fungua Solin Timer</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Kifaa hiki kimetenganishwa katika Solin. Imerejea kwenye skrini nzima.</translation>
@@ -14138,6 +14073,36 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>Muda uliorekodiwa wa “{title}” utapotea.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Sakinisha cheti cha Solin mara moja kwenye kifaa hiki ili utumie vidhibiti vyote vya mbali vinavyopatikana.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Hakuna kidhibiti cha mbali kinachotumika.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Fungua {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Vifaa vingine</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Vidhibiti vya mbali</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Ili kusakinisha programu, ifungue kisha utumie chaguo la kusakinisha kwenye kivinjari.</translation>
     </message>
 </context>
 <context>

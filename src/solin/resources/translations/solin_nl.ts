@@ -6505,12 +6505,7 @@ Kan het vorige afspeellijstbestand niet herstellen.
         <translation type="vanished">Apparaat instellen</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Media instellen</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Scan eenmaal om de beveiligde configuratie op uw telefoon of tablet te openen.</translation>
     </message>
@@ -6592,11 +6587,6 @@ Kan het vorige afspeellijstbestand niet herstellen.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Kies een andere locatie en probeer het opnieuw.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timer instellen</translation>
     </message>
 </context>
 <context>
@@ -12661,27 +12651,7 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Dit apparaat instellen</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>BEVEILIGDE INSTALLATIE</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Media instellen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Terug naar inloggen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Vertrouw deze Solin eenmalig en installeer daarna Solin Media voor snelle, veilige toegang op het lokale netwerk.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Installatie-informatie is niet beschikbaar. Houd Solin geopend en controleer het netwerk van dit apparaat.</translation>
     </message>
@@ -12781,12 +12751,7 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Keer op een iPhone of iPad terug naar Safari nadat de volledige vertrouwensstatus is ingeschakeld en open het adres opnieuw.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Installeer Solin Media op dit apparaat voor snelle toegang vanaf het startscherm.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Open in Chrome het ⋮-menu, kies Toevoegen aan startscherm en kies vervolgens Installeren in plaats van Snelkoppeling toevoegen.</translation>
     </message>
@@ -12801,12 +12766,7 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Gebruik het menu van de browser en kies App installeren of Zet op beginscherm.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Doorgaan met inloggen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Dit apparaat is losgekoppeld in Solin. Log opnieuw in om de verbinding te herstellen.</translation>
     </message>
@@ -13461,31 +13421,6 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Aangemeld. Timerbediening verbonden.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timer instellen</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Terug naar timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Vertrouw deze Solin eenmalig en installeer daarna Solin Timer voor weergave op volledig scherm en snelle bediening op het lokale netwerk.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Installeer Solin Timer op dit apparaat voor directe toegang op volledig scherm vanaf het startscherm.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Solin Timer openen</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Dit apparaat is in Solin losgekoppeld. Teruggekeerd naar weergave op volledig scherm.</translation>
@@ -14138,6 +14073,36 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>De geregistreerde tijd voor ‘{title}’ gaat verloren.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Installeer het Solin-certificaat één keer op dit apparaat om alle beschikbare afstandsbedieningen te gebruiken.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Er is geen afstandsbediening actief.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>{app} openen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Andere apparaten</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Afstandsbedieningen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Open de app en gebruik de installatieoptie van de browser om de app te installeren.</translation>
     </message>
 </context>
 <context>

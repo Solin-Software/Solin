@@ -68,6 +68,7 @@ solin = [
     "resources/remote_control/*",
     "resources/remote_control/shared/scripts/*",
     "resources/remote_control/shared/styles/*",
+    "resources/remote_control/setup/*",
     "resources/remote_control/media/*",
     "resources/remote_control/media/icons/*",
     "resources/remote_control/media/scripts/*",

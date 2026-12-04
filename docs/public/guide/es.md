@@ -243,7 +243,7 @@ Al abrir la dirección por primera vez, el navegador puede mostrar una advertenc
    Compare el código de verificación de la página con el que muestra Solin y siga las instrucciones para Android o iPhone. Si se solicita, instale el certificado como certificado de CA. Es posible que deba reiniciar el dispositivo para que el navegador confíe en él.
 3. **Abra la aplicación que quiera usar**
 
-   Después de instalar el certificado, abra la dirección local de la aplicación que quiera usar. El navegador debería abrirla sin mostrar la advertencia.
+   Cuando el dispositivo confíe en el certificado, vuelva a abrir la guía de configuración y elija **Solin Media** o **Solin Timer** al final de la página. La guía muestra los controles remotos activos.
 
 <!-- callout -->
 
@@ -259,7 +259,7 @@ Solin Media y Solin Timer funcionan en el navegador. Puede instalarlas por separ
 
 1. **Instalar la aplicación en el dispositivo**
 
-   Abra la dirección de **Solin Media** o **Solin Timer**, según la aplicación que quiera instalar. En el menú del navegador, elija Instalar o Agregar a la pantalla de inicio. Si Android también ofrece un acceso directo, elija Instalar.
+   En la aplicación que abrió desde la guía, use el botón de instalación si está disponible, o elija **Instalar** o **Agregar a la pantalla de inicio** en el menú del navegador. Si Android también ofrece un acceso directo, elija **Instalar**.
 2. **Abrir la aplicación**
 
    Inicie sesión en **Solin Media** con las credenciales de **Multimedia**. En **Solin Timer** puede ver el cronómetro en pantalla completa sin iniciar sesión. Para controlar las partes de la reunión, inicie sesión con las credenciales de **Cronómetro**.

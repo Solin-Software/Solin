@@ -6538,12 +6538,7 @@ Nie udało się przywrócić poprzedniego pliku playlisty.
         <translation type="vanished">Skonfiguruj urządzenie</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Skonfiguruj Solin Media</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Zeskanuj kod, aby otworzyć bezpieczną konfigurację na telefonie lub tablecie.</translation>
     </message>
@@ -6625,11 +6620,6 @@ Nie udało się przywrócić poprzedniego pliku playlisty.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Wybierz inną lokalizację i spróbuj ponownie.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Skonfiguruj Solin Timer</translation>
     </message>
 </context>
 <context>
@@ -12706,27 +12696,7 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Skonfiguruj to urządzenie</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>BEZPIECZNA KONFIGURACJA</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Skonfiguruj Solin Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Powrót do logowania</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Zaufaj temu Solinowi raz, a następnie zainstaluj Solin Media, aby uzyskać szybki i bezpieczny dostęp w sieci lokalnej.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Informacje o konfiguracji są niedostępne. Pozostaw Solin otwarte i sprawdź sieć tego urządzenia.</translation>
     </message>
@@ -12826,12 +12796,7 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Na iPhonie lub iPadzie wróć do Safari po włączeniu pełnego zaufania i otwórz adres ponownie.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Zainstaluj Solin Media na tym urządzeniu, aby uzyskać szybki dostęp z ekranu głównego.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>W Chrome otwórz menu ⋮, wybierz Dodaj do ekranu głównego, a następnie wybierz Zainstaluj zamiast Dodaj skrót.</translation>
     </message>
@@ -12846,12 +12811,7 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Użyj menu przeglądarki i wybierz Zainstaluj aplikację lub Dodaj do ekranu głównego.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Kontynuuj logowanie</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>To urządzenie zostało rozłączone w Solin. Zaloguj się ponownie, aby nawiązać połączenie.</translation>
     </message>
@@ -13506,31 +13466,6 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Zalogowano. Sterowanie minutnikiem połączone.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Skonfiguruj Solin Timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Wróć do minutnika</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Zaufaj temu Solinowi raz, a następnie zainstaluj Solin Timer do wyświetlania na pełnym ekranie i szybkiego sterowania w sieci lokalnej.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Zainstaluj Solin Timer na tym urządzeniu, aby otwierać go w trybie pełnoekranowym bezpośrednio z ekranu głównego.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Otwórz Solin Timer</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>To urządzenie zostało rozłączone w Solin. Powrócono do widoku pełnoekranowego.</translation>
@@ -14183,6 +14118,36 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>Zapisany czas dla „{title}” zostanie utracony.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Zainstaluj certyfikat Solin raz na tym urządzeniu, aby korzystać ze wszystkich dostępnych funkcji zdalnego sterowania.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Żadna funkcja zdalnego sterowania nie jest aktywna.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Otwórz {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Inne urządzenia</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Zdalne sterowanie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Aby zainstalować aplikację, otwórz ją i użyj opcji instalacji w przeglądarce.</translation>
     </message>
 </context>
 <context>

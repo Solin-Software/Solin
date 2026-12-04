@@ -6472,12 +6472,7 @@ Could not restore the previous playlist file.
         <translation type="vanished">기기 설정</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Media 설정</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>휴대전화나 태블릿에서 보안 설정을 열려면 한 번 스캔하십시오.</translation>
     </message>
@@ -6559,11 +6554,6 @@ Could not restore the previous playlist file.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>다른 위치를 선택하고 다시 시도하십시오.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timer 설정</translation>
     </message>
 </context>
 <context>
@@ -12616,27 +12606,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>이 기기 설정</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>보안 설정</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Media 설정</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>로그인 화면으로 돌아가기</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>이 Solin을 한 번 신뢰한 후 Solin Media를 설치하면 로컬 네트워크에서 빠르고 안전하게 액세스할 수 있습니다.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>설정 정보를 사용할 수 없습니다. Solin을 열어 둔 상태에서 이 기기의 네트워크를 확인하십시오.</translation>
     </message>
@@ -12736,12 +12706,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>iPhone 또는 iPad의 경우, 전체 신뢰를 활성화한 후 Safari로 돌아가 주소를 다시 여십시오.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>홈 화면에서 빠르게 액세스할 수 있도록 이 기기에 Solin Media를 설치합니다.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Chrome에서 ⋮ 메뉴를 열고 &apos;홈 화면에 추가&apos;를 선택한 다음, &apos;바로가기 추가&apos; 대신 &apos;설치&apos;를 선택하십시오.</translation>
     </message>
@@ -12756,12 +12721,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>브라우저 메뉴를 사용하여 &apos;앱 설치&apos; 또는 &apos;홈 화면에 추가&apos;를 선택하십시오.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>로그인 계속하기</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>이 기기가 Solin에서 연결 해제되었습니다. 다시 연결하려면 다시 로그인하십시오.</translation>
     </message>
@@ -13416,31 +13376,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>로그인됨. 타이머 제어가 연결되었습니다.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timer 설정</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>타이머로 돌아가기</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>이 Solin을 한 번 신뢰한 후 Solin Timer를 설치하면 로컬 네트워크에서 전체 화면 표시와 빠른 제어를 사용할 수 있습니다.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>홈 화면에서 바로 전체 화면으로 열 수 있도록 이 기기에 Solin Timer를 설치합니다.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Solin Timer 열기</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Solin에서 이 기기의 연결이 해제되어 전체 화면 보기로 돌아갔습니다.</translation>
@@ -14093,6 +14028,36 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>“{title}”에 기록된 시간이 사라집니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>이 기기에 Solin 인증서를 한 번 설치하면 사용 가능한 모든 원격 제어 기능을 이용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>활성화된 원격 제어가 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>{app} 열기</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>기타 기기</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>원격 제어</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>앱을 설치하려면 앱을 열고 브라우저의 설치 옵션을 사용하세요.</translation>
     </message>
 </context>
 <context>

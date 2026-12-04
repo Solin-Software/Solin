@@ -13,6 +13,7 @@ from typing import Any, TYPE_CHECKING
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from ..core.i18n.remote_control import (
+    remote_device_setup_localization,
     remote_media_localization,
     remote_timer_localization,
 )
@@ -39,8 +40,8 @@ from ..core.remote_control.settings import (
     RemoteControlSettingsStore,
 )
 from ..core.remote_control.timer.state import RemoteTimerStateStore
-from ..core.remote_control.validation import JsonObject
 from ..core.timer.hand_alert import TimerHandAlert
+from ..styles.theme import current_theme_scheme
 from .remote_media_adapter import RemoteMediaAdapter, RemoteMediaAdapterDependencies
 from .remote_timer_adapter import RemoteTimerAdapter, RemoteTimerAdapterDependencies
 
@@ -112,6 +113,7 @@ class RemoteControlController(QObject):
         self._runtime_message: _RuntimeMessage | None = None
 
         locale_code = dependencies.active_profile_locale()
+        self._setup_localization = remote_device_setup_localization(locale_code)
         self._media_localization = remote_media_localization(locale_code)
         self._timer_localization = remote_timer_localization(locale_code)
 
@@ -354,7 +356,6 @@ class RemoteControlController(QObject):
             RemoteControlHostDependencies,
             RemoteControlServer,
             RemoteControlServerBinding,
-            TRUST_CERTIFICATE_ROUTE,
         )
 
         root_assets = application_resource_path("remote_control")
@@ -364,10 +365,7 @@ class RemoteControlController(QObject):
             rate_limiter=self._media_rate_limiter,
             assets_directory=root_assets / "media",
             shared_assets_directory=shared_assets,
-            setup_provider=lambda: self._setup_payload(
-                self._media_localization,
-                TRUST_CERTIFICATE_ROUTE,
-            ),
+            localization_provider=lambda: self._media_localization,
             enabled_predicate=lambda: self._media_serving,
         )
         timer_module = self._timer_adapter.build_http_module(
@@ -375,20 +373,18 @@ class RemoteControlController(QObject):
             rate_limiter=self._timer_rate_limiter,
             assets_directory=root_assets / "timer",
             shared_assets_directory=shared_assets,
-            setup_provider=lambda: self._setup_payload(
-                self._timer_localization,
-                TRUST_CERTIFICATE_ROUTE,
-            ),
+            localization_provider=lambda: self._timer_localization,
             enabled_predicate=lambda: self._timer_serving,
         )
         server = RemoteControlServer(
             RemoteControlHostDependencies(
                 modules=(media_module, timer_module),
+                setup_localization_provider=lambda: self._setup_localization,
+                theme_provider=current_theme_scheme,
                 session_inventory_changed=self.session_inventory_reported.emit,
                 public_viewer_count_changed=self.public_viewers_reported.emit,
             )
         )
-        self._tls_identity = identity
         server.start(
             RemoteControlServerBinding(
                 host=str(identity.ipv4_address),
@@ -397,29 +393,6 @@ class RemoteControlController(QObject):
             )
         )
         return server
-
-    def _setup_payload(
-        self,
-        localization: JsonObject,
-        certificate_route: str,
-    ) -> JsonObject:
-        identity = self._tls_identity
-        if identity is None:
-            raise RuntimeError("TLS identity is not initialized")
-        messages = localization.get("messages")
-        return {
-            "locale": str(localization.get("locale") or "en"),
-            "messages": dict(messages) if isinstance(messages, dict) else {},
-            "tls": {
-                "installationId": identity.installation_id,
-                "authoritySha256": identity.trust_anchor_fingerprint_sha256,
-                "verificationCode": self._verification_code(
-                    identity.trust_anchor_fingerprint_sha256
-                ),
-                "authorityCertificateUrl": certificate_route,
-                "authorityNotValidAfter": identity.root_not_valid_after.isoformat(),
-            },
-        }
 
     def _renew_tls(self) -> None:
         previous = self._tls_identity
@@ -580,6 +553,7 @@ class RemoteControlController(QObject):
     def on_language_changed(self, locale_code: str) -> None:
         if self._stopped:
             return
+        self._setup_localization = remote_device_setup_localization(locale_code)
         self._media_localization = remote_media_localization(locale_code)
         self._timer_localization = remote_timer_localization(locale_code)
         self._media_adapter.on_language_changed()
@@ -636,6 +610,7 @@ class RemoteControlController(QObject):
                 fingerprint=fingerprint,
                 media_access_url=media_url,
                 timer_access_url=timer_url,
+                setup_url=binding.setup_url if binding is not None and running else "",
                 verification_code=self._verification_code(fingerprint) if identity else "",
                 certificate_der=identity.trust_certificate_der() if identity and running else b"",
                 status=runtime_message.status,

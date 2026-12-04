@@ -18,6 +18,7 @@ Dialog {
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape
+    title: qsTranslate("SettingsWidget", "Set up a device")
     visible: remoteState.setupVisible
     onClosed: {
         if (remoteState.setupVisible)
@@ -40,7 +41,7 @@ Dialog {
             Layout.fillWidth: true
             Layout.leftMargin: dialog.padding
             Layout.topMargin: dialog.padding
-            text: dialog.remoteState.setupTitle || qsTr("Set up Solin Media")
+            text: dialog.title
             color: appTheme.textPrimary
             font.pixelSize: 21
             font.weight: Font.DemiBold

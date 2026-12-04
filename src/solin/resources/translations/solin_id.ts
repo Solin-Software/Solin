@@ -6472,12 +6472,7 @@ Tidak dapat memulihkan berkas daftar putar sebelumnya.
         <translation type="vanished">Siapkan perangkat</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Siapkan Solin Media</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Pindai sekali untuk membuka pengaturan aman di ponsel atau tablet Anda.</translation>
     </message>
@@ -6559,11 +6554,6 @@ Tidak dapat memulihkan berkas daftar putar sebelumnya.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Pilih lokasi lain dan coba lagi.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Siapkan Solin Timer</translation>
     </message>
 </context>
 <context>
@@ -12616,27 +12606,7 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <translation>Siapkan perangkat ini</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>PENYIAPAN AMAN</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Siapkan Solin Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Kembali untuk masuk</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Percayai Solin ini sekali saja, lalu instal Solin Media untuk akses cepat dan aman di jaringan lokal.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Informasi penyiapan tidak tersedia. Biarkan Solin tetap terbuka dan periksa jaringan perangkat ini.</translation>
     </message>
@@ -12736,12 +12706,7 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <translation>Di iPhone atau iPad, kembali ke Safari setelah mengaktifkan kepercayaan penuh dan buka kembali alamat tersebut.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Instal Solin Media di perangkat ini untuk akses cepat dari layar utama.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Di Chrome, buka menu ⋮, pilih Tambahkan ke layar utama, lalu pilih Instal alih-alih Tambahkan pintasan.</translation>
     </message>
@@ -12756,12 +12721,7 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <translation>Gunakan menu peramban Anda dan pilih Instal aplikasi atau Tambahkan ke Layar Utama.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Lanjutkan untuk masuk</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Perangkat ini diputus dari Solin. Masuk kembali untuk menghubungkan.</translation>
     </message>
@@ -13416,31 +13376,6 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <translation>Berhasil masuk. Kendali pengatur waktu tersambung.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Siapkan Solin Timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Kembali ke pengatur waktu</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Percayai Solin ini sekali saja, lalu instal Solin Timer untuk tampilan layar penuh dan kendali cepat di jaringan lokal.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Instal Solin Timer di perangkat ini untuk akses layar penuh langsung dari layar utama.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Buka Solin Timer</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Perangkat ini diputus di Solin. Kembali ke tampilan layar penuh.</translation>
@@ -14093,6 +14028,36 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>Waktu yang tercatat untuk “{title}” akan hilang.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Instal sertifikat Solin sekali pada perangkat ini untuk menggunakan semua kontrol jarak jauh yang tersedia.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Tidak ada kontrol jarak jauh yang aktif.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Buka {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Perangkat lain</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Kontrol jarak jauh</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Untuk menginstal aplikasi, buka aplikasi tersebut dan gunakan opsi instalasi di browser.</translation>
     </message>
 </context>
 <context>

@@ -6537,12 +6537,7 @@ Could not restore the previous playlist file.
         <translation type="vanished">Настройка устройства</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Настройка Solin Media</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Отсканируйте один раз, чтобы открыть безопасную настройку на телефоне или планшете.</translation>
     </message>
@@ -6624,11 +6619,6 @@ Could not restore the previous playlist file.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Выберите другое место и попробуйте снова.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Настройка Solin Timer</translation>
     </message>
 </context>
 <context>
@@ -12705,27 +12695,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Настроить это устройство</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>БЕЗОПАСНАЯ НАСТРОЙКА</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Настройка Solin Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Назад к входу</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Доверьтесь этому Solin один раз, затем установите Solin Media для быстрого и безопасного доступа в локальной сети.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Информация для настройки недоступна. Оставьте Solin открытым и проверьте сеть этого устройства.</translation>
     </message>
@@ -12825,12 +12795,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>На iPhone или iPad вернитесь в Safari после включения полного доверия и снова откройте адрес.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Установите Solin Media на это устройство для быстрого доступа с главного экрана.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>В Chrome откройте меню ⋮, выберите «Добавить на главный экран», затем выберите «Установить», а не «Добавить ярлык».</translation>
     </message>
@@ -12845,12 +12810,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Используйте меню браузера и выберите «Установить приложение» или «Добавить на главный экран».</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Продолжить вход</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Это устройство было отключено в Solin. Войдите снова, чтобы восстановить подключение.</translation>
     </message>
@@ -13505,31 +13465,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Вход выполнен. Управление таймером подключено.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Настройка Solin Timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Назад к таймеру</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Доверьтесь этому Solin один раз, затем установите Solin Timer для полноэкранного отображения и быстрого управления в локальной сети.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Установите Solin Timer на это устройство для прямого полноэкранного доступа с главного экрана.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Открыть Solin Timer</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Это устройство было отключено в Solin. Выполнен возврат к полноэкранному просмотру.</translation>
@@ -14182,6 +14117,36 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>Записанное время для «{title}» будет потеряно.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Установите сертификат Solin на этом устройстве один раз, чтобы пользоваться всеми доступными функциями удалённого управления.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Нет активных функций удалённого управления.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Открыть {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Другие устройства</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Удалённое управление</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Чтобы установить приложение, откройте его и воспользуйтесь функцией установки в браузере.</translation>
     </message>
 </context>
 <context>

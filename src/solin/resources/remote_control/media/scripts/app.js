@@ -10,20 +10,32 @@ import {
   t,
 } from "../../shared/scripts/i18n.js";
 import { setupPwa } from "../../shared/scripts/pwa.js";
-import { initializeSetup, isSetupRoute } from "../../shared/scripts/setup.js";
 import { formatDuration } from "./format.js";
 import { Renderer, announce, showToast } from "./renderer.js";
 import { Store, applyBootstrap } from "./state.js";
 
 const api = new RemoteApi("/remote/media/api");
-let publicSetup = null;
-await initializeLocalization({
-  sourceCatalogUrl: new URL("../messages.en.json", import.meta.url),
-  loadRemote: async () => {
-    publicSetup = await api.setup();
-    return publicSetup;
+const installButtons = ["login-install-button", "install-button"].map(
+  (id) => document.getElementById(id),
+);
+const pwa = setupPwa({
+  scope: "/remote/media/",
+  onInstallAvailable: (available) => {
+    for (const button of installButtons) button.hidden = !available;
+  },
+  onInstalled: () => showToast(t("notification.installed"), "success"),
+  onError: () => {
+    // Installation support is progressive; remote control remains fully available.
   },
 });
+for (const button of installButtons) {
+  button.addEventListener("click", pwa.install);
+}
+await initializeLocalization({
+  sourceCatalogUrl: new URL("../messages.en.json", import.meta.url),
+  loadRemote: () => api.localization(),
+});
+
 const store = new Store();
 const renderer = new Renderer(store);
 let lastNonZeroVolume = 100;
@@ -38,35 +50,13 @@ const eventStream = new EventStream({
   onStatus: handleConnectionStatus,
 });
 
-let setupPage = null;
-const pwa = setupPwa({
-  scope: "/remote/media/",
-  onInstallAvailable: (available) => {
-    document.getElementById("install-button").hidden = !available;
-    setupPage?.setInstallAvailable(available);
-  },
-  onInstalled: () => {
-    setupPage?.markInstalled();
-    showToast(t("notification.installed"), "success");
-  },
-  onError: () => {
-    // Installation support is progressive; remote control remains fully available.
-  },
-});
-setupPage = initializeSetup({ payload: publicSetup, pwa });
-
-if (isSetupRoute()) {
-  setupPage.show();
-} else {
-  bindStaticEvents();
-  recover({ initial: true });
-}
+bindStaticEvents();
+void recover({ initial: true });
 
 function bindStaticEvents() {
   document.getElementById("login-form").addEventListener("submit", handleLogin);
   document.getElementById("toggle-password").addEventListener("click", togglePassword);
   document.getElementById("logout-button").addEventListener("click", handleLogout);
-  document.getElementById("install-button").addEventListener("click", () => pwa.install());
   document.getElementById("retry-connection").addEventListener("click", () => recover());
   document.getElementById("refresh-library").addEventListener("click", () => recover());
   document.getElementById("mobile-back").addEventListener("click", () => {

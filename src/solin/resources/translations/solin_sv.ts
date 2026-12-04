@@ -6504,12 +6504,7 @@ Det gick inte att återställa den tidigare spellistefilen.
         <translation type="vanished">Konfigurera en enhet</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Konfigurera Solin Media</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Skanna en gång för att öppna den säkra konfigurationen på din telefon eller surfplatta.</translation>
     </message>
@@ -6591,11 +6586,6 @@ Det gick inte att återställa den tidigare spellistefilen.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Välj en annan plats och försök igen.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Konfigurera Solin Timer</translation>
     </message>
 </context>
 <context>
@@ -12660,27 +12650,7 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <translation>Konfigurera den här enheten</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>SÄKER KONFIGURATION</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Konfigurera Solin Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Tillbaka till inloggning</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Lita på detta Solin en gång och installera sedan Solin Media för snabb och säker åtkomst i det lokala nätverket.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Konfigurationsinformation är inte tillgänglig. Låt Solin vara öppet och kontrollera enhetens nätverksanslutning.</translation>
     </message>
@@ -12780,12 +12750,7 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <translation>På iPhone eller iPad, gå tillbaka till Safari efter att ha aktiverat full tillit och öppna adressen igen.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Installera Solin Media på den här enheten för snabb åtkomst från hemskärmen.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>I Chrome, öppna menyn ⋮, välj Lägg till på hemskärmen och välj sedan Installera istället för Lägg till genväg.</translation>
     </message>
@@ -12800,12 +12765,7 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <translation>Använd webbläsarens meny och välj Installera app eller Lägg till på hemskärmen.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Fortsätt för att logga in</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Den här enheten kopplades ifrån i Solin. Logga in igen för att återansluta.</translation>
     </message>
@@ -13460,31 +13420,6 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <translation>Inloggad. Räknarkontroll ansluten.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Konfigurera Solin Timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Tillbaka till räknaren</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Lita på detta Solin en gång och installera sedan Solin Timer för helskärmsvisning och snabb styrning i det lokala nätverket.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Installera Solin Timer på den här enheten för direkt åtkomst i helskärm från hemskärmen.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Öppna Solin Timer</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Den här enheten kopplades från i Solin. Återgick till helskärmsvisning.</translation>
@@ -14137,6 +14072,36 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>Den registrerade tiden för ”{title}” går förlorad.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Installera Solins certifikat en gång på den här enheten för att använda alla tillgängliga fjärrkontroller.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Ingen fjärrkontroll är aktiv.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Öppna {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Andra enheter</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Fjärrkontroller</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Öppna appen och använd webbläsarens installationsalternativ för att installera den.</translation>
     </message>
 </context>
 <context>

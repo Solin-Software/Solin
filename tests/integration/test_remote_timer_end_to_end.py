@@ -38,9 +38,9 @@ from solin.core.remote_control.security import (
     ScryptParameters,
     ScryptPasswordHasher,
 )
+from solin.core.i18n.remote_control import remote_device_setup_localization
 from solin.core.remote_control.server import (
     TIMER_SESSION_COOKIE_NAME,
-    TRUST_CERTIFICATE_ROUTE,
     RemoteControlHttpApplication,
 )
 from solin.core.rendering import timer_report_pdf
@@ -192,24 +192,14 @@ def _build_stack(
         rate_limiter=LoginRateLimiter(),
         assets_directory=root_assets / "timer",
         shared_assets_directory=root_assets / "shared",
-        setup_provider=lambda: {
-            "locale": "en",
-            "messages": {},
-            "tls": {
-                "installationId": "inst-timer-e2e",
-                "authoritySha256": "AA:BB:CC",
-                "verificationCode": "1234-5678",
-                "authorityCertificateUrl": TRUST_CERTIFICATE_ROUTE,
-                "authorityNotValidAfter": "2036-01-01T00:00:00+00:00",
-            },
-        },
+        localization_provider=lambda: {"locale": "en", "messages": {}},
         enabled_predicate=lambda: True,
     )
     app = RemoteControlHttpApplication(
         (timer_module,),
         allowed_origin=_ORIGIN,
         installation_id="inst-timer-e2e",
-        trust_certificate_der=b"der-bytes",
+        setup_localization_provider=lambda: remote_device_setup_localization("en"),
     )
     return engine, session, bridge, adapter, app
 

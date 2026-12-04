@@ -1,0 +1,135 @@
+body {
+  min-width: 0;
+  overflow: visible;
+  font-size: 1rem;
+}
+
+.setup-page {
+  display: grid;
+  gap: 1rem;
+  max-width: 43rem;
+  margin-inline: auto;
+  padding: calc(clamp(1.25rem, 5vw, 3.5rem) + var(--safe-top))
+    max(clamp(1rem, 4vw, 2rem), var(--safe-right))
+    calc(2rem + var(--safe-bottom))
+    max(clamp(1rem, 4vw, 2rem), var(--safe-left));
+}
+
+.setup-header {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-end: 0.25rem;
+}
+
+.setup-header h1 {
+  font-size: clamp(1.85rem, 5vw, 2.5rem);
+  line-height: 1.15;
+}
+
+.setup-card, .setup-status {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+}
+
+.setup-card h2 {
+  font-size: 1.2rem;
+}
+
+.setup-page p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.setup-page samp {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.setup-verification {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.setup-verification p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.setup-verification p samp {
+  font-size: 1.075rem;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+
+.setup-page summary {
+  min-block-size: var(--touch-target);
+  padding-block: 0.62rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setup-verification summary {
+  font-size: 0.9rem;
+}
+
+.setup-instructions details + details {
+  border-top: 1px solid var(--border-muted);
+}
+
+.setup-instructions details p,
+.setup-instructions ol,
+.setup-apps ul {
+  margin-block: 0 0.75rem;
+  color: var(--text-secondary);
+}
+
+.setup-instructions ol,
+.setup-apps ul {
+  padding-inline-start: 1.35rem;
+}
+
+.setup-instructions li + li,
+.setup-apps li + li {
+  margin-block-start: 0.35rem;
+}
+
+.setup-download, .setup-link {
+  display: grid;
+  min-block-size: var(--touch-target);
+  place-items: center;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+
+.setup-download {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.setup-download:hover, .setup-link:hover {
+  border-color: var(--accent-hover);
+  background: var(--surface-hover);
+}
+
+.setup-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}

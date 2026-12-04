@@ -1,9 +1,11 @@
 const SHELL_REVISION = "__SOLIN_REMOTE_SHELL_REVISION__";
 const CACHE_PREFIX = "solin-remote-timer-shell-";
 const CACHE_NAME = `${CACHE_PREFIX}${SHELL_REVISION}`;
+const SCOPE_URL = new URL(self.registration.scope);
+const API_PATH = new URL("api", SCOPE_URL).pathname;
 const SHELL_RESOURCES = __SOLIN_REMOTE_SHELL_RESOURCES__;
 const SHELL_URLS = new Set(
-  SHELL_RESOURCES.map((path) => new URL(path, self.registration.scope).href),
+  SHELL_RESOURCES.map((path) => new URL(path, SCOPE_URL).href),
 );
 
 self.addEventListener("install", (event) => {
@@ -14,7 +16,7 @@ self.addEventListener("install", (event) => {
         cache.addAll(
           SHELL_RESOURCES.map(
             (path) =>
-              new Request(new URL(path, self.registration.scope), {
+              new Request(new URL(path, SCOPE_URL), {
                 cache: "reload",
               }),
           ),
@@ -45,9 +47,10 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (
-    url.origin !== self.location.origin ||
-    url.pathname.startsWith("/remote/timer/api/") ||
-    url.pathname === "/remote/trust-certificate.cer"
+    url.origin !== SCOPE_URL.origin ||
+    !url.pathname.startsWith(SCOPE_URL.pathname) ||
+    url.pathname === API_PATH ||
+    url.pathname.startsWith(`${API_PATH}/`)
   ) {
     return;
   }
@@ -76,9 +79,6 @@ async function networkFirstNavigation(request) {
   try {
     return await fetch(request);
   } catch {
-    return (
-      (await cache.match(new URL("./index.html", self.registration.scope).href)) ||
-      Response.error()
-    );
+    return (await cache.match(new URL("./index.html", SCOPE_URL).href)) || Response.error();
   }
 }

@@ -20,7 +20,6 @@ from solin.core.remote_control.security import (
     PASSWORD_MIN_LENGTH,
     PasswordValidationError,
     RemoteControlCredentialsStore,
-    RemoteScope,
     UsernameValidationError,
 )
 from solin.core.remote_control.server import REMOTE_MEDIA_PREFIX, REMOTE_TIMER_PREFIX
@@ -42,8 +41,6 @@ class _Notice:
 
 @dataclass(frozen=True, slots=True)
 class _SetupTarget:
-    scope: RemoteScope
-    access_url: str
     setup_url: str
     verification_code: str
     fingerprint: str
@@ -52,8 +49,7 @@ class _SetupTarget:
     @property
     def ready(self) -> bool:
         return bool(
-            self.access_url.startswith("https://")
-            and self.setup_url.startswith("https://")
+            self.setup_url.startswith("https://")
             and self.verification_code
             and self.fingerprint
             and self.certificate
@@ -86,11 +82,11 @@ class RemoteSettings(SettingsDomain):
         self._qr_factory = qr_generation_session_factory
         self._dialog_parent = dialog_parent
         self._interfaces: dict[str, LanInterface] = {}
-        self._media_setup: _SetupTarget | None = None
-        self._timer_setup: _SetupTarget | None = None
+        self._runtime_setup: _SetupTarget | None = None
+        self._available_setup: _SetupTarget | None = None
         self._active_setup: _SetupTarget | None = None
         self._qr_session: QrGenerationSession | None = None
-        self._pending_auto_open_scope: RemoteScope | None = None
+        self._pending_auto_open = False
         self._host_notice: _Notice | None = None
         self._media_notice: _Notice | None = None
         self._media_credentials_notice: _Notice | None = None
@@ -99,6 +95,8 @@ class RemoteSettings(SettingsDomain):
         self._setup_notice: _Notice | None = None
         self._runtime_known = False
         self._running = False
+        self._media_running = False
+        self._timer_running = False
         self._runtime_message = ""
         self._runtime_kind = "pending"
         self._closed = False
@@ -118,10 +116,8 @@ class RemoteSettings(SettingsDomain):
             timerCredentialsFeedback="",
             timerCredentialsError="",
             setupVisible=False,
-            setupTitle="",
             setupEnabled=False,
             setupUrl="",
-            accessUrl="",
             verificationCode="",
             fingerprint="",
             fingerprintVisible=False,
@@ -183,12 +179,9 @@ class RemoteSettings(SettingsDomain):
                 if self._timer_notice == _Notice("error", "enable_master_first"):
                     self._timer_notice = None
             self._settings.set_enabled(enabled)
-            if enabled and not self._settings.onboarding_seen():
-                if self._settings.media_enabled():
-                    self._pending_auto_open_scope = RemoteScope.MEDIA
-                elif self._settings.timer_enabled():
-                    self._pending_auto_open_scope = RemoteScope.TIMER
             self._invalidate_runtime()
+            if enabled:
+                self._request_setup_onboarding()
             self._refresh_status()
             self.remote_control_settings_changed.emit()
         elif key == "mediaEnabled":
@@ -204,8 +197,8 @@ class RemoteSettings(SettingsDomain):
                     return
             self._media_notice = None
             self._settings.set_media_enabled(enabled)
-            if enabled and not self._settings.onboarding_seen():
-                self._pending_auto_open_scope = RemoteScope.MEDIA
+            if enabled:
+                self._request_setup_onboarding()
             self._refresh_status()
             self.remote_control_settings_changed.emit()
         elif key == "timerEnabled":
@@ -221,8 +214,8 @@ class RemoteSettings(SettingsDomain):
                     return
             self._timer_notice = None
             self._settings.set_timer_enabled(enabled)
-            if enabled and not self._settings.onboarding_seen():
-                self._pending_auto_open_scope = RemoteScope.TIMER
+            if enabled:
+                self._request_setup_onboarding()
             self._refresh_status()
             self.remote_control_settings_changed.emit()
         else:
@@ -237,7 +230,7 @@ class RemoteSettings(SettingsDomain):
             "saveMediaCredentials": self._save_media_credentials,
             "cancelTimerCredentials": self._cancel_timer_credentials,
             "saveTimerCredentials": self._save_timer_credentials,
-            "openSetup": self._open_default_setup,
+            "openSetup": self._open_setup,
             "closeSetup": self._close_setup,
             "completeSetup": self._complete_setup,
             "copySetupAddress": self._copy_setup_address,
@@ -319,8 +312,6 @@ class RemoteSettings(SettingsDomain):
         if self._closed:
             return
         self._interfaces = {item.selection_key: item for item in discover_lan_interfaces()}
-        if not self._network_valid():
-            self._invalidate_runtime()
         self.publish(
             networkOptions=[
                 {
@@ -339,8 +330,6 @@ class RemoteSettings(SettingsDomain):
 
     def refresh_language(self) -> None:
         self.refresh_runtime()
-        if self._active_setup is not None and self._state["setupVisible"]:
-            self.publish(setupTitle=self._setup_dialog_title(self._active_setup.scope))
         if self._state["qrError"]:
             self.publish(
                 qrError=QCoreApplication.translate(
@@ -352,6 +341,7 @@ class RemoteSettings(SettingsDomain):
     def _refresh_status(self) -> None:
         selected = self._selection_key()
         interface = self._interfaces.get(selected)
+        origin = f"https://{interface.ipv4_address}:{REMOTE_CONTROL_PORT}" if interface else ""
         network_ok = interface is not None
         enabled = self._settings.enabled()
         media_enabled = self._settings.media_enabled()
@@ -360,9 +350,29 @@ class RemoteSettings(SettingsDomain):
         timer_configured = self._timer_credentials.has_credentials()
         timer_valid = self._timer_credentials_valid()
 
-        any_service_eligible = (media_enabled and media_configured) or (
-            timer_enabled and timer_valid
+        media_eligible = media_enabled and media_configured
+        timer_eligible = timer_enabled and timer_valid
+        any_service_eligible = media_eligible or timer_eligible
+        if not enabled or not any_service_eligible:
+            self._pending_auto_open = False
+
+        # Discard reports for disabled modules immediately, before the controller reconfigures.
+        self._media_running = self._media_running and media_eligible
+        self._timer_running = self._timer_running and timer_eligible
+        # A temporary discovery gap hides setup without clearing the host's last report.
+        setup = self._runtime_setup
+        self._available_setup = (
+            setup
+            if enabled
+            and network_ok
+            and (self._media_running or self._timer_running)
+            and setup is not None
+            and setup.setup_url.startswith(f"{origin}/")
+            else None
         )
+        if self._active_setup is not None and self._active_setup != self._available_setup:
+            self._close_setup()
+
         if enabled and network_ok:
             if any_service_eligible:
                 message = (
@@ -416,7 +426,6 @@ class RemoteSettings(SettingsDomain):
             else ("error" if self._setup_notice.kind == "error" else "success")
         )
 
-        origin = f"https://{interface.ipv4_address}:{REMOTE_CONTROL_PORT}" if interface else ""
         self.publish(
             enabled=enabled,
             mediaEnabled=media_enabled,
@@ -447,8 +456,10 @@ class RemoteSettings(SettingsDomain):
             timerCredentialsFeedback=timer_cred_feedback,
             setupFeedback=setup_feedback,
             setupFeedbackKind=setup_feedback_kind,
-            setupEnabled=self._default_setup_target() is not None,
+            setupEnabled=self._available_setup is not None,
         )
+        if self._pending_auto_open:
+            self._open_setup()
 
     @staticmethod
     def _credentials_summary(
@@ -467,12 +478,13 @@ class RemoteSettings(SettingsDomain):
     def _invalidate_runtime(self) -> None:
         self._runtime_known = False
         self._running = False
+        self._media_running = False
+        self._timer_running = False
         self._runtime_message = ""
         self._runtime_kind = "pending"
-        self._media_setup = None
-        self._timer_setup = None
+        self._runtime_setup = None
+        self._available_setup = None
         self._close_setup()
-        self.publish(setupEnabled=False)
 
     def _cancel_media_credentials(self) -> None:
         self._media_credentials_notice = None
@@ -553,69 +565,30 @@ class RemoteSettings(SettingsDomain):
     def set_remote_control_runtime_status(self, runtime: RemoteControlRuntimeStatus) -> None:
         if self._closed:
             return
-        media_candidate = _SetupTarget(
-            RemoteScope.MEDIA,
-            runtime.media_access_url,
-            runtime.media_setup_url,
+        setup = _SetupTarget(
+            runtime.setup_url,
             runtime.verification_code,
             runtime.fingerprint,
             runtime.certificate_der,
         )
-        timer_candidate = _SetupTarget(
-            RemoteScope.TIMER,
-            runtime.timer_access_url,
-            runtime.timer_setup_url,
-            runtime.verification_code,
-            runtime.fingerprint,
-            runtime.certificate_der,
-        )
-        next_media = (
-            media_candidate if runtime.running and runtime.media_running and media_candidate.ready
-            else None
-        )
-        next_timer = (
-            timer_candidate if runtime.running and runtime.timer_running and timer_candidate.ready
-            else None
-        )
-        if self._active_setup is not None:
-            current_for_scope = (
-                next_media if self._active_setup.scope is RemoteScope.MEDIA else next_timer
-            )
-            if current_for_scope != self._active_setup:
-                self._close_setup()
-        self._media_setup = next_media
-        self._timer_setup = next_timer
+        self._runtime_setup = setup if runtime.running and setup.ready else None
         self._runtime_known = True
         self._running = runtime.running
+        self._media_running = runtime.running and runtime.media_running
+        self._timer_running = runtime.running and runtime.timer_running
         self._runtime_message = runtime.message
         self._runtime_kind = "running" if runtime.running else runtime.status or "error"
         self._refresh_status()
 
-        pending = self._pending_auto_open_scope
-        if pending is not None:
-            target = next_media if pending is RemoteScope.MEDIA else next_timer
-            if target is not None:
-                self._pending_auto_open_scope = None
-                self._open_setup(self._setup_target(pending))
+    def _request_setup_onboarding(self) -> None:
+        if self._available_setup is None and not self._settings.onboarding_seen():
+            self._pending_auto_open = True
 
-    def _setup_target(self, scope: RemoteScope) -> _SetupTarget | None:
-        if not self._settings.enabled():
-            return None
-        if scope is RemoteScope.MEDIA:
-            return self._media_setup if self._settings.media_enabled() else None
-        return self._timer_setup if self._settings.timer_enabled() else None
-
-    def _default_setup_target(self) -> _SetupTarget | None:
-        return self._setup_target(RemoteScope.MEDIA) or self._setup_target(RemoteScope.TIMER)
-
-    def _open_default_setup(self) -> None:
-        self._open_setup(self._default_setup_target())
-
-    def _open_setup(self, setup: _SetupTarget | None) -> None:
-        if setup is None:
+    def _open_setup(self) -> None:
+        setup = self._available_setup
+        if setup is None or self._active_setup is not None:
             return
-        if self._state["setupVisible"]:
-            self._close_setup()
+        self._pending_auto_open = False
         self._active_setup = setup
         self._setup_notice = None
         octets = setup.fingerprint.split(":")
@@ -624,11 +597,13 @@ class RemoteSettings(SettingsDomain):
             if len(octets) > 1 and all(len(octet) == 2 for octet in octets)
             else setup.fingerprint
         )
+        session = self._qr_factory.create(parent=self)
+        self._qr_session = session
+        session.ready.connect(self._on_qr_ready)
+        session.failed.connect(self._on_qr_failed)
         self.publish(
             setupVisible=True,
-            setupTitle=self._setup_dialog_title(setup.scope),
             setupUrl=setup.setup_url,
-            accessUrl=setup.access_url,
             verificationCode=setup.verification_code,
             fingerprint=fingerprint,
             fingerprintVisible=False,
@@ -638,22 +613,8 @@ class RemoteSettings(SettingsDomain):
             setupFeedback="",
             setupFeedbackKind="",
         )
-        session = self._qr_factory.create(parent=self)
-        self._qr_session = session
-        session.ready.connect(self._on_qr_ready)
-        session.failed.connect(self._on_qr_failed)
-        if not session.start(setup.setup_url):
+        if session is self._qr_session and not session.start(setup.setup_url):
             self._qr_failed(session)
-
-    @staticmethod
-    def _setup_dialog_title(scope: RemoteScope) -> str:
-        if scope is RemoteScope.TIMER:
-            return QCoreApplication.translate(
-                "RemoteControlSetupDialog", "Set up Solin Timer"
-            )
-        return QCoreApplication.translate(
-            "RemoteControlSetupDialog", "Set up Solin Media"
-        )
 
     @Slot(bytes)
     def _on_qr_ready(self, data: bytes) -> None:
@@ -699,11 +660,11 @@ class RemoteSettings(SettingsDomain):
             session.deleteLater()
         self.publish(
             setupVisible=False,
-            setupTitle="",
+            setupEnabled=self._available_setup is not None,
             setupUrl="",
-            accessUrl="",
             verificationCode="",
             fingerprint="",
+            fingerprintVisible=False,
             qrImage="",
             qrBusy=False,
             qrError="",
@@ -740,7 +701,8 @@ class RemoteSettings(SettingsDomain):
 
     def _save_certificate(self) -> None:
         setup = self._active_setup
-        if setup is None or not self._state["setupVisible"]:
+        session = self._qr_session
+        if setup is None or session is None:
             return
         path, _ = QFileDialog.getSaveFileName(
             self._dialog_parent,
@@ -748,12 +710,7 @@ class RemoteSettings(SettingsDomain):
             "solin-remote-root.cer",
             QCoreApplication.translate("RemoteControlSetupDialog", "Certificate files (*.cer)"),
         )
-        if (
-            not path
-            or self._closed
-            or self._active_setup != setup
-            or not self._state["setupVisible"]
-        ):
+        if not path or self._closed or session is not self._qr_session:
             return
         try:
             write_bytes_atomic(path, setup.certificate, mode=0o644)
@@ -766,14 +723,13 @@ class RemoteSettings(SettingsDomain):
 
     def cleanup(self) -> None:
         self._closed = True
-        self._pending_auto_open_scope = None
-        self._media_setup = None
-        self._timer_setup = None
+        self._pending_auto_open = False
+        self._runtime_setup = None
+        self._available_setup = None
         self._close_setup()
         self.publish(
             mediaPassword="",
             mediaPasswordConfirmation="",
             timerPassword="",
             timerPasswordConfirmation="",
-            setupEnabled=False,
         )

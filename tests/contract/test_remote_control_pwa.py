@@ -315,7 +315,6 @@ def test_timer_shell_is_fullscreen_first_with_modal_login_and_canonical_section_
         "week-current",
         "week-not-current",
         "schedule-list",
-        "setup-view",
     } <= ids
     assert "hero-fullscreen-button" not in ids
 
@@ -406,14 +405,12 @@ def test_remote_control_service_workers_cache_only_the_static_shell(
 
     assert cached - {""} == expected
     assert "trust-certificate.cer" not in cached
-    assert f"{url_prefix}/api/" in service_worker
-    assert 'request.mode === "navigate"' in service_worker
     assert 'cache: "reload"' in service_worker
     assert "cacheFirstShellResource" in service_worker
     assert 'fetch(request, { cache: "reload" })' in service_worker
     assert "name.startsWith(CACHE_PREFIX)" in service_worker
     assert 'updateViaCache: "none"' in pwa
-    assert "await registration.update()" in pwa
+    assert "registration.update()" in pwa
     assert 'navigator.serviceWorker.addEventListener("controllerchange"' in pwa
     assert "window.location.reload()" in pwa
 
@@ -425,13 +422,13 @@ def test_remote_control_service_workers_cache_only_the_static_shell(
         (TIMER_ROOT, "/remote/timer"),
     ],
 )
-def test_rendered_remote_control_service_workers_are_valid_javascript(
+def test_remote_control_service_worker_only_handles_its_own_shell_requests(
     app_root: Path,
     url_prefix: str,
 ) -> None:
     node = shutil.which("node")
     if node is None:
-        pytest.skip("Node.js is required to validate the rendered Service Worker")
+        pytest.skip("Node.js is required to run the rendered Service Worker")
     service_worker = RemoteControlWebAssets(
         app_root,
         shared_root=SHARED_ROOT,
@@ -439,12 +436,60 @@ def test_rendered_remote_control_service_workers_are_valid_javascript(
         url_prefix=url_prefix,
     ).service_worker.decode("utf-8")
 
+    script = r"""
+        import assert from "node:assert/strict";
+        import { readFileSync } from "node:fs";
+        import vm from "node:vm";
+
+        const scope = new URL(`https://solin.test${process.argv[1]}/`);
+        let handleFetch;
+        const cachedShell = {};
+        const networkResponse = {};
+        const context = vm.createContext({
+          URL,
+          self: {
+            registration: { scope: scope.href },
+            location: scope,
+            addEventListener(type, listener) {
+              if (type === "fetch") handleFetch = listener;
+            },
+          },
+          caches: { open: async () => ({ match: async () => cachedShell }) },
+          fetch: async () => networkResponse,
+        });
+        vm.runInContext(readFileSync(0, "utf8"), context);
+
+        function dispatch(path, mode = "navigate", method = "GET") {
+          let response;
+          handleFetch({
+            request: { url: new URL(path, scope).href, method, mode },
+            respondWith(result) { response = result; },
+          });
+          return response;
+        }
+
+        assert.equal(await dispatch("./?setup=1"), networkResponse);
+        assert.equal(await dispatch("index.html", "cors"), cachedShell);
+        for (const path of [
+          "/remote/setup/", "/remote/trust-certificate.cer", "../",
+          `${scope.pathname.slice(0, -1)}-other/`,
+          scope.pathname.includes("media") ? "/remote/timer/" : "/remote/media/",
+          "https://other.test" + scope.pathname,
+          "api", "api/localization", "api/public", "api/ws",
+        ]) {
+          assert.equal(dispatch(path), undefined, path);
+        }
+        assert.equal(dispatch("api/localization", "cors"), undefined);
+        assert.equal(dispatch("unversioned.js", "cors"), undefined);
+        assert.equal(dispatch("./", "navigate", "POST"), undefined);
+    """
     result = subprocess.run(
-        [node, "--check", "-"],
+        [node, "--input-type=module", "--eval", script, url_prefix],
         input=service_worker,
         text=True,
         capture_output=True,
         check=False,
+        timeout=10,
     )
 
     assert result.returncode == 0, result.stderr
@@ -647,47 +692,20 @@ def test_stale_play_recovery_behavior() -> None:
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("app_root", [MEDIA_ROOT, TIMER_ROOT])
-def test_remote_control_setup_is_a_dedicated_three_step_onboarding_flow(
+@pytest.mark.parametrize(("app_root", "link_count"), [(MEDIA_ROOT, 1), (TIMER_ROOT, 2)])
+def test_remote_control_apps_link_to_the_shared_device_setup(
     app_root: Path,
+    link_count: int,
 ) -> None:
     document = _document(app_root)
-    html = (app_root / "index.html").read_text(encoding="utf-8")
-    setup = (SHARED_ROOT / "scripts" / "setup.js").read_text(encoding="utf-8")
-    api = (SHARED_ROOT / "scripts" / "api.js").read_text(encoding="utf-8")
-    ids = {attributes["id"] for _tag, attributes in document.elements if attributes.get("id")}
-
-    assert {
-        "setup-view",
-        "setup-steps",
-        "setup-certificate-link",
-        "setup-verification-code",
-        "setup-fingerprint",
-        "setup-install-button",
-    } <= ids
-    assert html.count('class="setup-step"') == 3
-    assert 'href="?setup=1"' in html
-    assert 'get("setup") === "1"' in setup
-    assert 'return this.#request("/setup", { csrf: false })' in api
-    assert "/localization" not in api
-    assert 'data-platform-help="android"' in html
-    assert 'data-platform-help="apple"' in html
-    assert "setup-installed" not in ids
-    assert "setup.installed" not in json.loads(
-        (app_root / "messages.en.json").read_text(encoding="utf-8")
-    )
-    assert "navigator.maxTouchPoints > 1" in setup
-    assert 'setAttribute("aria-disabled", "true")' in setup
-    assert 'toggleAttribute("aria-disabled"' not in setup
-
-    setup_view_rules = re.findall(
-        r"\.setup-view\s*\{(?P<body>.*?)\}",
-        (app_root / "styles" / "layout.css").read_text(encoding="utf-8"),
-        flags=re.DOTALL,
-    )
-    assert any(
-        "height: 100dvh;" in rule and "overflow-y: auto;" in rule for rule in setup_view_rules
-    )
+    links = [
+        attributes["href"]
+        for tag, attributes in document.elements
+        if tag == "a"
+        and "login.setUpDevice"
+        in (attributes.get("data-i18n"), attributes.get("data-i18n-aria-label"))
+    ]
+    assert links == ["/remote/setup/"] * link_count
 
 
 def test_remote_control_tree_constrains_long_content_on_narrow_screens() -> None:
@@ -737,7 +755,7 @@ def test_timer_workspace_constrains_long_content_on_narrow_screens() -> None:
     components = (TIMER_ROOT / "styles" / "components.css").read_text(encoding="utf-8")
 
     for selector in (
-        r"\.boot-view,\s*\.setup-view",
+        r"\.boot-view",
         r"\.modal-backdrop",
         r"\.control-shell",
         r"\.control-container",
@@ -754,8 +772,6 @@ def test_timer_workspace_constrains_long_content_on_narrow_screens() -> None:
         r"\.part-copy",
         r"\.login-form",
         r"\.field",
-        r"\.setup-steps",
-        r"\.verification-card",
     ):
         rules = re.findall(rf"{selector}\s*\{{(?P<body>.*?)\}}", components, flags=re.DOTALL)
         assert any("grid-template-columns: minmax(0, 1fr);" in rule for rule in rules), selector

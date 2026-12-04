@@ -25,7 +25,7 @@ from ..server import (
     COMMAND_TIMEOUT_SECONDS,
     MAX_TIMER_COMMAND_BODY_BYTES,
     REMOTE_TIMER_PREFIX,
-    SetupProvider,
+    LocalizationProvider,
     ScopedRemoteHttpModule,
     TIMER_SESSION_COOKIE_NAME,
     WEBSOCKET_CLOSE_TIMEOUT_SECONDS,
@@ -89,7 +89,7 @@ class TimerRemoteDependencies:
     rate_limiter: LoginRateLimiter
     assets_directory: Path
     command_handler: TimerCommandHandler
-    setup_provider: SetupProvider
+    localization_provider: LocalizationProvider
     shared_assets_directory: Path | None = None
     enabled_predicate: Callable[[], bool] | None = None
     theme_provider: Callable[[], str] | None = None
@@ -136,7 +136,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
             credentials=dependencies.credentials,
             sessions=dependencies.sessions,
             rate_limiter=dependencies.rate_limiter,
-            setup_provider=dependencies.setup_provider,
+            localization_provider=dependencies.localization_provider,
             enabled_predicate=dependencies.enabled_predicate,
             allow_login_predicate=dependencies.credentials.has_credentials,
             theme_provider=dependencies.theme_provider,
@@ -326,7 +326,6 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
         self._publish_expired_sessions()
         token = request.cookies.get(self.cookie_name, "")
         has_valid_session = bool(token and self._sessions.resolve(token) is not None)
-        setup = self._setup_payload()
         snapshot = self._dependencies.state.snapshot(now_epoch_ms=self._dependencies.clock_ms())
         return self._json_response(
             {
@@ -335,7 +334,6 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
                 "serverInstanceId": snapshot.server_instance_id,
                 "eventSequence": self._public_event_sequence,
                 "profile": self._profile_payload(),
-                "tls": setup["tls"],
                 "liveRevision": snapshot.public_live_revision,
                 "live": self._live_payload(snapshot, authenticated=False),
             }

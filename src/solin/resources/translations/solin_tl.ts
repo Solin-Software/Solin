@@ -6505,12 +6505,7 @@ Hindi maibalik ang dating file ng playlist.
         <translation type="vanished">Mag-set up ng device</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>I-set up ang Solin Media</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>I-scan nang isang beses para buksan ang secure setup sa iyong telepono o tablet.</translation>
     </message>
@@ -6592,11 +6587,6 @@ Hindi maibalik ang dating file ng playlist.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>Pumili ng ibang lokasyon at subukan muli.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>I-set up ang Solin Timer</translation>
     </message>
 </context>
 <context>
@@ -12661,27 +12651,7 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>I-set up ang device na ito</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>SECURE SETUP</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>I-set up ang Solin Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Bumalik sa pag-sign in</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Pagkatiwalaan nang isang beses ang Solin na ito, saka i-install ang Solin Media para sa mabilis at ligtas na access sa local network.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Hindi available ang impormasyon sa pag-setup. Panatilihing nakabukas ang Solin at suriin ang network ng device na ito.</translation>
     </message>
@@ -12781,12 +12751,7 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Sa iPhone o iPad, bumalik sa Safari pagkatapos i-enable ang full trust at buksan muli ang address.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>I-install ang Solin Media sa device na ito para sa mabilis na access mula sa home screen.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Sa Chrome, buksan ang ⋮ menu, piliin ang Add to Home screen, pagkatapos ay piliin ang Install sa halip na Add shortcut.</translation>
     </message>
@@ -12801,12 +12766,7 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Gamitin ang menu ng iyong browser at piliin ang Install app o Add to Home Screen.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Magpatuloy sa pag-sign in</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Nadiskonekta ang device na ito sa Solin. Mag-sign in muli para kumonekta.</translation>
     </message>
@@ -13461,31 +13421,6 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Naka-sign in na. Nakakonekta ang kontrol ng timer.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>I-set up ang Solin Timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Bumalik sa timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Pagkatiwalaan nang isang beses ang Solin na ito, saka i-install ang Solin Timer para sa buong screen at mabilis na kontrol sa local network.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>I-install ang Solin Timer sa device na ito para sa direktang pagbukas sa buong screen mula sa home screen.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Buksan ang Solin Timer</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Idiniskonekta ang device na ito sa Solin. Bumalik sa buong screen.</translation>
@@ -14138,6 +14073,36 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>Mawawala ang naitalang oras para sa “{title}”.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>I-install nang isang beses ang sertipiko ng Solin sa device na ito para magamit ang lahat ng available na remote control.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Walang aktibong remote control.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Buksan ang {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Iba pang device</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Mga remote control</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Para i-install ang app, buksan ito at gamitin ang opsyon sa pag-install ng browser.</translation>
     </message>
 </context>
 <context>

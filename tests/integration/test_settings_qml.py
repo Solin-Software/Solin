@@ -146,7 +146,7 @@ def _domain_states():
     )
     states["remote"].update(
         enabled=False,
-        setupVisible=False, setupTitle="", setupUrl="", fingerprint="", fingerprintVisible=False,
+        setupVisible=False, setupUrl="", fingerprint="", fingerprintVisible=False,
         qrBusy=False, qrError="", qrImage="", verificationCode="",
         setupFeedback="", setupFeedbackKind="",
         mediaEnabled=False, timerEnabled=False,
@@ -699,7 +699,7 @@ def test_remote_contextual_notices_render_inside_their_owning_groups_and_setup_d
 
     domain.publish(
         setupVisible=True,
-        setupUrl="https://192.168.1.2:8765/remote/media/?setup=1",
+        setupUrl="https://192.168.1.2:8765/remote/setup/",
         verificationCode="1234 · 5678",
         setupFeedback="Copied",
         setupFeedbackKind="success",
@@ -727,6 +727,9 @@ def test_remote_setup_button_is_shared_and_copy_confirmation_stays_in_each_butto
     ] == [setup]
     assert QMetaObject.invokeMethod(setup, "clicked")
     assert domain.calls[-1] == ("openSetup",)
+    dialog = view.root.findChild(QObject, "settingsRemoteSetup")
+    assert dialog is not None
+    assert dialog.property("title") == setup.property("text")
 
     media = _control(_find(view.root, "setting_mediaEndpoint"), "SettingsButton")
     timer = _control(_find(view.root, "setting_timerEndpoint"), "SettingsButton")
@@ -789,7 +792,7 @@ def test_remote_setup_reserves_scrollbar_gutter_and_scrolls_with_mouse_drag(crea
     view = create_view(width=620, height=380)
     view.domains["remote"].publish(
         setupVisible=True,
-        setupUrl="https://192.168.1.2:8443/setup",
+        setupUrl="https://192.168.1.2:8765/remote/setup/",
         verificationCode="123 456",
         fingerprint="AA:BB:CC:DD " * 12,
         fingerprintVisible=True,
@@ -824,7 +827,7 @@ def test_remote_setup_fits_window_and_routes_dismissal_actions(create_view, them
     domain = view.domains["remote"]
     domain.publish(
         setupVisible=True,
-        setupUrl="https://192.168.1.2:8443/setup",
+        setupUrl="https://192.168.1.2:8765/remote/setup/",
         verificationCode="123 456",
         fingerprint="AA:BB:CC:DD " * 12,
         fingerprintVisible=True,

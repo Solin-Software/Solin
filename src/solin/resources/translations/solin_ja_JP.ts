@@ -6472,12 +6472,7 @@ Could not restore the previous playlist file.
         <translation type="vanished">デバイスをセットアップ</translation>
     </message>
     <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Mediaをセットアップ</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+90"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>一度スキャンして、スマートフォンまたはタブレットで安全なセットアップ画面を開いてください。</translation>
     </message>
@@ -6559,11 +6554,6 @@ Could not restore the previous playlist file.
         <location line="+8"/>
         <source>Choose another location and try again.</source>
         <translation>別の保存先を選択して，もう一度試してください。</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timerをセットアップ</translation>
     </message>
 </context>
 <context>
@@ -12616,27 +12606,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>このデバイスをセットアップする</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>安全なセットアップ</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Mediaをセットアップ</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>サインイン画面に戻る</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>このSolinを一度信頼してからSolin Mediaをインストールすると、ローカルネットワークから素早く安全にアクセスできます。</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>セットアップ情報が取得できません。Solinを開いたまま、このデバイスのネットワーク設定を確認してください。</translation>
     </message>
@@ -12736,12 +12706,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>iPhoneまたはiPadの場合は、完全な信頼を有効にした後、Safariに戻ってアドレスを再度開いてください。</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>ホーム画面から素早くアクセスできるよう、このデバイスにSolin Mediaをインストールします。</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Chromeで「⋮」メニューを開き、「ホーム画面に追加」を選択してから、「ショートカットを追加」ではなく「インストール」を選択します。</translation>
     </message>
@@ -12756,12 +12721,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>ブラウザのメニューを使用して、「アプリをインストール」または「ホーム画面に追加」を選択してください。</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>サインインを続ける</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>このデバイスはSolinで切断されました。再接続するには再度サインインしてください。</translation>
     </message>
@@ -13416,31 +13376,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>サインインしました。タイマー操作に接続されました。</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timerをセットアップ</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>タイマーに戻る</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>このSolinを一度信頼してからSolin Timerをインストールすると、ローカルネットワーク上で全画面表示と素早い操作が行えます。</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>ホーム画面から全画面で直接開けるように、このデバイスにSolin Timerをインストールします。</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Solin Timerを開く</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>このデバイスはSolin側で切断されました。全画面表示に戻りました。</translation>
@@ -14093,6 +14028,36 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>「{title}」の記録時間は失われます。</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>このデバイスに Solin 証明書を一度インストールすれば、利用可能なすべてのリモート操作機能を使えます。</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>有効なリモート操作機能はありません。</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>{app} を開く</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>その他のデバイス</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>リモート操作</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>アプリを開き、ブラウザーのインストール機能を使ってインストールします。</translation>
     </message>
 </context>
 <context>

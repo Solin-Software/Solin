@@ -15,8 +15,10 @@ from aiohttp.test_utils import TestClient, TestServer
 import pytest
 
 from solin.core.foundation.settings_store import ProfileAppSettingsStore
+from solin.core.i18n.remote_control import remote_device_setup_localization
 from solin.core.remote_control import server as server_module
 from solin.core.remote_control.certificates import TLSCertificateStore
+from solin.core.remote_control.device_setup import RemoteTrustCertificate
 from solin.core.remote_control.features import (
     TIMER_REMOTE_HAND_ALERT_POLICY,
     TimerRemoteHandAlertPolicy,
@@ -68,6 +70,10 @@ from solin.core.timer.models import PartState
 
 _ORIGIN = "https://192.168.1.10:8765"
 _HOST = "192.168.1.10:8765"
+_TRUST_CERTIFICATE = RemoteTrustCertificate(
+    b"scoped authority certificate",
+    "AA:BB:CC:DD:EE:FF:12:34",
+)
 
 
 def test_tls_hot_reload_validates_candidate_before_mutating_live_context(tmp_path: Path) -> None:
@@ -82,10 +88,10 @@ def test_tls_hot_reload_validates_candidate_before_mutating_live_context(tmp_pat
 
     class _LiveApp:
         def __init__(self) -> None:
-            self.certificate_der: bytes | None = None
+            self.certificate: RemoteTrustCertificate | None = None
 
-        def set_trust_certificate_der(self, data: bytes | None) -> None:
-            self.certificate_der = data
+        def set_trust_certificate(self, certificate: RemoteTrustCertificate) -> None:
+            self.certificate = certificate
 
     context = _LiveContext()
     app = _LiveApp()
@@ -100,7 +106,7 @@ def test_tls_hot_reload_validates_candidate_before_mutating_live_context(tmp_pat
 
     validate.assert_called_once_with(identity)
     assert context.loaded == (str(identity.certificate_path), str(identity.private_key_path))
-    assert app.certificate_der == identity.trust_certificate_der()
+    assert app.certificate == RemoteTrustCertificate.from_identity(identity)
 
 
 class _MemorySettings:
@@ -204,7 +210,7 @@ async def _harness(
     command_handler: Any | None = None,
     thumbnail_handler: Any | None = None,
     collection_thumbnail_handler: Any | None = None,
-    setup_provider: Any | None = None,
+    localization_provider: Any | None = None,
     installation_id: str = "installation-1",
 ) -> _Harness:
     media_assets = tmp_path / "media_assets"
@@ -274,17 +280,10 @@ async def _harness(
             return "created-schedule"
         return None
 
-    default_setup = setup_provider or (
+    localization = localization_provider or (
         lambda: {
             "locale": "pt-BR",
             "messages": {"app.mediaControl": "Controle de mídia"},
-            "tls": {
-                "installationId": "installation-1",
-                "authoritySha256": "AA:BB:CC:DD",
-                "verificationCode": "AABB · CCDD",
-                "authorityCertificateUrl": "/remote/trust-certificate.cer",
-                "authorityNotValidAfter": "2036-07-16T12:00:00+00:00",
-            },
         }
     )
 
@@ -297,7 +296,7 @@ async def _harness(
             rate_limiter=LoginRateLimiter(),
             assets_directory=media_assets,
             command_handler=command_handler or execute,
-            setup_provider=default_setup,
+            localization_provider=localization,
             enabled_predicate=lambda: media_enabled[0],
             theme_provider=lambda: "dark",
             thumbnail_handler=thumbnail_handler,
@@ -316,7 +315,7 @@ async def _harness(
             rate_limiter=LoginRateLimiter(),
             assets_directory=timer_assets,
             command_handler=execute_timer,
-            setup_provider=default_setup,
+            localization_provider=localization,
             enabled_predicate=lambda: timer_enabled[0],
             theme_provider=lambda: "dark",
             profile_id="profile-1",
@@ -329,7 +328,8 @@ async def _harness(
         (media_module, timer_module),
         allowed_origin=_ORIGIN,
         installation_id=installation_id,
-        trust_certificate_der=b"scoped authority certificate",
+        setup_localization_provider=lambda: remote_device_setup_localization("en"),
+        trust_certificate=_TRUST_CERTIFICATE,
         session_inventory_changed=session_inventories.append,
         public_viewer_count_changed=public_viewer_counts.append,
     )
@@ -446,7 +446,7 @@ def test_static_shell_has_strict_security_headers(tmp_path: Path) -> None:
                 headers={"Host": _HOST},
             )
             assert certificate.status == 200
-            assert await certificate.read() == b"scoped authority certificate"
+            assert await certificate.read() == _TRUST_CERTIFICATE.der
             assert certificate.headers["Content-Type"] == "application/pkix-cert"
             assert certificate.headers["Cache-Control"] == "no-store"
             assert "attachment" in certificate.headers["Content-Disposition"]
@@ -456,12 +456,51 @@ def test_static_shell_has_strict_security_headers(tmp_path: Path) -> None:
     asyncio.run(scenario())
 
 
-def test_setup_is_public_no_store_and_does_not_expose_profile(tmp_path: Path) -> None:
+def test_shared_device_guide_lists_only_serving_applications(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        harness = await _harness(tmp_path)
+        try:
+            for media, timer in ((True, True), (True, False), (False, True), (False, False)):
+                harness.media_enabled[0] = media
+                harness.timer_enabled[0] = timer
+                response = await harness.client.get("/remote/setup/", headers={"Host": _HOST})
+                assert response.status == 200
+                assert response.headers["Cache-Control"] == "no-store"
+                assert "script-src 'self'" in response.headers["Content-Security-Policy"]
+                assert "Set-Cookie" not in response.headers
+                body = await response.text()
+                assert ('href="/remote/media/"' in body) is media
+                assert ('href="/remote/timer/"' in body) is timer
+                assert 'href="/remote/trust-certificate.cer"' in body
+                assert _TRUST_CERTIFICATE.fingerprint in body
+                assert ('id="no-applications" hidden' in body) is (media or timer)
+                assert 'id="no-applications"' in body
+                assert "<script" not in body
+                assert "profile-1" not in body
+                assert "Sala principal" not in body
+
+            redirect = await harness.client.get(
+                "/remote/setup", headers={"Host": _HOST}, allow_redirects=False,
+            )
+            assert redirect.status == 302
+            assert redirect.headers["Location"] == "/remote/setup/"
+            styles = await harness.client.get("/remote/setup/style.css", headers={"Host": _HOST})
+            assert styles.status == 200
+            assert styles.content_type == "text/css"
+            rejected = await harness.client.get("/remote/setup/", headers={"Host": "other.test"})
+            assert rejected.status == 403
+        finally:
+            await harness.client.close()
+
+    asyncio.run(scenario())
+
+
+def test_media_login_localization_is_public_and_only_contains_strings(tmp_path: Path) -> None:
     async def scenario() -> None:
         harness = await _harness(tmp_path)
         try:
             response = await harness.client.get(
-                "/remote/media/api/setup",
+                "/remote/media/api/localization",
                 headers={"Host": _HOST},
             )
             payload = await response.json()
@@ -470,17 +509,13 @@ def test_setup_is_public_no_store_and_does_not_expose_profile(tmp_path: Path) ->
             assert response.headers["Cache-Control"] == "no-store"
             assert payload["locale"] == "pt-BR"
             assert payload["messages"] == {"app.mediaControl": "Controle de mídia"}
-            assert payload["tls"]["installationId"] == "installation-1"
-            assert payload["tls"]["authorityCertificateUrl"] == ("/remote/trust-certificate.cer")
-            assert "profile" not in payload
-            assert "name" not in payload
-            assert "id" not in payload
+            assert set(payload) == {"locale", "messages"}
 
-            removed_endpoint = await harness.client.get(
-                "/remote/media/api/localization",
-                headers={"Host": _HOST},
-            )
-            assert removed_endpoint.status == 404
+            for scope in ("media", "timer"):
+                removed = await harness.client.get(
+                    f"/remote/{scope}/api/setup", headers={"Host": _HOST},
+                )
+                assert removed.status == 404
         finally:
             await harness.client.close()
 
@@ -492,17 +527,10 @@ def test_profile_snapshot_publishes_updated_localization(tmp_path: Path) -> None
         localization = {
             "locale": "en",
             "messages": {"app.mediaControl": "Media control"},
-            "tls": {
-                "installationId": "installation-1",
-                "authoritySha256": "AA:BB:CC:DD",
-                "verificationCode": "AABB · CCDD",
-                "authorityCertificateUrl": "/remote/trust-certificate.cer",
-                "authorityNotValidAfter": "2036-07-16T12:00:00+00:00",
-            },
         }
         harness = await _harness(
             tmp_path,
-            setup_provider=lambda: localization,
+            localization_provider=lambda: localization,
         )
         try:
             headers = await _authenticated_headers(harness)

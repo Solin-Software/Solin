@@ -24,6 +24,9 @@ from solin.ui.qml.settings.navigation import SettingsNavigation
 from solin.ui.qml.settings.remote import RemoteSettings
 
 
+SETUP_URL = "https://192.168.1.8:8765/remote/setup/"
+
+
 class _MemorySettings:
     def __init__(self) -> None:
         self.values: dict[str, Any] = {}
@@ -121,6 +124,8 @@ def _running(
     domain,
     *,
     code="ABCD-EFGH",
+    setup_url=SETUP_URL,
+    certificate=b"certificate",
     media_running=True,
     timer_running=False,
 ):
@@ -132,10 +137,9 @@ def _running(
             media_running=media_running,
             timer_running=timer_running,
             fingerprint=":".join(f"{value:02X}" for value in range(32)),
-            media_access_url="https://192.168.1.8:8765/remote/media/",
-            timer_access_url="https://192.168.1.8:8765/remote/timer/",
             verification_code=code,
-            certificate_der=b"certificate",
+            certificate_der=certificate,
+            setup_url=setup_url,
         )
     )
 
@@ -310,32 +314,51 @@ def test_credentials_groups_own_expansion_and_preserve_drafts_until_save_or_canc
     assert navigation.expanded("mediaCredentials")
 
 
-def test_setup_auto_opens_once_and_shared_action_uses_an_available_service(remote_settings):
+@pytest.mark.parametrize("media_running,timer_running", [(True, False), (False, True), (True, True)])
+def test_onboarding_and_manual_action_use_the_same_host_guide(
+    remote_settings, media_running, timer_running
+):
     domain, _, _, _, factory, _ = remote_settings
     _enable_media(remote_settings)
     _save_timer(domain)
     domain.setValue("timerEnabled", True)
-    _running(domain, media_running=True, timer_running=True)
+    _running(domain, media_running=media_running, timer_running=timer_running)
     assert domain.state["setupVisible"]
-    assert factory.sessions[0].started.endswith("/remote/timer/?setup=1")
-    assert domain.state["setupTitle"] == "Set up Solin Timer"
-
     assert domain.state["setupEnabled"]
-    domain.invoke("openSetup")
-    assert domain.state["setupVisible"]
-    assert factory.sessions[1].started.endswith("/remote/media/?setup=1")
-    assert domain.state["setupTitle"] == "Set up Solin Media"
+    assert factory.sessions[0].started == domain.state["setupUrl"] == SETUP_URL
 
     domain.refresh_language()
     assert domain.state["statusMessage"] == "Secure remote control is running."
     assert domain.state["statusKind"] == "running"
     domain.invoke("closeSetup")
-    _running(domain, media_running=True, timer_running=True)
+    _running(domain, media_running=media_running, timer_running=timer_running)
     assert not domain.state["setupVisible"]
-    domain.setValue("mediaEnabled", False)
-    assert domain.state["setupEnabled"]
     domain.invoke("openSetup")
-    assert factory.sessions[-1].started.endswith("/remote/timer/?setup=1")
+    assert domain.state["setupVisible"]
+    assert factory.sessions[1].started == domain.state["setupUrl"] == SETUP_URL
+
+
+def test_module_changes_preserve_the_open_guide_and_qr_while_a_module_still_serves(remote_settings):
+    domain, _, _, _, factory, _ = remote_settings
+    _enable_media(remote_settings)
+    _running(domain)
+    first = factory.sessions[0]
+    first.ready.emit(generate_qr_png(SETUP_URL))
+    qr_image = domain.state["qrImage"]
+    assert qr_image
+
+    _save_timer(domain)
+    domain.setValue("timerEnabled", True)
+    _running(domain, media_running=True, timer_running=True)
+    domain.setValue("mediaEnabled", False)
+    _running(domain, media_running=False, timer_running=True)
+
+    assert domain.state["setupVisible"]
+    assert domain.state["setupEnabled"]
+    assert domain.state["setupUrl"] == SETUP_URL
+    assert domain.state["qrImage"] == qr_image
+    assert len(factory.sessions) == 1
+    assert first.close_calls == 0
 
 
 def test_only_done_marks_onboarding_complete_and_closes_qr_exactly_once(remote_settings):
@@ -352,6 +375,63 @@ def test_only_done_marks_onboarding_complete_and_closes_qr_exactly_once(remote_s
     assert settings.onboarding_seen()
     domain.cleanup()
     assert [session.close_calls for session in factory.sessions] == [1, 1]
+
+
+def test_onboarding_opens_for_first_serving_module_even_if_the_other_is_still_starting(
+    remote_settings,
+):
+    domain, _, _, _, factory, _ = remote_settings
+    _enable_media(remote_settings)
+    _save_timer(domain)
+    domain.setValue("timerEnabled", True)
+
+    _running(domain, media_running=False, timer_running=False)
+    assert not domain.state["setupVisible"]
+    assert not domain.state["setupEnabled"]
+    _running(domain, media_running=True, timer_running=False)
+    assert domain.state["setupVisible"]
+    _running(domain, media_running=True, timer_running=True)
+    assert domain.state["setupVisible"]
+    assert len(factory.sessions) == 1
+
+
+def test_last_module_disables_setup_immediately_before_runtime_reports(remote_settings):
+    domain, _, _, _, factory, _ = remote_settings
+    _enable_media(remote_settings)
+    _running(domain)
+    domain.setValue("mediaEnabled", False)
+    assert not domain.state["setupVisible"]
+    assert not domain.state["setupEnabled"]
+    assert factory.sessions[0].close_calls == 1
+    _running(domain)
+    domain.setValue("mediaEnabled", True)
+    domain.invoke("openSetup")
+    assert not domain.state["setupVisible"]
+    assert not domain.state["setupEnabled"]
+    _running(domain)
+    assert domain.state["setupVisible"]
+
+
+@pytest.mark.parametrize("disable_master", [False, True])
+def test_disabling_the_host_or_last_configured_module_cancels_pending_onboarding(
+    remote_settings, disable_master
+):
+    domain, settings, _, _, factory, _ = remote_settings
+    _enable_media(remote_settings)
+    domain.setValue("enabled" if disable_master else "mediaEnabled", False)
+    _running(domain)
+    assert not domain.state["setupEnabled"]
+    assert not domain.state["setupVisible"]
+
+    # A later runtime update alone cannot revive an abandoned onboarding request.
+    if disable_master:
+        settings.set_enabled(True)
+    else:
+        settings.set_media_enabled(True)
+    _running(domain)
+    assert domain.state["setupEnabled"]
+    assert not domain.state["setupVisible"]
+    assert not factory.sessions
 
 
 def test_qr_validates_png_and_ignores_results_from_closed_setup(remote_settings):
@@ -373,7 +453,7 @@ def test_qr_validates_png_and_ignores_results_from_closed_setup(remote_settings)
     assert domain.state["qrBusy"]
 
 
-def test_network_loss_invalidates_setup_without_erasing_persisted_selection(
+def test_transient_network_loss_closes_setup_and_recovers_without_another_host_report(
     remote_settings, monkeypatch
 ):
     domain, settings, _, _, factory, interface = remote_settings
@@ -388,6 +468,28 @@ def test_network_loss_invalidates_setup_without_erasing_persisted_selection(
     assert not domain.state["setupVisible"]
     assert not domain.state["setupEnabled"]
     assert factory.sessions[0].close_calls == 1
+
+    monkeypatch.setattr(remote, "discover_lan_interfaces", lambda: (interface,))
+    domain.refresh_runtime()
+    assert domain.state["setupEnabled"]
+    assert not domain.state["setupVisible"]
+    domain.invoke("openSetup")
+    assert factory.sessions[1].started == SETUP_URL
+
+
+def test_pending_setup_opens_when_network_discovery_catches_up_to_host(remote_settings, monkeypatch):
+    domain, _, _, _, factory, interface = remote_settings
+    _enable_media(remote_settings)
+    monkeypatch.setattr(remote, "discover_lan_interfaces", lambda: ())
+    domain.refresh_runtime()
+    _running(domain)
+    assert not domain.state["setupEnabled"]
+    assert not factory.sessions
+
+    monkeypatch.setattr(remote, "discover_lan_interfaces", lambda: (interface,))
+    domain.refresh_runtime()
+    assert domain.state["setupVisible"]
+    assert factory.sessions[0].started == SETUP_URL
 
 
 def test_disable_and_failed_runtime_close_setup_and_block_old_qr(remote_settings):
@@ -415,14 +517,44 @@ def test_disable_and_failed_runtime_close_setup_and_block_old_qr(remote_settings
     assert not domain.state["setupVisible"]
 
 
-def test_runtime_identity_change_closes_old_setup(remote_settings):
-    domain = remote_settings[0]
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"code": "NEW-CODE"},
+        {"certificate": b"rotated-certificate"},
+    ],
+)
+def test_runtime_identity_change_closes_old_setup(remote_settings, change):
+    domain, _, _, _, factory, _ = remote_settings
     _enable_media(remote_settings)
     _running(domain)
-    _running(domain, code="NEW-CODE")
+    _running(domain, **change)
     assert not domain.state["setupVisible"]
+    assert factory.sessions[0].close_calls == 1
     domain.invoke("openSetup")
-    assert domain.state["verificationCode"] == "NEW-CODE"
+    assert domain.state["setupVisible"]
+    assert domain.state["setupUrl"] == SETUP_URL
+    assert domain.state["verificationCode"] == change.get("code", "ABCD-EFGH")
+
+
+def test_setup_only_uses_host_reports_for_the_selected_network(remote_settings, monkeypatch):
+    domain, _, _, _, factory, interface = remote_settings
+    _enable_media(remote_settings)
+    _running(domain)
+    another_interface = LanInterface("wifi", "Wi-Fi", IPv4Address("192.168.1.9"))
+    monkeypatch.setattr(remote, "discover_lan_interfaces", lambda: (interface, another_interface))
+    domain.refresh_runtime()
+    domain.setValue("network", another_interface.selection_key)
+    assert factory.sessions[0].close_calls == 1
+
+    _running(domain)
+    assert not domain.state["setupEnabled"]
+    assert not domain.state["setupVisible"]
+
+    new_url = "https://192.168.1.9:8765/remote/setup/"
+    _running(domain, setup_url=new_url)
+    domain.invoke("openSetup")
+    assert factory.sessions[1].started == new_url
 
 
 def test_setup_copy_and_fingerprint_preserve_canonical_values(remote_settings):
@@ -560,3 +692,23 @@ def test_certificate_picker_return_after_profile_cleanup_does_not_export_stale_c
     monkeypatch.setattr(remote.QFileDialog, "getSaveFileName", choose_after_cleanup)
     domain.invoke("saveCertificate")
     assert not target.exists()
+
+
+def test_certificate_picker_cannot_export_after_the_same_guide_closes_and_reopens(
+    remote_settings, monkeypatch, tmp_path
+):
+    domain = remote_settings[0]
+    _enable_media(remote_settings)
+    _running(domain)
+    target = tmp_path / "stale.cer"
+
+    def choose_after_reopening(*args):
+        domain.invoke("closeSetup")
+        domain.invoke("openSetup")
+        return str(target), ""
+
+    monkeypatch.setattr(remote.QFileDialog, "getSaveFileName", choose_after_reopening)
+    domain.invoke("saveCertificate")
+    assert not target.exists()
+    assert domain.state["setupVisible"]
+    assert not domain.state["setupFeedback"]

@@ -10,11 +10,13 @@ from pathlib import Path
 import re
 import ssl
 import threading
-from typing import Any, Final, Protocol
+from typing import Any, Final, Protocol, cast
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
+from ..foundation.resources import application_resource_path
 from .certificates import TLSIdentity
+from .device_setup import RemoteDeviceSetupPage, RemoteTrustCertificate
 from .security import (
     DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
     InMemorySessionStore,
@@ -40,6 +42,7 @@ log = logging.getLogger(__name__)
 REMOTE_CONTROL_PREFIX: Final = "/remote"
 REMOTE_MEDIA_PREFIX: Final = "/remote/media"
 REMOTE_TIMER_PREFIX: Final = "/remote/timer"
+DEVICE_SETUP_PATH: Final = "/remote/setup/"
 TRUST_CERTIFICATE_ROUTE: Final = "/remote/trust-certificate.cer"
 
 MEDIA_SESSION_COOKIE_NAME: Final = "__Host-solin_remote_media"
@@ -73,7 +76,7 @@ _CSP: Final = (
     "font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'"
 )
 
-SetupProvider = Callable[[], JsonObject]
+LocalizationProvider = Callable[[], JsonObject]
 SessionInventoryCallback = Callable[[tuple[RemoteSessionInfo, ...]], None]
 PublicViewerCountCallback = Callable[[dict[RemoteScope, int]], None]
 
@@ -101,6 +104,10 @@ class RemoteControlServerBinding:
     @property
     def timer_url(self) -> str:
         return f"{self.origin}{REMOTE_TIMER_PREFIX}/"
+
+    @property
+    def setup_url(self) -> str:
+        return f"{self.origin}{DEVICE_SETUP_PATH}"
 
     @property
     def trust_certificate_url(self) -> str:
@@ -163,7 +170,7 @@ class ScopedRemoteHttpModule:
         credentials: RemoteControlCredentialsStore,
         sessions: InMemorySessionStore,
         rate_limiter: LoginRateLimiter,
-        setup_provider: SetupProvider,
+        localization_provider: LocalizationProvider,
         enabled_predicate: Callable[[], bool] | None = None,
         allow_login_predicate: Callable[[], bool] | None = None,
         theme_provider: Callable[[], str] | None = None,
@@ -192,7 +199,7 @@ class ScopedRemoteHttpModule:
         self._credentials = credentials
         self._sessions = sessions
         self._rate_limiter = rate_limiter
-        self._setup_provider = setup_provider
+        self._localization_provider = localization_provider
         self._enabled_predicate = enabled_predicate or (lambda: True)
         self._allow_login_predicate = allow_login_predicate or (lambda: True)
         self._theme_provider = theme_provider or (lambda: "dark")
@@ -256,7 +263,6 @@ class ScopedRemoteHttpModule:
     ) -> None:
         prefix = self._url_prefix
         app.router.add_get(prefix, self._redirect_to_trailing_slash)
-        app.router.add_get(f"{prefix}/api/setup", self._setup)
         app.router.add_post(f"{prefix}/api/auth/login", self._login)
         app.router.add_post(f"{prefix}/api/logout", self._logout)
         app.router.add_get(f"{prefix}/api/bootstrap", self._bootstrap)
@@ -334,11 +340,6 @@ class ScopedRemoteHttpModule:
                 "Service-Worker-Allowed": f"{self._url_prefix}/",
             },
         )
-
-    async def _setup(self, request: web.Request) -> web.Response:
-        del request
-        self._require_enabled()
-        return self._json_response(self._setup_payload())
 
     async def _asset(self, request: web.Request) -> web.StreamResponse:
         self._require_enabled()
@@ -476,10 +477,7 @@ class ScopedRemoteHttpModule:
         }
 
     def _localization_payload(self) -> JsonObject:
-        return validated_localization_payload(self._setup_provider())
-
-    def _setup_payload(self) -> JsonObject:
-        return validated_setup_payload(self._setup_provider())
+        return validated_localization_payload(self._localization_provider())
 
     def _reserve_auth_websocket(self, session_token: str) -> None:
         active_for_session = sum(
@@ -711,7 +709,9 @@ class RemoteControlHttpApplication:
         *,
         allowed_origin: str,
         installation_id: str,
-        trust_certificate_der: bytes | None = None,
+        setup_localization_provider: LocalizationProvider,
+        trust_certificate: RemoteTrustCertificate | None = None,
+        theme_provider: Callable[[], str] | None = None,
         session_inventory_changed: SessionInventoryCallback | None = None,
         public_viewer_count_changed: PublicViewerCountCallback | None = None,
     ) -> None:
@@ -735,7 +735,10 @@ class RemoteControlHttpApplication:
         self._modules_by_scope = {module.scope: module for module in self._modules}
         self._allowed_origin = allowed_origin.rstrip("/")
         self._allowed_host = self._allowed_origin.removeprefix("https://").casefold()
-        self._trust_certificate_der = trust_certificate_der
+        self._trust_certificate_data = trust_certificate
+        self._setup_localization_provider = setup_localization_provider
+        self._theme_provider = theme_provider or (lambda: "dark")
+        self._setup_page = RemoteDeviceSetupPage(application_resource_path("remote_control"))
         self._session_inventory_changed = session_inventory_changed
         self._public_viewer_count_changed = public_viewer_count_changed
         self._login_hash_tasks: set[asyncio.Task[bool]] = set()
@@ -753,6 +756,9 @@ class RemoteControlHttpApplication:
             notify_public_viewers_changed=self.publish_public_viewer_counts,
         )
         self._app.router.add_get(TRUST_CERTIFICATE_ROUTE, self._trust_certificate)
+        self._app.router.add_get(DEVICE_SETUP_PATH.rstrip("/"), self._redirect_to_device_setup)
+        self._app.router.add_get(DEVICE_SETUP_PATH, self._device_setup)
+        self._app.router.add_get(f"{DEVICE_SETUP_PATH}style.css", self._device_setup_stylesheet)
         for module in self._modules:
             module.bind_host(host_context)
             module.register_routes(self._app)
@@ -763,8 +769,8 @@ class RemoteControlHttpApplication:
     def app(self) -> web.Application:
         return self._app
 
-    def set_trust_certificate_der(self, data: bytes | None) -> None:
-        self._trust_certificate_der = data
+    def set_trust_certificate(self, certificate: RemoteTrustCertificate) -> None:
+        self._trust_certificate_data = certificate
 
     async def publish_snapshot(self, scope: RemoteScope | None = None) -> None:
         targets = (
@@ -907,12 +913,43 @@ class RemoteControlHttpApplication:
             raise error
         return response
 
-    async def _trust_certificate(self, request: web.Request) -> web.Response:
-        del request
-        if not self._trust_certificate_der:
+    async def _redirect_to_device_setup(self, _request: web.Request) -> web.StreamResponse:
+        raise web.HTTPFound(location=DEVICE_SETUP_PATH, headers={"Cache-Control": "no-store"})
+
+    async def _device_setup(self, request: web.Request) -> web.Response:
+        localization = validated_localization_payload(self._setup_localization_provider())
+        applications = [
+            (module.scope, f"{module.url_prefix}/")
+            for module in self._modules
+            if module.is_enabled()
+        ]
+        return web.Response(
+            text=self._setup_page.render(
+                locale=cast(str, localization["locale"]),
+                messages=cast(dict[str, str], localization["messages"]),
+                applications=applications,
+                certificate=self._trust_certificate_data,
+                certificate_url=TRUST_CERTIFICATE_ROUTE,
+                user_agent=request.headers.get("User-Agent", ""),
+                theme=self._theme_provider(),
+            ),
+            content_type="text/html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    async def _device_setup_stylesheet(self, _request: web.Request) -> web.Response:
+        return web.Response(
+            body=self._setup_page.stylesheet,
+            content_type="text/css",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    async def _trust_certificate(self, _request: web.Request) -> web.Response:
+        certificate = self._trust_certificate_data
+        if certificate is None:
             raise web.HTTPNotFound()
         return web.Response(
-            body=self._trust_certificate_der,
+            body=certificate.der,
             content_type="application/pkix-cert",
             headers={
                 "Cache-Control": "no-store",
@@ -969,6 +1006,8 @@ class RemoteControlHttpApplication:
 @dataclass(frozen=True, slots=True)
 class RemoteControlHostDependencies:
     modules: tuple[RemoteRouteModule, ...]
+    setup_localization_provider: LocalizationProvider
+    theme_provider: Callable[[], str] | None = None
     session_inventory_changed: SessionInventoryCallback | None = None
     public_viewer_count_changed: PublicViewerCountCallback | None = None
 
@@ -1123,7 +1162,9 @@ class RemoteControlServer:
             self._dependencies.modules,
             allowed_origin=binding.origin,
             installation_id=binding.tls_identity.installation_id,
-            trust_certificate_der=binding.tls_identity.trust_certificate_der(),
+            setup_localization_provider=self._dependencies.setup_localization_provider,
+            trust_certificate=RemoteTrustCertificate.from_identity(binding.tls_identity),
+            theme_provider=self._dependencies.theme_provider,
             session_inventory_changed=self._dependencies.session_inventory_changed,
             public_viewer_count_changed=self._dependencies.public_viewer_count_changed,
         )
@@ -1159,11 +1200,12 @@ class RemoteControlServer:
         identity: TLSIdentity,
     ) -> None:
         _build_ssl_context(identity)
+        certificate = RemoteTrustCertificate.from_identity(identity)
         context.load_cert_chain(
             certfile=str(identity.certificate_path),
             keyfile=str(identity.private_key_path),
         )
-        application.set_trust_certificate_der(identity.trust_certificate_der())
+        application.set_trust_certificate(certificate)
 
 
 def _is_remote_api_path(path: str) -> bool:
@@ -1235,40 +1277,19 @@ def json_no_store_response(payload: JsonObject) -> web.Response:
 
 def validated_localization_payload(payload: object) -> JsonObject:
     if not isinstance(payload, dict):
-        raise TypeError("setup_provider must return an object")
+        raise TypeError("localization_provider must return an object")
     locale = payload.get("locale")
     raw_messages = payload.get("messages")
     if not isinstance(locale, str) or not locale:
-        raise TypeError("setup_provider must return a locale string")
+        raise TypeError("localization_provider must return a locale string")
     if not isinstance(raw_messages, dict):
-        raise TypeError("setup_provider must return a messages object")
+        raise TypeError("localization_provider must return a messages object")
     messages: dict[str, JsonValue] = {}
     for key, value in raw_messages.items():
         if not isinstance(key, str) or not key or not isinstance(value, str):
-            raise TypeError("setup messages must contain string keys and values")
+            raise TypeError("localization messages must contain string keys and values")
         messages[key] = value
     return {"locale": locale, "messages": messages}
-
-
-def validated_setup_payload(payload: object) -> JsonObject:
-    localization = validated_localization_payload(payload)
-    assert isinstance(payload, dict)
-    raw_tls = payload.get("tls")
-    if not isinstance(raw_tls, dict):
-        raise TypeError("setup_provider must return a TLS object")
-    tls: dict[str, JsonValue] = {}
-    for key in (
-        "installationId",
-        "authoritySha256",
-        "verificationCode",
-        "authorityCertificateUrl",
-        "authorityNotValidAfter",
-    ):
-        value = raw_tls.get(key)
-        if not isinstance(value, str) or not value:
-            raise TypeError(f"setup TLS field {key!r} must be a non-empty string")
-        tls[key] = value
-    return {**localization, "tls": tls}
 
 
 def client_metadata(request: web.Request) -> dict[str, str]:
