@@ -62,10 +62,13 @@ def test_sdist_carries_sources_and_build_adapters_without_generated_catalogs():
 
 
 @pytest.fixture
-def build_command(tmp_path_factory):
+def build_command(tmp_path_factory, monkeypatch):
     """Exercise setuptools copying with source and output trees owned by this test."""
     # Setuptools memoizes paths, so a removed test directory must not be reused.
     tmp_path = tmp_path_factory.mktemp("translation-wheel")
+    home = tmp_path / "build-home"
+    home.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
     source = tmp_path / "src" / "solin"
     translations = source / "resources" / "translations"
     locales = translations / "locales"
@@ -124,6 +127,43 @@ def test_explicit_wheel_staging_stays_inside_configured_directory(
         assert str(workspace) in caplog.text
     else:
         assert not list(staging.iterdir())
+
+
+def test_reused_wheel_shares_the_payload_lock_across_build_caches(build_command, tmp_path, monkeypatch):
+    writer, source, _ = build_command
+    (source / "solin_en.ts").write_text('<TS version="2.1" language="en"/>', encoding="utf-8")
+    distribution = writer.distribution
+    distribution.cmdclass.update(bdist_wheel=BdistWheel, build_py=BuildPy)
+    build = writer.get_finalized_command("build")
+    build.build_lib = writer.build_lib
+    lock_directory = Path.home()
+    payload_locks = []
+    file_lock = compiler.file_lock
+
+    def track_payload_lock(path, *, on_timeout):
+        if path.is_relative_to(lock_directory):
+            payload_locks.append(path)
+        return file_lock(path, on_timeout=on_timeout)
+
+    monkeypatch.setattr(compiler, "file_lock", track_payload_lock)
+    writer.run()
+
+    build.build_base = str(tmp_path / "other-translation-cache")
+    distribution.script_args = ["bdist_wheel", "--skip-build", "--bdist-dir", str(tmp_path / "wheel")]
+    distribution.parse_command_line()
+    wheel = distribution.get_command_obj("bdist_wheel")
+    wheel.ensure_finalized()
+
+    def install_from_snapshot(command):
+        snapshot = Path(command.get_finalized_command("build").build_lib)
+        assert snapshot != Path(writer.build_lib)
+        assert (snapshot / "solin" / "resources" / "translations" / "solin_en.qm").is_file()
+
+    monkeypatch.setattr(bdist_wheel, "run", install_from_snapshot)
+    wheel.run()
+
+    written_lock, reused_lock = payload_locks
+    assert written_lock == reused_lock
 
 
 def test_wheel_build_stages_catalogs_outside_delivery_tree_and_reports_copied_outputs(

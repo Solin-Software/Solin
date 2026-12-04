@@ -1,7 +1,9 @@
 """Setuptools adapter for the Solin wheel payload."""
 
 from contextlib import AbstractContextManager, nullcontext
+from hashlib import sha256
 from logging import INFO
+import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -35,10 +37,15 @@ def _wheel_payload_lock(build_lib: Path) -> AbstractContextManager[None]:
     from solin.core.i18n.compiler import file_lock
 
     _require_unlinked_staging_path(build_lib)
-    payload = build_lib.resolve()
-    lock_path = payload.parent / f".{payload.name}.solin-wheel-payload.lock"
+    payload_identity = os.path.normcase(build_lib.resolve())
+    key = sha256(os.fsencode(payload_identity)).hexdigest()
+    # Readers may be packaging a read-only prebuilt tree. Keep the rendezvous
+    # stable for this account even when builds use different caches or temp dirs.
+    lock_root = Path.home() / ".solin-wheel-locks"
+    _require_unlinked_staging_path(lock_root)
+    lock_root.mkdir(mode=0o700, exist_ok=True)
+    lock_path = lock_root / f"{key}.lock"
     _require_unlinked_staging_path(lock_path)
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
     return file_lock(
         lock_path,
         on_timeout=lambda: OptionError(f"Timed out waiting for the wheel payload in {build_lib}"),

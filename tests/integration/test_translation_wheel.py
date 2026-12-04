@@ -28,10 +28,12 @@ runpy.run_path('setup.py', run_name='__main__')
 """
 
 
-def _build_environment() -> dict[str, str]:
+def _build_environment(directory: Path) -> dict[str, str]:
     environment = os.environ.copy()
     environment.pop("PYTHONPATH", None)
-    environment.update(PIP_NO_INDEX="1", PYTHONDONTWRITEBYTECODE="1")
+    home = directory / ".build-home"
+    home.mkdir(exist_ok=True)
+    environment.update(HOME=str(home), USERPROFILE=str(home), PIP_NO_INDEX="1", PYTHONDONTWRITEBYTECODE="1")
     return environment
 
 
@@ -39,7 +41,7 @@ def _run_python(directory: Path, script: str, *arguments: Path) -> None:
     result = subprocess.run(
         [sys.executable, "-c", script, *(str(argument) for argument in arguments)],
         cwd=directory,
-        env=_build_environment(),
+        env=_build_environment(directory),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -150,7 +152,7 @@ sys.argv = [sys.argv[0], dist_dir]
             str(resume), str(BUILD_TIMEOUT_SECONDS + 15),
         ],
         cwd=repository, stdout=log, stderr=subprocess.STDOUT,
-        env=_build_environment(),
+        env=_build_environment(repository),
     ) as process:
         try:
             deadline = time.monotonic() + 30
@@ -175,6 +177,42 @@ sys.argv = [sys.argv[0], dist_dir]
         assert archive.read(qml) == original_qml
     with ZipFile(second_wheel) as archive:
         assert archive.read(qml) == current_qml
+
+
+def test_skip_build_packages_a_read_only_prebuilt_payload(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    prebuilt = tmp_path / "prebuilt"
+    build_lib = prebuilt / "lib"
+    module = build_lib / "solin" / "__init__.py"
+    module.parent.mkdir(parents=True)
+    module.write_bytes(b"# prebuilt package\n")
+    (repository / "setup.cfg").write_text(f"[build]\nbuild_lib = {build_lib.as_posix()}\n", encoding="utf-8")
+    qualification = """
+import errno
+from pathlib import Path
+import runpy
+import sys
+
+_, prebuilt, dist = sys.argv
+prebuilt = Path(prebuilt).resolve()
+open_file = Path.open
+
+def open_read_only(path, mode="r", *args, **kwargs):
+    if set(mode) & set("wax+") and path.resolve().is_relative_to(prebuilt):
+        raise PermissionError(errno.EACCES, "prebuilt tree is read-only", path)
+    return open_file(path, mode, *args, **kwargs)
+
+Path.open = open_read_only
+sys.argv = ["setup.py", "bdist_wheel", "--skip-build", "--dist-dir", dist]
+runpy.run_path("setup.py", run_name="__main__")
+"""
+    dist = tmp_path / "dist"
+    _run_python(repository, qualification, prebuilt, dist)
+
+    [wheel] = dist.glob("*.whl")
+    with ZipFile(wheel) as archive:
+        assert archive.read("solin/__init__.py") == module.read_bytes()
 
 
 def test_editable_wheel_does_not_stage_delivery_catalogs(tmp_path):
