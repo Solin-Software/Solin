@@ -1,8 +1,8 @@
 const SHELL_REVISION = "__SOLIN_REMOTE_SHELL_REVISION__";
-const CACHE_PREFIX = "solin-remote-timer-shell-";
-const CACHE_NAME = `${CACHE_PREFIX}${SHELL_REVISION}`;
 const SCOPE_URL = new URL(self.registration.scope);
-const API_PATH = new URL("api", SCOPE_URL).pathname;
+const MODULE = SCOPE_URL.pathname.split("/")[2];
+const CACHE_PREFIX = `solin-remote-${MODULE}-shell-`;
+const CACHE_NAME = `${CACHE_PREFIX}${SHELL_REVISION}`;
 const SHELL_RESOURCES = __SOLIN_REMOTE_SHELL_RESOURCES__;
 const SHELL_URLS = new Set(
   SHELL_RESOURCES.map((path) => new URL(path, SCOPE_URL).href),
@@ -43,23 +43,15 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET") return;
-
-  const url = new URL(request.url);
+  // Let the browser handle document navigation, including TLS errors.
   if (
-    url.origin !== SCOPE_URL.origin ||
-    !url.pathname.startsWith(SCOPE_URL.pathname) ||
-    url.pathname === API_PATH ||
-    url.pathname.startsWith(`${API_PATH}/`)
+    request.method !== "GET" ||
+    request.mode === "navigate" ||
+    !SHELL_URLS.has(request.url)
   ) {
     return;
   }
-
-  if (request.mode === "navigate") {
-    event.respondWith(networkFirstNavigation(request));
-  } else if (SHELL_URLS.has(url.href)) {
-    event.respondWith(cacheFirstShellResource(request));
-  }
+  event.respondWith(cacheFirstShellResource(request));
 });
 
 async function cacheFirstShellResource(request) {
@@ -72,13 +64,4 @@ async function cacheFirstShellResource(request) {
     await cache.put(request, response.clone());
   }
   return response;
-}
-
-async function networkFirstNavigation(request) {
-  const cache = await caches.open(CACHE_NAME);
-  try {
-    return await fetch(request);
-  } catch {
-    return (await cache.match(new URL("./index.html", SCOPE_URL).href)) || Response.error();
-  }
 }

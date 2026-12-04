@@ -98,6 +98,7 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
             PurePosixPath("solin/qml/Solin/TimerToggle.qml"),
             PurePosixPath("solin/qml/Solin/Shell/qmldir"),
             PurePosixPath("solin/qml/Solin/Shell/QuickAccessToolbar.qml"),
+            PurePosixPath("solin/resources/remote_control/shared/service-worker.js"),
             PurePosixPath("solin/resources/remote_control/setup/index.html"),
             PurePosixPath("solin/resources/remote_control/setup/style.css"),
             PurePosixPath("solin/resources/remote_control/setup/messages.en.json"),

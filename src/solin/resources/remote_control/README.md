@@ -3,8 +3,8 @@
 This directory contains the device setup guide and Progressive Web App (PWA) shells served by
 Solin's local HTTPS remote-control host.
 
-- `shared/` — shared CSS design tokens/base rules and zero-storage ES modules (`dom.js`,
-  `i18n.js`, `api.js`, `pwa.js`).
+- `shared/` — common Service Worker template, CSS design tokens/base rules, and zero-storage
+  ES modules (`dom.js`, `i18n.js`, `api.js`, `pwa.js`).
 - `setup/` — shared device trust guide template, stylesheet, and localization catalog.
 - `media/` — **Solin Media** (`/remote/media/`), for browsing meeting/playlist media and
   controlling projection playback.
@@ -21,18 +21,18 @@ Each module mounts under its own `/remote/<scope>/` prefix (`/remote/media/` and
 `/remote/timer/`):
 
 - `GET /remote/<scope>` redirects (`302`) to `/remote/<scope>/`, preserving query parameters.
-- `GET /remote/<scope>/` and `/remote/<scope>/index.html` return the rendered HTML shell with
-  `Cache-Control: no-store`.
+- The browser loads `GET /remote/<scope>/` and `/remote/<scope>/index.html` directly. These
+  responses use `Cache-Control: no-store`, and the browser handles navigation and TLS errors.
 - `GET /remote/<scope>/service-worker.js` is served with `Service-Worker-Allowed: /remote/<scope>/`
-  and `Cache-Control: no-cache, no-store, must-revalidate`.
+  and `Cache-Control: no-cache, no-store, must-revalidate`. Both scopes use the same template.
 - `RemoteControlWebAssets` computes an installation-scoped SHA-256 shell revision over the
   installation ID, `index.html`, `service-worker.js`, all module assets (`app/…`), and all
   shared assets (`shared/…`). Rendered shells rewrite `./…` and `../shared/…` references to
   immutable `/remote/<scope>/_assets/<revision>/…` URLs (`public, max-age=31536000, immutable`).
-- Service Workers cache only the explicit revisioned static shell allowlist (`solin-remote-media-shell-*`
-  and `solin-remote-timer-shell-*`) and never intercept `/remote/<scope>/api/`, authentication,
-  commands, thumbnails, or WebSockets. The shared guide and certificate download are outside
-  both Service Worker scopes.
+- Each Service Worker handles only allowlisted versioned static assets. On activation it
+  removes older revisions of its own cache (`solin-remote-media-shell-*` or
+  `solin-remote-timer-shell-*`). API requests and WebSockets go directly to the host, and
+  the shared guide and certificate download are outside both scopes.
 
 ### Security headers and CSP
 
