@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,8 +24,15 @@ from solin.core.integrations.automation.obs import OBSConnectionState
 from solin.core.integrations.automation.settings import (
     AutoKeySettingsStore,
     AutoShareSettingsStore,
+    ControlShortcutSettingsStore,
     OBSSettingsStore,
     ZoomSettingsStore,
+)
+from solin.core.integrations.automation.control_shortcuts import (
+    ACTION_MEDIA_STOP,
+    ACTION_MEDIA_TOGGLE,
+    ControlShortcut,
+    scene_take_action,
 )
 from solin.ui.qml.settings import integrations
 from solin.ui.qml.settings.integrations import IntegrationSettings
@@ -71,15 +79,17 @@ def setup_domain():
     zoom.set_background_song_linked(True)
     share = AutoShareSettingsStore(settings)
     keys = AutoKeySettingsStore(settings)
+    control = ControlShortcutSettingsStore(settings)
     obs_service, ndi = _Obs(), _Ndi()
     domain = IntegrationSettings(
         obs_service=obs_service, ndi_service=ndi, obs_settings=obs,
         zoom_settings=zoom, auto_share_settings=share,
         auto_key_settings=keys, auto_share_accessibility_trusted=lambda: False,
         target_picker_factory=lambda **_kwargs: None,
+        control_shortcut_settings=control,
     )
     yield SimpleNamespace(domain=domain, obs=obs, zoom=zoom, share=share, keys=keys,
-                          service=obs_service, ndi=ndi)
+                          control=control, service=obs_service, ndi=ndi)
     domain.cleanup()
     settings.clear()
 
@@ -478,3 +488,93 @@ def test_qml_editor_shows_unavailable_saved_event_without_replacing_it(
     assert reason.property("text")
     ctx.domain.invoke("saveShortcut")
     assert ctx.keys.actions() == [action]
+
+
+def test_control_shortcut_editor_saves_rejects_clash_edits_and_deletes(setup_domain):
+    ctx = setup_domain
+    changed = []
+    ctx.domain.control_shortcuts_changed.connect(lambda: changed.append(True))
+    assert "controlKeysEnabled" not in ctx.domain.state
+    assert ctx.domain.state["controlKeysBackgroundAvailable"] is False
+    ctx.domain.set_control_scenes([("s1", "Stage")])
+    values = [item["value"] for item in ctx.domain.state["controlActions"]]
+    assert scene_take_action("program", "s1") in values
+
+    ctx.domain.invoke("addControlShortcut")
+    assert ctx.domain.state["shortcutControlMode"] is True
+    ctx.domain.setValue("shortcutEvent", "zoom_before_meeting")
+    assert ctx.domain.state["shortcutEvent"] == ACTION_MEDIA_TOGGLE
+    ctx.domain.setValue("shortcutEvent", scene_take_action("program", "s1"))
+    ctx.domain.captureShortcut(Qt.Key.Key_F13, 0)
+    ctx.domain.invoke("saveShortcut")
+    assert ctx.domain.state["shortcutEditorOpen"] is False
+    saved = ctx.control.shortcuts()
+    assert [(item.action, item.sequence) for item in saved] == [
+        (scene_take_action("program", "s1"), "F13")
+    ]
+    assert ctx.keys.actions() == []
+    row = ctx.domain.state["controlShortcuts"][0]
+    assert "Stage" in row["eventLabel"]
+    assert row["editAction"] == "editControlShortcut:" + saved[0].id
+    assert ctx.domain.state["controlKeysBackgroundAvailable"] is (sys.platform == "win32")
+
+    ctx.domain.invoke("addControlShortcut")
+    ctx.domain.setValue("shortcutEvent", ACTION_MEDIA_STOP)
+    ctx.domain.captureShortcut(Qt.Key.Key_F13, 0)
+    ctx.domain.invoke("saveShortcut")
+    assert ctx.domain.state["shortcutEditorOpen"] is True
+    assert "Stage" in ctx.domain.state["shortcutError"]
+    ctx.domain.invoke("cancelShortcut")
+    assert ctx.domain.state["shortcutControlMode"] is False
+
+    ctx.domain.set_control_shortcut_status({saved[0].id: "conflict"})
+    assert ctx.domain.state["controlShortcuts"][0]["statusText"]
+    ctx.domain.set_control_scenes([])
+    assert ctx.domain.state["controlShortcuts"][0]["available"] is False
+
+    ctx.domain.invoke("editControlShortcut:" + saved[0].id)
+    ctx.domain.captureShortcut(Qt.Key.Key_F14, Qt.KeyboardModifier.ShiftModifier.value)
+    ctx.domain.invoke("saveShortcut")
+    assert ctx.control.shortcuts() == [
+        ControlShortcut(saved[0].id, saved[0].action, "Shift+F14", True)
+    ]
+    ctx.domain.invoke("deleteControlShortcut:" + saved[0].id)
+    assert ctx.control.shortcuts() == []
+    assert ctx.domain.state["controlShortcuts"] == []
+    assert len(changed) == 3
+
+
+def test_qml_shortcut_dialog_offers_control_actions(setup_domain, dialog_window):
+    ctx = setup_domain
+    ctx.domain.set_control_scenes([("s1", "Stage"), ("s2", "Wide")])
+    dialog = dialog_window.findChild(QObject, "settingsShortcutDialog")
+    events = dialog_window.findChild(QObject, "settingsShortcutEvent")
+    ctx.domain.invoke("addControlShortcut")
+    QTest.qWait(30)
+    assert dialog.property("visible") is True
+    assert dialog.property("controlMode") is True
+    assert events.property("count") == len(ctx.domain.state["controlActions"])
+    assert events.property("currentIndex") == 0
+    QTest.keyClick(dialog_window, Qt.Key.Key_Escape)
+    QTest.qWait(30)
+    ctx.domain.invoke("addShortcut")
+    QTest.qWait(30)
+    assert dialog.property("controlMode") is False
+    assert events.property("count") == len(ctx.domain.state["shortcutEvents"])
+
+
+def test_controller_button_is_captured_only_by_open_control_editor(setup_domain):
+    ctx = setup_domain
+    assert ctx.domain.capture_controller_button("gamepad:button:4") is False
+    ctx.domain.invoke("addShortcut")
+    assert ctx.domain.capture_controller_button("gamepad:button:4") is False
+    ctx.domain.invoke("cancelShortcut")
+    ctx.domain.invoke("addControlShortcut")
+    assert ctx.domain.capture_controller_button("gamepad:button:4") is True
+    assert ctx.domain.state["shortcutSequence"] == "gamepad:button:4"
+    assert "4" in ctx.domain.state["shortcutSequenceLabel"]
+    ctx.domain.invoke("saveShortcut")
+    assert ctx.control.shortcuts()[0].sequence == "gamepad:button:4"
+    assert ctx.domain.state["controlKeysBackgroundAvailable"] is False
+    assert "4" in ctx.domain.state["controlShortcuts"][0]["sequence"]
+    assert ctx.domain.state["controlShortcuts"][0]["sequence"] != "gamepad:button:4"

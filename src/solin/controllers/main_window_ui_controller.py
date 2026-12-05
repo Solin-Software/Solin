@@ -152,6 +152,7 @@ class MainWindowUiContext:
     jw_catalog_thumbnail_session_factory: Any
     jw_songs_store: Any
     memorial_service_factory: Callable[[QObject], Any]
+    control_shortcut_settings: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -458,6 +459,7 @@ class MainWindowUiController:
             zoom_settings=context.zoom_settings,
             auto_share_settings=context.auto_share_settings,
             auto_key_settings=context.auto_key_settings,
+            control_shortcut_settings=context.control_shortcut_settings,
             media_settings=context.media_settings,
             playback_protection=context.playback_protection,
             meeting_schedule_settings=context.meeting_schedule_settings,
