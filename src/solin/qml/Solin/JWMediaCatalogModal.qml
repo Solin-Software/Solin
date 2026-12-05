@@ -256,20 +256,6 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
 
-                    BusyRing {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: modalRoot.hasBridge
-                                 && catalogBridge.isLoading
-                                 && !catalogBridge.catalogComplete
-                    }
-
-                    CheckMark {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: modalRoot.hasBridge
-                                 && catalogBridge.catalogComplete
-                                 && !catalogBridge.isLoading
-                    }
-
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: modalRoot.hasBridge ? catalogBridge.loadStatusText : ""
@@ -280,6 +266,49 @@ Rectangle {
                                  && !catalogBridge.catalogComplete
                         width: Math.min(130, implicitWidth)
                         elide: Text.ElideRight
+                    }
+
+                    Item {
+                        width: 32
+                        height: 32
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        BusyRing {
+                            anchors.centerIn: parent
+                            visible: modalRoot.hasBridge && catalogBridge.isLoading
+                        }
+
+                        AppActionButton {
+                            id: refreshButton
+                            objectName: "jwCatalogRefreshButton"
+                            anchors.fill: parent
+                            visible: modalRoot.hasBridge
+                                     && catalogBridge.catalogComplete
+                                     && !catalogBridge.isLoading
+                            text: qsTranslate("LibraryWidget", "Refresh")
+                            padding: 0
+                            onClicked: {
+                                modalPanel.forceActiveFocus()
+                                catalogBridge.refreshCatalog()
+                            }
+
+                            contentItem: Item {
+                                CheckMark { anchors.centerIn: parent }
+                            }
+
+                            background: Rectangle {
+                                radius: 8
+                                color: refreshButton.down ? modalRoot.surfaceElevated
+                                     : refreshButton.hovered ? modalRoot.hover : "transparent"
+                                border.width: refreshButton.visualFocus ? 1 : 0
+                                border.color: modalRoot.accent
+                            }
+
+                            AppToolTip {
+                                visible: refreshButton.hovered
+                                text: refreshButton.text
+                            }
+                        }
                     }
                 }
 
