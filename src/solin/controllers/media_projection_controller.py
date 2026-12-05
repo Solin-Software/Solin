@@ -172,7 +172,11 @@ class MediaProjectionController:
 
         queue = self._playback.new_queue((record,))
         return self._project_queue_item(
-            queue, keep_expanded=False, start_paused=start_paused, announce_song=announce_song
+            queue,
+            keep_expanded=False,
+            start_paused=start_paused,
+            announce_song=announce_song,
+            reframe_active_image=True,
         )
 
     def on_playlist_project(
@@ -491,7 +495,12 @@ class MediaProjectionController:
         if not self._playback.allow_manual_projection_change(notify=notify):
             return ProjectionResult(ProjectionResultStatus.BLOCKED)
         queue = self._playback.new_queue(playlist, playback_order, index=index)
-        return self._project_queue_item(queue, keep_expanded=keep_expanded, start_paused=start_paused)
+        return self._project_queue_item(
+            queue,
+            keep_expanded=keep_expanded,
+            start_paused=start_paused,
+            reframe_active_image=True,
+        )
 
     def on_playlist_navigate(self, index: int, *, notify: bool = True) -> ProjectionResult:
         queue = self._playback.queue
@@ -510,7 +519,9 @@ class MediaProjectionController:
         keep_expanded: bool,
         start_paused: bool = False,
         announce_song: bool = False,
+        reframe_active_image: bool = False,
     ) -> ProjectionResult:
+        """Open the selected item, allowing direct requests to reframe an active still."""
         item = queue.current_item
         if not item or not (url := str(item.get("url") or "")).strip():
             return ProjectionResult(ProjectionResultStatus.INVALID)
@@ -524,7 +535,7 @@ class MediaProjectionController:
                 queue=queue,
                 keep_expanded=keep_expanded,
                 image_framing=item.get("image_framing"),
-                reframe_active_image=False,
+                reframe_active_image=reframe_active_image,
                 user_initiated=False,
             )
         else:
@@ -682,7 +693,7 @@ class MediaProjectionController:
         if not data or not image.loadFromData(data) or image.width() <= 0 or image.height() <= 0:
             return False
         context = self._context
-        initial_transform = self._prepared_image_transform(data, image_framing)
+        initial_transform = self._prepared_image_transform(image, image_framing)
         if queue is None:
             queue = self._playback.new_queue(())
         origin = self._projection_origin(queue.current_item)
@@ -795,16 +806,11 @@ class MediaProjectionController:
 
     def _prepared_image_transform(
         self,
-        data: bytes,
+        image: QImage,
         record: object,
     ) -> ImageTransform:
         transform = image_transform_from_record(record)
         if transform is None:
-            return IDENTITY_IMAGE_TRANSFORM
-
-        image = QImage()
-        image.loadFromData(data)
-        if image.isNull():
             return IDENTITY_IMAGE_TRANSFORM
 
         try:

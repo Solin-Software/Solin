@@ -912,41 +912,59 @@ def test_prepared_image_framing_is_applied_instantly_and_saved_in_session(tmp_pa
     assert all(surface.transforms == [] for surface in window.windows)
 
 
-def test_reprojecting_same_image_animates_only_changed_prepared_framing(tmp_path):
+@pytest.fixture(params=["playlist", "meeting", "indexed"])
+def project_prepared_image(request):
+    def project(controller, item):
+        if request.param == "meeting":
+            assert controller.on_meeting_media_project(MeetingMedia(
+                mime_type="image/png", file_path=item["url"], label=item["title"],
+                origin_kind="meeting", origin_container_id="collection",
+                origin_item_id=item["id"], image_framing=item.get("image_framing"),
+            )).accepted
+            return
+
+        record = {**item, "origin_kind": "playlist", "origin_container_id": "collection"}
+        if request.param == "indexed":
+            assert controller.project_media_at_index([record]).accepted
+        else:
+            controller.on_playlist_project(item["url"], item["title"], [record], "")
+
+    return project
+
+
+def test_reprojecting_same_image_animates_only_changed_prepared_framing(tmp_path, project_prepared_image):
     window = _WindowStub()
     controller = _controller(window)
     image_path = tmp_path / "prepared.png"
     image = QImage(1600, 900, QImage.Format.Format_ARGB32)
     image.fill(QColor("#ffffff"))
     assert image.save(str(image_path))
-    playlist = [
-        {
-            "url": str(image_path),
-            "title": "Prepared",
-            "type": "image",
-            "image_framing": {
-                "version": 1,
-                "zoom": 1.5,
-                "norm_x": 0.2,
-                "norm_y": 0.0,
-            },
-        }
-    ]
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    item = {
+        "id": "prepared",
+        "url": str(image_path),
+        "title": "Prepared",
+        "type": "image",
+        "image_framing": {"version": 1, "zoom": 1.5, "norm_x": 0.2, "norm_y": 0.0},
+    }
+    project_prepared_image(controller, item)
+    epoch = window.projection_session.presentation_session_id
 
-    playlist[0]["image_framing"] = {
+    item["image_framing"] = {
         "version": 1,
         "zoom": 2.0,
         "norm_x": -0.25,
         "norm_y": 0.1,
     }
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    project_prepared_image(controller, item)
 
     expected = ImageTransform(2.0, -0.25, 0.1)
+    assert window.projection_session.presentation_session_id == epoch
     assert window.projection_session.state["transform"] == (2.0, -0.25, 0.1)
+    assert window.projection_session.image_transform_animate
     assert window.proj_bar.projected_image_transforms == [expected]
     assert len(window.proj_bar.images) == 1
-    assert window.playback.queue.items == tuple(playlist)
+    assert len(window.content_frames) == 1
+    assert window.playback.queue.current_item["image_framing"] == item["image_framing"]
     assert window._navigation.stopped == 1
     assert window.media_ctrl.stopped == 1
     assert window._ndi_service.stopped == 1
@@ -957,7 +975,7 @@ def test_reprojecting_same_image_animates_only_changed_prepared_framing(tmp_path
         assert surface.transforms == [(2.0, -0.25, 0.1, True)]
 
 
-def test_reprojecting_same_image_with_same_framing_reloads_normally(tmp_path):
+def test_reprojecting_same_image_with_same_framing_reloads_normally(tmp_path, project_prepared_image):
     window = _WindowStub()
     controller = _controller(window)
     image_path = tmp_path / "prepared.png"
@@ -970,21 +988,18 @@ def test_reprojecting_same_image_with_same_framing_reloads_normally(tmp_path):
         "norm_x": 0.2,
         "norm_y": 0.0,
     }
-    playlist = [
-        {
-            "url": str(image_path),
-            "title": "Prepared",
-            "type": "image",
-            "image_framing": framing,
-        }
-    ]
+    item = {
+        "id": "prepared", "url": str(image_path), "title": "Prepared", "type": "image", "image_framing": framing,
+    }
 
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    project_prepared_image(controller, item)
+    epoch = window.projection_session.presentation_session_id
+    project_prepared_image(controller, item)
 
+    assert window.projection_session.presentation_session_id != epoch
     assert window.proj_bar.projected_image_transforms == []
     assert len(window.proj_bar.images) == 2
-    assert window.playback.queue.items == tuple(playlist)
+    assert len(window.content_frames) == 2
     assert window._navigation.stopped == 2
     assert len(window._projection_integrations.statuses) == 2
     for surface in window.windows:
@@ -1011,40 +1026,41 @@ def test_unchanged_framing_skips_image_content_comparison():
     )
 
 
-def test_reprojecting_changed_image_content_reloads_normally(tmp_path):
+@pytest.mark.parametrize("change", ["pixels", "occurrence"])
+def test_reprojecting_different_image_reloads_normally(tmp_path, project_prepared_image, change):
     window = _WindowStub()
     controller = _controller(window)
     image_path = tmp_path / "prepared.png"
     image = QImage(1600, 900, QImage.Format.Format_ARGB32)
     image.fill(QColor("#ffffff"))
     assert image.save(str(image_path))
-    playlist = [
-        {
-            "url": str(image_path),
-            "title": "Prepared",
-            "type": "image",
-            "image_framing": {
-                "version": 1,
-                "zoom": 1.5,
-                "norm_x": 0.2,
-                "norm_y": 0.0,
-            },
-        }
-    ]
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    item = {
+        "id": "prepared",
+        "url": str(image_path),
+        "title": "Prepared",
+        "type": "image",
+        "image_framing": {"version": 1, "zoom": 1.5, "norm_x": 0.2, "norm_y": 0.0},
+    }
+    project_prepared_image(controller, item)
+    epoch = window.projection_session.presentation_session_id
 
-    image.fill(QColor("#000000"))
-    assert image.save(str(image_path))
-    playlist[0]["image_framing"] = {
+    if change == "pixels":
+        image.fill(QColor("#000000"))
+        assert image.save(str(image_path))
+    else:
+        item["id"] = "duplicate"
+    item["image_framing"] = {
         "version": 1,
         "zoom": 2.0,
         "norm_x": -0.25,
         "norm_y": 0.1,
     }
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    project_prepared_image(controller, item)
 
+    assert window.projection_session.presentation_session_id != epoch
     assert window.proj_bar.projected_image_transforms == []
     assert len(window.proj_bar.images) == 2
+    assert len(window.content_frames) == 2
     for surface in window.windows:
         assert surface.cleared == 2
         assert len(surface.images) == 2
