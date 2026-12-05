@@ -4,9 +4,10 @@ from unittest.mock import Mock
 import uuid
 
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QDateTime, QObject, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtTest import QSignalSpy
+from PySide6.QtWidgets import QLabel
 
 from solin.controllers.playback_protection_controller import PlaybackProtectionController
 from solin.controllers.projection_playback_operations import ProjectionPlaybackOperations
@@ -17,7 +18,7 @@ from solin.core.media.playback_state import SolinPlaybackState
 from solin.core.media.profile_store import ProfileMediaStore
 from solin.core.media.settings import MediaSettingsStore, ProjectionPlaybackSettingsStore
 from solin.core.projection.image_framing import IDENTITY_IMAGE_TRANSFORM, ImageTransform
-from solin.core.rendering.fonts import FontManager
+from solin.core.timer.models import MediaCountdownPresentation
 from solin.ui.incremental_load import IncrementalLoadState
 import solin.widgets.projection.bar as projection_bar
 from solin.widgets.projection.audio import ProjectionAudioMixin
@@ -100,18 +101,11 @@ def projection_controls(tmp_path, monkeypatch):
             profile_media_store=Mock(spec=ProfileMediaStore),
             media_cache_dir=tmp_path,
             media_info_queue_factory=_ThumbnailQueue,
-            font_manager=Mock(spec=FontManager),
-            yearly_text_provider=lambda: ("", "", ""),
         )
         yield SimpleNamespace(bar=bar, media=media, protection=protection, playback=playback, errors=errors)
     finally:
         if bar is not None:
             bar.overlay_preparation_handle.cancel()
-            # The final construction unit attaches these staged widgets to the overlay.
-            for name in ("overlay_stack", "_overlay_body"):
-                staged = getattr(bar, name, None)
-                if staged is not None and staged.parent() is None:
-                    staged.deleteLater()
             bar.close()
             bar.deleteLater()
         protection.deleteLater()
@@ -119,9 +113,50 @@ def projection_controls(tmp_path, monkeypatch):
         settings.clear()
 
 
+@pytest.mark.parametrize("kind", ["browser", *MediaCountdownPresentation])
+def test_expanded_projection_requests_native_output(projection_controls, kind):
+    bar = projection_controls.bar
+    if kind == "browser":
+        bar.activate_browser_tab("Browser tab")
+    else:
+        bar.activate_timer(QDateTime.currentDateTime().addSecs(90), kind)
+    assert not bar.native_video_output_requested
+
+    bar._expand()
+    assert bar.native_video_output_requested
+    unavailable = bar.video_preview.findChild(QLabel, "NativePreviewUnavailable")
+    assert unavailable is not None and not unavailable.isHidden()
+    bar.set_native_video_output_active(True)
+    assert bar.native_video_output_surface is not None
+    assert unavailable.isHidden()
+    bar.set_native_video_output_active(False)
+    assert not unavailable.isHidden()
+
+    bar._collapse()
+    assert not bar.native_video_output_requested
+
+
+def test_image_editor_retains_framing_without_a_native_output(projection_controls, tmp_path):
+    bar = projection_controls.bar
+    image = QPixmap(320, 180)
+    image.fill(QColor("white"))
+    path = tmp_path / "preview.png"
+    assert image.save(str(path))
+    bar.activate_image("Image", path.read_bytes(), persist_operator_copy=False)
+    bar._expand()
+    framing = bar.preview_content.set_current_transform(ImageTransform(2.0, 0.2, -0.1))
+    assert framing.zoom == 2.0
+    assert not bar.native_video_output_requested
+
+    bar._collapse()
+    bar._expand()
+    assert bar.preview_content.current_transform() == framing
+    assert not bar.native_video_output_requested
+
+
 @pytest.mark.parametrize("initial_enabled", [False, True])
 @pytest.mark.parametrize("item_count", [0, 3])
-@pytest.mark.parametrize("completed_units", range(4))
+@pytest.mark.parametrize("completed_units", range(3))
 def test_protection_changes_preserve_deferred_overlay(
     projection_controls, initial_enabled, item_count, completed_units,
 ):
@@ -439,7 +474,6 @@ def test_preview_idle_path_accepts_only_existing_local_visual_media(tmp_path):
     video.write_bytes(b"video")
     host = type("ProjectionHost", (), {})()
     host._is_audio = False
-    host._is_live_tab = False
     host._mode = "video"
     host._playback = SimpleNamespace(queue=SimpleNamespace(index=0, items=[{"url": str(video)}]))
 

@@ -14834,4 +14834,11 @@ Stop the projection and try again.</source>
 Lopeta heijastaminen ja yritä uudelleen.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Esikatselu ei ole käytettävissä</translation>
+    </message>
+</context>
 </TS>

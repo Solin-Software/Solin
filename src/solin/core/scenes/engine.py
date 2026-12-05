@@ -412,6 +412,7 @@ class LocalCameraDiscovery:
 # Scene-render feeds the engine keeps by channel: the scenes panel's card atlas,
 # plus one per open scene window (``scene_window_channel``).
 SCENE_THUMBNAILS_CHANNEL = "scene-thumbnails"
+THUMBNAIL_FEED_CLOSING = "thumbnail_feed_closing"
 _SCENE_WINDOW_CHANNEL_PREFIX = "scene-window:"
 # A camera's own picture, fitted to the frame, for a preset's still image.
 _CAMERA_STILL_CHANNEL_PREFIX = "camera-still:"
@@ -886,16 +887,17 @@ class SceneEngine(Protocol):
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
 
-    def clear_content_presentation(
+    def set_content_presentation(
         self,
         content_media_epoch: int,
         *,
+        source_kind: ContentSourceKind,
         document_revision: int,
         request_id: str,
         sequence: int,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]:
-        """Publish empty content while retaining presentations borrowed by outputs."""
+        """Publish a content presentation without taking a bus to another scene."""
         ...
 
     def prepare_scene(

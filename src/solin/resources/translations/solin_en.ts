@@ -13434,4 +13434,11 @@ Stop the projection and try again.</source>
 Stop the projection and try again.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Preview unavailable</translation>
+    </message>
+</context>
 </TS>

@@ -14833,4 +14833,11 @@ Stop the projection and try again.</source>
 Stop de projectie en probeer het opnieuw.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Voorbeeld niet beschikbaar</translation>
+    </message>
+</context>
 </TS>

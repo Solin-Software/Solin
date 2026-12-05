@@ -25,6 +25,7 @@ from solin.core.scenes.model import (
     CONTENT_SOURCE_ID,
     DEFAULT_CAMERA_SOURCE_ID,
     FitMode,
+    OutputMode,
     LocalCameraConfig,
     OnvifPtzBinding,
     RtspCameraConfig,
@@ -107,8 +108,8 @@ def test_workspace_factory_cleans_owned_writers_after_an_assertion(tmp_path: Pat
         with _workspace_cleanup_scope(tmp_path) as create:
             first = create(_paths(tmp_path, "first"), seed_names=_names())
             second = create(_paths(tmp_path, "second"), seed_names=_names())
-            first.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
-            second.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+            first.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
+            second.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
             raise AssertionError("simulated assertion failure")
 
     for workspace in (first, second):
@@ -126,6 +127,7 @@ def test_workspace_factory_finalizes_failed_setup_before_temporary_storage(tmp_p
             import pytest
             from tests.conftest import scene_workspace_factory
             from solin.core.scenes.model import BusId
+            from solin.core.scenes.presets import CONTENT_SCENE_ID
             from tests.unit.test_scene_workspace import _names, _paths
 
             queues = []
@@ -147,7 +149,7 @@ def test_workspace_factory_finalizes_failed_setup_before_temporary_storage(tmp_p
             def failed_setup(scene_workspace_factory, tmp_path):
                 workspace = scene_workspace_factory(_paths(tmp_path), seed_names=_names())
                 queues.append(workspace._runtime_persistence)
-                workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+                workspace.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
                 raise RuntimeError("simulated fixture setup failure")
 
             def test_failed_setup(failed_setup):
@@ -199,8 +201,8 @@ def test_workspace_factory_drains_every_writer_when_one_close_raises(
                 raise RuntimeError("simulated runtime close failure")
 
             monkeypatch.setattr(second.runtime, "close", fail_close)
-            first.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
-            second.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+            first.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
+            second.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
 
     for workspace in (first, second):
         assert workspace._runtime_persistence.flush(timeout_seconds=0)
@@ -251,7 +253,7 @@ def test_workspace_factory_joins_a_writer_after_early_controller_close_times_out
             monkeypatch.setattr(queue._repository, "save", save)
             monkeypatch.setattr(queue, "close", lambda: original_close(timeout_seconds=0))
             controller = SceneRuntimeController(workspace, _Projection())
-            workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+            workspace.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
             assert entered.wait(2)
             controller.close()
             assert queue._closing and queue._thread.is_alive()
@@ -300,7 +302,7 @@ def test_workspace_factory_reports_unsaved_state_and_a_still_live_owned_writer(
 
                 monkeypatch.setattr(queue._repository, "save", save)
                 monkeypatch.setattr(queue, "close", lambda: original_close(timeout_seconds=0.05))
-                workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+                workspace.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
                 assert entered.wait(2), "owned writer did not enter the storage call"
 
         if failure == "blocked_writer":
@@ -488,7 +490,7 @@ def test_failed_profile_creation_removes_unpublished_document(
     ]
 
 
-def test_scene_profiles_preserve_output_preferences_when_switching(scene_workspace_factory, tmp_path: Path) -> None:
+def test_scene_profiles_preserve_manual_media_selection_mode_when_switching(scene_workspace_factory, tmp_path: Path) -> None:
     identities = iter(("default-document", "collection-b", "document-b"))
     workspace = scene_workspace_factory(
         _paths(tmp_path),
@@ -496,11 +498,11 @@ def test_scene_profiles_preserve_output_preferences_when_switching(scene_workspa
         identity_factory=lambda: next(identities),
     )
     created = workspace.create_collection("Auditorium")
-    workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+    workspace.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
 
     workspace.activate_collection(created.id)
 
-    assert workspace.runtime.state.output(BusId.MEDIA_WINDOWS).enabled is True
+    assert workspace.runtime.state.output(BusId.MEDIA_WINDOWS).mode is OutputMode.MANUAL
     assert workspace.runtime.state.output(BusId.VIRTUAL_CAMERA).enabled is False
 
 
@@ -542,7 +544,7 @@ def test_activation_commit_failure_rolls_back_catalog_and_runtime(
         identity_factory=lambda: next(identities),
     )
     created = workspace.create_collection("Auditorium")
-    workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+    workspace.runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
     original_state = workspace.runtime.state
     original_save = workspace._catalog_repository.save
     save_calls = 0
@@ -568,7 +570,6 @@ def test_activation_commit_failure_rolls_back_catalog_and_runtime(
     assert persisted_catalog.active_collection_id == DEFAULT_SCENE_COLLECTION_ID
     assert persisted_catalog.pending_collection_id == ""
     assert workspace.runtime.state == original_state
-    workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, False)
 
 
 def test_virtual_camera_blocks_create_switch_and_delete_but_not_rename(scene_workspace_factory, tmp_path: Path) -> None:
@@ -1406,8 +1407,8 @@ def test_fresh_camera_is_retained_empty_without_a_configured_device(scene_worksp
     assert workspace.runtime.state.output(BusId.VIRTUAL_CAMERA).base_scene_id == CAMERA_SCENE_ID
 
 
-def test_profile_activation_restores_independent_bases_and_preserves_enabled_outputs(scene_workspace_factory, tmp_path):
-    from solin.core.scenes.model import ContentCategory, OutputMode
+def test_profile_activation_restores_independent_bases_and_preserves_modes(scene_workspace_factory, tmp_path):
+    from solin.core.scenes.model import ContentCategory
 
     paths = _paths(tmp_path)
     workspace = scene_workspace_factory(paths, seed_names=_names())
@@ -1416,19 +1417,15 @@ def test_profile_activation_restores_independent_bases_and_preserves_enabled_out
     extra = workspace.documents.document.scenes[-1]
     workspace.runtime.select_scene(BusId.MEDIA_WINDOWS, extra.id)
     workspace.runtime.take_scene(BusId.VIRTUAL_CAMERA, CONTENT_SCENE_ID)
-    workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
     other = workspace.create_collection("Other")
     workspace.activate_collection(other.id)
     assert workspace.runtime.state.output(BusId.MEDIA_WINDOWS).base_scene_id == CONTENT_SCENE_ID
     assert workspace.runtime.state.output(BusId.VIRTUAL_CAMERA).base_scene_id == CAMERA_SCENE_ID
-    assert workspace.runtime.state.output(BusId.MEDIA_WINDOWS).enabled
     workspace.runtime.select_scene(BusId.MEDIA_WINDOWS, CAMERA_SCENE_ID)
-    workspace.runtime.set_output_enabled(BusId.MEDIA_WINDOWS, False)
     workspace.activate_collection(first_id)
     assert workspace.runtime.state.output(BusId.MEDIA_WINDOWS).base_scene_id == extra.id
     assert workspace.runtime.state.output(BusId.VIRTUAL_CAMERA).base_scene_id == CONTENT_SCENE_ID
     assert workspace.runtime.state.output(BusId.VIRTUAL_CAMERA).mode is OutputMode.MANUAL
-    assert not any(output.enabled for output in workspace.runtime.state.outputs)
     # Automatic media is temporary: resolving it never persists it as the base.
     assert workspace.runtime.resolve_scene(BusId.MEDIA_WINDOWS, ContentCategory.VIDEO) == CONTENT_SCENE_ID
     workspace.close()
@@ -1436,7 +1433,6 @@ def test_profile_activation_restores_independent_bases_and_preserves_enabled_out
     assert restarted.runtime.resolve_scene(BusId.MEDIA_WINDOWS, ContentCategory.IDLE) == extra.id
     restarted.activate_collection(other.id)
     assert restarted.runtime.state.output(BusId.MEDIA_WINDOWS).base_scene_id == CAMERA_SCENE_ID
-    assert not any(output.enabled for output in restarted.runtime.state.outputs)
 
 
 @pytest.mark.parametrize("mutation", ["name", "geometry", "duplicate", "disabled", "route"])
@@ -1481,7 +1477,7 @@ def test_existing_beta_catalog_without_resources_captures_routes_before_normaliz
     assert not paths.scene_resources_file.exists()
     workspace = scene_workspace_factory(paths, seed_names=replace(_names(), content_source="Solin Content", content_scene="Media", content_layer="Solin Content"))
     assert workspace.runtime.state.revision == 8
-    assert workspace.runtime.state.output(BusId.MEDIA_WINDOWS).enabled
+    assert not workspace.runtime.state.output(BusId.MEDIA_WINDOWS).enabled
     if customized:
         assert workspace.runtime.state.output(BusId.MEDIA_WINDOWS).base_scene_id == CAMERA_SCENE_ID
         assert workspace.runtime.state.output(BusId.VIRTUAL_CAMERA).base_scene_id == raw["scenes"][0]["id"]

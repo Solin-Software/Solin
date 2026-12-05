@@ -205,6 +205,32 @@ def test_close_continues_native_cleanup_when_widget_close_raises(
     assert all(not shiboken6.isValid(obj) for obj in objects)
 
 
+@pytest.mark.parametrize("presentation", list(MediaCountdownPresentation))
+def test_timer_expiration_blink_is_published_as_a_changed_frame(content_factory, presentation) -> None:
+    session = ProjectionSession()
+    frames: list[QImage] = []
+    controller = content_factory(
+        session, _FontManager(), lambda frame: frames.append(QImage(frame)),
+        lambda: ("A yearly quotation", "Reference", "E"),
+        media_epoch_sink=lambda _epoch: None, width=320, height=180,
+    )
+    timer = {"type": "timer", "remaining": 0, "total": 60, "presentation": presentation.value}
+    session.set_state(timer)
+    normal = frames[-1]
+    previous_count = len(frames)
+
+    controller.set_timer_blink(True)
+
+    assert len(frames) == previous_count + 1
+    assert frames[-1] != normal
+    controller.set_timer_blink(False)
+    assert frames[-1] == normal
+    controller.set_timer_blink(True)
+    session.reset_state()
+    session.set_state(timer)
+    assert frames[-1] == normal
+
+
 def test_program_content_publishes_idle_and_timer_surfaces(content_factory) -> None:
     session = ProjectionSession()
     frames: list[QImage] = []

@@ -45,6 +45,7 @@ from solin.core.scenes.model import SceneValidationError
 from solin.core.scenes.recording import RECORDING_RESOLUTIONS
 from solin.core.scenes.engine import (
     SCENE_THUMBNAILS_CHANNEL,
+    THUMBNAIL_FEED_CLOSING,
     LocalCameraModeQuery,
     SceneSourcePreview,
     camera_still_camera_id,
@@ -91,6 +92,7 @@ _MEDIA_AUDIO_POLL_INTERVAL_S = 0.04
 # Each open scene window renders its scene every frame tick; bound how many
 # the app can ask for so a runaway client cannot exhaust the render budget.
 _MAXIMUM_SCENE_WINDOW_FEEDS = 12
+_SCENE_WINDOW_FEED_RETRY_INTERVAL_S = 1.0
 _OUTPUT_POLL_INTERVAL_S = 0.5
 
 
@@ -142,6 +144,13 @@ def _payload_int(payload: Mapping[str, object], field: str, default: int = 0) ->
     if not isinstance(value, (int, float, str)):
         raise SceneIpcError(f"Invalid {field}")
     return int(value)
+
+
+def _content_source_kind(payload: Mapping[str, object]) -> ContentSourceKind:
+    try:
+        return ContentSourceKind(str(payload.get("content_source_kind", "frames")))
+    except ValueError as error:
+        raise SceneIpcError("Invalid content source kind") from error
 
 
 def _content_media_epoch(payload: Mapping[str, object]) -> int | None:
@@ -391,6 +400,7 @@ class LibobsSidecarEngine:
         # lazily from the same factory as the card atlas, so every feed follows
         # the graph through suspend/resume/refresh exactly like the cards do.
         self._scene_window_feeds: dict[str, LibobsThumbnailEgress] = {}
+        self._next_scene_window_feed_retry_at: float | None = None
         self._scene_render_factory: Callable[[], LibobsThumbnailEgress] | None = None
         self._camera_still_factory: Callable[[], LibobsThumbnailEgress] | None = None
         self._content_consumer: Any | None = None
@@ -447,7 +457,6 @@ class LibobsSidecarEngine:
         self._idle_presentations_lock = threading.RLock()
         self._idle_callback: Any | None = None
         self._idle_suspended = False
-        self._render_demand: dict[str, object] = {}
         self._idle_definitions: tuple[str, ...] = ()
         self._idle_transport_health: tuple[str, str, int, tuple[str, ...], str] | None = None
 
@@ -479,7 +488,7 @@ class LibobsSidecarEngine:
         return capabilities
 
     def _boot_runtime(self) -> None:
-        if self._runtime_factory is None or self._runtime_started:
+        if self._runtime_factory is None or self._runtime is not None:
             return
         try:
             runtime = self._runtime_factory()
@@ -574,8 +583,8 @@ class LibobsSidecarEngine:
     def handle(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope | None:
         if request.message_type == "set_editor_source_preview":
             return self._handle_editor_source_preview(request)
-        if request.message_type == "clear_content_presentation":
-            return self._handle_clear_content_presentation(request)
+        if request.message_type == "set_content_presentation":
+            return self._handle_set_content_presentation(request)
         # Remember correlation ids so unsolicited events (recording state) are
         # accepted by the client (it validates session + generation on events).
         self._session_id = request.session_id
@@ -1768,8 +1777,10 @@ class LibobsSidecarEngine:
         bus_id = payload.get("bus_id")
         enabled = bool(payload.get("enabled"))
         if bus_id != "virtual_camera":
-            # media_windows output is driven by set_window_targets; just ack.
-            return _ack(request, applied=True)
+            return _ack(
+                request, applied=False, error_code="invalid_request",
+                error_message="Only the virtual camera can be enabled explicitly",
+            )
         camera = self._virtual_camera
         if not self._runtime_started or camera is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
@@ -1795,7 +1806,9 @@ class LibobsSidecarEngine:
             self._window_output.poll()
         self._poll_camera_recovery()
         self._publish_media_releases()
-        if time.monotonic() >= self._next_output_poll_at:
+        now = time.monotonic()
+        self._retry_scene_window_feed_shutdowns(now)
+        if now >= self._next_output_poll_at:
             self._publish_output_health(poll=True)
 
     def _publish_output_health(
@@ -1872,7 +1885,6 @@ class LibobsSidecarEngine:
                 and (source.get("configuration") or {}).get("mode", "presentation")
                 == "presentation"
             )
-            self._render_demand = _payload_object(payload.get("render_enabled") or {})
             if self._idle_source is not None and (
                 self._idle_definitions
                 or payload.get("idle_screen", IdleScreenState().to_record())
@@ -2049,7 +2061,6 @@ class LibobsSidecarEngine:
         # Only the editor bus gates its preview egress. Delivery outputs keep
         # independent demand and native references.
         payload = request.payload
-        self._render_demand[str(payload.get("bus_id") or "")] = bool(payload.get("enabled"))
         if payload.get("bus_id") == "editor" and self._preview_egress is not None:
             self._preview_egress.set_enabled(bool(payload.get("enabled")))
         self._reconcile_idle_demand()
@@ -2166,7 +2177,7 @@ class LibobsSidecarEngine:
                 feed.refresh_scene_sources()
         self._collect_retired_presentations()
 
-    def _handle_clear_content_presentation(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+    def _handle_set_content_presentation(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
         graph = self._scene_graph
         if not self._runtime_started or graph is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
@@ -2175,37 +2186,36 @@ class LibobsSidecarEngine:
             return _ack(request, applied=False, error_code="session_mismatch",
                         error_message="the content presentation belongs to another process")
         payload = require_payload_fields(
-            request.payload, frozenset({"content_media_epoch"}),
-            message_type="clear content presentation",
+            request.payload, frozenset({"content_media_epoch", "content_source_kind"}),
+            message_type="set content presentation",
         )
         epoch = _content_media_epoch(payload)
         if epoch is None:
             raise SceneIpcError("A content media epoch is required")
+        kind = _content_source_kind(payload)
         if (
             request.document_revision != self._document_revision
             or self._content_presentation_epoch is not None and epoch < self._content_presentation_epoch
         ):
             return _ack(request, applied=False, error_code="stale_request",
                         error_message="the content presentation was superseded")
-        source = self._resolve_content_source(
-            (ContentSourceKind.IDLE, epoch),
-            deadline=request.deadline_monotonic_ms / 1000,
-        )
-        empty = self._ensure_empty_content_source()
-        if source is None or empty is None:
+        binding = (kind, epoch)
+        source = self._resolve_content_source(binding, deadline=request.deadline_monotonic_ms / 1000)
+        media_only_source = self._ensure_empty_content_source() if kind is ContentSourceKind.IDLE else source
+        if source is None or media_only_source is None:
             return _ack(
                 request,
                 applied=False,
                 error_code="source_unavailable",
-                error_message="the idle presentation could not be prepared",
+                error_message="the content presentation could not be prepared",
             )
-        with graph.content_presentation(source, media_only_source=empty) as presentation:
-            if self._current_content_source((ContentSourceKind.IDLE, epoch)) is not source:
+        with graph.content_presentation(source, media_only_source=media_only_source) as presentation:
+            if self._current_content_source(binding) is not source:
                 return _ack(
                     request,
                     applied=False,
                     error_code="stale_request",
-                    error_message="the idle presentation was superseded",
+                    error_message="the content presentation was superseded",
                 )
             # Canonical state is prepared without modifying an outgoing scene.
             self._commit_content_presentation(presentation, preserve_editor=False)
@@ -2240,10 +2250,7 @@ class LibobsSidecarEngine:
         duration_ms = _payload_int(transition, "duration_ms")
         expected_epoch = _content_media_epoch(payload)
         idle_revision = self._idle_source.state.revision if self._idle_source is not None else None
-        try:
-            source_kind = ContentSourceKind(str(payload.get("content_source_kind", "frames")))
-        except ValueError as error:
-            raise SceneIpcError("Invalid content source kind") from error
+        source_kind = _content_source_kind(payload)
         if expected_epoch is not None and source_kind in (
             ContentSourceKind.FRAMES,
             ContentSourceKind.IDLE,
@@ -2436,7 +2443,8 @@ class LibobsSidecarEngine:
         return feeds if self._thumbnail_egress is None else (self._thumbnail_egress, *feeds)
 
     def _handle_set_thumbnail_egress(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
-        if not self._runtime_started or self._thumbnail_egress is None:
+        atlas = self._thumbnail_egress
+        if not self._runtime_started or atlas is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
                         error_message="the libobs runtime is not running")
         payload = request.payload
@@ -2444,73 +2452,104 @@ class LibobsSidecarEngine:
         if not is_scene_render_channel(channel_id):
             return _ack(request, applied=False, error_code="thumbnail_egress_failed",
                         error_message="unknown thumbnail channel")
+        channel_id = cast(str, channel_id)
         descriptor = payload.get("thumbnail_egress")
         scene_ids = payload.get("scene_ids") or []
+        is_atlas = channel_id == SCENE_THUMBNAILS_CHANNEL
+        if not is_atlas and descriptor is None:
+            if self._close_scene_window_feed(channel_id):
+                return _ack(request, applied=True)
+            return _ack(request, applied=False, error_code="thumbnail_egress_failed",
+                        error_message="could not detach the thumbnail channel")
+        egress = atlas if is_atlas else self._scene_window_feeds.get(channel_id)
+        if not is_atlas and egress is not None and egress.closing:
+            if not self._close_scene_window_feed(channel_id):
+                return _ack(request, applied=False, error_code=THUMBNAIL_FEED_CLOSING,
+                            error_message="could not detach the previous thumbnail channel")
+            egress = None
+        attaching = False
         try:
             if not isinstance(scene_ids, (list, tuple)):
                 raise SceneIpcError("Invalid scene_ids")
+            cell_width = _payload_int(payload, "cell_width")
+            cell_height = _payload_int(payload, "cell_height")
             camera_id = camera_still_camera_id(channel_id)
-            if camera_id and descriptor is not None:
+            factory = None
+            if egress is None:
+                if len(self._scene_window_feeds) >= _MAXIMUM_SCENE_WINDOW_FEEDS:
+                    raise SceneIpcError("Too many scene window feeds")
+                factory = self._camera_still_factory if camera_id else self._scene_render_factory
+                if factory is None:
+                    raise SceneIpcError("Thumbnail feed is unavailable")
+            if camera_id:
                 graph = self._scene_graph
                 if graph is None or not graph.prepare_camera_still(camera_id):
                     return _ack(request, applied=False, error_code="camera_unavailable",
                                 error_message="no scene shows that camera")
-            egress = self._scene_render_feed(str(channel_id), create=descriptor is not None)
-            if egress is not None:
-                egress.configure(
-                    descriptor,
-                    tuple(str(scene_id) for scene_id in scene_ids),
-                    _payload_int(payload, "cell_width"),
-                    _payload_int(payload, "cell_height"),
-                )
-            if descriptor is None and channel_id != SCENE_THUMBNAILS_CHANNEL:
-                self._close_scene_window_feed(str(channel_id))
+            if factory is not None:
+                try:
+                    egress = factory()
+                except Exception:  # noqa: BLE001 - roll back the borrowed camera still
+                    self._release_feed_camera_still(channel_id)
+                    raise
+                self._scene_window_feeds[channel_id] = egress
+            assert egress is not None
+            attaching = True
+            if not egress.configure(
+                descriptor, tuple(str(scene_id) for scene_id in scene_ids), cell_width, cell_height,
+            ):
+                raise SceneIpcError("Could not attach the thumbnail feed")
         except Exception:  # noqa: BLE001 - thumbnails must never break the engine
+            if attaching and not is_atlas:
+                self._close_scene_window_feed(channel_id)
             log.warning("could not configure the thumbnail egress", exc_info=True)
             return _ack(request, applied=False, error_code="thumbnail_egress_failed",
                         error_message="could not attach the thumbnail channel")
         return _ack(request, applied=True)
 
-    def _scene_render_feed(self, channel_id: str, *, create: bool) -> LibobsThumbnailEgress | None:
-        if channel_id == SCENE_THUMBNAILS_CHANNEL:
-            return self._thumbnail_egress
+    def _close_scene_window_feed(self, channel_id: str) -> bool:
         feed = self._scene_window_feeds.get(channel_id)
-        if feed is not None or not create:
-            return feed
-        factory = (
-            self._camera_still_factory if camera_still_camera_id(channel_id)
-            else self._scene_render_factory
-        )
-        if factory is None:
-            return None
-        if len(self._scene_window_feeds) >= _MAXIMUM_SCENE_WINDOW_FEEDS:
-            raise SceneIpcError("Too many scene window feeds")
-        feed = factory()
-        self._scene_window_feeds[channel_id] = feed
-        return feed
-
-    def _close_scene_window_feed(self, channel_id: str) -> None:
-        feed = self._scene_window_feeds.pop(channel_id, None)
         if feed is None:
-            return
+            return True
+        retrying = feed.closing
         try:
             feed.shutdown()
         except Exception:  # noqa: BLE001 - a closing window must not break the engine
-            log.warning("scene window feed shutdown errored", exc_info=True)
-            return  # still rendering, perhaps: keep what it renders alive
+            if self._next_scene_window_feed_retry_at is None:
+                self._next_scene_window_feed_retry_at = time.monotonic() + _SCENE_WINDOW_FEED_RETRY_INTERVAL_S
+            log.log(logging.DEBUG if retrying else logging.WARNING,
+                    "scene window feed shutdown errored (%s)", channel_id, exc_info=True)
+            return False
+        del self._scene_window_feeds[channel_id]
+        self._release_feed_camera_still(channel_id)
+        return True
+
+    def _retry_scene_window_feed_shutdowns(self, now: float) -> None:
+        retry_at = self._next_scene_window_feed_retry_at
+        if retry_at is None or now < retry_at:
+            return
+        self._next_scene_window_feed_retry_at = None
+        for channel_id, feed in tuple(self._scene_window_feeds.items()):
+            if feed.closing:
+                self._close_scene_window_feed(channel_id)
+
+    def _release_feed_camera_still(self, channel_id: str) -> None:
         camera_id = camera_still_camera_id(channel_id)
         graph = self._scene_graph
         if camera_id and graph is not None:
-            graph.release_camera_still(camera_id)
+            try:
+                graph.release_camera_still(camera_id)
+            except Exception:  # noqa: BLE001 - the feed no longer borrows the still
+                log.warning("camera still release errored", exc_info=True)
 
     def _prepare_camera_stills(self) -> None:
         """Rebuild the still scenes of open camera feeds after a graph rebuild."""
         graph = self._scene_graph
         if graph is None:
             return
-        for channel_id in self._scene_window_feeds:
+        for channel_id, feed in self._scene_window_feeds.items():
             camera_id = camera_still_camera_id(channel_id)
-            if camera_id:
+            if camera_id and not feed.closing:
                 graph.prepare_camera_still(camera_id)
 
     def _handle_set_window_targets(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
@@ -2620,6 +2659,11 @@ class LibobsSidecarEngine:
                 route.shutdown()
             except Exception:  # noqa: BLE001 - shutdown must not raise out of the sidecar
                 log.warning("projection route shutdown errored", exc_info=True)
+        if self._scene_window_feeds:
+            # Callbacks still borrow graph sources. A subsequent shutdown can
+            # retry removal while the graph and native runtime are still alive.
+            self._runtime_started = False
+            return
         graph, self._scene_graph = self._scene_graph, None
         if graph is not None:
             try:

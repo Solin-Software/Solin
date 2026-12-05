@@ -14834,4 +14834,11 @@ Stop the projection and try again.</source>
 Projektion beenden und erneut versuchen.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Vorschau nicht verfügbar</translation>
+    </message>
+</context>
 </TS>

@@ -2,8 +2,8 @@
 
 Implements the :class:`~solin.controllers.content_frame_ingress_controller._FramePublisher`
 protocol on top of the cross-platform :class:`SharedFrameChannelWriter`, so
-``ContentFrameIngressController`` can push the app's rendered content (timers,
-browser, framed images) to the libobs sidecar as a ``SHARED_MEMORY_BGRA``
+``ContentFrameIngressController`` can push timers, browser frames and stills to
+the libobs sidecar as a ``SHARED_MEMORY_BGRA``
 channel. This is the default publisher for ``ContentFrameIngressController``.
 
 Media files are decoded by libobs (``ffmpeg_source``), not pushed through here —
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Buffer
 
-from solin.core.scenes.content_frame_channel import SharedFrameChannelWriter
+from solin.core.scenes.content_frame_channel import ContentImageFraming, SharedFrameChannelWriter
 from solin.core.scenes.engine import (
     FrameChannelDescriptor,
     FrameChannelTransport,
@@ -37,6 +37,8 @@ class SharedMemoryContentPublisher:
         self._height = int(height)
         self._writer = SharedFrameChannelWriter(self._width, self._height)
         self._sequence = 0
+        self._framing: ContentImageFraming | None = None
+        self._published_image_epoch: int | None = None
         self._descriptor = FrameChannelDescriptor(
             channel_id=_CHANNEL_ID,
             generation=int(generation),
@@ -62,12 +64,24 @@ class SharedMemoryContentPublisher:
         frame_height: int,
         media_epoch: int = 0,
     ) -> int:
+        framing = self._framing
+        is_image = framing is not None and framing.media_epoch == media_epoch and framing.transform is not None
+        if is_image and self._published_image_epoch == media_epoch:
+            # Keep the existing snapshot available for consumers that reconnect.
+            return self._sequence
         self._writer.write(
-            bytes(pixels), stride=frame_width * 4, width=frame_width,
+            memoryview(pixels), stride=frame_width * 4, width=frame_width,
             height=frame_height, media_epoch=media_epoch,
+            is_image=is_image,
         )
+        self._published_image_epoch = media_epoch if is_image else None
         self._sequence += 1
         return self._sequence
+
+    def set_image_framing(self, framing: ContentImageFraming) -> None:
+        if self._framing != framing:
+            self._writer.set_image_framing(framing)
+            self._framing = framing
 
     def close(self) -> None:
         try:

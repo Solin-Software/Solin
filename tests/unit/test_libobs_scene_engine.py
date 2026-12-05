@@ -2679,8 +2679,8 @@ def test_control_traffic_recovers_output_even_when_no_heartbeat_is_sent(monkeypa
     requests = [_request("hello"), _request("set_output_enabled", {
         "bus_id": "virtual_camera", "enabled": True,
     }, sequence=2)]
-    requests.extend(_request("set_output_enabled", {
-        "bus_id": "media_windows", "enabled": True,
+    requests.extend(_request("set_window_targets", {
+        "window_targets": [],
     }, sequence=sequence) for sequence in range(3, 25))
     source = io.BytesIO(b"".join(encode_envelope(request) for request in requests))
     sink = io.BytesIO()
@@ -2797,14 +2797,14 @@ def test_output_health_delivery_failure_is_retried_without_failing_ping(monkeypa
         engine.shutdown()
 
 
-def test_engine_set_output_enabled_other_bus_is_a_noop_ack():
+def test_engine_rejects_explicit_activation_of_media_windows():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
 
     response = engine.handle(_request("set_output_enabled", {"bus_id": "media_windows", "enabled": True}))
-    assert response is not None and response.payload["applied"] is True
-    assert runtime.outputs == []  # media_windows doesn't create a vcam output
+    assert response is not None and response.payload["applied"] is False
+    assert runtime.outputs == []
 
 
 def test_hello_advertises_virtual_camera_when_booted():
@@ -3667,7 +3667,7 @@ def test_clearing_content_publishes_empty_composition_without_mutating_outputs()
     overlay = old_scene.items[1].source
     engine._content_presentation_epoch = 1
     try:
-        response = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        response = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert _ack_from_envelope(response).applied
         empty = graph.content_source
         assert graph.media_only_source.settings["color"] == 0
@@ -3678,7 +3678,7 @@ def test_clearing_content_publishes_empty_composition_without_mutating_outputs()
         assert graph._scenes["s1"].items[1].source is overlay
         assert engine._effective_content_source() is empty
         scenes_after_clear = len(runtime.scenes)
-        response = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        response = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert _ack_from_envelope(response).applied
         assert len(runtime.scenes) == scenes_after_clear
         # Full-state synchronization must keep empty, not resurrect ingress.
@@ -3708,7 +3708,7 @@ def test_empty_source_allocation_failure_preserves_committed_content(monkeypatch
     engine._empty_content_source = None
     monkeypatch.setattr(runtime.ob.Source, "create", fail)
     try:
-        response = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        response = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert not _ack_from_envelope(response).applied
         assert response.payload["error_code"] == "source_unavailable"
         assert graph.scene_source("s1") is before
@@ -3725,7 +3725,7 @@ def test_clear_content_validates_epoch_before_native_mutation(invalid):
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC, "active_scenes": {}}))
     try:
         with pytest.raises(SceneIpcError):
-            engine.handle(_request("clear_content_presentation", {"content_media_epoch": invalid}))
+            engine.handle(_request("set_content_presentation", {"content_media_epoch": invalid, "content_source_kind": "idle"}))
         assert engine._empty_content_source is not None
     finally:
         engine.shutdown()
@@ -3740,9 +3740,9 @@ def test_clear_content_rejects_stale_identity_without_replacing_current_presenta
     engine.handle(_request("hello"))
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC, "active_scenes": {}}))
     engine._content_presentation_epoch = 3
-    request = _request("clear_content_presentation", {"content_media_epoch": 3})
+    request = _request("set_content_presentation", {"content_media_epoch": 3, "content_source_kind": "idle"})
     if stale == "epoch":
-        request = replace(request, payload={"content_media_epoch": 2})
+        request = replace(request, payload={**request.payload, "content_media_epoch": 2})
     elif stale == "revision":
         request = replace(request, document_revision=1)
     elif stale == "session":
@@ -3772,7 +3772,7 @@ def test_content_prepared_before_a_clear_cannot_restore_the_retired_presentation
             "bus_id": "virtual_camera", "scene_id": "s1", "content_media_epoch": 1,
         }))
         assert prepared.message_type == "scene_prepared"
-        cleared = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        cleared = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert _ack_from_envelope(cleared).applied
         empty = engine._scene_graph.content_source
         taken = engine.handle(_request("take_prepared", {

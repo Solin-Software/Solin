@@ -14833,4 +14833,11 @@ Stop the projection and try again.</source>
 Ihinto ang projection at subukang muli.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Hindi available ang preview</translation>
+    </message>
+</context>
 </TS>

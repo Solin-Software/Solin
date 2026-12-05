@@ -14880,4 +14880,11 @@ Stop the projection and try again.</source>
 Zatrzymaj prezentację i spróbuj ponownie.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Podgląd niedostępny</translation>
+    </message>
+</context>
 </TS>

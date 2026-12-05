@@ -12,9 +12,6 @@ from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QMessageBox
 
-from ..core.foundation.constants import (
-    ALLOW_ZOOM_PAN_ON_LIVE_TAB,
-)
 from ..core.media.duration import normalize_duration_ticks
 from ..core.media.formats import MediaKind, media_kind_from_path
 from ..core.media.playback_request import (
@@ -175,7 +172,11 @@ class MediaProjectionController:
 
         queue = self._playback.new_queue((record,))
         return self._project_queue_item(
-            queue, keep_expanded=False, start_paused=start_paused, announce_song=announce_song
+            queue,
+            keep_expanded=False,
+            start_paused=start_paused,
+            announce_song=announce_song,
+            reframe_active_image=True,
         )
 
     def on_playlist_project(
@@ -386,12 +387,8 @@ class MediaProjectionController:
             for projection_window in context.projection_windows():
                 projection_window.clear()
             live_tab_title = _tr(_LIVE_TAB_SOURCE)
-            context.projection_bar.activate_image(live_tab_title)
-            context.projection_bar.hide_add_to_destination_action()
-            context.projection_bar.set_live_tab_mode(True)
+            context.projection_bar.activate_browser_tab(live_tab_title)
             self._session.set_state({"type": "browser", "title": live_tab_title})
-            if not ALLOW_ZOOM_PAN_ON_LIVE_TAB:
-                context.projection_bar.preview_content.set_image_mode(False)
             self._handlers.update_projection_status(
                 True,
                 live_tab_title,
@@ -403,7 +400,6 @@ class MediaProjectionController:
                 projection_window.show_image_from_qimage(frame, cache_pixmap=False)
             else:
                 projection_window.show_image_from_pixmap(frame)
-        context.projection_bar.update_tab_live_preview(frame)
         context.content_frame_sink(frame)
 
     def on_image_apply_transform(self, zoom: float, norm_x: float, norm_y: float) -> None:
@@ -499,7 +495,12 @@ class MediaProjectionController:
         if not self._playback.allow_manual_projection_change(notify=notify):
             return ProjectionResult(ProjectionResultStatus.BLOCKED)
         queue = self._playback.new_queue(playlist, playback_order, index=index)
-        return self._project_queue_item(queue, keep_expanded=keep_expanded, start_paused=start_paused)
+        return self._project_queue_item(
+            queue,
+            keep_expanded=keep_expanded,
+            start_paused=start_paused,
+            reframe_active_image=True,
+        )
 
     def on_playlist_navigate(self, index: int, *, notify: bool = True) -> ProjectionResult:
         queue = self._playback.queue
@@ -518,7 +519,9 @@ class MediaProjectionController:
         keep_expanded: bool,
         start_paused: bool = False,
         announce_song: bool = False,
+        reframe_active_image: bool = False,
     ) -> ProjectionResult:
+        """Open the selected item, allowing direct requests to reframe an active still."""
         item = queue.current_item
         if not item or not (url := str(item.get("url") or "")).strip():
             return ProjectionResult(ProjectionResultStatus.INVALID)
@@ -532,7 +535,7 @@ class MediaProjectionController:
                 queue=queue,
                 keep_expanded=keep_expanded,
                 image_framing=item.get("image_framing"),
-                reframe_active_image=False,
+                reframe_active_image=reframe_active_image,
                 user_initiated=False,
             )
         else:
@@ -690,7 +693,7 @@ class MediaProjectionController:
         if not data or not image.loadFromData(data) or image.width() <= 0 or image.height() <= 0:
             return False
         context = self._context
-        initial_transform = self._prepared_image_transform(data, image_framing)
+        initial_transform = self._prepared_image_transform(image, image_framing)
         if queue is None:
             queue = self._playback.new_queue(())
         origin = self._projection_origin(queue.current_item)
@@ -803,16 +806,11 @@ class MediaProjectionController:
 
     def _prepared_image_transform(
         self,
-        data: bytes,
+        image: QImage,
         record: object,
     ) -> ImageTransform:
         transform = image_transform_from_record(record)
         if transform is None:
-            return IDENTITY_IMAGE_TRANSFORM
-
-        image = QImage()
-        image.loadFromData(data)
-        if image.isNull():
             return IDENTITY_IMAGE_TRANSFORM
 
         try:

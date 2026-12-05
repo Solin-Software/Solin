@@ -568,7 +568,6 @@ def test_runtime_repository_recovers_a_stale_manual_scene_after_offline_edit(
         repository.load_or_create(document),
         store=repository,
     )
-    runtime.set_output_enabled(BusId.MEDIA_WINDOWS, True)
     stale = runtime.take_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
     edited = SceneDocumentService(document).delete_scene(CONTENT_SCENE_ID)
 
@@ -578,30 +577,35 @@ def test_runtime_repository_recovers_a_stale_manual_scene_after_offline_edit(
     assert recovered.revision == stale.revision + 1
     assert output.mode is OutputMode.MANUAL
     assert output.base_scene_id == CAMERA_SCENE_ID
-    assert output.enabled
 
 
-@pytest.mark.parametrize("version", [1, 2, 3])
-def test_repository_converts_beta_runtime_preserving_independent_selections(tmp_path, version) -> None:
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
+def test_repository_drops_legacy_media_activation_and_preserves_selections(tmp_path, version) -> None:
     import json
 
     document = _document()
     state = create_initial_runtime_state(document).to_record()
     state["schema_version"] = version
     for output in state["outputs"]:
-        output["manual_scene_id"] = output.pop("base_scene_id")
+        if version < 4:
+            output["manual_scene_id"] = output.pop("base_scene_id")
         output["mode"] = "manual"
         output["enabled"] = True
     repository = SceneRuntimeRepository(tmp_path / "runtime.json")
-    repository.path.write_text(json.dumps(state), encoding="utf-8")
+    record = {"schema_version": 4, "states": [state]} if version == 4 else state
+    repository.path.write_text(json.dumps(record), encoding="utf-8")
     restored = repository.load_or_create(document)
     assert restored.schema_version == 4
     assert restored.output(BusId.MEDIA_WINDOWS).base_scene_id == CONTENT_SCENE_ID
     assert restored.output(BusId.VIRTUAL_CAMERA).base_scene_id == CAMERA_SCENE_ID
-    assert all(output.mode is OutputMode.MANUAL and output.enabled for output in restored.outputs)
+    assert all(output.mode is OutputMode.MANUAL for output in restored.outputs)
+    assert restored.output(BusId.VIRTUAL_CAMERA).enabled
+    assert not restored.output(BusId.MEDIA_WINDOWS).enabled
+    assert "enabled" not in restored.output(BusId.MEDIA_WINDOWS).to_record()
     assert repository.load_or_create(document) == restored
-    with pytest.raises(SceneValidationError):
-        SceneRuntimeState.from_record(state)
+    if version < 4:
+        with pytest.raises(SceneValidationError):
+            SceneRuntimeState.from_record(state)
 
 
 def test_selecting_a_scene_restores_automation_on_a_pinned_output() -> None:
