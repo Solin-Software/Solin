@@ -24,12 +24,9 @@ jobs:
         with:
           python-version: "3.13.17"
       - run: python -m pip install -r requirements-dev.txt -e .
-      - name: Create while QML reports readiness with no URL
+
+      - name: Verify QML loading with the production fix
         run: |
           ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 10 --mode early-ready --page complete --stop-after-toolbar --expect native-crash
-      - name: Create after Qt resolves the URL
-        if: success() || failure()
-        run: |
-          ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 10 --mode resolved-url --page complete --stop-after-toolbar --expect controlled
+          python -m pytest tests/contract/test_package_qml_runtime.py tests/contract/test_qml_host_contract.py tests/unit/test_qml_loader.py -q
+          python -m scripts.diag_qml_incubation --repeats 10 --mode baseline --page complete --stop-after-toolbar --expect controlled
