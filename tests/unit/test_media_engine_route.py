@@ -22,7 +22,7 @@ from solin.core.scenes.media_control import (
     MediaPlaybackNativeState,
     MediaPlaybackState,
 )
-from solin.core.scenes.process_engine import SceneEngineRequestTimeoutError
+from solin.core.scenes.process_engine import SceneEngineCommandRejectedError, SceneEngineRequestTimeoutError
 
 
 def _app():
@@ -348,6 +348,7 @@ class _FakeEngine:
         self.calls: list = []
         self.opens: list[Future] = []
         self.controls: list[Future] = []
+        self.audio_activity_updates: list[Future] = []
 
     def open_media(self, path, **kwargs):
         source_id = uuid4().hex
@@ -368,7 +369,9 @@ class _FakeEngine:
 
     def set_media_audio_activity(self, enabled, **kwargs):
         self.calls.append(("set_media_audio_activity", enabled, kwargs))
-        return Future()
+        pending = Future()
+        self.audio_activity_updates.append(pending)
+        return pending
 
 
 @pytest.mark.parametrize(
@@ -443,6 +446,59 @@ def test_audio_activity_demand_survives_engine_start_and_updates_an_open_source(
     assert engine.calls[-1][2]["monitor_audio_activity"] is True
     route.set_audio_activity_enabled(False)
     assert engine.calls[-1][:2] == ("set_media_audio_activity", False)
+
+
+@pytest.mark.parametrize("failure", ["timeout", "expired", "unavailable"])
+def test_audio_activity_retries_a_transient_failure_without_reopening(failure):
+    app = _app()
+    engine = _FakeEngine()
+    engine.health = SimpleNamespace(status=SceneEngineStatus.READY)
+    route = SceneEngineMediaRoute(engine)
+    route.open(
+        "/c.mp4", is_local_file=True, autoplay=True, volume_percent=100,
+        speed_percent=100, trim_start_ms=0, trim_end_ms=0,
+    )
+
+    route.set_audio_activity_enabled(True)
+    first = engine.audio_activity_updates[0]
+    if failure == "timeout":
+        first.set_exception(SceneEngineRequestTimeoutError("timed out"))
+    elif failure == "expired":
+        first.set_exception(SceneEngineCommandRejectedError("deadline_exceeded"))
+    else:
+        first.set_result(SceneEngineAck("first", "session", "generation", 0, 0, False, "runtime_unavailable"))
+    app.processEvents()
+
+    assert [call[1] for call in engine.calls if call[0] == "set_media_audio_activity"] == [True, True]
+    assert len(engine.opens) == 1
+
+    engine.audio_activity_updates[1].set_exception(SceneEngineRequestTimeoutError("timed out again"))
+    app.processEvents()
+    assert len(engine.audio_activity_updates) == 2
+
+    route.set_audio_activity_enabled(True)
+    engine.audio_activity_updates[2].set_result(SceneEngineAck("third", "session", "generation", 0, 0, True))
+    app.processEvents()
+    route.set_audio_activity_enabled(True)
+    assert len(engine.audio_activity_updates) == 3
+
+
+def test_audio_activity_late_failures_do_not_override_the_latest_confirmation():
+    app = _app()
+    engine = _FakeEngine()
+    engine.health = SimpleNamespace(status=SceneEngineStatus.READY)
+    route = SceneEngineMediaRoute(engine)
+
+    route.set_audio_activity_enabled(True)
+    route.set_audio_activity_enabled(False)
+    route.set_audio_activity_enabled(True)
+    engine.audio_activity_updates[2].set_result(SceneEngineAck("third", "session", "generation", 0, 0, True))
+    engine.audio_activity_updates[1].set_exception(SceneEngineRequestTimeoutError("timed out"))
+    engine.audio_activity_updates[0].set_exception(SceneEngineRequestTimeoutError("timed out"))
+    app.processEvents()
+    route.set_audio_activity_enabled(True)
+
+    assert [call[1] for call in engine.calls] == [True, False, True]
 
 
 @pytest.mark.parametrize("stop_before_open", [False, True])

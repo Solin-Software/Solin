@@ -54,7 +54,7 @@ int64_t audio_input_position(std::FILE* file) {
 
 BoundedAudioInput::BoundedAudioInput(FFmpeg& api, const std::string& path, Deadline& deadline)
     : api_(api), deadline_(deadline),
-      file_(open_audio_input(std::filesystem::u8path(path)), std::fclose) {
+      file_(open_audio_input(std::filesystem::u8path(path))) {
     if (!file_ || seek_audio_input(file_.get(), 0, SEEK_END) != 0)
         throw Failure("format", "audio_input_unavailable", "Cannot open seekable audio input");
     size_ = audio_input_position(file_.get());

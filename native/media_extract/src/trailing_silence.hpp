@@ -17,12 +17,16 @@ class BoundedAudioInput final {
     void attach(AVFormatContext& format) const;
 
   private:
+    struct FileCloser {
+        void operator()(std::FILE* file) const noexcept { std::fclose(file); }
+    };
+
     static int read(void* opaque, uint8_t* buffer, int count);
     static int64_t seek(void* opaque, int64_t offset, int whence);
 
     FFmpeg& api_;
     Deadline& deadline_;
-    std::unique_ptr<std::FILE, decltype(&std::fclose)> file_;
+    std::unique_ptr<std::FILE, FileCloser> file_;
     int64_t size_ = 0;
     int64_t position_ = 0;
     int remaining_ = 64 * 1024 * 1024;
