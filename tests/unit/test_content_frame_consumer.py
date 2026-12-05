@@ -7,13 +7,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from solin.core.projection.image_framing import ImageTransform
 from solin.core.scenes import content_frame_channel, content_frame_consumer
-from solin.core.scenes.content_frame_channel import ContentFrame
+from solin.core.scenes.content_frame_channel import ContentFrame, ContentImageFraming
 
 
 class _Reader:
     def __init__(self, events: list[str]) -> None:
         self.frames: deque[ContentFrame] = deque()
+        self.framing: tuple[int, ContentImageFraming] | None = None
         self.events = events
         self.second_read = threading.Event()
         self.read_count = 0
@@ -24,6 +26,9 @@ class _Reader:
             self.second_read.set()
         self.events.append("read")
         return self.frames.popleft() if self.frames else None
+
+    def read_image_framing(self) -> tuple[int, ContentImageFraming] | None:
+        return self.framing
 
     def close(self) -> None:
         self.events.append("reader closed")
@@ -109,6 +114,62 @@ def consumer(monkeypatch):
 
 def _frame(value: int, epoch: int) -> ContentFrame:
     return ContentFrame(bytes([value]) * 16, 2, 2, 8, epoch)
+
+
+def test_same_image_updates_framing_without_upload_and_freezes_when_superseded(consumer, monkeypatch):
+    instance, reader, source, _events, _run = consumer
+    viewports = []
+
+    class Viewport:
+        def __init__(self, _ob, textures, *_args, **_kwargs):
+            self.source = textures[0].owner.source
+            self.targets = []
+            self.frozen = False
+            viewports.append(self)
+
+        def set_target(self, transform, *, animate):
+            self.targets.append((transform, animate))
+
+        def freeze(self):
+            self.frozen = True
+
+        def release(self):
+            source.release()
+
+    instance._runtime = SimpleNamespace(ob=None)
+    monkeypatch.setattr(content_frame_consumer, "LibobsImageFraming", Viewport)
+    reader.frames.append(ContentFrame(bytes([1]) * 16, 2, 2, 8, 1, is_image=True))
+    # The reader can see the new pixels while the transform metadata is mid-write.
+    reader.framing = 2, ContentImageFraming(1, 2, 2, None, False)
+    assert not instance.pump_once()
+    assert instance.source_for_epoch(1) is None
+    reader.framing = 4, ContentImageFraming(1, 2, 2, ImageTransform(1, 0, 0), False)
+    assert instance.pump_once()
+    assert instance.source_for_epoch(1) is source.source
+    zoom = ImageTransform(2, 0.1, -0.2)
+    reader.framing = 6, ContentImageFraming(1, 2, 2, zoom, True)
+    assert not instance.pump_once()
+    assert viewports[0].targets == [(zoom, True)]
+    assert source.uploads == [(1, True)]
+
+    # An idle or native-video presentation may have no replacement BGRA frame.
+    reader.framing = 8, ContentImageFraming(2, 2, 2, None, False)
+    assert not instance.pump_once()
+    assert viewports[0].frozen
+    assert instance.source_for_epoch(1) is source.source
+    assert source.released == 0
+
+
+def test_still_retries_transient_native_failure_without_needing_another_frame(consumer, monkeypatch):
+    instance, reader, source, _events, _run = consumer
+    retries = iter((None, source))
+    monkeypatch.setattr(instance, "_upload_image", lambda *_: next(retries))
+    reader.framing = 2, ContentImageFraming(1, 2, 2, ImageTransform(1, 0, 0), False)
+    reader.frames.append(ContentFrame(bytes([1]) * 16, 2, 2, 8, 1, is_image=True))
+    assert not instance.pump_once()
+    assert instance.source_for_epoch(1) is None
+    assert instance.pump_once()
+    assert instance.source_for_epoch(1) is source.source
 
 
 def test_epoch_deadline_expires_while_native_upload_is_blocked(consumer):

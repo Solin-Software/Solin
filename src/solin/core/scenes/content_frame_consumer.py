@@ -4,7 +4,7 @@ Given a ``content_ingress`` :class:`FrameChannelDescriptor`, this opens the
 shared-memory channel (:mod:`content_frame_channel`), creates a
 ``solin_frame_source`` in the libobs runtime, and pumps BGRA frames from the
 channel into that source on a background thread so the app's rendered content
-(timers, browser, framed images) composites like any other source. The idle
+(timers, browser, still images) composites like any other source. The idle
 screen has a separate session-owned native producer.
 
 Each presentation epoch has its own frame source. New epochs cannot overwrite
@@ -19,6 +19,9 @@ import threading
 import time
 from functools import partial
 from typing import Any, Callable
+
+from solin.core.scenes.content_frame_channel import ContentFrame, ContentImageFraming
+from solin.core.scenes.libobs_image_framing import ImageTexture, LibobsImageFraming, image_texture_tiles
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +65,10 @@ class ContentFrameConsumer:
         self._pump_lock = threading.Lock()
         self._condition = threading.Condition()
         self._media_epoch: int | None = None
+        self._image_frame_waiting: ContentFrame | None = None
+        self._image_upload_retry: ContentFrame | None = None
+        self._framing: ContentImageFraming | None = None
+        self._framing_sequence = 0
 
     @property
     def handle_token(self) -> str | None:
@@ -152,42 +159,116 @@ class ContentFrameConsumer:
             frame_source = self._frame_source
             if self._stop.is_set() or reader is None or frame_source is None:
                 return False
+            self._accept_framing(reader, frame_source)
             frame = reader.read_latest()
+            retry, self._image_upload_retry = self._image_upload_retry, None
+            if frame is None:
+                frame = self._image_frame_waiting or retry
             if frame is None:
                 return False
+            self._image_frame_waiting = None
             with self._condition:
                 previous_epoch = self._media_epoch
             if previous_epoch is not None and frame.media_epoch < previous_epoch:
                 return False
+            if frame.media_epoch == previous_epoch and isinstance(frame_source, LibobsImageFraming):
+                return False  # One still per epoch, even when a new consumer requests it.
+            framing = self._framing if frame.is_image else None
+            if frame.is_image and (
+                framing is None or framing.media_epoch != frame.media_epoch or framing.transform is None
+            ):
+                if self._framing is None or self._framing.media_epoch <= frame.media_epoch:
+                    self._image_frame_waiting = frame
+                return False
             new_epoch = previous_epoch is not None and frame.media_epoch != previous_epoch
+            previous_source = frame_source
             if new_epoch:
                 frame_source = self._frame_source_factory(
                     self._runtime, f"solin-content-{frame.media_epoch}",
                 )
                 if frame_source is None:
+                    self._retry_image_upload(frame, retry)
                     return False
             try:
-                uploaded = frame_source.push_bgra(
-                    frame.data, frame.width, frame.height, frame.stride,
-                    reset=frame.media_epoch != previous_epoch,
-                )
+                if framing is not None:
+                    uploaded = self._upload_image(frame_source, frame, framing)
+                else:
+                    uploaded = frame_source if frame_source.push_bgra(
+                        frame.data, frame.width, frame.height, frame.stride,
+                        reset=frame.media_epoch != previous_epoch,
+                    ) else None
+                if uploaded is None:
+                    if new_epoch:
+                        self._release_unpublished(frame_source)
+                    self._retry_image_upload(frame, retry)
+                    return False
+                frame_source = uploaded
             except Exception:  # noqa: BLE001 - release new epoch source before re-raising
                 if new_epoch:
                     self._release_unpublished(frame_source)
+                self._retry_image_upload(frame, retry)
                 raise
-            if not uploaded:
-                if new_epoch:
-                    self._release_unpublished(frame_source)
-                return False
+            if new_epoch and isinstance(previous_source, LibobsImageFraming):
+                previous_source.freeze()
             with self._condition:
                 if new_epoch:
                     self._sources.append(frame_source)
+                elif frame_source is not previous_source:
+                    # The viewport now owns the original frame source.
+                    self._sources[self._sources.index(previous_source)] = frame_source
                 if self._stop.is_set():
                     return False
                 self._frame_source = frame_source
                 self._media_epoch = frame.media_epoch
                 self._condition.notify_all()
                 return True
+
+    def _retry_image_upload(self, frame: ContentFrame, previous_retry: ContentFrame | None) -> None:
+        # A still has no next frame to recover from a transient native failure.
+        if frame.is_image and not self._stop.is_set():
+            if frame is previous_retry:
+                log.warning("Could not prepare the projected image for epoch %s", frame.media_epoch)
+            else:
+                self._image_upload_retry = frame
+
+    def _upload_image(
+        self, first_source: Any, frame: ContentFrame, framing: ContentImageFraming,
+    ) -> LibobsImageFraming | None:
+        textures: list[ImageTexture] = []
+        name = f"solin-content-{frame.media_epoch}"
+        viewport = None
+        try:
+            for x, y, tile in image_texture_tiles(frame):
+                owner = first_source if not textures else self._frame_source_factory(
+                    self._runtime, f"{name}-tile-{x}-{y}",
+                )
+                if owner is None:
+                    return None
+                textures.append(ImageTexture(x, y, owner))
+                if not owner.push_bgra(tile.data, tile.width, tile.height, tile.stride, reset=True):
+                    return None
+            viewport = LibobsImageFraming(
+                self._runtime.ob, tuple(textures), name, frame.width, frame.height, framing,
+                cancelled=self._stop,
+            )
+            return viewport
+        finally:
+            if viewport is None:
+                for texture in reversed(textures[1:]):
+                    self._release_unpublished(texture.owner)
+
+    def _accept_framing(self, reader: Any, source: Any) -> None:
+        snapshot: tuple[int, ContentImageFraming] | None = reader.read_image_framing()
+        if snapshot is None or snapshot[0] == self._framing_sequence:
+            return
+        sequence, framing = snapshot
+        self._framing_sequence = sequence
+        self._framing = framing
+        if isinstance(source, LibobsImageFraming):
+            if framing.media_epoch == self._media_epoch and framing.transform is not None:
+                source.set_target(framing.transform, animate=framing.animate)
+            elif self._media_epoch is not None and framing.media_epoch > self._media_epoch:
+                source.freeze()
 
     def wait_for_epoch(self, media_epoch: int, *, deadline: float) -> bool:
         """Wait for the requested presentation's first GPU upload, within the IPC deadline."""
@@ -238,6 +319,11 @@ class ContentFrameConsumer:
             with self._condition:
                 sources, self._sources = self._sources, []
                 self._frame_source = None
+                self._image_frame_waiting = None
+                self._image_upload_retry = None
+            for source in sources:
+                if isinstance(source, LibobsImageFraming):
+                    source.freeze()
             reader, self._reader = self._reader, None
             if reader is not None:
                 try:

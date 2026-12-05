@@ -291,9 +291,6 @@ def _image_framing_ingress_observation(
                 "media_epoch": ingress._media_epoch,
                 "requested_transform": ingress._image_transform,
                 "pending_transform": ingress._pending_image_transform,
-                "animation_current": ingress._animation.current,
-                "animation_target": ingress._animation.target,
-                "animation_active": ingress._animation.is_active,
                 "frame_pending": ingress._pending_frame is not None,
                 "retained_epoch": (
                     ingress._retained_frame[1] if ingress._retained_frame is not None else None
@@ -639,6 +636,10 @@ def test_thumbnail_only_applies_image_opened_before_its_feed(
         assert _wait_for(lambda: bool(controller.applied_scenes), application=application, timeout=15)
         projection.set_state({"type": "image"})
         ingress.begin_presentation(projection.presentation_session_id)
+        ingress.set_image_transform(
+            ImageTransform(1.4, 0.0, 0.0), media_epoch=projection.presentation_session_id,
+            canvas_width=320, canvas_height=180, animate=False,
+        )
         image = QImage(160, 90, QImage.Format.Format_ARGB32)
         image.fill(QColor("#00ff00"))
         ingress.submit_frame(image)
@@ -702,6 +703,7 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
     content = ProgramContentController(
         projection, _FontManager(), ingress.submit_frame, lambda: ("", "", ""),
         media_epoch_sink=ingress.begin_presentation,
+        image_transform_sink=ingress.set_image_transform,
         width=_TRANSITION_CANVAS[0], height=_TRANSITION_CANVAS[1],
         parent=qt_object_owner,
     )
@@ -755,6 +757,10 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
                 window_feed, x=160, y=90, expected=bytes((0, 255, 0, 255)),
             ) is not None
         time.sleep(0.7)
+        projection.update_image_transform((1.4, 0.4, 0.0), animate=True)
+        assert _wait_for_pixel(
+            program, x=2, y=_TRANSITION_CANVAS[1] // 2, expected=bytes((0, 0, 0, 255)),
+        ) is not None
         with _record_program_centers(program) as samples:
             projection.reset_state()
             # Allow ingress to deliver idle's transparent frame while Qt has not
@@ -2592,6 +2598,130 @@ def test_native_bgra_frames_preserve_color_and_transparency_across_opacity_chang
     _run_native_readback("_assert_native_bgra_opacity_changes")
 
 
+def test_native_image_viewport_preserves_alpha_and_clips_before_layer_placement() -> None:
+    _run_native_readback("_assert_native_image_viewport")
+
+
+def test_native_image_viewport_supports_panoramas_larger_than_a_gpu_texture() -> None:
+    _run_native_readback("_assert_native_image_panorama")
+
+
+def _assert_native_image_panorama() -> None:
+    from solin.core.media.obs_runtime import ObsRuntime
+    from solin.core.media.obs_source_render import render_source_to_bgra, shutdown
+    from solin.core.scenes.content_frame_channel import ContentImageFraming
+    from solin.core.scenes.content_frame_consumer import ContentFrameConsumer
+
+    runtime = ObsRuntime()
+    publisher = SharedMemoryContentPublisher(64, 64)
+    consumer = ContentFrameConsumer(runtime, {"handle_token": publisher.descriptor.handle_token,
+                                              "width": 64, "height": 64})
+    callback = None
+    frames = SimpleQueue()
+    try:
+        runtime.ensure_started(width=64, height=64)
+        assert consumer.start()
+        width, height = 20_480, 192
+        red, green = bytes((0, 0, 255, 255)), bytes((0, 255, 0, 255))
+        row = red * 8192 + green * (width - 8192)
+        publisher.set_image_framing(ContentImageFraming(1, 64, 64, ImageTransform(3, 0, 0), False))
+        publisher.publish(row * height, frame_width=width, frame_height=height, media_epoch=1)
+        assert consumer.wait_for_epoch(1, deadline=time.monotonic() + 5)
+        source = consumer.source_for_epoch(1)
+        assert source is not None
+
+        def sample(_width, _height):
+            frames.put(render_source_to_bgra(source, 64, 64, canvas_width=64, canvas_height=64))
+
+        def pixels_at(*positions):
+            result = frames.get(timeout=5)
+            assert result is not None
+            data, stride = result
+            return tuple(data[32 * stride + x * 4:32 * stride + (x + 1) * 4] for x in positions)
+
+        callback = runtime.ob.add_main_render_callback(sample)
+        pixels = pixels_at(8, 32, 51, 56)
+        assert all(_program_pixel_matches(actual, wanted)
+                   for actual, wanted in zip(pixels, (red, green, green, green), strict=True)), pixels
+
+        # An instant jump would skip this intermediate frame. Apply a new
+        # target before the first pan finishes and observe the reverse motion.
+        publisher.set_image_framing(ContentImageFraming(1, 64, 64, ImageTransform(3, 0.6, 0), True))
+        assert _wait_for(lambda: pixels_at(24, 40) == (red, green), timeout=4)
+        publisher.set_image_framing(ContentImageFraming(1, 64, 64, ImageTransform(3, 0, 0), True))
+        assert _wait_for(lambda: pixels_at(8, 16) == (red, green), timeout=4)
+    finally:
+        if callback is not None:
+            runtime.ob.remove_main_render_callback(callback)
+        consumer.stop()
+        publisher.close()
+        shutdown()
+        runtime.shutdown()
+
+
+def _assert_native_image_viewport() -> None:
+    from solin.core.media.obs_frame_source import create_frame_source
+    from solin.core.media.obs_runtime import ObsRuntime
+    from solin.core.media.obs_source_render import render_source_to_bgra, shutdown
+    from solin.core.scenes.content_frame_channel import ContentImageFraming
+    from solin.core.scenes.libobs_image_framing import ImageTexture, LibobsImageFraming
+
+    runtime = ObsRuntime()
+    raw = image = parent = item = callback = None
+    frames = SimpleQueue()
+    try:
+        runtime.ensure_started(width=64, height=64)
+        raw = create_frame_source(runtime, "viewport-input")
+        assert raw is not None
+        assert raw.push_bgra(bytes((32, 64, 224, 128)) * 32 * 64, 32, 64, 128, reset=True)
+        image = LibobsImageFraming(
+            runtime.ob, (ImageTexture(0, 0, raw),), "authored-viewport", 32, 64,
+            ContentImageFraming(1, 64, 64, ImageTransform(2, 0, 0), True),
+        )
+        parent = runtime.ob.Scene.create_private("viewport-parent")
+        item = parent.add(image.source)
+        item.set_transform(runtime.ob.TransformInfo(pos=(16, 16), scale=(0.5, 0.5)))
+
+        def sample(_width, _height):
+            frames.put(render_source_to_bgra(
+                parent.as_source(), 64, 64, canvas_width=64, canvas_height=64,
+            ))
+
+        callback = runtime.ob.add_main_render_callback(sample)
+        expected = bytes((16, 32, 112, 128))
+        clear = bytes(4)
+        with_center = None
+
+        def measure() -> bool:
+            nonlocal with_center
+            try:
+                frame = frames.get_nowait()
+            except Empty:
+                return False
+            if frame is None:
+                return False
+            data, stride = frame
+            with_center = tuple(data[y * stride + x * 4:y * stride + (x + 1) * 4]
+                                for x, y in ((32, 32), (32, 12), (32, 52), (24, 24)))
+            return with_center[0] == expected
+
+        assert _wait_for(measure), with_center
+        assert with_center == (expected, clear, clear, expected)
+    finally:
+        if callback is not None:
+            runtime.ob.remove_main_render_callback(callback)
+        if item is not None:
+            item.release()
+        if parent is not None:
+            parent.release()
+        if image is not None:
+            image.release()
+        elif raw is not None:
+            raw.release()
+        shutdown()
+        runtime.shutdown()
+
+
 def _assert_native_bgra_opacity_changes() -> None:
     from solin.core.media.obs_frame_source import create_frame_source
     from solin.core.media.obs_runtime import ObsRuntime
@@ -2842,7 +2972,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
             )
             assert _bgra_pixel(latest, 240, 540) == green
 
-        # Image framing is baked into ingress pixels before libobs renders them. A 4:3
+        # Image framing is applied to the 4:3 source before the scene uses it. A 4:3
         # image normally has black side bars in the 16:9 scene; zooming it to
         # 2x must cover both edges in the composed output.
         ingress.begin_presentation(1)
@@ -2950,7 +3080,8 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
         engine.stop()
 
 
-def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
+@pytest.mark.parametrize("dimensions", [(800, 600), (3840, 2880)], ids=["small", "oversized"])
+def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tuple[int, int]) -> None:
     engine = create_libobs_scene_engine()
 
     ingress = ContentFrameIngressController(
@@ -2999,7 +3130,7 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
             animate=False,
         )
         ingress.begin_presentation(1)
-        quadrants = _quadrant_image()
+        quadrants = _quadrant_image(*dimensions)
         red = bytes((0x20, 0x20, 0xE0, 0xFF))
         green = bytes((0x20, 0xD0, 0x20, 0xFF))
         blue = bytes((0xE0, 0x40, 0x20, 0xFF))
@@ -3040,6 +3171,9 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
         # Retargeting the same retained image to a centered zoom exercises
         # negative X and Y simultaneously. It must crop proportionally instead
         # of stretching the bottom-right source edge over the destination.
+        publisher = ingress._publisher
+        assert isinstance(publisher, SharedMemoryContentPublisher)
+        image_publications = publisher._sequence
         ingress.set_image_transform(
             ImageTransform(2.0, 0.0, 0.0),
             media_epoch=1,
@@ -3067,6 +3201,16 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
         assert _bgra_pixel(centered, 200, 900) == blue
         assert _bgra_pixel(centered, 1200, 700) == yellow
         assert _bgra_pixel(centered, 1200, 900) == yellow
+        black = bytes((0, 0, 0, 255))
+        ingress.set_image_transform(
+            ImageTransform(1.0, 0.0, 0.0),
+            media_epoch=1,
+            canvas_width=1920,
+            canvas_height=1080,
+            animate=True,
+        )
+        assert _wait_for_pixel(egress, x=50, y=540, expected=black, timeout=8.0) is not None
+        assert publisher._sequence == image_publications
     finally:
         ingress.close()
         egress.close()
