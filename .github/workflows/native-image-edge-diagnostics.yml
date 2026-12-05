@@ -1,0 +1,42 @@
+name: Native image edge diagnostics
+
+on:
+  push:
+    branches: [diag/macos-zoom-edge]
+
+permissions:
+  contents: read
+
+env:
+  QT_QPA_PLATFORM: cocoa
+  PYTHONFAULTHANDLER: "1"
+
+jobs:
+  diagnose:
+    name: Edge pixels (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+      - run: python -m pip install -r requirements-dev.txt -e .
+      - name: Compare native frames with and without an inset crop
+        shell: bash
+        run: |
+          for guard in 0 1; do
+            export SOLIN_DIAG_IMAGE_GUARD="$guard"
+            echo "=== Crop inset: $guard ==="
+            result=0
+            python -m pytest -s -q --tb=short \
+              tests/integration/test_native_scene_content_pipeline.py::test_native_image_edge_diagnostic \
+              tests/integration/test_native_scene_content_pipeline.py::test_actual_size_content_reaches_composed_libobs_output \
+              || result=$?
+            echo "Inset $guard pytest exit: $result"
+          done
+          exit "$result"

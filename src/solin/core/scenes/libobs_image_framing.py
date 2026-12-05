@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Iterator
@@ -61,6 +62,7 @@ class LibobsImageFraming:
         self._textures = list(textures)
         self._width, self._height = width, height
         canvas_width, canvas_height = self._canvas = (framing.canvas_width, framing.canvas_height)
+        self._guard = int(os.environ.get("SOLIN_DIAG_IMAGE_GUARD", "0"))
         self._fit = min(canvas_width / width, canvas_height / height)
         self._identity_viewport = (
             min(width, canvas_width, max(1, width * canvas_height // height)),
@@ -79,12 +81,16 @@ class LibobsImageFraming:
         try:
             # Scene settings support a custom canvas size independently of the
             # render format. Load them before adding the image item.
-            self.source.update({"custom_size": True, "cx": self._canvas[0], "cy": self._canvas[1]})
+            self.source.update({
+                "custom_size": True, "cx": canvas_width + 2 * self._guard,
+                "cy": canvas_height + 2 * self._guard,
+            })
             cast(Any, get_lib()).obs_source_load(self.source._ptr)
             for x, y, owner in textures:
                 self._items.append((x, y, self._scene.add(owner.source)))
             self._filter = ob.Source.create_private("crop_filter", f"{name}-viewport", {
-                "relative": False, "cx": self._canvas[0], "cy": self._canvas[1],
+                "relative": False, "cx": canvas_width, "cy": canvas_height,
+                "left": self._guard, "top": self._guard,
             })
             # The filter draws the private scene into a bounded texture. Without
             # it, a nested scene can draw past its nominal bounds into its parent.
@@ -155,7 +161,10 @@ class LibobsImageFraming:
             self._filter.update({"cx": viewport[0], "cy": viewport[1]})
             self._viewport = viewport
         for x, y, item in self._items:
-            pos = (position[0] + x * scale[0], position[1] + y * scale[1])
+            pos = (
+                self._guard + position[0] + x * scale[0],
+                self._guard + position[1] + y * scale[1],
+            )
             item.set_transform(replace(self._transform, pos=pos, scale=scale))
         self._last_drawn = transform
 

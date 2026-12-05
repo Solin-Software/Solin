@@ -2820,6 +2820,95 @@ def _take_content_presentation(
         ).result(15).applied
 
 
+def test_native_image_edge_diagnostic() -> None:
+    subprocess.run(
+        [sys.executable, "-c", (
+            "from tests.integration.test_native_scene_content_pipeline import "
+            "_measure_native_image_edge; _measure_native_image_edge()"
+        )],
+        check=True, timeout=30,
+    )
+
+
+def _measure_native_image_edge() -> None:
+    from solin.core.media.obs_frame_source import create_frame_source
+    from solin.core.media.obs_runtime import ObsRuntime
+    from solin.core.media.obs_source_render import render_source_to_bgra, shutdown
+    from solin.core.scenes.content_frame_channel import ContentImageFraming
+    from solin.core.scenes.libobs_image_framing import ImageTexture, LibobsImageFraming
+
+    runtime = ObsRuntime()
+    raw = image = parent = item = callback = None
+    samples = SimpleQueue()
+    green = bytes((32, 208, 32, 255))
+    try:
+        runtime.ensure_started(width=1920, height=1080)
+        raw = create_frame_source(runtime, "edge-input")
+        assert raw is not None
+        assert raw.push_bgra(green * 800 * 600, 800, 600, 3200, reset=True)
+        image = LibobsImageFraming(
+            runtime.ob, (ImageTexture(0, 0, raw),), "edge-image", 800, 600,
+            ContentImageFraming(1, 1920, 1080, ImageTransform(2, 0, 0), False),
+        )
+        parent = runtime.ob.Scene.create_private("edge-parent")
+        item = parent.add(image.source)
+
+        def pixels(source, width, height, *, opaque=False):
+            result = render_source_to_bgra(
+                source, width, height, canvas_width=width, canvas_height=height,
+                opaque_background=opaque,
+            )
+            assert result is not None
+            data, stride = result
+            points = ((0, height // 2), (1, height // 2), (width // 2, height // 2),
+                      (width - 3, height // 2), (width - 2, height // 2), (width - 1, height // 2),
+                      (width // 2, 0), (width // 2, 1), (width // 2, height - 2),
+                      (width // 2, height - 1))
+            return [data[y * stride + x * 4:y * stride + (x + 1) * 4].hex() for x, y in points]
+
+        def readback(_width, _height):
+            if samples.empty():
+                try:
+                    samples.put({
+                        "uploaded": pixels(raw.source, 800, 600),
+                        "cropped": pixels(image.source, 1920, 1080),
+                        "nested": pixels(parent.as_source(), 1920, 1080, opaque=True),
+                    })
+                except Exception as exc:  # noqa: BLE001 - propagate callback failure
+                    samples.put(exc)
+
+        callback = runtime.ob.add_main_render_callback(readback)
+        observed = None
+
+        def ready():
+            nonlocal observed
+            try:
+                observed = samples.get_nowait()
+            except Empty:
+                return False
+            if isinstance(observed, Exception):
+                raise observed
+            return all(pixels[2] == green.hex() for pixels in observed.values())
+
+        assert _wait_for(ready, timeout=8), observed
+        assert observed is not None
+        print(f"Image edge readback: {observed}", flush=True)
+        assert all(pixel == green.hex() for pixel in observed["nested"]), observed
+    finally:
+        if callback is not None:
+            runtime.ob.remove_main_render_callback(callback)
+        if item is not None:
+            item.release()
+        if parent is not None:
+            parent.release()
+        if image is not None:
+            image.release()
+        elif raw is not None:
+            raw.release()
+        shutdown()
+        runtime.shutdown()
+
+
 def test_actual_size_content_reaches_composed_libobs_output() -> None:
     engine = create_libobs_scene_engine()
 
@@ -3021,6 +3110,11 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
             timeout=8.0,
         )
         assert zoomed is not None
+        print("Zoomed editor BGRA", [
+            (x, y, _bgra_pixel(zoomed, x, y).hex())
+            for x, y in ((0, 540), (1, 540), (960, 540), (1917, 540), (1918, 540),
+                         (1919, 540), (960, 0), (960, 1), (960, 1078), (960, 1079))
+        ], flush=True)
         assert _bgra_pixel(zoomed, 1919, 540) == green
 
         # Arming a future presentation without supplying its first pixels must
