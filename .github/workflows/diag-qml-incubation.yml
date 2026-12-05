@@ -24,17 +24,12 @@ jobs:
         with:
           python-version: "3.13.17"
       - run: python -m pip install -r requirements-dev.txt -e .
-      - name: Compare native and Python incubators
+      - name: Create while QML reports readiness with no URL
         run: |
           ulimit -c 0
-          python -m scripts.diag_qml_minimal
-      - name: Isolate packaged creation failures
+          python -m scripts.diag_qml_incubation --repeats 10 --mode early-ready --page complete --expect native-crash
+      - name: Create after Qt resolves the URL
+        if: success() || failure()
         run: |
           ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 5 --mode gated --page complete
-          python -m scripts.diag_qml_incubation --repeats 5 --mode gated-deferred --page TimerView
-      - name: Capture native backtrace on macOS ARM
-        if: matrix.runner == 'macos-15'
-        run: |
-          ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 3 --mode lldb --page complete --timeout 22
+          python -m scripts.diag_qml_incubation --repeats 10 --mode resolved-url --page complete --page TimerView --expect controlled

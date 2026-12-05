@@ -69,6 +69,47 @@ QmlLoadHandle._begin_asynchronous_load = begin_with_ready_component
 """
 
 
+
+EARLY_READINESS = """
+from time import monotonic, sleep
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtQml import QQmlComponent
+
+def begin_at_status_boundary(self):
+    engine = self._widget.engine()
+    preloaded = QQmlComponent(
+        engine, self._module_uri, self._type_name, QQmlComponent.CompilationMode.PreferSynchronous, self,
+    )
+    assert preloaded.isReady(), preloaded.errorString()
+    component = QQmlComponent(
+        engine, self._module_uri, self._type_name, QQmlComponent.CompilationMode.Asynchronous, self,
+    )
+    self._component = component
+    # Let the Qt loader thread advance without dispatching the GUI-thread completion event.
+    deadline = monotonic() + 1
+    while component.isLoading() and monotonic() < deadline:
+        sleep(0.001)
+    status = component.status()
+    print(f"before GUI completion {self._type_name} status={status.name} "
+          f"url={component.url().toString()!r} progress={component.progress()}", file=sys.stderr, flush=True)
+    if not component.isReady() or not component.url().isEmpty():
+        raise RuntimeError(f"Did not observe readiness before the URL resolves for {self._type_name}")
+    if WAIT_FOR_URL:
+        deadline = monotonic() + 1
+        while (component.url().isEmpty() or not component.isReady()) and not component.isError():
+            if monotonic() >= deadline:
+                raise RuntimeError(f"Qt did not resolve the QML URL for {self._type_name}")
+            QCoreApplication.processEvents()
+            sleep(0.001)
+        print(f"after GUI completion {self._type_name} status={component.status().name} "
+              f"url={component.url().toString()!r}", file=sys.stderr, flush=True)
+    component.statusChanged.connect(self._component_status_changed)
+    self._component_status_changed(component.status())
+
+QmlLoadHandle._begin_asynchronous_load = begin_at_status_boundary
+"""
+
+
 def prepare(root: Path, page: str) -> Path:
     source = shutil.copytree(REPO / "src/solin/qml", root / "input")
     if page != "complete":
@@ -120,17 +161,19 @@ def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace
                 return "controlled", run.stderr
         except (ValueError, KeyError, TypeError):
             pass
-    if "Segmentation fault" in run.stderr:
-        return "segfault", run.stderr
+    if "Segmentation fault" in run.stderr or "Windows fatal exception: access violation" in run.stderr:
+        return "native-crash", run.stderr
     return f"unexpected({run.returncode})", run.stderr + run.stdout
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Repeat the exact packaged QML failure fixtures in fresh processes")
     parser.add_argument("--repeats", type=int, default=12)
-    parser.add_argument("--mode", choices=("baseline", "ready", "ready-deferred", "warm-async", "gated", "gated-deferred", "lldb"), default="baseline")
+    parser.add_argument("--mode", choices=("baseline", "ready", "ready-deferred", "warm-async", "gated", "gated-deferred", "lldb",
+                                         "early-ready", "resolved-url"), default="baseline")
     parser.add_argument("--page", action="append", choices=PAGES)
     parser.add_argument("--timeout", type=float, default=15)
+    parser.add_argument("--expect", choices=("native-crash", "controlled"))
     args = parser.parse_args()
     counts: Counter[tuple[str, str]] = Counter()
     with TemporaryDirectory(prefix="diag-qml-incubation-") as directory:
@@ -139,6 +182,8 @@ def main() -> None:
             for page, loader in loaders.items():
                 if args.mode == "baseline":
                     setup = TRACE_LOADER if trial % 2 else ""
+                elif args.mode in {"early-ready", "resolved-url"}:
+                    setup = TRACE_LOADER + f"\nWAIT_FOR_URL = {args.mode == 'resolved-url'}\n" + EARLY_READINESS
                 else:
                     setup = (
                         TRACE_LOADER
@@ -156,6 +201,8 @@ def main() -> None:
                     print(stderr[-7800:], flush=True)
     print(f"SUMMARY platform={os.environ.get('QT_QPA_PLATFORM')} mode={args.mode} outcomes={dict(counts)}",
           flush=True)
+    if args.expect and any(outcome != args.expect for _, outcome in counts):
+        raise SystemExit(f"Expected every trial to return {args.expect}")
 
 
 if __name__ == "__main__":
