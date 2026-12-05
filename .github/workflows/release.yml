@@ -54,6 +54,8 @@ jobs:
   publish:
     needs: [quality, windows, linux, macos]
     runs-on: ubuntu-24.04
+    outputs:
+      published_latest: ${{ steps.publication.outputs.published_latest }}
     # Builds may run concurrently, while the final latest decision is serialized.
     concurrency:
       group: solin-release-publication
@@ -77,9 +79,18 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Assemble and atomically publish complete release
+        id: publication
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/release.py publish --artifacts dist --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"
+          python scripts/release.py publish --artifacts dist --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" --github-output
+
+  publish_docs:
+    name: Publish public documentation
+    needs: publish
+    if: needs.publish.outputs.published_latest == 'true'
+    uses: ./.github/workflows/publish-public-docs.yml
+    secrets:
+      VERCEL_DOCS_DEPLOY_HOOK: ${{ secrets.VERCEL_DOCS_DEPLOY_HOOK }}
