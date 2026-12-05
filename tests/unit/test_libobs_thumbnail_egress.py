@@ -527,13 +527,13 @@ def test_missing_shared_block_never_registers_or_borrows_sources_and_can_recover
         libobs_thumbnail_egress, "SharedFrameChannelWriter",
         Mock(side_effect=FileNotFoundError("atlas block missing")),
     )
-    thumbnails.configure()
+    assert not thumbnails.configure()
 
     assert not thumbnails.callbacks.callbacks
     assert thumbnails.writers == []
     assert thumbnails.showing.counts == {}
     monkeypatch.setattr(libobs_thumbnail_egress, "SharedFrameChannelWriter", writer_factory)
-    thumbnails.configure()
+    assert thumbnails.configure()
     assert len(thumbnails.callbacks.callbacks) == 1
     assert thumbnails.showing.counts == {"ptr-a": 1, "ptr-b": 1}
 

@@ -886,16 +886,17 @@ class SceneEngine(Protocol):
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
 
-    def clear_content_presentation(
+    def set_content_presentation(
         self,
         content_media_epoch: int,
         *,
+        source_kind: ContentSourceKind,
         document_revision: int,
         request_id: str,
         sequence: int,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]:
-        """Publish empty content while retaining presentations borrowed by outputs."""
+        """Publish a content presentation without taking a bus to another scene."""
         ...
 
     def prepare_scene(

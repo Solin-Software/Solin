@@ -14787,4 +14787,11 @@ Stop the projection and try again.</source>
 Hentikan proyeksi dan coba lagi.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Pratinjau tidak tersedia</translation>
+    </message>
+</context>
 </TS>

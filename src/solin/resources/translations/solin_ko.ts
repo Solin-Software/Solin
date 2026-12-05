@@ -14786,4 +14786,11 @@ Stop the projection and try again.</source>
 투사를 중지한 후 다시 시도하십시오.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>미리 보기를 사용할 수 없음</translation>
+    </message>
+</context>
 </TS>

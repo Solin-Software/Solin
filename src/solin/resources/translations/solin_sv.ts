@@ -14832,4 +14832,11 @@ Stop the projection and try again.</source>
 Stoppa projiceringen och försök igen.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Förhandsvisning inte tillgänglig</translation>
+    </message>
+</context>
 </TS>

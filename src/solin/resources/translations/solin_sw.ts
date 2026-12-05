@@ -14833,4 +14833,11 @@ Stop the projection and try again.</source>
 Acha kuonyesha na ujaribu tena.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Onyesho la awali halipatikani</translation>
+    </message>
+</context>
 </TS>

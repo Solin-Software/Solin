@@ -104,11 +104,6 @@ ORDER_OFF: str = "off"
 ORDER_NEXT: str = "next"
 ORDER_RANDOM: str = "random"
 
-# Projection features
-# If True, enable interactive zoom/pan when projecting a live browser tab.
-# If False (the default), disable this feature for live projections.
-ALLOW_ZOOM_PAN_ON_LIVE_TAB: bool = False
-
 # Return after a media scene
 # Shared contract for native Scenes and the OBS integration. If True
 # (the default), the previous base scene remains the destination when media ends. If

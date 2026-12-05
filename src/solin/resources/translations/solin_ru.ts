@@ -14879,4 +14879,11 @@ Stop the projection and try again.</source>
 Остановите проекцию и попробуйте снова.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Предпросмотр недоступен</translation>
+    </message>
+</context>
 </TS>

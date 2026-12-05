@@ -144,6 +144,13 @@ def _payload_int(payload: Mapping[str, object], field: str, default: int = 0) ->
     return int(value)
 
 
+def _content_source_kind(payload: Mapping[str, object]) -> ContentSourceKind:
+    try:
+        return ContentSourceKind(str(payload.get("content_source_kind", "frames")))
+    except ValueError as error:
+        raise SceneIpcError("Invalid content source kind") from error
+
+
 def _content_media_epoch(payload: Mapping[str, object]) -> int | None:
     epoch = payload.get("content_media_epoch")
     if epoch is not None and (type(epoch) is not int or not 0 <= epoch < 2**64):
@@ -574,8 +581,8 @@ class LibobsSidecarEngine:
     def handle(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope | None:
         if request.message_type == "set_editor_source_preview":
             return self._handle_editor_source_preview(request)
-        if request.message_type == "clear_content_presentation":
-            return self._handle_clear_content_presentation(request)
+        if request.message_type == "set_content_presentation":
+            return self._handle_set_content_presentation(request)
         # Remember correlation ids so unsolicited events (recording state) are
         # accepted by the client (it validates session + generation on events).
         self._session_id = request.session_id
@@ -2166,7 +2173,7 @@ class LibobsSidecarEngine:
                 feed.refresh_scene_sources()
         self._collect_retired_presentations()
 
-    def _handle_clear_content_presentation(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+    def _handle_set_content_presentation(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
         graph = self._scene_graph
         if not self._runtime_started or graph is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
@@ -2175,37 +2182,36 @@ class LibobsSidecarEngine:
             return _ack(request, applied=False, error_code="session_mismatch",
                         error_message="the content presentation belongs to another process")
         payload = require_payload_fields(
-            request.payload, frozenset({"content_media_epoch"}),
-            message_type="clear content presentation",
+            request.payload, frozenset({"content_media_epoch", "content_source_kind"}),
+            message_type="set content presentation",
         )
         epoch = _content_media_epoch(payload)
         if epoch is None:
             raise SceneIpcError("A content media epoch is required")
+        kind = _content_source_kind(payload)
         if (
             request.document_revision != self._document_revision
             or self._content_presentation_epoch is not None and epoch < self._content_presentation_epoch
         ):
             return _ack(request, applied=False, error_code="stale_request",
                         error_message="the content presentation was superseded")
-        source = self._resolve_content_source(
-            (ContentSourceKind.IDLE, epoch),
-            deadline=request.deadline_monotonic_ms / 1000,
-        )
-        empty = self._ensure_empty_content_source()
-        if source is None or empty is None:
+        binding = (kind, epoch)
+        source = self._resolve_content_source(binding, deadline=request.deadline_monotonic_ms / 1000)
+        media_only_source = self._ensure_empty_content_source() if kind is ContentSourceKind.IDLE else source
+        if source is None or media_only_source is None:
             return _ack(
                 request,
                 applied=False,
                 error_code="source_unavailable",
-                error_message="the idle presentation could not be prepared",
+                error_message="the content presentation could not be prepared",
             )
-        with graph.content_presentation(source, media_only_source=empty) as presentation:
-            if self._current_content_source((ContentSourceKind.IDLE, epoch)) is not source:
+        with graph.content_presentation(source, media_only_source=media_only_source) as presentation:
+            if self._current_content_source(binding) is not source:
                 return _ack(
                     request,
                     applied=False,
                     error_code="stale_request",
-                    error_message="the idle presentation was superseded",
+                    error_message="the content presentation was superseded",
                 )
             # Canonical state is prepared without modifying an outgoing scene.
             self._commit_content_presentation(presentation, preserve_editor=False)
@@ -2240,10 +2246,7 @@ class LibobsSidecarEngine:
         duration_ms = _payload_int(transition, "duration_ms")
         expected_epoch = _content_media_epoch(payload)
         idle_revision = self._idle_source.state.revision if self._idle_source is not None else None
-        try:
-            source_kind = ContentSourceKind(str(payload.get("content_source_kind", "frames")))
-        except ValueError as error:
-            raise SceneIpcError("Invalid content source kind") from error
+        source_kind = _content_source_kind(payload)
         if expected_epoch is not None and source_kind in (
             ContentSourceKind.FRAMES,
             ContentSourceKind.IDLE,
@@ -2456,16 +2459,21 @@ class LibobsSidecarEngine:
                     return _ack(request, applied=False, error_code="camera_unavailable",
                                 error_message="no scene shows that camera")
             egress = self._scene_render_feed(str(channel_id), create=descriptor is not None)
-            if egress is not None:
-                egress.configure(
-                    descriptor,
-                    tuple(str(scene_id) for scene_id in scene_ids),
-                    _payload_int(payload, "cell_width"),
-                    _payload_int(payload, "cell_height"),
-                )
+            if egress is None:
+                if descriptor is not None:
+                    raise SceneIpcError("Thumbnail feed is unavailable")
+            elif not egress.configure(
+                descriptor,
+                tuple(str(scene_id) for scene_id in scene_ids),
+                _payload_int(payload, "cell_width"),
+                _payload_int(payload, "cell_height"),
+            ):
+                raise SceneIpcError("Could not attach the thumbnail feed")
             if descriptor is None and channel_id != SCENE_THUMBNAILS_CHANNEL:
                 self._close_scene_window_feed(str(channel_id))
         except Exception:  # noqa: BLE001 - thumbnails must never break the engine
+            if channel_id != SCENE_THUMBNAILS_CHANNEL:
+                self._close_scene_window_feed(str(channel_id))
             log.warning("could not configure the thumbnail egress", exc_info=True)
             return _ack(request, applied=False, error_code="thumbnail_egress_failed",
                         error_message="could not attach the thumbnail channel")

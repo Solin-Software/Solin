@@ -14,6 +14,7 @@ from solin.controllers.content_frame_ingress_controller import (
     ContentFrameIngressController,
     _owned_frame,
 )
+from solin.core.scenes.content_frame_channel import ContentImageFraming
 from solin.core.scenes.engine import (
     FrameChannelDescriptor,
     FrameChannelTransport,
@@ -114,10 +115,15 @@ class _Publisher:
         self.frames: list[bytes] = []
         self.frame_sizes: list[tuple[int, int]] = []
         self.media_epochs: list[int] = []
+        self.framing: list[ContentImageFraming] = []
+        self.framing_at_upload: list[ContentImageFraming | None] = []
         self.publish_started_at: list[float] = []
         self.publish_delay = publish_delay
         self.published = threading.Event()
         self.closed = False
+
+    def set_image_framing(self, framing: ContentImageFraming) -> None:
+        self.framing.append(framing)
 
     def publish(
         self,
@@ -135,6 +141,7 @@ class _Publisher:
         self.frames.append(bytes(memoryview(pixels)))
         self.frame_sizes.append((frame_width, frame_height))
         self.media_epochs.append(media_epoch)
+        self.framing_at_upload.append(self.framing[-1] if self.framing else None)
         self.published.set()
         return len(self.frames)
 
@@ -313,12 +320,14 @@ def test_content_ingress_keeps_future_transform_out_of_the_current_epoch() -> No
         assert _wait_for(lambda: len(publisher.frames) >= 2)
         assert publisher.frame_sizes[-1] == (4, 4)
         assert publisher.media_epochs[-1] == 1
+        assert all(framing.media_epoch == 1 for framing in publisher.framing)
 
         controller.begin_presentation(2)
         controller.submit_frame(image)
         assert _wait_for(lambda: publisher.media_epochs[-1] == 2)
-        assert publisher.frame_sizes[-1] == (8, 4)
-        assert publisher.frames[-1] == bytes((0, 0, 255, 255)) * 32
+        assert publisher.frame_sizes[-1] == (4, 4)
+        assert publisher.frames[-1] == bytes(image.constBits())
+        assert publisher.framing_at_upload[-1] == ContentImageFraming(2, 8, 4, ImageTransform(2, 0, 0), False)
     finally:
         controller.close()
 
@@ -370,31 +379,20 @@ def test_content_ingress_applies_image_transform_before_its_pixels() -> None:
         controller.begin_presentation(1)
         controller.submit_frame(image)
         assert publisher.published.wait(1.0)
-        assert publisher.frame_sizes == [(8, 4)]
-        assert publisher.frames == [bytes((0, 0, 255, 255)) * 32]
+        assert publisher.frame_sizes == [(4, 4)]
+        assert publisher.frames == [bytes(image.constBits())]
         assert publisher.media_epochs == [1]
+        assert publisher.framing_at_upload == [ContentImageFraming(1, 8, 4, ImageTransform(2, 0, 0), False)]
     finally:
         controller.close()
 
 
-def test_new_epoch_animation_starts_without_the_previous_epochs_zoom() -> None:
-    from solin.core.projection.transform_animation import ProjectionTransformAnimation
-
+def test_new_epoch_retires_the_previous_image_framing() -> None:
     publisher = _Publisher(8, 4, 1)
     controller = ContentFrameIngressController(
         publisher_factory=lambda *_: publisher, maximum_fps=60,
         canvas_width=8, canvas_height=4,
     )
-    controller._animation = ProjectionTransformAnimation(clock=lambda: 0.0)
-    sleeping = threading.Event()
-    wait = controller._condition.wait
-
-    def observe_wait(timeout=None):
-        if timeout is None:
-            sleeping.set()
-        return wait(timeout)
-
-    controller._condition.wait = observe_wait
     image = QImage(4, 4, QImage.Format.Format_ARGB32)
     image.fill(QColor("red"))
     try:
@@ -405,26 +403,10 @@ def test_new_epoch_animation_starts_without_the_previous_epochs_zoom() -> None:
         )
         controller.submit_frame(image)
         assert _wait_for(lambda: bool(publisher.frames))
-        assert publisher.frame_sizes[0] == (8, 4)
-        with controller._condition:
-            sleeping.clear()
-            controller._condition.notify()
-        assert sleeping.wait(1.0)
-        # Let the previous frame pacing deadline expire while the worker sleeps.
-        time.sleep(0.03)
-
-        # Wake the sleeping worker with the target, epoch and pixels together.
-        with controller._condition:
-            controller.set_image_transform(
-                ImageTransform(1.5, 0.0, 0.0), media_epoch=2,
-                canvas_width=8, canvas_height=4, animate=True,
-            )
-            controller.begin_presentation(2)
-            controller.submit_frame(image)
-        assert _wait_for(lambda: 2 in publisher.media_epochs)
-        first = publisher.media_epochs.index(2)
-        assert publisher.frame_sizes[first] == (4, 4)
-        assert publisher.frames[first] == bytes(image.constBits())
+        controller.begin_presentation(2)
+        assert _wait_for(lambda: publisher.framing[-1].media_epoch == 2)
+        assert publisher.framing[-1].transform is None
+        assert publisher.media_epochs == [1]
     finally:
         controller.close()
 
@@ -492,20 +474,20 @@ def test_transform_recreates_channel_and_announces_it_before_pixels() -> None:
         controller.close()
 
 
-def test_epoch_change_cancels_pixels_being_transformed(monkeypatch) -> None:
+def test_epoch_change_cancels_pixels_being_prepared_for_transport(monkeypatch) -> None:
     from solin.controllers import content_frame_ingress_controller as ingress
 
     publisher = _Publisher(8, 4, 1)
     rendering = threading.Event()
     release = threading.Event()
-    render = ingress._framed_for_canvas
+    pack = ingress._packed_bgra
 
-    def block_render(*args):
+    def block_pack(*args):
         rendering.set()
         assert release.wait(2.0)
-        return render(*args)
+        return pack(*args)
 
-    monkeypatch.setattr(ingress, "_framed_for_canvas", block_render)
+    monkeypatch.setattr(ingress, "_packed_bgra", block_pack)
     controller = ContentFrameIngressController(
         publisher_factory=lambda *_: publisher, canvas_width=8, canvas_height=4,
     )
@@ -533,15 +515,7 @@ def test_epoch_change_cancels_pixels_being_transformed(monkeypatch) -> None:
         controller.close()
 
 
-def test_animated_transform_redraws_retained_pixels_until_the_target(monkeypatch) -> None:
-    from solin.controllers import content_frame_ingress_controller as ingress
-    from solin.core.projection.transform_animation import ProjectionTransformAnimation
-
-    now = [0.0]
-    monkeypatch.setattr(
-        ingress, "ProjectionTransformAnimation",
-        lambda: ProjectionTransformAnimation(duration_seconds=1.0, clock=lambda: now[0]),
-    )
+def test_animated_transform_publishes_a_target_without_resending_pixels() -> None:
     publisher = _Publisher(8, 4, 1)
     controller = ContentFrameIngressController(
         publisher_factory=lambda *_: publisher, maximum_fps=60,
@@ -551,21 +525,19 @@ def test_animated_transform_redraws_retained_pixels_until_the_target(monkeypatch
     image.fill(QColor("red"))
     try:
         controller.begin_presentation(1)
+        controller.set_image_transform(
+            ImageTransform(1.0, 0.0, 0.0), media_epoch=1,
+            canvas_width=8, canvas_height=4, animate=False,
+        )
         controller.submit_frame(image)
         assert _wait_for(lambda: len(publisher.frames) == 1)
         controller.set_image_transform(
             ImageTransform(2.0, 0.0, 0.0), media_epoch=1,
             canvas_width=8, canvas_height=4, animate=True,
         )
-        assert _wait_for(lambda: len(publisher.frames) >= 2)
-        now[0] = 0.1
-        assert _wait_for(lambda: publisher.frame_sizes[-1] == (8, 4))
-        intermediate = publisher.frames[-1]
-        target = bytes((0, 0, 255, 255)) * 32
-        assert intermediate != target
-        now[0] = 1.0
-        assert _wait_for(lambda: publisher.frames[-1] == target)
-        assert set(publisher.media_epochs) == {1}
+        expected = ContentImageFraming(1, 8, 4, ImageTransform(2.0, 0.0, 0.0), True)
+        assert _wait_for(lambda: publisher.framing[-1] == expected)
+        assert publisher.frames == [bytes(image.constBits())]
     finally:
         controller.close()
 

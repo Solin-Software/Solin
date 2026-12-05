@@ -169,13 +169,8 @@ class ProjectionPlaylistMixin:
             return
         self.send_to_temp_playlist_requested.emit([dict(item) for item in self._playback.queue.items])
 
-    def set_live_tab_mode(self, active: bool) -> None:
-        self._is_live_tab = active
-        if active:
-            self.ov_set_idle_btn.setVisible(False)
-
     def _resolve_idle_path(self) -> str:
-        if self._is_audio or self._is_live_tab or self._mode not in ("video", "image"):
+        if self._is_audio or self._mode not in ("video", "image"):
             return ""
 
         if self._mode == "video":
@@ -188,12 +183,7 @@ class ProjectionPlaylistMixin:
         return existing_idle_media_path(self._mode, source)
 
     def _refresh_idle_btn_visibility(self) -> None:
-        if (
-            self._is_audio
-            or self._is_live_tab
-            or self._mode in ("timer", "live_stream")
-            or self._mode is None
-        ):
+        if self._is_audio or self._mode not in ("video", "image"):
             self.ov_set_idle_btn.setVisible(False)
             return
         if self._mode == "image":

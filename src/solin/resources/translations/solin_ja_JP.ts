@@ -14786,4 +14786,11 @@ Stop the projection and try again.</source>
 投影を停止してからやり直してください。</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>プレビューを表示できません</translation>
+    </message>
+</context>
 </TS>

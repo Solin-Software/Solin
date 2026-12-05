@@ -671,10 +671,11 @@ class SubprocessSceneEngine:
                 self._document_revision = document_revision
         return acknowledgement
 
-    def clear_content_presentation(
+    def set_content_presentation(
         self,
         content_media_epoch: int,
         *,
+        source_kind: ContentSourceKind,
         document_revision: int,
         request_id: str,
         sequence: int,
@@ -686,14 +687,19 @@ class SubprocessSceneEngine:
             or not 0 <= content_media_epoch <= 2**64 - 1
         ):
             return _failed_future(ValueError("Invalid content media epoch"))
+        if not isinstance(source_kind, ContentSourceKind):
+            return _failed_future(ValueError("Invalid content source kind"))
         return self._request(
-            message_type="clear_content_presentation",
+            message_type="set_content_presentation",
             expected_message_type="ack",
             request_id=request_id,
             sequence=sequence,
             document_revision=document_revision,
             deadline_ms=deadline_ms,
-            payload={"content_media_epoch": content_media_epoch},
+            payload={
+                "content_media_epoch": content_media_epoch,
+                "content_source_kind": source_kind.value,
+            },
             converter=_ack_from_envelope,
         )
 

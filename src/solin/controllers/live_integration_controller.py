@@ -194,7 +194,7 @@ class LiveIntegrationController:
         for win in context.projection_windows():
             if hasattr(win, "show_image_from_qimage"):
                 win.show_image_from_qimage(frame, cache_pixmap=False)
-        context.projection_bar.update_tab_live_preview(frame)
+        context.projection_bar.update_live_stream_preview(frame)
         context.content_frame_sink(frame)
 
     def on_obs_ndi_error(self, message: str) -> None:

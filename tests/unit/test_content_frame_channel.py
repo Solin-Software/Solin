@@ -7,7 +7,9 @@ from multiprocessing import shared_memory
 
 import pytest
 
+from solin.core.projection.image_framing import ImageTransform
 from solin.core.scenes.content_frame_channel import (
+    ContentImageFraming,
     SharedFrameChannelReader,
     SharedFrameChannelWriter,
 )
@@ -105,6 +107,37 @@ def test_content_publisher_roundtrips_a_frame_to_a_reader():
             assert seq == 1
             frame = reader.read_latest()
             assert frame is not None and frame.data == red
+        finally:
+            reader.close()
+    finally:
+        publisher.close()
+
+
+def test_oversized_image_is_available_to_reconnecting_readers_after_a_reframe():
+    from solin.core.scenes.content_frame_publisher import SharedMemoryContentPublisher
+
+    publisher = SharedMemoryContentPublisher(2, 2)
+    pixels = bytes(range(48))
+    target = ContentImageFraming(1, 2, 2, ImageTransform(2, 0.25, 0), True)
+    try:
+        publisher.set_image_framing(ContentImageFraming(1, 2, 2, ImageTransform(1, 0, 0), False))
+        first = publisher.publish(pixels, frame_width=4, frame_height=3, media_epoch=1)
+        publisher.set_image_framing(target)
+        assert publisher.publish(pixels, frame_width=4, frame_height=3, media_epoch=1) == first
+
+        reader = SharedFrameChannelReader(publisher.descriptor.handle_token, 2, 2)
+        try:
+            snapshot = reader.read_image_framing()
+            assert snapshot is not None and snapshot[1] == target
+            image = reader.read_latest()
+            assert image is not None and image.is_image and image.data == pixels
+            assert (image.width, image.height) == (4, 3)
+            assert reader.read_latest() is None
+
+            publisher.set_image_framing(ContentImageFraming(2, 2, 2, None, False))
+            publisher.publish(bytes(16), frame_width=2, frame_height=2, media_epoch=2)
+            live = reader.read_latest()
+            assert live is not None and not live.is_image and live.data == bytes(16)
         finally:
             reader.close()
     finally:
