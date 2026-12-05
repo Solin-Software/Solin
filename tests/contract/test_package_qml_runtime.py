@@ -71,6 +71,27 @@ def test_app_qml_archive_exposes_the_named_modules(tmp_path):
         QResource.unregisterResource(str(archive))
 
 
+_ALLOW_QML_WORKER_TO_ADVANCE = """\
+import faulthandler
+from time import monotonic, sleep
+
+from solin.ui.qml import loader
+
+faulthandler.enable()
+
+class ComponentWithWorkerHeadStart(loader.QQmlComponent):
+    def __init__(self, *args):
+        super().__init__(*args)
+        # Let the worker resolve the type before the GUI thread can receive completion.
+        deadline = monotonic() + 2
+        while self.url().isEmpty() and self.isLoading() and monotonic() < deadline:
+            sleep(0.001)
+
+loader.QQmlComponent = ComponentWithWorkerHeadStart
+
+"""
+
+
 @pytest.mark.parametrize(
     ("affected", "missing", "binding_error", "platform"),
     [
@@ -112,7 +133,8 @@ def test_runtime_smoke_qualifies_packaged_timer_and_wifi_pages(
             page.write_text(qml, encoding="utf-8")
     package_qml_runtime.build_qml_archive(source_dir, tmp_path / "qml" / "solin-qml.rcc")
     # Resource registration and QML import caching are process-wide.
-    process = _run_packaged_qml(tmp_path, platform=platform)
+    setup = _ALLOW_QML_WORKER_TO_ADVANCE if affected is None else ""
+    process = _run_packaged_qml(tmp_path, platform=platform, setup=setup)
     if affected is None:
         assert process.returncode == 0, process.stderr
         result = json.loads(process.stdout)
