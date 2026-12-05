@@ -17,6 +17,9 @@ from solin.core.scenes.content_frame_channel import ContentFrame, ContentImageFr
 log = logging.getLogger(__name__)
 _TEXTURE_TILE_SIZE = 4096
 _FIRST_VIEWPORT_TIMEOUT_SECONDS = 2.0
+# The crop filter samples linearly against a transparent texture border.
+# Keep its entire sampling footprint inside the intermediate render target.
+_CROP_FILTER_INSET = 1
 
 
 class ImageTexture(NamedTuple):
@@ -79,12 +82,17 @@ class LibobsImageFraming:
         try:
             # Scene settings support a custom canvas size independently of the
             # render format. Load them before adding the image item.
-            self.source.update({"custom_size": True, "cx": self._canvas[0], "cy": self._canvas[1]})
+            self.source.update({
+                "custom_size": True,
+                "cx": canvas_width + 2 * _CROP_FILTER_INSET,
+                "cy": canvas_height + 2 * _CROP_FILTER_INSET,
+            })
             cast(Any, get_lib()).obs_source_load(self.source._ptr)
             for x, y, owner in textures:
                 self._items.append((x, y, self._scene.add(owner.source)))
             self._filter = ob.Source.create_private("crop_filter", f"{name}-viewport", {
-                "relative": False, "cx": self._canvas[0], "cy": self._canvas[1],
+                "relative": False, "cx": canvas_width, "cy": canvas_height,
+                "left": _CROP_FILTER_INSET, "top": _CROP_FILTER_INSET,
             })
             # The filter draws the private scene into a bounded texture. Without
             # it, a nested scene can draw past its nominal bounds into its parent.
@@ -155,7 +163,10 @@ class LibobsImageFraming:
             self._filter.update({"cx": viewport[0], "cy": viewport[1]})
             self._viewport = viewport
         for x, y, item in self._items:
-            pos = (position[0] + x * scale[0], position[1] + y * scale[1])
+            pos = (
+                position[0] + x * scale[0] + _CROP_FILTER_INSET,
+                position[1] + y * scale[1] + _CROP_FILTER_INSET,
+            )
             item.set_transform(replace(self._transform, pos=pos, scale=scale))
         self._last_drawn = transform
 
