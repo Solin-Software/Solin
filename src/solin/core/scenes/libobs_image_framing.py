@@ -103,7 +103,7 @@ class LibobsImageFraming:
                     raise CancelledError()
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Native image viewport did not become ready")
-        except BaseException:
+        except BaseException:  # noqa: BLE001 - release partially initialized OBS resources even on interruption
             self._release_viewport()
             raise
 

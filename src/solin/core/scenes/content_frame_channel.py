@@ -199,7 +199,7 @@ class SharedFrameChannelWriter:
                 if pixels is None:
                     raise ValueError("Image pixel buffer is closed")
                 pixels[:] = data[:size]
-            except BaseException:
+            except BaseException:  # noqa: BLE001 - release unpublished shared memory even on interruption
                 external.close()
                 external.unlink()
                 raise
