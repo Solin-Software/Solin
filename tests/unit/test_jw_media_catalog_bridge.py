@@ -435,12 +435,12 @@ class JWMediaCatalogBridgeProgressTests(unittest.TestCase):
 
         fetch_calls: list[str] = []
         self.bridge._catalog_service.fetch_all_videos = (
-            lambda language: fetch_calls.append(language) or "refresh"
+            lambda language, *, force=False: fetch_calls.append((language, force)) or "refresh"
         )
 
         self.bridge.openModal()
 
-        self.assertEqual(fetch_calls, ["E"])
+        self.assertEqual(fetch_calls, [("E", False)])
         self.assertEqual(self.bridge._all_items, [cached])
         self.assertEqual(self.bridge.model.rowCount(), 1)
         self.assertTrue(self.bridge.isLoading)
@@ -455,6 +455,7 @@ class JWMediaCatalogBridgeProgressTests(unittest.TestCase):
         self.bridge._all_items = [cached]
         self.bridge._filtered_items = [cached]
         self.bridge._model.reconcile_items([cached])
+        self.bridge._catalog_fetched_at = time.time()
         self.bridge._is_loading = True
         self.bridge._active_catalog_request_id = "refresh"
 
@@ -463,6 +464,42 @@ class JWMediaCatalogBridgeProgressTests(unittest.TestCase):
         self.assertEqual(self.bridge._all_items, [cached])
         self.assertEqual(self.bridge.errorMessage, "")
         self.assertFalse(self.bridge.isLoading)
+        self.assertTrue(self.bridge.catalogComplete)
+
+    def test_manual_refresh_forces_one_scan_and_keeps_filtered_results_visible(self):
+        self.bridge = JWMediaCatalogBridge(
+            self._catalog_service,
+            self.thumbnail_factory,
+            insertion_handler=self._insert,
+        )
+        fetches = []
+        service = self.bridge._catalog_service
+
+        def fetch(language, *, force=False):
+            fetches.append((language, force))
+            return f"request-{len(fetches)}"
+
+        service.fetch_all_videos = fetch
+        self.bridge.set_language_code("T")
+        self.bridge.openModal()
+        service.videos_ready.emit("request-1", [item("cached"), item("other")], time.time(), True)
+        self.bridge.setSearchQuery("cached")
+
+        self.bridge.refreshCatalog()
+        self.bridge.refreshCatalog()
+
+        self.assertEqual(fetches, [("T", False), ("T", True)])
+        self.assertTrue(self.bridge.isLoading)
+        self.assertEqual(self.bridge.resultCount, 1)
+
+        service.videos_ready.emit(
+            "request-2", [item("cached-new"), item("other")], time.time(), False
+        )
+
+        self.assertFalse(self.bridge.isLoading)
+        self.assertTrue(self.bridge.catalogComplete)
+        self.assertEqual(self.bridge.searchQuery, "cached")
+        self.assertEqual(self.bridge._model.item_at(0)["id"], "id-cached-new")
 
     def test_duplicate_selection_is_rejected_before_placement(self):
         insertions = []
