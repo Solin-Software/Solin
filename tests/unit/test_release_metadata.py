@@ -151,8 +151,8 @@ def test_first_centralized_release_uses_pinned_transition_predecessor(
     assert result == ("https://example.test/Solin.exe", "c" * 64)
 
 
-def publish_manifest() -> ReleaseManifest:
-    release = version("26.32.0")
+def publish_manifest(value: str = "26.32.0") -> ReleaseManifest:
+    release = version(value)
     return ReleaseManifest(
         release,
         release.tag,
@@ -249,12 +249,20 @@ def test_publisher_rejects_uploaded_checksum_divergence(
         release_script.publish(tmp_path, manifest.tag, manifest.commit_sha)
 
 
-def test_publisher_preserves_credits_between_draft_and_final_publication(
+@pytest.mark.parametrize(("value", "previous_stable", "promotes"), [
+    ("26.32.0", "26.31.0", True),
+    ("26.32.1", "26.33.0", False),
+    ("26.32.0b1", "26.31.0", False),
+])
+def test_publisher_preserves_credits_and_reports_latest_publication(
     monkeypatch,
     tmp_path,
     publication_credits,
+    value,
+    previous_stable,
+    promotes,
 ) -> None:
-    manifest = publish_manifest()
+    manifest = publish_manifest(value)
     marker = f"<!-- source-commit: {manifest.commit_sha} -->"
     (tmp_path / "release-notes.md").write_text("Reviewed changes\n", encoding="utf-8")
     names = {manifest.assets[0].filename, "release-manifest.json", "SHA256SUMS"}
@@ -281,14 +289,17 @@ def test_publisher_preserves_credits_between_draft_and_final_publication(
         return uploaded
 
     monkeypatch.setattr(release_script, "create_manifest", lambda *_args, **_kwargs: manifest)
-    monkeypatch.setattr(release_script, "published_releases", lambda: [])
+    monkeypatch.setattr(release_script, "published_releases", lambda: [
+        {"tag_name": previous_stable, "draft": False, "prerelease": False},
+    ])
     monkeypatch.setattr(release_script.subprocess, "run", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(release_script, "gh_api", api)
-    release_script.publish(tmp_path, manifest.tag, manifest.commit_sha)
+    assert release_script.publish(tmp_path, manifest.tag, manifest.commit_sha) is promotes
 
     assert [method for method, _payload in mutations] == ["POST", "PATCH"]
     draft, final = (payload for _method, payload in mutations)
     assert draft["draft"] is True and final["draft"] is False
+    assert final["make_latest"] == str(promotes).lower()
     assert draft["body"] == final["body"]
     assert draft["body"].startswith("Reviewed changes\n")
     assert draft["body"].count(marker) == 1

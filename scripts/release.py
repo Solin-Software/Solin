@@ -362,7 +362,8 @@ def create_manifest(
     return manifest
 
 
-def publish(directory: Path, tag: str, sha: str) -> None:
+def publish(directory: Path, tag: str, sha: str) -> bool:
+    """Publish a complete release and report whether it became the latest stable."""
     releases = published_releases()
     existing = next((r for r in releases if r.get("tag_name") == tag), None)
     if existing is not None and not existing.get("draft"):
@@ -410,6 +411,7 @@ def publish(directory: Path, tag: str, sha: str) -> None:
         "draft": False, "prerelease": manifest.version.is_beta,
         "make_latest": "true" if latest else "false", "body": body,
     })
+    return latest
 
 
 def read_remote_manifest(tag: str) -> ReleaseManifest:
@@ -527,7 +529,9 @@ def main() -> None:
     elif args.command == "manifest":
         create_manifest(args.artifacts, args.tag, args.sha)
     elif args.command == "publish":
-        publish(args.artifacts, args.tag, args.sha)
+        published_latest = publish(args.artifacts, args.tag, args.sha)
+        if args.github_output:
+            emit({"published_latest": str(published_latest).lower()})
     else:
         download_predecessor(args.platform, args.architecture, args.output, args.github_env)
 
