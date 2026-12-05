@@ -31,10 +31,10 @@ jobs:
       - name: Isolate packaged creation failures
         run: |
           ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 8 --mode ready
-          python -m scripts.diag_qml_incubation --repeats 8 --mode ready-deferred
+          python -m scripts.diag_qml_incubation --repeats 3 --mode ready --page TimerView
+          python -m scripts.diag_qml_incubation --repeats 3 --mode ready-deferred --page TimerView
       - name: Capture native backtrace on macOS ARM
         if: matrix.runner == 'macos-15'
         run: |
           ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 2 --mode lldb
+          python -m scripts.diag_qml_incubation --repeats 2 --mode lldb --page TimerView --timeout 28

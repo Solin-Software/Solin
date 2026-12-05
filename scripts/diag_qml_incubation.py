@@ -72,7 +72,7 @@ def prepare(root: Path, page: str) -> Path:
     return root / "ui/qml/loader.py"
 
 
-def observe(loader: Path, page: str, *, setup: str, native_trace: bool = False) -> tuple[str, str]:
+def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace: bool = False) -> tuple[str, str]:
     command = [sys.executable, "-B", "-c", setup + _RUN_QML_RUNTIME, str(loader)]
     if native_trace:
         command = [
@@ -83,7 +83,7 @@ def observe(loader: Path, page: str, *, setup: str, native_trace: bool = False) 
         run = subprocess.run(
             command,
             cwd=REPO / "src", capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=35, check=False,
+            errors="replace", timeout=timeout, check=False,
         )
     except subprocess.TimeoutExpired as exc:
         stderr = exc.stderr or b""
@@ -113,17 +113,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Repeat the exact packaged QML failure fixtures in fresh processes")
     parser.add_argument("--repeats", type=int, default=12)
     parser.add_argument("--mode", choices=("baseline", "ready", "ready-deferred", "lldb"), default="baseline")
+    parser.add_argument("--page", action="append", choices=PAGES)
+    parser.add_argument("--timeout", type=float, default=15)
     args = parser.parse_args()
     counts: Counter[tuple[str, str]] = Counter()
     with TemporaryDirectory(prefix="diag-qml-incubation-") as directory:
-        loaders = {page: prepare(Path(directory) / page, page) for page in PAGES}
+        loaders = {page: prepare(Path(directory) / page, page) for page in (args.page or PAGES)}
         for trial in range(args.repeats):
             for page, loader in loaders.items():
                 if args.mode == "baseline":
                     setup = TRACE_LOADER if trial % 2 else ""
                 else:
                     setup = TRACE_LOADER + f"\nDEFER_INITIAL = {args.mode == 'ready-deferred'}\n" + FORCE_READY
-                status, stderr = observe(loader, page, setup=setup, native_trace=args.mode == "lldb")
+                status, stderr = observe(
+                    loader, page, setup=setup, timeout=args.timeout, native_trace=args.mode == "lldb",
+                )
                 counts[page, status] += 1
                 print(f"trial={trial+1} page={page} mode={args.mode} outcome={status}", flush=True)
                 if status != "controlled" or trial == 1:
