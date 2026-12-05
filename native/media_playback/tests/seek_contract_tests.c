@@ -3,12 +3,13 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <libavutil/common.h>
 #include "../read_clock.h"
 
 typedef struct { int num; int den; } AVRational;
 typedef struct { int index; AVRational time_base; } AVStream;
 typedef struct { int error, eof_reached; } AVIOContext;
-typedef struct { int64_t duration; AVStream **streams; AVIOContext *pb; } AVFormatContext;
+typedef struct { int64_t duration, start_time; AVStream **streams; AVIOContext *pb; } AVFormatContext;
 typedef struct { AVStream *stream; unsigned packets; unsigned flushes; } decoder;
 typedef struct {
 	AVFormatContext *fmt;
@@ -17,7 +18,7 @@ typedef struct {
 	bool terminal_packet_corrupt, completed;
 	bool tempo_rate_pending;
 	int tempo_pending_speed;
-	int64_t reported_pts;
+	int64_t reported_position_us;
 	int mutex;
 	struct solin_read_clock read_clock;
 	void *v_preload_cb;
@@ -84,7 +85,7 @@ int main(void)
 	AVStream video = {2, {1, 1000}};
 	AVStream *streams[] = {&artwork, &audio, &video};
 	AVIOContext io = {-123, 1};
-	AVFormatContext format = {8000000, streams, &io};
+	AVFormatContext format = {8000000, 0, streams, &io};
 	mp_media_t media = {
 		.fmt = &format, .a = {&audio, 7, 0}, .v = {&video, 9, 0},
 		.has_audio = true, .has_video = true, .is_local_file = true,
@@ -123,6 +124,11 @@ int main(void)
 	REQUIRE(selected_stream == audio.index && selected_target == 96000);
 	REQUIRE(media.a.flushes == 2 && media.v.flushes == 1);
 	REQUIRE(prepare_calls == 1);
+
+	format.start_time = 5000000;
+	seek_to(&media, 7000000);
+	REQUIRE(selected_target == 336000);
+	REQUIRE(media.reported_position_us == 2000000);
 
 	format.duration = AV_NOPTS_VALUE;
 	seek_to(&media, 123);

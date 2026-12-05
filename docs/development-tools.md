@@ -43,10 +43,13 @@ raised-hand reads, including their snapshot status and UIA queries per read.
 ### Zoom microphone during playback
 
 With **Mute microphone during playback** enabled, Solin restores a microphone it
-muted after 800 ms of sustained silence in foreground media. This applies to
-local and streamed media, including silent credits. If audio returns, Solin
-mutes again. Pausing or ending playback restores the microphone without waiting
-for the silence interval.
+muted when a local foreground file enters a confirmed quiet ending. This
+includes playback from the offline cache and respects the trim boundaries.
+Solin mutes again if playback seeks out of the quiet ending.
 
-Set `SOLIN_ZOOM_PLAYBACK_SILENCE_MS` before launching Solin to override the
-interval in milliseconds. Use `0` to disable silence detection.
+For streams and files with inconclusive analysis, Solin restores the microphone
+after 700 ms of sustained silence and mutes again when audio returns. Pausing
+or ending playback restores the microphone immediately in either mode.
+
+Set `SOLIN_PLAYBACK_SILENCE_HOLD_MS` before launching Solin to override the
+live interval in milliseconds. Use `0` to disable both forms of silence detection.

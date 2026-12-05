@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import wave
 
 import pytest
 
@@ -23,6 +24,8 @@ from solin.core.media.media_extract import (
     MediaExtractError,
     MediaExtractRequest,
     MediaExtractService,
+    TerminalSilence,
+    TerminalSilenceRequest,
     media_extract_executable,
 )
 from tests._http import ThreadingLoopbackHTTPServer
@@ -92,6 +95,47 @@ def test_real_video_metadata_and_frame_without_external_commands(native_media_se
     assert result.image is not None and result.image.kind == "frame"
     blue, green, red, alpha = _center(result.image)
     assert blue < 20 and green < 20 and red > 230 and alpha == 255
+
+
+def test_terminal_silence_respects_later_audio_and_the_effective_trim(native_media_service, tmp_path):
+    path = tmp_path / "quiet ending.wav"
+    with wave.open(str(path), "wb") as output:
+        output.setparams((2, 2, 8000, 0, "NONE", "not compressed"))
+        tone = struct.pack("<hh", 3000, -3000)
+        quiet = bytes(4)
+        output.writeframes(tone * 4000 + quiet * 8000 + tone * 2000 + quiet * 2000)
+
+    def analyze(start, end, *, to_eof=False):
+        return native_media_service.extract(MediaExtractRequest(
+            str(path), ImagePolicy.NONE,
+            terminal_silence=TerminalSilenceRequest(start, end, to_eof, -60),
+        )).terminal_silence
+
+    assert analyze(0, 2000, to_eof=True) == TerminalSilence(1_750_000)
+    assert analyze(0, 1200) == TerminalSilence(500_000)
+    assert analyze(0, 1700) == TerminalSilence(None)
+    assert analyze(1800, 2000, to_eof=True) == TerminalSilence(1_800_000)
+
+
+def test_terminal_silence_with_no_audio_track(native_media_service):
+    result = native_media_service.extract(MediaExtractRequest(
+        str(_FIXTURES / "video.mp4"), ImagePolicy.NONE,
+        terminal_silence=TerminalSilenceRequest(0, 2000, True, -60),
+    ))
+    assert result.terminal_silence == TerminalSilence(0)
+
+
+@pytest.mark.parametrize(("end_ms", "to_eof"), [(None, True), (3500, False)])
+def test_terminal_silence_uses_container_relative_time(native_media_service, end_ms, to_eof):
+    source = str(_FIXTURES / "audio-offset-silence.m4a")
+    if end_ms is None:
+        end_ms = native_media_service.extract(MediaExtractRequest(source)).duration_ms
+    result = native_media_service.extract(MediaExtractRequest(
+        source, ImagePolicy.NONE,
+        terminal_silence=TerminalSilenceRequest(0, end_ms, to_eof, -60),
+    )).terminal_silence
+    assert result is not None and result.start_us is not None
+    assert 1_950_000 <= result.start_us <= 2_150_000
 
 
 @pytest.mark.parametrize("name", ["audio-cover.mp3", "video-cover.mp4"])

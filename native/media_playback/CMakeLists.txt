@@ -122,7 +122,7 @@ install(TARGETS solin-media-source
 # Compile the actual patched seek function with controlled FFmpeg/decoder
 # boundaries. This exercises failure handling without a network or GPU.
 file(READ "${playback}/media.c" media_source)
-string(FIND "${media_source}" "static void seek_to(" seek_start)
+string(FIND "${media_source}" "static inline int64_t mp_media_start_time(" seek_start)
 string(FIND "${media_source}" "bool mp_media_reset(" seek_end)
 if(seek_start LESS 0 OR seek_end LESS seek_start)
     message(FATAL_ERROR "Pinned seek function boundaries changed")
@@ -154,6 +154,7 @@ if(WIN32)
 endif()
 
 add_executable(solin-media-seek-tests tests/seek_contract_tests.c)
+target_include_directories(solin-media-seek-tests SYSTEM PRIVATE "${SOLIN_FFMPEG_ROOT}/include")
 target_include_directories(solin-media-seek-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 set_target_properties(solin-media-seek-tests PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES)
 add_test(NAME media_seek_contract COMMAND solin-media-seek-tests)

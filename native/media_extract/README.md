@@ -57,6 +57,13 @@ solin-media-extract --version
 integers, but cannot exceed 640 and 360. Duplicate, unknown and invalid options
 are permanent errors. `--version` must be used alone.
 
+`--terminal-silence START_MS,END_MS,TO_EOF,PEAK_DBFS` analyzes local audio with
+image policy `none`. The window uses milliseconds from container start.
+`TO_EOF` is `1` for the natural end of the file and `0` for a trim boundary.
+`PEAK_DBFS` is the integer peak threshold. With `--parent-pipe 1`, the parent
+holds the write end of stdin open without writing. The helper exits when the
+pipe closes.
+
 Stdout is binary on Windows. Every response begins with exactly one UTF-8 JSON
 line terminated by a single LF. Successful extraction returns:
 
@@ -72,6 +79,11 @@ Display matrix rotation and reflection, sample aspect ratio and color range are
 applied. Maximum payload is 921,600 bytes. Headers stay below 64 KiB; titles are
 normalized to valid UTF-8 and capped at 8,192 UTF-8 bytes before JSON escaping.
 Disabled title/duration requests return `""`/0 while preserving `has_video`.
+
+Terminal silence adds a `terminal_silence` field. An object with integer
+`start_us` identifies the start in microseconds from container start.
+`{"start_us":null}` means audio continues to the end of the window.
+A null field means the analysis was inconclusive.
 
 `--version` returns `protocol: 1`, `status: "ok"` and an `abi` object keyed by
 library name. Each entry contains `compiled`, `runtime` and `minimum` full packed
@@ -92,8 +104,12 @@ reopens the source to inspect a status nor adds internal reconnection retries.
 One format context opens the source once. Container title, duration and stream
 classification are read without opening an explicit extraction decoder. FFmpeg
 may internally decode during stream probing; probe codec options request one
-thread. Only the selected image stream gets an extraction decoder, with one CPU
-thread and software-only pixel format selection.
+thread. Image extraction opens one decoder for the selected stream, with one
+CPU thread and software-only pixel format selection.
+
+Terminal silence opens a single-threaded decoder for the selected audio stream.
+It seeks near the end and checks peaks across channels under a two-second
+deadline, a 64 MiB read budget and a maximum 32-second lookback.
 
 `cover` uses the first attached picture, then the first PNG/MJPEG/BMP/GIF/WebP/
 TIFF/PPM stream only when audio or moving video also exists. Missing artwork is a

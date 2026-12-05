@@ -1065,6 +1065,7 @@ class SubprocessSceneEngine:
         speed_percent: int = 100,
         trim_start_ms: int = 0,
         trim_end_ms: int = 0,
+        monitor_audio_activity: bool = False,
         slot: int = 0,
         content_media_epoch: int | None = None,
         request_id: str,
@@ -1101,6 +1102,7 @@ class SubprocessSceneEngine:
                 "speed_percent": int(speed_percent),
                 "trim_start_ms": int(trim_start_ms),
                 "trim_end_ms": int(trim_end_ms),
+                "monitor_audio_activity": monitor_audio_activity,
                 "slot": normalize_media_slot(int(slot)),
                 "content_media_epoch": content_media_epoch,
                 "source_id": source_id,
@@ -1170,6 +1172,22 @@ class SubprocessSceneEngine:
                 "speed_percent": int(speed_percent),
                 "slot": normalize_media_slot(int(slot)),
             },
+            converter=_ack_from_envelope,
+        )
+
+    def set_media_audio_activity(
+        self, enabled: bool, *, request_id: str, deadline_ms: int,
+    ) -> Future[SceneEngineAck]:
+        with self._lock:
+            document_revision = self._document_revision
+        return self._request(
+            message_type="set_media_audio_activity",
+            expected_message_type="ack",
+            request_id=request_id,
+            sequence=0,
+            document_revision=document_revision,
+            deadline_ms=deadline_ms,
+            payload={"enabled": enabled},
             converter=_ack_from_envelope,
         )
 

@@ -16,8 +16,9 @@ constexpr int max_height = 360;
 constexpr std::size_t title_limit = 8192;
 constexpr std::size_t message_limit = 1024;
 constexpr std::string_view replacement = "\xEF\xBF\xBD";
-constexpr std::array<std::string_view, 7> option_names{
-    "--source", "--image-policy", "--width", "--height", "--title", "--duration", "--version"};
+constexpr std::array<std::string_view, 9> option_names{
+    "--source", "--image-policy", "--width", "--height", "--title", "--duration",
+    "--terminal-silence", "--parent-pipe", "--version"};
 
 struct Utf8Unit {
     std::size_t bytes;
@@ -160,6 +161,28 @@ bool boolean(std::string_view value) {
     invalid_arguments("Field selectors must be 0 or 1");
 }
 
+SilenceWindow silence_window(std::string_view value) {
+    std::array<int64_t, 4> fields{};
+    for (std::size_t index = 0; index < fields.size(); ++index) {
+        const auto delimiter = value.find(',');
+        if ((delimiter == std::string_view::npos) != (index == fields.size() - 1))
+            invalid_arguments("Invalid terminal silence window");
+        const auto field = value.substr(0, delimiter);
+        if (field.empty())
+            invalid_arguments("Missing terminal silence parameter");
+        const auto parsed = std::from_chars(field.data(), field.data() + field.size(), fields[index]);
+        if (parsed.ec != std::errc{} || parsed.ptr != field.data() + field.size())
+            invalid_arguments("Invalid terminal silence parameter");
+        if (delimiter != std::string_view::npos)
+            value.remove_prefix(delimiter + 1);
+    }
+    const auto [start, end, to_eof, peak] = fields;
+    if (start < 0 || end <= start || end >= (int64_t{1} << 53) / 1000 ||
+        to_eof < 0 || to_eof > 1 || peak < -120 || peak >= 0)
+        invalid_arguments("Invalid terminal silence bounds");
+    return {start, end, to_eof != 0, static_cast<int>(peak)};
+}
+
 void validate_result(const Result& result) {
     if (result.duration_ms < 0) {
         throw Failure("permanent", "invalid_result", "Media duration cannot be negative");
@@ -238,12 +261,20 @@ Options parse_options(const std::vector<std::string>& arguments) {
         case 5:
             options.duration = boolean(value);
             break;
+        case 6:
+            options.terminal_silence = silence_window(value);
+            break;
+        case 7:
+            options.parent_pipe = boolean(value);
+            break;
         default:
             invalid_arguments("Unknown media extraction option");
         }
     }
     if (!seen[0])
         invalid_arguments("A media source is required");
+    if (options.terminal_silence && options.image_policy != ImagePolicy::none)
+        invalid_arguments("Terminal silence analysis cannot extract images");
     return options;
 }
 
@@ -268,6 +299,17 @@ std::string success_header(const Result& result) {
         output += ",\"bytes\":" + std::to_string(image.pixels.size()) + "}";
     } else {
         output += "null";
+    }
+    if (result.analyzed_silence) {
+        output += ",\"terminal_silence\":";
+        if (result.terminal_silence) {
+            const auto start = result.terminal_silence->start_us;
+            output += "{\"start_us\":";
+            output += start ? std::to_string(*start) : "null";
+            output += '}';
+        } else {
+            output += "null";
+        }
     }
     output += '}';
     return output;

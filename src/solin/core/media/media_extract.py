@@ -41,6 +41,29 @@ class CancellationToken(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class TerminalSilenceRequest:
+    start_ms: int
+    end_ms: int
+    to_eof: bool
+    peak_dbfs: int
+
+    def __post_init__(self) -> None:
+        if (type(self.start_ms) is not int or type(self.end_ms) is not int
+                or not 0 <= self.start_ms < self.end_ms < 2**53 // 1000):
+            raise ValueError("Invalid terminal silence window")
+        if (type(self.to_eof) is not bool or type(self.peak_dbfs) is not int
+                or not -120 <= self.peak_dbfs < 0):
+            raise ValueError("Invalid terminal silence parameters")
+
+
+@dataclass(frozen=True, slots=True)
+class TerminalSilence:
+    """A conclusive analysis. A missing start means the media ends with sound."""
+
+    start_us: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class MediaExtractRequest:
     source: str
     image_policy: ImagePolicy = ImagePolicy.COVER_OR_FRAME
@@ -48,6 +71,7 @@ class MediaExtractRequest:
     require_duration: bool = True
     width: int = MAX_IMAGE_WIDTH
     height: int = MAX_IMAGE_HEIGHT
+    terminal_silence: TerminalSilenceRequest | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.source, str) or not self.source or "\0" in self.source:
@@ -60,6 +84,8 @@ class MediaExtractRequest:
             raise ValueError("Invalid media extraction width")
         if type(self.height) is not int or not 1 <= self.height <= MAX_IMAGE_HEIGHT:
             raise ValueError("Invalid media extraction height")
+        if self.terminal_silence is not None and self.image_policy is not ImagePolicy.NONE:
+            raise ValueError("Terminal silence analysis cannot extract images")
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +115,7 @@ class MediaExtractResult:
     duration_ms: int = 0
     has_video: bool = False
     image: MediaExtractImage | None = None
+    terminal_silence: TerminalSilence | None = None
 
 
 class MediaExtractError(RuntimeError):
@@ -211,11 +238,27 @@ def decode_response(payload: bytes, request: MediaExtractRequest) -> MediaExtrac
             raise _error("extractor-protocol", "Invalid extracted image") from error
     elif pixels:
         raise _error("extractor-protocol", "Unexpected trailing media extraction bytes")
+    terminal_silence = None
+    window = request.terminal_silence
+    if window is not None:
+        if "terminal_silence" not in document:
+            raise _error("extractor-protocol", "Missing terminal silence analysis")
+        analysis = document["terminal_silence"]
+        if analysis is not None:
+            if not isinstance(analysis, dict) or "start_us" not in analysis:
+                raise _error("extractor-protocol", "Invalid terminal silence analysis")
+            start = analysis["start_us"]
+            if start is not None and (
+                type(start) is not int or not window.start_ms * 1000 <= start < window.end_ms * 1000
+            ):
+                raise _error("extractor-protocol", "Invalid terminal silence start")
+            terminal_silence = TerminalSilence(start)
     return MediaExtractResult(
         title if request.require_title else "",
         duration if request.require_duration else 0,
         video,
         image,
+        terminal_silence,
     )
 
 
@@ -233,6 +276,9 @@ def _reap(process: subprocess.Popen[bytes]) -> None:
         except OSError:
             pass  # The child exited between the timeout and kill.
         process.wait()
+    finally:
+        if process.stdin is not None:
+            process.stdin.close()
 
 
 def _child_environment() -> dict[str, str]:
@@ -318,13 +364,20 @@ class MediaExtractService:
                 "--duration",
                 str(int(request.require_duration)),
             ]
+            window = request.terminal_silence
+            if window is not None:
+                arguments.extend((
+                    "--terminal-silence",
+                    f"{window.start_ms},{window.end_ms},{int(window.to_eof)},{window.peak_dbfs}",
+                    "--parent-pipe", "1",
+                ))
             with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as diagnostics:
                 with self._lock:
                     self._check(cancel, deadline)
                     try:
                         process = subprocess.Popen(
                             arguments,
-                            stdin=subprocess.DEVNULL,
+                            stdin=subprocess.PIPE if window is not None else subprocess.DEVNULL,
                             stdout=output,
                             stderr=diagnostics,
                             shell=False,
