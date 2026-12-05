@@ -349,15 +349,16 @@ FocusScope {
                         }
                         Text {
                             Layout.fillWidth: true
-                            visible: !modelData.available
-                            text: root.domain.state.shortcutUnavailableReason || ""
+                            visible: text.length > 0
+                            text: modelData.statusText !== undefined ? String(modelData.statusText)
+                                : !modelData.available ? String(root.domain.state.shortcutUnavailableReason || "") : ""
                             color: appTheme.textMuted
                             font.pixelSize: 12
                             wrapMode: Text.Wrap
                         }
                     }
-                    SettingsButton { text: qsTr("Edit"); onClicked: root.domain.invoke("editShortcut:" + modelData.id) }
-                    SettingsButton { text: qsTr("Delete"); destructive: true; onClicked: root.domain.invoke("deleteShortcut:" + modelData.id) }
+                    SettingsButton { text: qsTr("Edit"); onClicked: root.domain.invoke(modelData.editAction || ("editShortcut:" + modelData.id)) }
+                    SettingsButton { text: qsTr("Delete"); destructive: true; onClicked: root.domain.invoke(modelData.deleteAction || ("deleteShortcut:" + modelData.id)) }
                 }
             }
             Text {

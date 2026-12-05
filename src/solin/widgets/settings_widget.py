@@ -31,6 +31,7 @@ class SettingsWidget(QWidget):
         yeartext_service_factory, congregation_lookup_factory,
         auto_share_accessibility_trusted,
         about_settings_factory: Callable[[QObject], AboutSettings],
+        control_shortcut_settings=None,
         defer_build=False, parent=None,
     ):
         super().__init__(parent)
@@ -52,7 +53,8 @@ class SettingsWidget(QWidget):
             zoom_settings=zoom_settings, auto_share_settings=auto_share_settings,
             auto_key_settings=auto_key_settings,
             auto_share_accessibility_trusted=auto_share_accessibility_trusted,
-            target_picker_factory=ScreenPickerOverlay, parent=self,
+            target_picker_factory=ScreenPickerOverlay,
+            control_shortcut_settings=control_shortcut_settings, parent=self,
         )
         self.remote = RemoteSettings(
             remote_control_settings, remote_media_credentials, remote_timer_credentials,

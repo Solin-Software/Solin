@@ -164,6 +164,29 @@ def _vk_for_key(key: str) -> int:
     return 0
 
 
+_HOTKEY_MODIFIER_FLAGS = {
+    "alt": 0x0001,
+    "ctrl": 0x0002,
+    "shift": 0x0004,
+    "meta": 0x0008,
+}
+
+
+def windows_hotkey_for_sequence(sequence: str) -> tuple[int, int] | None:
+    """Translate a Qt sequence into ``RegisterHotKey`` (modifier flags, virtual key)."""
+    chord = first_shortcut_chord(sequence)
+    if not chord:
+        return None
+    modifiers, key = _parse_chord(chord)
+    vk = _vk_for_key(key) if key else 0
+    if not vk:
+        return None
+    flags = 0
+    for modifier in modifiers:
+        flags |= _HOTKEY_MODIFIER_FLAGS.get(modifier, 0)
+    return flags, vk
+
+
 def _send_chord_windows(modifiers: list[str], key: str) -> bool:
     vk = _vk_for_key(key)
     if not vk:
