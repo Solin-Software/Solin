@@ -223,6 +223,10 @@ class _CanonicalContentIdentity:
 class _PendingThumbnailFeed:
     channel_id: str
     scene_ids: tuple[str, ...]
+    descriptor: FrameChannelDescriptor | None
+    cell_width: int
+    cell_height: int
+    process_generation: str
     request_id: str
     sequence: int
 
@@ -309,7 +313,7 @@ class SceneRuntimeController(QObject):
         self._profile_preview_scene_id: str | None = None
         self._delete_after_profile_activation = ""
         self._committing_hydrated_profile = False
-        self._last_engine_error_code = ""
+        self._last_engine_error: tuple[str, object] = ("", None)
         self._content_ingress: FrameChannelDescriptor | None = None
         self._preview_egress: FrameChannelDescriptor | None = None
         self._program_egress: FrameChannelDescriptor | None = None
@@ -506,7 +510,7 @@ class SceneRuntimeController(QObject):
 
     @property
     def last_engine_error_code(self) -> str:
-        return self._last_engine_error_code
+        return self._last_engine_error[0]
 
     def desired_scene(self, bus_id: BusId) -> str:
         return _scene_for_bus(self._desired_scenes, bus_id)
@@ -975,7 +979,7 @@ class SceneRuntimeController(QObject):
         if error is not None:
             if state == self._idle_screen:
                 self._report_exception("idle_screen", error)
-                self.idle_media_failed.emit(self._last_engine_error_code)
+                self.idle_media_failed.emit(self.last_engine_error_code)
                 # A superseded candidate may already be on the sidecar. Restore
                 # the last choice published to the UI if the latest one fails.
                 self._idle_screen = replace(
@@ -1062,20 +1066,26 @@ class SceneRuntimeController(QObject):
         engine = self._engine
         if engine is None or not self._engine_ready:
             return False
-        request_id = self._request_id_factory()
-        sequence = self._next_sequence()
-        pending = _PendingThumbnailFeed(channel_id, requested, request_id, sequence)
-        if requested:
-            self._pending_thumbnail_feeds[channel_id] = pending
+        pending = _PendingThumbnailFeed(
+            channel_id, requested, descriptor, int(cell_width), int(cell_height),
+            self._process_generation, self._request_id_factory(), self._next_sequence(),
+        )
+        self._send_thumbnail_feed(engine, pending)
+        return True
+
+    def _send_thumbnail_feed(
+        self, engine: SceneEngine, pending: _PendingThumbnailFeed, *, retry: bool = False,
+    ) -> None:
+        if pending.scene_ids:
+            self._pending_thumbnail_feeds[pending.channel_id] = pending
         self._track_future(
             engine.set_thumbnail_egress(
-                descriptor, requested, int(cell_width), int(cell_height),
-                request_id=request_id, sequence=sequence,
-                deadline_ms=_TAKE_DEADLINE_MS, channel_id=channel_id,
+                pending.descriptor, pending.scene_ids, pending.cell_width, pending.cell_height,
+                request_id=pending.request_id, sequence=pending.sequence,
+                deadline_ms=_TAKE_DEADLINE_MS, channel_id=pending.channel_id,
             ),
-            "thumbnail_egress", pending,
+            "thumbnail_egress", pending, queued=retry,
         )
-        return True
 
     def _set_accepted_thumbnail_scenes(self, channel_id: str, scene_ids: tuple[str, ...]) -> None:
         previous = self._thumbnail_scene_ids.get(channel_id, ())
@@ -1095,6 +1105,8 @@ class SceneRuntimeController(QObject):
         if self._pending_thumbnail_feeds.get(channel_id) != context:
             return
         del self._pending_thumbnail_feeds[channel_id]
+        if context.process_generation != self._process_generation:
+            return
         # The process engine takes its own snapshot of the document revision
         # when sending this graph-independent command.
         accepted = (
@@ -1108,6 +1120,13 @@ class SceneRuntimeController(QObject):
         if not accepted:
             detail = result.error_code if isinstance(result, SceneEngineAck) else type(error).__name__
             log.debug("Scene thumbnail subscription failed (%s)", detail)
+            engine = self._engine
+            if isinstance(error, SceneEngineRequestTimeoutError) and engine is not None and self._engine_ready:
+                # A lost ACK leaves attachment uncertain. Replay the same feed
+                # with a fresh deadline while its owner still wants it.
+                self._send_thumbnail_feed(engine, replace(
+                    context, request_id=self._request_id_factory(), sequence=self._next_sequence(),
+                ), retry=True)
         scene_ids = context.scene_ids if accepted and not camera_still_camera_id(channel_id) else ()
         self._set_accepted_thumbnail_scenes(channel_id, scene_ids)
 
@@ -2148,6 +2167,8 @@ class SceneRuntimeController(QObject):
             self._report_rejection("canonical_content", ack)
         else:
             self._canonical_content_sent = identity
+            if self._last_engine_error[1] == "canonical_content":
+                self._set_last_engine_error_code("")
 
     def _reconcile_engine_outputs(self) -> None:
         destinations = self._destination_enabled()
@@ -3198,7 +3219,7 @@ class SceneRuntimeController(QObject):
     def _report_exception(self, operation: object, error: object) -> None:
         if isinstance(error, SceneEngineCommandRejectedError):
             error_code = error.error_code or "request_rejected"
-            self._set_last_engine_error_code(error_code)
+            self._set_last_engine_error_code(error_code, operation=operation)
             log.warning("Scene engine %s rejected request (%s)", operation, error_code)
             self.engine_error.emit(f"Scene engine {operation} rejected ({error_code})")
             return
@@ -3212,7 +3233,7 @@ class SceneRuntimeController(QObject):
             error_code = "engine_process_failed"
         else:
             error_code = "unexpected_engine_response"
-        self._set_last_engine_error_code(error_code)
+        self._set_last_engine_error_code(error_code, operation=operation)
         log.warning(
             "Scene engine %s failed (%s: %s)",
             operation,
@@ -3223,7 +3244,7 @@ class SceneRuntimeController(QObject):
 
     def _report_rejection(self, operation: str, ack: SceneEngineAck) -> None:
         error_code = ack.error_code or "request_rejected"
-        self._set_last_engine_error_code(error_code)
+        self._set_last_engine_error_code(error_code, operation=operation)
         log.warning("Scene engine %s rejected request (%s)", operation, error_code)
         self.engine_error.emit(f"Scene engine {operation} rejected ({error_code})")
 
@@ -3496,11 +3517,11 @@ class SceneRuntimeController(QObject):
                 media_path=self._projection.idle_media_path,
             )
 
-    def _set_last_engine_error_code(self, error_code: str) -> None:
-        if self._last_engine_error_code == error_code:
-            return
-        self._last_engine_error_code = error_code
-        self.operational_state_changed.emit()
+    def _set_last_engine_error_code(self, error_code: str, *, operation: object = None) -> None:
+        previous_code = self.last_engine_error_code
+        self._last_engine_error = (error_code, operation)
+        if error_code != previous_code:
+            self.operational_state_changed.emit()
 
     def _clear_source_health(
         self, *, retained: Mapping[str, SourceHealthEvent] | None = None,

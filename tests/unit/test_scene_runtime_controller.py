@@ -5524,7 +5524,7 @@ def test_closing_a_frame_route_before_prepare_ack_skips_ptz(request, monkeypatch
     assert not engine.takes
 
 
-@pytest.mark.parametrize("outcome", ["rejected", "superseded", "timeout"])
+@pytest.mark.parametrize("outcome", ["rejected", "superseded", "superseded_timeout"])
 def test_unaccepted_thumbnail_subscription_leaves_ingress_disabled(request, monkeypatch, outcome) -> None:
     projection = _Projection()
     engine = _Engine()
@@ -5533,30 +5533,73 @@ def test_unaccepted_thumbnail_subscription_leaves_ingress_disabled(request, monk
     controller.start_engine()
     projection.set_type("image")
     response: Future[SceneEngineAck] = Future()
-    options = {}
+    requests = []
 
     def configure(*_args, **kwargs):
-        options.update(kwargs)
+        requests.append(kwargs)
         return response
 
     monkeypatch.setattr(engine, "set_thumbnail_egress", configure)
 
     assert controller.set_thumbnail_egress(_preview_egress_descriptor(), (CONTENT_SCENE_ID,), 320, 180)
     assert not controller.content_ingress_required
+    options = requests[0]
     ack = engine._ack(options["request_id"], options["sequence"], 0)
     if outcome == "rejected":
         response.set_result(replace(ack, applied=False, error_code="thumbnail_egress_failed"))
-    elif outcome == "timeout":
-        response.set_exception(SceneEngineRequestTimeoutError("thumbnail subscription timed out"))
     else:
         monkeypatch.setattr(engine, "set_thumbnail_egress", _Engine.set_thumbnail_egress.__get__(engine))
         controller.set_thumbnail_egress(None, (), 0, 0)
         controller.set_thumbnail_egress(_preview_egress_descriptor(), (CAMERA_SCENE_ID,), 320, 180)
-        response.set_result(ack)
+        if outcome == "superseded_timeout":
+            response.set_exception(SceneEngineRequestTimeoutError("thumbnail subscription timed out"))
+        else:
+            response.set_result(ack)
     _deliver_controller_results(controller)
 
+    assert len(requests) == 1
     assert not controller.content_ingress_required
     assert not engine.offscreen_frame_epochs
+
+
+@pytest.mark.parametrize("close_during_retry", [False, True])
+def test_thumbnail_subscription_recovers_after_ack_timeout(request, monkeypatch, close_during_retry) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    attempts = []
+    original = engine.set_thumbnail_egress
+
+    def configure(descriptor, *args, **options):
+        if descriptor is None:
+            return original(descriptor, *args, **options)
+        response: Future[SceneEngineAck] = Future()
+        ack = engine._ack(options["request_id"], options["sequence"], 0)
+        attempts.append((response, ack))
+        return response
+
+    monkeypatch.setattr(engine, "set_thumbnail_egress", configure)
+    assert controller.set_thumbnail_egress(_preview_egress_descriptor(), (CONTENT_SCENE_ID,), 320, 180)
+
+    for index in range(2):
+        response, _ack = attempts[index]
+        response.set_exception(SceneEngineRequestTimeoutError("thumbnail subscription timed out"))
+        _deliver_controller_results(controller)
+        assert not controller.content_ingress_required
+        assert len(attempts) == index + 2
+
+    if close_during_retry:
+        controller.set_thumbnail_egress(None, (), 0, 0)
+    retry, ack = attempts[-1]
+    retry.set_result(ack)
+    _deliver_controller_results(controller)
+
+    assert controller.content_ingress_required is not close_during_retry
+    assert engine.offscreen_frame_epochs == ([] if close_during_retry else [projection.session_id])
+    assert not engine.takes
 
 
 def test_closed_frame_route_reuses_published_content_for_thumbnail_feed(request) -> None:
@@ -5635,6 +5678,41 @@ def test_thumbnail_feeds_request_content_even_without_delivery_outputs(request) 
     )
     assert not controller.content_ingress_required
     assert changes == [True, False, True, False]
+
+
+@pytest.mark.parametrize("unrelated_error", [False, True])
+def test_successful_thumbnail_publication_clears_only_its_own_error(request, monkeypatch, unrelated_error) -> None:
+    projection = _Projection()
+    engine = _PendingGeometryEngine()
+    documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    descriptor = _preview_egress_descriptor()
+    original = engine.set_content_presentation
+    first: Future[SceneEngineAck] = Future()
+
+    monkeypatch.setattr(engine, "set_content_presentation", lambda *args, **options: first)
+    controller.set_thumbnail_egress(descriptor, (CONTENT_SCENE_ID,), 320, 180)
+    timeout = SceneEngineRequestTimeoutError("frame publication timed out")
+    first.set_exception(timeout)
+    _deliver_controller_results(controller)
+    assert controller.last_engine_error_code == "engine_request_timed_out"
+    if unrelated_error:
+        scene = documents.document.scene(CONTENT_CAMERA_PIP_SCENE_ID)
+        layer = scene.layers[0]
+        documents.update_layer(scene.id, layer.id, replace(layer, crop=Crop(left=0.1)))
+        engine.geometry_futures[0].set_exception(SceneEngineRequestTimeoutError("geometry update timed out"))
+        engine.geometry_futures[1].set_exception(SceneEngineRequestTimeoutError("geometry retry timed out"))
+
+    monkeypatch.setattr(engine, "set_content_presentation", original)
+    controller.set_thumbnail_egress(None, (), 0, 0)
+    controller.set_thumbnail_egress(descriptor, (CONTENT_SCENE_ID,), 320, 180)
+    _deliver_controller_results(controller)
+
+    assert engine.offscreen_frame_epochs == [projection.session_id]
+    assert controller.last_engine_error_code == ("engine_request_timed_out" if unrelated_error else "")
+    assert not engine.takes
 
 
 @pytest.mark.parametrize("failure", ["source_unavailable", "timeout"])
