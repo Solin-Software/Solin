@@ -42,10 +42,13 @@ from PySide6.QtCore import QTimer
 from PySide6.QtQml import QQmlComponent
 
 def begin_with_ready_component(self):
-    component = QQmlComponent(
-        self._widget.engine(), self._module_uri, self._type_name,
-        QQmlComponent.CompilationMode.PreferSynchronous, self,
-    )
+    engine = self._widget.engine()
+    mode = QQmlComponent.CompilationMode.PreferSynchronous
+    if WARM_ASYNC:
+        preloaded = QQmlComponent(engine, self._module_uri, self._type_name, mode, self)
+        assert preloaded.isReady(), preloaded.errorString()
+        mode = QQmlComponent.CompilationMode.Asynchronous
+    component = QQmlComponent(engine, self._module_uri, self._type_name, mode, self)
     self._component = component
     component.statusChanged.connect(self._component_status_changed)
     status = component.status()
@@ -73,16 +76,20 @@ def prepare(root: Path, page: str) -> Path:
 
 
 def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace: bool = False) -> tuple[str, str]:
+    environment = os.environ.copy()
     command = [sys.executable, "-B", "-c", setup + _RUN_QML_RUNTIME, str(loader)]
     if native_trace:
+        script = loader.parents[2] / "diagnose.py"
+        script.write_text(setup + _RUN_QML_RUNTIME, encoding="utf-8")
+        environment["PYTHONPATH"] = str(REPO / "src")
         command = [
             "lldb", "--batch", "--no-lldbinit", "-o", "settings set target.disable-aslr false",
-            "-o", "run", "-k", "thread backtrace", "--", *command,
+            "-o", "run", "-k", "thread backtrace", "--", sys.executable, "-B", str(script), str(loader),
         ]
     try:
         run = subprocess.run(
             command,
-            cwd=REPO / "src", capture_output=True, text=True, encoding="utf-8",
+            cwd=REPO / "src", env=environment, capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=timeout, check=False,
         )
     except subprocess.TimeoutExpired as exc:
@@ -91,7 +98,9 @@ def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace
         outcome = "segfault-then-timeout" if "Segmentation fault" in stderr else "timeout"
         return outcome, stderr
     if native_trace:
-        return "debugger", run.stdout + run.stderr
+        return "debugger-crash" if "stop reason = EXC_BAD_ACCESS" in run.stdout else "debugger", (
+            run.stdout + run.stderr
+        )
     if run.returncode == 0 and page == "complete":
         try:
             if json.loads(run.stdout)["ok"] is True:
@@ -112,7 +121,7 @@ def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace
 def main() -> None:
     parser = argparse.ArgumentParser(description="Repeat the exact packaged QML failure fixtures in fresh processes")
     parser.add_argument("--repeats", type=int, default=12)
-    parser.add_argument("--mode", choices=("baseline", "ready", "ready-deferred", "lldb"), default="baseline")
+    parser.add_argument("--mode", choices=("baseline", "ready", "ready-deferred", "warm-async", "lldb"), default="baseline")
     parser.add_argument("--page", action="append", choices=PAGES)
     parser.add_argument("--timeout", type=float, default=15)
     args = parser.parse_args()
@@ -121,10 +130,15 @@ def main() -> None:
         loaders = {page: prepare(Path(directory) / page, page) for page in (args.page or PAGES)}
         for trial in range(args.repeats):
             for page, loader in loaders.items():
-                if args.mode == "baseline":
-                    setup = TRACE_LOADER if trial % 2 else ""
+                if args.mode in {"baseline", "lldb"}:
+                    setup = TRACE_LOADER if trial % 2 or args.mode == "lldb" else ""
                 else:
-                    setup = TRACE_LOADER + f"\nDEFER_INITIAL = {args.mode == 'ready-deferred'}\n" + FORCE_READY
+                    setup = (
+                        TRACE_LOADER
+                        + f"\nDEFER_INITIAL = {args.mode == 'ready-deferred'}\n"
+                        + f"\nWARM_ASYNC = {args.mode == 'warm-async'}\n"
+                        + FORCE_READY
+                    )
                 status, stderr = observe(
                     loader, page, setup=setup, timeout=args.timeout, native_trace=args.mode == "lldb",
                 )
