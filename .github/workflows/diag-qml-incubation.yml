@@ -24,6 +24,10 @@ jobs:
         with:
           python-version: "3.13.17"
       - run: python -m pip install -r requirements-dev.txt -e .
+      - name: Compare native and Python incubators
+        run: |
+          ulimit -c 0
+          python -m scripts.diag_qml_minimal
       - name: Isolate packaged creation failures
         run: |
           ulimit -c 0

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import json
 import os
 from pathlib import Path
 import shutil
@@ -58,9 +59,15 @@ def observe(loader: Path, page: str, *, trace: bool) -> tuple[str, str]:
         )
     except subprocess.TimeoutExpired as exc:
         stderr = exc.stderr or b""
-        return "timeout", stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr
-    if run.returncode == 1 and page in run.stderr and "smokeRequired" in run.stderr and '"ok": false' in run.stdout:
-        return "controlled", run.stderr
+        stderr = stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr
+        outcome = "segfault-then-timeout" if "Segmentation fault" in stderr else "timeout"
+        return outcome, stderr
+    if run.returncode == 1 and page in run.stderr and "smokeRequired" in run.stderr:
+        try:
+            if json.loads(run.stdout)["ok"] is False:
+                return "controlled", run.stderr
+        except (ValueError, KeyError, TypeError):
+            pass
     if "Segmentation fault" in run.stderr:
         return "segfault", run.stderr
     return f"unexpected({run.returncode})", run.stderr + run.stdout
