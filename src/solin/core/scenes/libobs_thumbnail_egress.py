@@ -66,13 +66,18 @@ class LibobsThumbnailEgress:
         self._callback: Any = None
         self._render_to_bgra: Callable[..., Any] | None = None
         self._next_render_at = 0.0
-        self._closed = False
+        self._closing = threading.Event()
         self._suspended = False
         self._show_refs: list[Any] = []  # raw pointers we have inc_showing'd
 
     @property
     def scene_ids(self) -> tuple[str, ...]:
         return self._scene_ids
+
+    @property
+    def closing(self) -> bool:
+        """Whether shutdown was requested, including a detach awaiting retry."""
+        return self._closing.is_set()
 
     def configure(
         self,
@@ -83,7 +88,7 @@ class LibobsThumbnailEgress:
     ) -> bool:
         """Report whether the atlas was attached or the old feed was detached."""
         with self._lifecycle_lock:
-            return not self._closed and self._configure(descriptor, scene_ids, cell_width, cell_height)
+            return not self.closing and self._configure(descriptor, scene_ids, cell_width, cell_height)
 
     def _configure(
         self, descriptor: object, scene_ids: tuple[str, ...],
@@ -204,7 +209,7 @@ class LibobsThumbnailEgress:
         before dropping old ones, and exclude atlas rendering during the swap.
         """
         with self._lock:
-            if self._suspended or self._writer is None:
+            if self.closing or self._suspended or self._writer is None:
                 return
             previous, self._show_refs = self._show_refs, []
             try:
@@ -226,6 +231,8 @@ class LibobsThumbnailEgress:
     def resume(self) -> None:
         """Re-resolve the rebuilt scenes and take fresh show refs."""
         with self._lock:
+            if self.closing:
+                return
             self._suspended = False
             self._next_render_at = 0.0
             if self._writer is not None:
@@ -242,7 +249,7 @@ class LibobsThumbnailEgress:
             cell_width, cell_height = self._cell
             render_to_bgra = self._render_to_bgra
             if (
-                self._suspended or writer is None or not scene_ids
+                self.closing or self._suspended or writer is None or not scene_ids
                 or cell_width <= 0 or render_to_bgra is None
             ):
                 return
@@ -305,5 +312,5 @@ class LibobsThumbnailEgress:
 
     def shutdown(self) -> None:
         with self._lifecycle_lock:
-            self._closed = True
+            self._closing.set()
             self._detach()
