@@ -5,14 +5,14 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, QResource, Signal
+from PySide6.QtCore import QObject, QResource, QUrl, Signal
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlIncubator
 from PySide6.QtQuickWidgets import QQuickWidget
 
 QML_MODULE_URI = "Solin"
 QML_SHELL_MODULE_URI = "Solin.Shell"
 _QML_RESOURCE_ARCHIVE = "solin-qml.rcc"
-_QML_RESOURCE_PREFIX = ":/qt/qml"
+_QML_RESOURCE_PREFIX = "/qt/qml"
 
 
 class QmlLoadState(StrEnum):
@@ -29,24 +29,25 @@ def _register_qml_archive(archive: Path) -> None:
         raise RuntimeError(f"Could not register Solin QML resource archive: {archive}")
     for module_uri in (QML_MODULE_URI, QML_SHELL_MODULE_URI):
         module_path = module_uri.replace(".", "/")
-        if not QResource(f"{_QML_RESOURCE_PREFIX}/{module_path}/qmldir").isValid():
+        if not QResource(f":{_QML_RESOURCE_PREFIX}/{module_path}/qmldir").isValid():
             QResource.unregisterResource(str(archive))
             raise RuntimeError(f"Missing QML module {module_uri} in resource archive: {archive}")
 
 
-def _configure_import_root(engine: QQmlEngine, qml_root: Path) -> None:
+def _configure_import_root(engine: QQmlEngine, qml_root: Path) -> QUrl:
     archive = qml_root / _QML_RESOURCE_ARCHIVE
     has_source = (qml_root / QML_MODULE_URI / "qmldir").is_file()
     if archive.exists():
         if has_source:
             raise RuntimeError(f"Both QML sources and a resource archive exist in: {qml_root}")
         _register_qml_archive(archive)
-        return
+        return QUrl(f"qrc:{_QML_RESOURCE_PREFIX}/")
     if not has_source:
         raise RuntimeError(f"No Solin QML module sources or resource archive in: {qml_root}")
     import_root = qml_root.as_posix()
     if import_root not in engine.importPathList():
         engine.addImportPath(import_root)
+    return QUrl.fromLocalFile(f"{import_root}/")
 
 
 class _LoadIncubator(QQmlIncubator):
@@ -105,9 +106,11 @@ class QmlLoadHandle(QObject):
         self._set_state(QmlLoadState.LOADING)
         try:
             qml_root = Path(__file__).resolve().parents[2] / "qml"
-            _configure_import_root(self._widget.engine(), qml_root)
+            import_root = _configure_import_root(self._widget.engine(), qml_root)
             if self._asynchronous:
-                self._begin_asynchronous_load()
+                module_path = self._module_uri.replace(".", "/")
+                source_url = import_root.resolved(QUrl(f"{module_path}/{self._type_name}.qml"))
+                self._begin_asynchronous_load(source_url)
             else:
                 self._load_synchronously()
         except Exception as error:  # noqa: BLE001 - QML loader boundary
@@ -131,11 +134,11 @@ class QmlLoadHandle(QObject):
         self._incubator = None
         self._set_state(QmlLoadState.CANCELLED)
 
-    def _begin_asynchronous_load(self) -> None:
+    def _begin_asynchronous_load(self, source_url: QUrl) -> None:
+        # Qt 6.11.1 can report Ready before loading the file when resolving a type by module.
         component = QQmlComponent(
             self._widget.engine(),
-            self._module_uri,
-            self._type_name,
+            source_url,
             QQmlComponent.CompilationMode.Asynchronous,
             self,
         )

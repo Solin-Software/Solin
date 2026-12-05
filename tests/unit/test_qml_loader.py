@@ -5,6 +5,7 @@ from PySide6.QtQuickWidgets import QQuickWidget
 
 from solin.bootstrap import qml_runtime_verification
 from solin.ui.qml import loader
+from tests._qt import wait_until
 
 
 @pytest.mark.parametrize(
@@ -30,15 +31,17 @@ def test_qml_loader_rejects_invalid_deployments(tmp_path, source, archive, error
         loader._configure_import_root(widget.engine(), qml_root)
 
 
-def test_synchronous_load_of_unknown_type_reports_failure():
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["synchronous", "asynchronous"])
+def test_load_of_unknown_type_reports_failure(asynchronous):
     widget = QQuickWidget()
     handle = loader.QmlLoadHandle(
-        widget, loader.QML_MODULE_URI, "MissingQmlType", asynchronous=False,
+        widget, loader.QML_MODULE_URI, "MissingQmlType", asynchronous=asynchronous,
     )
     errors: list[str] = []
     handle.failed.connect(errors.append)
 
     handle.start()
+    wait_until(lambda: handle.is_terminal, description="missing QML type failure")
 
     assert handle.state is loader.QmlLoadState.FAILED
     assert widget.rootObject() is None
