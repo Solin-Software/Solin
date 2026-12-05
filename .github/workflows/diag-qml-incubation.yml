@@ -1,0 +1,30 @@
+name: Diagnose QML incubation on macOS
+
+on:
+  push:
+    branches: [diag/macos-qml-incubation]
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      PYTHONFAULTHANDLER: "1"
+      QT_QPA_PLATFORM: cocoa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+      - run: python -m pip install -r requirements-dev.txt -e .
+      - name: Isolate packaged creation failures
+        run: |
+          ulimit -c 0
+          python -m scripts.diag_qml_incubation --repeats 20
