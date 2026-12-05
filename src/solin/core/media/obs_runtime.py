@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 from .camera_identity import local_camera_device_key
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from .obs_tasks import ObsTaskDispatcher
 
@@ -704,6 +704,27 @@ class ObsRuntime:
 
         return close
 
+    def observe_source_destruction(self, source: Any, callback: Callable[[], None]) -> object:
+        """Observe the native destroy signal. The caller owns the returned trampoline."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = lib.obs_source_get_signal_handler(source._ptr)
+
+        @ffi.callback("void(void *, calldata_t *)")
+        def destroying(_data, _calldata):
+            callback()
+
+        lib.signal_handler_connect(handler, b"destroy", destroying, ffi.NULL)
+        return destroying
+
+    def after_source_destruction(self, callback: Callable[[], None]) -> None:
+        """Post from the control thread once a source emits its destroy signal."""
+        tasks = self._native_tasks
+        if tasks is None:
+            raise ObsRuntimeError("OBS source destruction queue is unavailable")
+        tasks.post(callback)
+
     def watch_source_video(self, source: Any):
         """Prepare a source's video before its decoder/input is opened."""
         from .obs_video_readiness import ObsSourceVideoReadiness
@@ -740,11 +761,10 @@ class ObsRuntime:
                 # connection when there is no Qt display to share.
                 nix_display_configured = self._configure_nix_platform()
                 context.startup()
-                if sys.platform == "win32":
-                    from .obs_tasks import ObsTaskDispatcher
+                from .obs_tasks import ObsTaskDispatcher
 
-                    self._native_tasks = ObsTaskDispatcher()
-                    self._native_tasks.install()
+                self._native_tasks = ObsTaskDispatcher()
+                self._native_tasks.install()
                 graphics_module = _graphics_module_path()
 
                 def _init_video(ctx=context, gm=graphics_module):
@@ -953,7 +973,7 @@ class ObsRuntime:
             return bool(self.ob.set_audio_monitoring_device(name, dev_id))
 
         tasks = self._native_tasks
-        ok = select() if tasks is None else tasks.run(select)
+        ok = tasks.run(select) if sys.platform == "win32" and tasks is not None else select()
         if ok:
             self._monitoring_device = (name, dev_id)
         return ok
@@ -1016,10 +1036,10 @@ class ObsRuntime:
         # creation and teardown; its monitoring mutex alone does not protect
         # audio_monitor_create/init_final or audio_monitor_destroy/free.
         tasks = self._native_tasks
-        if tasks is None:
-            apply()
-        else:
+        if sys.platform == "win32" and tasks is not None:
             tasks.run(apply)
+        else:
+            apply()
 
 
 _runtime: ObsRuntime | None = None

@@ -11067,29 +11067,29 @@ Dodaj warstwę, gdy zechcesz.</translation>
 <context>
     <name>TimerView</name>
     <message>
-        <location filename="../../qml/Solin/TimerView.qml" line="+78"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="48"/>
         <source>Timer</source>
         <translation>Minutnik</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="50"/>
         <source>Clock &amp; meeting parts on a dedicated monitor</source>
         <translation>Zegar i punkty zebrania na osobnym monitorze</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="51"/>
         <source>Project a countdown on the media window</source>
         <translation>Wyświetl odliczanie w oknie multimediów</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
         <source>Schedule</source>
         <translation>Harmonogram</translation>
     </message>
     <message>
-        <location line="-18"/>
-        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
         <source>Timer</source>
         <comment>countdown mode</comment>
         <translation>Minutnik</translation>
@@ -11344,127 +11344,38 @@ Kliknij „Pobierz&quot;, aby otworzyć stronę pobierania.</translation>
     </message>
 </context>
 <context>
-    <name>WifiReceiveWidget</name>
+    <name>QmlPageLoadFailure</name>
     <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="+631"/>
-        <location line="+910"/>
-        <source>Receive via Wi-Fi</source>
-        <translation>Odbierz przez Wi-Fi</translation>
+        <location filename="../../ui/qml/load_failure.py" line="32"/>
+        <source>Could not load this page.</source>
+        <translation>Nie udało się wczytać tej strony.</translation>
     </message>
     <message>
-        <location line="-892"/>
-        <location line="+893"/>
-        <source>Starting server…</source>
-        <translation>Uruchamianie serwera…</translation>
+        <location filename="../../ui/qml/load_failure.py" line="33"/>
+        <source>Try again</source>
+        <translation>Spróbuj ponownie</translation>
+    </message>
+</context>
+
+
+
+<context>
+    <name>WifiReceiveSession</name>
+    <message>
+        <location filename="../../controllers/wifi_receive_session.py" line="186"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="119"/>
+        <source>Could not start the server.</source>
+        <translation>Nie można uruchomić serwera.</translation>
     </message>
     <message>
-        <location line="-844"/>
-        <location line="+847"/>
-        <source>Scan the QR code with your phone.
-Both devices must be on the same Wi-Fi network.</source>
-        <translation>Zeskanuj kod QR swoim telefonem.
-Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
-    </message>
-    <message>
-        <location line="-835"/>
-        <location line="+21"/>
-        <location line="+832"/>
-        <source>Copy link</source>
-        <translation>Kopiuj link</translation>
-    </message>
-    <message>
-        <location line="-819"/>
-        <location line="+805"/>
-        <source>The server stops automatically after 15 minutes outside this screen.</source>
-        <translation>Serwer zatrzymuje się automatycznie po 15 minutach poza tym ekranem.</translation>
-    </message>
-    <message>
-        <location line="-793"/>
-        <location line="+795"/>
-        <source>  Stop server</source>
-        <translation>  Zatrzymaj serwer</translation>
-    </message>
-    <message>
-        <location line="-773"/>
-        <location line="+786"/>
-        <source>Received media</source>
-        <translation>Odebrane multimedia</translation>
-    </message>
-    <message>
-        <location line="-772"/>
-        <location line="+773"/>
-        <source>  Add all to…</source>
-        <translation>  Dodaj wszystko do…</translation>
-    </message>
-    <message>
-        <location line="-730"/>
-        <location line="+731"/>
-        <source>Files sent from your phone will appear here.</source>
-        <translation>Pliki wysłane z telefonu pojawią się tutaj.</translation>
-    </message>
-    <message>
-        <location line="-686"/>
-        <location line="+676"/>
-        <source>Receive media via Wi-Fi</source>
-        <translation>Odbierz multimedia przez Wi-Fi</translation>
-    </message>
-    <message>
-        <location line="-665"/>
-        <location line="+181"/>
-        <location line="+487"/>
-        <source>Connect to the same Wi-Fi and open the link on your phone to send photos, videos or audio.</source>
-        <translation>Połącz się z tą samą siecią Wi-Fi i otwórz link na telefonie, aby wysłać zdjęcia, filmy lub dźwięk.</translation>
-    </message>
-    <message>
-        <location line="-653"/>
-        <location line="+656"/>
-        <source>  Start server</source>
-        <translation>  Uruchom serwer</translation>
-    </message>
-    <message>
-        <location line="-542"/>
-        <source>Send Media</source>
-        <translation>Wyślij multimedia</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Select or drag photos, videos or audio files</source>
-        <translation>Wybierz lub przeciągnij zdjęcia, filmy lub pliki audio</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Send media</source>
-        <translation>Wyślij multimedia</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag files here</source>
-        <translation>Przeciągnij pliki tutaj</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>✓ File sent!</source>
-        <translation>✓ Plik wysłany!</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Upload error</source>
-        <translation>Błąd przesyłania</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>No network port is available in the configured range.</source>
-        <translation>W skonfigurowanym zakresie nie ma dostępnego portu sieciowego.</translation>
-    </message>
-    <message>
-        <location line="+93"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="241"/>
         <source>Could not convert {name}.
 {error}</source>
         <translation>Nie udało się przekonwertować {name}.
 {error}</translation>
     </message>
     <message numerus="yes">
-        <location line="+27"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="262"/>
         <source>{name}: %n page(s) converted</source>
         <translation>
             <numerusform>{name}: przekonwertowano %n stronę</numerusform>
@@ -11473,7 +11384,7 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+47"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="305"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}: dodano %n element</numerusform>
@@ -11482,31 +11393,31 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="309"/>
         <source>No media found in {name}.</source>
         <translation>Nie znaleziono multimediów w {name}.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="316"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Nie udało się otworzyć {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="451"/>
         <source>Could not read playlist {name}.
 {error}</source>
         <translation>Nie udało się odczytać playlisty {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="469"/>
         <source>Item</source>
         <translation>Element</translation>
     </message>
     <message numerus="yes">
-        <location line="+20"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="482"/>
         <source>{name}: %n item(s) imported</source>
         <translation>
             <numerusform>{name}: zaimportowano %n element</numerusform>
@@ -11515,7 +11426,7 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+8"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="490"/>
         <source>%n item(s) could not be resolved.</source>
         <translation>
             <numerusform>Nie udało się odnaleźć %n elementu.</numerusform>
@@ -11524,23 +11435,152 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Could not start the server.
-{error}</source>
-        <translation>Nie udało się uruchomić serwera.
-{error}</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="41"/>
+        <source>Send Media</source>
+        <translation>Wyślij multimedia</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Could not start the server.</source>
-        <translation>Nie można uruchomić serwera.</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="42"/>
+        <source>Select or drag photos, videos or audio files</source>
+        <translation>Wybierz lub przeciągnij zdjęcia, filmy lub pliki audio</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../ui/qml/wifi_receive.py" line="46"/>
+        <source>Send media</source>
+        <translation>Wyślij multimedia</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="47"/>
+        <source>Drag files here</source>
+        <translation>Przeciągnij pliki tutaj</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="48"/>
+        <source>✓ File sent!</source>
+        <translation>✓ Plik wysłany!</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="49"/>
+        <source>Upload error</source>
+        <translation>Błąd przesyłania</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="121"/>
+        <source>No network port is available in the configured range.</source>
+        <translation>W skonfigurowanym zakresie nie ma dostępnego portu sieciowego.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="40"/>
+        <source>“%1” will be removed from the gallery.</source>
+        <translation>Element „%1” zostanie usunięty z galerii.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Usuń multimedia</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
+        <source>Remove</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="58"/>
+        <source>Receive via Wi-Fi</source>
+        <translation>Odbierz przez Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="71"/>
+        <source>Stop receiving</source>
+        <translation>Zakończ odbieranie</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="105"/>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="75"/>
+        <source>Send from your phone</source>
+        <translation>Wyślij z telefonu</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="126"/>
         <source>Server stopped due to inactivity.</source>
         <translation>Serwer zatrzymany z powodu braku aktywności.</translation>
     </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="127"/>
+        <source>Use the same Wi-Fi network on your phone and computer.</source>
+        <translation>Użyj tej samej sieci Wi-Fi na telefonie i komputerze.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="143"/>
+        <source>Start server</source>
+        <translation>Uruchom serwer</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="144"/>
+        <source>Starting server…</source>
+        <translation>Uruchamianie serwera…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="189"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="247"/>
+        <source>Received media</source>
+        <translation>Odebrane multimedia</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="215"/>
+        <source>Add all to…</source>
+        <translation>Dodaj wszystko do…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="228"/>
+        <source>Files sent from your phone will appear here.</source>
+        <translation>Pliki wysłane z telefonu pojawią się tutaj.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="37"/>
+        <source>QR code</source>
+        <translation>Kod QR</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="44"/>
+        <source>Use the link</source>
+        <translation>Użyj linku</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="89"/>
+        <source>Use the same Wi-Fi network. Scan the QR code or open the link.</source>
+        <translation>Użyj tej samej sieci Wi-Fi. Zeskanuj kod QR lub otwórz link.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="120"/>
+        <source>Upload link</source>
+        <translation>Link do przesyłania</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="135"/>
+        <source>Copy link</source>
+        <translation>Kopiuj link</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="161"/>
+        <source>The server stops automatically after 15 minutes outside this screen.</source>
+        <translation>Serwer zatrzymuje się automatycznie po 15 minutach poza tym ekranem.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="28"/>
+        <source>File</source>
+        <translation>Plik</translation>
+    </message>
 </context>
+
+
+
+
+
+
+
+
 <context>
     <name>YearlyTextSectionMixin</name>
     <message>
@@ -12145,29 +12185,6 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         <location line="+15"/>
         <source>Select</source>
         <translation>Wybierz</translation>
-    </message>
-</context>
-<context>
-    <name>_MediaCard</name>
-    <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="-923"/>
-        <source>video</source>
-        <translation>wideo</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>audio</source>
-        <translation>audio</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>image</source>
-        <translation>obraz</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Add to…</source>
-        <translation>Dodaj do…</translation>
     </message>
 </context>
 <context>

@@ -12,6 +12,7 @@ from solin.core.media.playback_request import (
     MediaPlaybackRequest,
     PlaybackCachePolicy,
 )
+from solin.core.media.qt_contracts import MediaCloseResult
 from solin.core.scenes.media_control import MediaPlaybackNativeState, MediaPlaybackState
 
 
@@ -93,8 +94,11 @@ class _FakeRoute:
     def seek(self, ms):
         self.calls.append("seek")
 
-    def close(self):
+    def close(self, _source_id):
         self.calls.append("close")
+        completion = Future()
+        completion.set_result(MediaCloseResult())
+        return completion
 
     def set_properties(self, **kwargs):
         self.calls.append("props")

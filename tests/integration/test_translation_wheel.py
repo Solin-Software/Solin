@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from zipfile import ZipFile
 
 import pytest
@@ -16,29 +17,43 @@ from tests._paths import REPO_ROOT
 
 
 pytestmark = pytest.mark.integration
+BUILD_TIMEOUT_SECONDS = 60
+BUILD_WHEEL = "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])"
+BUILD_PREBUILT_WHEEL = """
+import runpy
+import sys
+
+sys.argv = ['setup.py', 'build', 'bdist_wheel', '--skip-build', '--dist-dir', sys.argv[1]]
+runpy.run_path('setup.py', run_name='__main__')
+"""
+
+
+def _build_environment(directory: Path) -> dict[str, str]:
+    environment = os.environ.copy()
+    environment.pop("PYTHONPATH", None)
+    home = directory / ".build-home"
+    home.mkdir(exist_ok=True)
+    environment.update(HOME=str(home), USERPROFILE=str(home), PIP_NO_INDEX="1", PYTHONDONTWRITEBYTECODE="1")
+    return environment
 
 
 def _run_python(directory: Path, script: str, *arguments: Path) -> None:
-    environment = os.environ.copy()
-    environment.pop("PYTHONPATH", None)
-    environment.update(PIP_NO_INDEX="1", PYTHONDONTWRITEBYTECODE="1")
     result = subprocess.run(
         [sys.executable, "-c", script, *(str(argument) for argument in arguments)],
         cwd=directory,
-        env=environment,
+        env=_build_environment(directory),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=60,
+        timeout=BUILD_TIMEOUT_SECONDS,
         check=False,
     )
     assert result.returncode == 0, result.stdout
 
 
-def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(tmp_path):
-    repository = tmp_path / "repository"
+def _copy_project(repository: Path) -> None:
     shutil.copytree(
         REPO_ROOT / "src",
         repository / "src",
@@ -52,6 +67,173 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
     for filename in ("__init__.py", "setuptools_commands.py", "compile_translations.py"):
         shutil.copy2(REPO_ROOT / "scripts" / filename, repository / "scripts" / filename)
 
+
+def test_incremental_wheel_delivers_current_package_data_and_excludes_removed_files(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    retired = {
+        "solin/widgets/retired_wheel_widget.py": "# A widget from the previous revision.\n",
+        "solin/qml/Solin/RetiredWheelView.qml": "import QtQuick\nItem {}\n",
+    }
+    for relative, contents in retired.items():
+        (repository / "src" / relative).write_text(contents, encoding="utf-8")
+    qml = "solin/qml/Solin/WifiReceiveConnection.qml"
+    source_qml = repository / "src" / qml
+
+    first = tmp_path / "first"
+    _run_python(repository, BUILD_PREBUILT_WHEEL, first)
+    [wheel] = first.glob("*.whl")
+    with ZipFile(wheel) as archive:
+        assert retired.keys() <= set(archive.namelist())
+
+    build_lib = repository / "build" / "lib"
+    for relative in retired:
+        (repository / "src" / relative).unlink()
+        assert (build_lib / relative).is_file()
+    staged_qml = build_lib / qml
+    os.utime(staged_qml, (2_000_000_000, 2_000_000_000))
+    current_qml = source_qml.read_bytes() + b"\n// Current wheel source\n"
+    source_qml.write_bytes(current_qml)
+
+    for name, command in (("isolated", BUILD_WHEEL), ("reused", BUILD_PREBUILT_WHEEL)):
+        dist = tmp_path / name
+        dist.mkdir()
+        _run_python(repository, command, dist)
+        [wheel] = dist.glob("*.whl")
+        with ZipFile(wheel) as archive:
+            files = set(archive.namelist())
+            assert archive.read(qml) == current_qml
+            assert not (stale := retired.keys() & files), stale
+            assert {
+                "solin/widgets/__init__.py",
+                "solin/qml/Solin/qmldir",
+                "solin/resources/translations/solin_en.qm",
+            } <= files
+    assert all(not (build_lib / relative).exists() for relative in retired)
+    assert staged_qml.read_bytes() == current_qml
+
+
+@pytest.mark.parametrize("reuse_build", [False, True], ids=["isolated", "reused"])
+def test_overlapping_wheels_keep_their_built_qml_until_archiving(tmp_path, reuse_build):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    # Both invocations use setuptools' same configured build_lib and different delivery directories.
+    (repository / "setup.cfg").write_text("[build]\nbuild_lib = build/shared\n", encoding="utf-8")
+    qml = "solin/qml/Solin/WifiReceiveConnection.qml"
+    source_qml = repository / "src" / qml
+    original_qml = source_qml.read_bytes()
+    current_qml = original_qml + b"\n// Second wheel source\n"
+    built, resume = tmp_path / "built", tmp_path / "resume"
+    first, second = tmp_path / "first", tmp_path / "second"
+    build_wheel = BUILD_PREBUILT_WHEEL if reuse_build else BUILD_WHEEL
+    wait_before_install = """
+from pathlib import Path
+import sys
+import time
+from setuptools.command.install_lib import install_lib
+
+install = install_lib.install
+def wait(self):
+    deadline = time.monotonic() + float(pause_timeout)
+    Path(built).touch()
+    while not Path(resume).exists():
+        if time.monotonic() >= deadline:
+            raise TimeoutError('first wheel was not resumed')
+        time.sleep(0.05)
+    return install(self)
+
+_, dist_dir, built, resume, pause_timeout = sys.argv
+install_lib.install = wait
+sys.argv = [sys.argv[0], dist_dir]
+"""
+    with (tmp_path / "first-wheel.log").open("w+b") as log, subprocess.Popen(
+        [
+            sys.executable, "-c", wait_before_install + build_wheel, str(first), str(built),
+            str(resume), str(BUILD_TIMEOUT_SECONDS + 15),
+        ],
+        cwd=repository, stdout=log, stderr=subprocess.STDOUT,
+        env=_build_environment(repository),
+    ) as process:
+        try:
+            deadline = time.monotonic() + 30
+            while not built.exists() and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert built.exists()
+            source_qml.write_bytes(current_qml)
+            _run_python(repository, build_wheel, second)
+        finally:
+            resume.touch()
+            try:
+                process.wait(timeout=50)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                raise
+    assert process.returncode == 0, (tmp_path / "first-wheel.log").read_text(encoding="utf-8", errors="replace")
+
+    [first_wheel] = first.glob("*.whl")
+    [second_wheel] = second.glob("*.whl")
+    with ZipFile(first_wheel) as archive:
+        assert archive.read(qml) == original_qml
+    with ZipFile(second_wheel) as archive:
+        assert archive.read(qml) == current_qml
+
+
+def test_skip_build_packages_a_read_only_prebuilt_payload(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    prebuilt = tmp_path / "prebuilt"
+    build_lib = prebuilt / "lib"
+    module = build_lib / "solin" / "__init__.py"
+    module.parent.mkdir(parents=True)
+    module.write_bytes(b"# prebuilt package\n")
+    (repository / "setup.cfg").write_text(f"[build]\nbuild_lib = {build_lib.as_posix()}\n", encoding="utf-8")
+    qualification = """
+import errno
+from pathlib import Path
+import runpy
+import sys
+
+_, prebuilt, dist = sys.argv
+prebuilt = Path(prebuilt).resolve()
+open_file = Path.open
+
+def open_read_only(path, mode="r", *args, **kwargs):
+    if set(mode) & set("wax+") and path.resolve().is_relative_to(prebuilt):
+        raise PermissionError(errno.EACCES, "prebuilt tree is read-only", path)
+    return open_file(path, mode, *args, **kwargs)
+
+Path.open = open_read_only
+sys.argv = ["setup.py", "bdist_wheel", "--skip-build", "--dist-dir", dist]
+runpy.run_path("setup.py", run_name="__main__")
+"""
+    dist = tmp_path / "dist"
+    _run_python(repository, qualification, prebuilt, dist)
+
+    [wheel] = dist.glob("*.whl")
+    with ZipFile(wheel) as archive:
+        assert archive.read("solin/__init__.py") == module.read_bytes()
+
+
+def test_editable_wheel_does_not_stage_delivery_catalogs(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
+    artifacts = tmp_path / "editable"
+    _run_python(
+        repository,
+        "import sys; from setuptools import build_meta; build_meta.build_editable(sys.argv[1])",
+        artifacts,
+    )
+    [editable] = artifacts.glob("*.whl")
+    with ZipFile(editable) as archive:
+        assert any(name.endswith(".pth") for name in archive.namelist())
+        assert not any(name.endswith(".qm") for name in archive.namelist())
+    assert not list(repository.rglob("*.qm"))
+
+
+def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(tmp_path):
+    repository = tmp_path / "repository"
+    _copy_project(repository)
     source = repository / "src" / "solin" / "resources" / "translations"
     catalogs = {path.stem for path in source.glob("*.ts")}
     locales = {path.stem for path in (source / "locales").glob("*.json")}
@@ -84,7 +266,17 @@ def test_sdist_to_wheel_contains_current_catalogs_and_runs_without_compilation(t
     # The unpacked sdist is the only project input to this backend invocation.
     _run_python(
         sdist_root,
-        "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])",
+        """
+from pathlib import Path
+import sys
+from setuptools import build_meta
+
+artifacts = Path(sys.argv[1])
+metadata = artifacts / 'metadata'
+metadata.mkdir()
+name = build_meta.prepare_metadata_for_build_wheel(str(metadata))
+build_meta.build_wheel(str(artifacts), metadata_directory=str(metadata / name))
+""",
         artifacts,
     )
     [wheel] = artifacts.glob("*.whl")

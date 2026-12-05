@@ -62,6 +62,11 @@ MEDIA_SLOT_FOREGROUND = 0
 MEDIA_SLOT_BACKGROUND = 1
 
 
+def normalize_media_slot(slot: int) -> int:
+    """Map legacy nonzero slot values to the background player."""
+    return MEDIA_SLOT_BACKGROUND if slot else MEDIA_SLOT_FOREGROUND
+
+
 @dataclass(frozen=True, slots=True)
 class MediaPlaybackNativeState:
     """A snapshot of a sidecar media source's playback state."""
@@ -74,6 +79,12 @@ class MediaPlaybackNativeState:
     slot: int = MEDIA_SLOT_FOREGROUND
     audio_silent: bool = False
     source_request_id: str = ""
+    source_id: str = ""
+
+    @property
+    def source_released(self) -> bool:
+        """The sidecar retired the source identified by this snapshot."""
+        return self.state is MediaPlaybackState.STOPPED and not self.path
 
     def __post_init__(self) -> None:
         if not isinstance(self.state, MediaPlaybackState):

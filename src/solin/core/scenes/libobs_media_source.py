@@ -6,6 +6,7 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any
@@ -85,6 +86,8 @@ class LibobsMediaSource:
         self._silence_hold_ms = silence_hold_ms
         self._audio_activity: MediaAudioActivity | None = None
         self._source: Any = None
+        self._closing_source: Any = None
+        self._failed_open = False
         self._video_readiness: Any = None
         self._startup: _StartupTransport | None = None
         # The last explicit transport target survives startup acknowledgement.
@@ -100,15 +103,20 @@ class LibobsMediaSource:
 
     @property
     def source(self) -> Any:
-        return self._source
+        return None if self._failed_open else self._source
+
+    @property
+    def owns_source(self) -> bool:
+        """Whether this owner still holds a native source, including during cleanup."""
+        return self._source is not None or self._closing_source is not None
 
     @property
     def path(self) -> str:
-        return self._path
+        return "" if self._failed_open else self._path
 
     @property
     def monitors_audio_activity(self) -> bool:
-        return self._audio_activity is not None
+        return not self._failed_open and self._audio_activity is not None
 
     def audio_is_silent(self, state: int, position_ms: int) -> bool:
         activity = self._audio_activity
@@ -129,10 +137,10 @@ class LibobsMediaSource:
         asynchronous source libobs can expose dimensions before uploading its
         texture. Prime a native frame before accepting the first visual Take.
         """
-        source = self._source
+        source = self.source
         self.require_video_frame()
         wake = threading.Event()
-        while source is not None and source is self._source:
+        while source is not None and source is self.source:
             self.apply_startup_transport()
             state = source.media_state
             if state in (STATE_ERROR, STATE_ENDED) or (
@@ -151,16 +159,17 @@ class LibobsMediaSource:
     def video_frame_ready(self) -> bool:
         """Whether visual startup has completed, without waiting on the decoder."""
         with self._transport_lock:
+            source = self.source
             return (
-                self._source is not None and self._video_readiness is not None
+                source is not None and self._video_readiness is not None
                 and self._video_readiness.ready and self._startup is None
-                and self._source.media_state in (STATE_PLAYING, STATE_PAUSED)
+                and source.media_state in (STATE_PLAYING, STATE_PAUSED)
             )
 
     def require_video_frame(self) -> None:
         """Arm nonblocking visual preparation, including an audio-first pause."""
         with self._transport_lock:
-            source, watch = self._source, self._video_readiness
+            source, watch = self.source, self._video_readiness
             if source is None or watch is None or watch.ready:
                 return
             if source.media_state in (STATE_ERROR, STATE_ENDED) and not watch.updating:
@@ -188,14 +197,17 @@ class LibobsMediaSource:
         is_local_file: bool | None = None,
         volume_percent: int = 100,
         speed_percent: int = 100,
+        source_created: Callable[[Any], None] | None = None,
     ) -> bool:
         """Create a native decoder for ``path`` (local file or remote URL).
 
         ``is_local_file`` overrides the scheme-based guess (the app knows which);
         ``volume_percent`` / ``speed_percent`` set the initial volume and playback
-        rate (100 = unity / normal speed).
+        rate (100 = unity / normal speed). ``source_created`` receives the native
+        source before the input is assigned, including on opens that later fail.
         """
-        self.close()
+        if self.owns_source:
+            self.close()
         if not path:
             return False
         local = (not _is_remote(path)) if is_local_file is None else bool(is_local_file)
@@ -234,10 +246,11 @@ class LibobsMediaSource:
         self._source = source
         self._startup = _StartupTransport(STATE_PLAYING if autoplay else STATE_PAUSED)
         try:
+            if source_created is not None:
+                source_created(source)
             self._video_readiness = self._runtime.watch_source_video(source)
-        except Exception:  # noqa: BLE001 - release a candidate whose preparation could not start
-            self.close()
-            log.warning("Could not open ffmpeg_source input for %r", path, exc_info=True)
+        except Exception:  # noqa: BLE001 - candidate preparation failed
+            self._discard_failed_open(path)
             return False
         self._path = path
         self._local = local
@@ -265,11 +278,18 @@ class LibobsMediaSource:
             # Configure observation, monitoring and mute before the deferred
             # update can start the decoder on the OBS video thread.
             self._video_readiness.update(settings)
-        except Exception:  # noqa: BLE001 - release a candidate whose input could not open
-            self.close()
-            log.warning("Could not open ffmpeg_source input for %r", path, exc_info=True)
+        except Exception:  # noqa: BLE001 - candidate preparation failed
+            self._discard_failed_open(path)
             return False
         return True
+
+    def _discard_failed_open(self, path: str) -> None:
+        log.warning("Could not open ffmpeg_source input for %r", path, exc_info=True)
+        self._failed_open = True
+        try:
+            self.close()
+        except Exception:  # noqa: BLE001 - retain the candidate for a later close
+            log.warning("Could not release the failed media candidate", exc_info=True)
 
     def apply_startup_transport(self) -> None:
         """Apply operator intent after decoder creation and native transport ack.
@@ -279,7 +299,7 @@ class LibobsMediaSource:
         Native transport acknowledgement does not acknowledge seek completion.
         """
         with self._transport_lock:
-            source, intent, watch = self._source, self._startup, self._video_readiness
+            source, intent, watch = self.source, self._startup, self._video_readiness
             if source is None or intent is None or watch is None or watch.updating:
                 return
             state = source.media_state
@@ -348,7 +368,7 @@ class LibobsMediaSource:
         """Update the native playback rate without resetting transport or video."""
         with self._transport_lock:
             speed = max(1, int(speed_percent))
-            source = self._source
+            source = self.source
             if source is None or speed == self._speed_percent:
                 return
             try:
@@ -361,7 +381,7 @@ class LibobsMediaSource:
 
     def _apply_source_volume(self) -> None:
         """Keep pending startup transport silent until its intent is applied."""
-        source = self._source
+        source = self.source
         if source is None:
             return
         muted = self._startup is not None and (
@@ -378,18 +398,20 @@ class LibobsMediaSource:
             if self._startup is not None:
                 self._startup.state = STATE_PLAYING
             self._apply_source_volume()
-        if self._source is not None:
-            self._source.media_play_pause(False)
+        source = self.source
+        if source is not None:
+            source.media_play_pause(False)
 
     def pause(self) -> None:
         with self._transport_lock:
             self._reset_audio_activity()
-            if self._source is not None and self._startup is not None:
+            if self.source is not None and self._startup is not None:
                 self._startup.state = STATE_PAUSED
                 self._apply_source_volume()
                 return
-        if self._source is not None:
-            self._source.media_play_pause(True)
+        source = self.source
+        if source is not None:
+            source.media_play_pause(True)
 
     def _invalidate_video_readiness(self) -> None:
         if self._video_readiness is not None:
@@ -404,9 +426,10 @@ class LibobsMediaSource:
                 self._apply_source_volume()
                 return
         self._invalidate_video_readiness()
-        if self._source is not None:
+        source = self.source
+        if source is not None:
             try:
-                self._source.media_stop()
+                source.media_stop()
             except Exception:  # noqa: BLE001 - libobs boundary
                 log.debug("media_stop errored", exc_info=True)
 
@@ -418,11 +441,13 @@ class LibobsMediaSource:
                 self._startup = _StartupTransport(STATE_PLAYING)
             self._apply_source_volume()
         self._invalidate_video_readiness()
-        if self._source is not None:
-            self._source.media_restart()
+        source = self.source
+        if source is not None:
+            source.media_restart()
 
     def seek(self, milliseconds: int) -> None:
-        if self._source is None:
+        source = self.source
+        if source is None:
             return
         target = max(0, int(milliseconds))
         if not self._local and not _is_seekable_remote(self._path):
@@ -434,7 +459,7 @@ class LibobsMediaSource:
                 self._startup.phase = _StartupPhase.DECODING
                 self._apply_source_volume()
                 return
-        self._source.media_time = target
+        source.media_time = target
 
     @property
     def position_ms(self) -> int:
@@ -446,10 +471,11 @@ class LibobsMediaSource:
 
     @property
     def state(self) -> int:
-        if self._source is None:
+        source = self.source
+        if source is None:
             return STATE_NONE
         try:
-            state = int(self._source.media_state)
+            state = int(source.media_state)
             if (
                 self._startup is not None
                 and state not in (STATE_ERROR, STATE_ENDED)
@@ -460,10 +486,11 @@ class LibobsMediaSource:
             return STATE_ERROR
 
     def _read_int(self, attribute: str) -> int:
-        if self._source is None:
+        source = self.source
+        if source is None:
             return 0
         try:
-            return max(0, int(getattr(self._source, attribute)))
+            return max(0, int(getattr(source, attribute)))
         except Exception:  # noqa: BLE001 - libobs boundary
             return 0
 
@@ -474,6 +501,10 @@ class LibobsMediaSource:
         outputs stop showing it, or when ready content replaces it. Keeping the
         source for a transition must not keep its decoder or input open.
         """
+        if self._failed_open or self._closing_source is not None:
+            # A rejected candidate or an interrupted close only needs cleanup.
+            self.close()
+            return None
         source = self._source
         if source is not None:
             try:
@@ -518,14 +549,16 @@ class LibobsMediaSource:
         return source
 
     def close(self) -> None:
-        source = self._detach_source()
+        source = self._closing_source
         if source is None:
-            return
-        try:
-            source.media_stop()
-        except Exception:  # noqa: BLE001 - libobs boundary
-            log.debug("media_stop during close errored", exc_info=True)
-        try:
-            source.release()
-        except Exception:  # noqa: BLE001 - libobs boundary
-            log.debug("media source release errored", exc_info=True)
+            source = self._detach_source()
+            if source is None:
+                return
+            self._closing_source = source
+            try:
+                source.media_stop()
+            except Exception:  # noqa: BLE001 - releasing the native reference is still required
+                log.debug("media_stop during close errored", exc_info=True)
+        source.release()
+        self._closing_source = None
+        self._failed_open = False

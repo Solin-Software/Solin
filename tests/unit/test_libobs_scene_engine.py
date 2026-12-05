@@ -17,8 +17,10 @@ import tempfile
 import threading
 import time
 import types
+import weakref
 from dataclasses import replace
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -28,6 +30,7 @@ from solin.core.scenes.recording import (
     AudioSelectionMode,
     ProgramRecordingStatus,
 )
+from solin.core.scenes.idle import IdleScreenState
 from solin.core.scenes.ipc_protocol import (
     PROTOCOL_VERSION,
     SceneIpcEnvelope,
@@ -46,10 +49,12 @@ from solin.core.scenes.libobs_sidecar import (
 )
 from solin.core.scenes.media_control import (
     ContentSourceKind,
+    MediaControlAction,
     MediaPlaybackState,
 )
 from solin.core.scenes.process_engine import (
     SceneEngineProcessConfig,
+    SceneEngineProcessError,
     SceneEngineCommandRejectedError,
     SubprocessSceneEngine,
     _ack_from_envelope,
@@ -88,6 +93,9 @@ def _request(
     sequence: int = 0,
     document_revision: int = 0,
 ) -> SceneIpcEnvelope:
+    payload = payload or {}
+    if message_type == "open_media":
+        payload = {"source_id": uuid4().hex, **payload}
     return SceneIpcEnvelope(
         message_type=message_type,
         request_id=request_id,
@@ -96,7 +104,7 @@ def _request(
         sequence=sequence,
         document_revision=document_revision,
         deadline_monotonic_ms=int(time.monotonic() * 1000) + 60_000,
-        payload=payload or {},
+        payload=payload,
     )
 
 
@@ -3981,11 +3989,11 @@ def test_engine_open_media_decodes_privately_without_changing_the_live_content()
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC,
                                         "active_scenes": {"virtual_camera": "s1"}}))
 
-    ack = _ack_from_envelope(engine.handle(_request("open_media", {
+    opening = _request("open_media", {
         "path": "/clip.mp4", "is_local_file": True, "autoplay": True,
         "volume_percent": 80, "speed_percent": 100, "trim_start_ms": 0, "trim_end_ms": 0,
-    })))
-    assert ack.applied is True
+    })
+    assert _ack_from_envelope(engine.handle(opening)).applied
     media = _media_sources(runtime)[-1]
     assert media.settings["local_file"] == "/clip.mp4"
     assert media.play_pause_calls == []  # Input update starts playback, without an early action.
@@ -3996,6 +4004,8 @@ def test_engine_open_media_decodes_privately_without_changing_the_live_content()
     event = _media_playback_event_from_envelope(events[-1])
     assert event.state.path == "/clip.mp4"
     assert event.state.state is MediaPlaybackState.PLAYING
+    assert event.state.source_request_id == opening.request_id
+    assert event.state.source_id == opening.payload["source_id"]
     engine.shutdown()
 
 
@@ -4336,14 +4346,60 @@ def test_native_terminal_state_survives_a_decoder_position_reset(slot, duration,
         engine.shutdown()
 
 
+@pytest.mark.parametrize("slot, retire", [(0, "detach_presentation"), (1, "close")])
+def test_failed_retirement_releases_only_the_open_that_never_started(monkeypatch, slot, retire):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+
+    def released_ids():
+        return [
+            event.request_id for event in events
+            if event.message_type == "media_playback_state"
+            and event.payload["state"] == MediaPlaybackState.STOPPED
+            and not event.payload["path"]
+        ]
+
+    try:
+        original = _request("open_media", {"path": "/first.mp4", "slot": slot}, request_id="first")
+        assert _ack_from_envelope(engine.handle(original)).applied
+        decoder = _media_sources(runtime)[-1]
+        decoder.showing = False  # No scene has taken the decoder in this test.
+
+        def fail_detach():
+            raise RuntimeError("native presentation could not detach")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(engine._media_for_slot(slot), retire, fail_detach)
+            rejected = _request("open_media", {"path": "/second.mp4", "slot": slot}, request_id="second")
+            assert not _ack_from_envelope(engine.handle(rejected)).applied
+            engine.handle(_request("ping"))
+            assert _media_sources(runtime)[-1] is decoder and decoder.released == 0
+            assert released_ids() == [rejected.request_id]
+
+        close = _request("control_media", {"action": "close", "slot": slot})
+        assert _ack_from_envelope(engine.handle(close)).applied
+        engine.handle(_request("ping"))
+        assert released_ids() == [rejected.request_id, original.request_id]
+    finally:
+        engine.shutdown()
+
+
 def test_engine_control_media_close_retires_a_silent_picture_and_stops_poller():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
-    engine.set_event_sink(lambda _e: None)
+    events = []
+    engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC,
                                         "active_scenes": {"virtual_camera": "s1"}}))
-    engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True, "content_media_epoch": 1}))
+    opened = _request(
+        "open_media", {"path": "/c.mp4", "is_local_file": True, "content_media_epoch": 1},
+        request_id="original-video",
+    )
+    engine.handle(opened)
     _take_native_content(engine)
     media = _media_sources(runtime)[-1]
     assert engine._media_poller is not None  # poller running while media is open
@@ -4353,20 +4409,30 @@ def test_engine_control_media_close_retires_a_silent_picture_and_stops_poller():
     assert media.stops == media.released == 0
     assert media.volume == 0.0 and media.play_pause_calls[-1] is True
     assert engine._media_source.source is None
-    assert media in engine._retired_media_sources
+    assert any(source is media for source, _ in engine._retired_media_sources)
     assert engine._media_poller is None  # poller stopped
     assert any(i.source is media for i in engine._scene_graph._scenes["s1"].items)
     engine.handle(_request("control_media", {"action": "close"}))
-    assert media in engine._retired_media_sources  # repeated close preserves the picture
+    assert any(source is media for source, _ in engine._retired_media_sources)  # repeated close preserves the picture
     engine.handle(_request("ping"))
     assert media.stops == media.released == 0  # at least one output still shows it
     media.showing = False
     engine.handle(_request("ping"))
     assert media.stops == media.released == 0  # committed composition still owns it
-    assert media in engine._retired_media_sources
-    engine.handle(_request("ping"))
+    assert any(source is media for source, _ in engine._retired_media_sources)
+    def releases():
+        return [
+            event for event in events
+            if event.message_type == "media_playback_state"
+            and event.request_id == opened.request_id
+            and event.payload["state"] == MediaPlaybackState.STOPPED
+            and not event.payload["path"]
+        ]
+
+    assert releases() == []
     engine.shutdown()
     assert media.released == 1
+    assert len(releases()) == 1
 
 
 class _PreparedContentConsumer:
@@ -4612,7 +4678,7 @@ def test_retired_media_never_restores_stale_ingress_and_releases_on_replacement(
                 engine._preview_egress.set_scene_source(None)
                 engine.handle(_request("ping"))
         assert media.stops == media.released == 1
-        assert engine._retired_media_sources == []
+        assert not engine._retired_media_sources
     finally:
         engine.shutdown()
 
@@ -4786,10 +4852,475 @@ def test_background_close_does_not_retire_or_replace_foreground_content():
         engine.handle(_request("control_media", {"action": "close", "slot": 1}))
         assert background.stops == background.released == 1
         assert engine._media_source.source is foreground
-        assert engine._retired_media_sources == []
+        assert not engine._retired_media_sources
         assert engine._effective_content_source() is None  # decoder was never taken
     finally:
         engine.shutdown()
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("reuse_request_id", [False, True], ids=["new-id", "reused-id"])
+def test_close_retries_native_watch_removal_and_ignores_a_late_close(
+    monkeypatch, slot, reuse_request_id,
+):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        opening = _request("open_media", {"path": "/first.mp4", "slot": slot}, request_id="first")
+        assert _ack_from_envelope(engine.handle(opening)).applied
+        first = _media_sources(runtime)[-1]
+        first.showing = False
+        close = _request("control_media", {
+            "action": "close", "slot": slot, "source_id": opening.payload["source_id"],
+        })
+        with monkeypatch.context() as patch:
+            def fail_close():
+                raise RuntimeError("watch removal failed")
+
+            patch.setattr(first.readiness, "close", fail_close)
+            rejected = _ack_from_envelope(engine.handle(close))
+            assert not rejected.applied and rejected.error_code == "media_close_failed"
+            assert first.released == 0
+
+        assert _ack_from_envelope(engine.handle(close)).applied
+        assert first.released == 1
+        next_id = "first" if reuse_request_id else "next"
+        next_open = _request("open_media", {"path": "/next.mp4", "slot": slot}, request_id=next_id)
+        assert _ack_from_envelope(engine.handle(next_open)).applied
+        replacement = _media_sources(runtime)[-1]
+        assert _ack_from_envelope(engine.handle(close)).applied
+        assert engine._media_for_slot(slot).source is replacement
+        assert replacement.stops == replacement.released == 0
+
+        replacement.showing = False
+        close_next = _request("control_media", {
+            "action": "close", "slot": slot, "source_id": next_open.payload["source_id"],
+        })
+        assert _ack_from_envelope(engine.handle(close_next)).applied
+        assert replacement.released == 1
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("observed", [True, False], ids=["native-marker", "unobserved"])
+def test_media_release_follows_an_in_flight_playing_snapshot(monkeypatch, slot, observed):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    native_destroy_callbacks = []
+    destroy_markers = []
+
+    def observe_destruction(_source, callback):
+        native_destroy_callbacks.append(callback)
+        return callback
+
+    if observed:
+        monkeypatch.setattr(runtime, "observe_source_destruction", observe_destruction, raising=False)
+        monkeypatch.setattr(runtime, "after_source_destruction", destroy_markers.append, raising=False)
+    start_poller = engine._ensure_media_poller
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    path = "/playing.mp4"
+    opening = _request("open_media", {"path": path, "slot": slot}, request_id="playing")
+    assert _ack_from_envelope(engine.handle(opening)).applied
+    _media_sources(runtime)[-1].showing = False
+    # Keep the poll worker running when the target slot closes.
+    assert _ack_from_envelope(engine.handle(_request(
+        "open_media", {"path": "/other.mp4", "slot": 1 - slot}, request_id="other",
+    ))).applied
+
+    sample_in_flight = threading.Event()
+    resume_sample = threading.Event()
+    decoded_states = []
+    control_thread = threading.current_thread()
+    event_lock = engine._media_event_lock
+
+    class ObservableEventLock:
+        def __enter__(self):
+            if threading.current_thread() is control_thread:
+                # Release must queue behind the in-flight sample without owning the decoder lock.
+                assert engine._media_lock.acquire(blocking=False)
+                engine._media_lock.release()
+                resume_sample.set()
+            event_lock.acquire()
+
+        def __exit__(self, *_exc):
+            event_lock.release()
+
+    def sink(event):
+        if event.message_type != "media_playback_state" or event.request_id != opening.request_id:
+            return
+        state = _media_playback_event_from_envelope(event).state
+        if state.state is MediaPlaybackState.PLAYING:
+            sample_in_flight.set()
+            if not resume_sample.wait(timeout=5):
+                return
+        decoded_states.append((state.state, state.path))
+        if state.source_released:
+            # Before the fix, release enters the sink without taking the lock.
+            resume_sample.set()
+
+    monkeypatch.setattr(engine, "_media_event_lock", ObservableEventLock())
+    engine.set_event_sink(sink)
+    try:
+        start_poller()
+        assert sample_in_flight.wait(timeout=5)
+        close = _request("control_media", {"action": "close", "slot": slot})
+        assert _ack_from_envelope(engine.handle(close)).applied
+        if observed:
+            native_destroy_callbacks[0]()
+            engine.poll_outputs()
+            assert len(destroy_markers) == 1
+            destroy_markers.pop()()
+            engine.poll_outputs()
+        engine._stop_media_poller()
+        assert decoded_states == [
+            (MediaPlaybackState.PLAYING, path),
+            (MediaPlaybackState.STOPPED, ""),
+        ]
+    finally:
+        resume_sample.set()
+        engine.shutdown()
+
+
+def test_reused_media_request_id_keeps_both_native_destroy_callbacks_alive():
+    class Runtime(_CompositingRuntime):
+        def __init__(self):
+            super().__init__()
+            self.callbacks = []
+            self.markers = []
+
+        def observe_source_destruction(self, _source, callback):
+            self.callbacks.append(weakref.ref(callback))  # libobs borrows the trampoline
+            return callback
+
+        def after_source_destruction(self, callback):
+            self.markers.append(callback)
+
+        def shutdown(self):
+            assert self.callbacks[-1]() is not None
+            super().shutdown()
+
+    runtime = Runtime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+
+    def releases():
+        return [
+            (event.request_id, event.payload["source_id"]) for event in events
+            if event.message_type == "media_playback_state"
+            and _media_playback_event_from_envelope(event).state.source_released
+        ]
+
+    try:
+        first_open = _request("open_media", {"path": "/first.mp4"}, request_id="reused")
+        next_open = _request("open_media", {"path": "/next.mp4"}, request_id=first_open.request_id)
+        for opening in (first_open, next_open):
+            assert _ack_from_envelope(engine.handle(opening)).applied
+        first_release = (first_open.request_id, first_open.payload["source_id"])
+        next_release = (next_open.request_id, next_open.payload["source_id"])
+        first, next_callback = runtime.callbacks
+        assert first() is not None and next_callback() is not None
+        old_source, current_source = _media_sources(runtime)
+        old_source.showing = False
+        engine.handle(_request("ping"))
+        assert old_source.released == 1
+        first()()
+        engine.poll_outputs()
+        assert first() is not None and releases() == []
+        runtime.markers.pop(0)()
+        engine.poll_outputs()
+        assert first() is None and next_callback() is not None
+        assert releases() == [first_release]
+        assert current_source.released == 0
+
+        current_source.showing = False
+        assert _ack_from_envelope(engine.handle(_request("control_media", {"action": "close"}))).applied
+        assert current_source.released == 1
+        next_callback()()
+        engine.poll_outputs()
+        assert next_callback() is not None and releases() == [first_release]
+        runtime.markers.pop(0)()
+        engine.poll_outputs()
+        assert next_callback() is None and releases() == [first_release, next_release]
+        assert _ack_from_envelope(engine.handle(_request("open_media", {"path": "/shutdown.mp4"}))).applied
+        shutdown_callback = runtime.callbacks[-1]
+    finally:
+        engine.shutdown()
+    assert shutdown_callback() is None
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("cleanup_failure", ["release", "unwatch"])
+@pytest.mark.parametrize("observed", [False, True], ids=["unobserved", "native-marker"])
+def test_failed_open_ack_preserves_candidate_until_targeted_close(
+    monkeypatch, slot, cleanup_failure, observed,
+):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    destruction_callbacks = []
+    destroy_markers = []
+
+    def observe_destruction(_source, callback):
+        destruction_callbacks.append(callback)
+        return callback
+
+    if observed:
+        monkeypatch.setattr(runtime, "observe_source_destruction", observe_destruction, raising=False)
+        monkeypatch.setattr(runtime, "after_source_destruction", destroy_markers.append, raising=False)
+
+    watch_source = runtime.watch_source_video
+
+    def watch_with_failed_update(source):
+        watch = watch_source(source)
+
+        def fail_update(_settings):
+            raise RuntimeError("update failed")
+
+        owner, method = (source, "release") if cleanup_failure == "release" else (watch, "close")
+        cleanup = getattr(owner, method)
+
+        def fail_cleanup_once():
+            setattr(owner, method, cleanup)
+            raise RuntimeError("candidate cleanup failed")
+
+        monkeypatch.setattr(watch, "update", fail_update)
+        monkeypatch.setattr(owner, method, fail_cleanup_once)
+        return watch
+
+    monkeypatch.setattr(runtime, "watch_source_video", watch_with_failed_update)
+    hello = _request("hello", request_id="hello")
+    opening = _request("open_media", {"path": "/candidate.mp4", "slot": slot}, request_id="candidate")
+    close = _request("control_media", {
+        "action": "close", "slot": slot, "source_id": opening.payload["source_id"],
+    }, request_id="close-candidate")
+    play = _request("control_media", {"action": "play", "slot": slot}, request_id="play")
+    before_play = b"".join(map(encode_envelope, (hello, opening)))
+    before_close = before_play + encode_envelope(play)
+    wire = before_close + encode_envelope(close)
+    sink = io.BytesIO()
+
+    def replies():
+        stream = io.BytesIO(sink.getvalue())
+        return list(iter(lambda: read_envelope(stream), None))
+
+    release_identity = (opening.request_id, opening.payload["source_id"])
+
+    def releases():
+        return [
+            (event.request_id, event.payload["source_id"]) for event in replies()
+            if event.message_type == "media_playback_state"
+            and _media_playback_event_from_envelope(event).state.source_released
+        ]
+
+    class Source(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() == len(before_play):
+                ack, = (
+                    item for item in replies()
+                    if item.request_id == opening.request_id and item.message_type in {"ack", "error"}
+                )
+                assert ack.message_type == "ack"
+                outcome = _ack_from_envelope(ack)
+                assert not outcome.applied and outcome.error_code == "media_open_failed"
+                failure, = (
+                    item for item in replies() if item.message_type == "media_playback_state"
+                )
+                assert (failure.request_id, failure.payload["source_id"]) == release_identity
+                assert failure.payload["state"] == MediaPlaybackState.ERROR
+                decoder, = _media_sources(runtime)
+                assert decoder.released == 0 and releases() == []
+            elif self.tell() == len(before_close):
+                decoder, = _media_sources(runtime)
+                assert not decoder.play_pause_calls
+                assert engine._sample_media(slot) is None
+            elif self.tell() == len(wire):
+                decoder, = _media_sources(runtime)
+                assert decoder.released == 1
+                if observed:
+                    assert releases() == []
+                    destroyed, = destruction_callbacks
+                    destroyed()
+                    engine.poll_outputs()
+                    assert releases() == []
+                    marker, = destroy_markers
+                    marker()
+                    engine.poll_outputs()
+                assert releases() == [release_identity]
+            return super().read(size)
+
+    serve(Source(wire), sink, engine=engine)
+    ack, = (item for item in replies() if item.request_id == close.request_id)
+    assert _ack_from_envelope(ack).applied
+    assert _media_sources(runtime)[0].stops == 1
+
+
+def test_serve_filters_only_idle_worker_events_when_media_reuses_idle_id(monkeypatch):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    engine._idle_definitions = ("idle-source",)
+    old_idle = _request(
+        "set_idle_screen", {"idle_screen": IdleScreenState(revision=1).to_record()},
+        request_id="reused", sequence=1,
+    )
+    opening = _request("open_media", {"path": "/clip.mp4", "slot": 1}, request_id=old_idle.request_id)
+    new_idle = _request(
+        "set_idle_screen", {"idle_screen": IdleScreenState(revision=2).to_record()},
+        request_id="new-idle", sequence=2,
+    )
+    close = _request("control_media", {
+        "action": "close", "slot": 1, "source_id": opening.payload["source_id"],
+    }, request_id="close")
+    worker_waiting = threading.Event()
+    resume_worker = threading.Event()
+    worker_drained = threading.Event()
+    idle = engine._idle_source
+    apply = idle.apply
+    cancel = engine.cancel_idle_preparation
+
+    def apply_then_wait(state, deadline):
+        apply(state, deadline)
+        if state.revision == 1:
+            worker_waiting.set()
+            assert resume_worker.wait(5)
+
+    def cancel_idle():
+        resume_worker.set()
+        cancel()
+
+    monkeypatch.setattr(idle, "apply", apply_then_wait)
+    monkeypatch.setattr(engine, "cancel_idle_preparation", cancel_idle)
+
+    # A separate producer may also send source_health. Its type and ID are
+    # identical to the obsolete worker's event, but its message must get through.
+    reconcile = _request("ping", request_id=old_idle.request_id, sequence=3)
+    handle = engine.handle
+
+    def handle_with_health(request):
+        if request == reconcile:
+            engine._publish_idle_health(request, "")
+        return handle(request)
+
+    monkeypatch.setattr(engine, "handle", handle_with_health)
+    first = encode_envelope(old_idle)
+    wire = b"".join((first, *map(encode_envelope, (opening, new_idle, reconcile, close))))
+
+    class Source(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() == len(first):
+                assert worker_waiting.wait(5)
+            elif self.tell() == len(wire):
+                resume_worker.set()
+                assert worker_drained.wait(5)
+            return super().read(size)
+
+    class Sink(io.BytesIO):
+        def write(self, data):
+            event = read_envelope(io.BytesIO(data))
+            size = super().write(data)
+            if event.message_type == "ack" and event.request_id == new_idle.request_id:
+                worker_drained.set()
+            return size
+
+    sink = Sink()
+    serve(Source(wire), sink, engine=engine)
+    stream = io.BytesIO(sink.getvalue())
+    replies = list(iter(lambda: read_envelope(stream), None))
+    release, = [
+        _media_playback_event_from_envelope(item) for item in replies
+        if item.message_type == "media_playback_state"
+        and _media_playback_event_from_envelope(item).state.source_released
+    ]
+    assert release.state.source_request_id == old_idle.request_id and release.state.slot == 1
+    assert release.state.source_id == opening.payload["source_id"]
+    assert [(item.request_id, item.sequence) for item in replies if item.message_type == "source_health"] == [
+        (reconcile.request_id, reconcile.sequence),
+        (new_idle.request_id, new_idle.sequence),
+    ]
+    old_reply, = (
+        item for item in replies
+        if item.message_type == "ack" and item.request_id == old_idle.request_id
+        and item.sequence == old_idle.sequence
+    )
+    assert _ack_from_envelope(old_reply).error_code == "stale_revision"
+
+
+def test_subprocess_close_target_survives_native_rejection_and_replacement():
+    # Run the production framing, supervisor, and dispatch with a controllable
+    # native boundary. No OBS install or graphics session is required.
+    script = """
+import runpy
+import sys
+
+from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine, serve
+
+Runtime = runpy.run_path(sys.argv[1])["_CompositingRuntime"]
+
+class FailFirstWatchClose(Runtime):
+    def watch_source_video(self, source):
+        watch = super().watch_source_video(source)
+        if not hasattr(self, "first_watch"):
+            self.first_watch = watch
+            original = watch.close
+
+            def close_once():
+                watch.close = original
+                raise RuntimeError("watch removal failed")
+
+            watch.close = close_once
+        return watch
+
+serve(sys.stdin.buffer, sys.stdout.buffer, engine=LibobsSidecarEngine(FailFirstWatchClose))
+"""
+    client = SubprocessSceneEngine(SceneEngineProcessConfig(
+        executable=Path(sys.executable),
+        arguments=("-c", script, str(Path(__file__).resolve())),
+    ))
+    first_release = threading.Event()
+    next_release = threading.Event()
+
+    def open_media(path, released):
+        return client.open_media(
+            path, is_local_file=True, slot=1,
+            request_id="reused-open", deadline_ms=2000, source_released=released.set,
+        )
+
+    def close_media(request_id, source_id):
+        return client.control_media(
+            MediaControlAction.CLOSE, slot=1, source_id=source_id,
+            request_id=request_id, deadline_ms=2000,
+        ).result(3)
+
+    try:
+        client.start(session_id="close-target", deadline_ms=5000).result(6)
+        first_source_id, first_open = open_media("/first.mp4", first_release)
+        assert first_open.result(3).applied
+        duplicate_release = threading.Event()
+        _, duplicate_open = open_media("/duplicate.mp4", duplicate_release)
+        with pytest.raises(SceneEngineProcessError, match="Duplicate scene engine request id"):
+            duplicate_open.result(3)
+        assert duplicate_release.is_set()
+
+        rejected = close_media("close-first", first_source_id)
+        assert not rejected.applied and rejected.error_code == "media_close_failed"
+        assert not first_release.is_set()
+
+        assert close_media("retire-first", first_source_id).applied
+        assert first_release.wait(2)
+        next_source_id, next_open = open_media("/replacement.mp4", next_release)
+        assert next_open.result(3).applied
+        assert first_source_id != next_source_id
+        assert close_media("retry-first", first_source_id).applied
+        assert not next_release.is_set()
+
+        assert close_media("close-replacement", next_source_id).applied
+        assert next_release.wait(2)
+    finally:
+        client.stop()
 
 
 def test_engine_set_media_properties_updates_volume_and_speed():
@@ -4900,6 +5431,63 @@ def test_engine_open_media_missing_path_fails():
         "path": "", "is_local_file": True,
     })))
     assert ack.applied is False and ack.error_code == "invalid_path"
+
+
+@pytest.mark.parametrize("source_fields", [
+    pytest.param({}, id="missing"),
+    pytest.param({"source_id": None}, id="null"),
+    pytest.param({"source_id": 7}, id="non-string"),
+    pytest.param({"source_id": ""}, id="empty"),
+    pytest.param({"source_id": "two words"}, id="space"),
+    pytest.param({"source_id": "id\x7f"}, id="non-printable"),
+    pytest.param({"source_id": "x" * 257}, id="too-long"),
+])
+def test_invalid_open_source_id_leaves_current_source_open(source_fields):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        assert _ack_from_envelope(engine.handle(_request("open_media", {
+            "path": "/current.mp4", "slot": 1, "source_id": "x" * 256,
+        }))).applied
+        current, = _media_sources(runtime)
+        replacement = replace(
+            _request("open_media", request_id="replacement"),
+            payload={"path": "/replacement.mp4", "slot": 1, **source_fields},
+        )
+        rejected = _ack_from_envelope(engine.handle(replacement))
+        assert not rejected.applied and rejected.error_code == "invalid_media_source_id"
+        assert _media_sources(runtime) == [current]
+        assert current.released == 0
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("target_fields, error_code", [
+    pytest.param({"source_request_id": "current"}, "invalid_media_control", id="legacy-target"),
+    pytest.param({"source-id": "decoding"}, "invalid_media_control", id="unknown-field"),
+    pytest.param({"source_id": None}, "invalid_media_source_id", id="null-target"),
+    pytest.param({"source_id": ""}, "invalid_media_source_id", id="empty-target"),
+    pytest.param({"source_id": "x" * 257}, "invalid_media_source_id", id="overlong-target"),
+])
+def test_invalid_close_target_never_becomes_an_untargeted_close(target_fields, error_code):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        opening = _request("open_media", {"path": "/current.mp4", "slot": 1}, request_id="current")
+        assert _ack_from_envelope(engine.handle(opening)).applied
+        current, = _media_sources(runtime)
+        close = _request("control_media", {"action": "close", "slot": 1, **target_fields})
+        rejected = _ack_from_envelope(engine.handle(close))
+        assert not rejected.applied and rejected.error_code == error_code
+        assert current.released == 0
+
+        untargeted = _request("control_media", {"action": "close", "slot": 1})
+        assert _ack_from_envelope(engine.handle(untargeted)).applied
+        assert current.released == 1
+    finally:
+        engine.shutdown()
 
 
 def test_engine_control_media_unknown_action_is_rejected():
@@ -5880,7 +6468,7 @@ def test_process_editor_preview_roundtrip_and_cancelled_late_response(editor_sou
     client._session_id = "sess-1"
     client._process_generation = "gen-1"
     requests = []
-    monkeypatch.setattr(client, "_write", requests.append)
+    monkeypatch.setattr(client, "_write", lambda envelope, _process: requests.append(envelope))
     begin = client.set_editor_source_preview(
         "edit", "layer", document_revision=7, request_id="begin", sequence=10, deadline_ms=2000,
     )
@@ -5912,7 +6500,7 @@ def test_process_editor_preview_roundtrip_and_cancelled_late_response(editor_sou
 def test_process_editor_preview_rejects_invalid_identities_before_writing(scene_id, layer_id, monkeypatch):
     client = SubprocessSceneEngine(SceneEngineProcessConfig(executable=Path(sys.executable)))
     requests = []
-    monkeypatch.setattr(client, "_write", requests.append)
+    monkeypatch.setattr(client, "_write", lambda envelope, _process: requests.append(envelope))
     result = client.set_editor_source_preview(
         scene_id, layer_id, document_revision=7, request_id="request", sequence=1, deadline_ms=2000,
     )
@@ -6236,7 +6824,7 @@ def test_factory_is_resilient_to_transient_engine_stalls():
 # ── end-to-end: real subprocess under the real supervisor ────────────────────
 
 
-def test_handshake_end_to_end_over_subprocess(monkeypatch):
+def test_real_sidecar_handshakes_and_exits_gracefully(monkeypatch):
     # Exercise the real subprocess + supervisor + IPC, but without booting libobs
     # (GPU/display dependent) — that keeps the wire/supervision contract
     # deterministic on any machine. The boot lifecycle is covered above.
@@ -6252,8 +6840,11 @@ def test_handshake_end_to_end_over_subprocess(monkeypatch):
         while engine.health.status != SceneEngineStatus.READY and time.monotonic() < deadline:
             time.sleep(0.02)
         assert engine.health.status == SceneEngineStatus.READY
+        process = engine._current_process()
+        assert process is not None
     finally:
         engine.stop()
+    assert process.returncode == 0
 
 
 def test_recording_captures_the_same_main_mix_the_virtual_camera_outputs():
