@@ -1,5 +1,6 @@
 #include "extractor.hpp"
 #include "geometry.hpp"
+#include "trailing_silence.hpp"
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -13,19 +14,6 @@ namespace {
 constexpr int64_t maximum_pixels = 33554432;
 constexpr int maximum_packet_bytes = 64 * 1024 * 1024;
 
-template <typename T> class Owner final {
-  public:
-    Owner(T* value, void (*release)(T**)) : value_(value), release_(release) {}
-    ~Owner() { release_(&value_); }
-    Owner(const Owner&) = delete;
-    Owner& operator=(const Owner&) = delete;
-    T* get() const noexcept { return value_; }
-    T** address() noexcept { return &value_; }
-
-  private:
-    T* value_;
-    void (*release_)(T**);
-};
 class Dictionary final {
   public:
     explicit Dictionary(FFmpeg& api) : api_(api) {}
@@ -406,9 +394,9 @@ class Decoder final {
   private:
     FFmpeg& api_;
     AVStream* stream_;
-    Owner<AVCodecContext> context_;
-    Owner<AVPacket> packet_;
-    Owner<AVFrame> frame_;
+    AvOwner<AVCodecContext> context_;
+    AvOwner<AVPacket> packet_;
+    AvOwner<AVFrame> frame_;
     int64_t last_timestamp_ = AV_NOPTS_VALUE;
 };
 
@@ -478,9 +466,14 @@ std::optional<Image> extract_image(FFmpeg& api, AVFormatContext* format, const O
 
 Result extract(FFmpeg& api, const Options& options, Deadline& deadline) {
     deadline.check();
-    Owner<AVFormatContext> format(api.avformat_alloc_context(), api.avformat_close_input);
+    std::optional<BoundedAudioInput> audio_input;
+    AvOwner format(api.avformat_alloc_context(), api.avformat_close_input);
     require_allocated(format.get());
     format.get()->interrupt_callback = {Deadline::callback, &deadline};
+    if (options.terminal_silence) {
+        audio_input.emplace(api, options.source, deadline);
+        audio_input->attach(*format.get());
+    }
     Dictionary input_options(api);
     input_options.set("rw_timeout", "15000000");
     input_options.set("probesize", "5000000");
@@ -526,6 +519,11 @@ Result extract(FFmpeg& api, const Options& options, Deadline& deadline) {
         result.duration_ms = duration / 1000;
     if (options.image_policy != ImagePolicy::none)
         result.image = extract_image(api, format.get(), options, streams, duration, deadline);
+    if (options.terminal_silence) {
+        result.analyzed_silence = true;
+        result.terminal_silence =
+            analyze_trailing_silence(api, *format.get(), *options.terminal_silence, deadline);
+    }
     deadline.check();
     return result;
 }

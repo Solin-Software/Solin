@@ -1,0 +1,289 @@
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -61,6 +61,10 @@ struct ffmpeg_source {
+ 	volatile bool reconnecting;
+ 	int reconnect_delay_sec;
+ 
++	pthread_mutex_t presentation_mutex;
++	int64_t presentation_us;
++	unsigned pending_time_changes;
++
+ 	volatile long state;
+ 	obs_hotkey_pair_id play_pause_hotkey;
+ 	obs_hotkey_id stop_hotkey;
+@@ -310,6 +314,24 @@ static void media_stopped(void *opaque, bool error)
+ 		obs_source_media_ended(s->source);
+ }
+ 
++/* Keep the snapshot with the source. The decoder can be destroyed by the
++ * video tick while another thread reads the snapshot. */
++static void publish_presentation_time(void *opaque, int64_t time_us)
++{
++	struct ffmpeg_source *s = opaque;
++	pthread_mutex_lock(&s->presentation_mutex);
++	s->presentation_us = time_us;
++	pthread_mutex_unlock(&s->presentation_mutex);
++}
++
++static void complete_time_change(struct ffmpeg_source *s)
++{
++	pthread_mutex_lock(&s->presentation_mutex);
++	if (s->pending_time_changes > 0)
++		--s->pending_time_changes;
++	pthread_mutex_unlock(&s->presentation_mutex);
++}
++
+ static void ffmpeg_source_open(struct ffmpeg_source *s)
+ {
+ 	if (s->input && *s->input) {
+@@ -321,6 +343,7 @@ static void ffmpeg_source_open(struct ffmpeg_source *s)
+ 			.a_cb = get_audio,
+ 			.stop_cb = media_stopped,
+ 			.buffer_cb = media_buffering,
++			.presentation_cb = s->is_local_file ? publish_presentation_time : NULL,
+ 			.path = s->input,
+ 			.format = s->input_format,
+ 			.buffering = s->buffering_mb * 1024 * 1024,
+@@ -588,6 +611,24 @@ static void get_duration(void *data, calldata_t *cd)
+ 	calldata_set_int(cd, "duration", dur * 1000);
+ }
+ 
++static void get_presentation_time(void *data, calldata_t *cd)
++{
++	struct ffmpeg_source *s = data;
++	pthread_mutex_lock(&s->presentation_mutex);
++	int64_t time_us = s->pending_time_changes ? -1 : s->presentation_us;
++	pthread_mutex_unlock(&s->presentation_mutex);
++	calldata_set_int(cd, "time_us", time_us);
++}
++
++static void begin_time_change(void *data, calldata_t *cd)
++{
++	struct ffmpeg_source *s = data;
++	pthread_mutex_lock(&s->presentation_mutex);
++	++s->pending_time_changes;
++	pthread_mutex_unlock(&s->presentation_mutex);
++	UNUSED_PARAMETER(cd);
++}
++
+ static void get_nb_frames(void *data, calldata_t *cd)
+ {
+ 	struct ffmpeg_source *s = data;
+@@ -662,6 +703,14 @@ static void *ffmpeg_source_create(obs_data_t *settings, obs_source_t *source)
+ 		return NULL;
+ 	}
+ 
++	if (pthread_mutex_init(&s->presentation_mutex, NULL)) {
++		pthread_mutex_destroy(&s->reconnect_mutex);
++		os_event_destroy(s->reconnect_stop_event);
++		bfree(s);
++		return NULL;
++	}
++	s->presentation_us = -1;
++
+ 	s->hotkey = obs_hotkey_register_source(source, "MediaSource.Restart", obs_module_text("RestartMedia"),
+ 					       restart_hotkey, s);
+ 
+@@ -677,6 +726,8 @@ static void *ffmpeg_source_create(obs_data_t *settings, obs_source_t *source)
+ 	proc_handler_add(ph, "void restart()", restart_proc, s);
+ 	proc_handler_add(ph, "void preload_first_frame()", preload_first_frame_proc, s);
+ 	proc_handler_add(ph, "void get_duration(out int duration)", get_duration, s);
++	proc_handler_add(ph, "void get_presentation_time(out int time_us)", get_presentation_time, s);
++	proc_handler_add(ph, "void begin_time_change()", begin_time_change, s);
+ 	proc_handler_add(ph, "void get_nb_frames(out int num_frames)", get_nb_frames, s);
+ 
+ 	ffmpeg_source_update(s, settings);
+@@ -694,6 +745,7 @@ static void ffmpeg_source_destroy(void *data)
+ 	if (s->media)
+ 		media_playback_destroy(s->media);
+ 
++	pthread_mutex_destroy(&s->presentation_mutex);
+ 	pthread_mutex_destroy(&s->reconnect_mutex);
+ 	os_event_destroy(s->reconnect_stop_event);
+ 	bfree(s->input);
+@@ -737,6 +789,7 @@ static void ffmpeg_source_play_pause(void *data, bool pause)
+ 	if (!s->media)
+ 		return;
+ 
++	publish_presentation_time(s, -1);
+ 	set_media_state(s, pause ? OBS_MEDIA_STATE_PAUSED : OBS_MEDIA_STATE_PLAYING);
+ 	media_playback_play_pause(s->media, pause);
+ 	if (!pause && get_media_state(s) == OBS_MEDIA_STATE_PLAYING)
+@@ -763,10 +816,12 @@ static void ffmpeg_source_restart(void *data)
+ {
+ 	struct ffmpeg_source *s = data;
+ 
++	publish_presentation_time(s, -1);
+ 	if (obs_source_showing(s->source))
+ 		ffmpeg_source_start(s);
+ 	else
+ 		set_media_state(s, OBS_MEDIA_STATE_PLAYING);
++	complete_time_change(s);
+ }
+ 
+ static int64_t ffmpeg_source_get_duration(void *data)
+@@ -791,10 +846,9 @@ static void ffmpeg_source_set_time(void *data, int64_t ms)
+ {
+ 	struct ffmpeg_source *s = data;
+ 
+-	if (!s->media)
+-		return;
+-
+-	media_playback_seek(s->media, ms);
++	if (s->media)
++		media_playback_seek(s->media, ms);
++	complete_time_change(s);
+ }
+ 
+ static enum obs_media_state ffmpeg_source_get_state(void *data)
+diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/media-playback/media-playback/media-playback.h
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -25,6 +25,7 @@ typedef void (*mp_video_cb)(void *opaque, struct obs_source_frame *frame);
+ typedef void (*mp_audio_cb)(void *opaque, struct obs_source_audio *audio);
+ typedef void (*mp_stop_cb)(void *opaque, bool error);
+ typedef void (*mp_buffer_cb)(void *opaque, bool waiting);
++typedef void (*mp_presentation_cb)(void *opaque, int64_t time_us);
+ 
+ #define MEDIA_PLAYBACK_SPEED_MIN 1
+ #define MEDIA_PLAYBACK_SPEED_MAX 200
+@@ -38,6 +39,7 @@ struct mp_media_info {
+ 	mp_audio_cb a_cb;
+ 	mp_stop_cb stop_cb;
+ 	mp_buffer_cb buffer_cb;
++	mp_presentation_cb presentation_cb;
+ 
+ 	const char *path;
+ 	const char *format;
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -848,6 +848,18 @@ static void mp_media_calc_next_ns(mp_media_t *m)
+ 	m->next_pts_ns = min_next_ns;
+ }
+ 
++/* Decoder timestamps and seek targets are absolute; the player reports
++ * positions relative to the container, preserving offsets between streams. */
++static inline int64_t mp_media_start_time(const mp_media_t *m)
++{
++	return m->fmt->start_time == AV_NOPTS_VALUE ? 0 : m->fmt->start_time;
++}
++
++static inline int64_t mp_media_position_us(const mp_media_t *m, int64_t pts_us)
++{
++	return m->is_local_file ? FFMAX(0, av_sat_sub64(pts_us, mp_media_start_time(m))) : pts_us;
++}
++
+ static void seek_to(mp_media_t *m, int64_t pos)
+ {
+ 	AVStream *stream = m->has_video ? m->v.stream : m->a.stream;
+@@ -882,7 +894,7 @@ static void seek_to(mp_media_t *m, int64_t pos)
+ 		m->terminal_packet_corrupt = false;
+ 		pthread_mutex_lock(&m->mutex);
+ 		m->completed = false;
+-		m->reported_pts = pos * 1000;
++		m->reported_position_us = mp_media_position_us(m, pos);
+ 		pthread_mutex_unlock(&m->mutex);
+ 	}
+ 
+@@ -910,9 +922,7 @@ bool mp_media_reset(mp_media_t *m)
+ 
+ 	int64_t next_ts = mp_media_get_base_pts(m);
+ 	int64_t offset = playback_time(next_ts - m->next_pts_ns, m->speed);
+-	int64_t start_time = m->fmt->start_time;
+-	if (start_time == AV_NOPTS_VALUE)
+-		start_time = 0;
++	int64_t start_time = mp_media_start_time(m);
+ 
+ 	m->eof = false;
+ 	m->seek_next_ts = false;
+@@ -1172,6 +1182,8 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 
+ 		if (seek) {
+ 			m->seek_next_ts = true;
++			if (m->is_local_file && m->fmt->duration != AV_NOPTS_VALUE)
++				seek_pos = av_sat_add64(seek_pos, mp_media_start_time(m));
+ 			seek_to(m, seek_pos);
+ 			continue;
+ 		}
+@@ -1209,7 +1221,11 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 			}
+ 			int64_t reported_pts = mp_media_get_base_pts(m);
+ 			pthread_mutex_lock(&m->mutex);
+-			m->reported_pts = reported_pts;
++			m->reported_position_us = mp_media_position_us(m, reported_pts / 1000);
++			/* The transport playhead can include the end of a queued frame. */
++			if (m->presentation_cb && !m->seek_next_ts && !m->seek && !m->reset &&
++			    !m->reset_ts && !m->pause && m->active)
++				m->presentation_cb(m->opaque, mp_media_position_us(m, m->next_pts_ns / 1000));
+ 			pthread_mutex_unlock(&m->mutex);
+ 			if (m->buffer_cb)
+ 				m->buffer_cb(m->opaque, false);
+@@ -1276,6 +1292,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+ 	media->a_cb = info->a_cb;
+ 	media->stop_cb = info->stop_cb;
+ 	media->buffer_cb = info->buffer_cb;
++	media->presentation_cb = info->presentation_cb;
+ 	media->ffmpeg_options = info->ffmpeg_options;
+ 	media->v_seek_cb = info->v_seek_cb;
+ 	media->v_preload_cb = info->v_preload_cb;
+@@ -1355,6 +1372,8 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+ 	if (m->completed)
+ 		m->reset_ts = true;
+ 	m->completed = false;
++	if (m->presentation_cb)
++		m->presentation_cb(m->opaque, -1);
+ 
+ 	m->looping = loop;
+ 	m->active = true;
+@@ -1371,6 +1390,8 @@ void mp_media_play_pause(mp_media_t *m, bool pause)
+ 	if (m->active) {
+ 		m->pause = pause;
+ 		m->reset_ts = !pause;
++		if (m->presentation_cb)
++			m->presentation_cb(m->opaque, -1);
+ 	}
+ 	pthread_mutex_unlock(&m->mutex);
+ 
+@@ -1416,9 +1437,9 @@ void mp_media_stop(mp_media_t *m)
+ int64_t mp_media_get_current_time(mp_media_t *m)
+ {
+ 	pthread_mutex_lock(&m->mutex);
+-	int64_t pts = m->reported_pts;
++	int64_t position_us = m->reported_position_us;
+ 	pthread_mutex_unlock(&m->mutex);
+-	return pts / 1000000LL;
++	return position_us / 1000;
+ }
+ 
+ int64_t mp_media_get_frames(mp_media_t *m)
+@@ -1463,6 +1484,8 @@ void mp_media_seek(mp_media_t *m, int64_t pos)
+ 	if (m->active) {
+ 		m->seek = true;
+ 		m->seek_pos = pos * 1000;
++		if (m->presentation_cb)
++			m->presentation_cb(m->opaque, -1);
+ 	}
+ 	pthread_mutex_unlock(&m->mutex);
+ 
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -48,6 +48,7 @@ struct mp_media {
+ 	mp_video_cb v_seek_cb;
+ 	mp_stop_cb stop_cb;
+ 	mp_buffer_cb buffer_cb;
++	mp_presentation_cb presentation_cb;
+ 	mp_video_cb v_cb;
+ 	mp_audio_cb a_cb;
+ 	void *opaque;
+@@ -140,7 +141,7 @@ struct mp_media {
+ 	bool seek;
+ 	bool seek_next_ts;
+ 	int pending_speed;
+-	int64_t reported_pts;
++	int64_t reported_position_us;
+ 	int64_t seek_pos;
+ };
+ 

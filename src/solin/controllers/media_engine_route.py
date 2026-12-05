@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from solin.core.media.qt_contracts import MediaCloseResult
-from solin.core.scenes.media_control import MediaControlAction
+from solin.core.scenes.media_control import MEDIA_SLOT_FOREGROUND, MediaControlAction
 from solin.core.scenes.process_engine import (
     SceneEngineCommandRejectedError,
     SceneEngineRequestTimeoutError,
@@ -50,6 +50,7 @@ class SceneEngineMediaRoute:
         self._deadline_ms = deadline_ms
         self._slot = int(slot)
         self._presentation_id = presentation_id
+        self._monitor_audio_activity = False
 
     def is_ready(self) -> bool:
         """True when the sidecar is READY to accept media commands."""
@@ -98,6 +99,7 @@ class SceneEngineMediaRoute:
             speed_percent=speed_percent,
             trim_start_ms=trim_start_ms,
             trim_end_ms=trim_end_ms,
+            monitor_audio_activity=self._monitor_audio_activity,
             slot=self._slot,
             content_media_epoch=(self._presentation_id() if self._presentation_id is not None else None),
             request_id=request_id,
@@ -166,6 +168,20 @@ class SceneEngineMediaRoute:
         else:
             future.add_done_callback(complete)
         return outcome
+
+    def set_audio_activity_enabled(self, enabled: bool) -> None:
+        if self._slot != MEDIA_SLOT_FOREGROUND or self._monitor_audio_activity == enabled:
+            return
+        self._monitor_audio_activity = enabled
+        if self.is_ready():
+            self._watch(
+                self._engine.set_media_audio_activity(
+                    enabled,
+                    request_id=self._request_id("audio-activity"),
+                    deadline_ms=self._deadline_ms,
+                ),
+                "audio-activity",
+            )
 
     def set_properties(self, *, volume_percent: int, speed_percent: int) -> None:
         self._watch(

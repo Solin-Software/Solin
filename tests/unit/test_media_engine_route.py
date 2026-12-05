@@ -366,6 +366,10 @@ class _FakeEngine:
         self.calls.append(("set_media_properties", kwargs))
         return Future()
 
+    def set_media_audio_activity(self, enabled, **kwargs):
+        self.calls.append(("set_media_audio_activity", enabled, kwargs))
+        return Future()
+
 
 @pytest.mark.parametrize(
     ("autoplay", "expected"),
@@ -422,6 +426,23 @@ def test_scene_engine_route_translates_to_engine_calls():
     assert engine.calls[3][2]["source_id"] == source_id == engine.calls[0][2]["source_id"]
     assert source_id != engine.calls[0][2]["request_id"]
     assert engine.calls[4][1]["volume_percent"] == 50
+
+
+def test_audio_activity_demand_survives_engine_start_and_updates_an_open_source():
+    engine = _FakeEngine()
+    route = SceneEngineMediaRoute(engine)
+
+    route.set_audio_activity_enabled(True)
+    assert not engine.calls
+
+    engine.health = SimpleNamespace(status=SceneEngineStatus.READY)
+    route.open(
+        "/c.mp4", is_local_file=True, autoplay=True, volume_percent=100,
+        speed_percent=100, trim_start_ms=0, trim_end_ms=0,
+    )
+    assert engine.calls[-1][2]["monitor_audio_activity"] is True
+    route.set_audio_activity_enabled(False)
+    assert engine.calls[-1][:2] == ("set_media_audio_activity", False)
 
 
 @pytest.mark.parametrize("stop_before_open", [False, True])

@@ -47,9 +47,9 @@ def test_advancing_video_confirms_silence_but_network_stalls_and_seeks_reset_it(
     assert not sample(3750, 100)  # unexpected rewind also resets the interval
 
 
-@pytest.mark.parametrize(("value", "hold_ms"), [(None, 800), ("0", 0), ("1200", 1200), ("bad", 800)])
+@pytest.mark.parametrize(("value", "hold_ms"), [(None, 700), ("0", 0), ("1200", 1200), ("bad", 700)])
 def test_silence_hold_override(monkeypatch, value, hold_ms):
-    flag = "SOLIN_ZOOM_PLAYBACK_SILENCE_MS"
+    flag = "SOLIN_PLAYBACK_SILENCE_HOLD_MS"
     if value is None:
         monkeypatch.delenv(flag, raising=False)
     else:

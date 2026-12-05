@@ -359,17 +359,19 @@ class MainWindow(QWidget):
         )
         # Route local media playback through the sidecar and mirror its events.
         self._unsubscribe_media_engine = None
+        foreground_media_route = None
         if scene_engine is not None:
             from .controllers.media_engine_route import SceneEngineMediaRoute
             from .core.scenes.media_control import MEDIA_SLOT_BACKGROUND
 
-            self.media_ctrl.set_engine_media_route(SceneEngineMediaRoute(
+            foreground_media_route = SceneEngineMediaRoute(
                 scene_engine,
                 presentation_id=lambda: (
                     self.projection_session.presentation_session_id
                     if not self.projection_session.state.get("is_audio", False) else None
                 ),
-            ))
+            )
+            self.media_ctrl.set_engine_media_route(foreground_media_route)
             # The background song plays through a second, monitored-only sidecar
             # audio slot (not composited into the scene).
             self._background_media_controller.set_engine_media_route(
@@ -601,6 +603,15 @@ class MainWindow(QWidget):
             self._zoom_service.set_playback_audio_expected
         )
         self._zoom_service.set_playback_audio_expected(self.media_ctrl.playback_audio_expected)
+        if foreground_media_route is not None and self._zoom_service.is_available:
+            def sync_audio_activity(_enabled: bool) -> None:
+                foreground_media_route.set_audio_activity_enabled(
+                    self._zoom_service.is_enabled and self._zoom_service.mute_during_playback,
+                )
+
+            self._zoom_service.enabled_changed.connect(sync_audio_activity)
+            self._zoom_service.mute_during_playback_changed.connect(sync_audio_activity)
+            sync_audio_activity(self._zoom_service.is_enabled)
 
         self._background_song_service = service_factories.background_song(
             self.lang,

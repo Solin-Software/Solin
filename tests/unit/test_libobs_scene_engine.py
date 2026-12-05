@@ -19,6 +19,7 @@ import time
 import types
 import weakref
 from dataclasses import replace
+from concurrent.futures import Future
 from pathlib import Path
 from uuid import uuid4
 
@@ -5337,6 +5338,81 @@ def test_engine_set_media_properties_updates_volume_and_speed():
     assert ack.applied is True
     assert media.volume == 0.5 and media.settings.get("speed_percent", 100) == 100
     engine.shutdown()
+
+
+@pytest.mark.parametrize("retirement", ["close", "replace", "disable-then-replace"])
+def test_audio_activity_is_requested_and_running_analysis_holds_file_lease(monkeypatch, retirement):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+    from solin.core.media.terminal_silence import TerminalSilenceAnalyzer, TerminalSilenceJob
+
+    monkeypatch.setenv("SOLIN_PLAYBACK_SILENCE_HOLD_MS", "700")
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    jobs = []
+    meters = []
+
+    def create_meter():
+        meter = Mock()
+        meters.append(meter)
+        return meter
+
+    def submit(_analyzer, path, window):
+        completion = Future()
+        assert completion.set_running_or_notify_cancel()
+        job = TerminalSilenceJob(window, completion, threading.Event())
+        jobs.append((path, job))
+        return job
+
+    monkeypatch.setattr(runtime.ob, "VolumeMeter", types.SimpleNamespace(create=create_meter), raising=False)
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: 0, lambda: None), raising=False,
+    )
+    monkeypatch.setattr(TerminalSilenceAnalyzer, "submit", submit)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.set_event_sink(events.append)
+
+    def send(kind, payload=None, *, request_id="request"):
+        reply = engine.handle(_request(kind, payload, request_id=request_id))
+        assert reply is not None and reply.payload.get("applied", True), reply
+
+    def releases():
+        return [
+            state for event in events
+            if event.message_type == "media_playback_state" and event.request_id == "original"
+            and (state := _media_playback_event_from_envelope(event).state).source_released
+        ]
+
+    try:
+        send("hello")
+        foreground = engine._media_for_slot(0)
+        assert not foreground.monitors_audio_activity
+        send("open_media", {"path": "/original.mp4"}, request_id="original")
+        assert not jobs and not meters and not foreground.monitors_audio_activity
+        source = _media_sources(runtime)[-1]
+        source.showing = False
+        send("set_media_audio_activity", {"enabled": True})
+        engine._sample_media()
+        assert foreground.monitors_audio_activity and len(meters) == 1 and len(jobs) == 1
+        path, job = jobs[0]
+        assert path == "/original.mp4"
+        if retirement == "disable-then-replace":
+            send("set_media_audio_activity", {"enabled": False})
+            assert not foreground.monitors_audio_activity
+        if retirement == "close":
+            send("control_media", {"action": "close"})
+        else:
+            send("open_media", {"path": "/next.mp4"}, request_id="next")
+        engine.poll_outputs()
+        meters[0].release.assert_called_once()
+        assert source.released == 1 and not releases()
+        assert not foreground.monitors_audio_activity
+        job.result.set_result(None)
+        engine.poll_outputs()
+        assert len(releases()) == 1 and len(jobs) == 1
+    finally:
+        engine.shutdown()
 
 
 def test_engine_off_normal_speed_keeps_audio_on_the_media_source():

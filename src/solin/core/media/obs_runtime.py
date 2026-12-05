@@ -65,6 +65,12 @@ class ObsRuntimeError(RuntimeError):
     """Raised when the libobs runtime cannot be started or is unavailable."""
 
 
+@dataclass(frozen=True, slots=True)
+class MediaPresentationClock:
+    read: Callable[[], int | None]
+    begin_time_change: Callable[[], None]
+
+
 @dataclass(slots=True)
 class _OwnedX11Display:
     """X11 connection owned by the libobs runtime sidecar."""
@@ -730,6 +736,49 @@ class ObsRuntime:
         from .obs_video_readiness import ObsSourceVideoReadiness
 
         return ObsSourceVideoReadiness(self, source)
+
+    @staticmethod
+    def media_presentation_clock(source: Any) -> MediaPresentationClock | None:
+        """Bind the local media clock once and reuse its native output storage."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        # pylibobs ships this symbol with a placeholder declaration.
+        get_handler = ffi.cast(
+            "proc_handler_t *(*)(obs_source_t *)",
+            ffi.addressof(lib, "obs_source_get_proc_handler"),
+        )
+        handler = get_handler(source._ptr)
+        if handler == ffi.NULL:
+            return None
+        buffer = ffi.new("uint8_t[128]")
+        call: Any = ffi.new("calldata_t *", {
+            "size": ffi.sizeof("size_t"),
+            "fixed_size": ffi.sizeof(buffer),
+            "dynamic_size": True,  # libobs' fixed storage flag
+        })
+
+        def invoke(name: bytes) -> bool:
+            # Retain the allocation here; the CFFI pointer field borrows it.
+            call.stack = buffer
+            return bool(lib.proc_handler_call(handler, name, call))
+
+        if not invoke(b"get_presentation_time"):
+            return None
+        result = ffi.new("int64_t *")
+        result_size = ffi.sizeof("int64_t")
+
+        def read() -> int | None:
+            if not invoke(b"get_presentation_time"):
+                return None
+            if not lib.calldata_get_data(call, b"time_us", result, result_size):
+                return None
+            return int(result[0]) if result[0] >= 0 else None
+
+        def begin_time_change() -> None:
+            invoke(b"begin_time_change")
+
+        return MediaPresentationClock(read, begin_time_change)
 
     def ensure_started(
         self,

@@ -1027,6 +1027,7 @@ class SceneEngine(Protocol):
         speed_percent: int = 100,
         trim_start_ms: int = 0,
         trim_end_ms: int = 0,
+        monitor_audio_activity: bool = False,
         slot: int = 0,
         content_media_epoch: int | None = None,
         request_id: str,
@@ -1055,6 +1056,10 @@ class SceneEngine(Protocol):
         slot: int = 0,
         request_id: str,
         deadline_ms: int,
+    ) -> Future[SceneEngineAck]: ...
+
+    def set_media_audio_activity(
+        self, enabled: bool, *, request_id: str, deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
 
     def stop(self) -> None: ...

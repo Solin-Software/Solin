@@ -12,9 +12,9 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-_SILENCE_HOLD_FLAG = "SOLIN_ZOOM_PLAYBACK_SILENCE_MS"
-_DEFAULT_SILENCE_HOLD_MS = 800
-_QUIET_PEAK_DBFS = -60.0
+_SILENCE_HOLD_FLAG = "SOLIN_PLAYBACK_SILENCE_HOLD_MS"
+_DEFAULT_SILENCE_HOLD_MS = 700
+QUIET_PEAK_DBFS = -60
 _AUDIBLE_PEAK_DBFS = -54.0
 
 
@@ -75,7 +75,7 @@ class MediaAudioActivity:
     def observe_peak(self, peak_dbfs: float) -> None:
         """Audio callback. Keep only the last audible peak, with hysteresis."""
         with self._lock:
-            threshold = _QUIET_PEAK_DBFS if self._audible else _AUDIBLE_PEAK_DBFS
+            threshold = QUIET_PEAK_DBFS if self._audible else _AUDIBLE_PEAK_DBFS
             self._audible = peak_dbfs > threshold or isnan(peak_dbfs)
             if self._audible:
                 self._quiet_started_ns = self._clock()

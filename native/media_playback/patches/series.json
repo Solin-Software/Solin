@@ -74,5 +74,13 @@
     "file": "040-live-low-delay.patch",
     "purpose": "Decode live video without frame-threading delay",
     "upstream": "candidate"
+  },
+  {
+    "file": "050-presentation-clock.patch",
+    "purpose": "Expose the local presentation clock separately from transport telemetry",
+    "upstream": "private",
+    "requires": [
+      "030-finite-buffering.patch"
+    ]
   }
 ]

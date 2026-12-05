@@ -15,12 +15,15 @@ import sys
 import threading
 import time
 from collections.abc import Iterator, Mapping
+from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from queue import Empty, SimpleQueue
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Protocol, cast
 
 if TYPE_CHECKING:
+    from solin.core.media.media_extract import TerminalSilence
+    from solin.core.media.terminal_silence import TerminalSilenceAnalyzer
     from solin.core.scenes.libobs_projection_route import LibobsProjectionRoute
     from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph, PreparedContentPresentation
     from solin.core.scenes.libobs_thumbnail_egress import LibobsThumbnailEgress
@@ -31,6 +34,7 @@ from solin.core.scenes.ipc_protocol import (
     SceneIpcError,
     read_envelope,
     reserve_protocol_stream,
+    require_bool,
     require_identity,
     require_payload_fields,
     require_non_negative_int,
@@ -351,13 +355,18 @@ class _CameraHealthBinding:
     configuration_id: str
 
 
-@dataclass(eq=False, frozen=True, slots=True)
+@dataclass(eq=False, slots=True)
 class _MediaOpen:
     """An individual decoder lifetime, even when a peer reuses an IPC ID."""
 
     request_id: str
     source_id: str
     slot: int
+    analysis: set[Future[TerminalSilence | None]] = field(default_factory=set)
+
+    def register_analysis(self, future: Future[TerminalSilence | None]) -> None:
+        self.analysis = {pending for pending in self.analysis if not pending.done()}
+        self.analysis.add(future)
 
 
 class LibobsSidecarEngine:
@@ -400,6 +409,7 @@ class LibobsSidecarEngine:
         self._camera_recovery: LocalCameraRecovery | None = None
         self._media_source: Any | None = None
         self._bg_media_source: Any | None = None
+        self._terminal_silence: TerminalSilenceAnalyzer | None = None
         # Transport close must not replace the outgoing picture with old ingress
         # pixels. Keep sources while compositions or native outputs reference them.
         self._retired_media_sources: list[tuple[Any, _MediaOpen | None]] = []
@@ -418,6 +428,7 @@ class LibobsSidecarEngine:
         # The poller acquires the event lock before sampling under the media lock.
         # Release notifications must take the event lock outside the media lock.
         self._media_event_lock = threading.Lock()
+        self._last_foreground_media: tuple[str, MediaPlaybackState, bool] | None = None
         self._media_opens: dict[int, _MediaOpen] = {}
         self._media_poller: threading.Thread | None = None
         self._media_poll_stop = threading.Event()
@@ -546,11 +557,17 @@ class LibobsSidecarEngine:
         from solin.core.scenes.libobs_recorder import LibobsRecorder
         from solin.core.scenes.libobs_virtual_camera import LibobsVirtualCamera
         from solin.core.scenes.media_audio_activity import playback_silence_hold_ms
+        from solin.core.media.terminal_silence import TerminalSilenceAnalyzer
 
         self._virtual_camera = LibobsVirtualCamera(runtime)
         self._recorder = LibobsRecorder(runtime)
         self._audio_mixer = LibobsAudioMixer(runtime)
-        self._media_source = LibobsMediaSource(runtime, silence_hold_ms=playback_silence_hold_ms())
+        silence_hold_ms = playback_silence_hold_ms()
+        if silence_hold_ms:
+            self._terminal_silence = TerminalSilenceAnalyzer()
+        self._media_source = LibobsMediaSource(
+            runtime, silence_hold_ms=silence_hold_ms, terminal_silence=self._terminal_silence,
+        )
         # Background audio slot: monitored, but not composited into the scene.
         self._bg_media_source = LibobsMediaSource(runtime)
 
@@ -587,6 +604,8 @@ class LibobsSidecarEngine:
             return self._handle_control_media(request)
         if message_type == "set_media_properties":
             return self._handle_set_media_properties(request)
+        if message_type == "set_media_audio_activity":
+            return self._handle_set_media_audio_activity(request)
         if message_type == "list_local_cameras":
             if not self._runtime_started:
                 return _reply(request, "local_camera_list", _unavailable_discovery())
@@ -1221,6 +1240,13 @@ class LibobsSidecarEngine:
         except SceneIpcError as exc:
             return _ack(request, applied=False, error_code="invalid_media_source_id",
                         error_message=str(exc))
+        try:
+            monitor_audio_activity = require_bool(
+                payload.get("monitor_audio_activity", False), "Media audio activity monitoring",
+            )
+        except SceneIpcError as exc:
+            return _ack(request, applied=False, error_code="invalid_media_audio_activity",
+                        error_message=str(exc))
         is_local = bool(payload.get("is_local_file", True))
         autoplay = bool(payload.get("autoplay", True))
         volume = _payload_int(payload, "volume_percent", 100)
@@ -1249,7 +1275,9 @@ class LibobsSidecarEngine:
                 is_local_file=is_local,
                 volume_percent=volume,
                 speed_percent=speed,
+                monitor_audio_activity=not slot and monitor_audio_activity,
                 source_created=lambda source: self._observe_media_destruction(source, opening),
+                on_terminal_analysis=opening.register_analysis if not slot else None,
             )
             # A rejected candidate can still own a native reference and need targeted CLOSE.
             retained_candidate = not opened and media.owns_source
@@ -1371,6 +1399,21 @@ class LibobsSidecarEngine:
             media.set_speed(speed)
         return _ack(request, applied=True)
 
+    def _handle_set_media_audio_activity(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+        media = self._media_source
+        if not self._runtime_started or media is None:
+            return _ack(request, applied=False, error_code="runtime_unavailable",
+                        error_message="the libobs runtime is not running")
+        try:
+            enabled = require_bool(request.payload.get("enabled"), "Media audio activity monitoring")
+        except SceneIpcError as exc:
+            return _ack(request, applied=False, error_code="invalid_media_audio_activity",
+                        error_message=str(exc))
+        with self._media_lock:
+            media.set_audio_activity_enabled(enabled)
+        self._emit_media_state_now()
+        return _ack(request, applied=True)
+
     def _effective_content_source(self) -> Any | None:
         """Hydration preserves the committed presentation, including staged media."""
         graph = self._scene_graph
@@ -1432,6 +1475,12 @@ class LibobsSidecarEngine:
 
     def _complete_media_release(self, opening: _MediaOpen) -> None:
         if opening not in self._media_releases:
+            return
+        analysis = next((job for job in opening.analysis if not job.done()), None)
+        if analysis is not None:
+            # The lease covers both the decoder and any active analysis child.
+            released = self._released_media
+            analysis.add_done_callback(lambda _result: released.put(opening))
             return
         del self._media_releases[opening]
         # An in-flight sample must reach the sink before the pathless STOPPED
@@ -1560,13 +1609,19 @@ class LibobsSidecarEngine:
                 state = STATE_ENDED  # latched: keep reporting ENDED past the trim end
             window_end = effective_end or duration
             opening = self._media_opens[slot]
+            audio_silent = False
+            if not slot:
+                audio_silent = media.audio_is_silent(
+                    state, position, window_start_ms=start, window_end_ms=window_end,
+                    to_eof=not effective_end,
+                )
             return MediaPlaybackNativeState(
                 MediaPlaybackState(state),
                 max(0, position - start),
                 max(0, window_end - start),
                 media.path,
                 slot=slot,
-                audio_silent=not slot and media.audio_is_silent(state, position),
+                audio_silent=audio_silent,
                 source_request_id=opening.request_id,
                 source_id=opening.source_id,
             )
@@ -1604,6 +1659,11 @@ class LibobsSidecarEngine:
             sink(envelope)
         except Exception:  # noqa: BLE001 - an event write must not break handling
             log.debug("could not emit media playback state", exc_info=True)
+        else:
+            if snapshot.slot == 0 and not snapshot.source_released:
+                self._last_foreground_media = (
+                    snapshot.source_request_id, snapshot.state, snapshot.audio_silent,
+                )
 
     def _maybe_stop_media_poller(self) -> None:
         """Stop the poller only when neither media slot has an open source."""
@@ -1631,7 +1691,6 @@ class LibobsSidecarEngine:
 
     def _media_poll_loop(self) -> None:
         next_transport_report = time.monotonic()
-        last_foreground = None
         while not self._media_poll_stop.is_set():
             foreground = self._media_source
             monitor = foreground is not None and foreground.monitors_audio_activity
@@ -1644,10 +1703,9 @@ class LibobsSidecarEngine:
             with self._media_event_lock:
                 snapshot = self._sample_media()
                 if snapshot is not None:
-                    current = (snapshot.source_id, snapshot.state, snapshot.audio_silent)
-                    if transport_due or current != last_foreground:
+                    current = (snapshot.source_request_id, snapshot.state, snapshot.audio_silent)
+                    if transport_due or current != self._last_foreground_media:
                         self._emit_media_state(snapshot)
-                    last_foreground = current
             if transport_due:
                 self._emit_media_state_now(MEDIA_SLOT_BACKGROUND)
                 self._emit_video_ready()
@@ -2520,6 +2578,9 @@ class LibobsSidecarEngine:
                 media.close()
             except Exception:  # noqa: BLE001 - shutdown must not raise out of the sidecar
                 log.warning("media source close errored", exc_info=True)
+        analysis, self._terminal_silence = self._terminal_silence, None
+        if analysis is not None:
+            analysis.close()
         camera, self._virtual_camera = self._virtual_camera, None
         if camera is not None:
             try:
