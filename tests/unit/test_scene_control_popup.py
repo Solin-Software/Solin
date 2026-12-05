@@ -1596,7 +1596,6 @@ def test_disabled_projection_card_allows_return_override_only_from_content(
 ) -> None:
     projection = _Projection()
     controller = controller_factory(projection=projection)
-    controller.set_output_enabled(BusId.MEDIA_WINDOWS, False)
     controller.documents.create_scene("Lectern", scene_id="lectern")
     _add_camera_pip_scene(controller, "camera-pip")
     selected_scene = "camera-pip" if has_content else "lectern"

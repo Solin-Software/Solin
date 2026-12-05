@@ -454,7 +454,6 @@ class LibobsSidecarEngine:
         self._idle_presentations_lock = threading.RLock()
         self._idle_callback: Any | None = None
         self._idle_suspended = False
-        self._render_demand: dict[str, object] = {}
         self._idle_definitions: tuple[str, ...] = ()
         self._idle_transport_health: tuple[str, str, int, tuple[str, ...], str] | None = None
 
@@ -1775,8 +1774,10 @@ class LibobsSidecarEngine:
         bus_id = payload.get("bus_id")
         enabled = bool(payload.get("enabled"))
         if bus_id != "virtual_camera":
-            # media_windows output is driven by set_window_targets; just ack.
-            return _ack(request, applied=True)
+            return _ack(
+                request, applied=False, error_code="invalid_request",
+                error_message="Only the virtual camera can be enabled explicitly",
+            )
         camera = self._virtual_camera
         if not self._runtime_started or camera is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
@@ -1879,7 +1880,6 @@ class LibobsSidecarEngine:
                 and (source.get("configuration") or {}).get("mode", "presentation")
                 == "presentation"
             )
-            self._render_demand = _payload_object(payload.get("render_enabled") or {})
             if self._idle_source is not None and (
                 self._idle_definitions
                 or payload.get("idle_screen", IdleScreenState().to_record())
@@ -2056,7 +2056,6 @@ class LibobsSidecarEngine:
         # Only the editor bus gates its preview egress. Delivery outputs keep
         # independent demand and native references.
         payload = request.payload
-        self._render_demand[str(payload.get("bus_id") or "")] = bool(payload.get("enabled"))
         if payload.get("bus_id") == "editor" and self._preview_egress is not None:
             self._preview_egress.set_enabled(bool(payload.get("enabled")))
         self._reconcile_idle_demand()

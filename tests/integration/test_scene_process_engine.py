@@ -463,7 +463,7 @@ def test_rejected_hydration_does_not_advance_the_applied_document_revision() -> 
         deadline_ms=1000,
     ).result(2)
     output = engine.set_output_enabled(
-        BusId.MEDIA_WINDOWS,
+        BusId.VIRTUAL_CAMERA,
         True,
         request_id="output-after-rejection",
         sequence=2,

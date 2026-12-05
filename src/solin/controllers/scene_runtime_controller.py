@@ -660,13 +660,16 @@ class SceneRuntimeController(QObject):
         return self._runtime.set_output_enabled(bus_id, enabled)
 
     def program_scene_is_live(self, scene_id: str) -> bool:
-        """Return whether an enabled Program destination uses or is applying the scene."""
+        """Return whether a live delivery output uses or is applying the scene."""
 
         self._documents.document.scene(scene_id)
         return any(
-            self._runtime.state.output(bus_id).enabled
-            and scene_id in {self.desired_scene(bus_id), self.applied_scene(bus_id)}
-            for bus_id in DELIVERY_BUSES
+            scene_id in {self.desired_scene(bus_id), self.applied_scene(bus_id)}
+            for bus_id, live in (
+                (BusId.MEDIA_WINDOWS, self._media_windows_visible()),
+                (BusId.VIRTUAL_CAMERA, self.program_output_enabled),
+            )
+            if live
         )
 
     def delete_scene(
@@ -732,29 +735,17 @@ class SceneRuntimeController(QObject):
             (BusId.VIRTUAL_CAMERA, program_scene),
             (BusId.EDITOR, self._profile_preview_scene_id or program_scene),
         )
-        activated = {
-            bus_id: activation.runtime.state.output(bus_id).enabled
-            for bus_id in DELIVERY_BUSES
-        }
-        output_enabled = tuple((bus_id, activated.get(bus_id, False)) for bus_id in BusId)
-        preview_required = self._profile_preview_scene_id is not None
-        program_required = (
-            activation.runtime.state.output(BusId.VIRTUAL_CAMERA).enabled
-            or self._program_egress is not None
-            or self._program_recording_required
-            or any(target.bus_id is BusId.VIRTUAL_CAMERA for target in self._window_targets)
-        )
+        camera_enabled = activation.runtime.state.output(BusId.VIRTUAL_CAMERA).enabled
         snapshot = SceneEngineSnapshot(
             session_id=self._session_id,
             sequence=sequence,
             document=activation.documents.document,
             active_scenes=active_scenes,
-            render_enabled=(
-                (BusId.MEDIA_WINDOWS, activated.get(BusId.MEDIA_WINDOWS, False)),
-                (BusId.VIRTUAL_CAMERA, program_required),
-                (BusId.EDITOR, preview_required),
+            render_enabled=self._render_enabled(
+                camera_enabled=camera_enabled,
+                editor_required=self._profile_preview_scene_id is not None,
             ),
-            output_enabled=output_enabled,
+            output_enabled=self._destination_enabled(camera_enabled=camera_enabled),
             content_ingress=self._content_ingress,
             preview_egress=self._preview_egress,
             program_egress=self._program_egress,
@@ -1132,6 +1123,7 @@ class SceneRuntimeController(QObject):
             return
         previous_render_enabled = self._render_enabled()
         self._window_targets = targets
+        visibility_changed = dict(previous_render_enabled)[BusId.MEDIA_WINDOWS] != self._media_windows_visible()
         self._reconcile_content_ingress_demand()
         if (
             self._engine is None
@@ -1146,14 +1138,14 @@ class SceneRuntimeController(QObject):
             self._last_destination_enabled = self._destination_enabled()
             self._last_render_enabled = self._render_enabled()
             self._hydrate_if_ready()
-            return
-        # Window ownership is output topology, not graph state. Raw media
-        # targets consume the canonical Solin content source directly; Program
-        # targets follow the already committed Program render bus.
-        self._reconcile_engine_outputs()
-        self._dispatch_window_targets()
-        if previous_render_enabled != self._render_enabled():
-            self._schedule_next_take()
+        else:
+            # Window targets bind to their output routes independently of graph edits.
+            self._reconcile_engine_outputs()
+            self._dispatch_window_targets()
+            if previous_render_enabled != self._render_enabled():
+                self._schedule_next_take()
+        if visibility_changed:
+            self.operational_state_changed.emit()
 
     @Slot(object)
     def set_preview_egress(
@@ -3389,35 +3381,34 @@ class SceneRuntimeController(QObject):
             return_scene_id=return_scene_id,
         )
 
-    def _destination_enabled(self) -> tuple[tuple[BusId, bool], ...]:
-        enabled = {
-            bus_id: self._runtime.state.output(bus_id).enabled
-            for bus_id in DELIVERY_BUSES
-        }
-        # The editor is not a delivery route: it has no runtime row and is never
-        # "enabled" as an output.
-        return tuple((bus_id, enabled.get(bus_id, False)) for bus_id in BusId)
+    def _destination_enabled(self, *, camera_enabled: bool | None = None) -> tuple[tuple[BusId, bool], ...]:
+        if camera_enabled is None:
+            camera_enabled = self.program_output_enabled
+        return tuple((bus_id, bus_id is BusId.VIRTUAL_CAMERA and camera_enabled) for bus_id in BusId)
 
-    def _render_enabled(self) -> tuple[tuple[BusId, bool], ...]:
-        destination = self._runtime.state
-        preview_required = self._preview_scene_id is not None
+    def _render_enabled(
+        self, *, camera_enabled: bool | None = None, editor_required: bool | None = None,
+    ) -> tuple[tuple[BusId, bool], ...]:
+        if camera_enabled is None:
+            camera_enabled = self.program_output_enabled
+        if editor_required is None:
+            editor_required = self._preview_scene_id is not None
         program_required = (
-            destination.output(BusId.VIRTUAL_CAMERA).enabled
+            camera_enabled
             or self._program_egress is not None
             or self._program_recording_required
             or any(
                 target.bus_id is BusId.VIRTUAL_CAMERA for target in self._window_targets
             )
         )
-        projection_required = destination.output(BusId.MEDIA_WINDOWS).enabled or any(
-            target.visible and target.bus_id is BusId.MEDIA_WINDOWS
-            for target in self._window_targets
-        )
         return (
-            (BusId.MEDIA_WINDOWS, projection_required),
+            (BusId.MEDIA_WINDOWS, self._media_windows_visible()),
             (BusId.VIRTUAL_CAMERA, program_required),
-            (BusId.EDITOR, preview_required),
+            (BusId.EDITOR, editor_required),
         )
+
+    def _media_windows_visible(self) -> bool:
+        return any(target.visible and target.bus_id is BusId.MEDIA_WINDOWS for target in self._window_targets)
 
     def _scenes_using_content(self) -> frozenset[str]:
         document = self._documents.document
@@ -3430,10 +3421,7 @@ class SceneRuntimeController(QObject):
         return self._content_scene_ids
 
     def _routed_content_ingress_required(self) -> bool:
-        if any(
-            target.visible and target.bus_id is BusId.MEDIA_WINDOWS
-            for target in self._window_targets
-        ):
+        if self._media_windows_visible():
             return True
         desired = dict(self._desired_scenes)
         return any(

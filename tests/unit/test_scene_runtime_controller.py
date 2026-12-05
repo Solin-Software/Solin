@@ -1450,7 +1450,6 @@ def test_output_failure_during_hydration_preserves_applied_scene_graph(request, 
 
     engine = HydrateHealthEngine()
     _, _, controller = _runtime_controller(request, engine, _Projection(), request_ids=())
-    controller.set_output_enabled(BusId.MEDIA_WINDOWS, True)
     controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
     controller.start_engine()
     assert controller.applied_scenes == controller.desired_scenes
@@ -5248,16 +5247,19 @@ def test_editor_preview_and_program_remain_independent_of_media_output_activatio
         _Projection(),
         request_ids=(
             "initial-hydrate",
-            "enable-media-window",
+            "attach-media-window",
             "enable-preview-render",
             "preview-prepare",
             "preview-take",
         ),
     )
     controller.start_engine()
-    controller.set_output_enabled(BusId.MEDIA_WINDOWS, True)
+    controller.set_window_targets((OutputWindowTarget(
+        bus_id=BusId.MEDIA_WINDOWS, target_id="media-window", screen_id="primary",
+        native_handle=123, x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+    ),))
 
-    assert controller.runtime.state.output(BusId.MEDIA_WINDOWS).enabled
+    assert any(bus is BusId.MEDIA_WINDOWS and enabled for _, bus, enabled in engine.renders)
     assert not controller.runtime.state.output(BusId.VIRTUAL_CAMERA).enabled
     assert not any(bus is BusId.VIRTUAL_CAMERA and enabled for _, bus, enabled in engine.renders)
     controller.set_preview_scene(CONTENT_SCENE_ID)
@@ -6527,7 +6529,13 @@ def test_delete_live_scene_only_moves_outputs_referencing_it(request, deleted_bu
     other_bus = next(bus for bus in DELIVERY_BUSES if bus != deleted_bus)
     controller.select_scene(deleted_bus, NO_SIGNAL_SCENE_ID)
     controller.select_scene(other_bus, CONTENT_SCENE_ID)
-    controller.set_output_enabled(deleted_bus, True)
+    if deleted_bus is BusId.VIRTUAL_CAMERA:
+        controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    else:
+        controller.set_window_targets((OutputWindowTarget(
+            bus_id=BusId.MEDIA_WINDOWS, target_id="media-window", screen_id="primary",
+            native_handle=123, x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+        ),))
     before = runtime.state.output(other_bus)
     assert controller.program_scene_is_live(NO_SIGNAL_SCENE_ID)
     with pytest.raises(SceneValidationError, match="live scene requires"):
@@ -6606,6 +6614,11 @@ def test_profile_hydration_and_round_trip_keep_each_output_base(scene_workspace_
     controller.select_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
     controller.select_scene(BusId.VIRTUAL_CAMERA, CAMERA_SCENE_ID)
     controller.start_engine()
+    target = OutputWindowTarget(
+        bus_id=BusId.MEDIA_WINDOWS, target_id="media-window", screen_id="primary",
+        native_handle=123, x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+    )
+    controller.set_window_targets((target,))
     for collection_id, expected in [
         (collection.id, {BusId.MEDIA_WINDOWS: CAMERA_SCENE_ID, BusId.VIRTUAL_CAMERA: CONTENT_SCENE_ID}),
         (first_id, {BusId.MEDIA_WINDOWS: CONTENT_SCENE_ID, BusId.VIRTUAL_CAMERA: CAMERA_SCENE_ID}),
@@ -6613,6 +6626,8 @@ def test_profile_hydration_and_round_trip_keep_each_output_base(scene_workspace_
         controller.activate_scene_profile(collection_id)
         _deliver_controller_results(controller)
         snapshot = engine.snapshots[-1][1]
+        assert snapshot.window_targets == (target,)
+        assert dict(snapshot.render_enabled)[BusId.MEDIA_WINDOWS]
         for bus, scene in expected.items():
             assert dict(snapshot.active_scenes)[bus] == scene
             assert controller.runtime.state.output(bus).base_scene_id == scene

@@ -867,8 +867,8 @@ class SubprocessSceneEngine:
         sequence: int,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]:
-        if not isinstance(bus_id, BusId):
-            return _failed_future(TypeError("Invalid output bus"))
+        if bus_id is not BusId.VIRTUAL_CAMERA:
+            return _failed_future(ValueError("Only the virtual camera can be enabled explicitly"))
         if type(enabled) is not bool:
             return _failed_future(TypeError("Output enabled state must be a boolean"))
         with self._lock:

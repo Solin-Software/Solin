@@ -2679,8 +2679,8 @@ def test_control_traffic_recovers_output_even_when_no_heartbeat_is_sent(monkeypa
     requests = [_request("hello"), _request("set_output_enabled", {
         "bus_id": "virtual_camera", "enabled": True,
     }, sequence=2)]
-    requests.extend(_request("set_output_enabled", {
-        "bus_id": "media_windows", "enabled": True,
+    requests.extend(_request("set_window_targets", {
+        "window_targets": [],
     }, sequence=sequence) for sequence in range(3, 25))
     source = io.BytesIO(b"".join(encode_envelope(request) for request in requests))
     sink = io.BytesIO()
@@ -2797,14 +2797,14 @@ def test_output_health_delivery_failure_is_retried_without_failing_ping(monkeypa
         engine.shutdown()
 
 
-def test_engine_set_output_enabled_other_bus_is_a_noop_ack():
+def test_engine_rejects_explicit_activation_of_media_windows():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
 
     response = engine.handle(_request("set_output_enabled", {"bus_id": "media_windows", "enabled": True}))
-    assert response is not None and response.payload["applied"] is True
-    assert runtime.outputs == []  # media_windows doesn't create a vcam output
+    assert response is not None and response.payload["applied"] is False
+    assert runtime.outputs == []
 
 
 def test_hello_advertises_virtual_camera_when_booted():
