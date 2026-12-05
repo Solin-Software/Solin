@@ -38,7 +38,7 @@ QmlLoadHandle._incubator_status_changed = trace_incubator
 """
 
 FORCE_READY = """
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtQml import QQmlComponent
 
 def begin_with_ready_component(self):
@@ -48,11 +48,18 @@ def begin_with_ready_component(self):
         preloaded = QQmlComponent(engine, self._module_uri, self._type_name, mode, self)
         assert preloaded.isReady(), preloaded.errorString()
         mode = QQmlComponent.CompilationMode.Asynchronous
-    component = QQmlComponent(engine, self._module_uri, self._type_name, mode, self)
+    for attempt in range(1, 25 if REQUIRE_IMMEDIATE_READY else 2):
+        component = QQmlComponent(engine, self._module_uri, self._type_name, mode, self)
+        if not REQUIRE_IMMEDIATE_READY or component.isReady():
+            break
+        component.deleteLater()
+        QCoreApplication.processEvents()
+    else:
+        raise RuntimeError(f"Could not get immediately ready {self._type_name}")
     self._component = component
     component.statusChanged.connect(self._component_status_changed)
     status = component.status()
-    print(f"initial {self._type_name} status={status.name}", file=sys.stderr, flush=True)
+    print(f"initial {self._type_name} status={status.name} attempt={attempt}", file=sys.stderr, flush=True)
     if DEFER_INITIAL:
         QTimer.singleShot(0, self, lambda: self._component_status_changed(component.status()))
     else:
@@ -83,8 +90,8 @@ def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace
         script.write_text(setup + _RUN_QML_RUNTIME, encoding="utf-8")
         environment["PYTHONPATH"] = str(REPO / "src")
         command = [
-            "lldb", "--batch", "--no-lldbinit", "-o", "settings set target.disable-aslr false",
-            "-o", "run", "-k", "thread backtrace", "--", sys.executable, "-B", str(script), str(loader),
+            "lldb", "--batch", "--no-lldbinit",
+            "-o", "settings set target.process.stop-on-exec false", "-o", "run", "-k", "thread backtrace", "--", sys.executable, "-B", str(script), str(loader),
         ]
     try:
         run = subprocess.run(
@@ -121,7 +128,7 @@ def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace
 def main() -> None:
     parser = argparse.ArgumentParser(description="Repeat the exact packaged QML failure fixtures in fresh processes")
     parser.add_argument("--repeats", type=int, default=12)
-    parser.add_argument("--mode", choices=("baseline", "ready", "ready-deferred", "warm-async", "lldb"), default="baseline")
+    parser.add_argument("--mode", choices=("baseline", "ready", "ready-deferred", "warm-async", "gated", "gated-deferred", "lldb"), default="baseline")
     parser.add_argument("--page", action="append", choices=PAGES)
     parser.add_argument("--timeout", type=float, default=15)
     args = parser.parse_args()
@@ -130,13 +137,14 @@ def main() -> None:
         loaders = {page: prepare(Path(directory) / page, page) for page in (args.page or PAGES)}
         for trial in range(args.repeats):
             for page, loader in loaders.items():
-                if args.mode in {"baseline", "lldb"}:
-                    setup = TRACE_LOADER if trial % 2 or args.mode == "lldb" else ""
+                if args.mode == "baseline":
+                    setup = TRACE_LOADER if trial % 2 else ""
                 else:
                     setup = (
                         TRACE_LOADER
-                        + f"\nDEFER_INITIAL = {args.mode == 'ready-deferred'}\n"
-                        + f"\nWARM_ASYNC = {args.mode == 'warm-async'}\n"
+                        + f"\nDEFER_INITIAL = {args.mode in {'ready-deferred', 'gated-deferred'}}\n"
+                        + f"\nWARM_ASYNC = {args.mode in {'warm-async', 'gated', 'gated-deferred', 'lldb'}}\n"
+                        + f"\nREQUIRE_IMMEDIATE_READY = {args.mode in {'gated', 'gated-deferred', 'lldb'}}\n"
                         + FORCE_READY
                     )
                 status, stderr = observe(
