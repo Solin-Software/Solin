@@ -191,8 +191,12 @@ def test_feed_with_failed_detach_keeps_capacity_until_reopen_can_close_it(monkey
     assert not failed.payload["applied"]
     assert engine._scene_render_feeds() == (cards, original)
 
-    assert not engine.handle(_request(_feed_payload(scene_window_channel("b")))).payload["applied"]
-    assert not engine.handle(_request(_feed_payload(channel))).payload["applied"]
+    other_channel = engine.handle(_request(_feed_payload(scene_window_channel("b"))))
+    assert not other_channel.payload["applied"]
+    assert other_channel.payload["error_code"] == "thumbnail_egress_failed"
+    reopened = engine.handle(_request(_feed_payload(channel)))
+    assert not reopened.payload["applied"]
+    assert reopened.payload["error_code"] == "thumbnail_feed_closing"
     assert created == [original]
 
     original.fail_shutdown = False

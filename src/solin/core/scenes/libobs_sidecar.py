@@ -45,6 +45,7 @@ from solin.core.scenes.model import SceneValidationError
 from solin.core.scenes.recording import RECORDING_RESOLUTIONS
 from solin.core.scenes.engine import (
     SCENE_THUMBNAILS_CHANNEL,
+    THUMBNAIL_FEED_CLOSING,
     LocalCameraModeQuery,
     SceneSourcePreview,
     camera_still_camera_id,
@@ -2463,7 +2464,7 @@ class LibobsSidecarEngine:
         egress = atlas if is_atlas else self._scene_window_feeds.get(channel_id)
         if not is_atlas and egress is not None and egress.closing:
             if not self._close_scene_window_feed(channel_id):
-                return _ack(request, applied=False, error_code="thumbnail_egress_failed",
+                return _ack(request, applied=False, error_code=THUMBNAIL_FEED_CLOSING,
                             error_message="could not detach the previous thumbnail channel")
             egress = None
         attaching = False

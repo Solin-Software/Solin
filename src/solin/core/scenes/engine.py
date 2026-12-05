@@ -412,6 +412,7 @@ class LocalCameraDiscovery:
 # Scene-render feeds the engine keeps by channel: the scenes panel's card atlas,
 # plus one per open scene window (``scene_window_channel``).
 SCENE_THUMBNAILS_CHANNEL = "scene-thumbnails"
+THUMBNAIL_FEED_CLOSING = "thumbnail_feed_closing"
 _SCENE_WINDOW_CHANNEL_PREFIX = "scene-window:"
 # A camera's own picture, fitted to the frame, for a preset's still image.
 _CAMERA_STILL_CHANNEL_PREFIX = "camera-still:"

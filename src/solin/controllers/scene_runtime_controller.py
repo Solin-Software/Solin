@@ -18,6 +18,7 @@ from solin.core.scenes.composition import analyze_scene_compositions
 from solin.core.scenes.engine import (
     DEFAULT_ENGINE_STARTUP_DEADLINE_MS,
     SCENE_THUMBNAILS_CHANNEL,
+    THUMBNAIL_FEED_CLOSING,
     EngineHealthEvent,
     FrameChannelDescriptor,
     FrameEgressReadyEvent,
@@ -102,6 +103,9 @@ _TAKE_DEADLINE_MS = 1000
 _OUTPUT_LIFECYCLE_DEADLINE_MS = 10000
 _LAYER_GEOMETRY_DEADLINE_MS = 500
 _IDLE_DEADLINE_MS = 5000
+_CANONICAL_CONTENT_RETRY_INITIAL_MS = 250
+_CANONICAL_CONTENT_RETRY_MAX_MS = 2000
+_THUMBNAIL_FEED_RETRY_MS = 1000
 
 log = logging.getLogger(__name__)
 
@@ -375,6 +379,10 @@ class SceneRuntimeController(QObject):
         self._ready_video_epoch: int | None = None
         self._canonical_content_sent: _CanonicalContentIdentity | None = None
         self._canonical_content_in_flight: tuple[_CanonicalContentIdentity, str, int, int] | None = None
+        self._canonical_content_retry_identity: _CanonicalContentIdentity | None = None
+        self._canonical_content_retry_timer = QTimer(self)
+        self._canonical_content_retry_timer.setSingleShot(True)
+        self._canonical_content_retry_timer.timeout.connect(self._schedule_next_take)
         self._empty_content_epoch: int | None = None
         self._thumbnail_scene_ids: dict[str, tuple[str, ...]] = {}
         self._pending_thumbnail_feeds: dict[str, _PendingThumbnailFeed] = {}
@@ -1016,6 +1024,7 @@ class SceneRuntimeController(QObject):
         if descriptor == self._content_ingress:
             return
         self._content_ingress = descriptor
+        self._clear_canonical_content_retry()
         if self._pending:
             desired_program = self.desired_scene(BusId.VIRTUAL_CAMERA)
             applied_program = self.applied_scene(BusId.VIRTUAL_CAMERA)
@@ -1104,31 +1113,46 @@ class SceneRuntimeController(QObject):
         channel_id = context.channel_id
         if self._pending_thumbnail_feeds.get(channel_id) != context:
             return
-        del self._pending_thumbnail_feeds[channel_id]
         if context.process_generation != self._process_generation:
+            del self._pending_thumbnail_feeds[channel_id]
             return
         # The process engine takes its own snapshot of the document revision
         # when sending this graph-independent command.
-        accepted = (
-            isinstance(result, SceneEngineAck)
-            and result.applied
+        ack = result if (
+            error is None
+            and isinstance(result, SceneEngineAck)
             and result.session_id == self._session_id
             and result.process_generation == self._process_generation
             and result.request_id == context.request_id
             and result.sequence == context.sequence
-        )
+        ) else None
+        accepted = ack is not None and ack.applied
+        closing = ack is not None and not ack.applied and ack.error_code == THUMBNAIL_FEED_CLOSING
+        timed_out = isinstance(error, SceneEngineRequestTimeoutError)
+        if not (closing or timed_out):
+            del self._pending_thumbnail_feeds[channel_id]
         if not accepted:
             detail = result.error_code if isinstance(result, SceneEngineAck) else type(error).__name__
             log.debug("Scene thumbnail subscription failed (%s)", detail)
-            engine = self._engine
-            if isinstance(error, SceneEngineRequestTimeoutError) and engine is not None and self._engine_ready:
-                # A lost ACK leaves attachment uncertain. Replay the same feed
-                # with a fresh deadline while its owner still wants it.
-                self._send_thumbnail_feed(engine, replace(
-                    context, request_id=self._request_id_factory(), sequence=self._next_sequence(),
-                ), retry=True)
         scene_ids = context.scene_ids if accepted and not camera_still_camera_id(channel_id) else ()
         self._set_accepted_thumbnail_scenes(channel_id, scene_ids)
+        if closing:
+            QTimer.singleShot(_THUMBNAIL_FEED_RETRY_MS, self, lambda: self._retry_thumbnail_feed(context))
+        elif timed_out:
+            # A lost ACK leaves attachment uncertain. Replay with a fresh deadline.
+            self._retry_thumbnail_feed(context)
+
+    def _retry_thumbnail_feed(self, pending: _PendingThumbnailFeed) -> None:
+        engine = self._engine
+        if (
+            self._closed or engine is None or not self._engine_ready
+            or pending.process_generation != self._process_generation
+            or self._pending_thumbnail_feeds.get(pending.channel_id) != pending
+        ):
+            return
+        self._send_thumbnail_feed(engine, replace(
+            pending, request_id=self._request_id_factory(), sequence=self._next_sequence(),
+        ), retry=True)
 
     def set_window_targets(
         self,
@@ -1992,6 +2016,7 @@ class SceneRuntimeController(QObject):
                 self._reset_idle_update()
                 self._ready_video_epoch = None
                 self._canonical_content_in_flight = None
+                self._clear_canonical_content_retry()
                 self._restore_frame_presentation()
                 self._cancel_all_pending(cancel_native=False)
                 self._failed_takes.clear()
@@ -2098,6 +2123,7 @@ class SceneRuntimeController(QObject):
             return
         if source_kind is ContentSourceKind.IDLE:
             if self._empty_content_epoch is None:
+                self._clear_canonical_content_retry()
                 return
         elif (
             source_kind is not ContentSourceKind.FRAMES
@@ -2105,9 +2131,14 @@ class SceneRuntimeController(QObject):
             or not offscreen_only
         ):
             # A routed scene normally commits the presentation as part of its Take.
+            self._clear_canonical_content_retry()
             return
         identity = self._canonical_content_identity(source_kind)
         if identity == self._canonical_content_sent:
+            self._clear_canonical_content_retry()
+            return
+        retrying = identity == self._canonical_content_retry_identity
+        if retrying and self._canonical_content_retry_timer.isActive():
             return
         request_id = self._request_id_factory()
         sequence = self._next_sequence()
@@ -2119,6 +2150,8 @@ class SceneRuntimeController(QObject):
         context = (identity, request_id, sequence, self._content_demand_revision)
         self._canonical_content_in_flight = context
         self._track_future(future, "canonical_content", context, queued=True)
+        if not retrying:
+            self._clear_canonical_content_retry()
 
     def _canonical_content_identity(self, source_kind: ContentSourceKind) -> _CanonicalContentIdentity:
         return _CanonicalContentIdentity(
@@ -2135,17 +2168,22 @@ class SceneRuntimeController(QObject):
         self._canonical_content_in_flight = None
         identity, request_id, sequence, demand_revision = inflight
         if identity != self._canonical_content_identity(self._content_source_kind()):
+            self._clear_canonical_content_retry()
             self._schedule_next_take()
+            return
+        if identity == self._canonical_content_sent:
+            # A delivery Take already published this presentation.
+            self._clear_canonical_content_retry()
             return
         if error is not None:
             if (
-                identity.source_kind is ContentSourceKind.FRAMES
-                and isinstance(error, SceneEngineRequestTimeoutError)
-                and self._recover_interrupted_frame_request(demand_revision)
+                isinstance(error, SceneEngineRequestTimeoutError)
+                and self._retry_canonical_frame_publication(identity, demand_revision, error)
             ):
-                self._schedule_next_take()
                 return
-            if not isinstance(error, CancelledError):
+            cancelled = isinstance(error, CancelledError)
+            self._clear_canonical_content_retry(keep_error=not cancelled)
+            if not cancelled:
                 self._report_exception("canonical_content", error)
             return
         try:
@@ -2154,20 +2192,52 @@ class SceneRuntimeController(QObject):
                 document_revision=self._engine_document_revision,
             )
         except Exception as exc:  # noqa: BLE001 - untrusted engine response boundary
+            self._clear_canonical_content_retry(keep_error=True)
             self._report_exception("canonical_content", exc)
             return
         if not ack.applied:
             if (
-                identity.source_kind is ContentSourceKind.FRAMES
-                and ack.error_code == "source_unavailable"
-                and self._recover_interrupted_frame_request(demand_revision)
+                ack.error_code == "source_unavailable"
+                and self._retry_canonical_frame_publication(identity, demand_revision, ack)
             ):
-                self._schedule_next_take()
                 return
+            self._clear_canonical_content_retry(keep_error=True)
             self._report_rejection("canonical_content", ack)
         else:
             self._canonical_content_sent = identity
+            self._clear_canonical_content_retry(keep_error=True)
             if self._last_engine_error[1] == "canonical_content":
+                self._set_last_engine_error_code("")
+
+    def _retry_canonical_frame_publication(
+        self, identity: _CanonicalContentIdentity, demand_revision: int,
+        failure: SceneEngineRequestTimeoutError | SceneEngineAck,
+    ) -> bool:
+        if identity.source_kind is not ContentSourceKind.FRAMES or identity.frame_ingress is None:
+            return False
+        if self._recover_interrupted_frame_request(demand_revision):
+            self._schedule_next_take()
+            return True
+
+        # The frame can reach the renderer after the command deadline. Recheck
+        # the current route and presentation through the scheduler on retry.
+        timer = self._canonical_content_retry_timer
+        if self._canonical_content_retry_identity == identity:
+            timer.start(min(timer.interval() * 2, _CANONICAL_CONTENT_RETRY_MAX_MS))
+        else:
+            self._canonical_content_retry_identity = identity
+            timer.start(_CANONICAL_CONTENT_RETRY_INITIAL_MS)
+            if isinstance(failure, SceneEngineAck):
+                self._report_rejection("canonical_content", failure)
+            else:
+                self._report_exception("canonical_content", failure)
+        return True
+
+    def _clear_canonical_content_retry(self, *, keep_error: bool = False) -> None:
+        if self._canonical_content_retry_identity is not None:
+            self._canonical_content_retry_identity = None
+            self._canonical_content_retry_timer.stop()
+            if not keep_error and self._last_engine_error[1] == "canonical_content":
                 self._set_last_engine_error_code("")
 
     def _reconcile_engine_outputs(self) -> None:
@@ -3477,6 +3547,7 @@ class SceneRuntimeController(QObject):
             return False
         self._last_content_ingress_required = required
         self._content_demand_revision += 1
+        self._clear_canonical_content_retry()
         self.content_ingress_demand_changed.emit(required)
         return True
 
@@ -3497,6 +3568,7 @@ class SceneRuntimeController(QObject):
             self._pending_thumbnail_feeds.clear()
             self._thumbnail_scene_ids.clear()
             self._reconcile_content_ingress_demand()
+            self._clear_canonical_content_retry()
             self._reset_idle_update()
             self._dispatch_profile_after_idle()
             self.editor_source_preview_invalidated.emit()

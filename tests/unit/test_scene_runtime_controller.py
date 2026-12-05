@@ -10,8 +10,9 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QThread
+from PySide6.QtCore import QCoreApplication, QEvent, QThread, QTimer
 
+from solin.controllers import scene_runtime_controller
 from solin.controllers.scene_runtime_controller import (
     ScenePtzEvent,
     SceneRuntimeController,
@@ -5602,6 +5603,58 @@ def test_thumbnail_subscription_recovers_after_ack_timeout(request, monkeypatch,
     assert not engine.takes
 
 
+@pytest.mark.parametrize("change", ["none", "close", "replace", "stop"])
+def test_thumbnail_subscription_retries_while_previous_feed_is_closing(request, monkeypatch, change) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    descriptor = _preview_egress_descriptor()
+    channel = scene_window_channel(CONTENT_SCENE_ID)
+    original = engine.set_thumbnail_egress
+    scheduled = []
+    attempts = []
+
+    def configure(egress, scenes, width, height, **options):
+        if egress is None:
+            return original(egress, scenes, width, height, **options)
+        attempts.append((egress, scenes, width, height, options))
+        if len(attempts) != 1:
+            return original(egress, scenes, width, height, **options)
+        response: Future[SceneEngineAck] = Future()
+        response.set_result(replace(
+            engine._ack(options["request_id"], options["sequence"], 0),
+            applied=False, error_code="thumbnail_feed_closing",
+        ))
+        return response
+
+    monkeypatch.setattr(engine, "set_thumbnail_egress", configure)
+    monkeypatch.setattr(QTimer, "singleShot", lambda delay, owner, callback: scheduled.append(callback))
+    assert controller.set_thumbnail_egress(descriptor, (CONTENT_SCENE_ID,), 320, 180, channel_id=channel)
+    assert not controller.content_ingress_required
+    assert len(scheduled) == 1
+    assert len(attempts) == 1
+
+    if change == "close":
+        controller.set_thumbnail_egress(None, (), 0, 0, channel_id=channel)
+    elif change == "replace":
+        controller.set_thumbnail_egress(descriptor, (CAMERA_SCENE_ID,), 640, 360, channel_id=channel)
+    elif change == "stop":
+        controller.stop_engine()
+    scheduled.pop()()
+    _deliver_controller_results(controller)
+
+    assert controller.content_ingress_required is (change == "none")
+    assert engine.offscreen_frame_epochs == ([projection.session_id] if change == "none" else [])
+    assert len(attempts) == (2 if change in {"none", "replace"} else 1)
+    if change == "none":
+        assert attempts[0][:4] == attempts[1][:4]
+        assert attempts[0][4]["request_id"] != attempts[1][4]["request_id"]
+    assert not engine.takes
+
+
 def test_closed_frame_route_reuses_published_content_for_thumbnail_feed(request) -> None:
     projection = _Projection()
     engine = _Engine()
@@ -5753,6 +5806,113 @@ def test_reopening_thumbnail_feed_retries_a_publication_interrupted_by_hide(
     assert engine.offscreen_frame_epochs == [projection.session_id]
     assert controller.last_engine_error_code == ""
     assert not engine.takes
+
+
+@pytest.mark.parametrize("failure", ["source_unavailable", "timeout"])
+def test_visible_thumbnail_feed_retries_transient_frame_publication(request, monkeypatch, failure) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    original = engine.set_content_presentation
+    attempts = []
+
+    def publish(epoch, **options):
+        attempts.append(epoch)
+        if len(attempts) > 2:
+            return original(epoch, **options)
+        response: Future[SceneEngineAck] = Future()
+        if failure == "timeout":
+            response.set_exception(SceneEngineRequestTimeoutError("frame publication timed out"))
+        else:
+            response.set_result(replace(engine._ack(
+                options["request_id"], options["sequence"], options["document_revision"],
+            ), applied=False, error_code="source_unavailable"))
+        return response
+
+    monkeypatch.setattr(engine, "set_content_presentation", publish)
+    controller.set_thumbnail_egress(_preview_egress_descriptor(), (CONTENT_SCENE_ID,), 320, 180)
+    _deliver_controller_results(controller)
+    assert attempts == [projection.session_id]
+    assert controller.content_ingress_required
+    assert controller.last_engine_error_code
+
+    wait_until(lambda: bool(engine.offscreen_frame_epochs), description="thumbnail content publication")
+    _deliver_controller_results(controller)
+
+    assert attempts == [projection.session_id] * 3
+    assert engine.offscreen_frame_epochs == [projection.session_id]
+    assert controller.last_engine_error_code == ""
+    assert not engine.takes
+
+
+@pytest.mark.parametrize("change", ["close", "replace", "stop"])
+def test_thumbnail_publication_retry_drops_superseded_work(request, monkeypatch, change) -> None:
+    retry_delay_ms = 20
+    monkeypatch.setattr(scene_runtime_controller, "_CANONICAL_CONTENT_RETRY_INITIAL_MS", retry_delay_ms)
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    first_epoch = projection.session_id
+    original = engine.set_content_presentation
+    attempts = []
+
+    def publish(epoch, **options):
+        attempts.append(epoch)
+        if len(attempts) != 1:
+            return original(epoch, **options)
+        response: Future[SceneEngineAck] = Future()
+        response.set_exception(SceneEngineRequestTimeoutError("frame publication timed out"))
+        return response
+
+    monkeypatch.setattr(engine, "set_content_presentation", publish)
+    controller.set_thumbnail_egress(_preview_egress_descriptor(), (CONTENT_SCENE_ID,), 320, 180)
+    _deliver_controller_results(controller)
+    assert controller.last_engine_error_code == "engine_request_timed_out"
+
+    if change == "close":
+        controller.set_thumbnail_egress(None, (), 0, 0)
+    elif change == "replace":
+        projection.set_type("image")
+        _deliver_controller_results(controller)
+        assert engine.offscreen_frame_epochs == [projection.session_id]
+    else:
+        controller.stop_engine()
+
+    elapsed: Future[None] = Future()
+    QTimer.singleShot(retry_delay_ms * 3, controller, lambda: elapsed.set_result(None))
+    wait_until(elapsed.done, description="original publication retry interval")
+
+    assert attempts == ([first_epoch, projection.session_id] if change == "replace" else [first_epoch])
+    assert controller.last_engine_error_code == ""
+    assert not engine.takes
+
+
+def test_thumbnail_publication_failure_after_successful_take_is_obsolete(request, monkeypatch) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    pending: Future[SceneEngineAck] = Future()
+    monkeypatch.setattr(engine, "set_content_presentation", lambda *args, **options: pending)
+    controller.set_thumbnail_egress(_preview_egress_descriptor(), (CONTENT_SCENE_ID,), 320, 180)
+
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    _deliver_controller_results(controller)
+    assert engine.takes
+    assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == CONTENT_SCENE_ID
+
+    pending.set_exception(SceneEngineRequestTimeoutError("frame publication timed out"))
+    _deliver_controller_results(controller)
+
+    assert controller.last_engine_error_code == ""
 
 
 def test_raw_native_window_target_is_independent_from_authored_scenes(request) -> None:
