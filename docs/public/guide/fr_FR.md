@@ -243,7 +243,9 @@ L’accès à distance utilise HTTPS. Solin génère un certificat de sécurité
    Comparez le code de vérification de la page à celui affiché dans Solin, puis suivez les instructions pour Android ou iPhone. Si l’appareil le demande, installez le certificat en tant que certificat d’autorité de certification (CA). Vous devrez peut-être redémarrer l’appareil pour que le navigateur reconnaisse le certificat.
 3. **Ouvrez l’application souhaitée**
 
-   Après avoir installé le certificat, ouvrez l’adresse locale de l’application souhaitée. Le navigateur devrait ouvrir la page sans afficher l’avertissement.
+   Une fois le certificat approuvé sur l’appareil, rouvrez le guide de configuration et choisissez **Solin Media** ou **Solin Timer** en bas de la page. Le guide affiche les contrôles à distance actifs.
+
+   Pour y accéder rapidement par la suite, cliquez sur **Code QR** à côté de l’adresse de l’application active dans les paramètres d’accès à distance de Solin. Scannez le code ou copiez l’adresse.
 
 <!-- callout -->
 
@@ -259,7 +261,7 @@ Solin Media et Solin Timer fonctionnent dans le navigateur. Vous pouvez les inst
 
 1. **Installer l’application sur l’appareil**
 
-   Ouvrez l’adresse de **Solin Media** ou de **Solin Timer**, selon l’application à installer. Dans le menu du navigateur, choisissez Installer ou Ajouter à l’écran d’accueil. Si Android propose aussi un raccourci, choisissez Installer.
+   Dans l’application ouverte depuis le guide, utilisez le bouton d’installation s’il est disponible, ou choisissez **Installer** ou **Ajouter à l’écran d’accueil** dans le menu du navigateur. Si Android propose aussi un raccourci, choisissez **Installer**.
 2. **Ouvrir l’application**
 
    Connectez-vous à **Solin Media** avec les identifiants de **Médias**. Dans **Solin Timer**, vous pouvez afficher le minuteur en plein écran sans vous connecter. Pour contrôler les parties de la réunion, connectez-vous avec les identifiants de **Minuteur**.

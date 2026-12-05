@@ -66,7 +66,7 @@ from ..core.remote_control.security import (
     LoginRateLimiter,
     RemoteControlCredentialsStore,
 )
-from ..core.remote_control.server import SetupProvider
+from ..core.remote_control.server import LocalizationProvider
 from ..styles.theme import current_theme_scheme
 from .projection_playback_operations import ProjectionPlaybackOperations
 from .qt_command_bridge import QtCommandBridge
@@ -199,7 +199,7 @@ class RemoteMediaAdapter(QObject):
         rate_limiter: LoginRateLimiter,
         assets_directory: Path,
         shared_assets_directory: Path | None,
-        setup_provider: SetupProvider,
+        localization_provider: LocalizationProvider,
         enabled_predicate: Callable[[], bool],
     ) -> MediaRemoteHttpModule:
         self._state.rotate_server_instance()
@@ -213,7 +213,7 @@ class RemoteMediaAdapter(QObject):
                 assets_directory=assets_directory,
                 shared_assets_directory=shared_assets_directory,
                 command_handler=self._bridge.execute,
-                setup_provider=setup_provider,
+                localization_provider=localization_provider,
                 enabled_predicate=enabled_predicate,
                 theme_provider=current_theme_scheme,
                 thumbnail_handler=self._load_thumbnail,

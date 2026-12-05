@@ -6518,102 +6518,66 @@ Não foi possível restaurar o arquivo anterior de playlists.
 <context>
     <name>RemoteControlSetupDialog</name>
     <message>
-        <source>Set up a device</source>
-        <translation type="vanished">Configurar dispositivo</translation>
-    </message>
-    <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Configurar o Solin Mídia</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="31"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Escaneie uma vez para abrir a configuração segura no celular ou tablet.</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Generating QR code…</source>
-        <translation>Gerando código QR…</translation>
-    </message>
-    <message>
-        <location line="-5"/>
-        <location line="+21"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="32"/>
         <source>1  Scan the QR code</source>
         <translation>1  Escaneie o código QR</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="34"/>
         <source>Keep Solin open and connect both devices to the same local network. The guide explains the certificate and app installation.</source>
         <translation>Mantenha o Solin aberto e conecte os dois dispositivos à mesma rede local. O guia explica o certificado e a instalação do app.</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="44"/>
         <source>On the first opening, the browser may show a privacy warning. Confirm that the local address matches, choose Advanced or Show Details, and continue only to this address. The warning disappears after the certificate is trusted.</source>
         <translation>Na primeira abertura, o navegador pode mostrar um aviso de privacidade. Confirme se o endereço local é o mesmo, escolha Avançado ou Mostrar Detalhes e continue somente para esse endereço. O aviso desaparece depois que o certificado é considerado confiável.</translation>
     </message>
     <message>
-        <location line="-13"/>
-        <location line="+6"/>
-        <source>Copy setup address</source>
-        <translation>Copiar endereço de configuração</translation>
-    </message>
-    <message>
-        <location line="+22"/>
-        <location line="+12"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="60"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="72"/>
         <source>VERIFICATION CODE</source>
         <translation>CÓDIGO DE VERIFICAÇÃO</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="76"/>
         <source>Compare this code on the device before installing the certificate.</source>
         <translation>Compare este código no dispositivo antes de instalar o certificado.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+15"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="86"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="101"/>
         <source>Show full SHA-256 fingerprint</source>
         <translation>Mostrar impressão digital SHA-256 completa</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="132"/>
         <source>Save certificate…</source>
         <translation>Salvar certificado…</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="142"/>
         <source>Done</source>
         <translation>Concluir</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="+182"/>
-        <location line="+179"/>
-        <source>Could not generate the QR code. Copy the address instead.</source>
-        <translation>Não foi possível gerar o código QR. Copie o endereço.</translation>
-    </message>
-    <message>
-        <location line="+40"/>
+        <location filename="../../ui/qml/settings/remote.py" line="711"/>
         <source>Save Solin certificate</source>
         <translation>Salvar certificado do Solin</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../../ui/qml/settings/remote.py" line="713"/>
         <source>Certificate files (*.cer)</source>
         <translation>Arquivos de certificado (*.cer)</translation>
     </message>
     <message>
-        <source>Could not save certificate</source>
-        <translation type="vanished">Não foi possível salvar o certificado</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location filename="../../ui/qml/settings/remote.py" line="294"/>
         <source>Choose another location and try again.</source>
         <translation>Escolha outro local e tente novamente.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Configurar o Solin Cronômetro</translation>
     </message>
 </context>
 <context>
@@ -9497,7 +9461,7 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
     </message>
     <message>
         <location line="+86"/>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="-201"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="64"/>
         <source>Close</source>
         <translation>Fechar</translation>
     </message>
@@ -9657,7 +9621,8 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
         <translation>Salvo</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="-23"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="202"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="225"/>
         <source>Copied</source>
         <translation>Copiado</translation>
     </message>
@@ -9819,6 +9784,23 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
         <location filename="../../ui/qml/settings/remote.py" line="394"/>
         <source>Optional (fullscreen view only)</source>
         <translation>Opcional (apenas exibição em tela cheia)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="156"/>
+        <source>Generating QR code…</source>
+        <translation>Gerando código QR…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="654"/>
+        <source>Could not generate the QR code. Copy the address instead.</source>
+        <translation>Não foi possível gerar o código QR. Copie o endereço.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="151"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="165"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="181"/>
+        <source>QR code</source>
+        <translation>Código QR</translation>
     </message>
 </context>
 <context>
@@ -12703,27 +12685,7 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation>Configurar este dispositivo</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>CONFIGURAÇÃO SEGURA</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Configurar o Solin Mídia</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Voltar para o login</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Confie neste Solin uma única vez e instale o Solin Mídia para ter acesso rápido e seguro na rede local.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>As informações de configuração estão indisponíveis. Mantenha o Solin aberto e verifique a rede deste dispositivo.</translation>
     </message>
@@ -12831,12 +12793,7 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation type="vanished">Instale o Solin Remoto para abri-lo sem a barra de endereço do navegador.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Instale o Solin Mídia neste dispositivo para acesso rápido pela tela inicial.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>No Chrome, abra o menu ⋮, escolha Adicionar à tela inicial e depois escolha Instalar em vez de Adicionar atalho.</translation>
     </message>
@@ -12851,12 +12808,7 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation>Use o menu do navegador e escolha Instalar app ou Adicionar à tela inicial.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Continuar para o login</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Este dispositivo foi desconectado no Solin. Entre novamente para reconectar.</translation>
     </message>
@@ -13511,31 +13463,6 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation>Sessão iniciada. Controle do cronômetro conectado.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Configurar o Solin Cronômetro</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Voltar ao cronômetro</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Confie neste Solin uma única vez e instale o Solin Cronômetro para exibição em tela cheia e controle rápido na rede local.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Instale o Solin Cronômetro neste dispositivo para acesso direto em tela cheia pela tela inicial.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Abrir o Solin Cronômetro</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Este dispositivo foi desconectado no Solin. Retornando à exibição em tela cheia.</translation>
@@ -14188,6 +14115,36 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>O tempo registrado de “{title}” será perdido.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Instale o certificado do Solin uma vez neste dispositivo para usar todos os controles remotos disponíveis.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Nenhum controle remoto está ativo.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Abrir {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Outros dispositivos</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Controles remotos</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Para instalar um aplicativo, abra-o e use a opção de instalação do navegador.</translation>
     </message>
 </context>
 <context>

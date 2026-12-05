@@ -89,7 +89,8 @@ class RemoteControlWebAssets:
             raise ValueError("Remote-control URL prefix cannot be empty")
 
         index_template = self._render_timer_sprite(self._read_required(resolved_root / _INDEX_NAME))
-        worker_template = self._read_required(resolved_root / _SERVICE_WORKER_NAME)
+        worker_root = resolved_shared_root or resolved_root
+        worker_template = self._read_required(worker_root / _SERVICE_WORKER_NAME)
 
         asset_owners: dict[str, tuple[Path, str]] = {}
         app_relative_paths = self._discover_shell_assets(resolved_root)
@@ -303,11 +304,7 @@ class RemoteControlWebAssets:
                     f"Remote-control service worker must contain exactly one {placeholder} placeholder"
                 )
 
-        resources = [
-            "./",
-            "./index.html",
-            *(f"./{REMOTE_SHELL_ASSET_ROUTE}/{revision}/{path}" for path in logical_paths),
-        ]
+        resources = [f"./{REMOTE_SHELL_ASSET_ROUTE}/{revision}/{path}" for path in logical_paths]
         rendered = source.replace(_SHELL_REVISION_PLACEHOLDER, revision).replace(
             _SHELL_RESOURCES_PLACEHOLDER,
             json.dumps(resources, ensure_ascii=True, indent=2),

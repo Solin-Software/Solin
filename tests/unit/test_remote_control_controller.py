@@ -400,7 +400,10 @@ def test_stopped_controller_ignores_late_configuration_events(tmp_path: Path) ->
     controller._tls_store = SimpleNamespace(load_or_create=lambda _address: identity)
     server = SimpleNamespace(
         is_running=True,
-        binding=SimpleNamespace(timer_url="https://192.168.1.10/"),
+        binding=SimpleNamespace(
+            timer_url="https://192.168.1.10:8765/remote/timer/",
+            setup_url="https://192.168.1.10:8765/remote/setup/",
+        ),
         stop=Mock(),
     )
     controller._start_server = lambda _identity: server
@@ -470,6 +473,7 @@ def test_enabled_media_start_publishes_catalog_before_starting_server(tmp_path: 
             host="192.168.1.10",
             media_url="https://192.168.1.10:8765/remote/media/",
             timer_url="https://192.168.1.10:8765/remote/timer/",
+            setup_url="https://192.168.1.10:8765/remote/setup/",
         ),
     )
 
@@ -524,6 +528,7 @@ def test_timer_only_start_launches_immediately_without_waiting_on_media_catalog(
             host="192.168.1.10",
             media_url="https://192.168.1.10:8765/remote/media/",
             timer_url="https://192.168.1.10:8765/remote/timer/",
+            setup_url="https://192.168.1.10:8765/remote/setup/",
         ),
     )
     controller._start_server = lambda _identity: server
@@ -539,7 +544,7 @@ def test_timer_only_start_launches_immediately_without_waiting_on_media_catalog(
     assert status.timer_running
     assert not status.media_running
     assert status.timer_access_url == server.binding.timer_url
-    assert status.timer_setup_url == f"{status.timer_access_url}?setup=1"
+    assert status.setup_url == server.binding.setup_url
     assert status.certificate_der == identity.trust_certificate_der()
     assert not status.media_access_url
     controller._server = None
@@ -572,6 +577,7 @@ def test_enabling_media_while_timer_runs_keeps_server_up_and_syncs_modules_when_
             host="192.168.1.10",
             media_url="https://192.168.1.10:8765/remote/media/",
             timer_url="https://192.168.1.10:8765/remote/timer/",
+            setup_url="https://192.168.1.10:8765/remote/setup/",
         ),
         sync_module_states=lambda: events.append("sync") or None,
         publish_snapshot=lambda scope=None: events.append(f"publish:{scope.value if scope else 'all'}"),
@@ -622,6 +628,7 @@ def test_scoped_credential_rotation_revokes_only_matching_scope(tmp_path: Path) 
             host="192.168.1.10",
             media_url="https://192.168.1.10:8765/remote/media/",
             timer_url="https://192.168.1.10:8765/remote/timer/",
+            setup_url="https://192.168.1.10:8765/remote/setup/",
         ),
         revoke_all_sessions=lambda scope=None: revoked_scopes.append(scope) or None,
         publish_profile=lambda scope=None: profile_scopes.append(scope),
@@ -682,6 +689,7 @@ def test_view_only_timer_feature_flag_starts_without_saved_timer_credentials(
             host="192.168.1.10",
             media_url="https://192.168.1.10:8765/remote/media/",
             timer_url="https://192.168.1.10:8765/remote/timer/",
+            setup_url="https://192.168.1.10:8765/remote/setup/",
         ),
     )
     controller._start_server = lambda _identity: server
@@ -759,6 +767,7 @@ def test_catalog_invalidated_while_disabled_is_rebuilt_before_reenable(
             host="192.168.1.10",
             media_url="https://192.168.1.10:8765/remote/media/",
             timer_url="https://192.168.1.10:8765/remote/timer/",
+            setup_url="https://192.168.1.10:8765/remote/setup/",
         ),
     )
     controller._start_server = lambda _identity: (
@@ -1663,6 +1672,7 @@ def test_tls_renewal_reloads_live_context_without_revoking_sessions_or_stopping_
             host="192.168.1.20",
             media_url="https://192.168.1.20:8765/remote/media/",
             timer_url="https://192.168.1.20:8765/remote/timer/",
+            setup_url="https://192.168.1.20:8765/remote/setup/",
         )
 
         def __init__(self) -> None:
@@ -1712,6 +1722,7 @@ def test_failed_tls_hot_reload_keeps_running_identity_and_backs_off(tmp_path: Pa
             host="192.168.1.20",
             media_url="https://192.168.1.20:8765/remote/media/",
             timer_url="https://192.168.1.20:8765/remote/timer/",
+            setup_url="https://192.168.1.20:8765/remote/setup/",
         )
 
         @staticmethod

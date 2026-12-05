@@ -51,13 +51,6 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Signing in…"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Protected connection limited to your local network"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Set up this device"),
-    QT_TRANSLATE_NOOP("_RemoteControlWeb", "SECURE SETUP"),
-    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Set up Solin Media"),
-    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Back to sign in"),
-    QT_TRANSLATE_NOOP(
-        "_RemoteControlWeb",
-        "Trust this Solin once, then install Solin Media for quick, secure access on your local network.",
-    ),
     QT_TRANSLATE_NOOP(
         "_RemoteControlWeb",
         "Setup information is unavailable. Keep Solin open and check this device's network.",
@@ -116,10 +109,6 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     ),
     QT_TRANSLATE_NOOP(
         "_RemoteControlWeb",
-        "Install Solin Media on this device for quick access from your home screen.",
-    ),
-    QT_TRANSLATE_NOOP(
-        "_RemoteControlWeb",
         "In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.",
     ),
     QT_TRANSLATE_NOOP(
@@ -130,7 +119,6 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
         "_RemoteControlWeb",
         "Use your browser menu and choose Install app or Add to Home Screen.",
     ),
-    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Continue to sign in"),
     QT_TRANSLATE_NOOP(
         "_RemoteControlWeb",
         "This device was disconnected in Solin. Sign in again to reconnect.",
@@ -287,17 +275,6 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     ),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Return to fullscreen timer"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Signed in. Timer control connected."),
-    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Set up Solin Timer"),
-    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Back to timer"),
-    QT_TRANSLATE_NOOP(
-        "_RemoteControlWeb",
-        "Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.",
-    ),
-    QT_TRANSLATE_NOOP(
-        "_RemoteControlWeb",
-        "Install Solin Timer on this device for standalone fullscreen access from your home screen.",
-    ),
-    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Open Solin Timer"),
     QT_TRANSLATE_NOOP(
         "_RemoteControlWeb",
         "This device was disconnected in Solin. Returned to fullscreen view.",
@@ -485,6 +462,18 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Emerald"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Violet"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Neutral"),
+    QT_TRANSLATE_NOOP(
+        "_RemoteControlWeb",
+        "Install the Solin certificate once on this device to use all available remote controls.",
+    ),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "No remote controls are active."),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Open {app}"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Other devices"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Remote controls"),
+    QT_TRANSLATE_NOOP(
+        "_RemoteControlWeb",
+        "To install an app, open it and use the browser’s install option.",
+    ),
 )
 
 
@@ -516,9 +505,20 @@ def remote_timer_message_sources() -> Mapping[str, str]:
 
 
 @lru_cache(maxsize=1)
+def remote_device_setup_message_sources() -> Mapping[str, str]:
+    return _load_message_catalog(
+        application_resource_path("remote_control", "setup", "messages.en.json")
+    )
+
+
+@lru_cache(maxsize=1)
 def remote_all_message_sources() -> tuple[str, ...]:
     ordered: dict[str, None] = {}
-    for catalog in (remote_media_message_sources(), remote_timer_message_sources()):
+    for catalog in (
+        remote_media_message_sources(),
+        remote_timer_message_sources(),
+        remote_device_setup_message_sources(),
+    ):
         for source in catalog.values():
             ordered[source] = None
     return tuple(ordered)
@@ -550,6 +550,11 @@ def remote_timer_localization(locale_code: str) -> JsonObject:
     return _build_localization(locale_code, remote_timer_message_sources())
 
 
+def remote_device_setup_localization(locale_code: str) -> JsonObject:
+    """Build the translated guide before serving it on the host thread."""
+    return _build_localization(locale_code, remote_device_setup_message_sources())
+
+
 def _valid_remote_translation(source: str, translated: str) -> bool:
     placeholders_match = Counter(_PLACEHOLDER.findall(source)) == Counter(
         _PLACEHOLDER.findall(translated)
@@ -562,6 +567,8 @@ __all__ = [
     "REMOTE_CONTROL_CONTEXT",
     "REMOTE_CONTROL_TRANSLATION_SOURCES",
     "remote_all_message_sources",
+    "remote_device_setup_localization",
+    "remote_device_setup_message_sources",
     "remote_media_localization",
     "remote_media_message_sources",
     "remote_timer_localization",

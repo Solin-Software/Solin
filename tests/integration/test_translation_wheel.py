@@ -285,9 +285,15 @@ build_meta.build_wheel(str(artifacts), metadata_directory=str(metadata / name))
         files = {PurePosixPath(name) for name in archive.namelist() if not name.endswith("/")}
         assert {
             PurePosixPath("solin/qml/Solin/qmldir"),
+            PurePosixPath("solin/qml/Solin/AddressQrDialog.qml"),
+            PurePosixPath("solin/qml/Solin/SettingsRemoteAddressDialog.qml"),
             PurePosixPath("solin/qml/Solin/TimerToggle.qml"),
             PurePosixPath("solin/qml/Solin/Shell/qmldir"),
             PurePosixPath("solin/qml/Solin/Shell/QuickAccessToolbar.qml"),
+            PurePosixPath("solin/resources/remote_control/shared/service-worker.js"),
+            PurePosixPath("solin/resources/remote_control/setup/index.html"),
+            PurePosixPath("solin/resources/remote_control/setup/style.css"),
+            PurePosixPath("solin/resources/remote_control/setup/messages.en.json"),
         } <= files
         translation_root = PurePosixPath("solin/resources/translations")
         payload = {path.relative_to(translation_root) for path in files if path.is_relative_to(translation_root)}

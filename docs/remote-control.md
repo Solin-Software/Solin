@@ -31,17 +31,24 @@ service in Settings updates the running host in place without dropping sessions 
 
 ## Device trust
 
-First-time device setup downloads the public DER certificate of a Root CA private to that Solin
-installation (`/remote/trust-certificate.cer`). Its private key never leaves the desktop.
-Trusting the Root CA once on a device establishes a persistent HTTPS secure context for all
-remote apps on that Solin installation, enabling Service Workers and standalone PWA installation.
+The QR code and address under **Remote access → Set up a device** open `GET /remote/setup/`
+on the shared HTTPS host. The server renders a localized guide with a verification code, the
+Root CA SHA-256 fingerprint, and device-specific trust instructions. Compare the verification
+code with the one displayed by Solin before trusting the certificate. The guide ends with links
+to the apps currently being served or a message when no remote controls are active.
 
-Device setup displays a short verification code and the Root CA SHA-256 fingerprint so operators
-can verify the certificate against Solin before trusting it. Renewing the 90-day server leaf
-hot-reloads TLS in place without replacing the Root CA or dropping active sessions; changing the
-selected private IPv4 address restarts the listener on the new address and revokes active sessions
-while preserving the Root CA so trusted devices need not reinstall it. Root CA expiry or
-unrecoverable key loss fails closed and requires explicit trust replacement.
+`GET /remote/trust-certificate.cer` downloads the installation's public DER-encoded Root CA
+certificate. Its private key stays on the desktop. Trusting the certificate once on a device
+establishes a secure context for both apps, enabling Service Workers and standalone installation.
+Choose an app from the guide and install it from the app's install action or the browser menu.
+For direct access from a trusted device, the **QR code** button beside each active app's
+address in **Remote access** opens that app's QR code and copyable address.
+
+Renewing the 90-day server leaf hot-reloads TLS in place without replacing the Root CA or
+dropping active sessions. Changing the selected private IPv4 address restarts the listener on
+the new address and revokes active sessions while preserving the Root CA so trusted devices
+need not reinstall it. Root CA expiry or unrecoverable key loss fails closed and requires
+explicit trust replacement.
 
 ## Authentication, isolation, and supervision
 

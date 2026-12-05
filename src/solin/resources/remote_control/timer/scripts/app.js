@@ -11,7 +11,6 @@ import {
   t,
 } from "../../shared/scripts/i18n.js";
 import { setupPwa } from "../../shared/scripts/pwa.js";
-import { initializeSetup, isSetupRoute } from "../../shared/scripts/setup.js";
 import { Renderer } from "./renderer.js";
 import { ScheduleTimingEditor } from "./schedule-editor.js";
 import { ScheduleOrganizer } from "./schedule-organizer.js";
@@ -50,16 +49,20 @@ const SCHEDULE_BOUND_COMMANDS = new Set([
 const inflightCommandKeys = new Map();
 
 let api = new RemoteApi("/remote/timer/api");
-let initialSetupPayload = null;
+const pwa = setupPwa({
+  scope: "/remote/timer/",
+  onInstallAvailable: (available) => {
+    byId("stage-install-button").hidden = !available;
+    byId("control-install-button").hidden = !available;
+  },
+  onInstalled: () => showToast(t("notification.installed"), "success"),
+  onError: () => {
+    // Progressive PWA install; timer display and remote control stay functional.
+  },
+});
 
 await initializeLocalization({
   sourceCatalogUrl: new URL("../messages.en.json", import.meta.url),
-  loadRemote: isSetupRoute()
-    ? async () => {
-        initialSetupPayload = await api.setup();
-        return initialSetupPayload;
-      }
-    : undefined,
 });
 
 const store = new Store();
@@ -92,31 +95,6 @@ const eventStream = new EventStream({
   onStatus: handleConnectionStatus,
 });
 
-let setupPage = null;
-const pwa = setupPwa({
-  scope: "/remote/timer/",
-  onInstallAvailable: (available) => {
-    byId("stage-install-button").hidden = !available;
-    byId("control-install-button").hidden = !available;
-    setupPage?.setInstallAvailable(available);
-  },
-  onInstalled: () => {
-    setupPage?.markInstalled();
-    showToast(t("notification.installed"), "success");
-  },
-  onError: () => {
-    // Progressive PWA install; timer display and remote control stay functional.
-  },
-});
-
-setupPage = initializeSetup({
-  payload: initialSetupPayload,
-  pwa,
-  hideOtherViews: () => {
-    store.update({ view: "setup", loginModalOpen: false });
-  },
-});
-
 store.subscribe((state, previous) => {
   renderer.render(state, previous);
   const keepAwake =
@@ -127,14 +105,10 @@ store.subscribe((state, previous) => {
   organizer.sync(state, previous);
 });
 
-if (isSetupRoute()) {
-  setupPage.show(initialSetupPayload);
-} else {
-  bindStaticEvents();
-  startLiveTicker();
-  armStageHudAutohide();
-  void recover({ initial: true });
-}
+bindStaticEvents();
+startLiveTicker();
+armStageHudAutohide();
+void recover({ initial: true });
 
 function startLiveTicker() {
   window.setInterval(() => {
@@ -643,7 +617,6 @@ async function doRecover({ initial }) {
       return true;
     }
     applyLocalization(publicPayload.profile);
-    setupPage?.setInstallAvailable(pwa.isInstallAvailable());
     applyPublicBootstrap(store, publicPayload, { preserveView: !initial });
 
     if (publicPayload.authenticated && publicPayload.controlAvailable) {

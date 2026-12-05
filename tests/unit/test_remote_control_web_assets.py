@@ -91,8 +91,6 @@ def test_rendered_shell_uses_versioned_assets_and_keeps_dynamic_routes_stable(
     assert "__SOLIN_REMOTE_" not in index
     assert "__SOLIN_REMOTE_" not in worker
     assert _resources(worker) == [
-        "./",
-        "./index.html",
         f"./_assets/{assets.revision}/icons/icon.png",
         f"./_assets/{assets.revision}/manifest.webmanifest",
         f"./_assets/{assets.revision}/scripts/app.js",
@@ -153,7 +151,7 @@ def test_shared_root_maps_app_and_shared_trees_with_1_to_1_relative_imports(
         '<a href="/remote/trust-certificate.cer">Certificate</a>\n',
         encoding="utf-8",
     )
-    (app_root / "service-worker.js").write_text(
+    (shared_root / "service-worker.js").write_text(
         'const revision = "__SOLIN_REMOTE_SHELL_REVISION__";\n'
         "const resources = __SOLIN_REMOTE_SHELL_RESOURCES__;\n",
         encoding="utf-8",
@@ -179,8 +177,6 @@ def test_shared_root_maps_app_and_shared_trees_with_1_to_1_relative_imports(
     assert f"/remote/timer/_assets/{rev}/app/scripts/app.js" in index
     assert 'href="/remote/trust-certificate.cer"' in index
     assert _resources(worker) == [
-        "./",
-        "./index.html",
         f"./_assets/{rev}/app/icons/icon.png",
         f"./_assets/{rev}/app/manifest.webmanifest",
         f"./_assets/{rev}/app/scripts/app.js",
@@ -198,6 +194,7 @@ def test_shared_root_maps_app_and_shared_trees_with_1_to_1_relative_imports(
     )
     assert assets.resolve_versioned(f"_assets/{rev}/other/scripts/api.js") is None
     assert assets.resolve_versioned(f"_assets/{rev}/shared/../timer/index.html") is None
+    assert assets.resolve_unversioned("shared/service-worker.js") is None
 
     (shared_root / "scripts" / "api.js").write_text("export const ok = 2;\n", encoding="utf-8")
     updated = RemoteControlWebAssets(

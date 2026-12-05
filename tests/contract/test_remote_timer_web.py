@@ -17,6 +17,8 @@ expect = playwright.expect
 REMOTE_ROOT = Path(__file__).resolve().parents[2] / "src/solin/resources/remote_control"
 TIMER_PATH = "/remote/timer/"
 TIMER_URL = f"http://127.0.0.1:8877{TIMER_PATH}"
+MEDIA_PATH = "/remote/media/"
+MEDIA_URL = f"http://127.0.0.1:8877{MEDIA_PATH}"
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +28,7 @@ def browser():
             browser = driver.chromium.launch()
         except playwright.Error as error:
             if "Executable doesn't exist" in str(error):
-                pytest.skip("Run playwright install chromium for timer stage browser tests")
+                pytest.skip("Run playwright install chromium for remote-control browser tests")
             raise
         with browser:
             yield browser
@@ -52,6 +54,7 @@ def open_stage(browser):
         schedule=None,
         catalog=(),
         on_command=None,
+        query="",
     ):
         context = browser.new_context(
             viewport={"width": width, "height": height},
@@ -126,7 +129,7 @@ def open_stage(browser):
 
         page.route(f"{TIMER_URL}**", route_http)
         page.route_web_socket(f"ws://127.0.0.1:8877{TIMER_PATH}api/ws**", route_socket)
-        page.goto(TIMER_URL)
+        page.goto(f"{TIMER_URL}{query}")
         expect(page.locator("#stage-connection-chip")).to_have_attribute("data-state", "online")
         return page, push, send, page_errors
 
@@ -147,6 +150,122 @@ def _schedule(**fields):
         "capabilities": {"manageCustomSchedules": True, "managePacing": False},
         **fields,
     }
+
+
+def _offer_native_install(page):
+    assert page.evaluate(
+        """() => {
+          window.installPromptCount = 0;
+          const event = new Event("beforeinstallprompt", { cancelable: true });
+          event.prompt = async () => {
+            window.installPromptCount += 1;
+            return { outcome: "dismissed" };
+          };
+          event.userChoice = Promise.resolve({ outcome: "dismissed" });
+          window.dispatchEvent(event);
+          return event.defaultPrevented;
+        }"""
+    )
+
+
+def _choose_native_install(page, button):
+    expect(button).to_be_visible()
+    button.click()
+    assert page.evaluate("window.installPromptCount") == 1
+    expect(button).to_be_hidden()
+
+
+@pytest.mark.parametrize("authenticated", [False, True], ids=["public", "control"])
+def test_timer_legacy_setup_url_opens_the_stage_with_its_own_install(
+    open_stage, authenticated
+):
+    page, _, _, page_errors = open_stage(
+        authenticated=authenticated, schedule=_schedule(), query="?setup=1"
+    )
+    expect(page.locator("#stage-view")).to_be_visible()
+    expect(page.locator("#stage-setup-link")).to_have_attribute("href", "/remote/setup/")
+
+    if authenticated:
+        page.locator("#stage-control-button").click()
+        expect(page.locator("#control-view")).to_be_visible()
+        install = page.locator("#control-install-button")
+    else:
+        page.locator("#stage-signin-button").click()
+        modal = page.locator("#login-modal")
+        expect(modal.get_by_role("link")).to_have_attribute("href", "/remote/setup/")
+        modal.locator("#login-close").click()
+        install = page.locator("#stage-install-button")
+
+    expect(install).to_be_hidden()
+    _offer_native_install(page)
+    _choose_native_install(page, install)
+    assert not page_errors
+
+
+def test_media_legacy_setup_url_opens_localized_login_with_its_own_install(browser):
+    assets = RemoteControlWebAssets(
+        REMOTE_ROOT / "media",
+        shared_root=REMOTE_ROOT / "shared",
+        installation_id="web-test",
+        url_prefix=MEDIA_PATH,
+    )
+    localization = {"locale": "pt-BR", "messages": {"app.installSolin": "Instalar Solin Mídia"}}
+    calls = []
+    catalog = {"catalogRevision": 1, "collections": []}
+
+    def route_http(route):
+        path = urlsplit(route.request.url).path.removeprefix(MEDIA_PATH)
+        if path.startswith("api/"):
+            calls.append((route.request.method, path))
+        if not path:
+            route.fulfill(
+                body=assets.index_html,
+                content_type="text/html",
+                headers={"Content-Security-Policy": _CSP},
+            )
+        elif route.request.method == "GET" and path == "api/localization":
+            route.fulfill(json=localization, headers={"Cache-Control": "no-store"})
+        elif path == "api/bootstrap":
+            route.fulfill(status=401, json={"error": {"code": "unauthorized"}})
+        elif path == "api/auth/login":
+            route.fulfill(json={"profile": localization, "catalogRevision": 1})
+        elif path == "api/catalog":
+            route.fulfill(json=catalog)
+        elif asset := assets.resolve_versioned(path):
+            route.fulfill(path=asset, content_type=WEB_ASSET_CONTENT_TYPES[asset.suffix])
+        else:
+            route.fulfill(status=404)
+
+    with browser.new_context(
+        viewport={"width": 320, "height": 370}, service_workers="block"
+    ) as context:
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(error))
+        page.route(f"{MEDIA_URL}**", route_http)
+        page.route_web_socket("**/remote/media/api/ws", lambda _socket: None)
+        page.goto(f"{MEDIA_URL}?setup=1")
+
+        login = page.locator("#login-view")
+        expect(login).to_be_visible()
+        expect(login.get_by_role("link")).to_have_attribute("href", "/remote/setup/")
+        expect(page.locator("html")).to_have_attribute("lang", localization["locale"])
+        assert calls == [("GET", "api/localization"), ("GET", "api/bootstrap")]
+
+        login_install = login.locator("#login-install-button")
+        expect(login_install).to_be_hidden()
+        _offer_native_install(page)
+        expect(login_install).to_have_accessible_name(localization["messages"]["app.installSolin"])
+        _choose_native_install(page, login_install)
+
+        login.locator("#username").fill("operator")
+        login.locator("#password").fill("test-password")
+        login.locator("#login-submit").click()
+        dashboard_install = page.locator("#app-shell #install-button")
+        _offer_native_install(page)
+        _choose_native_install(page, dashboard_install)
+        assert ("POST", "api/auth/login") in calls
+        assert not page_errors
 
 
 def test_authenticated_workspace_downloads_the_visible_schedule_pdf(open_stage):

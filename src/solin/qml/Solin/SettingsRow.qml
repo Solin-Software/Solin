@@ -12,6 +12,7 @@ FocusScope {
     property bool highlighted: false
     readonly property var value: state[spec.key]
     readonly property bool available: !spec.enabledWhen || !!state[spec.enabledWhen]
+    readonly property bool secondaryAvailable: !spec.secondaryEnabledWhen || !!state[spec.secondaryEnabledWhen]
     readonly property string help: spec.descriptionKey ? String(state[spec.descriptionKey] || "") : spec.description
     readonly property bool fullWidthEditor: ["multiline", "screens", "shortcuts"].indexOf(spec.kind) >= 0
     signal choose(var row, var owner)
@@ -217,7 +218,8 @@ FocusScope {
                 layoutDirection: root.narrow ? Qt.LeftToRight : Qt.RightToLeft
                 SettingsButton {
                     id: actionButton
-                    width: root.narrow ? parent.width : implicitWidth
+                    objectName: "settingsPrimaryAction"
+                    width: root.narrow ? parent.width : Math.min(parent.width, implicitWidth)
                     text: root.spec.label
                     enabled: root.available
                     confirmationText: root.spec.kind === "copy" ? qsTr("Copied") : ""
@@ -238,8 +240,10 @@ FocusScope {
                     }
                 }
                 SettingsButton {
-                    width: root.narrow ? parent.width : implicitWidth
+                    objectName: "settingsSecondaryAction"
+                    width: root.narrow ? parent.width : Math.min(parent.width, implicitWidth)
                     visible: !!root.spec.secondaryAction
+                    enabled: root.secondaryAvailable
                     text: root.spec.secondaryLabel
                     onClicked: root.domain.invoke(root.spec.secondaryAction)
                 }
@@ -283,6 +287,7 @@ FocusScope {
                 SettingsButton {
                     width: root.narrow ? parent.width : implicitWidth
                     visible: !!root.value
+                    enabled: root.secondaryAvailable
                     text: root.spec.secondaryLabel
                     onClicked: root.domain.invoke(root.spec.secondaryAction)
                 }
