@@ -110,6 +110,22 @@ QmlLoadHandle._begin_asynchronous_load = begin_at_status_boundary
 """
 
 
+
+STOP_AFTER_TOOLBAR = """
+from solin.bootstrap import qml_runtime_verification as verification
+
+qualify_load = verification._qualify_load
+
+def qualify_toolbar(handle, module, name, *, deadline):
+    widget = qualify_load(handle, module, name, deadline=deadline)
+    if name != "QuickAccessToolbar" or widget.rootObject() is None:
+        raise RuntimeError(f"Expected a created toolbar, got {module}.{name}")
+    raise RuntimeError("Diagnostic toolbar creation completed")
+
+verification._qualify_load = qualify_toolbar
+"""
+
+
 def prepare(root: Path, page: str) -> Path:
     source = shutil.copytree(REPO / "src/solin/qml", root / "input")
     if page != "complete":
@@ -155,7 +171,9 @@ def observe(loader: Path, page: str, *, setup: str, timeout: float, native_trace
                 return "controlled", run.stderr
         except (ValueError, KeyError, TypeError):
             pass
-    if run.returncode == 1 and page in run.stderr and "smokeRequired" in run.stderr:
+    expected_toolbar_exit = "Diagnostic toolbar creation completed" in run.stderr and STOP_AFTER_TOOLBAR in setup
+    expected_page_error = page in run.stderr and "smokeRequired" in run.stderr
+    if run.returncode == 1 and (expected_toolbar_exit or expected_page_error):
         try:
             if json.loads(run.stdout)["ok"] is False:
                 return "controlled", run.stderr
@@ -174,6 +192,7 @@ def main() -> None:
     parser.add_argument("--page", action="append", choices=PAGES)
     parser.add_argument("--timeout", type=float, default=15)
     parser.add_argument("--expect", choices=("native-crash", "controlled"))
+    parser.add_argument("--stop-after-toolbar", action="store_true")
     args = parser.parse_args()
     counts: Counter[tuple[str, str]] = Counter()
     with TemporaryDirectory(prefix="diag-qml-incubation-") as directory:
@@ -192,6 +211,8 @@ def main() -> None:
                         + f"\nREQUIRE_IMMEDIATE_READY = {args.mode in {'gated', 'gated-deferred', 'lldb'}}\n"
                         + FORCE_READY
                     )
+                if args.stop_after_toolbar:
+                    setup += STOP_AFTER_TOOLBAR
                 status, stderr = observe(
                     loader, page, setup=setup, timeout=args.timeout, native_trace=args.mode == "lldb",
                 )

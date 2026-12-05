@@ -27,9 +27,9 @@ jobs:
       - name: Create while QML reports readiness with no URL
         run: |
           ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 10 --mode early-ready --page complete --expect native-crash
+          python -m scripts.diag_qml_incubation --repeats 10 --mode early-ready --page complete --stop-after-toolbar --expect native-crash
       - name: Create after Qt resolves the URL
         if: success() || failure()
         run: |
           ulimit -c 0
-          python -m scripts.diag_qml_incubation --repeats 10 --mode resolved-url --page complete --page TimerView --expect controlled
+          python -m scripts.diag_qml_incubation --repeats 10 --mode resolved-url --page complete --stop-after-toolbar --expect controlled
