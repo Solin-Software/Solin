@@ -198,7 +198,8 @@ class SharedFrameChannelWriter:
                 pixels = external.buf
                 if pixels is None:
                     raise ValueError("Image pixel buffer is closed")
-                pixels[:] = data[:size]
+                # The mapping can be larger than the requested pixel payload.
+                pixels[:size] = data[:size]
             except BaseException:  # noqa: BLE001 - release unpublished shared memory even on interruption
                 external.close()
                 external.unlink()

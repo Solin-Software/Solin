@@ -113,10 +113,19 @@ def test_content_publisher_roundtrips_a_frame_to_a_reader():
         publisher.close()
 
 
-def test_oversized_image_is_available_to_reconnecting_readers_after_a_reframe():
+def test_oversized_image_is_available_to_reconnecting_readers_after_a_reframe(monkeypatch):
     from solin.core.scenes.content_frame_publisher import SharedMemoryContentPublisher
 
     publisher = SharedMemoryContentPublisher(2, 2)
+    allocate = shared_memory.SharedMemory
+
+    def page_aligned_shared_memory(name=None, *, create=False, size=0, **options):
+        # The OS can back a small image with a full page.
+        if create:
+            size = (size + 4095) // 4096 * 4096
+        return allocate(name, create=create, size=size, **options)
+
+    monkeypatch.setattr(shared_memory, "SharedMemory", page_aligned_shared_memory)
     pixels = bytes(range(48))
     target = ContentImageFraming(1, 2, 2, ImageTransform(2, 0.25, 0), True)
     try:
