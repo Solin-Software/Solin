@@ -80,6 +80,7 @@ class ProgramContentController(QObject):
         self._published_presentation_session_id = -1
         self._published_image_transform_key: tuple[object, ...] | None = None
         self._blanked_media_epoch = -1
+        self._timer_blink = False
         self._yearly_widget = YearlyTextWidget(font_manager)
         self._timer_widget = CircularTimerWidget()
         for widget in (self._yearly_widget, self._timer_widget):
@@ -124,12 +125,12 @@ class ProgramContentController(QObject):
     def set_timer_blink(self, enabled: bool) -> None:
         if self._closed:
             return
-        self._timer_widget.set_blink(bool(enabled))
         state = self._session.state
-        if state.get("type") == "timer" and state.get("presentation") == (
-            MediaCountdownPresentation.CIRCULAR.value
-        ):
-            self._render_widget(self._timer_widget)
+        if state.get("type") != "timer":
+            return
+        self._publish_projection_identity(self._session.presentation_session_id)
+        self._timer_blink = bool(enabled)
+        self._render_timer(state)
 
     def refresh(self) -> None:
         if self._closed:
@@ -185,6 +186,7 @@ class ProgramContentController(QObject):
     def _publish_projection_identity(self, media_epoch: int) -> None:
         if media_epoch == self._published_presentation_session_id:
             return
+        self._timer_blink = False
         self._media_epoch_sink(media_epoch)
         self._published_presentation_session_id = media_epoch
 
@@ -267,6 +269,7 @@ class ProgramContentController(QObject):
         self._yeartext_reloaded(path, self._yeartext_image_revision)
 
     def _render_timer(self, state: Mapping[str, Any]) -> None:
+        self._publish_projection_identity(self._session.presentation_session_id)
         remaining = state.get("remaining")
         total = state.get("total", 1)
         if not isinstance(remaining, int) or isinstance(remaining, bool):
@@ -286,9 +289,11 @@ class ProgramContentController(QObject):
                 quote, reference, api_code = "", "", ""
             self._yearly_widget.set_text(quote, reference, api_code)
             self._yearly_widget.set_countdown(remaining, total)
+            self._yearly_widget.set_countdown_blink(self._timer_blink)
             self._render_widget(self._yearly_widget)
             return
         self._timer_widget.update_data(remaining, total)
+        self._timer_widget.set_blink(self._timer_blink)
         self._render_widget(self._timer_widget)
 
     def _render_widget(self, widget: QWidget) -> None:

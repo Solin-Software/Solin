@@ -12,9 +12,6 @@ from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QMessageBox
 
-from ..core.foundation.constants import (
-    ALLOW_ZOOM_PAN_ON_LIVE_TAB,
-)
 from ..core.media.duration import normalize_duration_ticks
 from ..core.media.formats import MediaKind, media_kind_from_path
 from ..core.media.playback_request import (
@@ -386,12 +383,8 @@ class MediaProjectionController:
             for projection_window in context.projection_windows():
                 projection_window.clear()
             live_tab_title = _tr(_LIVE_TAB_SOURCE)
-            context.projection_bar.activate_image(live_tab_title)
-            context.projection_bar.hide_add_to_destination_action()
-            context.projection_bar.set_live_tab_mode(True)
+            context.projection_bar.activate_browser_tab(live_tab_title)
             self._session.set_state({"type": "browser", "title": live_tab_title})
-            if not ALLOW_ZOOM_PAN_ON_LIVE_TAB:
-                context.projection_bar.preview_content.set_image_mode(False)
             self._handlers.update_projection_status(
                 True,
                 live_tab_title,
@@ -403,7 +396,6 @@ class MediaProjectionController:
                 projection_window.show_image_from_qimage(frame, cache_pixmap=False)
             else:
                 projection_window.show_image_from_pixmap(frame)
-        context.projection_bar.update_tab_live_preview(frame)
         context.content_frame_sink(frame)
 
     def on_image_apply_transform(self, zoom: float, norm_x: float, norm_y: float) -> None:

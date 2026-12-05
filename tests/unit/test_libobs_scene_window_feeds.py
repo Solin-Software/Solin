@@ -16,9 +16,10 @@ class _Feed:
         self.configured: list[tuple] = []
         self.shutdowns = 0
 
-    def configure(self, descriptor, scene_ids, cell_width, cell_height) -> None:
+    def configure(self, descriptor, scene_ids, cell_width, cell_height) -> bool:
         self.configured.append((descriptor, scene_ids, cell_width, cell_height))
         self.scene_ids = tuple(scene_ids) if descriptor is not None else ()
+        return True
 
     def shutdown(self) -> None:
         self.shutdowns += 1
@@ -139,6 +140,28 @@ def test_scene_window_feeds_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None
 
     assert results == [True, True, False]
     assert len(created) == 2
+
+
+def test_feed_attachment_failure_is_rejected_and_frees_capacity(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(libobs_sidecar, "_MAXIMUM_SCENE_WINDOW_FEEDS", 1)
+    engine, cards, created = _engine()
+    configure = _Feed.configure
+
+    def configure_if_available(self, descriptor, scene_ids, cell_width, cell_height):
+        if scene_ids == ("unavailable",):
+            return False
+        return configure(self, descriptor, scene_ids, cell_width, cell_height)
+
+    monkeypatch.setattr(_Feed, "configure", configure_if_available)
+    failed = engine._handle_set_thumbnail_egress(
+        _request(_feed_payload(scene_window_channel("unavailable"), ("unavailable",)))
+    )
+    assert not failed.payload["applied"]
+    assert engine._scene_render_feeds() == (cards,)
+    assert created[0].shutdowns == 1
+
+    attached = engine._handle_set_thumbnail_egress(_request(_feed_payload(scene_window_channel("available"))))
+    assert attached.payload["applied"]
 
 
 def test_shutdown_releases_every_scene_window_feed() -> None:

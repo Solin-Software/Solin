@@ -14880,4 +14880,11 @@ Stop the projection and try again.</source>
 Зупиніть проекцію та спробуйте знову.</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Попередній перегляд недоступний</translation>
+    </message>
+</context>
 </TS>

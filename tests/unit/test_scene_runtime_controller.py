@@ -47,6 +47,7 @@ from solin.core.scenes.engine import (
     SceneSourcePreview,
     SourceHealthEvent,
     SourceHealthStatus,
+    scene_window_channel,
 )
 from solin.core.scenes.model import (
     DELIVERY_BUSES,
@@ -266,6 +267,7 @@ class _Engine:
         self.preparation_content_source_kinds: list[ContentSourceKind] = []
         self.video_ready = True
         self.cleared_content_epochs: list[int] = []
+        self.offscreen_frame_epochs: list[int] = []
         self.takes: list[tuple[str, ScenePreparation]] = []
         self.outputs: list[tuple[str, BusId, bool]] = []
         self.renders: list[tuple[str, BusId, bool]] = []
@@ -375,13 +377,19 @@ class _Engine:
             )
         )
 
-    def clear_content_presentation(
-        self, content_media_epoch: int, *, document_revision: int,
+    def set_content_presentation(
+        self, content_media_epoch: int, *, source_kind: ContentSourceKind, document_revision: int,
         request_id: str, sequence: int, deadline_ms: int,
     ) -> Future[SceneEngineAck]:
         assert deadline_ms > 0
-        self.cleared_content_epochs.append(content_media_epoch)
+        if source_kind is ContentSourceKind.IDLE:
+            self.cleared_content_epochs.append(content_media_epoch)
+        elif source_kind is ContentSourceKind.FRAMES:
+            self.offscreen_frame_epochs.append(content_media_epoch)
         return _completed(self._ack(request_id, sequence, document_revision))
+
+    def set_thumbnail_egress(self, *_args, request_id, sequence, **_kwargs):
+        return _completed(self._ack(request_id, sequence, 0))
 
     def prepare_scene(
         self,
@@ -4361,7 +4369,7 @@ def test_failed_content_clear_is_not_remembered_as_accepted(request, monkeypatch
         calls.append((epoch, arguments))
         return pending
 
-    monkeypatch.setattr(engine, "clear_content_presentation", clear)
+    monkeypatch.setattr(engine, "set_content_presentation", clear)
     projection.set_type("idle")
     controller._reconcile_desired(prepare=True)
     assert len(calls) == 1  # an in-flight publication is never duplicated
@@ -4373,8 +4381,7 @@ def test_failed_content_clear_is_not_remembered_as_accepted(request, monkeypatch
             arguments["request_id"], arguments["sequence"], arguments["document_revision"],
         ), applied=False, error_code="source_unavailable"))
     _deliver_controller_results(controller)
-    assert controller._empty_content_sent is None
-    monkeypatch.setattr(engine, "clear_content_presentation", _Engine.clear_content_presentation.__get__(engine))
+    monkeypatch.setattr(engine, "set_content_presentation", _Engine.set_content_presentation.__get__(engine))
     controller._reconcile_desired(prepare=True)
     _deliver_controller_results(controller)
     assert engine.cleared_content_epochs == [projection.session_id]
@@ -4397,7 +4404,7 @@ def test_engine_recovery_republishes_empty_content_and_ignores_previous_generati
         requests.append((epoch, future, ack))
         return future
 
-    monkeypatch.setattr(engine, "clear_content_presentation", clear)
+    monkeypatch.setattr(engine, "set_content_presentation", clear)
     projection.set_type("idle")
     assert len(requests) == 1
     engine.emit_health(SceneEngineStatus.DEGRADED)
@@ -4406,15 +4413,14 @@ def test_engine_recovery_republishes_empty_content_and_ignores_previous_generati
     engine.emit_health(SceneEngineStatus.READY)
     _deliver_controller_results(controller)
     assert len(requests) == 2
+    last_publication = controller._canonical_content_sent
     requests[0][1].set_result(requests[0][2])
     _deliver_controller_results(controller)
-    assert controller._empty_content_sent is None
+    assert controller._canonical_content_sent == last_publication
     requests[1][1].set_result(requests[1][2])
     _deliver_controller_results(controller)
-    assert controller._empty_content_sent == (
-        engine.generation, projection.session_id, controller._engine_document_revision,
-        controller._idle_applied_revision,
-    )
+    controller._reconcile_desired(prepare=True)
+    assert len(requests) == 2  # the current process accepted the publication
 
 
 def test_superseded_clear_ack_cannot_mark_a_new_presentation_empty(request, monkeypatch) -> None:
@@ -4431,14 +4437,16 @@ def test_superseded_clear_ack_cannot_mark_a_new_presentation_empty(request, monk
         arguments.update(options)
         return pending
 
-    monkeypatch.setattr(engine, "clear_content_presentation", clear)
+    monkeypatch.setattr(engine, "set_content_presentation", clear)
     projection.set_type("idle")
     projection.set_type("image")
     pending.set_result(engine._ack(
         arguments["request_id"], arguments["sequence"], arguments["document_revision"],
     ))
     _deliver_controller_results(controller)
-    assert controller._empty_content_sent is None
+    publication = controller._canonical_content_sent
+    assert publication is not None
+    assert publication.epoch == projection.session_id and publication.source_kind is ContentSourceKind.FRAMES
     assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == CONTENT_SCENE_ID
 
 
@@ -5453,6 +5461,220 @@ def test_content_ingress_demand_follows_visible_routes_and_scene_sources(request
     assert changes == [True, False, True, False]
 
 
+@pytest.mark.parametrize("program_output", ["virtual_camera", "recording"])
+def test_operator_preview_does_not_run_ptz_for_an_inactive_program_bus(request, program_output) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    ptz = _PtzExecutor()
+    _documents, _runtime, controller = _runtime_controller(
+        request, engine, projection, request_ids=(), ptz=ptz,
+        document=_document_with_ptz_action(PtzTimeoutPolicy.KEEP_CURRENT),
+    )
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("browser")
+    target = OutputWindowTarget(
+        bus_id=BusId.MEDIA_WINDOWS, target_id="operator-preview", screen_id="primary",
+        native_handle=123, x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+    )
+
+    controller.set_window_targets((target,))
+
+    assert not ptz.calls
+    assert controller.applied_scene(BusId.MEDIA_WINDOWS) == CONTENT_SCENE_ID
+    if program_output == "recording":
+        controller.set_program_recording_required(True)
+    else:
+        controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    assert len(ptz.calls) == 1
+    ptz.futures[0].set_result(_ptz_result(PtzRecallStatus.SUCCEEDED))
+    _deliver_controller_results(controller)
+    assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == CONTENT_SCENE_ID
+
+
+def test_closing_a_frame_route_before_prepare_ack_skips_ptz(request, monkeypatch) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    ptz = _PtzExecutor()
+    _documents, _runtime, controller = _runtime_controller(
+        request, engine, projection, request_ids=(), ptz=ptz,
+        document=_document_with_ptz_action(PtzTimeoutPolicy.KEEP_CURRENT),
+    )
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    native_prepare = engine.prepare_scene
+    pending: Future[ScenePreparation] = Future()
+    prepared = []
+
+    def prepare(*args, **kwargs):
+        prepared.append(native_prepare(*args, **kwargs).result())
+        return pending
+
+    monkeypatch.setattr(engine, "prepare_scene", prepare)
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    assert len(prepared) == 1
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, False)
+    pending.set_result(prepared[0])
+    _deliver_controller_results(controller)
+
+    assert not ptz.calls
+    assert not engine.takes
+
+
+@pytest.mark.parametrize("outcome", ["rejected", "superseded", "timeout"])
+def test_unaccepted_thumbnail_subscription_leaves_ingress_disabled(request, monkeypatch, outcome) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    response: Future[SceneEngineAck] = Future()
+    options = {}
+
+    def configure(*_args, **kwargs):
+        options.update(kwargs)
+        return response
+
+    monkeypatch.setattr(engine, "set_thumbnail_egress", configure)
+
+    assert controller.set_thumbnail_egress(_preview_egress_descriptor(), (CONTENT_SCENE_ID,), 320, 180)
+    assert not controller.content_ingress_required
+    ack = engine._ack(options["request_id"], options["sequence"], 0)
+    if outcome == "rejected":
+        response.set_result(replace(ack, applied=False, error_code="thumbnail_egress_failed"))
+    elif outcome == "timeout":
+        response.set_exception(SceneEngineRequestTimeoutError("thumbnail subscription timed out"))
+    else:
+        monkeypatch.setattr(engine, "set_thumbnail_egress", _Engine.set_thumbnail_egress.__get__(engine))
+        controller.set_thumbnail_egress(None, (), 0, 0)
+        controller.set_thumbnail_egress(_preview_egress_descriptor(), (CAMERA_SCENE_ID,), 320, 180)
+        response.set_result(ack)
+    _deliver_controller_results(controller)
+
+    assert not controller.content_ingress_required
+    assert not engine.offscreen_frame_epochs
+
+
+def test_closed_frame_route_reuses_published_content_for_thumbnail_feed(request) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    projection.set_type("image")
+    _deliver_controller_results(controller)
+    assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == CONTENT_SCENE_ID
+    controller.set_thumbnail_egress(_preview_egress_descriptor(), (CONTENT_SCENE_ID,), 320, 180)
+
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, False)
+    _deliver_controller_results(controller)
+    assert controller.content_ingress_required
+    assert not engine.offscreen_frame_epochs
+
+    controller.set_content_ingress(_content_ingress_descriptor(generation=2))
+    _deliver_controller_results(controller)
+    assert engine.offscreen_frame_epochs == [projection.session_id]
+
+
+def test_thumbnail_feeds_request_content_even_without_delivery_outputs(request) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    changes = []
+    controller.content_ingress_demand_changed.connect(changes.append)
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    descriptor = _preview_egress_descriptor()
+
+    assert controller.set_thumbnail_egress(descriptor, (CAMERA_SCENE_ID,), 320, 180)
+    assert not controller.content_ingress_required
+    assert not engine.preparations
+    assert controller.set_thumbnail_egress(descriptor, (CAMERA_SCENE_ID, CONTENT_SCENE_ID), 320, 180)
+    assert controller.content_ingress_required
+    _deliver_controller_results(controller)
+    assert not engine.preparations
+    assert engine.offscreen_frame_epochs == [projection.session_id]
+
+    target = OutputWindowTarget(
+        bus_id=BusId.MEDIA_WINDOWS, target_id="operator-preview", screen_id="primary",
+        native_handle=123, x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+    )
+    controller.set_window_targets((target,))
+    assert controller.applied_scene(BusId.MEDIA_WINDOWS) == CONTENT_SCENE_ID
+    controller.set_window_targets(())
+    engine.preparations.clear()
+
+    assert controller.set_thumbnail_egress(
+        descriptor, (CONTENT_SCENE_ID,), 320, 180, channel_id=scene_window_channel(CONTENT_SCENE_ID),
+    )
+    controller.set_thumbnail_egress(None, (), 320, 180)
+    assert controller.content_ingress_required
+    engine.emit_health(SceneEngineStatus.STOPPED)
+    _deliver_controller_results(controller)
+    assert not controller.content_ingress_required
+    engine.generation = "engine-generation-2"
+    engine.emit_health(SceneEngineStatus.READY)
+    _deliver_controller_results(controller)
+    assert not controller.content_ingress_required
+    assert controller.set_thumbnail_egress(
+        descriptor, (CONTENT_SCENE_ID,), 320, 180, channel_id=scene_window_channel(CONTENT_SCENE_ID),
+    )
+    _deliver_controller_results(controller)
+    assert not engine.preparations
+    assert engine.offscreen_frame_epochs == [projection.session_id] * 2
+    engine.emit_health(SceneEngineStatus.STOPPED)
+    _deliver_controller_results(controller)
+    assert not controller.set_thumbnail_egress(
+        None, (), 0, 0, channel_id=scene_window_channel(CONTENT_SCENE_ID),
+    )
+    assert not controller.content_ingress_required
+    assert changes == [True, False, True, False]
+
+
+@pytest.mark.parametrize("failure", ["source_unavailable", "timeout"])
+def test_reopening_thumbnail_feed_retries_a_publication_interrupted_by_hide(
+    request, monkeypatch, failure,
+) -> None:
+    projection = _Projection()
+    engine = _Engine()
+    _documents, _runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.set_content_ingress(_content_ingress_descriptor(generation=1))
+    controller.start_engine()
+    projection.set_type("image")
+    descriptor = _preview_egress_descriptor()
+    original = engine.set_content_presentation
+    pending: Future[SceneEngineAck] = Future()
+    rejection = None
+
+    def publish(epoch, **options):
+        nonlocal rejection
+        if rejection is not None:
+            return original(epoch, **options)
+        rejection = replace(engine._ack(
+            options["request_id"], options["sequence"], options["document_revision"],
+        ), applied=False, error_code="source_unavailable")
+        return pending
+
+    monkeypatch.setattr(engine, "set_content_presentation", publish)
+    controller.set_thumbnail_egress(descriptor, (CONTENT_SCENE_ID,), 320, 180)
+    controller.set_thumbnail_egress(None, (), 0, 0)
+    controller.set_thumbnail_egress(descriptor, (CONTENT_SCENE_ID,), 320, 180)
+    assert rejection is not None
+    if failure == "timeout":
+        pending.set_exception(SceneEngineRequestTimeoutError("frame publication timed out"))
+    else:
+        pending.set_result(rejection)
+    _deliver_controller_results(controller)
+
+    assert engine.offscreen_frame_epochs == [projection.session_id]
+    assert controller.last_engine_error_code == ""
+    assert not engine.takes
+
+
 def test_raw_native_window_target_is_independent_from_authored_scenes(request) -> None:
     engine = _Engine()
     _documents, _runtime, controller = _runtime_controller(
@@ -6323,9 +6545,9 @@ def test_idle_config_confirmation_prepares_idle_at_same_scene_and_epoch(request)
             super().__init__()
             self.presentation_commands = []
 
-        def clear_content_presentation(self, epoch, **options):
+        def set_content_presentation(self, epoch, **options):
             self.presentation_commands.append(("canonical", epoch))
-            return super().clear_content_presentation(epoch, **options)
+            return super().set_content_presentation(epoch, **options)
 
         def prepare_scene(self, bus_id, scene_id, **options):
             self.presentation_commands.append(("prepare", bus_id))

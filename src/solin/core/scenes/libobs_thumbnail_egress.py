@@ -80,16 +80,18 @@ class LibobsThumbnailEgress:
         scene_ids: tuple[str, ...],
         cell_width: int,
         cell_height: int,
-    ) -> None:
-        """Attach to the app's atlas block, or detach when it goes away."""
+    ) -> bool:
+        """Report whether the atlas was attached or the old feed was detached."""
         with self._lifecycle_lock:
-            if not self._closed:
-                self._configure(descriptor, scene_ids, cell_width, cell_height)
+            return not self._closed and self._configure(descriptor, scene_ids, cell_width, cell_height)
 
     def _configure(
         self, descriptor: object, scene_ids: tuple[str, ...],
         cell_width: int, cell_height: int,
-    ) -> None:
+    ) -> bool:
+        if descriptor is None:
+            self._detach()
+            return True
         if (
             not isinstance(descriptor, dict)
             or descriptor.get("transport") != SHARED_MEMORY_BGRA
@@ -98,13 +100,13 @@ class LibobsThumbnailEgress:
             or cell_height <= 0
         ):
             self._detach()
-            return
+            return False
         token = str(descriptor.get("handle_token") or "")
         width = int(descriptor.get("width") or 0)
         height = int(descriptor.get("height") or 0)
         if not token or width <= 0 or height <= 0:
             self._detach()
-            return
+            return False
         with self._lock:
             same = (
                 self._writer is not None
@@ -113,13 +115,13 @@ class LibobsThumbnailEgress:
                 and self._cell == (cell_width, cell_height)
             )
         if same:
-            return
+            return True
         self._detach()
         try:
             writer = SharedFrameChannelWriter(width, height, name=token, create=False)
         except Exception:  # noqa: BLE001 - the app may not have created the block yet
             log.warning("could not attach the thumbnail writer to %r", token, exc_info=True)
-            return
+            return False
         with self._lock:
             self._writer = writer
             self._handle_token = token
@@ -141,6 +143,8 @@ class LibobsThumbnailEgress:
         except Exception:  # noqa: BLE001 - roll back partial native registration
             log.warning("could not register thumbnail render callback", exc_info=True)
             self._detach()
+            return False
+        return True
 
     # ── show refs ──────────────────────────────────────────────────────────
 

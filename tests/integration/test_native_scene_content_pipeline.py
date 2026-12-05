@@ -603,6 +603,63 @@ def _create_native_transition_engine(tmp_path: Path) -> SubprocessSceneEngine:
     return SubprocessSceneEngine(replace(config, arguments=(str(script),)))
 
 
+@pytest.mark.parametrize("pinned", [False, True], ids=["auto-routes", "pinned-other-scene"])
+def test_thumbnail_only_applies_image_opened_before_its_feed(
+    tmp_path: Path, scene_workspace_factory, qt_object_owner: QObject, pinned: bool,
+) -> None:
+    paths = ProfilePaths.from_roots(
+        data_dir=tmp_path / "data", cache_dir=tmp_path / "cache", profile_id="image-thumbnails",
+    )
+    paths.ensure_dirs()
+    workspace = scene_workspace_factory(paths, seed_names=_seed_names())
+    base_scene_id = _select_black_return_scene(workspace)
+    content_scene_id = workspace.documents.program_media_scene_id
+    if pinned:
+        for bus_id in (BusId.MEDIA_WINDOWS, BusId.VIRTUAL_CAMERA):
+            workspace.runtime.take_scene(bus_id, base_scene_id)
+
+    projection = ProjectionSession()
+    engine = _create_native_transition_engine(tmp_path)
+    ingress = ContentFrameIngressController(canvas_width=320, canvas_height=180)
+    ingress.set_enabled(False)
+    thumbnails = _BgraEgress(160, 90, channel_id="solin-thumbnails")
+    controller = SceneRuntimeController(workspace, projection, engine=engine, parent=qt_object_owner)
+    controller.content_ingress_demand_changed.connect(ingress.set_enabled)
+    application = QCoreApplication.instance()
+    assert application is not None
+    probe = _PixelWaitProbe()
+
+    def thumbnail_is_green() -> bool:
+        frame = probe.read_latest(thumbnails)
+        return frame is not None and _bgra_pixel(frame, 80, 45) == bytes((0, 255, 0, 255))
+
+    try:
+        controller.set_content_ingress(ingress.descriptor)
+        controller.start_engine()
+        assert _wait_for(lambda: bool(controller.applied_scenes), application=application, timeout=15)
+        projection.set_state({"type": "image"})
+        ingress.begin_presentation(projection.presentation_session_id)
+        image = QImage(160, 90, QImage.Format.Format_ARGB32)
+        image.fill(QColor("#00ff00"))
+        ingress.submit_frame(image)
+        assert not ingress.enabled
+        assert controller.last_engine_error_code == ""
+
+        assert controller.set_thumbnail_egress(thumbnails.descriptor, (content_scene_id,), 160, 90)
+        assert _wait_for(thumbnail_is_green, application=application, timeout=10), probe
+        assert ingress.enabled
+        assert controller.last_engine_error_code == ""
+        assert controller.applied_scene(BusId.MEDIA_WINDOWS) == base_scene_id
+        assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == base_scene_id
+
+        controller.set_thumbnail_egress(None, (), 0, 0)
+        assert not ingress.enabled
+    finally:
+        controller.close()
+        ingress.close()
+        thumbnails.close()
+
+
 @pytest.mark.parametrize(
     "transition",
     [TransitionSpec(TransitionKind.CUT, 0), TransitionSpec(TransitionKind.DISSOLVE, 600),

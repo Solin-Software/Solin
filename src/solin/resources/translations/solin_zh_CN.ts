@@ -14786,4 +14786,11 @@ Stop the projection and try again.</source>
 请先停止投影，然后重试。</translation>
     </message>
 </context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>预览不可用</translation>
+    </message>
+</context>
 </TS>

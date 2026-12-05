@@ -397,8 +397,8 @@ def main() -> int:
             if mode == "idle_contract":
                 _record_idle(request, state, marker)
             _ack(request)
-        elif request.message_type == "clear_content_presentation":
-            if set(request.payload) != {"content_media_epoch"}:
+        elif request.message_type == "set_content_presentation":
+            if set(request.payload) != {"content_media_epoch", "content_source_kind"}:
                 return 73
             _ack(request)
             if mode == "write_on_listener_stop":

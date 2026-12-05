@@ -122,14 +122,6 @@ class _ProtectionStub(QObject):
         return False
 
 
-class _PreviewContentStub:
-    def __init__(self):
-        self.image_modes = []
-
-    def set_image_mode(self, enabled):
-        self.image_modes.append(enabled)
-
-
 class _ProjectionBarStub:
     def __init__(self, events=None):
         self.events = events
@@ -139,13 +131,10 @@ class _ProjectionBarStub:
         self.video_mode = False
         self.audio_mode = False
         self.projected_titles = []
-        self.hidden_add_to_destination = 0
-        self.live_tab_modes = []
-        self.tab_previews = []
+        self.browser_tabs = []
         self.initial_transforms = []
         self.projected_image_transforms = []
         self.image_activation_options = []
-        self.preview_content = _PreviewContentStub()
 
     def activate_video(self, title, keep_expanded=False, is_audio=False):
         self.videos.append((title, keep_expanded, is_audio))
@@ -184,14 +173,8 @@ class _ProjectionBarStub:
     def set_projected_title(self, title):
         self.projected_titles.append(title)
 
-    def hide_add_to_destination_action(self):
-        self.hidden_add_to_destination += 1
-
-    def set_live_tab_mode(self, enabled):
-        self.live_tab_modes.append(enabled)
-
-    def update_tab_live_preview(self, frame):
-        self.tab_previews.append(frame)
+    def activate_browser_tab(self, title):
+        self.browser_tabs.append(title)
 
 class _AutoKeyProjectionStub:
     def __init__(self, events=None):
@@ -1160,10 +1143,8 @@ def test_project_tab_frame_initializes_live_tab_once():
 
     assert window.projection_session.tab_projection_active is True
     assert not window.playback.queue.items
-    assert window.proj_bar.images[0][0] == "Browser — Live Tab"
-    assert window.proj_bar.hidden_add_to_destination == 1
-    assert window.proj_bar.live_tab_modes == [True]
-    assert window.proj_bar.tab_previews == [frame, frame]
+    assert window.proj_bar.browser_tabs == ["Browser — Live Tab"]
+    assert not window.proj_bar.images
     assert [projection_window.pixmaps for projection_window in window.windows] == [
         [frame, frame],
         [frame, frame],

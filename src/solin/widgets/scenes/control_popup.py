@@ -382,7 +382,7 @@ class SceneControlPopup(ToolbarPanel):
         controller.document_changed.connect(self._render)
         controller.desired_scenes_changed.connect(self._render)
         controller.applied_scenes_changed.connect(self._render)
-        controller.engine_ready_changed.connect(self._render)
+        controller.engine_ready_changed.connect(self._on_engine_ready_changed)
         controller.operational_state_changed.connect(self._render)
         controller.runtime_changed.connect(self._render)
         controller.output_health_changed.connect(self._render)
@@ -497,6 +497,11 @@ class SceneControlPopup(ToolbarPanel):
         card = self._scene_cards.get(scene_id)
         if card is not None:
             card.set_thumbnail(image)
+
+    def _on_engine_ready_changed(self, ready: bool) -> None:
+        if not ready:
+            self._thumbnail_sent = None
+        self._render()
 
     def _sync_thumbnail_feed(self) -> None:
         """Ask the engine for thumbnails of exactly the cards now on screen."""
@@ -927,11 +932,8 @@ class SceneControlPopup(ToolbarPanel):
         # transparent — the next open has to be visible.
         self._fade.stop()
         self.setWindowOpacity(1.0)
-        if not self._docked:
-            # Nobody is looking: stop paying for thumbnail renders.
-            self._thumbnails.stop()
-            self._controller.set_thumbnail_egress(None, (), 0, 0)
         super().hideEvent(event)
+        self._sync_thumbnail_feed()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
