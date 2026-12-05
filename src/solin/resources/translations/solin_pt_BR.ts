@@ -1110,6 +1110,22 @@
 <context>
     <name>AutoKeyEditorDialog</name>
     <message>
+        <source>Control Shortcut</source>
+        <translation>Atalho de controle</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Escolha uma ação do Solin e pressione o botão do controle que a executa. Também é possível clicar no campo e pressionar uma tecla.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Ação</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Pressione um botão do controle</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/SettingsShortcutDialog.qml" line="+53"/>
         <source>Automatic Shortcut</source>
         <translation>Atalho automático</translation>
@@ -8789,6 +8805,58 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
 <context>
     <name>SettingsWidget</name>
     <message>
+        <source>Control Shortcuts</source>
+        <translation>Atalhos de controle</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Executa ações do Solin com um controle de jogo ou atalhos do teclado.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Atalhos do teclado em segundo plano</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Os atalhos do teclado também funcionam quando outro aplicativo está em primeiro plano. Enquanto o Solin estiver aberto, outros aplicativos não poderão usar essas teclas. Os botões do controle sempre funcionam em segundo plano.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Adicionar atalho de controle</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Este atalho já executa “{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Esta ação não está mais disponível.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Funciona mesmo com outro aplicativo em primeiro plano.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Funciona pelo controle, mesmo com outro aplicativo em primeiro plano.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Funciona enquanto uma janela do Solin estiver ativa.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Outro aplicativo já usa este atalho; por isso, ele só funciona enquanto uma janela do Solin estiver ativa.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Outro atalho de controle já usa esta tecla.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Este atalho não pode ser usado.</translation>
+    </message>
+    <message>
         <location filename="../../qml/Solin/SettingsView.qml" line="+115"/>
         <source>Settings</source>
         <translation>Configurações</translation>
@@ -14890,6 +14958,81 @@ Os itens dentro dela serão mantidos.</translation>
 Stop the projection and try again.</source>
         <translation>Não é possível remover &quot;{title}&quot; enquanto está em reprodução.
 Pare a projeção e tente novamente.</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Mídia: reproduzir / pausar</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Mídia: próximo item</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Mídia: item anterior</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Mídia: parar projeção</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projeção: ligar / desligar telas</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Cronômetro: iniciar próxima parte</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Cronômetro: parar parte atual</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programa</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projeção</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: próxima cena</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: cena anterior</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: cena “{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>cena excluída</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Botão {number} do controle</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Direcional do controle: cima</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Direcional do controle: baixo</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Direcional do controle: esquerda</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Direcional do controle: direita</translation>
     </message>
 </context>
 </TS>

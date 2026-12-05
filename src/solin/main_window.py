@@ -331,6 +331,7 @@ class MainWindow(QWidget):
         self._zoom_settings = profile_settings_bundle.zoom
         self._auto_share_settings = profile_settings_bundle.auto_share
         self._auto_key_settings = profile_settings_bundle.auto_key
+        self._control_shortcut_settings = profile_settings_bundle.control_shortcut
         self._media_settings = profile_settings_bundle.media
         self._browser_settings = profile_settings_bundle.browser
         self._projection_playback_settings = profile_settings_bundle.projection_playback
@@ -784,6 +785,7 @@ class MainWindow(QWidget):
                 zoom_settings=self._zoom_settings,
                 auto_share_settings=self._auto_share_settings,
                 auto_key_settings=self._auto_key_settings,
+                control_shortcut_settings=self._control_shortcut_settings,
                 media_settings=self._media_settings,
                 playback_protection=self.playback_protection,
                 browser_settings=self._browser_settings,
@@ -1164,6 +1166,7 @@ class MainWindow(QWidget):
         startup_resources = self._bootstrap_controller.prepare_before_show()
         self._monitor_popup = startup_resources.monitor_popup
         self._ipc_controller = startup_resources.ipc_controller
+        self._control_shortcuts = self._create_control_shortcuts()
         self._shutdown_controller = ShutdownController(
             ShutdownDependencies(
                 projection_session=self.projection_session,
@@ -1964,11 +1967,65 @@ class MainWindow(QWidget):
         self._closing = True
 
         self._close_media_destinations()
+        control_shortcuts = getattr(self, "_control_shortcuts", None)
+        if control_shortcuts is not None:
+            control_shortcuts.shutdown()
+        gamepad_reader = getattr(self, "_gamepad_reader", None)
+        if gamepad_reader is not None:
+            gamepad_reader.stop()
         if self._shutdown_controller is not None:
             self._shutdown_controller.shutdown()
         release_asset = getattr(self, "_release_projection_asset", None)
         if release_asset is not None:
             release_asset()
+
+    def _create_control_shortcuts(self):
+        """Keys (e.g. from a game-controller mapper) that run Solin actions."""
+        if self._control_shortcut_settings is None:
+            return None
+        from .controllers.control_shortcut_controller import (
+            ControlActionExecutor,
+            ControlActionTargets,
+            ControlShortcutController,
+        )
+
+        executor = ControlActionExecutor(
+            ControlActionTargets(
+                projection_session=self.projection_session,
+                projection_playback=self._projection_playback,
+                media_projection=self._media_projection,
+                projection_stop=self._projection_stop,
+                projection_screens=self._projection_targets,
+                timer_operations=self.timer_operations,
+                scene_runtime=self.scene_runtime,
+            )
+        )
+        from .controllers.gamepad_input import create_gamepad_reader
+
+        integrations = self.settings_widget.integrations
+        controller = ControlShortcutController(
+            self._control_shortcut_settings,
+            executor.execute,
+            self,
+            self,
+            capture_gamepad=integrations.capture_controller_button,
+        )
+        self._gamepad_reader = create_gamepad_reader(self)
+        if self._gamepad_reader is not None:
+            self._gamepad_reader.pressed.connect(controller.handle_gamepad)
+            self._gamepad_reader.start()
+
+        def publish_scenes(*_args) -> None:
+            integrations.set_control_scenes(
+                [(scene.id, scene.name) for scene in self.scene_runtime.document.scenes]
+            )
+
+        controller.status_changed.connect(integrations.set_control_shortcut_status)
+        integrations.control_shortcuts_changed.connect(controller.refresh)
+        self.scene_runtime.document_changed.connect(publish_scenes)
+        publish_scenes()
+        controller.refresh()
+        return controller
 
     def commit_construction(self) -> None:
         if self._construction_finalized:

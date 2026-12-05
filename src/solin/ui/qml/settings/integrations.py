@@ -15,14 +15,25 @@ from solin.core.integrations.automation.auto_key_actions import (
     AutoKeyAction,
     available_auto_key_events,
 )
+from solin.core.integrations.automation.control_shortcuts import (
+    ControlShortcut,
+    is_gamepad_trigger,
+    parse_control_action,
+)
 from solin.core.integrations.automation.obs import OBSConnectionState
 from solin.core.integrations.automation.settings import (
     AutoKeySettingsStore,
     AutoShareSettingsStore,
+    ControlShortcutSettingsStore,
     OBSSettingsStore,
     ZoomSettingsStore,
 )
 from solin.ui.auto_key_labels import auto_key_event_label
+from solin.ui.control_shortcut_labels import (
+    control_action_label,
+    control_action_options,
+    control_trigger_label,
+)
 from solin.ui.obs_status_text import translated_obs_status_text
 
 from .domain import SettingsDomain
@@ -37,6 +48,7 @@ class IntegrationSettings(SettingsDomain):
 
     zoom_enabled_toggled = Signal(bool)
     obs_stream_config_changed = Signal()
+    control_shortcuts_changed = Signal()
 
     def __init__(
         self,
@@ -49,6 +61,7 @@ class IntegrationSettings(SettingsDomain):
         auto_key_settings: AutoKeySettingsStore,
         auto_share_accessibility_trusted: Callable[[], bool],
         target_picker_factory: Callable[..., Any],
+        control_shortcut_settings: ControlShortcutSettingsStore | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -60,6 +73,9 @@ class IntegrationSettings(SettingsDomain):
         self._auto_key_settings = auto_key_settings
         self._accessibility_trusted = auto_share_accessibility_trusted
         self._target_picker_factory = target_picker_factory
+        self._control_settings = control_shortcut_settings
+        self._control_scenes: list[tuple[str, str]] = []
+        self._control_status: dict[str, str] = {}
         self._closed = False
         self._overlay = None
         self._connections: list[tuple[Any, Callable]] = []
@@ -91,6 +107,11 @@ class IntegrationSettings(SettingsDomain):
             autoShareEnabled=auto_share_settings.is_enabled(),
             shareHotkey=auto_share_settings.ensure_hotkey(), shareTargetBusy=False,
             autoKeysEnabled=auto_key_settings.is_enabled(),
+            controlKeysAvailable=control_shortcut_settings is not None,
+            controlKeysBackground=bool(control_shortcut_settings
+                                       and control_shortcut_settings.background_enabled()),
+            controlKeysBackgroundAvailable=False,
+            shortcutControlMode=False, shortcutSequenceLabel="", shortcutCaptureSerial=0,
             shortcutEditorOpen=False, shortcutShareMode=False, shortcutId="",
             shortcutEvent=AUTO_KEY_EVENTS[0], shortcutSequence="", shortcutEnabled=True,
             shortcutError="",
@@ -128,12 +149,14 @@ class IntegrationSettings(SettingsDomain):
         if key in {"shortcutEvent", "shortcutSequence", "shortcutEnabled"}:
             if not self._state["shortcutEditorOpen"]:
                 return
-            if key == "shortcutEvent" and value not in available_auto_key_events(sys.platform):
+            if key == "shortcutEvent" and not self._editor_choice_allowed(value):
                 return
             if key == "shortcutSequence":
-                value = self._canonical_sequence(str(value))
-            self.publish(**{key: bool(value) if key == "shortcutEnabled" else value},
-                         shortcutError="")
+                value = self._editor_sequence(str(value))
+            update = {key: bool(value) if key == "shortcutEnabled" else value}
+            if key == "shortcutSequence":
+                update["shortcutSequenceLabel"] = control_trigger_label(value)
+            self.publish(**update, shortcutError="")
             return
         if key == "obsEnabled":
             self._obs_settings.set_enabled(bool(value))
@@ -162,6 +185,10 @@ class IntegrationSettings(SettingsDomain):
             self._auto_share_settings.set_enabled(bool(value))
         elif key == "autoKeysEnabled":
             self._auto_key_settings.set_enabled(bool(value))
+        elif (key == "controlKeysBackground" and self._control_settings is not None
+              and sys.platform == "win32"):
+            self._control_settings.set_background_enabled(bool(value))
+            self.control_shortcuts_changed.emit()
         else:
             raise ValueError(f"Unknown or unavailable integration field: {key}")
         self.publish(**{key: value}, feedback="", feedbackKind="")
@@ -176,12 +203,17 @@ class IntegrationSettings(SettingsDomain):
             "configureShareTarget": self._configure_share_target,
             "openAccessibility": self._open_accessibility,
             "addShortcut": self._open_shortcut,
+            "addControlShortcut": self._open_control_shortcut,
             "editShareHotkey": lambda: self._open_shortcut(share=True),
             "saveShortcut": self._save_shortcut,
             "cancelShortcut": self._cancel_shortcut,
         }
         try:
-            if action.startswith("editShortcut:"):
+            if action.startswith("editControlShortcut:"):
+                self._open_control_shortcut(action.split(":", 1)[1])
+            elif action.startswith("deleteControlShortcut:"):
+                self._delete_control_shortcut(action.split(":", 1)[1])
+            elif action.startswith("editShortcut:"):
                 self._open_shortcut(action.split(":", 1)[1])
             elif action.startswith("deleteShortcut:"):
                 action_id = action.split(":", 1)[1]
@@ -329,6 +361,20 @@ class IntegrationSettings(SettingsDomain):
             return ""
         return QKeySequence(sequence[0]).toString(QKeySequence.SequenceFormat.PortableText)
 
+    def _editor_sequence(self, text: str) -> str:
+        if self._state.get("shortcutControlMode") and is_gamepad_trigger(text):
+            return text
+        return self._canonical_sequence(text)
+
+    def capture_controller_button(self, trigger: str) -> bool:
+        """Record a controller press in the open control editor; True when consumed."""
+        if (self._closed or not self._state["shortcutEditorOpen"]
+                or not self._state["shortcutControlMode"]):
+            return False
+        self.setValue("shortcutSequence", trigger)
+        self.publish(shortcutCaptureSerial=self._state["shortcutCaptureSerial"] + 1)
+        return True
+
     @Slot(int, int)
     def captureShortcut(self, key: int, modifiers: int) -> None:  # noqa: N802
         if self._closed or not self._state["shortcutEditorOpen"]:
@@ -347,28 +393,102 @@ class IntegrationSettings(SettingsDomain):
         if action_id and action is None:
             return
         self.publish(
-            shortcutEditorOpen=True, shortcutShareMode=share, shortcutId=action_id,
+            shortcutEditorOpen=True, shortcutShareMode=share, shortcutControlMode=False,
+            shortcutId=action_id,
             shortcutEvent=action.event if action else AUTO_KEY_EVENTS[0],
             shortcutEventLabel=auto_key_event_label(action.event) if action else "",
             shortcutSequence=(self._auto_share_settings.hotkey() if share
                               else action.sequence if action else ""),
+            shortcutSequenceLabel=(self._auto_share_settings.hotkey() if share
+                                   else action.sequence if action else ""),
             shortcutEnabled=action.enabled if action else True, shortcutError="",
         )
 
     def _cancel_shortcut(self) -> None:
-        self.publish(shortcutEditorOpen=False, shortcutId="", shortcutSequence="", shortcutError="")
+        self.publish(shortcutEditorOpen=False, shortcutControlMode=False, shortcutId="",
+                     shortcutSequence="", shortcutSequenceLabel="", shortcutError="")
+
+    def _editor_choice_allowed(self, value: Any) -> bool:
+        if self._state["shortcutControlMode"]:
+            return value in {item["value"] for item in self._state.get("controlActions", [])}
+        return value in available_auto_key_events(sys.platform)
+
+    def _open_control_shortcut(self, shortcut_id: str = "") -> None:
+        if self._control_settings is None:
+            return
+        shortcut = next((item for item in self._control_settings.shortcuts()
+                         if item.id == shortcut_id), None)
+        if shortcut_id and shortcut is None:
+            return
+        self._refresh_control_shortcuts()
+        options = self._state["controlActions"]
+        action = shortcut.action if shortcut else (options[0]["value"] if options else "")
+        self.publish(
+            shortcutEditorOpen=True, shortcutShareMode=False, shortcutControlMode=True,
+            shortcutId=shortcut_id, shortcutEvent=action,
+            shortcutEventLabel=self._control_label(action),
+            shortcutSequence=shortcut.sequence if shortcut else "",
+            shortcutSequenceLabel=control_trigger_label(shortcut.sequence) if shortcut else "",
+            shortcutEnabled=shortcut.enabled if shortcut else True, shortcutError="",
+        )
+
+    def _delete_control_shortcut(self, shortcut_id: str) -> None:
+        if self._control_settings is None:
+            return
+        self._control_settings.save_shortcuts([
+            item for item in self._control_settings.shortcuts() if item.id != shortcut_id
+        ])
+        if self._state["shortcutControlMode"] and self._state["shortcutId"] == shortcut_id:
+            self._cancel_shortcut()
+        self._refresh_control_shortcuts()
+        self.control_shortcuts_changed.emit()
+
+    def _save_control_shortcut(self, sequence: str) -> bool:
+        """Return False when the editor must stay open."""
+        if self._control_settings is None:
+            return True
+        shortcut_id = self._state["shortcutId"]
+        action = self._state["shortcutEvent"]
+        shortcuts = self._control_settings.shortcuts()
+        existing = next((item for item in shortcuts if item.id == shortcut_id), None)
+        if shortcut_id and existing is None:
+            return True
+        # A binding to a deleted scene stays editable without offering it to new bindings.
+        if not self._editor_choice_allowed(action) and (
+            existing is None or existing.action != action
+        ):
+            return False
+        clash = next((item for item in shortcuts if item.id != shortcut_id
+                      and item.enabled and self._editor_sequence(item.sequence) == sequence),
+                     None)
+        if clash is not None and self._state["shortcutEnabled"]:
+            self.publish(shortcutError=QCoreApplication.translate(
+                "SettingsWidget", "This shortcut already runs “{action}”."
+            ).format(action=self._control_label(clash.action)))
+            return False
+        updated_shortcut = ControlShortcut(shortcut_id or uuid.uuid4().hex, action, sequence,
+                                           self._state["shortcutEnabled"])
+        updated = [updated_shortcut if item.id == shortcut_id else item for item in shortcuts]
+        if not shortcut_id:
+            updated.append(updated_shortcut)
+        self._control_settings.save_shortcuts(updated)
+        self.control_shortcuts_changed.emit()
+        return True
 
     def _save_shortcut(self) -> None:
         if not self._state["shortcutEditorOpen"]:
             return
-        sequence = self._canonical_sequence(self._state["shortcutSequence"])
+        sequence = self._editor_sequence(self._state["shortcutSequence"])
         if not sequence:
             self.publish(shortcutError=QCoreApplication.translate(
                 "SettingsWidget", "Press a shortcut before saving."
             ))
             return
         try:
-            if self._state["shortcutShareMode"]:
+            if self._state["shortcutControlMode"]:
+                if not self._save_control_shortcut(sequence):
+                    return
+            elif self._state["shortcutShareMode"]:
                 self._auto_share_settings.set_hotkey(sequence)
                 self.publish(shareHotkey=sequence)
             else:
@@ -395,8 +515,93 @@ class IntegrationSettings(SettingsDomain):
         except (ValueError, OSError, RuntimeError) as error:
             self.publish(shortcutError=str(error))
             return
+        control_mode = self._state["shortcutControlMode"]
         self._cancel_shortcut()
-        self._refresh_shortcuts()
+        if control_mode:
+            self._refresh_control_shortcuts()
+        else:
+            self._refresh_shortcuts()
+
+    def set_control_scenes(self, scenes: list[tuple[str, str]]) -> None:
+        """Scenes offered as control shortcut targets, as ``(scene_id, name)``."""
+        if self._closed:
+            return
+        scenes = [(str(scene_id), str(name)) for scene_id, name in scenes]
+        if scenes != self._control_scenes:
+            self._control_scenes = scenes
+            self._refresh_control_shortcuts()
+
+    def set_control_shortcut_status(self, status: dict) -> None:
+        if self._closed:
+            return
+        self._control_status = dict(status or {})
+        self._refresh_control_shortcuts()
+
+    def _control_label(self, action: str) -> str:
+        return control_action_label(action, dict(self._control_scenes))
+
+    def _control_status_text(self, shortcut: ControlShortcut) -> str:
+        ref = parse_control_action(shortcut.action)
+        if ref is None or (ref.scene_id and ref.scene_id not in dict(self._control_scenes)):
+            return QCoreApplication.translate(
+                "SettingsWidget", "This action is no longer available."
+            )
+        if not shortcut.enabled:
+            return ""
+        texts = {
+            "background": QCoreApplication.translate(
+                "SettingsWidget", "Works even when another app is in front."
+            ),
+            "controller": QCoreApplication.translate(
+                "SettingsWidget", "Works from the controller, even when another app is in front."
+            ),
+            "focused": QCoreApplication.translate(
+                "SettingsWidget", "Works while a Solin window is active."
+            ),
+            "conflict": QCoreApplication.translate(
+                "SettingsWidget",
+                "Another app already uses this shortcut, so it works only while a Solin "
+                "window is active.",
+            ),
+            "duplicate": QCoreApplication.translate(
+                "SettingsWidget", "Another control shortcut already uses this key."
+            ),
+            "invalid": QCoreApplication.translate(
+                "SettingsWidget", "This shortcut cannot be used."
+            ),
+        }
+        return texts.get(self._control_status.get(shortcut.id, ""), "")
+
+    def _refresh_control_shortcuts(self) -> None:
+        if self._control_settings is None:
+            self.publish(controlShortcuts=[], controlActions=[])
+            return
+        scene_ids = dict(self._control_scenes)
+        rows = []
+        shortcuts = self._control_settings.shortcuts()
+        for item in shortcuts:
+            ref = parse_control_action(item.action)
+            available = ref is not None and (not ref.scene_id or ref.scene_id in scene_ids)
+            rows.append(dict(
+                item.to_dict(),
+                eventLabel=self._control_label(item.action),
+                sequence=control_trigger_label(item.sequence),
+                available=available,
+                statusText=self._control_status_text(item),
+                editAction="editControlShortcut:" + item.id,
+                deleteAction="deleteControlShortcut:" + item.id,
+            ))
+        update: dict[str, Any] = {
+            "controlShortcuts": rows,
+            "controlActions": control_action_options(self._control_scenes),
+            # Only keyboard keys need the background choice; controllers always work.
+            "controlKeysBackgroundAvailable": sys.platform == "win32" and any(
+                not is_gamepad_trigger(item.sequence) for item in shortcuts
+            ),
+        }
+        if self._state.get("shortcutControlMode"):
+            update["shortcutEventLabel"] = self._control_label(self._state["shortcutEvent"])
+        self.publish(**update)
 
     def _refresh_shortcuts(self) -> None:
         available = available_auto_key_events(sys.platform)
@@ -480,6 +685,7 @@ class IntegrationSettings(SettingsDomain):
         self.refresh_runtime()
         self._refresh_ndi()
         self._refresh_shortcuts()
+        self._refresh_control_shortcuts()
 
     def cleanup(self) -> None:
         if self._closed:
