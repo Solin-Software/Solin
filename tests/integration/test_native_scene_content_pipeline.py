@@ -35,6 +35,7 @@ from solin.core.projection.application import ProjectionSession
 from solin.core.projection.image_framing import ImageTransform
 from solin.controllers.shared_memory_preview_egress import SharedMemoryPreviewEgressController
 from solin.core.scenes.content_frame_channel import (
+    ContentFrame,
     SharedFrameChannelReader,
     SharedFrameChannelWriter,
     _SEQ_OFFSET,
@@ -607,7 +608,7 @@ def _create_native_transition_engine(
 
 
 @pytest.mark.parametrize("scene_count", [2, MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE + 2])
-def test_remote_scene_atlas_preserves_aspect_cadence_and_independent_detach(
+def test_remote_scene_atlas_delivers_all_slices_and_detaches_independently(
     tmp_path: Path, scene_workspace_factory, qt_object_owner: QObject, scene_count: int,
 ) -> None:
     from io import BytesIO
@@ -634,11 +635,26 @@ def test_remote_scene_atlas_preserves_aspect_cadence_and_independent_detach(
         256, remote_scene_preview_atlas_height(scene_count, 144), channel_id=REMOTE_SCENE_PREVIEWS_CHANNEL,
     )
     local = _BgraEgress(160, 90, channel_id=scene_window_channel(scene_id))
-    edges: SimpleQueue[tuple[FrameEgressReadyEvent, float]] = SimpleQueue()
+    edges: SimpleQueue[FrameEgressReadyEvent] = SimpleQueue()
 
     def observe(event):
         if isinstance(event, FrameEgressReadyEvent) and event.channel_id == REMOTE_SCENE_PREVIEWS_CHANNEL:
-            edges.put((event, time.monotonic()))
+            edges.put(event)
+
+    def read_slice(index: int) -> ContentFrame:
+        deadline = time.monotonic() + 5
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                event = edges.get(timeout=remaining)
+            except Empty:
+                break
+            assert event.handle_token == previews.descriptor.handle_token
+            assert event.generation == previews.descriptor.generation
+            # Notifications wake the reader. The mapping holds the latest slice.
+            frame = previews._reader.read_latest(atlas=True)
+            if frame is not None and frame.atlas_start_index == index:
+                return frame
+        pytest.fail(f"Timed out waiting for remote preview atlas slice {index}")
 
     unsubscribe = engine.subscribe(observe)
     try:
@@ -652,28 +668,18 @@ def test_remote_scene_atlas_preserves_aspect_cadence_and_independent_detach(
             previews.descriptor, scene_ids, 256, 144, request_id="remote-feed",
             sequence=runtime._next_sequence(), deadline_ms=10_000, channel_id=REMOTE_SCENE_PREVIEWS_CHANNEL,
         ).result(15).applied
-        first_event, first_at = edges.get(timeout=5)
-        assert first_event.handle_token == previews.descriptor.handle_token
-        assert first_event.generation == previews.descriptor.generation
-        frame = previews._reader.read_latest(atlas=True)
+        frame = read_slice(0)
         if scene_count > MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE:
-            assert frame is not None and frame.atlas_start_index == 0
             assert (frame.width, frame.height) == (192, MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE * 144)
             assert _encode_atlas(frame, scene_ids) == dict.fromkeys(scene_ids[:MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE], b"")
-            edges.get(timeout=5)
-            frame = previews._reader.read_latest(atlas=True)
-            assert frame is not None and frame.atlas_start_index == MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE
-        assert frame is not None and (frame.width, frame.height) == (192, 288)
+            frame = read_slice(MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE)
+        assert (frame.width, frame.height) == (192, 288)
         frames = _encode_atlas(frame, scene_ids)
         assert frames.keys() == set(scene_ids[-2:])
         assert frames[scene_ids[-2]] == b"" and 0 < len(frames[scene_id]) <= 16 * 1024
         with Image.open(BytesIO(frames[scene_id])) as image:
             assert image.format == "JPEG" and image.size == (192, 144)
             assert image.getpixel((96, 72)) == pytest.approx((255, 0, 255), abs=4)
-        if scene_count <= MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE:
-            edges.get(timeout=5)
-        _, third_at = edges.get(timeout=5)
-        assert third_at - first_at >= 0.9
         assert engine.set_thumbnail_egress(
             None, (), 0, 0, request_id="detach-remote-feed", sequence=runtime._next_sequence(),
             deadline_ms=10_000, channel_id=REMOTE_SCENE_PREVIEWS_CHANNEL,

@@ -14,6 +14,7 @@ from solin.core.scenes import content_frame_channel, libobs_thumbnail_egress
 from solin.core.scenes.content_frame_channel import SharedFrameChannelReader, SharedFrameChannelWriter
 from solin.core.scenes.content_frame_consumer import SHARED_MEMORY_BGRA
 from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph
+from solin.core.scenes.libobs_sidecar import _REMOTE_PREVIEW_RENDER_INTERVAL_S
 
 
 class _Callbacks:
@@ -196,7 +197,9 @@ def remote_atlas(thumbnails, monkeypatch):
     on_frame = Mock()
     egress = libobs_thumbnail_egress.LibobsThumbnailEgress(
         thumbnails.runtime, thumbnails.resolver, before_render=graph.refresh_source_crops,
-        cadence=libobs_thumbnail_egress.ThumbnailRenderCadence(0.5, reset_on_reconfigure=False),
+        cadence=libobs_thumbnail_egress.ThumbnailRenderCadence(
+            _REMOTE_PREVIEW_RENDER_INTERVAL_S, reset_on_reconfigure=False,
+        ),
         fit_canvas=True, on_frame=on_frame, max_cells_per_frame=16,
     )
     scene_ids = tuple(f"scene-{index}" for index in range(18))
@@ -546,6 +549,21 @@ def test_bounded_atlas_wraps_after_publishing_partial_tail(thumbnails, remote_at
     thumbnails.callbacks.render()
     assert reader.read_latest(atlas=True) == first
     assert remote_atlas.on_frame.call_count == 3
+
+
+def test_remote_atlas_publishes_at_most_two_samples_per_second(thumbnails, remote_atlas):
+    thumbnails.callbacks.render()
+    first = remote_atlas.reader.read_latest(atlas=True)
+    assert first is not None and first.atlas_start_index == 0
+
+    thumbnails.clock.now += 0.49
+    thumbnails.callbacks.render()
+    assert remote_atlas.reader.read_latest(atlas=True) is None
+
+    thumbnails.clock.now += 0.02
+    thumbnails.callbacks.render()
+    tail = remote_atlas.reader.read_latest(atlas=True)
+    assert tail is not None and tail.atlas_start_index == 16
 
 
 def test_control_handoff_finishes_while_native_graphics_is_owned_before_callback(thumbnails):

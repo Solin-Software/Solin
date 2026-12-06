@@ -120,6 +120,21 @@ async def _demand(hub, changed, ids):
             await changed.wait()
 
 
+async def _in_flight_after_message(monkeypatch, hub, send):
+    processed = asyncio.get_running_loop().create_future()
+    receive = hub._receive
+
+    def observe(client, text):
+        accepted = receive(client, text)
+        processed.set_result(client.in_flight)
+        return accepted
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hub, "_receive", observe)
+        await send
+        return await asyncio.wait_for(processed, timeout=2)
+
+
 def _unpack(message):
     assert message.type is WSMsgType.BINARY
     (size,) = struct.unpack_from(">I", message.data)
@@ -148,7 +163,7 @@ def test_detailed_preview_stays_inside_the_wire_budget_with_real_jpeg():
         image.load()
 
 
-def test_latest_only_batches_enforce_ack_order_and_invalidate_context_and_readiness():
+def test_latest_only_batches_enforce_ack_order_and_invalidate_context_and_readiness(monkeypatch):
     async def verify():
         async with _host() as (hub, sessions, _scope, client, changed, _disabled):
             headers = _headers(sessions.create("operator").session_token)
@@ -172,11 +187,12 @@ def test_latest_only_batches_enforce_ack_order_and_invalidate_context_and_readin
                 assert not changed.is_set()
                 hub.publish(first.generation, {"a": b"skipped"})
                 hub.publish(first.generation, {"a": b"latest", "b": b"second"})
-                await socket.send_json({"type": "ack", "sequence": 2})
-                pending = asyncio.create_task(socket.receive(timeout=2))
-                assert not (await asyncio.wait({pending}, timeout=0.05))[0]
+                outstanding = await _in_flight_after_message(
+                    monkeypatch, hub, socket.send_json({"type": "ack", "sequence": 2}),
+                )
+                assert outstanding == 1
                 await socket.send_json({"type": "ack", "sequence": 1})
-                header, frames = _unpack(await pending)
+                header, frames = _unpack(await socket.receive(timeout=2))
                 assert header["sequence"] == 2 and frames == {"a": b"latest", "b": b"second"}
 
                 hub.set_context("context", ("a", "b"), False)
@@ -195,25 +211,25 @@ def test_latest_only_batches_enforce_ack_order_and_invalidate_context_and_readin
 
                 hub.set_context("next", ("b",), True)
                 assert hub.take_demand().scene_ids == ()
-                changed.clear()
-                await _subscribe(socket, ["a"], subscription=2)
-                with pytest.raises(TimeoutError):
-                    await asyncio.wait_for(changed.wait(), timeout=0.05)
+                await _in_flight_after_message(monkeypatch, hub, _subscribe(socket, ["b"], subscription=2))
+                assert hub.take_demand().scene_ids == ()
                 await _subscribe(socket, ["b"], context="next", subscription=3)
                 current = await _demand(hub, changed, ("b",))
-                await _subscribe(socket, [], context="next", subscription=2)
+                outstanding = await _in_flight_after_message(
+                    monkeypatch, hub, _subscribe(socket, [], context="next", subscription=2),
+                )
+                assert outstanding == 4
+                assert hub.take_demand() == current
                 hub.publish(current.generation, {"b": b"current collection"})
-                pending = asyncio.create_task(socket.receive(timeout=2))
-                assert not (await asyncio.wait({pending}, timeout=0.05))[0]
                 await socket.send_json({"type": "ack", "sequence": 4})
-                header, frames = _unpack(await pending)
+                header, frames = _unpack(await socket.receive(timeout=2))
                 assert header == {"contextId": "next", "subscriptionId": 3, "sequence": 5}
                 assert frames == {"b": b"current collection"}
 
     asyncio.run(verify())
 
 
-def test_preview_batches_cover_all_subscribed_scenes_without_clearing_unsampled_cards():
+def test_preview_batches_cover_all_subscribed_scenes_without_clearing_unsampled_cards(monkeypatch):
     async def verify():
         async with _host() as (hub, sessions, _scope, client, changed, _disabled):
             headers = _headers(sessions.create("operator").session_token)
@@ -243,18 +259,26 @@ def test_preview_batches_cover_all_subscribed_scenes_without_clearing_unsampled_
                 header, frames = _unpack(await large.receive(timeout=2))
                 expected = {name: second[name] for name in names[16:20]}
                 assert frames == {**expected, "s0": b"latest", "s1": b""}
-                await large.send_json({"type": "ack", "sequence": header["sequence"]})
+                sequence = header["sequence"]
+                after_ack = asyncio.get_running_loop().create_future()
+                take_batch = hub._take_batch
 
+                def observe(client):
+                    can_send = client.sequence == sequence and not client.in_flight
+                    batch = take_batch(client)
+                    if can_send and not after_ack.done():
+                        after_ack.set_result(batch)
+                    return batch
+
+                monkeypatch.setattr(hub, "_take_batch", observe)
                 hub.publish(demand.generation, {"s1": b""})
-                with pytest.raises(TimeoutError):
-                    await large.receive(timeout=0.05)
+                await large.send_json({"type": "ack", "sequence": sequence})
+                assert await asyncio.wait_for(after_ack, timeout=2) is None
 
     asyncio.run(verify())
 
 
 def test_ack_deadline_releases_native_demand_without_closing_media_state(monkeypatch):
-    monkeypatch.setattr(scene_previews, "_ACK_TIMEOUT_SECONDS", 0.4)
-
     async def verify():
         async with _host() as (hub, sessions, scope, client, changed, _disabled):
             headers = _headers(sessions.create("operator").session_token)
@@ -267,13 +291,13 @@ def test_ack_deadline_releases_native_demand_without_closing_media_state(monkeyp
                 await _subscribe(socket, ["a"])
                 demand = await _demand(hub, changed, ("a",))
                 hub.publish(demand.generation, {"a": b"first"})
-                header, _ = _unpack(await socket.receive(timeout=2))
-                hub.publish(demand.generation, {"a": b"after a slow ACK"})
-                await asyncio.sleep(0.08)
-                await socket.send_json({"type": "ack", "sequence": header["sequence"]})
                 header, frames = _unpack(await socket.receive(timeout=2))
-                assert header["sequence"] == 2 and frames == {"a": b"after a slow ACK"}
+                assert header["sequence"] == 1 and frames == {"a": b"first"}
 
+                # Advance the clock used by both the hub and its scheduled timeout.
+                loop = asyncio.get_running_loop()
+                monotonic = loop.time
+                monkeypatch.setattr(loop, "time", lambda: monotonic() + scene_previews._ACK_TIMEOUT_SECONDS)
                 await _demand(hub, changed, ())  # Released before the client echoes close.
                 message = await socket.receive(timeout=2)
                 assert message.type is WSMsgType.CLOSE and message.data == 1008
