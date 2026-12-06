@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
+from urllib.parse import quote, unquote
 
 ACTION_MEDIA_TOGGLE = "media.toggle"
 ACTION_MEDIA_NEXT = "media.next"
@@ -22,6 +24,7 @@ ACTION_TIMER_STOP = "timer.stop"
 SCENE_NEXT = "scene.next"
 SCENE_PREVIOUS = "scene.previous"
 SCENE_TAKE = "scene.take"
+_SCOPED_SCENE_TAKE = "scene.take.v2"
 
 SCENE_OUTPUT_PROGRAM = "program"
 SCENE_OUTPUT_PROJECTION = "projection"
@@ -45,14 +48,21 @@ class ControlActionRef:
     kind: str
     output: str = ""
     scene_id: str = ""
+    collection_id: str = ""
+
+    def available_in(self, collection_id: str, scene_ids: Collection[str]) -> bool:
+        return self.kind != SCENE_TAKE or (
+            bool(self.collection_id) and self.collection_id == collection_id
+            and self.scene_id in scene_ids
+        )
 
 
 def scene_step_action(kind: str, output: str) -> str:
     return f"{kind}:{output}"
 
 
-def scene_take_action(output: str, scene_id: str) -> str:
-    return f"{SCENE_TAKE}:{output}:{scene_id}"
+def scene_take_action(output: str, collection_id: str, scene_id: str) -> str:
+    return f"{_SCOPED_SCENE_TAKE}:{output}:{quote(collection_id, safe='')}:{scene_id}"
 
 
 def parse_control_action(text: object) -> ControlActionRef | None:
@@ -63,6 +73,12 @@ def parse_control_action(text: object) -> ControlActionRef | None:
     kind, _, rest = text.partition(":")
     if kind in (SCENE_NEXT, SCENE_PREVIOUS):
         return ControlActionRef(kind, rest) if rest in SCENE_OUTPUTS else None
+    if kind == _SCOPED_SCENE_TAKE:
+        output, _, target = rest.partition(":")
+        collection_id, _, scene_id = target.partition(":")
+        if output in SCENE_OUTPUTS and collection_id and scene_id:
+            return ControlActionRef(SCENE_TAKE, output, scene_id, unquote(collection_id))
+    # The old format cannot identify the chosen collection. Keep it editable.
     if kind == SCENE_TAKE:
         output, _, scene_id = rest.partition(":")
         if output in SCENE_OUTPUTS and scene_id:
@@ -111,8 +127,10 @@ def parse_gamepad_trigger(text: object) -> tuple[str, int] | None:
     if rest in GAMEPAD_DIRECTIONS:
         return rest, 0
     kind, _, number = rest.partition(":")
-    if kind == "button" and number.isdigit() and 1 <= int(number) <= 32:
-        return "button", int(number)
+    if kind == "button" and number.isascii() and number.isdecimal():
+        number = number.lstrip("0")
+        if 0 < len(number) <= 2 and int(number) <= 32:
+            return "button", int(number)
     return None
 
 

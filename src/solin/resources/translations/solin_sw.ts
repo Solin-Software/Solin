@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Njia ya mkato imenaswa.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Njia ya Mkato ya Udhibiti</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Chagua kitendo cha Solin, kisha bonyeza kitufe cha kidhibiti kinachoendesha kitendo hicho. Unaweza pia kubofya sehemu hiyo na kubonyeza kitufe cha kibodi.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Kitendo</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Bonyeza kitufe cha kidhibiti</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9777,6 +9793,58 @@ Ongeza maudhui, kamera, au mandhari nyingine.</translation>
         <source>QR code</source>
         <translation>Msimbo wa QR</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Njia za Mkato za Udhibiti</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Endesha vitendo vya Solin kwa kutumia kidhibiti cha michezo au njia za mkato za kibodi.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Njia za mkato za kibodi chinichini</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Njia za mkato za kibodi hufanya kazi hata programu nyingine ikiwa mbele. Programu nyingine haziwezi kutumia vitufe hivi Solin ikiwa wazi. Vitufe vya kidhibiti hufanya kazi chinichini kila wakati.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Ongeza njia ya mkato ya udhibiti</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Njia hii ya mkato tayari inaendesha “{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Kitendo hiki hakipatikani tena.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Hufanya kazi hata programu nyingine ikiwa mbele.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Hufanya kazi kupitia kidhibiti hata programu nyingine ikiwa mbele.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Hufanya kazi dirisha la Solin linapokuwa amilifu.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Programu nyingine tayari inatumia njia hii ya mkato, kwa hivyo inafanya kazi tu dirisha la Solin linapokuwa amilifu.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Njia nyingine ya mkato ya udhibiti tayari inatumia kitufe hiki.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Njia hii ya mkato haiwezi kutumika.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14838,6 +14906,81 @@ Acha kuonyesha na ujaribu tena.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Onyesho la awali halipatikani</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: cheza / sitisha</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: kipengee kinachofuata</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: kipengee kilichotangulia</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: acha kuonyesha</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Makadirio: washa / zima skrini</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Kipima Muda: anza sehemu inayofuata</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Kipima Muda: simamisha sehemu inayoendelea</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programu</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Makadirio</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: mandhari inayofuata</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: mandhari iliyotangulia</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: mandhari “{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>mandhari iliyofutwa</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Kitufe cha {number} cha kidhibiti</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>D-pad ya kidhibiti: juu</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>D-pad ya kidhibiti: chini</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>D-pad ya kidhibiti: kushoto</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>D-pad ya kidhibiti: kulia</translation>
     </message>
 </context>
 </TS>

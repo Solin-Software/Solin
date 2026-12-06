@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Nakuha na ang shortcut.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Shortcut sa Pagkontrol</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Pumili ng pagkilos sa Solin, pagkatapos ay pindutin ang button ng controller na magpapatakbo nito. Maaari mo ring i-click ang field at pindutin ang isang key sa keyboard.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Pagkilos</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Pindutin ang isang button ng controller</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9777,6 +9793,58 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <source>QR code</source>
         <translation>QR code</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Mga Shortcut sa Pagkontrol</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Magpatakbo ng mga pagkilos sa Solin gamit ang game controller o mga keyboard shortcut.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Mga keyboard shortcut sa background</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Gumagana rin ang mga keyboard shortcut kapag nasa unahan ang ibang app. Hindi magagamit ng ibang app ang mga key na ito habang bukas ang Solin. Palaging gumagana sa background ang mga button ng controller.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Magdagdag ng shortcut sa pagkontrol</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Pinapatakbo na ng shortcut na ito ang “{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Hindi na available ang pagkilos na ito.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Gumagana kahit nasa unahan ang ibang app.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Gumagana gamit ang controller kahit nasa unahan ang ibang app.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Gumagana habang aktibo ang isang window ng Solin.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Ginagamit na ng ibang app ang shortcut na ito, kaya gagana lang ito habang aktibo ang isang window ng Solin.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Ginagamit na ng ibang shortcut sa pagkontrol ang key na ito.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Hindi magagamit ang shortcut na ito.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14838,6 +14906,81 @@ Ihinto ang projection at subukang muli.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Hindi available ang preview</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: i-play / i-pause</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: susunod na item</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: nakaraang item</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: ihinto ang projection</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projection: i-on / i-off ang mga screen</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Timer: simulan ang susunod na bahagi</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Timer: ihinto ang kasalukuyang bahagi</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projection</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: susunod na eksena</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: nakaraang eksena</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: eksenang “{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>binurang eksena</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Button {number} ng controller</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>D-pad ng controller: pataas</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>D-pad ng controller: pababa</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>D-pad ng controller: pakaliwa</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>D-pad ng controller: pakanan</translation>
     </message>
 </context>
 </TS>

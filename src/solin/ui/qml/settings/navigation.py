@@ -7,6 +7,8 @@ import unicodedata
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
+from solin.ui.keyboard_shortcuts import SETTINGS_BACK, SETTINGS_FIND
+
 from .catalogue import translated_catalogue
 from .domain import SettingsDomain
 
@@ -18,6 +20,7 @@ def normalize_search(text: str) -> str:
 
 class SettingsNavigation(QObject):
     changed = Signal()
+    resultsChanged = Signal()
     destinationChanged = Signal()
     expansionChanged = Signal(str, bool)
 
@@ -25,6 +28,7 @@ class SettingsNavigation(QObject):
         super().__init__(parent)
         self._domains = domains
         self._sections = []
+        self._results = []
         self._query = ""
         self._section = "appearance"
         self._target = ""
@@ -33,6 +37,9 @@ class SettingsNavigation(QObject):
         self._scroll: dict[str, float] = {}
         self._expanded: set[str] = set()
         self._group_ancestors: dict[str, tuple[str, ...]] = {}
+        self.changed.connect(self._refresh_results)
+        for domain in domains.values():
+            domain.stateChanged.connect(self._refresh_visible_results)
         self.refresh_language()
 
     @Property("QVariantList", notify=changed)
@@ -47,6 +54,14 @@ class SettingsNavigation(QObject):
     def query(self):
         return self._query
 
+    @Property(int, constant=True)
+    def findShortcut(self):  # noqa: N802
+        return SETTINGS_FIND.value
+
+    @Property(int, constant=True)
+    def backShortcut(self):  # noqa: N802
+        return SETTINGS_BACK.value
+
     @Property(bool, notify=changed)
     def detailsOpen(self):  # noqa: N802
         return self._details
@@ -55,18 +70,23 @@ class SettingsNavigation(QObject):
     def targetKey(self):  # noqa: N802
         return self._target
 
-    @Property("QVariantList", notify=changed)
+    @Property("QVariantList", notify=resultsChanged)
     def results(self):
+        return self._results
+
+    def _match_results(self):
         terms = normalize_search(self._query).split()
         if not terms:
             return []
         matches = []
+        states = {name: domain.state for name, domain in self._domains.items()}
         for section in self._sections:
             for group in self._walk_groups(section["groups"]):
+                state = states[group["domain"]]
                 for row in group["rows"]:
-                    # Conditional edit fields remain discoverable: navigating reveals
-                    # their owning form, without indexing private field values.
-                    if row["kind"] in {"screens", "shortcuts"}:
+                    # Index the static shortcut action, never the configured keys.
+                    visible_when = row["visibleWhen"]
+                    if row["kind"] == "screens" or (visible_when and not state.get(visible_when)):
                         continue
                     label = " ".join((section["title"], section["description"],
                                       group["title"], row["label"], row["description"]))
@@ -76,6 +96,16 @@ class SettingsNavigation(QObject):
                                         "description": section["title"] + " · " + group["title"],
                                         "icon": section["icon"]})
         return matches
+
+    def _refresh_visible_results(self) -> None:
+        if self._query and not self._details:
+            self._refresh_results()
+
+    def _refresh_results(self) -> None:
+        results = self._match_results()
+        if results != self._results:
+            self._results = results
+            self.resultsChanged.emit()
 
     @Slot(str)
     def search(self, text):

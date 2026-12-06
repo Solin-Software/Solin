@@ -72,14 +72,14 @@ Rectangle {
     }
 
     Shortcut {
-        sequences: [StandardKey.Find]
+        sequences: [settingsNavigation.findShortcut]
         onActivated: {
             search.forceActiveFocus()
             search.selectAll()
         }
     }
     Shortcut {
-        sequences: [StandardKey.Back]
+        sequences: [settingsNavigation.backShortcut]
         enabled: root.compact && settingsNavigation.detailsOpen
         onActivated: root.goBack()
     }

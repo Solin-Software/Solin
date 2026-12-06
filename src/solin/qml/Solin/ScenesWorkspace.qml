@@ -1114,7 +1114,7 @@ Item {
     }
 
     Shortcut {
-        sequence: "F2"
+        sequence: root.bridge ? root.bridge.renameLayerShortcut : ""
         context: Qt.WindowShortcut
         enabled: root.visible && root.bridge && root.bridge.selectedLayerId.length > 0
             && !root.bridge.framingActive && !cameraDialog.visible

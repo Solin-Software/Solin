@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Pikanäppäin tallennettu.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Ohjauksen pikakomento</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Valitse Solinin toiminto ja paina sitten ohjaimen painiketta, jolla haluat suorittaa sen. Voit myös napsauttaa kenttää ja painaa näppäimistön näppäintä.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Toiminto</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Paina ohjaimen painiketta</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9777,6 +9793,58 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
         <source>QR code</source>
         <translation>QR-koodi</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Ohjauksen pikakomennot</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Suorita Solinin toimintoja peliohjaimella tai pikanäppäimillä.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Pikanäppäimet taustalla</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Pikanäppäimet toimivat myös silloin, kun toinen sovellus on etualalla. Muut sovellukset eivät voi käyttää näitä näppäimiä, kun Solin on auki. Ohjaimen painikkeet toimivat aina taustalla.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Lisää ohjauksen pikakomento</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Tämä pikakomento suorittaa jo toiminnon ”{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Tämä toiminto ei ole enää käytettävissä.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Toimii myös silloin, kun toinen sovellus on etualalla.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Toimii ohjaimella myös silloin, kun toinen sovellus on etualalla.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Toimii, kun Solinin ikkuna on aktiivinen.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Toinen sovellus käyttää jo tätä pikakomentoa, joten se toimii vain, kun Solinin ikkuna on aktiivinen.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Toinen ohjauksen pikakomento käyttää jo tätä näppäintä.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Tätä pikakomentoa ei voi käyttää.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14839,6 +14907,81 @@ Lopeta heijastaminen ja yritä uudelleen.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Esikatselu ei ole käytettävissä</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: toista / keskeytä</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: seuraava kohde</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: edellinen kohde</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: lopeta heijastaminen</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projektio: kytke näytöt päälle / pois</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Ajastin: aloita seuraava osa</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Ajastin: pysäytä käynnissä oleva osa</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Ohjelma</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projektio</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: seuraava näkymä</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: edellinen näkymä</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: näkymä ”{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>poistettu näkymä</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Ohjaimen painike {number}</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Ohjaimen suuntaristi: ylös</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Ohjaimen suuntaristi: alas</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Ohjaimen suuntaristi: vasemmalle</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Ohjaimen suuntaristi: oikealle</translation>
     </message>
 </context>
 </TS>

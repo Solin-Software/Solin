@@ -465,6 +465,10 @@ class TimerBridge(QObject):
             self._session.schedule, CustomTimerSchedule
         )
 
+    def has_visible_schedule(self) -> bool:
+        """Report whether the desktop schedule context has a selected schedule."""
+        return not self._is_empty_custom_view()
+
     @Property(str, notify=scheduleChanged)
     def activeScheduleTab(self) -> str:
         return self._active_tab
@@ -543,7 +547,7 @@ class TimerBridge(QObject):
         )
 
     def _schedule_summary_model(self) -> dict[str, object]:
-        if self._is_empty_custom_view():
+        if not self.has_visible_schedule():
             return {
                 "scheduleId": "",
                 "scheduleRevision": 0,

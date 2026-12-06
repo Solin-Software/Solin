@@ -1,4 +1,5 @@
 from solin.controllers.navigation_controller import NavigationController
+from solin.widgets.browser.navigation import BrowserNavigationMixin
 
 
 class _LazyPagesStub:
@@ -115,3 +116,18 @@ def test_stop_browser_tab_projection_delegates_to_lazy_pages():
 
     assert lazy_pages.stopped_browser_tab_projection is True
     assert not hasattr(controller, "_window")
+
+
+def test_browser_tab_projection_availability_uses_pin_when_browser_is_in_background():
+    controller, stack, lazy_pages, *_rest = _fixture()
+    lazy_pages.browser_widget = None
+    assert not controller.has_browser_tab_projection()
+
+    browser = BrowserNavigationMixin()
+    browser._pinned_tab = None
+    lazy_pages.browser_widget = browser
+    assert not controller.has_browser_tab_projection()
+
+    browser._pinned_tab = object()
+    assert stack.currentWidget() is not browser
+    assert controller.has_browser_tab_projection()

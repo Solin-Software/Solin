@@ -1,5 +1,8 @@
 import json
+import sys
 import uuid
+
+import pytest
 
 from solin.core.foundation.constants import QSETTINGS_PREFS_APP
 from solin.core.foundation.settings_keys import SettingsKey
@@ -36,7 +39,7 @@ def test_control_shortcut_settings_roundtrip_and_defaults():
     try:
         assert store.background_enabled() is True
         assert store.shortcuts() == []
-        shortcut = ControlShortcut("a", scene_take_action("program", "scene-1"), "F13")
+        shortcut = ControlShortcut("a", scene_take_action("program", "collection", "scene-1"), "F13")
         store.set_background_enabled(False)
         store.save_shortcuts([shortcut])
         assert store.background_enabled() is False
@@ -66,8 +69,8 @@ def test_parse_control_action_validates_scene_targets():
     assert parse_control_action(scene_step_action(SCENE_NEXT, "projection")) == (
         ControlActionRef(SCENE_NEXT, "projection")
     )
-    assert parse_control_action(scene_take_action("program", "id:with:colons")) == (
-        ControlActionRef(SCENE_TAKE, "program", "id:with:colons")
+    assert parse_control_action(scene_take_action("program", "collection:one", "id:with:colons")) == (
+        ControlActionRef(SCENE_TAKE, "program", "id:with:colons", "collection:one")
     )
     assert parse_control_action("scene.next:elsewhere") is None
     assert parse_control_action("scene.take:program:") is None
@@ -96,19 +99,40 @@ def test_next_timer_part_id_continues_after_furthest_reached_part():
 
 def test_windows_hotkey_translation_maps_modifiers_and_keys():
     assert shortcuts.windows_hotkey_for_sequence("F13") == (0, 0x7C)
-    assert shortcuts.windows_hotkey_for_sequence("Ctrl+Alt+1") == (0x0002 | 0x0001, ord("1"))
+    assert shortcuts.windows_hotkey_for_sequence("Ctrl+Alt+F13") == (0x0002 | 0x0001, 0x7C)
     assert shortcuts.windows_hotkey_for_sequence("Shift+Meta+PgDown") == (0x0004 | 0x0008, 0x22)
     assert shortcuts.windows_hotkey_for_sequence("") is None
 
 
+def test_windows_hotkey_translation_preserves_layout_shift_state(monkeypatch):
+    monkeypatch.setattr(shortcuts, "_scan_hotkey_character", lambda key: {
+        "+": 0x1BB, "=": 0x0BB, "@": 0x632, "1": 0x131, "&": 0x031, "a": 0x041, "/": -1,
+    }[key])
+    assert shortcuts.windows_hotkey_for_sequence("Ctrl++") == (0x0006, 0xBB)
+    assert shortcuts.windows_hotkey_for_sequence("Ctrl+=") == (0x0002, 0xBB)
+    assert shortcuts.windows_hotkey_for_sequence("Alt+@") == (0x0003, 0x32)
+    assert shortcuts.windows_hotkey_for_sequence("Ctrl+1") == (0x0006, 0x31)
+    assert shortcuts.windows_hotkey_for_sequence("Ctrl+&") == (0x0002, 0x31)
+    assert shortcuts.windows_hotkey_for_sequence("Ctrl+A") == (0x0002, 0x41)
+    assert shortcuts.windows_hotkey_for_sequence("Ctrl+/") is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="uses the Windows keyboard layout")
+def test_registering_a_punctuation_key_preserves_outbound_key_mapping():
+    expected = shortcuts._vk_for_key("=")
+    shortcuts.windows_hotkey_for_sequence("Ctrl+=")
+    assert shortcuts._vk_for_key("=") == expected
+
+
 def test_control_action_labels_and_options_include_scenes():
     names = {"s1": "Stage"}
-    assert "Stage" in control_action_label(scene_take_action("program", "s1"), names)
-    assert control_action_label(scene_take_action("program", "gone"), names) != ""
-    options = control_action_options([("s1", "Stage"), ("s2", "Wide")])
+    action = scene_take_action("program", "collection", "s1")
+    assert "Stage" in control_action_label(action, "collection", names)
+    assert "Stage" not in control_action_label(action, "different-collection", names)
+    options = control_action_options("collection", [("s1", "Stage"), ("s2", "Wide")])
     values = [item["value"] for item in options]
     assert values[: len(FIXED_CONTROL_ACTIONS)] == list(FIXED_CONTROL_ACTIONS)
-    assert scene_take_action("projection", "s2") in values
+    assert scene_take_action("projection", "collection", "s2") in values
     assert scene_step_action(SCENE_NEXT, "program") in values
     assert len(values) == len(set(values))
 
@@ -125,6 +149,8 @@ def test_gamepad_triggers_roundtrip_and_reject_garbage():
     assert parse_gamepad_trigger(gamepad_direction_trigger("left")) == ("left", 0)
     assert not is_gamepad_trigger("gamepad:button:0")
     assert not is_gamepad_trigger("gamepad:button:x")
+    assert not is_gamepad_trigger("gamepad:button:²")
+    assert not is_gamepad_trigger("gamepad:button:" + "9" * 5000)
     assert not is_gamepad_trigger("Ctrl+F1")
 
 

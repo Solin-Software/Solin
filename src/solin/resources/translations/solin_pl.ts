@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Skrót przechwycony.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Skrót sterowania</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Wybierz akcję Solin, a następnie naciśnij przycisk kontrolera, który ma ją uruchamiać. Możesz też kliknąć pole i nacisnąć klawisz.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Akcja</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Naciśnij przycisk kontrolera</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9812,6 +9828,58 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <source>QR code</source>
         <translation>Kod QR</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Skróty sterowania</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Uruchamiaj akcje Solin za pomocą kontrolera do gier lub skrótów klawiszowych.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Skróty klawiszowe w tle</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Skróty klawiszowe działają również wtedy, gdy inna aplikacja jest na pierwszym planie. Inne aplikacje nie mogą używać tych klawiszy, gdy Solin jest uruchomiony. Przyciski kontrolera zawsze działają w tle.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Dodaj skrót sterowania</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Ten skrót już uruchamia akcję „{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Ta akcja nie jest już dostępna.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Działa nawet wtedy, gdy inna aplikacja jest na pierwszym planie.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Działa z kontrolera, nawet gdy inna aplikacja jest na pierwszym planie.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Działa, gdy aktywne jest okno Solin.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Inna aplikacja już używa tego skrótu, więc działa on tylko wtedy, gdy aktywne jest okno Solin.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Inny skrót sterowania już używa tego klawisza.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Nie można użyć tego skrótu.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14885,6 +14953,81 @@ Zatrzymaj prezentację i spróbuj ponownie.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Podgląd niedostępny</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Multimedia: odtwórz / wstrzymaj</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Multimedia: następny element</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Multimedia: poprzedni element</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Multimedia: zatrzymaj prezentację</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projekcja: włącz / wyłącz ekrany</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Minutnik: rozpocznij następny punkt</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Minutnik: zatrzymaj bieżący punkt</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projekcja</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: następna scena</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: poprzednia scena</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: scena „{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>usunięta scena</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Przycisk {number} kontrolera</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Krzyżak kontrolera: w górę</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Krzyżak kontrolera: w dół</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Krzyżak kontrolera: w lewo</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Krzyżak kontrolera: w prawo</translation>
     </message>
 </context>
 </TS>

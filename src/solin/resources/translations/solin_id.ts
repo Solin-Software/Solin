@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Pintasan direkam.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Pintasan Kontrol</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Pilih tindakan Solin, lalu tekan tombol pengendali untuk menjalankannya. Anda juga dapat mengeklik kolom dan menekan tombol pada papan tik.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Tindakan</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Tekan tombol pengendali</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9742,6 +9758,58 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
         <source>QR code</source>
         <translation>Kode QR</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Pintasan Kontrol</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Jalankan tindakan Solin dengan pengendali gim atau pintasan papan tik.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Pintasan papan tik di latar belakang</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Pintasan papan tik juga berfungsi saat aplikasi lain berada di latar depan. Aplikasi lain tidak dapat menggunakan tombol ini selama Solin terbuka. Tombol pengendali selalu berfungsi di latar belakang.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Tambah pintasan kontrol</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Pintasan ini sudah menjalankan “{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Tindakan ini tidak tersedia lagi.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Berfungsi meski aplikasi lain berada di latar depan.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Berfungsi dari pengendali meski aplikasi lain berada di latar depan.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Berfungsi saat jendela Solin aktif.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Aplikasi lain sudah menggunakan pintasan ini, sehingga pintasan hanya berfungsi saat jendela Solin aktif.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Pintasan kontrol lain sudah menggunakan tombol ini.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Pintasan ini tidak dapat digunakan.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14792,6 +14860,81 @@ Hentikan proyeksi dan coba lagi.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Pratinjau tidak tersedia</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: putar / jeda</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: item berikutnya</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: item sebelumnya</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: hentikan proyeksi</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Proyeksi: nyalakan / matikan layar</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Pengatur Waktu: mulai bagian berikutnya</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Pengatur Waktu: hentikan bagian yang sedang berjalan</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Proyeksi</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: adegan berikutnya</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: adegan sebelumnya</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: adegan “{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>adegan yang dihapus</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Tombol {number} pada pengendali</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>D-pad pengendali: atas</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>D-pad pengendali: bawah</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>D-pad pengendali: kiri</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>D-pad pengendali: kanan</translation>
     </message>
 </context>
 </TS>

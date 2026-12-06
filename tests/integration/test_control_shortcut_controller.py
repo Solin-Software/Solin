@@ -1,5 +1,11 @@
+import ctypes
+import sys
 from types import SimpleNamespace
 
+import pytest
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
 from solin.controllers.control_shortcut_controller import (
@@ -11,6 +17,7 @@ from solin.controllers.control_shortcut_controller import (
     ControlActionExecutor,
     ControlActionTargets,
     ControlShortcutController,
+    _WindowsHotkeys,
 )
 from solin.core.integrations.automation.control_shortcuts import (
     ACTION_MEDIA_NEXT,
@@ -27,6 +34,7 @@ from solin.core.integrations.automation.control_shortcuts import (
 )
 from solin.core.scenes.model import BusId
 from solin.core.timer.models import PartState
+from solin.main_window import MainWindow
 
 
 class _Source:
@@ -64,7 +72,25 @@ class _Backend:
         self.closed = True
 
 
-def _controller(source, qt_object_owner, *, taken=()):
+class _Gamepad(QObject):
+    pressed = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.running = False
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+
+def _fake_hotkey(sequence):
+    return 0, QKeySequence(sequence)[0].toCombined()
+
+
+def _controller(source, qt_object_owner, *, taken=(), hotkey_for_sequence=_fake_hotkey, **controller_options):
     host = QWidget()
     executed = []
     backends = []
@@ -79,7 +105,8 @@ def _controller(source, qt_object_owner, *, taken=()):
         host,
         qt_object_owner,
         background_backend_factory=factory,
-        hotkey_for_sequence=lambda sequence: (0, hash(sequence) & 0xFF) if sequence else None,
+        hotkey_for_sequence=hotkey_for_sequence,
+        **controller_options,
     )
     return SimpleNamespace(controller=controller, host=host, executed=executed, backends=backends)
 
@@ -91,10 +118,7 @@ def test_background_hotkeys_register_and_trigger_actions(qt_object_owner):
         ControlShortcut("off", ACTION_MEDIA_NEXT, "F15", enabled=False),
     ])
     ctx = _controller(source, qt_object_owner)
-    statuses = []
-    ctx.controller.status_changed.connect(statuses.append)
-    ctx.controller.refresh()
-    assert statuses[-1] == {"a": STATUS_BACKGROUND, "b": STATUS_BACKGROUND}
+    assert ctx.controller.refresh() == {"a": STATUS_BACKGROUND, "b": STATUS_BACKGROUND}
     backend = ctx.backends[0]
     assert len(backend.registered) == 2
     for hotkey_id in list(backend.registered):
@@ -108,13 +132,128 @@ def test_background_hotkeys_register_and_trigger_actions(qt_object_owner):
 
 def test_taken_hotkey_falls_back_to_application_shortcut(qt_object_owner):
     source = _Source([ControlShortcut("a", ACTION_MEDIA_TOGGLE, "F13")])
-    ctx = _controller(source, qt_object_owner, taken={(0, hash("F13") & 0xFF)})
+    ctx = _controller(source, qt_object_owner, taken={_fake_hotkey("F13")})
     ctx.controller.refresh()
     assert ctx.controller.status == {"a": STATUS_CONFLICT}
-    assert len(ctx.controller._local) == 1
-    ctx.controller._local[0].activated.emit()
+    ctx.host.show()
+    ctx.host.activateWindow()
+    assert QTest.qWaitForWindowActive(ctx.host)
+    QTest.keyClick(ctx.host, Qt.Key.Key_F13)
     assert ctx.executed == [ACTION_MEDIA_TOGGLE]
     ctx.controller.shutdown()
+
+
+@pytest.mark.parametrize("builtin_key", [QKeySequence.StandardKey.Find, "F2", "Ctrl+R", "Esc"])
+def test_control_shortcut_leaves_builtin_command_available(qt_object_owner, request, builtin_key):
+    key = (QKeySequence(builtin_key) if isinstance(builtin_key, str)
+           else QKeySequence.keyBindings(builtin_key)[0])
+    source = _Source([ControlShortcut("a", ACTION_MEDIA_STOP, key.toString())], background=False)
+    ctx = _controller(source, qt_object_owner)
+    request.addfinalizer(ctx.controller.shutdown)
+    found = []
+    builtin = QShortcut(key, ctx.host)
+    builtin.activated.connect(lambda: found.append(True))
+    ctx.host.show()
+    ctx.host.activateWindow()
+    assert QTest.qWaitForWindowActive(ctx.host)
+    ctx.controller.refresh()
+
+    QTest.keyClick(ctx.host, key[0].key(), key[0].keyboardModifiers())
+
+    assert found == [True]
+    assert ctx.executed == []
+    assert ctx.controller.status["a"] != STATUS_FOCUSED
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="uses Win32 hotkey registration")
+def test_windows_hotkey_does_not_reuse_id_with_message_in_flight(request):
+    from ctypes import wintypes
+
+    calls = []
+    backend = _WindowsHotkeys(calls.append)
+    request.addfinalizer(backend.shutdown)
+    old_id = backend.register(0x0007, 0x87)  # Ctrl+Alt+Shift+F24
+    assert old_id is not None
+    pending_message = wintypes.MSG(message=0x0312, wParam=old_id, lParam=(0x87 << 16) | 0x0007)
+    backend.clear()
+    new_id = backend.register(0x0007, 0x86)  # Ctrl+Alt+Shift+F23
+    assert new_id is not None
+    current_message = wintypes.MSG(message=0x0312, wParam=new_id, lParam=(0x86 << 16) | 0x0007)
+
+    for message in (pending_message, current_message):
+        backend.nativeEventFilter(b"windows_dispatcher_MSG", ctypes.addressof(message))
+
+    assert calls == [new_id]
+
+
+def test_two_spellings_of_same_native_chord_only_register_once(qt_object_owner, request):
+    source = _Source([
+        ControlShortcut("plain", ACTION_MEDIA_STOP, "Ctrl++"),
+        ControlShortcut("shift", ACTION_MEDIA_NEXT, "Ctrl+Shift++"),
+    ])
+    ctx = _controller(source, qt_object_owner, hotkey_for_sequence=lambda _sequence: (6, 0xBB))
+    request.addfinalizer(ctx.controller.shutdown)
+
+    assert ctx.controller.refresh() == {"plain": STATUS_BACKGROUND, "shift": STATUS_DUPLICATE}
+    assert len(ctx.backends[0].registered) == 1
+
+
+def test_removed_scene_hotkey_is_released_and_restored(qt_object_owner, request):
+    action = scene_take_action("program", "collection", "s1")
+    source = _Source([ControlShortcut("scene", action, "F13")])
+    scene_ids = {"s1"}
+    ctx = _controller(source, qt_object_owner, action_available=lambda ref: ref.available_in("collection", scene_ids))
+    request.addfinalizer(ctx.controller.shutdown)
+    assert ctx.controller.refresh() == {"scene": STATUS_BACKGROUND}
+
+    scene_ids.clear()
+    ctx.controller.refresh()
+    assert ctx.backends[0].registered == {}
+
+    scene_ids.add("s1")
+    assert ctx.controller.refresh() == {"scene": STATUS_BACKGROUND}
+    assert len(ctx.backends[0].registered) == 1
+
+
+def test_aborted_main_window_releases_control_inputs(qt_object_owner, request):
+    class Runtime(MainWindow):
+        def __init__(self):
+            QWidget.__init__(self)
+            self._shutdown_controller = SimpleNamespace(shutdown=lambda: None)
+            self._deferred_startup_started = True
+
+    host = Runtime()
+    gamepad = _Gamepad()
+    backends = []
+
+    def factory(on_hotkey):
+        backends.append(_Backend(on_hotkey))
+        return backends[-1]
+
+    source = _Source([
+        ControlShortcut("key", ACTION_MEDIA_STOP, "F13"),
+        ControlShortcut("pad", ACTION_MEDIA_STOP, "gamepad:up"),
+    ])
+    controller = ControlShortcutController(
+        source, lambda _action: None, host, qt_object_owner,
+        background_backend_factory=factory, hotkey_for_sequence=lambda _sequence: (0, 0x7C),
+        gamepad=gamepad,
+    )
+    request.addfinalizer(controller.shutdown)
+    host._control_shortcuts = controller
+    controller.refresh()
+    assert backends[0].registered and gamepad.running
+
+    host.setEnabled(False)
+    assert not backends[0].registered and not gamepad.running
+    host.setEnabled(True)
+    assert backends[0].registered and gamepad.running
+
+    host._abort_partial_resources()
+
+    assert not backends[0].registered
+    assert backends[0].closed
+    assert not gamepad.running
 
 
 def test_foreground_mode_duplicates_invalid_and_disabled_bindings(qt_object_owner):
@@ -169,6 +308,7 @@ class _Scenes:
     hydration_in_progress = False
 
     def __init__(self):
+        self.workspace = SimpleNamespace(catalog=SimpleNamespace(active_collection_id="collection"))
         self.document = SimpleNamespace(scenes=(
             SimpleNamespace(id="s1"), SimpleNamespace(id="s2"), SimpleNamespace(id="s3"),
         ))
@@ -182,7 +322,7 @@ class _Scenes:
         self.selected.append((bus, scene_id))
 
 
-def _executor(state_type="video", windows=()):
+def _executor(state_type="video", windows=(), *, tab_pending=False, timer_visible=True):
     playback = _Playback()
     navigated = []
     stops = []
@@ -195,9 +335,13 @@ def _executor(state_type="video", windows=()):
         media_projection=SimpleNamespace(
             on_playlist_navigate=lambda index: navigated.append(index) or SimpleNamespace(accepted=True)
         ),
-        projection_stop=SimpleNamespace(stop_projection=lambda: stops.append(True)),
+        projection_stop=SimpleNamespace(
+            can_stop_projection=lambda: state_type != "idle" or tab_pending,
+            stop_projection=lambda: stops.append(True),
+        ),
         projection_screens=SimpleNamespace(on_monitor_all=monitors.append),
         timer_operations=timer,
+        has_visible_timer_schedule=lambda: timer_visible,
         scene_runtime=scenes,
     )
     return SimpleNamespace(
@@ -233,17 +377,45 @@ def test_executor_ignores_transport_while_idle_and_hides_open_screens():
     assert ctx.monitors == [False]
 
 
+def test_executor_stops_a_pending_tab_capture_while_projection_is_idle():
+    ctx = _executor(state_type="idle", tab_pending=True)
+    assert ctx.executor.execute(ACTION_MEDIA_STOP)
+    assert ctx.stops == [True]
+
+
+def test_executor_leaves_the_meeting_timer_alone_when_no_schedule_is_visible():
+    ctx = _executor(timer_visible=False)
+    assert not ctx.executor.execute(ACTION_TIMER_START_NEXT)
+    assert ctx.timer.started == []
+
+
 def test_executor_scene_actions_step_and_take():
     ctx = _executor()
     assert ctx.executor.execute(scene_step_action(SCENE_NEXT, "program"))
     assert ctx.executor.execute(scene_step_action(SCENE_PREVIOUS, "projection"))
-    assert ctx.executor.execute(scene_take_action("projection", "s2"))
-    assert not ctx.executor.execute(scene_take_action("program", "deleted"))
+    assert ctx.executor.execute(scene_take_action("projection", "collection", "s2"))
+    assert not ctx.executor.execute(scene_take_action("program", "collection", "deleted"))
     assert ctx.scenes.selected == [
         (BusId.VIRTUAL_CAMERA, "s1"),
         (BusId.MEDIA_WINDOWS, "s3"),
         (BusId.MEDIA_WINDOWS, "s2"),
     ]
+
+
+def test_executor_never_resolves_an_unscoped_saved_scene_against_the_active_collection():
+    ctx = _executor()
+
+    assert not ctx.executor.execute("scene.take:program:s1")
+    assert ctx.scenes.selected == []
+
+
+def test_executor_does_not_take_same_scene_id_in_different_collection():
+    ctx = _executor()
+    action = scene_take_action("program", "collection", "s1")
+    assert ctx.executor.execute(action)
+    ctx.scenes.workspace.catalog.active_collection_id = "another-collection"
+    assert not ctx.executor.execute(action)
+    assert ctx.scenes.selected == [(BusId.VIRTUAL_CAMERA, "s1")]
 
 
 def test_executor_swallows_action_failures():
@@ -253,7 +425,7 @@ def test_executor_swallows_action_failures():
         raise RuntimeError("engine offline")
 
     ctx.scenes.select_scene = boom
-    assert ctx.executor.execute(scene_take_action("program", "s1")) is False
+    assert ctx.executor.execute(scene_take_action("program", "collection", "s1")) is False
 
 
 def test_gamepad_triggers_run_actions_unless_editor_captures(qt_object_owner):
@@ -274,6 +446,7 @@ def test_gamepad_triggers_run_actions_unless_editor_captures(qt_object_owner):
     controller = ControlShortcutController(
         source, executed.append, QWidget(), qt_object_owner,
         background_backend_factory=lambda _cb: None, capture_gamepad=capture,
+        gamepad=_Gamepad(),
     )
     controller.refresh()
     assert controller.status == {"a": "controller", "dup": STATUS_DUPLICATE, "b": "controller"}
@@ -286,3 +459,24 @@ def test_gamepad_triggers_run_actions_unless_editor_captures(qt_object_owner):
     assert captured == ["gamepad:button:2"]
     assert len(executed) == 2
     controller.shutdown()
+
+
+def test_gamepad_reader_only_runs_when_an_editor_or_binding_needs_it(qt_object_owner, request):
+    source = _Source([], background=False)
+    gamepad = _Gamepad()
+    ctx = _controller(source, qt_object_owner, gamepad=gamepad)
+    request.addfinalizer(ctx.controller.shutdown)
+    ctx.controller.refresh()
+    assert not gamepad.running
+
+    ctx.controller.set_controller_editor_open(True)
+    assert gamepad.running
+    ctx.controller.set_controller_editor_open(False)
+    assert not gamepad.running
+
+    source._shortcuts = [ControlShortcut("pad", ACTION_MEDIA_STOP, "gamepad:up")]
+    ctx.controller.refresh()
+    assert gamepad.running
+    source._shortcuts.clear()
+    ctx.controller.refresh()
+    assert not gamepad.running

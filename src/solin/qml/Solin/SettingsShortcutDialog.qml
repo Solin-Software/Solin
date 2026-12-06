@@ -9,7 +9,9 @@ Dialog {
     property var domain: settingsIntegrations
     readonly property var draftState: domain ? domain.state : ({})
     property bool recording: false
+    onRecordingChanged: if (domain) domain.setShortcutRecording(recording)
     readonly property bool controlMode: !!draftState.shortcutControlMode
+    readonly property bool controllerAvailable: controlMode && !!draftState.controlGamepadAvailable
     readonly property int captureSerial: draftState.shortcutCaptureSerial || 0
     onCaptureSerialChanged: if (recording) { recording = false; save.forceActiveFocus(Qt.TabFocusReason) }
     readonly property var choices: controlMode ? (draftState.controlActions || []) : (draftState.shortcutEvents || [])
@@ -67,9 +69,10 @@ Dialog {
                 Layout.fillWidth: true
                 text: root.draftState.shortcutShareMode
                     ? qsTranslate("SettingsWidget", "Press the Zoom shortcut that starts and stops screen sharing.")
-                    : root.controlMode
+                    : root.controllerAvailable
                     ? qsTr("Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.")
-                    : qsTr("Choose an app event and press the shortcut to send.")
+                    : root.controlMode ? qsTr("Click the field, then press one shortcut.")
+                        : qsTr("Choose an app event and press the shortcut to send.")
                 font.pixelSize: 13
                 color: appTheme.textMuted
                 wrapMode: Text.Wrap
@@ -179,7 +182,7 @@ Dialog {
                     Layout.fillWidth: true
                     text: root.recording ? qsTr("Listening... press one shortcut.")
                         : String(root.draftState.shortcutSequenceLabel || root.draftState.shortcutSequence
-                                 || (root.controlMode ? qsTr("Press a controller button") : qsTranslate("_ShortcutSequenceEdit", "Click to record")))
+                                 || (root.controllerAvailable ? qsTr("Press a controller button") : qsTranslate("_ShortcutSequenceEdit", "Click to record")))
                     Accessible.name: qsTr("Shortcut") + ": " + text
                     onClicked: {
                         root.recording = true

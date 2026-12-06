@@ -52,6 +52,7 @@ FocusScope {
             Text {
                 Layout.fillWidth: true
                 text: root.spec.label
+                visible: root.spec.kind !== "shortcuts"
                 color: appTheme.textPrimary
                 font.pixelSize: 15
                 font.weight: Font.Medium
@@ -330,6 +331,7 @@ FocusScope {
         id: shortcutsComponent
         ColumnLayout {
             spacing: 10
+            function focusControl() { addShortcut.forceActiveFocus(Qt.TabFocusReason) }
             Repeater {
                 model: root.value || []
                 delegate: RowLayout {
@@ -369,7 +371,12 @@ FocusScope {
                 font.pixelSize: 13
                 wrapMode: Text.Wrap
             }
-            SettingsButton { text: root.spec.label; onClicked: root.domain.invoke(root.spec.action) }
+            SettingsButton {
+                id: addShortcut
+                objectName: "settingsAddShortcut"
+                text: root.spec.label
+                onClicked: root.domain.invoke(root.spec.action)
+            }
         }
     }
 }

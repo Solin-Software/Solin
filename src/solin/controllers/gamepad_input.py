@@ -122,7 +122,6 @@ class WindowsGamepadReader(QObject):
     """Polls connected controllers and emits a trigger once per press."""
 
     pressed = Signal(str)
-    devices_changed = Signal(int)
 
     def __init__(self, parent: QObject | None = None, *, poll_ms: int = 16, scan_ms: int = 2000):
         super().__init__(parent)
@@ -145,10 +144,6 @@ class WindowsGamepadReader(QObject):
         self._scan.setInterval(scan_ms)
         self._scan.timeout.connect(self._rescan)
 
-    @property
-    def device_count(self) -> int:
-        return len(self._held)
-
     def start(self) -> None:
         self._rescan()
         self._scan.start()
@@ -157,6 +152,7 @@ class WindowsGamepadReader(QObject):
         self._poll.stop()
         self._scan.stop()
         self._held.clear()
+        self._caps.clear()
 
     def _read(self, device: int) -> frozenset[str] | None:
         if self._winmm.joyGetPosEx(device, ctypes.byref(self._info)) != _JOYERR_NOERROR:
@@ -194,7 +190,6 @@ class WindowsGamepadReader(QObject):
                 self._held[device] = state
         if set(self._held) != before:
             log.info("Game controllers connected: %d", len(self._held))
-            self.devices_changed.emit(len(self._held))
         if self._held and not self._poll.isActive():
             self._poll.start()
 
@@ -205,7 +200,6 @@ class WindowsGamepadReader(QObject):
                 del self._held[device]
                 self._caps.pop(device, None)
                 log.info("Game controller disconnected: %d", device)
-                self.devices_changed.emit(len(self._held))
                 continue
             self._held[device] = state
             for trigger in sorted(state - previous):
@@ -214,7 +208,7 @@ class WindowsGamepadReader(QObject):
             self._poll.stop()
 
 
-def create_gamepad_reader(parent: QObject | None = None) -> QObject | None:
+def create_gamepad_reader(parent: QObject | None = None) -> WindowsGamepadReader | None:
     if sys.platform != "win32":
         return None
     try:

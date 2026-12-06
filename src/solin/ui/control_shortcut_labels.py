@@ -58,7 +58,9 @@ def _tr(source: str) -> str:
     return QCoreApplication.translate(_TR_CONTEXT, source)
 
 
-def control_action_label(action: str, scene_names: dict[str, str] | None = None) -> str:
+def control_action_label(
+    action: str, collection_id: str = "", scene_names: dict[str, str] | None = None,
+) -> str:
     ref = parse_control_action(action)
     if ref is None:
         return action
@@ -69,7 +71,10 @@ def control_action_label(action: str, scene_names: dict[str, str] | None = None)
         return _tr(_NEXT_SCENE).format(output=output)
     if ref.kind == SCENE_PREVIOUS:
         return _tr(_PREVIOUS_SCENE).format(output=output)
-    scene = (scene_names or {}).get(ref.scene_id) or _tr(_MISSING_SCENE)
+    if ref.collection_id and ref.collection_id == collection_id:
+        scene = (scene_names or {}).get(ref.scene_id) or _tr(_MISSING_SCENE)
+    else:
+        scene = QCoreApplication.translate("ScenesEditorView", "Unavailable")
     return _tr(_TAKE_SCENE).format(output=output, scene=scene)
 
 
@@ -84,7 +89,7 @@ def control_trigger_label(sequence: str) -> str:
     return _tr(_CONTROLLER_DIRECTIONS[kind])
 
 
-def control_action_options(scenes: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
+def control_action_options(collection_id: str, scenes: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
     """Every action offered for new bindings, scenes in document order."""
     scene_list = list(scenes)
     names = dict(scene_list)
@@ -92,8 +97,12 @@ def control_action_options(scenes: Iterable[tuple[str, str]]) -> list[dict[str, 
     for output in SCENE_OUTPUTS:
         actions.append(scene_step_action(SCENE_NEXT, output))
         actions.append(scene_step_action(SCENE_PREVIOUS, output))
-        actions.extend(scene_take_action(output, scene_id) for scene_id, _ in scene_list)
-    return [{"value": action, "label": control_action_label(action, names)} for action in actions]
+        if collection_id:
+            actions.extend(
+                scene_take_action(output, collection_id, scene_id) for scene_id, _ in scene_list
+            )
+    return [{"value": action, "label": control_action_label(action, collection_id, names)}
+            for action in actions]
 
 
 assert set(_FIXED_LABEL_SOURCES) == set(FIXED_CONTROL_ACTIONS)
