@@ -63,6 +63,20 @@ def test_parse_control_shortcuts_skips_malformed_entries():
     assert parse_control_shortcuts(serialize_control_shortcuts(parsed)) == parsed
 
 
+def test_parse_control_shortcuts_keeps_stable_distinct_ids_for_entries_without_ids():
+    entry = {"action": ACTION_MEDIA_TOGGLE, "sequence": "F13"}
+    fallback_id = parse_control_shortcuts(json.dumps([entry]))[0].id
+    persisted = {**entry, "id": fallback_id}
+    raw = json.dumps([entry, {**entry, "id": ""}, persisted])
+
+    parsed = parse_control_shortcuts(raw)
+
+    assert len({item.id for item in parsed}) == 3
+    assert parsed[-1].id == fallback_id
+    assert parse_control_shortcuts(raw) == parsed
+    assert parse_control_shortcuts(serialize_control_shortcuts(parsed)) == parsed
+
+
 def test_parse_control_action_validates_scene_targets():
     for action in FIXED_CONTROL_ACTIONS:
         assert parse_control_action(action) == ControlActionRef(action)

@@ -11,6 +11,7 @@ import json
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
+from itertools import count
 from urllib.parse import quote, unquote
 
 ACTION_MEDIA_TOGGLE = "media.toggle"
@@ -145,22 +146,6 @@ class ControlShortcut:
     sequence: str
     enabled: bool = True
 
-    @classmethod
-    def from_dict(cls, data: object) -> ControlShortcut | None:
-        if not isinstance(data, dict):
-            return None
-        action = data.get("action")
-        sequence = data.get("sequence")
-        if not isinstance(action, str) or not isinstance(sequence, str) or not sequence.strip():
-            return None
-        identifier = data.get("id")
-        return cls(
-            identifier if isinstance(identifier, str) and identifier else uuid.uuid4().hex,
-            action,
-            sequence.strip(),
-            bool(data.get("enabled", True)),
-        )
-
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -177,11 +162,31 @@ def parse_control_shortcuts(raw: object) -> list[ControlShortcut]:
         return []
     if not isinstance(parsed, list):
         return []
+
+    used_ids = {
+        item["id"] for item in parsed
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    # Keep the identity of entries without IDs stable until a save persists them.
+    fallback_ids = (
+        uuid.uuid5(uuid.NAMESPACE_URL, f"solin:control-shortcut:{index}").hex
+        for index in count()
+    )
     shortcuts: list[ControlShortcut] = []
     for item in parsed:
-        shortcut = ControlShortcut.from_dict(item)
-        if shortcut is not None:
-            shortcuts.append(shortcut)
+        if not isinstance(item, dict):
+            continue
+        action = item.get("action")
+        sequence = item.get("sequence")
+        if not isinstance(action, str) or not isinstance(sequence, str) or not sequence.strip():
+            continue
+        identifier = item.get("id")
+        if not isinstance(identifier, str) or not identifier:
+            identifier = next(candidate for candidate in fallback_ids if candidate not in used_ids)
+            used_ids.add(identifier)
+        shortcuts.append(
+            ControlShortcut(identifier, action, sequence.strip(), bool(item.get("enabled", True)))
+        )
     return shortcuts
 
 

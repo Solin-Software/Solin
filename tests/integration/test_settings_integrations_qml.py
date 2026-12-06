@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import sys
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import QMetaObject, QObject, Qt, QUrl, Signal
@@ -12,7 +14,12 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
-from solin.controllers.control_shortcut_controller import ControlShortcutController
+from solin.controllers.control_shortcut_controller import (
+    STATUS_BACKGROUND,
+    ControlShortcutController,
+    _WindowsHotkeys,
+)
+from solin.core.foundation.settings_keys import SettingsKey
 from solin.core.foundation.settings_store import SettingsStore
 from solin.core.integrations.automation.auto_key_actions import (
     AUTO_KEY_EVENTS,
@@ -544,21 +551,48 @@ def test_control_shortcut_editor_saves_rejects_clash_edits_and_deletes(setup_dom
     assert ctx.domain.state["controlShortcuts"] == []
 
 
+def test_control_shortcut_without_saved_id_can_be_edited_and_deleted(setup_domain):
+    ctx = setup_domain
+    ctx.control.settings.set_value(
+        SettingsKey.CONTROL_KEYS_SHORTCUTS,
+        json.dumps([{"action": ACTION_MEDIA_STOP, "sequence": "F13"}]),
+    )
+    ctx.domain.refresh_language()
+
+    row, = ctx.domain.state["controlShortcuts"]
+    ctx.domain.invoke(row["editAction"])
+    assert ctx.domain.state["shortcutEditorOpen"]
+    ctx.domain.captureShortcut(Qt.Key.Key_F14, 0)
+    ctx.domain.invoke("saveShortcut")
+
+    saved, = ctx.control.shortcuts()
+    assert saved.id == row["id"]
+    assert saved.sequence == "F14"
+    updated_row, = ctx.domain.state["controlShortcuts"]
+    ctx.domain.invoke(updated_row["deleteAction"])
+    assert not ctx.control.shortcuts()
+
+
 def test_qml_shortcut_dialog_offers_control_actions(setup_domain, dialog_window):
     ctx = setup_domain
     ctx.domain.set_control_scenes("collection", [("s1", "Stage"), ("s2", "Wide")])
     dialog = dialog_window.findChild(QObject, "settingsShortcutDialog")
     events = dialog_window.findChild(QObject, "settingsShortcutEvent")
     ctx.domain.invoke("addControlShortcut")
-    QTest.qWait(30)
-    assert dialog.property("visible") is True
+    wait_until(
+        lambda: dialog.property("opened") and events.property("activeFocus"),
+        description="the control shortcut dialog opens and receives focus",
+    )
     assert dialog.property("controlMode") is True
     assert events.property("count") == len(ctx.domain.state["controlActions"])
     assert events.property("currentIndex") == 0
     QTest.keyClick(dialog_window, Qt.Key.Key_Escape)
-    QTest.qWait(30)
+    wait_until(
+        lambda: not dialog.property("visible") and not ctx.domain.state["shortcutEditorOpen"],
+        description="Escape closes the control shortcut dialog",
+    )
     ctx.domain.invoke("addShortcut")
-    QTest.qWait(30)
+    wait_until(lambda: dialog.property("opened"), description="the automatic shortcut dialog opens")
     assert dialog.property("controlMode") is False
     assert events.property("count") == len(ctx.domain.state["shortcutEvents"])
 
@@ -597,7 +631,7 @@ def test_controller_button_is_captured_only_by_open_control_editor(setup_domain)
     assert ctx.domain.state["controlShortcuts"][0]["sequence"] != "gamepad:button:4"
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="uses Win32 hotkey registration")
+@pytest.mark.skipif(sys.platform != "win32", reason="uses Windows native hotkey messages")
 def test_qml_recording_releases_windows_hotkeys_until_key_is_captured(
     setup_domain, dialog_window, request,
 ):
@@ -607,11 +641,21 @@ def test_qml_recording_releases_windows_hotkeys_until_key_is_captured(
     ctx.control.save_shortcuts([ControlShortcut("a", ACTION_MEDIA_STOP, "Ctrl+Alt+Shift+F22")])
     executed = []
     host = QWidget()
-    controller = ControlShortcutController(ctx.control, executed.append, host)
+    user32 = Mock()
+    user32.RegisterHotKey.return_value = True
+    user32.UnregisterHotKey.return_value = True
+
+    def background_backend(on_hotkey):
+        backend = _WindowsHotkeys(on_hotkey)
+        backend._user32 = user32
+        return backend
+
+    controller = ControlShortcutController(
+        ctx.control, executed.append, host, background_backend_factory=background_backend,
+    )
     request.addfinalizer(controller.shutdown)
-    controller.refresh()
-    hotkeys = controller._background
-    hotkey_id, = hotkeys._ids
+    assert controller.refresh() == {"a": STATUS_BACKGROUND}
+    hotkey_id = user32.RegisterHotKey.call_args.args[1]
     ctx.domain.shortcut_recording_changed.connect(controller.set_keyboard_recording)
     ctx.domain.invoke("addControlShortcut")
     events = dialog_window.findChild(QObject, "settingsShortcutEvent")
@@ -621,12 +665,13 @@ def test_qml_recording_releases_windows_hotkeys_until_key_is_captured(
     assert capture.property("activeFocus")
 
     queued = wintypes.MSG(message=0x0312, wParam=hotkey_id)
-    hotkeys.nativeEventFilter(b"windows_generic_MSG", ctypes.addressof(queued))
+    controller._background.nativeEventFilter(b"windows_dispatcher_MSG", ctypes.addressof(queued))
 
     assert executed == []
-    assert not hotkeys._ids
+    user32.UnregisterHotKey.assert_called_once_with(None, hotkey_id)
     modifiers = (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
                  | Qt.KeyboardModifier.ShiftModifier)
     QTest.keyClick(dialog_window, Qt.Key.Key_F22, modifiers)
     assert ctx.domain.state["shortcutSequence"] == ctx.control.shortcuts()[0].sequence
-    assert hotkeys._ids and hotkey_id not in hotkeys._ids
+    assert user32.RegisterHotKey.call_count == 2
+    assert user32.RegisterHotKey.call_args.args[1] != hotkey_id
