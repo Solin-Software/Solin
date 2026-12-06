@@ -6501,102 +6501,66 @@ Kan het vorige afspeellijstbestand niet herstellen.
 <context>
     <name>RemoteControlSetupDialog</name>
     <message>
-        <source>Set up a device</source>
-        <translation type="vanished">Apparaat instellen</translation>
-    </message>
-    <message>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Media instellen</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="31"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Scan eenmaal om de beveiligde configuratie op uw telefoon of tablet te openen.</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Generating QR code…</source>
-        <translation>QR-code genereren…</translation>
-    </message>
-    <message>
-        <location line="-5"/>
-        <location line="+21"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="32"/>
         <source>1  Scan the QR code</source>
         <translation>1  Scan de QR-code</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="34"/>
         <source>Keep Solin open and connect both devices to the same local network. The guide explains the certificate and app installation.</source>
         <translation>Houd Solin geopend en verbind beide apparaten met hetzelfde lokale netwerk. De handleiding legt de installatie van het certificaat en de app uit.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+6"/>
-        <source>Copy setup address</source>
-        <translation>Insteladres kopiëren</translation>
-    </message>
-    <message>
-        <location line="+7"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="44"/>
         <source>On the first opening, the browser may show a privacy warning. Confirm that the local address matches, choose Advanced or Show Details, and continue only to this address. The warning disappears after the certificate is trusted.</source>
         <translation>Bij de eerste opening kan de browser een privacywaarschuwing tonen. Controleer of het lokale adres overeenkomt, kies voor Geavanceerd of Details weergeven en ga alleen door naar dit adres. De waarschuwing verdwijnt nadat het certificaat is vertrouwd.</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+12"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="60"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="72"/>
         <source>VERIFICATION CODE</source>
         <translation>VERIFICATIECODE</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="76"/>
         <source>Compare this code on the device before installing the certificate.</source>
         <translation>Vergelijk deze code op het apparaat voordat het certificaat wordt geïnstalleerd.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+15"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="86"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="101"/>
         <source>Show full SHA-256 fingerprint</source>
         <translation>Volledige SHA-256-vingerafdruk weergeven</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="132"/>
         <source>Save certificate…</source>
         <translation>Certificaat opslaan…</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="142"/>
         <source>Done</source>
         <translation>Gereed</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="+182"/>
-        <location line="+179"/>
-        <source>Could not generate the QR code. Copy the address instead.</source>
-        <translation>De QR-code kon niet worden gegenereerd. Kopieer in plaats daarvan het adres.</translation>
-    </message>
-    <message>
-        <location line="+40"/>
+        <location filename="../../ui/qml/settings/remote.py" line="711"/>
         <source>Save Solin certificate</source>
         <translation>Solin-certificaat opslaan</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../../ui/qml/settings/remote.py" line="713"/>
         <source>Certificate files (*.cer)</source>
         <translation>Certificaatbestanden (*.cer)</translation>
     </message>
     <message>
-        <source>Could not save certificate</source>
-        <translation type="vanished">Kon het certificaat niet opslaan</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location filename="../../ui/qml/settings/remote.py" line="294"/>
         <source>Choose another location and try again.</source>
         <translation>Kies een andere locatie en probeer het opnieuw.</translation>
-    </message>
-    <message>
-        <location filename="../../ui/qml/settings/remote.py" line="603"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timer instellen</translation>
     </message>
 </context>
 <context>
@@ -9472,7 +9436,7 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
     </message>
     <message>
         <location line="+86"/>
-        <location filename="../../qml/Solin/SettingsRemoteSetup.qml" line="-201"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="64"/>
         <source>Close</source>
         <translation>Sluiten</translation>
     </message>
@@ -9632,7 +9596,8 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
         <translation>Opgeslagen</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="-23"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="202"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="225"/>
         <source>Copied</source>
         <translation>Gekopieerd</translation>
     </message>
@@ -9794,6 +9759,23 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
         <location filename="../../ui/qml/settings/remote.py" line="394"/>
         <source>Optional (fullscreen view only)</source>
         <translation>Optioneel (alleen volledig scherm)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="156"/>
+        <source>Generating QR code…</source>
+        <translation>QR-code genereren…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="654"/>
+        <source>Could not generate the QR code. Copy the address instead.</source>
+        <translation>De QR-code kon niet worden gegenereerd. Kopieer in plaats daarvan het adres.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="151"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="165"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="181"/>
+        <source>QR code</source>
+        <translation>QR-code</translation>
     </message>
 </context>
 <context>
@@ -11032,29 +11014,29 @@ Voeg er een toe wanneer u wilt.</translation>
 <context>
     <name>TimerView</name>
     <message>
-        <location filename="../../qml/Solin/TimerView.qml" line="+78"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="48"/>
         <source>Timer</source>
         <translation>Timer</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="50"/>
         <source>Clock &amp; meeting parts on a dedicated monitor</source>
         <translation>Klok en vergaderonderdelen op een aparte monitor</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="51"/>
         <source>Project a countdown on the media window</source>
         <translation>Aftelling projecteren in het mediavenster</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
         <source>Schedule</source>
         <translation>Schema</translation>
     </message>
     <message>
-        <location line="-18"/>
-        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
         <source>Timer</source>
         <comment>countdown mode</comment>
         <translation>Timer</translation>
@@ -11308,135 +11290,46 @@ Klik op &apos;Downloaden&apos; om de downloadpagina te openen.</translation>
     </message>
 </context>
 <context>
-    <name>WifiReceiveWidget</name>
+    <name>QmlPageLoadFailure</name>
     <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="+631"/>
-        <location line="+910"/>
-        <source>Receive via Wi-Fi</source>
-        <translation>Ontvangen via wifi</translation>
+        <location filename="../../ui/qml/load_failure.py" line="32"/>
+        <source>Could not load this page.</source>
+        <translation>Deze pagina kon niet worden geladen.</translation>
     </message>
     <message>
-        <location line="-892"/>
-        <location line="+893"/>
-        <source>Starting server…</source>
-        <translation>Server starten…</translation>
+        <location filename="../../ui/qml/load_failure.py" line="33"/>
+        <source>Try again</source>
+        <translation>Opnieuw proberen</translation>
+    </message>
+</context>
+
+
+
+<context>
+    <name>WifiReceiveSession</name>
+    <message>
+        <location filename="../../controllers/wifi_receive_session.py" line="186"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="119"/>
+        <source>Could not start the server.</source>
+        <translation>Kon de server niet starten.</translation>
     </message>
     <message>
-        <location line="-844"/>
-        <location line="+847"/>
-        <source>Scan the QR code with your phone.
-Both devices must be on the same Wi-Fi network.</source>
-        <translation>Scan de QR-code met je telefoon.
-Beide apparaten moeten verbonden zijn met hetzelfde wifinetwerk.</translation>
-    </message>
-    <message>
-        <location line="-835"/>
-        <location line="+21"/>
-        <location line="+832"/>
-        <source>Copy link</source>
-        <translation>Link kopiëren</translation>
-    </message>
-    <message>
-        <location line="-819"/>
-        <location line="+805"/>
-        <source>The server stops automatically after 15 minutes outside this screen.</source>
-        <translation>De server stopt automatisch na 15 minuten buiten dit scherm.</translation>
-    </message>
-    <message>
-        <location line="-793"/>
-        <location line="+795"/>
-        <source>  Stop server</source>
-        <translation>  Server stoppen</translation>
-    </message>
-    <message>
-        <location line="-773"/>
-        <location line="+786"/>
-        <source>Received media</source>
-        <translation>Ontvangen media</translation>
-    </message>
-    <message>
-        <location line="-772"/>
-        <location line="+773"/>
-        <source>  Add all to…</source>
-        <translation>  Alles toevoegen aan…</translation>
-    </message>
-    <message>
-        <location line="-730"/>
-        <location line="+731"/>
-        <source>Files sent from your phone will appear here.</source>
-        <translation>Bestanden die vanaf je telefoon zijn verzonden, verschijnen hier.</translation>
-    </message>
-    <message>
-        <location line="-686"/>
-        <location line="+676"/>
-        <source>Receive media via Wi-Fi</source>
-        <translation>Media ontvangen via wifi</translation>
-    </message>
-    <message>
-        <location line="-665"/>
-        <location line="+181"/>
-        <location line="+487"/>
-        <source>Connect to the same Wi-Fi and open the link on your phone to send photos, videos or audio.</source>
-        <translation>Verbind met dezelfde wifi en open de link op je telefoon om foto&apos;s, video&apos;s of audio te sturen.</translation>
-    </message>
-    <message>
-        <location line="-653"/>
-        <location line="+656"/>
-        <source>  Start server</source>
-        <translation>  Server starten</translation>
-    </message>
-    <message>
-        <location line="-542"/>
-        <source>Send Media</source>
-        <translation>Media versturen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Select or drag photos, videos or audio files</source>
-        <translation>Selecteer of sleep foto&apos;s, video&apos;s of audiobestanden</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Send media</source>
-        <translation>Media sturen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag files here</source>
-        <translation>Sleep bestanden hierheen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>✓ File sent!</source>
-        <translation>✓ Bestand verzonden!</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Upload error</source>
-        <translation>Fout bij uploaden</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>No network port is available in the configured range.</source>
-        <translation>Er is geen netwerkpoort beschikbaar in het ingestelde bereik.</translation>
-    </message>
-    <message>
-        <location line="+93"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="241"/>
         <source>Could not convert {name}.
 {error}</source>
         <translation>Kan {name} niet converteren.
 {error}</translation>
     </message>
     <message numerus="yes">
-        <location line="+27"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="262"/>
         <source>{name}: %n page(s) converted</source>
         <translation>
             <numerusform>{name}: %n pagina geconverteerd</numerusform>
-            <numerusform>{name}: %n pagina&apos;s geconverteerd</numerusform>
+            <numerusform>{name}: %n pagina's geconverteerd</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+47"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="305"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}: %n item toegevoegd</numerusform>
@@ -11444,31 +11337,31 @@ Beide apparaten moeten verbonden zijn met hetzelfde wifinetwerk.</translation>
         </translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="309"/>
         <source>No media found in {name}.</source>
         <translation>Geen media gevonden in {name}.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="316"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Kan {name} niet openen.
 {error}</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="451"/>
         <source>Could not read playlist {name}.
 {error}</source>
         <translation>Kan afspeellijst {name} niet lezen.
 {error}</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="469"/>
         <source>Item</source>
         <translation>Item</translation>
     </message>
     <message numerus="yes">
-        <location line="+20"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="482"/>
         <source>{name}: %n item(s) imported</source>
         <translation>
             <numerusform>{name}: %n item geïmporteerd</numerusform>
@@ -11476,7 +11369,7 @@ Beide apparaten moeten verbonden zijn met hetzelfde wifinetwerk.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+8"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="490"/>
         <source>%n item(s) could not be resolved.</source>
         <translation>
             <numerusform>%n item kon niet worden gevonden.</numerusform>
@@ -11484,23 +11377,152 @@ Beide apparaten moeten verbonden zijn met hetzelfde wifinetwerk.</translation>
         </translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Could not start the server.
-{error}</source>
-        <translation>Kan de server niet starten.
-{error}</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="41"/>
+        <source>Send Media</source>
+        <translation>Media versturen</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Could not start the server.</source>
-        <translation>Kon de server niet starten.</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="42"/>
+        <source>Select or drag photos, videos or audio files</source>
+        <translation>Selecteer of sleep foto's, video's of audiobestanden</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../ui/qml/wifi_receive.py" line="46"/>
+        <source>Send media</source>
+        <translation>Media sturen</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="47"/>
+        <source>Drag files here</source>
+        <translation>Sleep bestanden hierheen</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="48"/>
+        <source>✓ File sent!</source>
+        <translation>✓ Bestand verzonden!</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="49"/>
+        <source>Upload error</source>
+        <translation>Fout bij uploaden</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="121"/>
+        <source>No network port is available in the configured range.</source>
+        <translation>Er is geen netwerkpoort beschikbaar in het ingestelde bereik.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="40"/>
+        <source>“%1” will be removed from the gallery.</source>
+        <translation>‘%1’ wordt uit de galerij verwijderd.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Media verwijderen</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
+        <source>Remove</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="58"/>
+        <source>Receive via Wi-Fi</source>
+        <translation>Ontvangen via wifi</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="71"/>
+        <source>Stop receiving</source>
+        <translation>Ontvangst stoppen</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="105"/>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="75"/>
+        <source>Send from your phone</source>
+        <translation>Versturen vanaf je telefoon</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="126"/>
         <source>Server stopped due to inactivity.</source>
         <translation>Server gestopt wegens inactiviteit.</translation>
     </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="127"/>
+        <source>Use the same Wi-Fi network on your phone and computer.</source>
+        <translation>Gebruik hetzelfde wifi-netwerk op je telefoon en computer.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="143"/>
+        <source>Start server</source>
+        <translation>Server starten</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="144"/>
+        <source>Starting server…</source>
+        <translation>Server starten…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="189"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="247"/>
+        <source>Received media</source>
+        <translation>Ontvangen media</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="215"/>
+        <source>Add all to…</source>
+        <translation>Alles toevoegen aan…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="228"/>
+        <source>Files sent from your phone will appear here.</source>
+        <translation>Bestanden die vanaf je telefoon zijn verzonden, verschijnen hier.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="37"/>
+        <source>QR code</source>
+        <translation>QR-code</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="44"/>
+        <source>Use the link</source>
+        <translation>Link gebruiken</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="89"/>
+        <source>Use the same Wi-Fi network. Scan the QR code or open the link.</source>
+        <translation>Gebruik hetzelfde wifi-netwerk. Scan de QR-code of open de link.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="120"/>
+        <source>Upload link</source>
+        <translation>Uploadlink</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="135"/>
+        <source>Copy link</source>
+        <translation>Link kopiëren</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="161"/>
+        <source>The server stops automatically after 15 minutes outside this screen.</source>
+        <translation>De server stopt automatisch na 15 minuten buiten dit scherm.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="28"/>
+        <source>File</source>
+        <translation>Bestand</translation>
+    </message>
 </context>
+
+
+
+
+
+
+
+
 <context>
     <name>YearlyTextSectionMixin</name>
     <message>
@@ -12103,29 +12125,6 @@ Beide apparaten moeten verbonden zijn met hetzelfde wifinetwerk.</translation>
     </message>
 </context>
 <context>
-    <name>_MediaCard</name>
-    <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="-923"/>
-        <source>video</source>
-        <translation>video</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>audio</source>
-        <translation>audio</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>image</source>
-        <translation>afbeelding</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Add to…</source>
-        <translation>Toevoegen aan…</translation>
-    </message>
-</context>
-<context>
     <name>_MediaRow</name>
     <message>
         <location filename="../../ui/qml/media_tree/meeting_presenter.py" line="+277"/>
@@ -12661,27 +12660,7 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Dit apparaat instellen</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>BEVEILIGDE INSTALLATIE</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Media</source>
-        <translation>Solin Media instellen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Terug naar inloggen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install Solin Media for quick, secure access on your local network.</source>
-        <translation>Vertrouw deze Solin eenmalig en installeer daarna Solin Media voor snelle, veilige toegang op het lokale netwerk.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Installatie-informatie is niet beschikbaar. Houd Solin geopend en controleer het netwerk van dit apparaat.</translation>
     </message>
@@ -12781,12 +12760,7 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Keer op een iPhone of iPad terug naar Safari nadat de volledige vertrouwensstatus is ingeschakeld en open het adres opnieuw.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Media on this device for quick access from your home screen.</source>
-        <translation>Installeer Solin Media op dit apparaat voor snelle toegang vanaf het startscherm.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Open in Chrome het ⋮-menu, kies Toevoegen aan startscherm en kies vervolgens Installeren in plaats van Snelkoppeling toevoegen.</translation>
     </message>
@@ -12801,12 +12775,7 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Gebruik het menu van de browser en kies App installeren of Zet op beginscherm.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Doorgaan met inloggen</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Dit apparaat is losgekoppeld in Solin. Log opnieuw in om de verbinding te herstellen.</translation>
     </message>
@@ -13461,31 +13430,6 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Aangemeld. Timerbediening verbonden.</translation>
     </message>
     <message>
-        <location filename="../../core/i18n/remote_control.py" line="286"/>
-        <source>Set up Solin Timer</source>
-        <translation>Solin Timer instellen</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="287"/>
-        <source>Back to timer</source>
-        <translation>Terug naar timer</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="288"/>
-        <source>Trust this Solin once, then install Solin Timer for fullscreen display and quick control on your local network.</source>
-        <translation>Vertrouw deze Solin eenmalig en installeer daarna Solin Timer voor weergave op volledig scherm en snelle bediening op het lokale netwerk.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="292"/>
-        <source>Install Solin Timer on this device for standalone fullscreen access from your home screen.</source>
-        <translation>Installeer Solin Timer op dit apparaat voor directe toegang op volledig scherm vanaf het startscherm.</translation>
-    </message>
-    <message>
-        <location filename="../../core/i18n/remote_control.py" line="296"/>
-        <source>Open Solin Timer</source>
-        <translation>Solin Timer openen</translation>
-    </message>
-    <message>
         <location filename="../../core/i18n/remote_control.py" line="297"/>
         <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
         <translation>Dit apparaat is in Solin losgekoppeld. Teruggekeerd naar weergave op volledig scherm.</translation>
@@ -14138,6 +14082,36 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
     <message>
         <source>The recorded time for “{title}” will be lost.</source>
         <translation>De geregistreerde tijd voor ‘{title}’ gaat verloren.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Installeer het Solin-certificaat één keer op dit apparaat om alle beschikbare afstandsbedieningen te gebruiken.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Er is geen afstandsbediening actief.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>{app} openen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Andere apparaten</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Afstandsbedieningen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Open de app en gebruik de installatieoptie van de browser om de app te installeren.</translation>
     </message>
 </context>
 <context>
@@ -14857,6 +14831,13 @@ Items in de subsectie blijven behouden.</translation>
 Stop the projection and try again.</source>
         <translation>Kan &quot;{title}&quot; niet verwijderen terwijl het momenteel wordt afgespeeld.
 Stop de projectie en probeer het opnieuw.</translation>
+    </message>
+</context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Voorbeeld niet beschikbaar</translation>
     </message>
 </context>
 </TS>

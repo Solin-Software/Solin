@@ -1,10 +1,11 @@
 # Remote-control web applications
 
-This directory contains the self-contained Progressive Web App (PWA) shells served by Solin's
-local HTTPS remote-control host:
+This directory contains the device setup guide and Progressive Web App (PWA) shells served by
+Solin's local HTTPS remote-control host.
 
-- `shared/` — shared CSS design tokens/base rules and zero-storage ES modules (`dom.js`,
-  `i18n.js`, `api.js`, `pwa.js`, `setup.js`).
+- `shared/` — common Service Worker template, CSS design tokens/base rules, and zero-storage
+  ES modules (`dom.js`, `i18n.js`, `api.js`, `pwa.js`).
+- `setup/` — shared device trust guide template, stylesheet, and localization catalog.
 - `media/` — **Solin Media** (`/remote/media/`), for browsing meeting/playlist media and
   controlling projection playback.
 - `timer/` — **Solin Timer** (`/remote/timer/`), a fullscreen-first meeting clock/timer display
@@ -19,19 +20,19 @@ process.
 Each module mounts under its own `/remote/<scope>/` prefix (`/remote/media/` and
 `/remote/timer/`):
 
-- `GET /remote/<scope>` redirects (`302`) to `/remote/<scope>/`, preserving query parameters
-  such as `?setup=1`.
-- `GET /remote/<scope>/` and `/remote/<scope>/index.html` return the rendered HTML shell with
-  `Cache-Control: no-store`.
+- `GET /remote/<scope>` redirects (`302`) to `/remote/<scope>/`, preserving query parameters.
+- The browser loads `GET /remote/<scope>/` and `/remote/<scope>/index.html` directly. These
+  responses use `Cache-Control: no-store`, and the browser handles navigation and TLS errors.
 - `GET /remote/<scope>/service-worker.js` is served with `Service-Worker-Allowed: /remote/<scope>/`
-  and `Cache-Control: no-cache, no-store, must-revalidate`.
+  and `Cache-Control: no-cache, no-store, must-revalidate`. Both scopes use the same template.
 - `RemoteControlWebAssets` computes an installation-scoped SHA-256 shell revision over the
   installation ID, `index.html`, `service-worker.js`, all module assets (`app/…`), and all
   shared assets (`shared/…`). Rendered shells rewrite `./…` and `../shared/…` references to
   immutable `/remote/<scope>/_assets/<revision>/…` URLs (`public, max-age=31536000, immutable`).
-- Service Workers cache only the explicit revisioned static shell allowlist (`solin-remote-media-shell-*`
-  and `solin-remote-timer-shell-*`) and never intercept `/remote/<scope>/api/`, authentication,
-  commands, thumbnails, WebSockets, or `/remote/trust-certificate.cer`.
+- Each Service Worker handles only allowlisted versioned static assets. On activation it
+  removes older revisions of its own cache (`solin-remote-media-shell-*` or
+  `solin-remote-timer-shell-*`). API requests and WebSockets go directly to the host, and
+  the shared guide and certificate download are outside both scopes.
 
 ### Security headers and CSP
 
@@ -47,9 +48,15 @@ Every response enforces:
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
   `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, and a
   restrictive `Permissions-Policy`;
-- `Cache-Control: no-store` on HTML, certificate downloads, and all API responses.
+- `Cache-Control: no-store` on HTML, certificate downloads, and JSON API responses.
 
 ## Shared certificate trust and onboarding
+
+`GET /remote/setup/` is a public, server-rendered HTML guide served by the shared host with
+`Cache-Control: no-store`. It shows localized device trust instructions, the verification code,
+the SHA-256 fingerprint, and the certificate download. Each request renders a link for each
+running module (`/remote/media/` or `/remote/timer/`) or a status message when no remote
+controls are active.
 
 `GET /remote/trust-certificate.cer` returns the public DER certificate for Solin's
 installation-local Root CA (`application/pkix-cert`, `Cache-Control: no-store`). A 10-year Root
@@ -58,11 +65,9 @@ critical RFC 1918 `nameConstraints`), which signs the 90-day server leaf for the
 address. Leaf renewals hot-reload the live `SSLContext` without restarting the listener or
 revoking sessions.
 
-`GET /remote/<scope>/api/setup` is unauthenticated and returns only the localized setup/login
-catalog (`locale` + translated `messages` from Qt `.qm` catalogs) and public `tls` metadata
-(`installationId`, `authoritySha256`, `verificationCode`, `authorityCertificateUrl`,
-`authorityNotValidAfter`). Visiting `/remote/<scope>/?setup=1` opens the dedicated 3-step
-certificate trust and PWA installation guide.
+After trusting the certificate, open the desired app from the guide to install it as a PWA.
+Use the browser's install menu or the app's install action when available. Media offers that
+action on its sign-in screen, and Timer offers it on the public fullscreen stage.
 
 ## Scoped authentication and session isolation
 
@@ -88,7 +93,9 @@ Media and Timer never share credentials, rate limiters, sessions, cookies, or CS
 
 ## Media contract (`/remote/media/api`)
 
-All Media runtime routes require an authenticated `RemoteScope.MEDIA` session:
+`GET /remote/media/api/localization` is public and returns only `locale` and `messages` for
+the sign-in screen. The following runtime routes require an authenticated `RemoteScope.MEDIA`
+session.
 
 - `GET /remote/media/api/bootstrap` — returns `serverInstanceId`, `eventSequence`, `csrfToken`,
   `principal`, `currentMeetingWeekStart`, `profile` (`id`, `name`, `theme`, `locale`,
@@ -120,9 +127,9 @@ All Media runtime routes require an authenticated `RemoteScope.MEDIA` session:
 Opening `/remote/timer/` enters the fullscreen timer stage immediately and acquires a browser
 Screen Wake Lock (`navigator.wakeLock`) while visible:
 
-- `GET /remote/timer/api/public` — unauthenticated read model returning `authenticated`,
+- `GET /remote/timer/api/public` — unauthenticated bootstrap returning `authenticated`,
   `controlAvailable`, `serverInstanceId`, `eventSequence`, `profile` (`id`, `name`,
-  `displayName`, `theme`, `locale`, `messages`), `tls`, `liveRevision`, and `live`. It never
+  `displayName`, `theme`, `locale`, `messages`), `liveRevision`, and `live`. It never
   includes the meeting schedule or `scheduleRevision`.
 - `GET /remote/timer/api/ws/public` — unauthenticated, origin-checked, IP-bounded WebSocket
   emitting `public.snapshot`, `timer.live`, `profile.snapshot`, and `heartbeat`.

@@ -255,6 +255,8 @@ def test_real_helper_qualification_disables_external_cli_and_graphics_lookup(tmp
                 duration_ms=2000,
                 has_video=source.endswith(".mp4"),
             )
+            if "--terminal-silence" in command:
+                header["terminal_silence"] = {"start_us": 1_750_000}
             if policy != "none":
                 header["image"] = {
                     "width": 2,
@@ -282,4 +284,4 @@ def test_real_helper_qualification_disables_external_cli_and_graphics_lookup(tmp
         not record["path"].startswith(str(tmp_path)) for record in receipt["libraries"].values()
     )
     assert set(receipt["libraries"]) == {"avformat", "avcodec", "avutil", "swscale"}
-    assert len(commands) == 6
+    assert len(commands) == 7

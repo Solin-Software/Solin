@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 from .camera_identity import local_camera_device_key
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from .obs_tasks import ObsTaskDispatcher
 
@@ -63,6 +63,12 @@ _DEFAULT_FPS = 30
 
 class ObsRuntimeError(RuntimeError):
     """Raised when the libobs runtime cannot be started or is unavailable."""
+
+
+@dataclass(frozen=True, slots=True)
+class MediaPresentationClock:
+    read: Callable[[], int | None]
+    begin_time_change: Callable[[], None]
 
 
 @dataclass(slots=True)
@@ -704,11 +710,75 @@ class ObsRuntime:
 
         return close
 
+    def observe_source_destruction(self, source: Any, callback: Callable[[], None]) -> object:
+        """Observe the native destroy signal. The caller owns the returned trampoline."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = lib.obs_source_get_signal_handler(source._ptr)
+
+        @ffi.callback("void(void *, calldata_t *)")
+        def destroying(_data, _calldata):
+            callback()
+
+        lib.signal_handler_connect(handler, b"destroy", destroying, ffi.NULL)
+        return destroying
+
+    def after_source_destruction(self, callback: Callable[[], None]) -> None:
+        """Post from the control thread once a source emits its destroy signal."""
+        tasks = self._native_tasks
+        if tasks is None:
+            raise ObsRuntimeError("OBS source destruction queue is unavailable")
+        tasks.post(callback)
+
     def watch_source_video(self, source: Any):
         """Prepare a source's video before its decoder/input is opened."""
         from .obs_video_readiness import ObsSourceVideoReadiness
 
         return ObsSourceVideoReadiness(self, source)
+
+    @staticmethod
+    def media_presentation_clock(source: Any) -> MediaPresentationClock | None:
+        """Bind the local media clock once and reuse its native output storage."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        # pylibobs ships this symbol with a placeholder declaration.
+        get_handler = ffi.cast(
+            "proc_handler_t *(*)(obs_source_t *)",
+            ffi.addressof(lib, "obs_source_get_proc_handler"),
+        )
+        handler = get_handler(source._ptr)
+        if handler == ffi.NULL:
+            return None
+        buffer = ffi.new("uint8_t[128]")
+        call: Any = ffi.new("calldata_t *", {
+            "size": ffi.sizeof("size_t"),
+            "fixed_size": ffi.sizeof(buffer),
+            "dynamic_size": True,  # libobs' fixed storage flag
+        })
+
+        def invoke(name: bytes) -> bool:
+            # Retain the allocation here; the CFFI pointer field borrows it.
+            call.stack = buffer
+            return bool(lib.proc_handler_call(handler, name, call))
+
+        if not invoke(b"get_presentation_time"):
+            return None
+        result = ffi.new("int64_t *")
+        result_size = ffi.sizeof("int64_t")
+
+        def read() -> int | None:
+            if not invoke(b"get_presentation_time"):
+                return None
+            if not lib.calldata_get_data(call, b"time_us", result, result_size):
+                return None
+            return int(result[0]) if result[0] >= 0 else None
+
+        def begin_time_change() -> None:
+            invoke(b"begin_time_change")
+
+        return MediaPresentationClock(read, begin_time_change)
 
     def ensure_started(
         self,
@@ -740,11 +810,10 @@ class ObsRuntime:
                 # connection when there is no Qt display to share.
                 nix_display_configured = self._configure_nix_platform()
                 context.startup()
-                if sys.platform == "win32":
-                    from .obs_tasks import ObsTaskDispatcher
+                from .obs_tasks import ObsTaskDispatcher
 
-                    self._native_tasks = ObsTaskDispatcher()
-                    self._native_tasks.install()
+                self._native_tasks = ObsTaskDispatcher()
+                self._native_tasks.install()
                 graphics_module = _graphics_module_path()
 
                 def _init_video(ctx=context, gm=graphics_module):
@@ -953,7 +1022,7 @@ class ObsRuntime:
             return bool(self.ob.set_audio_monitoring_device(name, dev_id))
 
         tasks = self._native_tasks
-        ok = select() if tasks is None else tasks.run(select)
+        ok = tasks.run(select) if sys.platform == "win32" and tasks is not None else select()
         if ok:
             self._monitoring_device = (name, dev_id)
         return ok
@@ -1016,10 +1085,10 @@ class ObsRuntime:
         # creation and teardown; its monitoring mutex alone does not protect
         # audio_monitor_create/init_final or audio_monitor_destroy/free.
         tasks = self._native_tasks
-        if tasks is None:
-            apply()
-        else:
+        if sys.platform == "win32" and tasks is not None:
             tasks.run(apply)
+        else:
+            apply()
 
 
 _runtime: ObsRuntime | None = None

@@ -31,6 +31,24 @@ def test_publication_requires_all_platforms_and_quality():
     assert {row["architecture"] for row in mac["strategy"]["matrix"]["include"]} == {"arm64", "x86_64"}
 
 
+def test_public_docs_deploy_only_after_publishing_the_latest_release():
+    release = workflow("release.yml")["jobs"]
+    docs = release["publish_docs"]
+    assert docs["needs"] == "publish"
+    assert docs["if"] == "needs.publish.outputs.published_latest == 'true'"
+    assert docs["uses"] == "./.github/workflows/publish-public-docs.yml"
+    assert docs["secrets"] == {"VERCEL_DOCS_DEPLOY_HOOK": "${{ secrets.VERCEL_DOCS_DEPLOY_HOOK }}"}
+    publisher = release["publish"]
+    step = next(step for step in publisher["steps"] if "scripts/release.py publish" in step.get("run", ""))
+    assert "--github-output" in step["run"]
+    assert publisher["outputs"]["published_latest"] == f"${{{{ steps.{step['id']}.outputs.published_latest }}}}"
+
+    deploy = workflow("publish-public-docs.yml")
+    assert set(deploy["on"]) == {"workflow_call", "workflow_dispatch"}
+    assert deploy["on"]["workflow_call"]["secrets"]["VERCEL_DOCS_DEPLOY_HOOK"]["required"] == "true"
+    assert deploy["jobs"]["deploy"]["if"] == "github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'"
+
+
 def test_beta_dispatch_authorizes_before_environment_and_app_credentials():
     configuration = workflow("prepare-beta.yml")
     assert configuration["name"] == "Generate beta"

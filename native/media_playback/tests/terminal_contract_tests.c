@@ -55,6 +55,7 @@ typedef struct {
 	void *wake_event;
 	int mutex;
 	mp_stop_cb stop_cb;
+	void (*presentation_cb)(void *, int64_t);
 	void *opaque;
 } mp_media_t;
 typedef mp_media_t mp_cache_t;
@@ -65,6 +66,9 @@ struct ffmpeg_source {
 	bool close_when_inactive, is_local_file, is_looping, reconnecting;
 	bool restart_on_activate, reconnect_thread_valid;
 	int reconnect_thread, reconnect_mutex, reconnect_delay_sec;
+	int presentation_mutex;
+	int64_t presentation_us;
+	unsigned pending_time_changes;
 	void *reconnect_stop_event;
 	void *source;
 	volatile long state;

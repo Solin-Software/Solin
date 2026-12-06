@@ -243,7 +243,9 @@ On the first visit, the browser may show a privacy warning. Confirm that the loc
    Compare the verification code on the device with the one in Solin, then follow the setup page instructions for Android or iPhone. If requested, install it as a CA certificate. The device may need to be restarted before the browser trusts it.
 3. **Open the app you want to use**
 
-   After installing the certificate, open the local address of the app you want to use. The browser should open it without the warning.
+   Once your device trusts the certificate, reopen the shared setup guide and choose **Solin Media** or **Solin Timer** at the bottom. The guide lists the remote controls that are currently active.
+
+   For quick access later, open **QR code** beside the active app's address in Solin's remote access settings. Scan the code or copy the address.
 
 <!-- callout -->
 
@@ -259,7 +261,7 @@ Each app works in the browser and can be installed separately for quick access f
 
 1. **Install Solin Media or Solin Timer**
 
-   After trusting the certificate, follow the **Install Solin Media** or **Install Solin Timer** instructions on that app’s setup page.
+   In the app you opened from the guide, use its install button if available, or choose **Install app** or **Add to Home Screen** from the browser menu.
 2. **Open the app and sign in to control it**
 
    Sign in to **Solin Media** with the Media credentials. In **Solin Timer**, you can view the timer in fullscreen without signing in. To control it, sign in with the Timer credentials.

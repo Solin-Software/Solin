@@ -217,6 +217,18 @@ def test_schema_version_eight_migrates_program_transition_policy(
     )
 
 
+def test_scene_document_ignores_legacy_media_window_startup() -> None:
+    record = _document().to_record()
+    for route in record["outputs"]:
+        route["start_with_solin"] = True
+
+    restored = SceneDocument.from_record(record)
+
+    assert restored.output(BusId.VIRTUAL_CAMERA).start_with_solin
+    assert not restored.output(BusId.MEDIA_WINDOWS).start_with_solin
+    assert "start_with_solin" not in restored.output(BusId.MEDIA_WINDOWS).to_record()
+
+
 def test_schema_version_eight_uses_virtual_camera_as_transition_source_of_truth() -> None:
     record = _document().to_record()
     record["schema_version"] = 8

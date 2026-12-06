@@ -225,7 +225,7 @@ def test_obs_ndi_stream_replaces_content_and_publishes_frames():
     )
     window.proj_bar.is_expanded = lambda: False
     window.proj_bar.activate_live_stream = lambda _title, *, keep_expanded: None
-    window.proj_bar.update_tab_live_preview = previews.append
+    window.proj_bar.update_live_stream_preview = previews.append
     controller = _controller(window)
 
     controller.project_obs_ndi_stream()

@@ -1151,13 +1151,17 @@ def test_scene_card_without_visible_outputs_does_not_route(controller_factory) -
         popup.deleteLater()
 
 
-def test_panel_requests_thumbnails_only_while_it_is_on_screen(controller_factory) -> None:
+@pytest.mark.parametrize("docked", [False, True])
+def test_panel_requests_thumbnails_only_while_it_is_on_screen(controller_factory, docked) -> None:
     # Thumbnails cost GPU renders in the sidecar, so a closed panel must not ask
     # for them.
     controller = controller_factory()
     asked: list[tuple] = []
     controller.set_thumbnail_egress = lambda d, ids, w, h: asked.append((d, ids, w, h))
-    popup = SceneControlPopup(controller)
+    host = _DockHost()
+    host.show()
+    popup = SceneControlPopup(controller, host)
+    popup.set_docked(docked)
     popup.show()
     QCoreApplication.processEvents()
     popup._sync_geometry()
@@ -1177,6 +1181,8 @@ def test_panel_requests_thumbnails_only_while_it_is_on_screen(controller_factory
     assert asked[-1] == (None, (), 0, 0)  # released on hide
 
     popup.deleteLater()
+    host.close()
+    host.deleteLater()
     QCoreApplication.processEvents()
 
 
@@ -1233,6 +1239,13 @@ def test_thumbnail_request_is_retried_until_the_engine_hears_it(controller_facto
     before = len(calls)
     popup._sync_thumbnail_feed()
     assert len(calls) == before  # and not re-sent forever afterwards
+
+    ready["value"] = False
+    controller.engine_ready_changed.emit(False)
+    ready["value"] = True
+    before_ready = len(calls)
+    controller.engine_ready_changed.emit(True)
+    assert calls[before_ready:] == [calls[before - 1]]
 
     popup.close()
     popup.deleteLater()
@@ -1583,7 +1596,6 @@ def test_disabled_projection_card_allows_return_override_only_from_content(
 ) -> None:
     projection = _Projection()
     controller = controller_factory(projection=projection)
-    controller.set_output_enabled(BusId.MEDIA_WINDOWS, False)
     controller.documents.create_scene("Lectern", scene_id="lectern")
     _add_camera_pip_scene(controller, "camera-pip")
     selected_scene = "camera-pip" if has_content else "lectern"
@@ -1874,43 +1886,6 @@ def test_choosing_a_scene_from_a_card_keeps_media_auto_switch_working(
     QCoreApplication.processEvents()
     assert controller.desired_scene(BusId.MEDIA_WINDOWS) == camera_scene  # and returns
 
-    popup.deleteLater()
-    QCoreApplication.processEvents()
-
-
-def test_idle_media_slot_shows_a_faded_glyph_instead_of_pure_black(
-    controller_factory,
-) -> None:
-    projection = _Projection()
-    controller = controller_factory(projection=projection)
-    popup = SceneControlPopup(controller)
-    popup.show()
-    QCoreApplication.processEvents()
-    popup._render()
-
-    content_scene = controller.documents.program_media_scene_id
-    camera_scene = next(
-        scene.id for scene in controller.document.scenes if scene.name == "Camera"
-    )
-    # only the scene that actually holds the media slot is marked
-    assert popup._scene_cards[content_scene]._preview._placeholder
-    assert not popup._scene_cards[camera_scene]._preview._placeholder
-
-    # Something really is painted: the same preview differs with the hint off.
-    # (Comparing whole renders rather than one pixel — the glyph is an outline,
-    # so its exact centre is hollow.)
-    preview = popup._scene_cards[content_scene]._preview
-    with_hint = preview.grab().toImage()
-    preview.set_placeholder(False)
-    without_hint = preview.grab().toImage()
-    assert with_hint != without_hint
-    preview.set_placeholder(True)
-
-    projection.set_type("video")
-    popup._render()
-    assert not popup._scene_cards[content_scene]._preview._placeholder
-
-    popup.close()
     popup.deleteLater()
     QCoreApplication.processEvents()
 

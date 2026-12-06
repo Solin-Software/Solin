@@ -14,10 +14,11 @@ from solin.core.media.camera_identity import local_camera_device_key
 from solin.core.projection.application import projection_presentation_type
 from solin.core.scenes.application import SceneDocumentChange, SceneDocumentService
 from solin.core.scenes.camera_discovery_process import CAMERA_DISCOVERY_DEADLINE_MS
-from solin.core.scenes.composition import scene_uses_content_source
+from solin.core.scenes.composition import analyze_scene_compositions
 from solin.core.scenes.engine import (
     DEFAULT_ENGINE_STARTUP_DEADLINE_MS,
     SCENE_THUMBNAILS_CHANNEL,
+    THUMBNAIL_FEED_CLOSING,
     EngineHealthEvent,
     FrameChannelDescriptor,
     FrameEgressReadyEvent,
@@ -38,6 +39,7 @@ from solin.core.scenes.engine import (
     SceneSourcePreview,
     SourceHealthEvent,
     SourceHealthStatus,
+    camera_still_camera_id,
     scene_engine_graph_signature,
 )
 from solin.core.scenes.media_control import ContentSourceKind
@@ -101,6 +103,9 @@ _TAKE_DEADLINE_MS = 1000
 _OUTPUT_LIFECYCLE_DEADLINE_MS = 10000
 _LAYER_GEOMETRY_DEADLINE_MS = 500
 _IDLE_DEADLINE_MS = 5000
+_CANONICAL_CONTENT_RETRY_INITIAL_MS = 250
+_CANONICAL_CONTENT_RETRY_MAX_MS = 2000
+_THUMBNAIL_FEED_RETRY_MS = 1000
 
 log = logging.getLogger(__name__)
 
@@ -137,7 +142,9 @@ class _PendingTake:
     document_revision: int
     content_presentation_id: int | None = None
     content_source_kind: ContentSourceKind = ContentSourceKind.FRAMES
+    content_demand_revision: int = 0
     idle_revision: int | None = None
+    frame_ingress: FrameChannelDescriptor | None = None
     take_request_id: str = ""
     take_sequence: int = -1
 
@@ -204,6 +211,28 @@ class _AutomaticMediaSceneSelection:
     projection_session_id: int
     scene_id: str
     return_scene_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class _CanonicalContentIdentity:
+    process_generation: str
+    epoch: int
+    document_revision: int
+    source_kind: ContentSourceKind
+    idle_revision: int | None = None
+    frame_ingress: FrameChannelDescriptor | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingThumbnailFeed:
+    channel_id: str
+    scene_ids: tuple[str, ...]
+    descriptor: FrameChannelDescriptor | None
+    cell_width: int
+    cell_height: int
+    process_generation: str
+    request_id: str
+    sequence: int
 
 
 def content_category_for_projection(state: Mapping[str, Any]) -> ContentCategory:
@@ -288,7 +317,7 @@ class SceneRuntimeController(QObject):
         self._profile_preview_scene_id: str | None = None
         self._delete_after_profile_activation = ""
         self._committing_hydrated_profile = False
-        self._last_engine_error_code = ""
+        self._last_engine_error: tuple[str, object] = ("", None)
         self._content_ingress: FrameChannelDescriptor | None = None
         self._preview_egress: FrameChannelDescriptor | None = None
         self._program_egress: FrameChannelDescriptor | None = None
@@ -348,9 +377,18 @@ class SceneRuntimeController(QObject):
         self._pending: dict[BusId, _PendingTake] = {}
         self._waiting_video_take: tuple[ScenePreparation, _PendingTake] | None = None
         self._ready_video_epoch: int | None = None
-        self._empty_content_sent: tuple[str, int, int, int] | None = None
-        self._empty_content_in_flight: tuple[tuple[str, int, int, int], str, int] | None = None
+        self._canonical_content_sent: _CanonicalContentIdentity | None = None
+        self._canonical_content_in_flight: tuple[_CanonicalContentIdentity, str, int, int] | None = None
+        self._canonical_content_retry_identity: _CanonicalContentIdentity | None = None
+        self._canonical_content_retry_timer = QTimer(self)
+        self._canonical_content_retry_timer.setSingleShot(True)
+        self._canonical_content_retry_timer.timeout.connect(self._schedule_next_take)
         self._empty_content_epoch: int | None = None
+        self._thumbnail_scene_ids: dict[str, tuple[str, ...]] = {}
+        self._pending_thumbnail_feeds: dict[str, _PendingThumbnailFeed] = {}
+        self._composition_document: SceneDocument | None = None
+        self._content_scene_ids: frozenset[str] = frozenset()
+        self._content_demand_revision = 0
         self._failed_takes: set[tuple[BusId, str]] = set()
         self._take_reconciliation_required: set[BusId] = set()
         self._ptz_batches: dict[BusId, _PendingPtzBatch] = {}
@@ -480,7 +518,7 @@ class SceneRuntimeController(QObject):
 
     @property
     def last_engine_error_code(self) -> str:
-        return self._last_engine_error_code
+        return self._last_engine_error[0]
 
     def desired_scene(self, bus_id: BusId) -> str:
         return _scene_for_bus(self._desired_scenes, bus_id)
@@ -634,13 +672,16 @@ class SceneRuntimeController(QObject):
         return self._runtime.set_output_enabled(bus_id, enabled)
 
     def program_scene_is_live(self, scene_id: str) -> bool:
-        """Return whether an enabled Program destination uses or is applying the scene."""
+        """Return whether a live delivery output uses or is applying the scene."""
 
         self._documents.document.scene(scene_id)
         return any(
-            self._runtime.state.output(bus_id).enabled
-            and scene_id in {self.desired_scene(bus_id), self.applied_scene(bus_id)}
-            for bus_id in DELIVERY_BUSES
+            scene_id in {self.desired_scene(bus_id), self.applied_scene(bus_id)}
+            for bus_id, live in (
+                (BusId.MEDIA_WINDOWS, self._media_windows_visible()),
+                (BusId.VIRTUAL_CAMERA, self.program_output_enabled),
+            )
+            if live
         )
 
     def delete_scene(
@@ -706,29 +747,17 @@ class SceneRuntimeController(QObject):
             (BusId.VIRTUAL_CAMERA, program_scene),
             (BusId.EDITOR, self._profile_preview_scene_id or program_scene),
         )
-        activated = {
-            bus_id: activation.runtime.state.output(bus_id).enabled
-            for bus_id in DELIVERY_BUSES
-        }
-        output_enabled = tuple((bus_id, activated.get(bus_id, False)) for bus_id in BusId)
-        preview_required = self._profile_preview_scene_id is not None
-        program_required = (
-            activation.runtime.state.output(BusId.VIRTUAL_CAMERA).enabled
-            or self._program_egress is not None
-            or self._program_recording_required
-            or any(target.bus_id is BusId.VIRTUAL_CAMERA for target in self._window_targets)
-        )
+        camera_enabled = activation.runtime.state.output(BusId.VIRTUAL_CAMERA).enabled
         snapshot = SceneEngineSnapshot(
             session_id=self._session_id,
             sequence=sequence,
             document=activation.documents.document,
             active_scenes=active_scenes,
-            render_enabled=(
-                (BusId.MEDIA_WINDOWS, activated.get(BusId.MEDIA_WINDOWS, False)),
-                (BusId.VIRTUAL_CAMERA, program_required),
-                (BusId.EDITOR, preview_required),
+            render_enabled=self._render_enabled(
+                camera_enabled=camera_enabled,
+                editor_required=self._profile_preview_scene_id is not None,
             ),
-            output_enabled=output_enabled,
+            output_enabled=self._destination_enabled(camera_enabled=camera_enabled),
             content_ingress=self._content_ingress,
             preview_egress=self._preview_egress,
             program_egress=self._program_egress,
@@ -958,7 +987,7 @@ class SceneRuntimeController(QObject):
         if error is not None:
             if state == self._idle_screen:
                 self._report_exception("idle_screen", error)
-                self.idle_media_failed.emit(self._last_engine_error_code)
+                self.idle_media_failed.emit(self.last_engine_error_code)
                 # A superseded candidate may already be on the sidecar. Restore
                 # the last choice published to the UI if the latest one fails.
                 self._idle_screen = replace(
@@ -981,7 +1010,7 @@ class SceneRuntimeController(QObject):
                 self._require_pending_content_takes()
                 self._failed_takes = {
                     (bus_id, scene_id) for bus_id, scene_id in self._failed_takes
-                    if not scene_uses_content_source(self._documents.document, scene_id)
+                    if scene_id not in self._scenes_using_content()
                 }
                 self._empty_content_epoch = self._projection_session_id()
                 self._schedule_next_take()
@@ -995,15 +1024,13 @@ class SceneRuntimeController(QObject):
         if descriptor == self._content_ingress:
             return
         self._content_ingress = descriptor
+        self._clear_canonical_content_retry()
         if self._pending:
             desired_program = self.desired_scene(BusId.VIRTUAL_CAMERA)
             applied_program = self.applied_scene(BusId.VIRTUAL_CAMERA)
             entering_content_scene = (
                 desired_program != applied_program
-                and scene_uses_content_source(
-                    self._documents.document,
-                    desired_program,
-                )
+                and desired_program in self._scenes_using_content()
             )
             if entering_content_scene:
                 # A preparation bound to the previous shared-memory generation can
@@ -1041,23 +1068,91 @@ class SceneRuntimeController(QObject):
         rebuilds the whole scene graph (and reopens cameras), which is far too
         much to pay for opening a panel.
         """
-        if self._engine is None or not self._engine_ready:
+        requested = tuple(scene_ids) if descriptor is not None else ()
+        if not requested:
+            self._pending_thumbnail_feeds.pop(channel_id, None)
+            self._set_accepted_thumbnail_scenes(channel_id, ())
+        engine = self._engine
+        if engine is None or not self._engine_ready:
             return False
-        self._track_future(
-            self._engine.set_thumbnail_egress(
-                descriptor,
-                tuple(scene_ids),
-                int(cell_width),
-                int(cell_height),
-                request_id=self._request_id_factory(),
-                sequence=self._next_sequence(),
-                deadline_ms=_TAKE_DEADLINE_MS,
-                channel_id=channel_id,
-            ),
-            "thumbnail_egress",
-            None,
+        pending = _PendingThumbnailFeed(
+            channel_id, requested, descriptor, int(cell_width), int(cell_height),
+            self._process_generation, self._request_id_factory(), self._next_sequence(),
         )
+        self._send_thumbnail_feed(engine, pending)
         return True
+
+    def _send_thumbnail_feed(
+        self, engine: SceneEngine, pending: _PendingThumbnailFeed, *, retry: bool = False,
+    ) -> None:
+        if pending.scene_ids:
+            self._pending_thumbnail_feeds[pending.channel_id] = pending
+        self._track_future(
+            engine.set_thumbnail_egress(
+                pending.descriptor, pending.scene_ids, pending.cell_width, pending.cell_height,
+                request_id=pending.request_id, sequence=pending.sequence,
+                deadline_ms=_TAKE_DEADLINE_MS, channel_id=pending.channel_id,
+            ),
+            "thumbnail_egress", pending, queued=retry,
+        )
+
+    def _set_accepted_thumbnail_scenes(self, channel_id: str, scene_ids: tuple[str, ...]) -> None:
+        previous = self._thumbnail_scene_ids.get(channel_id, ())
+        if scene_ids == previous:
+            return
+        if scene_ids:
+            self._thumbnail_scene_ids[channel_id] = scene_ids
+        else:
+            self._thumbnail_scene_ids.pop(channel_id, None)
+        if self._reconcile_content_ingress_demand():
+            self._schedule_next_take()
+
+    def _finish_thumbnail_egress(self, context: object, result: object, error: object) -> None:
+        if not isinstance(context, _PendingThumbnailFeed):
+            return
+        channel_id = context.channel_id
+        if self._pending_thumbnail_feeds.get(channel_id) != context:
+            return
+        if context.process_generation != self._process_generation:
+            del self._pending_thumbnail_feeds[channel_id]
+            return
+        # The process engine takes its own snapshot of the document revision
+        # when sending this graph-independent command.
+        ack = result if (
+            error is None
+            and isinstance(result, SceneEngineAck)
+            and result.session_id == self._session_id
+            and result.process_generation == self._process_generation
+            and result.request_id == context.request_id
+            and result.sequence == context.sequence
+        ) else None
+        accepted = ack is not None and ack.applied
+        closing = ack is not None and not ack.applied and ack.error_code == THUMBNAIL_FEED_CLOSING
+        timed_out = isinstance(error, SceneEngineRequestTimeoutError)
+        if not (closing or timed_out):
+            del self._pending_thumbnail_feeds[channel_id]
+        if not accepted:
+            detail = result.error_code if isinstance(result, SceneEngineAck) else type(error).__name__
+            log.debug("Scene thumbnail subscription failed (%s)", detail)
+        scene_ids = context.scene_ids if accepted and not camera_still_camera_id(channel_id) else ()
+        self._set_accepted_thumbnail_scenes(channel_id, scene_ids)
+        if closing:
+            QTimer.singleShot(_THUMBNAIL_FEED_RETRY_MS, self, lambda: self._retry_thumbnail_feed(context))
+        elif timed_out:
+            # A lost ACK leaves attachment uncertain. Replay with a fresh deadline.
+            self._retry_thumbnail_feed(context)
+
+    def _retry_thumbnail_feed(self, pending: _PendingThumbnailFeed) -> None:
+        engine = self._engine
+        if (
+            self._closed or engine is None or not self._engine_ready
+            or pending.process_generation != self._process_generation
+            or self._pending_thumbnail_feeds.get(pending.channel_id) != pending
+        ):
+            return
+        self._send_thumbnail_feed(engine, replace(
+            pending, request_id=self._request_id_factory(), sequence=self._next_sequence(),
+        ), retry=True)
 
     def set_window_targets(
         self,
@@ -1069,7 +1164,9 @@ class SceneRuntimeController(QObject):
             raise TypeError("Window targets must be an immutable target tuple")
         if targets == self._window_targets:
             return
+        previous_render_enabled = self._render_enabled()
         self._window_targets = targets
+        visibility_changed = dict(previous_render_enabled)[BusId.MEDIA_WINDOWS] != self._media_windows_visible()
         self._reconcile_content_ingress_demand()
         if (
             self._engine is None
@@ -1084,12 +1181,14 @@ class SceneRuntimeController(QObject):
             self._last_destination_enabled = self._destination_enabled()
             self._last_render_enabled = self._render_enabled()
             self._hydrate_if_ready()
-            return
-        # Window ownership is output topology, not graph state. Raw media
-        # targets consume the canonical Solin content source directly; Program
-        # targets follow the already committed Program render bus.
-        self._reconcile_engine_outputs()
-        self._dispatch_window_targets()
+        else:
+            # Window targets bind to their output routes independently of graph edits.
+            self._reconcile_engine_outputs()
+            self._dispatch_window_targets()
+            if previous_render_enabled != self._render_enabled():
+                self._schedule_next_take()
+        if visibility_changed:
+            self.operational_state_changed.emit()
 
     @Slot(object)
     def set_preview_egress(
@@ -1133,6 +1232,7 @@ class SceneRuntimeController(QObject):
             return
         self._program_recording_required = required
         self._reconcile_engine_outputs()
+        self._reconcile_desired(prepare=True)
 
     def refresh_local_cameras(
         self, force: bool = True,
@@ -1606,7 +1706,7 @@ class SceneRuntimeController(QObject):
             self._profile_idle_waiter.cancel()
             self._profile_idle_waiter = None
         self._ready_video_epoch = None
-        self._empty_content_in_flight = None
+        self._canonical_content_in_flight = None
         self._take_reconciliation_required.clear()
         if self._profile_activation is not None:
             self._workspace.discard_collection_activation(
@@ -1767,7 +1867,7 @@ class SceneRuntimeController(QObject):
             self._failed_takes = {
                 (bus_id, scene_id)
                 for bus_id, scene_id in self._failed_takes
-                if not scene_uses_content_source(self._documents.document, scene_id)
+                if scene_id not in self._scenes_using_content()
             }
             # Pinned outputs keep their return bases until automation resumes.
             self._automatic_media_scene_selections = {
@@ -1785,8 +1885,12 @@ class SceneRuntimeController(QObject):
         # presentation, including native media and idle, needs an accepted Take.
         self._take_reconciliation_required.update(
             bus_id for bus_id, scene_id in self._applied_scenes
-            if scene_uses_content_source(self._documents.document, scene_id)
+            if scene_id in self._scenes_using_content()
         )
+
+    def _restore_frame_presentation(self) -> None:
+        if self._content_source_kind() is ContentSourceKind.FRAMES:
+            self._pending_content_presentation_epoch = self._projection_session_id()
 
     def _notify_content_playing(self) -> None:
         playing = self.content_is_playing
@@ -1911,6 +2015,9 @@ class SceneRuntimeController(QObject):
                 self._clear_source_health()
                 self._reset_idle_update()
                 self._ready_video_epoch = None
+                self._canonical_content_in_flight = None
+                self._clear_canonical_content_retry()
+                self._restore_frame_presentation()
                 self._cancel_all_pending(cancel_native=False)
                 self._failed_takes.clear()
                 self._layer_geometry_in_flight = None
@@ -1931,7 +2038,7 @@ class SceneRuntimeController(QObject):
             SceneEngineStatus.STOPPED,
         }:
             self._ready_video_epoch = None
-            self._empty_content_in_flight = None
+            self._canonical_content_in_flight = None
             self._cancel_all_pending(cancel_native=False)
             self._reset_local_camera_discovery()
             self._set_engine_ready(False)
@@ -1983,7 +2090,15 @@ class SceneRuntimeController(QObject):
             or self._pending
         ):
             return
-        self._reconcile_empty_content()
+        source_kind = self._content_source_kind()
+        frame_routes = dict(self._render_enabled()) if (
+            source_kind is ContentSourceKind.FRAMES and self._content_ingress is not None
+        ) else dict.fromkeys(BusId, True)
+        content_scenes = self._scenes_using_content()
+        self._reconcile_canonical_content(source_kind, offscreen_only=not any(
+            frame_routes[bus_id] and scene_id in content_scenes
+            for bus_id, scene_id in self._desired_scenes
+        ))
         for bus_id in (BusId.VIRTUAL_CAMERA, BusId.MEDIA_WINDOWS, BusId.EDITOR):
             desired_scene_id = self.desired_scene(bus_id)
             if skip == (bus_id, desired_scene_id):
@@ -1994,56 +2109,136 @@ class SceneRuntimeController(QObject):
                 self.applied_scene(bus_id) != desired_scene_id
                 or bus_id in self._take_reconciliation_required
             ):
+                if not frame_routes[bus_id] and desired_scene_id in content_scenes:
+                    # Thumbnail feeds observe content. Opening one must not take
+                    # a delivery bus to a scene or run its entry actions.
+                    continue
                 self._prepare_take(bus_id, desired_scene_id)
                 return
 
-    def _reconcile_empty_content(self) -> None:
-        """Prepare canonical idle independently of which scenes outputs select."""
-        if self._engine is None or self._empty_content_epoch is None:
+    def _reconcile_canonical_content(
+        self, source_kind: ContentSourceKind, *, offscreen_only: bool,
+    ) -> None:
+        if self._engine is None or self._canonical_content_in_flight is not None:
             return
-        identity = (
-            self._process_generation, self._projection_session_id(),
-            self._engine_document_revision, self._idle_applied_revision,
-        )
-        if identity == self._empty_content_sent or self._empty_content_in_flight is not None:
+        if source_kind is ContentSourceKind.IDLE:
+            if self._empty_content_epoch is None:
+                self._clear_canonical_content_retry()
+                return
+        elif (
+            source_kind is not ContentSourceKind.FRAMES
+            or not self._last_content_ingress_required
+            or not offscreen_only
+        ):
+            # A routed scene normally commits the presentation as part of its Take.
+            self._clear_canonical_content_retry()
+            return
+        identity = self._canonical_content_identity(source_kind)
+        if identity == self._canonical_content_sent:
+            self._clear_canonical_content_retry()
+            return
+        retrying = identity == self._canonical_content_retry_identity
+        if retrying and self._canonical_content_retry_timer.isActive():
             return
         request_id = self._request_id_factory()
         sequence = self._next_sequence()
-        future = self._engine.clear_content_presentation(
-            identity[1], document_revision=identity[2], request_id=request_id,
+        future = self._engine.set_content_presentation(
+            identity.epoch, source_kind=source_kind,
+            document_revision=identity.document_revision, request_id=request_id,
             sequence=sequence, deadline_ms=_TAKE_DEADLINE_MS,
         )
-        context = (identity, request_id, sequence)
-        self._empty_content_in_flight = context
-        self._track_future(future, "clear_content", context, queued=True)
+        context = (identity, request_id, sequence, self._content_demand_revision)
+        self._canonical_content_in_flight = context
+        self._track_future(future, "canonical_content", context, queued=True)
+        if not retrying:
+            self._clear_canonical_content_retry()
 
-    def _finish_empty_content(self, context: object, result: object, error: object) -> None:
-        if context != self._empty_content_in_flight:
-            return
-        self._empty_content_in_flight = None
-        identity, request_id, sequence = _context_tuple(context, 3, "clear content")
-        if identity != (
+    def _canonical_content_identity(self, source_kind: ContentSourceKind) -> _CanonicalContentIdentity:
+        return _CanonicalContentIdentity(
             self._process_generation, self._projection_session_id(),
-            self._engine_document_revision, self._idle_applied_revision,
-        ) or projection_presentation_type(self._projection.state) != "idle":
+            self._engine_document_revision, source_kind,
+            idle_revision=self._idle_applied_revision if source_kind is ContentSourceKind.IDLE else None,
+            frame_ingress=self._content_ingress if source_kind is ContentSourceKind.FRAMES else None,
+        )
+
+    def _finish_canonical_content(self, context: object, result: object, error: object) -> None:
+        inflight = self._canonical_content_in_flight
+        if inflight is None or context != inflight:
+            return
+        self._canonical_content_in_flight = None
+        identity, request_id, sequence, demand_revision = inflight
+        if identity != self._canonical_content_identity(self._content_source_kind()):
+            self._clear_canonical_content_retry()
             self._schedule_next_take()
             return
+        if identity == self._canonical_content_sent:
+            # A delivery Take already published this presentation.
+            self._clear_canonical_content_retry()
+            return
         if error is not None:
-            if not isinstance(error, CancelledError):
-                self._report_exception("clear_content", error)
+            if (
+                isinstance(error, SceneEngineRequestTimeoutError)
+                and self._retry_canonical_frame_publication(identity, demand_revision, error)
+            ):
+                return
+            cancelled = isinstance(error, CancelledError)
+            self._clear_canonical_content_retry(keep_error=not cancelled)
+            if not cancelled:
+                self._report_exception("canonical_content", error)
             return
         try:
             ack = self._validated_ack(
-                result, request_id=cast(str, request_id), sequence=cast(int, sequence),
+                result, request_id=request_id, sequence=sequence,
                 document_revision=self._engine_document_revision,
             )
         except Exception as exc:  # noqa: BLE001 - untrusted engine response boundary
-            self._report_exception("clear_content", exc)
+            self._clear_canonical_content_retry(keep_error=True)
+            self._report_exception("canonical_content", exc)
             return
         if not ack.applied:
-            self._report_rejection("clear_content", ack)
+            if (
+                ack.error_code == "source_unavailable"
+                and self._retry_canonical_frame_publication(identity, demand_revision, ack)
+            ):
+                return
+            self._clear_canonical_content_retry(keep_error=True)
+            self._report_rejection("canonical_content", ack)
         else:
-            self._empty_content_sent = cast(tuple[str, int, int, int], identity)
+            self._canonical_content_sent = identity
+            self._clear_canonical_content_retry(keep_error=True)
+            if self._last_engine_error[1] == "canonical_content":
+                self._set_last_engine_error_code("")
+
+    def _retry_canonical_frame_publication(
+        self, identity: _CanonicalContentIdentity, demand_revision: int,
+        failure: SceneEngineRequestTimeoutError | SceneEngineAck,
+    ) -> bool:
+        if identity.source_kind is not ContentSourceKind.FRAMES or identity.frame_ingress is None:
+            return False
+        if self._recover_interrupted_frame_request(demand_revision):
+            self._schedule_next_take()
+            return True
+
+        # The frame can reach the renderer after the command deadline. Recheck
+        # the current route and presentation through the scheduler on retry.
+        timer = self._canonical_content_retry_timer
+        if self._canonical_content_retry_identity == identity:
+            timer.start(min(timer.interval() * 2, _CANONICAL_CONTENT_RETRY_MAX_MS))
+        else:
+            self._canonical_content_retry_identity = identity
+            timer.start(_CANONICAL_CONTENT_RETRY_INITIAL_MS)
+            if isinstance(failure, SceneEngineAck):
+                self._report_rejection("canonical_content", failure)
+            else:
+                self._report_exception("canonical_content", failure)
+        return True
+
+    def _clear_canonical_content_retry(self, *, keep_error: bool = False) -> None:
+        if self._canonical_content_retry_identity is not None:
+            self._canonical_content_retry_identity = None
+            self._canonical_content_retry_timer.stop()
+            if not keep_error and self._last_engine_error[1] == "canonical_content":
+                self._set_last_engine_error_code("")
 
     def _reconcile_engine_outputs(self) -> None:
         destinations = self._destination_enabled()
@@ -2272,8 +2467,8 @@ class SceneRuntimeController(QObject):
             self._cancel_pending(bus_id, cancel_native=True)
         request_id = self._request_id_factory()
         sequence = self._next_sequence()
-        category = content_category_for_projection(self._projection.state)
-        uses_content = scene_uses_content_source(self._documents.document, scene_id)
+        content_source_kind = self._content_source_kind()
+        uses_content = scene_id in self._scenes_using_content()
         pending = _PendingTake(
             scene_id=scene_id,
             prepare_request_id=request_id,
@@ -2285,14 +2480,12 @@ class SceneRuntimeController(QObject):
             ),
             idle_revision=(
                 self._idle_applied_revision
-                if uses_content and category is ContentCategory.IDLE else None
+                if uses_content and content_source_kind is ContentSourceKind.IDLE else None
             ),
-            content_source_kind=(
-                ContentSourceKind.NATIVE_MEDIA
-                if category is ContentCategory.VIDEO
-                else ContentSourceKind.IDLE
-                if category is ContentCategory.IDLE
-                else ContentSourceKind.FRAMES
+            content_source_kind=content_source_kind,
+            content_demand_revision=self._content_demand_revision,
+            frame_ingress=(
+                self._content_ingress if uses_content and content_source_kind is ContentSourceKind.FRAMES else None
             ),
         )
         self._pending[bus_id] = pending
@@ -2305,7 +2498,6 @@ class SceneRuntimeController(QObject):
         )
         # Every producer uses the visual presentation identity. Native media must
         # resolve its source at Take, without waiting for app ingress in Prepare.
-        content_source_kind = pending.content_source_kind
         future = self._engine.prepare_scene(
             bus_id,
             scene_id,
@@ -2480,8 +2672,11 @@ class SceneRuntimeController(QObject):
             except Exception as failure:  # noqa: BLE001 - metadata cannot change engine health
                 self._fail_local_camera_discovery(failure)
             return
-        if operation == "clear_content":
-            self._finish_empty_content(context, result, error)
+        if operation == "canonical_content":
+            self._finish_canonical_content(context, result, error)
+            return
+        if operation == "thumbnail_egress":
+            self._finish_thumbnail_egress(context, result, error)
             return
         if operation == "idle_screen":
             self._finish_idle_screen(context, result, error)
@@ -2507,6 +2702,15 @@ class SceneRuntimeController(QObject):
                 return
             if operation == "start":
                 self._set_engine_ready(False)
+            if (
+                operation in {"prepare", "take"}
+                and (
+                    isinstance(error, SceneEngineRequestTimeoutError)
+                    or isinstance(error, SceneEngineCommandRejectedError) and error.error_code == "source_unavailable"
+                )
+                and self._recover_rejected_frame_take(context)
+            ):
+                return
             self._clear_failed_pending(operation, context)
             if isinstance(error, CancelledError):
                 if operation == "hydrate":
@@ -2532,8 +2736,6 @@ class SceneRuntimeController(QObject):
                 self._handle_output_ack("output", context, result)
             elif operation == "render":
                 self._handle_output_ack("render", context, result)
-            elif operation == "thumbnail_egress":
-                pass  # thumbnails are best-effort; a failure must not disturb a take
             elif operation == "window_targets":
                 self._handle_window_targets_ack(context, result)
             elif operation == "ptz":
@@ -2566,6 +2768,7 @@ class SceneRuntimeController(QObject):
         if generation_changed:
             self._clear_output_health()
             self._reset_local_camera_discovery()
+            self._restore_frame_presentation()
         self._process_generation = result.process_generation
         self._set_engine_ready(True)
         self.engine_capabilities_changed.emit(result)
@@ -2726,6 +2929,8 @@ class SceneRuntimeController(QObject):
         if not ack.applied:
             if self._discard_superseded_take(bus_id, expected):
                 return
+            if ack.error_code == "source_unavailable" and self._recover_rejected_frame_take(context):
+                return
             self._clear_failed_pending("take", context)
             self._report_rejection("take", ack)
             return
@@ -2739,6 +2944,15 @@ class SceneRuntimeController(QObject):
             self._take_reconciliation_required.add(bus_id)
         else:
             self._take_reconciliation_required.discard(bus_id)
+            if (
+                expected.content_source_kind is ContentSourceKind.FRAMES
+                and expected.content_presentation_id is not None
+            ):
+                self._canonical_content_sent = _CanonicalContentIdentity(
+                    self._process_generation, expected.content_presentation_id,
+                    expected.document_revision, expected.content_source_kind,
+                    frame_ingress=expected.frame_ingress,
+                )
         if not self._take_reconciliation_required:
             self._pending_content_presentation_epoch = None
         applied = dict(self._applied_scenes)
@@ -2990,10 +3204,16 @@ class SceneRuntimeController(QObject):
         if self._pending.get(bus_id) != expected:
             return True
         presentation_id = expected.content_presentation_id
-        if self.desired_scene(bus_id) == expected.scene_id and (
-            presentation_id is None or presentation_id == self._projection_session_id()
-        ) and (
-            expected.idle_revision is None or expected.idle_revision == self._idle_applied_revision
+        route_closed = (
+            expected.frame_ingress is not None
+            and not expected.take_request_id
+            and not dict(self._render_enabled())[bus_id]
+        )
+        if (
+            not route_closed
+            and self.desired_scene(bus_id) == expected.scene_id
+            and (presentation_id is None or presentation_id == self._projection_session_id())
+            and (expected.idle_revision is None or expected.idle_revision == self._idle_applied_revision)
         ):
             return False
         # Scene identity alone is insufficient: video and the next image can use
@@ -3032,6 +3252,21 @@ class SceneRuntimeController(QObject):
         self._failed_takes.add((bus_id, expected.scene_id))
         self._continue_pending_reconciliation(bus_id, expected.scene_id)
 
+    def _recover_rejected_frame_take(self, context: object) -> bool:
+        bus_id, pending = _context_tuple(context, 2, "frame take")
+        if (
+            not isinstance(bus_id, BusId)
+            or not isinstance(pending, _PendingTake)
+            or pending.content_source_kind is not ContentSourceKind.FRAMES
+            or pending.content_presentation_id is None
+            or not self._recover_interrupted_frame_request(pending.content_demand_revision)
+        ):
+            return False
+        self._cancel_pending(bus_id, cancel_native=True)
+        self._take_reconciliation_required.add(bus_id)
+        self._continue_pending_reconciliation(bus_id, pending.scene_id)
+        return True
+
     def _continue_pending_reconciliation(
         self,
         bus_id: BusId,
@@ -3054,7 +3289,7 @@ class SceneRuntimeController(QObject):
     def _report_exception(self, operation: object, error: object) -> None:
         if isinstance(error, SceneEngineCommandRejectedError):
             error_code = error.error_code or "request_rejected"
-            self._set_last_engine_error_code(error_code)
+            self._set_last_engine_error_code(error_code, operation=operation)
             log.warning("Scene engine %s rejected request (%s)", operation, error_code)
             self.engine_error.emit(f"Scene engine {operation} rejected ({error_code})")
             return
@@ -3068,7 +3303,7 @@ class SceneRuntimeController(QObject):
             error_code = "engine_process_failed"
         else:
             error_code = "unexpected_engine_response"
-        self._set_last_engine_error_code(error_code)
+        self._set_last_engine_error_code(error_code, operation=operation)
         log.warning(
             "Scene engine %s failed (%s: %s)",
             operation,
@@ -3079,7 +3314,7 @@ class SceneRuntimeController(QObject):
 
     def _report_rejection(self, operation: str, ack: SceneEngineAck) -> None:
         error_code = ack.error_code or "request_rejected"
-        self._set_last_engine_error_code(error_code)
+        self._set_last_engine_error_code(error_code, operation=operation)
         log.warning("Scene engine %s rejected request (%s)", operation, error_code)
         self.engine_error.emit(f"Scene engine {operation} rejected ({error_code})")
 
@@ -3198,10 +3433,7 @@ class SceneRuntimeController(QObject):
             return False
         return (
             scene_id == self._documents.program_media_scene_id
-            or scene_uses_content_source(
-                self._documents.document,
-                scene_id,
-            )
+            or scene_id in self._scenes_using_content()
         )
 
     def _current_media_session_selection(
@@ -3240,58 +3472,84 @@ class SceneRuntimeController(QObject):
             return_scene_id=return_scene_id,
         )
 
-    def _destination_enabled(self) -> tuple[tuple[BusId, bool], ...]:
-        enabled = {
-            bus_id: self._runtime.state.output(bus_id).enabled
-            for bus_id in DELIVERY_BUSES
-        }
-        # The editor is not a delivery route: it has no runtime row and is never
-        # "enabled" as an output.
-        return tuple((bus_id, enabled.get(bus_id, False)) for bus_id in BusId)
+    def _destination_enabled(self, *, camera_enabled: bool | None = None) -> tuple[tuple[BusId, bool], ...]:
+        if camera_enabled is None:
+            camera_enabled = self.program_output_enabled
+        return tuple((bus_id, bus_id is BusId.VIRTUAL_CAMERA and camera_enabled) for bus_id in BusId)
 
-    def _render_enabled(self) -> tuple[tuple[BusId, bool], ...]:
-        destination = self._runtime.state
-        preview_required = self._preview_scene_id is not None
+    def _render_enabled(
+        self, *, camera_enabled: bool | None = None, editor_required: bool | None = None,
+    ) -> tuple[tuple[BusId, bool], ...]:
+        if camera_enabled is None:
+            camera_enabled = self.program_output_enabled
+        if editor_required is None:
+            editor_required = self._preview_scene_id is not None
         program_required = (
-            destination.output(BusId.VIRTUAL_CAMERA).enabled
+            camera_enabled
             or self._program_egress is not None
             or self._program_recording_required
             or any(
                 target.bus_id is BusId.VIRTUAL_CAMERA for target in self._window_targets
             )
         )
-        projection_required = destination.output(BusId.MEDIA_WINDOWS).enabled or any(
-            target.visible and target.bus_id is BusId.MEDIA_WINDOWS
-            for target in self._window_targets
-        )
         return (
-            (BusId.MEDIA_WINDOWS, projection_required),
+            (BusId.MEDIA_WINDOWS, self._media_windows_visible()),
             (BusId.VIRTUAL_CAMERA, program_required),
-            (BusId.EDITOR, preview_required),
+            (BusId.EDITOR, editor_required),
         )
 
-    def _content_ingress_required(self) -> bool:
-        if any(
-            target.visible and target.bus_id is BusId.MEDIA_WINDOWS
-            for target in self._window_targets
-        ):
+    def _media_windows_visible(self) -> bool:
+        return any(target.visible and target.bus_id is BusId.MEDIA_WINDOWS for target in self._window_targets)
+
+    def _scenes_using_content(self) -> frozenset[str]:
+        document = self._documents.document
+        if document is not self._composition_document:
+            self._content_scene_ids = frozenset(
+                scene_id for scene_id, composition in analyze_scene_compositions(document).items()
+                if composition.uses_content
+            )
+            self._composition_document = document
+        return self._content_scene_ids
+
+    def _routed_content_ingress_required(self) -> bool:
+        if self._media_windows_visible():
             return True
         desired = dict(self._desired_scenes)
         return any(
-            enabled
-            and scene_uses_content_source(
-                self._documents.document,
-                desired[bus_id],
-            )
+            enabled and desired[bus_id] in self._scenes_using_content()
             for bus_id, enabled in self._render_enabled()
         )
 
-    def _reconcile_content_ingress_demand(self) -> None:
+    def _content_ingress_required(self) -> bool:
+        return self._routed_content_ingress_required() or any(
+            not self._scenes_using_content().isdisjoint(scene_ids)
+            for scene_ids in self._thumbnail_scene_ids.values()
+        )
+
+    def _content_source_kind(self) -> ContentSourceKind:
+        category = content_category_for_projection(self._projection.state)
+        if category is ContentCategory.IDLE:
+            return ContentSourceKind.IDLE
+        if category is ContentCategory.VIDEO:
+            return ContentSourceKind.NATIVE_MEDIA
+        return ContentSourceKind.FRAMES
+
+    def _recover_interrupted_frame_request(self, demand_revision: int) -> bool:
+        # Demand may disappear and return before a rejection reaches Qt. Only
+        # requests interrupted by a demand change should bypass failure latching.
+        return self._content_ingress is not None and (
+            not self._last_content_ingress_required or demand_revision != self._content_demand_revision
+        )
+
+    def _reconcile_content_ingress_demand(self) -> bool:
         required = self._content_ingress_required()
         if required == self._last_content_ingress_required:
-            return
+            return False
         self._last_content_ingress_required = required
+        self._content_demand_revision += 1
+        self._clear_canonical_content_retry()
         self.content_ingress_demand_changed.emit(required)
+        return True
 
     def _next_sequence(self) -> int:
         self._sequence += 1
@@ -3307,6 +3565,10 @@ class SceneRuntimeController(QObject):
             return
         self._engine_ready = ready
         if not ready:
+            self._pending_thumbnail_feeds.clear()
+            self._thumbnail_scene_ids.clear()
+            self._reconcile_content_ingress_demand()
+            self._clear_canonical_content_retry()
             self._reset_idle_update()
             self._dispatch_profile_after_idle()
             self.editor_source_preview_invalidated.emit()
@@ -3327,11 +3589,11 @@ class SceneRuntimeController(QObject):
                 media_path=self._projection.idle_media_path,
             )
 
-    def _set_last_engine_error_code(self, error_code: str) -> None:
-        if self._last_engine_error_code == error_code:
-            return
-        self._last_engine_error_code = error_code
-        self.operational_state_changed.emit()
+    def _set_last_engine_error_code(self, error_code: str, *, operation: object = None) -> None:
+        previous_code = self.last_engine_error_code
+        self._last_engine_error = (error_code, operation)
+        if error_code != previous_code:
+            self.operational_state_changed.emit()
 
     def _clear_source_health(
         self, *, retained: Mapping[str, SourceHealthEvent] | None = None,

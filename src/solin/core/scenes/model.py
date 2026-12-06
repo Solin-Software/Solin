@@ -1702,15 +1702,19 @@ class OutputRoute:
             raise SceneValidationError("Invalid output bus")
         if not isinstance(self.start_with_solin, bool):
             raise SceneValidationError("Output startup state must be a boolean")
+        if self.start_with_solin and self.bus_id is not BusId.VIRTUAL_CAMERA:
+            raise SceneValidationError("Only the virtual camera has a startup setting")
         if not isinstance(self.video_format, VideoFormat):
             raise SceneValidationError("Invalid output video format")
 
     def to_record(self) -> dict[str, object]:
-        return {
+        record: dict[str, object] = {
             "bus_id": self.bus_id.value,
-            "start_with_solin": self.start_with_solin,
             "video_format": self.video_format.to_record(),
         }
+        if self.bus_id is BusId.VIRTUAL_CAMERA:
+            record["start_with_solin"] = self.start_with_solin
+        return record
 
     @classmethod
     def from_record(cls, raw: object) -> OutputRoute:
@@ -1723,12 +1727,16 @@ class OutputRoute:
                 "video_format",
             },
         )
-        return cls(
-            bus_id=_enum(BusId, data.get("bus_id"), field_name="output route.bus_id"),
-            start_with_solin=_boolean(
+        bus_id = _enum(BusId, data.get("bus_id"), field_name="output route.bus_id")
+        start_with_solin = False
+        if bus_id is BusId.VIRTUAL_CAMERA:
+            start_with_solin = _boolean(
                 data.get("start_with_solin", False),
                 field_name="output route.start_with_solin",
-            ),
+            )
+        return cls(
+            bus_id=bus_id,
+            start_with_solin=start_with_solin,
             video_format=VideoFormat.from_record(data.get("video_format")),
         )
 

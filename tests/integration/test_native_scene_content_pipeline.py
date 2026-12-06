@@ -17,6 +17,7 @@ from pprint import pformat
 from queue import Empty, SimpleQueue
 from tempfile import TemporaryDirectory
 from threading import Event
+from uuid import uuid4
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QObject, Signal
@@ -290,9 +291,6 @@ def _image_framing_ingress_observation(
                 "media_epoch": ingress._media_epoch,
                 "requested_transform": ingress._image_transform,
                 "pending_transform": ingress._pending_image_transform,
-                "animation_current": ingress._animation.current,
-                "animation_target": ingress._animation.target,
-                "animation_active": ingress._animation.is_active,
                 "frame_pending": ingress._pending_frame is not None,
                 "retained_epoch": (
                     ingress._retained_frame[1] if ingress._retained_frame is not None else None
@@ -602,6 +600,67 @@ def _create_native_transition_engine(tmp_path: Path) -> SubprocessSceneEngine:
     return SubprocessSceneEngine(replace(config, arguments=(str(script),)))
 
 
+@pytest.mark.parametrize("pinned", [False, True], ids=["auto-routes", "pinned-other-scene"])
+def test_thumbnail_only_applies_image_opened_before_its_feed(
+    tmp_path: Path, scene_workspace_factory, qt_object_owner: QObject, pinned: bool,
+) -> None:
+    paths = ProfilePaths.from_roots(
+        data_dir=tmp_path / "data", cache_dir=tmp_path / "cache", profile_id="image-thumbnails",
+    )
+    paths.ensure_dirs()
+    workspace = scene_workspace_factory(paths, seed_names=_seed_names())
+    base_scene_id = _select_black_return_scene(workspace)
+    content_scene_id = workspace.documents.program_media_scene_id
+    if pinned:
+        for bus_id in (BusId.MEDIA_WINDOWS, BusId.VIRTUAL_CAMERA):
+            workspace.runtime.take_scene(bus_id, base_scene_id)
+
+    projection = ProjectionSession()
+    engine = _create_native_transition_engine(tmp_path)
+    ingress = ContentFrameIngressController(canvas_width=320, canvas_height=180)
+    ingress.set_enabled(False)
+    thumbnails = _BgraEgress(160, 90, channel_id="solin-thumbnails")
+    controller = SceneRuntimeController(workspace, projection, engine=engine, parent=qt_object_owner)
+    controller.content_ingress_demand_changed.connect(ingress.set_enabled)
+    application = QCoreApplication.instance()
+    assert application is not None
+    probe = _PixelWaitProbe()
+
+    def thumbnail_is_green() -> bool:
+        frame = probe.read_latest(thumbnails)
+        return frame is not None and _bgra_pixel(frame, 80, 45) == bytes((0, 255, 0, 255))
+
+    try:
+        controller.set_content_ingress(ingress.descriptor)
+        controller.start_engine()
+        assert _wait_for(lambda: bool(controller.applied_scenes), application=application, timeout=15)
+        projection.set_state({"type": "image"})
+        ingress.begin_presentation(projection.presentation_session_id)
+        ingress.set_image_transform(
+            ImageTransform(1.4, 0.0, 0.0), media_epoch=projection.presentation_session_id,
+            canvas_width=320, canvas_height=180, animate=False,
+        )
+        image = QImage(160, 90, QImage.Format.Format_ARGB32)
+        image.fill(QColor("#00ff00"))
+        ingress.submit_frame(image)
+        assert not ingress.enabled
+        assert controller.last_engine_error_code == ""
+
+        assert controller.set_thumbnail_egress(thumbnails.descriptor, (content_scene_id,), 160, 90)
+        assert _wait_for(thumbnail_is_green, application=application, timeout=10), probe
+        assert ingress.enabled
+        assert controller.last_engine_error_code == ""
+        assert controller.applied_scene(BusId.MEDIA_WINDOWS) == base_scene_id
+        assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == base_scene_id
+
+        controller.set_thumbnail_egress(None, (), 0, 0)
+        assert not ingress.enabled
+    finally:
+        controller.close()
+        ingress.close()
+        thumbnails.close()
+
+
 @pytest.mark.parametrize(
     "transition",
     [TransitionSpec(TransitionKind.CUT, 0), TransitionSpec(TransitionKind.DISSOLVE, 600),
@@ -644,6 +703,7 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
     content = ProgramContentController(
         projection, _FontManager(), ingress.submit_frame, lambda: ("", "", ""),
         media_epoch_sink=ingress.begin_presentation,
+        image_transform_sink=ingress.set_image_transform,
         width=_TRANSITION_CANVAS[0], height=_TRANSITION_CANVAS[1],
         parent=qt_object_owner,
     )
@@ -697,6 +757,10 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
                 window_feed, x=160, y=90, expected=bytes((0, 255, 0, 255)),
             ) is not None
         time.sleep(0.7)
+        projection.update_image_transform((1.4, 0.4, 0.0), animate=True)
+        assert _wait_for_pixel(
+            program, x=2, y=_TRANSITION_CANVAS[1] // 2, expected=bytes((0, 0, 0, 255)),
+        ) is not None
         with _record_program_centers(program) as samples:
             projection.reset_state()
             # Allow ingress to deliver idle's transparent frame while Qt has not
@@ -928,21 +992,19 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
             expected = bytes((0, 0, 255, 255)) if cycle == 0 else bytes((255, 0, 0, 255))
             with _record_program_centers(program) as entry_samples:
                 projection.set_state({"type": "video", "title": f"Video {cycle}"})
-                assert (
-                    engine.open_media(
-                        str(path),
-                        content_media_epoch=projection.presentation_session_id,
-                        is_local_file=True,
-                        autoplay=autoplay,
-                        request_id=f"video-open-{cycle}",
-                        deadline_ms=4000,
-                    )
-                    .result(5)
-                    .applied
+                source_id, opened = engine.open_media(
+                    str(path),
+                    content_media_epoch=projection.presentation_session_id,
+                    is_local_file=True,
+                    autoplay=autoplay,
+                    request_id=f"video-open-{cycle}",
+                    deadline_ms=4000,
                 )
+                assert opened.result(5).applied
                 assert _wait_for(
-                    lambda current_path=str(path): any(
+                    lambda current_path=str(path), current_source_id=source_id: any(
                         isinstance(event, MediaPlaybackEvent)
+                        and event.state.source_id == current_source_id
                         and event.state.slot == 0 and event.state.path == current_path
                         and event.state.state
                         is (MediaPlaybackState.PLAYING if autoplay else MediaPlaybackState.PAUSED)
@@ -980,8 +1042,9 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
                     application=application,
                 ), observation()
                 assert _wait_for(
-                    lambda current_path=str(path): any(
+                    lambda current_path=str(path), current_source_id=source_id: any(
                         isinstance(event, MediaPlaybackEvent)
+                        and event.state.source_id == current_source_id
                         and event.state.slot == 0 and event.state.path == current_path
                         and event.state.state is MediaPlaybackState.PLAYING
                         and event.state.position_ms > 800 and not event.state.error_code
@@ -1036,6 +1099,7 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
                 assert (
                     engine.control_media(
                         MediaControlAction.CLOSE,
+                        source_id=source_id,
                         request_id=f"video-close-{cycle}",
                         deadline_ms=4000,
                     )
@@ -1191,11 +1255,12 @@ def test_slow_native_video_loading_preserves_image_then_updates_every_bus(
         assert _wait_for(lambda: not controller._pending, application=application)
         image_takes = len(takes)
         projection.set_state({"type": "video", "title": "Slow video"})
-        assert engine.open_media(
+        _source_id, opened = engine.open_media(
             f"http://127.0.0.1:{server.server_port}/video.gif", is_local_file=False,
             autoplay=autoplay, content_media_epoch=projection.presentation_session_id,
             request_id="slow-video-open", deadline_ms=4000,
-        ).result(5).applied
+        )
+        assert opened.result(5).applied
         assert _wait_for(requested.is_set, application=application)
         # Real loading outlasts the one-second Take budget. Keep Qt, IPC and the
         # native renderer running while the origin deliberately withholds bytes.
@@ -1286,20 +1351,22 @@ def test_replacing_native_video_preserves_the_outgoing_picture_during_dissolve(
             ),
             request_id="native-video-replacement-hydrate", deadline_ms=10_000,
         ).result(15).applied
-        assert engine.open_media(
+        _source_id, opened = engine.open_media(
             str(paths[0]), is_local_file=True, content_media_epoch=1,
             request_id="native-video-first", deadline_ms=4000,
-        ).result(5).applied
+        )
+        assert opened.result(5).applied
         for bus in (BusId.VIRTUAL_CAMERA, BusId.MEDIA_WINDOWS, BusId.EDITOR):
             take(prepare(1, bus))
         assert _wait_for(lambda: is_color(bytes((0, 0, 255, 255))))
         # Preparation precedes opening on the ordered stream, as in production.
         prepared = prepare(2, BusId.VIRTUAL_CAMERA)
         with _record_program_centers(program) as samples:
-            assert engine.open_media(
+            _source_id, opened = engine.open_media(
                 str(paths[1]), is_local_file=True, autoplay=autoplay, content_media_epoch=2,
                 request_id="native-video-second", deadline_ms=4000,
-            ).result(5).applied
+            )
+            assert opened.result(5).applied
             time.sleep(0.1)
             assert samples and all(pixel[2] >= 240 and pixel[0] <= 6 for _, pixel in samples)
             take(prepared)
@@ -1346,6 +1413,7 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
         from pathlib import Path
         from queue import SimpleQueue
         from threading import Event, Thread
+        from uuid import uuid4
         from pylibobs._ffi import ffi, get_lib
         from solin.core.media.obs_runtime import ObsRuntime
         from solin.core.media.obs_source_render import render_source_to_bgra
@@ -1456,8 +1524,9 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
             }, "active_scenes": dict.fromkeys(buses, "idle")})
             previous = []
             for epoch in range(1, 7):
+                source_id = uuid4().hex
                 send("open_media", {
-                    "path": path, "autoplay": autoplay,
+                    "source_id": source_id, "path": path, "autoplay": autoplay,
                     "is_local_file": local, "content_media_epoch": epoch,
                 })
                 for bus in buses:
@@ -1496,7 +1565,7 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
                 ]
                 weak_refs.extend(previous)
                 assert not any(lib.obs_weak_source_expired(weak) for weak in previous)
-                send("control_media", {"action": "close"})
+                send("control_media", {"action": "close", "source_id": source_id})
                 deadline = time.monotonic() + 4
                 while media.media_duration != 0:
                     assert time.monotonic() < deadline, "Closed presentation still owns its decoder/input"
@@ -1987,7 +2056,7 @@ def _assert_unified_content_modes(directory: Path, arrangement: str) -> None:
             native._wait_for(finished, deadline)
             return samples
 
-        send("open_media", {"path": str(foreground), "autoplay": False,
+        send("open_media", {"source_id": uuid4().hex, "path": str(foreground), "autoplay": False,
                             "is_local_file": True, "content_media_epoch": 1})
         take(prepare(1, ContentSourceKind.NATIVE_MEDIA))
         entered = settle((green, green))
@@ -2005,7 +2074,8 @@ def _assert_unified_content_modes(directory: Path, arrangement: str) -> None:
         native._wait_for(blue_on_air, deadline)
 
         # Return while the outgoing blue idle still belongs to a live transition.
-        send("open_media", {"path": str(foreground), "autoplay": False,
+        source_id = uuid4().hex
+        send("open_media", {"source_id": source_id, "path": str(foreground), "autoplay": False,
                             "is_local_file": True, "content_media_epoch": 3})
         take(prepare(3, ContentSourceKind.NATIVE_MEDIA, duration=2000))
         rapid = prepare(4, ContentSourceKind.IDLE)
@@ -2023,7 +2093,7 @@ def _assert_unified_content_modes(directory: Path, arrangement: str) -> None:
         assert runtime.active_source_tree_contains(graph.scene_source(scene_id), rapid_source)
         assert runtime.active_source_tree_contains(projection.scene_source, rapid_source)
 
-        send("control_media", {"action": "close"})
+        send("control_media", {"action": "close", "source_id": source_id})
         lib = get_lib()
         get_weak = ffi.cast("obs_weak_source_t *(*)(obs_source_t *)", lib.obs_source_get_weak_source)
         preparation_ms, switch_ms, retirement_ms = [], [], []
@@ -2328,7 +2398,7 @@ def _assert_native_video_replacement_dissolve_phases() -> None:
             }]}],
         }, "active_scenes": dict.fromkeys((bus.value for bus in BusId), "idle")})
         send("open_media", {
-            "path": str(outgoing_path), "autoplay": False,
+            "source_id": uuid4().hex, "path": str(outgoing_path), "autoplay": False,
             "is_local_file": True, "content_media_epoch": 1,
         })
         take(prepare(1, "cut"))
@@ -2337,7 +2407,7 @@ def _assert_native_video_replacement_dissolve_phases() -> None:
         assert outgoing_weak != ffi.NULL
         prepared = prepare(2, "dissolve")
         send("open_media", {
-            "path": str(incoming_path), "autoplay": False,
+            "source_id": uuid4().hex, "path": str(incoming_path), "autoplay": False,
             "is_local_file": True, "content_media_epoch": 2,
         })
         transition = engine._scene_graph._transitions.prepared("dissolve")
@@ -2526,6 +2596,130 @@ def _assert_native_readback_alpha() -> None:
 
 def test_native_bgra_frames_preserve_color_and_transparency_across_opacity_changes() -> None:
     _run_native_readback("_assert_native_bgra_opacity_changes")
+
+
+def test_native_image_viewport_preserves_alpha_and_clips_before_layer_placement() -> None:
+    _run_native_readback("_assert_native_image_viewport")
+
+
+def test_native_image_viewport_supports_panoramas_larger_than_a_gpu_texture() -> None:
+    _run_native_readback("_assert_native_image_panorama")
+
+
+def _assert_native_image_panorama() -> None:
+    from solin.core.media.obs_runtime import ObsRuntime
+    from solin.core.media.obs_source_render import render_source_to_bgra, shutdown
+    from solin.core.scenes.content_frame_channel import ContentImageFraming
+    from solin.core.scenes.content_frame_consumer import ContentFrameConsumer
+
+    runtime = ObsRuntime()
+    publisher = SharedMemoryContentPublisher(64, 64)
+    consumer = ContentFrameConsumer(runtime, {"handle_token": publisher.descriptor.handle_token,
+                                              "width": 64, "height": 64})
+    callback = None
+    frames = SimpleQueue()
+    try:
+        runtime.ensure_started(width=64, height=64)
+        assert consumer.start()
+        width, height = 20_480, 192
+        red, green = bytes((0, 0, 255, 255)), bytes((0, 255, 0, 255))
+        row = red * 8192 + green * (width - 8192)
+        publisher.set_image_framing(ContentImageFraming(1, 64, 64, ImageTransform(3, 0, 0), False))
+        publisher.publish(row * height, frame_width=width, frame_height=height, media_epoch=1)
+        assert consumer.wait_for_epoch(1, deadline=time.monotonic() + 5)
+        source = consumer.source_for_epoch(1)
+        assert source is not None
+
+        def sample(_width, _height):
+            frames.put(render_source_to_bgra(source, 64, 64, canvas_width=64, canvas_height=64))
+
+        def pixels_at(*positions):
+            result = frames.get(timeout=5)
+            assert result is not None
+            data, stride = result
+            return tuple(data[32 * stride + x * 4:32 * stride + (x + 1) * 4] for x in positions)
+
+        callback = runtime.ob.add_main_render_callback(sample)
+        pixels = pixels_at(8, 32, 51, 56)
+        assert all(_program_pixel_matches(actual, wanted)
+                   for actual, wanted in zip(pixels, (red, green, green, green), strict=True)), pixels
+
+        # An instant jump would skip this intermediate frame. Apply a new
+        # target before the first pan finishes and observe the reverse motion.
+        publisher.set_image_framing(ContentImageFraming(1, 64, 64, ImageTransform(3, 0.6, 0), True))
+        assert _wait_for(lambda: pixels_at(24, 40) == (red, green), timeout=4)
+        publisher.set_image_framing(ContentImageFraming(1, 64, 64, ImageTransform(3, 0, 0), True))
+        assert _wait_for(lambda: pixels_at(8, 16) == (red, green), timeout=4)
+    finally:
+        if callback is not None:
+            runtime.ob.remove_main_render_callback(callback)
+        consumer.stop()
+        publisher.close()
+        shutdown()
+        runtime.shutdown()
+
+
+def _assert_native_image_viewport() -> None:
+    from solin.core.media.obs_frame_source import create_frame_source
+    from solin.core.media.obs_runtime import ObsRuntime
+    from solin.core.media.obs_source_render import render_source_to_bgra, shutdown
+    from solin.core.scenes.content_frame_channel import ContentImageFraming
+    from solin.core.scenes.libobs_image_framing import ImageTexture, LibobsImageFraming
+
+    runtime = ObsRuntime()
+    raw = image = parent = item = callback = None
+    frames = SimpleQueue()
+    try:
+        runtime.ensure_started(width=64, height=64)
+        raw = create_frame_source(runtime, "viewport-input")
+        assert raw is not None
+        assert raw.push_bgra(bytes((32, 64, 224, 128)) * 32 * 64, 32, 64, 128, reset=True)
+        image = LibobsImageFraming(
+            runtime.ob, (ImageTexture(0, 0, raw),), "authored-viewport", 32, 64,
+            ContentImageFraming(1, 64, 64, ImageTransform(2, 0, 0), True),
+        )
+        parent = runtime.ob.Scene.create_private("viewport-parent")
+        item = parent.add(image.source)
+        item.set_transform(runtime.ob.TransformInfo(pos=(16, 16), scale=(0.5, 0.5)))
+
+        def sample(_width, _height):
+            frames.put(render_source_to_bgra(
+                parent.as_source(), 64, 64, canvas_width=64, canvas_height=64,
+            ))
+
+        callback = runtime.ob.add_main_render_callback(sample)
+        expected = bytes((16, 32, 112, 128))
+        clear = bytes(4)
+        with_center = None
+
+        def measure() -> bool:
+            nonlocal with_center
+            try:
+                frame = frames.get_nowait()
+            except Empty:
+                return False
+            if frame is None:
+                return False
+            data, stride = frame
+            with_center = tuple(data[y * stride + x * 4:y * stride + (x + 1) * 4]
+                                for x, y in ((32, 32), (32, 12), (32, 52), (24, 24)))
+            return with_center[0] == expected
+
+        assert _wait_for(measure), with_center
+        assert with_center == (expected, clear, clear, expected)
+    finally:
+        if callback is not None:
+            runtime.ob.remove_main_render_callback(callback)
+        if item is not None:
+            item.release()
+        if parent is not None:
+            parent.release()
+        if image is not None:
+            image.release()
+        elif raw is not None:
+            raw.release()
+        shutdown()
+        runtime.shutdown()
 
 
 def _assert_native_bgra_opacity_changes() -> None:
@@ -2778,7 +2972,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
             )
             assert _bgra_pixel(latest, 240, 540) == green
 
-        # Image framing is baked into ingress pixels before libobs renders them. A 4:3
+        # Image framing is applied to the 4:3 source before the scene uses it. A 4:3
         # image normally has black side bars in the 16:9 scene; zooming it to
         # 2x must cover both edges in the composed output.
         ingress.begin_presentation(1)
@@ -2886,7 +3080,8 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
         engine.stop()
 
 
-def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
+@pytest.mark.parametrize("dimensions", [(800, 600), (3840, 2880)], ids=["small", "oversized"])
+def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tuple[int, int]) -> None:
     engine = create_libobs_scene_engine()
 
     ingress = ContentFrameIngressController(
@@ -2935,7 +3130,7 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
             animate=False,
         )
         ingress.begin_presentation(1)
-        quadrants = _quadrant_image()
+        quadrants = _quadrant_image(*dimensions)
         red = bytes((0x20, 0x20, 0xE0, 0xFF))
         green = bytes((0x20, 0xD0, 0x20, 0xFF))
         blue = bytes((0xE0, 0x40, 0x20, 0xFF))
@@ -2976,6 +3171,9 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
         # Retargeting the same retained image to a centered zoom exercises
         # negative X and Y simultaneously. It must crop proportionally instead
         # of stretching the bottom-right source edge over the destination.
+        publisher = ingress._publisher
+        assert isinstance(publisher, SharedMemoryContentPublisher)
+        image_publications = publisher._sequence
         ingress.set_image_transform(
             ImageTransform(2.0, 0.0, 0.0),
             media_epoch=1,
@@ -3003,6 +3201,16 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan() -> None:
         assert _bgra_pixel(centered, 200, 900) == blue
         assert _bgra_pixel(centered, 1200, 700) == yellow
         assert _bgra_pixel(centered, 1200, 900) == yellow
+        black = bytes((0, 0, 0, 255))
+        ingress.set_image_transform(
+            ImageTransform(1.0, 0.0, 0.0),
+            media_epoch=1,
+            canvas_width=1920,
+            canvas_height=1080,
+            animate=True,
+        )
+        assert _wait_for_pixel(egress, x=50, y=540, expected=black, timeout=8.0) is not None
+        assert publisher._sequence == image_publications
     finally:
         ingress.close()
         egress.close()

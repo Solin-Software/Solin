@@ -147,7 +147,6 @@ class SignalConnectionController:
             handlers.on_remote_control_settings_changed
         )
         settings.general.yearly_text_changed.connect(handlers.projection_targets.apply_yearly_text)
-        settings.general.yearly_text_changed.connect(projection_bar.set_yearly_text)
         settings.general.watched_folder_changed.connect(sources.playlist_widget.set_watched_folder)
         settings.general.watched_folder_changed.connect(handlers.set_meeting_watched_folder)
         settings.integrations.zoom_enabled_toggled.connect(live_integrations.on_zoom_settings_enabled_toggled)

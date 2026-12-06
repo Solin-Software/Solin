@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 import time
 import urllib.parse
 from dataclasses import dataclass
@@ -266,6 +267,8 @@ def fetch_jw_video_catalog(
     act as resumable checkpoints so interrupted fetches can continue from the
     completed category set instead of starting over.
 
+    With ``force``, fetch every category again while retaining known videos.
+
     ``should_cancel`` is checked cooperatively throughout network and category
     work. Cancellation raises :class:`JWMediaCatalogFetchCancelled`.
     """
@@ -278,7 +281,7 @@ def fetch_jw_video_catalog(
 
     raise_if_cancelled()
 
-    snapshot = None if force else _load_catalog_snapshot(lang, cache_paths)
+    snapshot = _load_catalog_snapshot(lang, cache_paths)
     items_by_id: dict[str, JWMediaItem] = {}
     completed: set[str] = set()
     fetched_at = time.time()
@@ -308,11 +311,7 @@ def fetch_jw_video_catalog(
     stored_complete = bool(stored_required) and stored_required.issubset(
         loaded_completed
     )
-    snapshot_refresh_required = bool(
-        snapshot
-        and stored_complete
-        and is_catalog_refresh_due(fetched_at)
-    )
+    snapshot_refresh_required = force or (stored_complete and is_catalog_refresh_due(fetched_at))
     sorted_cached_items = (
         _sort_catalog_items(items_by_id.values())
         if snapshot and items_by_id
@@ -386,13 +385,9 @@ def fetch_jw_video_catalog(
     total = len(categories)
     required_categories = set(categories)
     snapshot_complete = bool(required_categories) and required_categories.issubset(loaded_completed)
-    refresh_required = bool(
-        snapshot
-        and snapshot_complete
-        and is_catalog_refresh_due(fetched_at)
-    )
+    refresh_required = force or (snapshot_complete and is_catalog_refresh_due(fetched_at))
 
-    if refresh_required and USE_LATEST_DELTA_CATALOG_REFRESH:
+    if refresh_required and not force and USE_LATEST_DELTA_CATALOG_REFRESH:
         latest_refresh = _try_refresh_catalog_from_latest(
             lang,
             items_by_id=items_by_id,
@@ -407,7 +402,7 @@ def fetch_jw_video_catalog(
                 progress_callback(sorted_items, total, total)
             return sorted_items, latest_fetched_at, True
 
-    if refresh_required:
+    if refresh_required and not force:
         raise_if_cancelled()
         categories = _discover_video_categories(
             lang,
@@ -437,7 +432,7 @@ def fetch_jw_video_catalog(
                 lang,
                 category,
                 cache_paths=cache_paths,
-                force=force or refresh_required,
+                force=refresh_required,
                 should_cancel=should_cancel,
             )
             raise_if_cancelled()
@@ -1322,11 +1317,15 @@ def _load_json_cache(path: str, *, ignore_ttl: bool = False) -> dict[str, Any] |
 
 
 def _save_json_cache(path: str, data: dict[str, Any], fetched_at: float) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp_path = path + ".tmp"
-    with open(temp_path, "w", encoding="utf-8") as f:
-        json.dump({"_fetched_at": fetched_at, "data": data}, f, ensure_ascii=False)
-    os.replace(temp_path, path)
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    fd, temp_path = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"_fetched_at": fetched_at, "data": data}, f, ensure_ascii=False)
+        os.replace(temp_path, path)
+    finally:
+        Path(temp_path).unlink(missing_ok=True)
 
 
 def _json_cache_path(

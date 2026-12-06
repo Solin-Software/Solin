@@ -9,6 +9,7 @@ import plistlib
 import shutil
 import subprocess
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from PIL import Image
@@ -54,6 +55,8 @@ def test_smoke_png_checksums_and_decoded_pixels_are_valid():
         {"state": 2},
         {"state": 7},
         {"slot": 1},
+        {"source_id": "unrelated"},
+        {"source_id": None},
         {"path": "other.wav"},
         {"error_code": "media_open_failed"},
         {"duration_ms": True},
@@ -62,13 +65,16 @@ def test_smoke_png_checksums_and_decoded_pixels_are_valid():
     ],
 )
 def test_decode_confirmation_rejects_placeholders_errors_or_unrelated_media(changes):
+    source_id = uuid4().hex
     state = {
+        "source_id": source_id,
         "state": 1,
         "position_ms": 250,
         "duration_ms": 2000,
         "path": "smoke.wav",
         "slot": 0,
         "error_code": "",
+        "audio_silent": True,
     }
     response = SceneIpcEnvelope(
         message_type="media_playback_state",
@@ -81,7 +87,8 @@ def test_decode_confirmation_rejects_placeholders_errors_or_unrelated_media(chan
         payload=state,
     )
     request = replace(
-        response, message_type="open_media", sequence=1, payload={"path": "smoke.wav"}
+        response, message_type="open_media", sequence=1,
+        payload={"path": "smoke.wav", "source_id": source_id},
     )
     assert packaging._decoded_media_event(response, request)
     assert not packaging._decoded_media_event(replace(response, payload=state | changes), request)
@@ -1155,7 +1162,7 @@ def test_linux_dependency_notices_accept_pre_usr_merge_package_records(tmp_path,
 
 def _mock_sidecar(
     monkeypatch, payload=None, returncode=0, corrupt=False, rejected=None, decoded=True,
-    event_first=False, missing_ack=None, media_event_identity=None,
+    event_first=False, missing_ack=None, media_event_identity=None, media_event_source_id=None,
 ):
     calls = []
 
@@ -1187,12 +1194,14 @@ def _mock_sidecar(
                     message_type="media_playback_state",
                     sequence=0,
                     payload={
+                        "source_id": media_event_source_id or request.payload["source_id"],
                         "state": 1,
                         "position_ms": 250,
                         "duration_ms": 2000,
                         "path": request.payload["path"],
                         "slot": 0,
                         "error_code": "",
+                        "audio_silent": True,
                     },
                 )
                 event = encode_envelope(replace(playback_event, **(media_event_identity or {})))
@@ -1228,20 +1237,25 @@ def test_smoke_requires_real_runtime_ignores_source_overrides_and_uses_binary_ip
     assert "SOLIN_LIBOBS_SIDECAR_NO_RUNTIME" not in options["env"]
     assert options["requests"][0].message_type == "hello"
     assert options["requests"][1].payload["document"]["sources"][0]["type"] == "image"
+    opening = next(request for request in options["requests"] if request.message_type == "open_media")
+    assert opening.payload["source_id"] != opening.request_id
 
 
-@pytest.mark.parametrize("identity_field", ["request_id", "session_id", "process_generation"])
-def test_smoke_requires_progress_from_the_open_media_request(tmp_path, monkeypatch, identity_field):
+@pytest.mark.parametrize("identity_field", ["request_id", "source_id", "session_id", "process_generation"])
+def test_smoke_requires_progress_from_the_open_media_source(tmp_path, monkeypatch, identity_field):
     executable = tmp_path / "Solin.exe"
     _touch(executable)
-    _mock_sidecar(monkeypatch, media_event_identity={identity_field: "unrelated"})
+    if identity_field == "source_id":
+        _mock_sidecar(monkeypatch, media_event_source_id=uuid4().hex)
+    else:
+        _mock_sidecar(monkeypatch, media_event_identity={identity_field: "unrelated"})
 
     with pytest.raises(packaging.LibobsPackagingError, match="did not decode the smoke WAV"):
         packaging.verify_packaged_sidecar(executable)
 
 
 @pytest.mark.parametrize("event_first", [True, False])
-def test_smoke_accepts_media_event_and_ack_with_the_same_request_id(tmp_path, monkeypatch, event_first):
+def test_smoke_accepts_media_event_and_ack_in_either_order(tmp_path, monkeypatch, event_first):
     executable = tmp_path / "Solin.exe"
     _touch(executable)
     _mock_sidecar(monkeypatch, event_first=event_first)

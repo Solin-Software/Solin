@@ -83,9 +83,11 @@ def _native_preview_host(*, requested: bool):
     return host, projection_bar, runtime
 
 
-def test_operator_video_output_uses_the_raw_native_bus(monkeypatch) -> None:
+@pytest.mark.parametrize("kind", ["video", "browser", "timer"])
+def test_operator_preview_uses_the_media_windows_bus(monkeypatch, kind) -> None:
     monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
     host, projection_bar, runtime = _native_preview_host(requested=True)
+    host.projection_session.state["type"] = kind
 
     MainWindow._reconcile_native_scene_surfaces(cast(MainWindow, host))
 

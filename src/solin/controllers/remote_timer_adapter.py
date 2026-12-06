@@ -22,7 +22,7 @@ from ..core.remote_control.security import (
     LoginRateLimiter,
     RemoteControlCredentialsStore,
 )
-from ..core.remote_control.server import SetupProvider
+from ..core.remote_control.server import LocalizationProvider
 from ..core.remote_control.timer.contracts import (
     AdjustPartCommand,
     CreateCustomScheduleCommand,
@@ -162,7 +162,7 @@ class RemoteTimerAdapter(QObject):
         rate_limiter: LoginRateLimiter,
         assets_directory: Path,
         shared_assets_directory: Path | None,
-        setup_provider: SetupProvider,
+        localization_provider: LocalizationProvider,
         enabled_predicate: Callable[[], bool],
     ) -> TimerRemoteHttpModule:
         self._state.rotate_server_instance()
@@ -179,7 +179,7 @@ class RemoteTimerAdapter(QObject):
                 command_handler=self._bridge.execute,
                 catalog_handler=self._get_custom_catalog,
                 pdf_handler=self._pdf_bridge.execute,
-                setup_provider=setup_provider,
+                localization_provider=localization_provider,
                 enabled_predicate=enabled_predicate,
                 theme_provider=current_theme_scheme,
                 profile_id=self._dependencies.active_profile_id,

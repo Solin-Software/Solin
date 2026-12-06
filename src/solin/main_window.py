@@ -360,17 +360,19 @@ class MainWindow(QWidget):
         )
         # Route local media playback through the sidecar and mirror its events.
         self._unsubscribe_media_engine = None
+        foreground_media_route = None
         if scene_engine is not None:
             from .controllers.media_engine_route import SceneEngineMediaRoute
             from .core.scenes.media_control import MEDIA_SLOT_BACKGROUND
 
-            self.media_ctrl.set_engine_media_route(SceneEngineMediaRoute(
+            foreground_media_route = SceneEngineMediaRoute(
                 scene_engine,
                 presentation_id=lambda: (
                     self.projection_session.presentation_session_id
                     if not self.projection_session.state.get("is_audio", False) else None
                 ),
-            ))
+            )
+            self.media_ctrl.set_engine_media_route(foreground_media_route)
             # The background song plays through a second, monitored-only sidecar
             # audio slot (not composited into the scene).
             self._background_media_controller.set_engine_media_route(
@@ -602,6 +604,15 @@ class MainWindow(QWidget):
             self._zoom_service.set_playback_audio_expected
         )
         self._zoom_service.set_playback_audio_expected(self.media_ctrl.playback_audio_expected)
+        if foreground_media_route is not None and self._zoom_service.is_available:
+            def sync_audio_activity(_enabled: bool) -> None:
+                foreground_media_route.set_audio_activity_enabled(
+                    self._zoom_service.is_enabled and self._zoom_service.mute_during_playback,
+                )
+
+            self._zoom_service.enabled_changed.connect(sync_audio_activity)
+            self._zoom_service.mute_during_playback_changed.connect(sync_audio_activity)
+            sync_audio_activity(self._zoom_service.is_enabled)
 
         self._background_song_service = service_factories.background_song(
             self.lang,
@@ -797,8 +808,6 @@ class MainWindow(QWidget):
                 yeartext_settings=self._yeartext_settings,
                 yeartext_service_factory=service_factories.yeartext,
                 congregation_lookup_factory=service_factories.congregation_lookup,
-                font_manager=self.font_manager,
-                yearly_projection_text=self._current_yearly_projection_text,
                 auto_share_accessibility_trusted=lambda: bool(macos_accessibility_trusted()),
                 background_song_settings=self._background_song_settings,
                 projection_playback_settings=self._projection_playback_settings,
@@ -851,23 +860,11 @@ class MainWindow(QWidget):
                         can_play,
                     )
                 ),
-                wifi_media_received=lambda path, original_name: (
-                    self._wifi_media_controller.on_wifi_media_received(
-                        path,
-                        original_name,
-                    )
-                ),
-                wifi_add_single=lambda path, title, original_name: (
-                    self._wifi_media_controller.on_wifi_request_add_single(
-                        path,
-                        title,
-                        original_name,
-                    )
+                wifi_add_single=lambda entry: self._wifi_media_controller.on_wifi_request_add_single(
+                    entry,
                 ),
                 wifi_add_all=lambda items: self._wifi_media_controller.on_wifi_add_all(items),
-                wifi_play=lambda path, title: self._wifi_media_controller.on_wifi_request_play(
-                    path, title
-                ),
+                wifi_play=lambda entry: self._wifi_media_controller.on_wifi_request_play(entry),
                 monitor_manager_requested=(self._projection_targets.on_monitor_manager_requested),
                 quick_obs_scene_change=lambda scene_name: (
                     self._live_integrations.on_quick_obs_scene_change(scene_name)
@@ -913,7 +910,7 @@ class MainWindow(QWidget):
         self._wifi_media_controller = WifiMediaController(
             WifiMediaContext(
                 route_destination=self._media_destinations.route,
-                wifi_receive_widget=lambda: self._lazy_pages.wifi_receive_widget,
+                receive_session=lambda: self._lazy_pages.wifi_receive_session,
             ),
             WifiMediaHandlers(
                 play_cached_media=lambda *args, **kwargs: self._media_projection.on_cache_play(
@@ -1198,7 +1195,6 @@ class MainWindow(QWidget):
                     lambda: self.settings_widget,
                     lambda: self.meetings_widget,
                     lambda: self.library_widget,
-                    lambda: self._lazy_pages.wifi_receive_widget,
                     lambda: self.playlist_widget,
                     lambda: self.timer_widget,
                     lambda: self.scenes_widget,
@@ -1206,6 +1202,7 @@ class MainWindow(QWidget):
                 conversion_threads=self._conversion_threads,
                 close_open_media=self._open_media.close,
                 cleanup_lazy_pages=self._lazy_pages.cleanup_browser,
+                cleanup_wifi_receive=self._lazy_pages.cleanup_wifi_receive,
                 cancel_ui_preparation=self._ui_preparation.cancel,
                 shutdown_meeting_destinations=self._meeting_destinations.shutdown,
                 flush_playlist_recovery=partial(

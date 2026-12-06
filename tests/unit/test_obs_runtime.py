@@ -3,10 +3,60 @@ from __future__ import annotations
 from types import SimpleNamespace
 import sys
 import base64
+import weakref
 
 import pytest
 
 from solin.core.media import obs_runtime
+
+
+def test_local_presentation_clock_keeps_native_call_storage_alive(monkeypatch):
+    from pylibobs._ffi import ffi
+
+    stack_ref = None
+    timestamp = 243_961_188
+
+    @ffi.callback("proc_handler_t *(*)(obs_source_t *)")
+    def get_handler(_source):
+        return ffi.cast("proc_handler_t *", 1)
+
+    class NativeClockFfi:
+        def __getattr__(self, name):
+            return getattr(ffi, name)
+
+        @staticmethod
+        def addressof(_library, _symbol):
+            return get_handler
+
+        @staticmethod
+        def new(cdecl, initializer=None):
+            nonlocal stack_ref
+            value = ffi.new(cdecl, initializer)
+            if ffi.typeof(value).kind == "array":
+                stack_ref = weakref.ref(value)
+            return value
+
+    def call_proc(_handler, name, calldata):
+        nonlocal timestamp
+        assert stack_ref is not None and stack_ref() is not None
+        assert calldata.stack == stack_ref()
+        if name == b"begin_time_change":
+            timestamp = -1
+        return True
+
+    def get_data(_calldata, _name, destination, _size):
+        destination[0] = timestamp
+        return True
+
+    lib = SimpleNamespace(proc_handler_call=call_proc, calldata_get_data=get_data)
+    monkeypatch.setitem(sys.modules, "pylibobs._ffi", SimpleNamespace(
+        ffi=NativeClockFfi(), get_lib=lambda: lib,
+    ))
+    clock = obs_runtime.ObsRuntime.media_presentation_clock(SimpleNamespace(_ptr=ffi.NULL))
+    assert clock is not None
+    assert clock.read() == 243_961_188
+    clock.begin_time_change()
+    assert clock.read() is None
 
 
 @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
@@ -67,6 +117,7 @@ def test_monitoring_configuration_failure_is_nonfatal_and_does_not_cache_success
 
 
 def test_monitoring_mutations_run_on_the_native_lifetime_lane(monkeypatch):
+    monkeypatch.setattr(obs_runtime.sys, "platform", "win32")
     executing = False
     changes = []
 
@@ -181,6 +232,7 @@ def test_leaving_monitor_only_does_not_restore_mixer_tracks(monkeypatch):
 @pytest.mark.parametrize("dispatched", [False, True])
 @pytest.mark.parametrize("failure_stage", ["mixers", "monitoring"])
 def test_monitoring_failure_keeps_safe_routing_and_propagates(monkeypatch, dispatched, failure_stage):
+    monkeypatch.setattr(obs_runtime.sys, "platform", "win32")
     source = SimpleNamespace(
         _ptr=object(), audio_mixers=0b1, monitoring_enabled=False, muted=False, volume=0.4,
     )
@@ -219,6 +271,7 @@ def test_monitoring_failure_keeps_safe_routing_and_propagates(monkeypatch, dispa
 
 
 def test_rejected_monitoring_task_does_not_mutate_the_source(monkeypatch):
+    monkeypatch.setattr(obs_runtime.sys, "platform", "win32")
     error = RuntimeError("OBS task dispatcher is not accepting work")
 
     def reject(_operation):
@@ -515,7 +568,44 @@ def _runtime_with_fake_libobs(
     monkeypatch.setattr(obs_runtime, "libobs_available", lambda: True)
     monkeypatch.setattr(obs_runtime, "_graphics_module_path", lambda: "libobs-opengl.so")
     monkeypatch.setattr(runtime, "_configure_monitoring", lambda: None)
+    monkeypatch.setitem(sys.modules, "solin.core.media.obs_tasks", SimpleNamespace(
+        ObsTaskDispatcher=lambda: SimpleNamespace(
+            install=lambda: None, quiesce=lambda: None, close=lambda: None,
+        ),
+    ))
     return runtime
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_portable_runtime_uses_the_destruction_queue_without_rerouting_monitoring(
+    monkeypatch, platform,
+):
+    events = []
+    runtime = _runtime_with_fake_libobs(monkeypatch, events)
+    monkeypatch.setattr(obs_runtime.sys, "platform", platform)
+    monkeypatch.setattr(runtime, "_configure_nix_platform", lambda: False)
+    queued = []
+    tasks = SimpleNamespace(
+        install=lambda: events.append("install"),
+        post=queued.append,
+        quiesce=lambda: events.append("quiesce"),
+        close=lambda: events.append("close"),
+    )
+    monkeypatch.setitem(sys.modules, "solin.core.media.obs_tasks", SimpleNamespace(
+        ObsTaskDispatcher=lambda: tasks,
+    ))
+    runtime.ob.set_audio_monitoring_device = lambda *_args: True
+
+    runtime.ensure_started()
+    try:
+        assert runtime.set_monitoring_device("Default", "default")
+        runtime.after_source_destruction(lambda: events.append("release"))
+        assert "release" not in events and len(queued) == 1
+        queued.pop()()
+        assert events == ["startup", "install", "video", "audio", "modules", "release"]
+    finally:
+        runtime.shutdown()
+    assert events[-3:] == ["quiesce", "shutdown", "close"]
 
 
 @pytest.mark.parametrize("failure", [None, "install", "video", "audio", "modules", "notifications"])

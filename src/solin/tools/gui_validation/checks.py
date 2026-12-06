@@ -14,6 +14,7 @@ import os
 import subprocess
 import time
 from typing import Any
+from uuid import uuid4
 
 from solin.tools.gui_validation.harness import (
     CAP_DISPLAY,
@@ -155,19 +156,34 @@ def media_playback(ctx):
              "rect": {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0}}]}],
     }
     engine.handle(_req("hydrate", {"document": doc, "active_scenes": {"virtual_camera": "s1"}}))
-    ack = engine.handle(_req("open_media", {"path": clip, "is_local_file": True, "autoplay": True,
-                                            "volume_percent": 100, "speed_percent": 100,
-                                            "trim_start_ms": 0, "trim_end_ms": 0}))
+    source_id = uuid4().hex
+    ack = engine.handle(_req("open_media", {
+        "source_id": source_id,
+        "path": clip,
+        "is_local_file": True,
+        "autoplay": True,
+        "volume_percent": 100,
+        "speed_percent": 100,
+        "trim_start_ms": 0,
+        "trim_end_ms": 0,
+    }))
     applied = bool((ack.payload or {}).get("applied")) if ack else False
+
+    def source_events():
+        return [
+            event for event in events
+            if event.message_type == "media_playback_state" and event.payload.get("source_id") == source_id
+        ]
+
     time.sleep(1.0)  # let it decode + the poller emit a few state events
     ctx.dwell()
     frame = ctx.capture_program_frame()
     color = ctx.classify(frame.center_bgra()) if frame else "none"
-    media_events = [e for e in events if e.message_type == "media_playback_state"]
+    media_events = source_events()
     engine.handle(_req("control_media", {"action": "pause"}))
     time.sleep(0.2)
-    paused = [e for e in events if e.message_type == "media_playback_state"]
-    engine.handle(_req("control_media", {"action": "close"}))
+    paused = source_events()
+    engine.handle(_req("control_media", {"action": "close", "source_id": source_id}))
     artifact = ctx.save_png(frame, "media_playback.png") if frame else None
     ok = applied and color == "green" and len(media_events) > 0
     status = CheckStatus.PASS if ok else CheckStatus.FAIL

@@ -25,7 +25,7 @@ from ..server import (
     MEDIA_SESSION_COOKIE_NAME,
     OPAQUE_ROUTE_ID,
     REMOTE_MEDIA_PREFIX,
-    SetupProvider,
+    LocalizationProvider,
     ScopedRemoteHttpModule,
     WEBSOCKET_CLOSE_TIMEOUT_SECONDS,
     WEBSOCKET_HEARTBEAT_SECONDS,
@@ -63,7 +63,7 @@ class MediaRemoteDependencies:
     rate_limiter: LoginRateLimiter
     assets_directory: Path
     command_handler: MediaCommandHandler
-    setup_provider: SetupProvider
+    localization_provider: LocalizationProvider
     shared_assets_directory: Path | None = None
     enabled_predicate: Callable[[], bool] | None = None
     theme_provider: Callable[[], str] | None = None
@@ -87,7 +87,7 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
             credentials=dependencies.credentials,
             sessions=dependencies.sessions,
             rate_limiter=dependencies.rate_limiter,
-            setup_provider=dependencies.setup_provider,
+            localization_provider=dependencies.localization_provider,
             enabled_predicate=dependencies.enabled_predicate,
             theme_provider=dependencies.theme_provider,
             profile_id=dependencies.profile_id,
@@ -105,6 +105,7 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
 
     def _register_media_routes(self, app: web.Application) -> None:
         prefix = self.url_prefix
+        app.router.add_get(f"{prefix}/api/localization", self._localization)
         app.router.add_get(f"{prefix}/api/catalog", self._catalog)
         app.router.add_get(f"{prefix}/api/playback", self._playback)
         app.router.add_get(
@@ -117,6 +118,10 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
         )
         app.router.add_post(f"{prefix}/api/commands", self._command)
         app.router.add_get(f"{prefix}/api/ws", self._websocket)
+
+    async def _localization(self, _request: web.Request) -> web.Response:
+        self._require_enabled()
+        return self._json_response(self._localization_payload())
 
     async def publish_snapshot(self) -> None:
         async with self._publication_lock:

@@ -282,7 +282,7 @@ def verify_media_extract(
             output.setnchannels(1)
             output.setsampwidth(2)
             output.setframerate(8000)
-            output.writeframes(b"\x00\x00" * 16000)
+            output.writeframes(b"\x00\x40" * 14000 + b"\x00\x00" * 2000)
         tag = title.encode("utf-8") + b"\x00"
         info = b"INFOINAM" + struct.pack("<I", len(tag)) + tag
         info += b"\x00" * (len(tag) % 2)
@@ -296,6 +296,13 @@ def verify_media_extract(
         if (metadata.get("title") != title or metadata.get("duration_ms") != 2000
                 or metadata.get("has_video") is not False or pixels):
             raise LibobsPackagingError("Extraction helper did not read the smoke title and duration")
+        metadata, pixels = _run_media_extract(
+            [str(helper.resolve()), "--source", str(audio), "--image-policy", "none",
+             "--terminal-silence", "0,2000,1,-60", *options],
+            environment=environment, cwd=work,
+        )
+        if metadata.get("terminal_silence") != {"start_us": 1_750_000} or pixels:
+            raise LibobsPackagingError("Extraction helper did not confirm the smoke audio's quiet ending")
         image = work / "imagem.png"
         image.write_bytes(_smoke_png())
         metadata, pixels = _run_media_extract(
@@ -1040,6 +1047,7 @@ def _decoded_media_event(response: SceneIpcEnvelope, request: SceneIpcEnvelope) 
         and response.request_id == request.request_id
         and response.session_id == request.session_id
         and response.process_generation == request.process_generation
+        and payload.get("source_id") == request.payload["source_id"]
         and payload.get("path") == request.payload["path"]
         and type(payload.get("slot")) is int
         and payload["slot"] == 0
@@ -1218,7 +1226,13 @@ def verify_packaged_sidecar(executable: Path, *, timeout: float = 45.0) -> None:
             ),
             (
                 "open_media",
-                {"path": str(media), "is_local_file": True, "autoplay": True, "volume_percent": 0},
+                {
+                    "source_id": uuid.uuid4().hex,
+                    "path": str(media),
+                    "is_local_file": True,
+                    "autoplay": True,
+                    "volume_percent": 0,
+                },
             ),
             ("ping", {}),
         )

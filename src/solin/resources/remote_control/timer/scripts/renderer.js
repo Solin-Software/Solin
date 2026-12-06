@@ -78,7 +78,7 @@ export class Renderer {
   }
 
   renderLiveFrame(state, monotonicNowMs = performance.now()) {
-    if (state.view === "boot" || state.view === "setup") return;
+    if (state.view === "boot") return;
 
     const evaluated = evaluateLiveSnapshot(
       state.live,
@@ -148,18 +148,11 @@ export class Renderer {
     byId("boot-view").hidden = state.view !== "boot";
     byId("stage-view").hidden = state.view !== "stage";
     byId("control-view").hidden = state.view !== "control";
-    if (state.view !== "setup") {
-      byId("setup-view").hidden = true;
-    }
     const skipLink = document.querySelector(".skip-link");
     if (skipLink) {
       skipLink.setAttribute(
         "href",
-        state.view === "control"
-          ? "#main-content"
-          : state.view === "setup"
-            ? "#setup-view"
-            : "#stage-surface",
+        state.view === "control" ? "#main-content" : "#stage-surface",
       );
     }
   }
@@ -175,7 +168,7 @@ export class Renderer {
       window.setTimeout(() => byId("username")?.focus(), 0);
     }
 
-    for (const id of ["boot-view", "stage-view", "control-view", "setup-view"]) {
+    for (const id of ["boot-view", "stage-view", "control-view"]) {
       const view = byId(id);
       if (view) view.inert = shouldShowLogin;
     }

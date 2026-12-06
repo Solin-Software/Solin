@@ -76,7 +76,6 @@ class _WindowStub:
             "set_as_idle_requested",
         )
         self.proj_bar.set_cover_art = _slot("set_cover_art")
-        self.proj_bar.set_yearly_text = _slot("set_yearly_text")
 
         self.media_ctrl = _signal_namespace(
             "media_ctrl",
@@ -269,7 +268,6 @@ def test_connect_signals_wires_expected_signal_graph():
     assert window.settings_widget.remote.remote_control_settings_changed.connected == [changed]
     assert window.settings_widget.general.yearly_text_changed.connected == [
         window._projection_targets.apply_yearly_text,
-        window.proj_bar.set_yearly_text,
     ]
     assert window.proj_bar.stop_requested.connected == [window._projection_stop.stop_any]
     assert window.media_ctrl.media_ended.connected == [window._media_projection.on_media_ended]

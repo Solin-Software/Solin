@@ -412,6 +412,7 @@ class LocalCameraDiscovery:
 # Scene-render feeds the engine keeps by channel: the scenes panel's card atlas,
 # plus one per open scene window (``scene_window_channel``).
 SCENE_THUMBNAILS_CHANNEL = "scene-thumbnails"
+THUMBNAIL_FEED_CLOSING = "thumbnail_feed_closing"
 _SCENE_WINDOW_CHANNEL_PREFIX = "scene-window:"
 # A camera's own picture, fitted to the frame, for a preset's still image.
 _CAMERA_STILL_CHANNEL_PREFIX = "camera-still:"
@@ -886,16 +887,17 @@ class SceneEngine(Protocol):
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
 
-    def clear_content_presentation(
+    def set_content_presentation(
         self,
         content_media_epoch: int,
         *,
+        source_kind: ContentSourceKind,
         document_revision: int,
         request_id: str,
         sequence: int,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]:
-        """Publish empty content while retaining presentations borrowed by outputs."""
+        """Publish a content presentation without taking a bus to another scene."""
         ...
 
     def prepare_scene(
@@ -1027,11 +1029,15 @@ class SceneEngine(Protocol):
         speed_percent: int = 100,
         trim_start_ms: int = 0,
         trim_end_ms: int = 0,
+        monitor_audio_activity: bool = False,
         slot: int = 0,
         content_media_epoch: int | None = None,
         request_id: str,
         deadline_ms: int,
-    ) -> Future[SceneEngineAck]: ...
+        source_released: Callable[[], None] | None = None,
+    ) -> tuple[str, Future[SceneEngineAck]]:
+        """Return the opening identity immediately alongside its acknowledgement."""
+        ...
 
     def control_media(
         self,
@@ -1039,6 +1045,7 @@ class SceneEngine(Protocol):
         *,
         position_ms: int = 0,
         slot: int = 0,
+        source_id: str | None = None,
         request_id: str,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
@@ -1051,6 +1058,10 @@ class SceneEngine(Protocol):
         slot: int = 0,
         request_id: str,
         deadline_ms: int,
+    ) -> Future[SceneEngineAck]: ...
+
+    def set_media_audio_activity(
+        self, enabled: bool, *, request_id: str, deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
 
     def stop(self) -> None: ...

@@ -45,8 +45,8 @@ export class RemoteApi {
     return response;
   }
 
-  async setup() {
-    return this.#request("/setup", { csrf: false });
+  async localization() {
+    return this.#request("/localization", { csrf: false });
   }
 
   async publicBootstrap() {

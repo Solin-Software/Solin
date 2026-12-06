@@ -7,13 +7,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from solin.core.projection.image_framing import ImageTransform
 from solin.core.scenes import content_frame_channel, content_frame_consumer
-from solin.core.scenes.content_frame_channel import ContentFrame
+from solin.core.scenes.content_frame_channel import ContentFrame, ContentImageFraming
 
 
 class _Reader:
     def __init__(self, events: list[str]) -> None:
         self.frames: deque[ContentFrame] = deque()
+        self.framing: tuple[int, ContentImageFraming] | None = None
         self.events = events
         self.second_read = threading.Event()
         self.read_count = 0
@@ -24,6 +26,9 @@ class _Reader:
             self.second_read.set()
         self.events.append("read")
         return self.frames.popleft() if self.frames else None
+
+    def read_image_framing(self) -> tuple[int, ContentImageFraming] | None:
+        return self.framing
 
     def close(self) -> None:
         self.events.append("reader closed")
@@ -107,8 +112,160 @@ def consumer(monkeypatch):
         assert errors == []
 
 
-def _frame(value: int, epoch: int) -> ContentFrame:
-    return ContentFrame(bytes([value]) * 16, 2, 2, 8, epoch)
+def _frame(value: int, epoch: int, *, is_image: bool = False) -> ContentFrame:
+    return ContentFrame(bytes([value]) * 16, 2, 2, 8, epoch, is_image=is_image)
+
+
+@pytest.fixture
+def pump_clock(monkeypatch):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(content_frame_consumer, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    return clock
+
+
+def test_same_image_updates_framing_without_upload_and_freezes_when_superseded(consumer, monkeypatch):
+    instance, reader, source, _events, _run = consumer
+    viewports = []
+
+    class Viewport:
+        def __init__(self, _ob, textures, *_args, **_kwargs):
+            self.source = textures[0].owner.source
+            self.targets = []
+            self.frozen = False
+            viewports.append(self)
+
+        def set_target(self, transform, *, animate):
+            self.targets.append((transform, animate))
+
+        def freeze(self):
+            self.frozen = True
+
+        def release(self):
+            source.release()
+
+    instance._runtime = SimpleNamespace(ob=None)
+    monkeypatch.setattr(content_frame_consumer, "LibobsImageFraming", Viewport)
+    reader.frames.append(ContentFrame(bytes([1]) * 16, 2, 2, 8, 1, is_image=True))
+    # The reader can see the new pixels while the transform metadata is mid-write.
+    reader.framing = 2, ContentImageFraming(1, 2, 2, None, False)
+    assert not instance.pump_once()
+    assert instance.source_for_epoch(1) is None
+    reader.framing = 4, ContentImageFraming(1, 2, 2, ImageTransform(1, 0, 0), False)
+    assert instance.pump_once()
+    assert instance.source_for_epoch(1) is source.source
+    zoom = ImageTransform(2, 0.1, -0.2)
+    reader.framing = 6, ContentImageFraming(1, 2, 2, zoom, True)
+    reader.frames.append(_frame(1, 1, is_image=True))
+    assert not instance.pump_once()
+    assert viewports[0].targets == [(zoom, True)]
+    assert source.uploads == [(1, True)]
+
+    # An idle or native-video presentation may have no replacement BGRA frame.
+    reader.framing = 8, ContentImageFraming(2, 2, 2, None, False)
+    assert not instance.pump_once()
+    assert viewports[0].frozen
+    assert instance.source_for_epoch(1) is source.source
+    assert source.released == 0
+
+
+@pytest.mark.parametrize("raises", [False, True], ids=["upload-false", "upload-raises"])
+def test_still_recovers_from_repeated_upload_failures_without_another_frame(
+    consumer, monkeypatch, pump_clock, raises,
+):
+    instance, reader, source, _events, _run = consumer
+    reader.frames.append(_frame(7, 1))
+    assert instance.pump_once()
+    image = _frame(11, 2, is_image=True)
+    attempts = []
+
+    def upload(candidate, frame, framing):
+        attempts.append((frame, framing.transform))
+        if len(attempts) > 2:
+            return candidate
+        if raises:
+            raise RuntimeError("GPU upload failed")
+        return None
+
+    monkeypatch.setattr(instance, "_upload_image", upload)
+    initial = ImageTransform(1, 0, 0)
+    latest = ImageTransform(2, 0.1, 0)
+    reader.framing = 2, ContentImageFraming(2, 2, 2, initial, False)
+    reader.frames.append(image)
+    for _ in range(2):
+        if raises:
+            with pytest.raises(RuntimeError, match="GPU upload failed"):
+                instance.pump_once()
+        else:
+            assert not instance.pump_once()
+        assert instance.source_for_epoch(1) is source.source
+        assert instance.source_for_epoch(2) is None
+        pump_clock.now += 1
+    reader.framing = 4, ContentImageFraming(2, 2, 2, latest, False)
+    assert instance.pump_once()
+    _, first_failed, second_failed, recovered = source.created_sources
+    assert first_failed.released == second_failed.released == 1
+    assert instance.source_for_epoch(2) is recovered.source
+    assert not instance.pump_once()
+    assert all(frame is image for frame, _ in attempts)
+    assert [transform for _, transform in attempts] == [initial, initial, latest]
+
+
+def test_duplicate_still_cannot_reset_bounded_upload_backoff(consumer, monkeypatch, pump_clock):
+    instance, reader, source, _events, _run = consumer
+    attempts = []
+
+    def upload(*_args):
+        attempts.append(pump_clock.now)
+        return source if len(attempts) == 8 else None
+
+    monkeypatch.setattr(instance, "_upload_image", upload)
+    reader.framing = 2, ContentImageFraming(1, 2, 2, ImageTransform(1, 0, 0), False)
+    reader.frames.append(_frame(11, 1, is_image=True))
+    for expected in range(1, 8):
+        assert not instance.pump_once()
+        # A duplicate still cannot reset backoff or replace the retry payload.
+        reader.frames.append(_frame(11, 1, is_image=True))
+        assert not instance.pump_once()
+        assert len(attempts) == expected
+        if expected < 7:
+            pump_clock.now += 0.3
+
+    pump_clock.now += 0.1
+    assert not instance.pump_once()
+    assert len(attempts) == 7
+    pump_clock.now += 0.2
+    assert instance.pump_once()
+    assert instance.source_for_epoch(1) is source.source
+
+
+@pytest.mark.parametrize("replacement", ["still", "stream", "metadata"])
+def test_new_presentation_supersedes_a_still_during_upload_backoff(
+    consumer, monkeypatch, pump_clock, replacement,
+):
+    instance, reader, source, _events, _run = consumer
+    attempts = []
+
+    def upload(_source, frame, _framing):
+        attempts.append(frame.media_epoch)
+        return source if frame.media_epoch == 2 else None
+
+    monkeypatch.setattr(instance, "_upload_image", upload)
+    transform = ImageTransform(1, 0, 0)
+    reader.framing = 2, ContentImageFraming(1, 2, 2, transform, False)
+    reader.frames.append(_frame(11, 1, is_image=True))
+    assert not instance.pump_once()
+
+    is_still = replacement == "still"
+    reader.framing = 4, ContentImageFraming(2, 2, 2, transform if is_still else None, False)
+    if replacement != "metadata":
+        reader.frames.append(_frame(22, 2, is_image=is_still))
+    assert instance.pump_once() == (replacement != "metadata")
+    if replacement == "stream":
+        assert source.uploads == [(22, True)]
+    pump_clock.now += 1
+    assert not instance.pump_once()
+    assert attempts == ([1, 2] if is_still else [1])
+    assert instance.source_for_epoch(1) is None
 
 
 def test_epoch_deadline_expires_while_native_upload_is_blocked(consumer):

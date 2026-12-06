@@ -66,7 +66,7 @@ class LibobsThumbnailEgress:
         self._callback: Any = None
         self._render_to_bgra: Callable[..., Any] | None = None
         self._next_render_at = 0.0
-        self._closed = False
+        self._closing = threading.Event()
         self._suspended = False
         self._show_refs: list[Any] = []  # raw pointers we have inc_showing'd
 
@@ -74,22 +74,29 @@ class LibobsThumbnailEgress:
     def scene_ids(self) -> tuple[str, ...]:
         return self._scene_ids
 
+    @property
+    def closing(self) -> bool:
+        """Whether shutdown was requested, including a detach awaiting retry."""
+        return self._closing.is_set()
+
     def configure(
         self,
         descriptor: object,
         scene_ids: tuple[str, ...],
         cell_width: int,
         cell_height: int,
-    ) -> None:
-        """Attach to the app's atlas block, or detach when it goes away."""
+    ) -> bool:
+        """Report whether the atlas was attached or the old feed was detached."""
         with self._lifecycle_lock:
-            if not self._closed:
-                self._configure(descriptor, scene_ids, cell_width, cell_height)
+            return not self.closing and self._configure(descriptor, scene_ids, cell_width, cell_height)
 
     def _configure(
         self, descriptor: object, scene_ids: tuple[str, ...],
         cell_width: int, cell_height: int,
-    ) -> None:
+    ) -> bool:
+        if descriptor is None:
+            self._detach()
+            return True
         if (
             not isinstance(descriptor, dict)
             or descriptor.get("transport") != SHARED_MEMORY_BGRA
@@ -98,13 +105,13 @@ class LibobsThumbnailEgress:
             or cell_height <= 0
         ):
             self._detach()
-            return
+            return False
         token = str(descriptor.get("handle_token") or "")
         width = int(descriptor.get("width") or 0)
         height = int(descriptor.get("height") or 0)
         if not token or width <= 0 or height <= 0:
             self._detach()
-            return
+            return False
         with self._lock:
             same = (
                 self._writer is not None
@@ -113,13 +120,13 @@ class LibobsThumbnailEgress:
                 and self._cell == (cell_width, cell_height)
             )
         if same:
-            return
+            return True
         self._detach()
         try:
             writer = SharedFrameChannelWriter(width, height, name=token, create=False)
         except Exception:  # noqa: BLE001 - the app may not have created the block yet
             log.warning("could not attach the thumbnail writer to %r", token, exc_info=True)
-            return
+            return False
         with self._lock:
             self._writer = writer
             self._handle_token = token
@@ -141,6 +148,8 @@ class LibobsThumbnailEgress:
         except Exception:  # noqa: BLE001 - roll back partial native registration
             log.warning("could not register thumbnail render callback", exc_info=True)
             self._detach()
+            return False
+        return True
 
     # ── show refs ──────────────────────────────────────────────────────────
 
@@ -200,7 +209,7 @@ class LibobsThumbnailEgress:
         before dropping old ones, and exclude atlas rendering during the swap.
         """
         with self._lock:
-            if self._suspended or self._writer is None:
+            if self.closing or self._suspended or self._writer is None:
                 return
             previous, self._show_refs = self._show_refs, []
             try:
@@ -222,6 +231,8 @@ class LibobsThumbnailEgress:
     def resume(self) -> None:
         """Re-resolve the rebuilt scenes and take fresh show refs."""
         with self._lock:
+            if self.closing:
+                return
             self._suspended = False
             self._next_render_at = 0.0
             if self._writer is not None:
@@ -238,7 +249,7 @@ class LibobsThumbnailEgress:
             cell_width, cell_height = self._cell
             render_to_bgra = self._render_to_bgra
             if (
-                self._suspended or writer is None or not scene_ids
+                self.closing or self._suspended or writer is None or not scene_ids
                 or cell_width <= 0 or render_to_bgra is None
             ):
                 return
@@ -301,5 +312,5 @@ class LibobsThumbnailEgress:
 
     def shutdown(self) -> None:
         with self._lifecycle_lock:
-            self._closed = True
+            self._closing.set()
             self._detach()

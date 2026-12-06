@@ -16,11 +16,4 @@ class RemoteControlRuntimeStatus:
     verification_code: str = ""
     certificate_der: bytes = b""
     status: str | None = None
-
-    @property
-    def media_setup_url(self) -> str:
-        return f"{self.media_access_url}?setup=1" if self.media_access_url else ""
-
-    @property
-    def timer_setup_url(self) -> str:
-        return f"{self.timer_access_url}?setup=1" if self.timer_access_url else ""
+    setup_url: str = ""

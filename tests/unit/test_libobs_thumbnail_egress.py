@@ -312,7 +312,7 @@ def test_removal_failure_preserves_callback_writer_and_show_refs_for_retry(thumb
         assert thumbnails.writers[0].close_count == 0
         assert thumbnails.showing.counts == {"ptr-a": 1, "ptr-b": 1}
         thumbnails.callbacks.render()
-        assert len(thumbnails.writers[0].frames) == 1
+        assert len(thumbnails.writers[0].frames) == (0 if operation == "shutdown" else 1)
     finally:
         thumbnails.callbacks.on_remove = None
     thumbnails.egress.shutdown()
@@ -328,6 +328,24 @@ def _stop(thumbnails, operation):
             None if operation == "detach" else
             {**thumbnails.descriptor, "handle_token": "replacement"},
         )
+
+
+def test_failed_shutdown_does_not_reacquire_borrowed_sources_after_a_graph_rebuild(thumbnails):
+    thumbnails.configure()
+    thumbnails.callbacks.on_remove = Mock(side_effect=RuntimeError("native removal failed"))
+    with pytest.raises(RuntimeError, match="native removal failed"):
+        thumbnails.egress.shutdown()
+
+    thumbnails.egress.suspend()
+    thumbnails.sources.update(a=SimpleNamespace(_ptr="rebuilt-a"), b=SimpleNamespace(_ptr="rebuilt-b"))
+    thumbnails.resolver.reset_mock()
+    thumbnails.egress.resume()
+    thumbnails.egress.refresh_scene_sources()
+    thumbnails.callbacks.render()
+
+    thumbnails.resolver.assert_not_called()
+    assert not any(thumbnails.showing.counts.values())
+    assert not thumbnails.writers[0].frames
 
 
 @pytest.mark.parametrize("boundary", ["resolve", "register"])
@@ -527,13 +545,13 @@ def test_missing_shared_block_never_registers_or_borrows_sources_and_can_recover
         libobs_thumbnail_egress, "SharedFrameChannelWriter",
         Mock(side_effect=FileNotFoundError("atlas block missing")),
     )
-    thumbnails.configure()
+    assert not thumbnails.configure()
 
     assert not thumbnails.callbacks.callbacks
     assert thumbnails.writers == []
     assert thumbnails.showing.counts == {}
     monkeypatch.setattr(libobs_thumbnail_egress, "SharedFrameChannelWriter", writer_factory)
-    thumbnails.configure()
+    assert thumbnails.configure()
     assert len(thumbnails.callbacks.callbacks) == 1
     assert thumbnails.showing.counts == {"ptr-a": 1, "ptr-b": 1}
 

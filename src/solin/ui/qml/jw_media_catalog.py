@@ -640,6 +640,12 @@ class JWMediaCatalogBridge(QObject):
             self._refresh_catalog()
 
     @Slot()
+    def refreshCatalog(self) -> None:
+        """Rescan every video category while keeping the current results visible."""
+        if self._catalog_complete:
+            self._refresh_catalog(force=True)
+
+    @Slot()
     def closeModal(self) -> None:
         """Clear transient modal state while preserving the loaded catalog."""
         filter_changed = False
@@ -778,9 +784,12 @@ class JWMediaCatalogBridge(QObject):
             return
         self._active_catalog_request_id = ""
         log.warning("[CatalogBridge] Fetch failed (rid=%s): %s", request_id, error)
-        if self._all_items:
+        if self._all_items or self._catalog_fetched_at:
             # A refresh failure must not replace a usable cached catalog with an
-            # error screen. The old timestamp remains, so the next open retries.
+            # error screen. Restore the refresh action after partial progress.
+            if self._catalog_fetched_at and not self._catalog_complete:
+                self._catalog_complete = True
+                self.loadProgressChanged.emit()
             self._set_loading(False)
             return
         self._error_message = error
@@ -909,8 +918,8 @@ class JWMediaCatalogBridge(QObject):
             self._is_loading = value
             self.isLoadingChanged.emit()
 
-    def _refresh_catalog(self) -> None:
-        """Revalidate an expired in-memory catalog without clearing its page."""
+    def _refresh_catalog(self, *, force: bool = False) -> None:
+        """Refresh an in-memory catalog without clearing its page."""
         if self._is_loading:
             return
         if self._error_message:
@@ -922,6 +931,7 @@ class JWMediaCatalogBridge(QObject):
         self._set_loading(True)
         self._active_catalog_request_id = self._catalog_service.fetch_all_videos(
             self._lang_code,
+            force=force,
         )
 
     def _submit_pending(self, target_list_id: str, target_index: int) -> bool:

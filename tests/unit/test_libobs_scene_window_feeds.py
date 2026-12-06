@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 from solin.core.scenes import libobs_sidecar
-from solin.core.scenes.engine import SCENE_THUMBNAILS_CHANNEL, scene_window_channel
+from solin.core.scenes.engine import SCENE_THUMBNAILS_CHANNEL, camera_still_channel, scene_window_channel
 from solin.core.scenes.ipc_protocol import SceneIpcEnvelope
 from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
 
@@ -15,13 +17,24 @@ class _Feed:
         self.scene_ids: tuple[str, ...] = ()
         self.configured: list[tuple] = []
         self.shutdowns = 0
+        self.closing = False
+        self.fail_configure = False
+        self.fail_shutdown = False
 
-    def configure(self, descriptor, scene_ids, cell_width, cell_height) -> None:
+    def configure(self, descriptor, scene_ids, cell_width, cell_height) -> bool:
+        if self.closing:
+            return False
         self.configured.append((descriptor, scene_ids, cell_width, cell_height))
+        if self.fail_configure:
+            raise RuntimeError("native callback removal failed during resize")
         self.scene_ids = tuple(scene_ids) if descriptor is not None else ()
+        return True
 
     def shutdown(self) -> None:
         self.shutdowns += 1
+        self.closing = True
+        if self.fail_shutdown:
+            raise RuntimeError("native callback removal failed during shutdown")
 
 
 def _engine() -> tuple[LibobsSidecarEngine, _Feed, list[_Feed]]:
@@ -141,17 +154,90 @@ def test_scene_window_feeds_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None
     assert len(created) == 2
 
 
+def test_feed_attachment_failure_is_rejected_and_frees_capacity(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(libobs_sidecar, "_MAXIMUM_SCENE_WINDOW_FEEDS", 1)
+    engine, cards, created = _engine()
+    configure = _Feed.configure
+
+    def configure_if_available(self, descriptor, scene_ids, cell_width, cell_height):
+        if scene_ids == ("unavailable",):
+            return False
+        return configure(self, descriptor, scene_ids, cell_width, cell_height)
+
+    monkeypatch.setattr(_Feed, "configure", configure_if_available)
+    failed = engine._handle_set_thumbnail_egress(
+        _request(_feed_payload(scene_window_channel("unavailable"), ("unavailable",)))
+    )
+    assert not failed.payload["applied"]
+    assert engine._scene_render_feeds() == (cards,)
+    assert created[0].shutdowns == 1
+
+    attached = engine._handle_set_thumbnail_egress(_request(_feed_payload(scene_window_channel("available"))))
+    assert attached.payload["applied"]
+
+
+@pytest.mark.parametrize("cleared", [True, False], ids=["close", "resize-rollback"])
+def test_feed_with_failed_detach_keeps_capacity_until_reopen_can_close_it(monkeypatch, cleared):
+    monkeypatch.setattr(libobs_sidecar, "_MAXIMUM_SCENE_WINDOW_FEEDS", 1)
+    engine, cards, created = _engine()
+    channel = scene_window_channel("a")
+    opened = engine.handle(_request(_feed_payload(channel)))
+    assert opened.payload["applied"]
+    original = created[0]
+    original.fail_configure = not cleared
+    original.fail_shutdown = True
+
+    failed = engine.handle(_request(_feed_payload(channel, ("resized",), cleared=cleared)))
+    assert not failed.payload["applied"]
+    assert engine._scene_render_feeds() == (cards, original)
+
+    other_channel = engine.handle(_request(_feed_payload(scene_window_channel("b"))))
+    assert not other_channel.payload["applied"]
+    assert other_channel.payload["error_code"] == "thumbnail_egress_failed"
+    reopened = engine.handle(_request(_feed_payload(channel)))
+    assert not reopened.payload["applied"]
+    assert reopened.payload["error_code"] == "thumbnail_feed_closing"
+    assert created == [original]
+
+    original.fail_shutdown = False
+    assert engine.handle(_request(_feed_payload(channel))).payload["applied"]
+    assert len(created) == 2
+    assert engine._scene_render_feeds() == (cards, created[1])
+
+
 def test_shutdown_releases_every_scene_window_feed() -> None:
     engine, _cards, created = _engine()
     engine._handle_set_thumbnail_egress(
         _request(_feed_payload(scene_window_channel("a"), ("a",)))
     )
 
-    for channel_id in tuple(engine._scene_window_feeds):
-        engine._close_scene_window_feed(channel_id)
+    engine.shutdown()
 
     assert created[0].shutdowns == 1
     assert engine._scene_window_feeds == {}
+
+
+def test_control_loop_retries_a_failed_window_detach_without_reopening(monkeypatch):
+    engine, _cards, created = _engine()
+    channel = scene_window_channel("a")
+    now = 100.0
+    monkeypatch.setattr(libobs_sidecar, "time", SimpleNamespace(monotonic=lambda: now))
+    assert engine.handle(_request(_feed_payload(channel))).payload["applied"]
+    feed = created[0]
+    feed.fail_shutdown = True
+    assert not engine.handle(_request(_feed_payload(channel, cleared=True))).payload["applied"]
+    attempts = feed.shutdowns
+
+    engine.poll_outputs()
+    assert feed.shutdowns == attempts
+    now += 2.0
+    engine.poll_outputs()
+    assert feed.shutdowns == attempts + 1
+    assert channel in engine._scene_window_feeds
+    feed.fail_shutdown = False
+    now += 2.0
+    engine.poll_outputs()
+    assert channel not in engine._scene_window_feeds
 
 
 class _Graph:
@@ -182,8 +268,6 @@ def _still_engine(graph: _Graph):
 
 
 def test_a_camera_still_feed_builds_its_still_first_and_releases_it_after() -> None:
-    from solin.core.scenes.engine import camera_still_channel
-
     graph = _Graph()
     engine, scene_feeds, stills = _still_engine(graph)
     channel = camera_still_channel("stage")
@@ -198,8 +282,6 @@ def test_a_camera_still_feed_builds_its_still_first_and_releases_it_after() -> N
 
 
 def test_a_camera_no_scene_shows_cannot_be_pictured() -> None:
-    from solin.core.scenes.engine import camera_still_channel
-
     engine, _scene_feeds, stills = _still_engine(_Graph(cameras=()))
 
     response = engine._handle_set_thumbnail_egress(
@@ -209,6 +291,45 @@ def test_a_camera_no_scene_shows_cannot_be_pictured() -> None:
     assert not response.payload["applied"]
     assert response.payload["error_code"] == "camera_unavailable"
     assert stills == []
+
+
+def test_camera_still_rejected_at_capacity_never_borrows_a_graph_source(monkeypatch):
+    monkeypatch.setattr(libobs_sidecar, "_MAXIMUM_SCENE_WINDOW_FEEDS", 1)
+    graph = _Graph()
+    engine, _, stills = _still_engine(graph)
+    assert engine.handle(_request(_feed_payload(scene_window_channel("a")))).payload["applied"]
+
+    denied = engine.handle(_request(_feed_payload(camera_still_channel("stage"), ("stage",))))
+
+    assert not denied.payload["applied"]
+    assert not stills and not graph.prepared and not graph.released
+
+
+def test_failed_still_detach_preserves_graph_ownership_until_shutdown_retry():
+    graph = _Graph()
+    graph.shutdown = Mock()
+    engine, _, stills = _still_engine(graph)
+    engine._runtime = runtime = Mock()
+    channel = camera_still_channel("stage")
+    assert engine.handle(_request(_feed_payload(channel, ("stage",)))).payload["applied"]
+    stills[0].fail_shutdown = True
+
+    failed = engine.handle(_request(_feed_payload(channel, cleared=True)))
+    assert not failed.payload["applied"]
+    assert not graph.released
+    engine._prepare_camera_stills()
+    assert graph.prepared == ["stage"]
+
+    engine.shutdown()
+    assert not graph.released
+    graph.shutdown.assert_not_called()
+    runtime.shutdown.assert_not_called()
+
+    stills[0].fail_shutdown = False
+    engine.shutdown()
+    assert graph.released == ["stage"]
+    graph.shutdown.assert_called_once_with()
+    runtime.shutdown.assert_called_once_with()
 
 
 def test_camera_stills_are_rebuilt_after_the_graph_is() -> None:

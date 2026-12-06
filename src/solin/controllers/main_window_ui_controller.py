@@ -119,8 +119,6 @@ class MainWindowUiContext:
     yeartext_settings: Any
     yeartext_service_factory: Callable[[QObject], Any]
     congregation_lookup_factory: Callable[[QObject], Any]
-    font_manager: Any
-    yearly_projection_text: Callable[[], tuple[str, str, str]]
     auto_share_accessibility_trusted: Callable[[], bool]
     background_song_settings: Any
     projection_playback_settings: Any
@@ -162,7 +160,6 @@ class MainWindowUiHandlers:
     stop_projection: Callable[..., Any]
     project_tab_frame: Callable[..., Any]
     browser_media_destination: Callable[..., Any]
-    wifi_media_received: Callable[..., Any]
     wifi_add_single: Callable[..., Any]
     wifi_add_all: Callable[..., Any]
     wifi_play: Callable[..., Any]
@@ -421,7 +418,6 @@ class MainWindowUiController:
                 stop_projection=handlers.stop_projection,
                 project_tab_frame=handlers.project_tab_frame,
                 browser_media_destination=handlers.browser_media_destination,
-                wifi_media_received=handlers.wifi_media_received,
                 wifi_add_single=handlers.wifi_add_single,
                 wifi_add_all=handlers.wifi_add_all,
                 wifi_play=handlers.wifi_play,
@@ -662,8 +658,6 @@ class MainWindowUiController:
             media_cache_dir=context.media_cache_manager.media_cache_dir,
             media_info_queue_factory=self._media_info_queue_factory,
             projection_aspect_ratio_provider=context.projection_aspect_ratio_provider,
-            font_manager=context.font_manager,
-            yearly_text_provider=context.yearly_projection_text,
             lang_manager=context.lang_manager,
             container=right_col,
         )

@@ -15,6 +15,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
 import time
+from uuid import uuid4
 import wave
 
 import pytest
@@ -944,6 +945,105 @@ def test_native_stop_before_first_input_update_is_acknowledged() -> None:
     _run_native("stop")
 
 
+def _assert_released_source_allows_immediate_file_removal(slot: int) -> None:
+    from pylibobs._ffi import get_lib
+
+    from solin.core.scenes.ipc_protocol import SceneIpcEnvelope
+    from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
+    from solin.core.scenes.media_control import MediaPlaybackState
+
+    with _native_media() as (runtime, _media, path):
+        engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+        events = SimpleQueue()
+        engine.set_event_sink(events.put)
+        source_id = uuid4().hex
+
+        def send(kind, request_id, **payload):
+            response = engine.handle(SceneIpcEnvelope(
+                message_type=kind, request_id=request_id,
+                session_id="source-lease", process_generation="native",
+                sequence=0, document_revision=0,
+                deadline_monotonic_ms=int(time.monotonic() * 1000) + 4000,
+                payload=payload,
+            ))
+            assert response is not None and response.payload.get("applied", True), response
+
+        def is_source_event(event):
+            return (
+                event.message_type == "media_playback_state"
+                and event.payload["source_id"] == source_id
+                and event.payload["slot"] == slot
+            )
+
+        def is_released(event):
+            return (
+                is_source_event(event)
+                and event.payload["state"] == MediaPlaybackState.STOPPED
+                and not event.payload["path"]
+            )
+
+        destroying = Event()
+        resume_destruction = Event()
+        queued_after_release = Event()
+        resume_after_release = Event()
+
+        def hold_destruction():
+            destroying.set()
+            resume_destruction.wait(5)
+
+        def hold_after_release():
+            queued_after_release.set()
+            resume_after_release.wait(5)
+
+        try:
+            send("hello", "startup")
+            send("open_media", "first", source_id=source_id, path=str(path), volume_percent=0, slot=slot)
+            deadline = time.monotonic() + 4
+            while True:
+                event = events.get(timeout=max(0, deadline - time.monotonic()))
+                if is_source_event(event) and event.payload["position_ms"] > 0:
+                    break
+            runtime._native_tasks.post(hold_destruction)
+            try:
+                assert destroying.wait(4), "OBS never reached the destruction barrier"
+                # Model a scene keeping one native reference until its own
+                # destruction task executes. That task queues the decoder's
+                # destruction after any marker submitted by the close command.
+                lib = get_lib()
+                source = engine._media_for_slot(slot).source
+                retained = lib.obs_source_get_ref(source._ptr)
+                runtime._native_tasks.post(lambda: lib.obs_source_release(retained))
+                send("control_media", "close", action="close", slot=slot, source_id=source_id)
+                runtime._native_tasks.post(hold_after_release)
+                send("ping", "release-poll")
+                while not events.empty():
+                    assert not is_released(events.get_nowait()), "Release preceded native destruction"
+                resume_destruction.set()
+                assert queued_after_release.wait(4), "OBS never drained the first teardown tasks"
+                send("ping", "release-poll")
+                while not events.empty():
+                    assert not is_released(events.get_nowait()), "Release preceded deferred decoder destruction"
+            finally:
+                resume_destruction.set()
+                resume_after_release.set()
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                while not events.empty():
+                    if is_released(events.get_nowait()):
+                        path.unlink()
+                        return
+                send("ping", "release-poll")
+                time.sleep(0.005)
+            raise AssertionError("The sidecar did not release the media input")
+        finally:
+            engine.shutdown()
+
+
+@pytest.mark.parametrize("slot", [0, 1], ids=["foreground", "background"])
+def test_native_released_source_allows_immediate_file_removal(slot: int) -> None:
+    _run_native(f"source-release:{slot}")
+
+
 @pytest.mark.parametrize("scenario", ["initial", "delayed", "latest", "pause-ack"])
 def test_native_startup_forwards_the_latest_seek_request(scenario) -> None:
     _run_native(f"seek-{scenario}")
@@ -976,6 +1076,9 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if sys.argv[1].startswith("seek-"):
         _assert_startup_forwards_the_requested_seek(sys.argv[1].removeprefix("seek-"))
+        raise SystemExit(0)
+    if sys.argv[1].startswith("source-release:"):
+        _assert_released_source_allows_immediate_file_removal(int(sys.argv[1].split(":")[1]))
         raise SystemExit(0)
     {
         "invalid-input": _assert_invalid_media_reports_error,

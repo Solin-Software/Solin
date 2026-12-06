@@ -243,7 +243,9 @@ Na primeira abertura, o navegador pode mostrar um aviso de privacidade. Confira 
    Compare o código de verificação no dispositivo com o que aparece no Solin e siga as instruções da página de configuração para Android ou iPhone. Se solicitado, instale-o como certificado de CA. Talvez seja necessário reiniciar o dispositivo para que o navegador passe a confiar nele.
 3. **Abra o aplicativo que você quer usar**
 
-   Depois de instalar o certificado, abra o endereço local do aplicativo que você quer usar. O navegador deve abrir a página sem o aviso.
+   Depois que o dispositivo confiar no certificado, reabra o guia de configuração e selecione **Solin Mídia** ou **Solin Cronômetro** no fim da página. O guia mostra os controles remotos ativos.
+
+   Nas próximas vezes, use **Código QR** ao lado do endereço da Mídia ou do Cronômetro em **Acesso remoto**. Escaneie o código ou copie o endereço.
 
 <!-- callout -->
 
@@ -259,7 +261,7 @@ Cada aplicativo funciona no navegador e pode ser instalado separadamente para ac
 
 1. **Instale o Solin Mídia ou o Solin Cronômetro**
 
-   Depois de confiar no certificado, siga as instruções de **Instalar o Solin Mídia** ou **Instalar o Solin Cronômetro** na página de configuração do aplicativo.
+   No aplicativo que você abriu pelo guia, use o botão de instalação, se disponível, ou escolha **Instalar app** ou **Adicionar à tela inicial** no menu do navegador.
 2. **Abra o aplicativo e entre para usar os controles**
 
    No **Solin Mídia**, entre com as credenciais de Mídia. No **Solin Cronômetro**, você pode acompanhar o cronômetro em tela cheia sem entrar. Para controlá-lo, entre com as credenciais do Cronômetro.

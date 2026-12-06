@@ -28,7 +28,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QSizePolicy,
     QStackedLayout,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -45,10 +44,8 @@ from solin.core.projection.aspect_ratio import (
     ProjectionAspectRatio,
 )
 from solin.core.projection.image_framing import ImageTransform
-from solin.core.rendering.fonts import FontManager
 from solin.core.timer.models import MediaCountdownPresentation
 from solin.core.timer.render import format_fixed_countdown
-from solin.projection.yearly_text import YearlyTextWidget
 from solin.styles.icons import (
     ICON_ADD_TO_PLAYLIST,
     ICON_CAST,
@@ -77,7 +74,6 @@ from solin.styles.icons import (
 from solin.styles.theme import PALETTE, qss_rgba, tooltip_stylesheet
 from solin.ui.themed_tooltip import install_themed_tooltip
 from solin.ui.incremental_load import IncrementalLoadHandle
-from solin.widgets.circular_timer import CircularTimerWidget
 from solin.ui.media_info import MediaInfoQueue
 from solin.widgets.common.themed_slider import ThemedHorizontalSlider
 from solin.widgets.playlist.panel import PlaylistPanel
@@ -100,9 +96,9 @@ _ANIM_MS = 220
 
 
 class _ThemedVideoPreview(QWidget):
-    """Native-surface host for sidecar-painted video.
+    """Native-surface host for the media-window preview.
 
-    The libobs sidecar renders the operator's video into a shared native window handle
+    The libobs sidecar renders the selected composition into a shared native window handle
     and letterboxes it internally.
 
     The surface is inset to the canvas aspect rather than filling this widget. The
@@ -117,10 +113,17 @@ class _ThemedVideoPreview(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"background: {PALETTE.bg0};")
         self._native_output_active = False
         self._native_surface: NativeVideoSurface | None = None
         self._canvas_aspect = 16.0 / 9.0
+        self._unavailable_label = QLabel(self.tr("Preview unavailable"), self)
+        self._unavailable_label.setObjectName("NativePreviewUnavailable")
+        self._unavailable_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._unavailable_label.setWordWrap(True)
+        self._unavailable_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self._unavailable_label)
+        self.apply_theme()
 
     def set_native_output_active(self, active: bool) -> bool:
         active = bool(active)
@@ -133,6 +136,7 @@ class _ThemedVideoPreview(QWidget):
             surface.raise_()
         elif self._native_surface is not None:
             self._native_surface.hide()
+        self._unavailable_label.setVisible(not active)
         return True
 
     @property
@@ -152,7 +156,13 @@ class _ThemedVideoPreview(QWidget):
 
     def apply_theme(self) -> None:
         self.setStyleSheet(f"background: {PALETTE.bg0};")
+        self._unavailable_label.setStyleSheet(f"background: transparent; color: {PALETTE.text_secondary};")
         self.update()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange:
+            self._unavailable_label.setText(self.tr("Preview unavailable"))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -231,8 +241,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         profile_media_store: ProfileMediaStore,
         media_cache_dir: str | os.PathLike[str],
         media_info_queue_factory: Callable[[QObject], MediaInfoQueue],
-        font_manager: FontManager,
-        yearly_text_provider: Callable[[], tuple[str, str, str]],
         projection_aspect_ratio_provider: Callable[[], ProjectionAspectRatio] | None = None,
         lang_manager=None,
         container: QWidget = None,
@@ -249,18 +257,15 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             projection_aspect_ratio_provider
             or (lambda: DEFAULT_PROJECTION_ASPECT_RATIO)
         )
-        self._font_manager = font_manager
-        self._yearly_text_provider = yearly_text_provider
         self.lang       = lang_manager
         self._container = container
         self._expanded  = False
-        self._mode      = None  # 'video' | 'image' | 'timer' | None
+        self._mode: str | None = None
         self._image_pixmap: QPixmap | None = None
         self._image_file_path: str = ""   # saved file path for images without a URL
         self._is_audio: bool = False
         self._video_preview_route_requested = False
         self._audio_cover_pixmap: QPixmap | None = None
-        self._is_live_tab: bool = False   # True while projecting a live browser tab
         self._fullscreen_overlay: FullscreenVideoOverlay | None = None
         self._fullscreen_preparation_scheduled = False
         self._last_buffer_progress: tuple[int, int] = (0, 0)
@@ -270,8 +275,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._timer_target: QDateTime | None = None
         self._timer_total_secs: int = 0
         self._timer_presentation: MediaCountdownPresentation | None = None
-        self._yearly_timer_text: tuple[str, str, str] = ("", "", "")
-        self.yearly_timer: YearlyTextWidget | None = None
         self._timer_tick = QTimer(self)
         # Sub-second cadence so the displayed countdown always reflects the
         # current second within ~200 ms of its boundary — a 1 s timer drifts
@@ -285,7 +288,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._timer_auto_close.setSingleShot(True)
         self._timer_auto_close.setInterval(5000)
         self._timer_auto_close.timeout.connect(self._auto_close_timer)
-        self._blink_count = 0
         self._blink_on = False
 
         # ── Waveform animation ────────────────────────────────────────────
@@ -340,7 +342,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             (
                 self._build_overlay,
                 self._build_overlay_preview,
-                self._build_overlay_timer,
                 self._finish_overlay,
             ),
             self,
@@ -655,7 +656,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         startup.mark("projection_overlay_header_constructed")
 
         # Body: preview + side panel
-        body = QWidget()
+        body = QWidget(self.overlay)
         self._overlay_body = body
         body.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         body.setStyleSheet(f"background: {PALETTE.bg0};")
@@ -663,15 +664,11 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._overlay_body_layout.setContentsMargins(0, 0, 0, 0)
         self._overlay_body_layout.setSpacing(0)
 
-        # Content stack (preview / timer)
-        self.overlay_stack = QStackedWidget()
-        self.overlay_stack.setStyleSheet("background: transparent;")
-
     def _build_overlay_preview(self) -> None:
         from solin.bootstrap.startup_timeline import startup_timeline
 
-        self.preview_host = QWidget()
-        preview_layout = QStackedLayout(self.preview_host)
+        preview_host = QWidget(self._overlay_body)
+        preview_layout = QStackedLayout(preview_host)
         preview_layout.setContentsMargins(0, 0, 0, 0)
         preview_layout.setStackingMode(QStackedLayout.StackingMode.StackAll)
         self.preview_content = ImagePreviewWidget()
@@ -695,15 +692,8 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.video_preview.installEventFilter(self)
         preview_layout.addWidget(self.preview_content)
         preview_layout.addWidget(self.video_preview)
-        self.overlay_stack.addWidget(self.preview_host)   # index 0
+        self._overlay_body_layout.addWidget(preview_host, stretch=1)
         startup_timeline().mark("projection_overlay_preview_constructed")
-
-    def _build_overlay_timer(self) -> None:
-        from solin.bootstrap.startup_timeline import startup_timeline
-
-        self.circular_timer = CircularTimerWidget()
-        self.overlay_stack.addWidget(self.circular_timer)    # index 1
-        startup_timeline().mark("projection_overlay_timer_constructed")
 
     def _finish_overlay(self) -> None:
         from solin.bootstrap.startup_timeline import startup_timeline
@@ -714,7 +704,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.playlist_panel.item_clicked.connect(self._on_panel_item_clicked)
         startup_timeline().mark("projection_overlay_playlist_constructed")
 
-        self._overlay_body_layout.addWidget(self.overlay_stack, stretch=1)
         self._overlay_body_layout.addWidget(self.playlist_panel)
 
         self._overlay_layout.addWidget(self._overlay_body, stretch=1)
@@ -797,11 +786,11 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.expanded_changed.emit(False)
 
     def _video_preview_desired(self) -> bool:
+        mode = getattr(self, "_mode", None)
         return (
             getattr(self, "_expanded", False)
-            and getattr(self, "_mode", None) == "video"
-            and not getattr(self, "_is_audio", False)
             and hasattr(self, "video_preview")
+            and (mode in ("browser", "timer") or (mode == "video" and not self._is_audio))
         )
 
     def _sync_preview_surface(self) -> None:
@@ -1073,10 +1062,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._mode = mode
         self._sync_preview_surface()
 
-    def hide_add_to_destination_action(self) -> None:
-        self._ensure_overlay_ready()
-        self.ov_add_destination_btn.setVisible(False)
-
     def is_obs_scene_media(self) -> bool:
         return self._obs_scene_is_media
 
@@ -1120,7 +1105,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._fill_spacer.setVisible(False)
         self.inactive_widget.setVisible(False)
         self.active_widget.setVisible(True)
-        self.overlay_stack.setCurrentIndex(0)
         self._sync_app_fullscreen_availability()
 
         if self.app_fullscreen_active() and self._fullscreen_overlay is not None:
@@ -1141,7 +1125,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         # Show the add-to-playlist button in the overlay.
         self.ov_add_destination_btn.setVisible(True)
         # Idle button: visible only for local video, not audio or remote URLs.
-        self._is_live_tab = False
         self._refresh_idle_btn_visibility()
 
         # Update navigation buttons.
@@ -1164,16 +1147,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         allow_set_as_idle: bool = True,
     ):
         self._ensure_overlay_ready()
-        self._enter_mode("image")
-        self._last_buffer_progress = (0, 0)
-        self._playback_recovering = False
-        self._sync_app_fullscreen_availability()
-        default_label = self.tr("Projected image")
-        label = title if title else default_label
-        short = (label[:28] + "…") if len(label) > 28 else label
-        self.proj_title.setText(short)
-        self.proj_title.setToolTip(label)
-        self.ov_title.setText(label)
+        self._activate_still("image", title or self.tr("Projected image"))
 
         # Enable interactive image mode on the preview widget
         self.preview_content.set_image_mode(True)
@@ -1214,6 +1188,38 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         if initial_transform is not None:
             self.preview_content.set_current_transform(initial_transform)
 
+        if self._expanded:
+            if keep_expanded:
+                self._update_overlay_geometry()
+                self.overlay.raise_()
+                QTimer.singleShot(10, self._redraw_preview_image)
+            else:
+                self._collapse()
+
+        self.ov_add_destination_btn.setVisible(allow_add_to_destination)
+        self.ov_set_idle_btn.setVisible(allow_set_as_idle)
+
+    def activate_browser_tab(self, title: str) -> None:
+        self._ensure_overlay_ready()
+        self._collapse()
+        self._activate_still("browser", title)
+        self._is_audio = False
+        self._image_pixmap = None
+        self._image_file_path = ""
+        self.preview_content.set_image_mode(False)
+        self.preview_content.set_image_pixmap_fresh(QPixmap())
+        self.thumb_label.setPixmap(make_icon(ICON_IMAGE, 18, PALETTE.success).pixmap(18, 18))
+        self.ov_add_destination_btn.setVisible(False)
+        self.ov_set_idle_btn.setVisible(False)
+
+    def _activate_still(self, mode: str, title: str) -> None:
+        self._enter_mode(mode)
+        self._last_buffer_progress = (0, 0)
+        self._playback_recovering = False
+        self._sync_app_fullscreen_availability()
+        self.proj_title.setText((title[:28] + "…") if len(title) > 28 else title)
+        self.proj_title.setToolTip(title)
+        self.ov_title.setText(title)
         self.seek_slider.setVisible(False)
         self.time_label.setVisible(False)
         self.play_btn.setVisible(False)
@@ -1224,28 +1230,11 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._fill_spacer.setVisible(True)
         self.inactive_widget.setVisible(False)
         self.active_widget.setVisible(True)
-        self.overlay_stack.setCurrentIndex(0)
-        # OBS button: visible if available; assume the media scene is active on entering image mode.
+        # Assume the media scene is active when starting an image or a tab.
         self._obs_scene_is_media = True
         self._refresh_obs_scene_btn()
         self.obs_scene_btn.setVisible(self._obs_btn_available)
-
-        if self._expanded:
-            if keep_expanded:
-                self._update_overlay_geometry()
-                self.overlay.raise_()
-                QTimer.singleShot(10, self._redraw_preview_image)
-            else:
-                self._collapse()
-
-        # Update navigation buttons.
         self._update_nav_buttons()
-
-        # Show the add-to-playlist button in the image overlay.
-        self.ov_add_destination_btn.setVisible(allow_add_to_destination)
-        # Show the idle screen button for images, except live tabs handled by set_live_tab_mode.
-        self._is_live_tab = False
-        self.ov_set_idle_btn.setVisible(allow_set_as_idle)
 
     def set_projected_image_transform(
         self,
@@ -1256,17 +1245,8 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._configure_image_preview_framing(reset=False)
         return self.preview_content.set_current_transform(transform)
 
-    def update_tab_live_preview(self, frame):
-        """
-        Update the overlay with the projected tab's live frame.
-
-        Accept QImage or QPixmap frames from the active projection feed.
-        Update the preview only while its overlay page is expanded and visible.
-        """
-        if (
-            not self._expanded
-            or self.overlay_stack.currentIndex() != 0
-        ):
+    def update_live_stream_preview(self, frame: QImage | QPixmap) -> None:
+        if not self._expanded or self._mode != "live_stream":
             return
         if isinstance(frame, QImage):
             pixmap = QPixmap.fromImage(frame)
@@ -1281,7 +1261,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._playback_recovering = False
         self._sync_app_fullscreen_availability()
         self._is_audio = False
-        self._is_live_tab = True
         self._image_pixmap = None
         self._image_file_path = ""
         self._audio_cover_pixmap = None
@@ -1313,7 +1292,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.ov_set_idle_btn.setVisible(False)
         self.inactive_widget.setVisible(False)
         self.active_widget.setVisible(True)
-        self.overlay_stack.setCurrentIndex(0)
         if self._expanded:
             if keep_expanded:
                 self._update_overlay_geometry()
@@ -1321,27 +1299,13 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             else:
                 self._collapse()
 
-    def set_yearly_text(self, quote: str, reference: str, api_code: str = "") -> None:
-        self._yearly_timer_text = (quote, reference, api_code)
-        if self.yearly_timer is not None:
-            self.yearly_timer.set_text(quote, reference, api_code)
-
-    def _ensure_yearly_timer(self) -> YearlyTextWidget:
-        if self.yearly_timer is None:
-            self.yearly_timer = YearlyTextWidget(self._font_manager)
-            self.yearly_timer.set_text(*self._yearly_timer_text)
-            self.overlay_stack.addWidget(self.yearly_timer)
-        return self.yearly_timer
-
-    def _refresh_yearly_timer_text(self) -> None:
-        self.set_yearly_text(*self._yearly_text_provider())
-
     def activate_timer(
         self,
         target_dt: QDateTime,
         presentation: MediaCountdownPresentation,
     ) -> None:
         self._ensure_overlay_ready()
+        self._collapse()
         self._enter_mode("timer")
         self._timer_presentation = presentation
         self._last_buffer_progress = (0, 0)
@@ -1351,9 +1315,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         remaining = ceil_remaining_seconds(target_dt)
         self._timer_total_secs = max(1, remaining)
 
-        if presentation is MediaCountdownPresentation.YEARLY_TEXT:
-            self._refresh_yearly_timer_text()
-        self._update_timer_preview(remaining)
         self.timer_updated.emit(remaining, self._timer_total_secs)
 
         self.thumb_label.setPixmap(make_icon(ICON_NAV_TIMER, 18, PALETTE.accent).pixmap(18, 18))
@@ -1376,8 +1337,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.ov_set_idle_btn.setVisible(False)        # timers cannot be idle screens
         self.inactive_widget.setVisible(False)
         self.active_widget.setVisible(True)
-        if self._expanded:
-            self._collapse()
         self._timer_tick.start()
 
     # ── Automatic share playback gate ─────────────────────────────────────
@@ -1403,7 +1362,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.preview_content.set_image_mode(False)
         self.preview_content.setPixmap(QPixmap())
         self.preview_content.setText("")
-        self.overlay_stack.setCurrentIndex(0)
         self.timer_countdown_label.setVisible(False)
         self.more_btn.setVisible(False)
         self.prev_btn.setVisible(False)
@@ -1413,7 +1371,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.ov_add_destination_btn.setVisible(False)
         self.ov_fullscreen_btn.setVisible(False)
         self.ov_set_idle_btn.setVisible(False)
-        self._is_live_tab = False
         self.inactive_widget.setVisible(True)
         self.active_widget.setVisible(False)
         self._offline_badge.setVisible(False)
@@ -1425,11 +1382,10 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         """
         Enable/disable the OBS button according to connection and configuration.
         Called by MainWindow when OBS state changes.
-        Show the button only if available AND image mode is active.
+        Show the button while projecting an image or a browser tab.
         """
         self._obs_btn_available = available
-        # Actual visibility: image mode only.
-        self.obs_scene_btn.setVisible(available and self._mode == 'image')
+        self.obs_scene_btn.setVisible(available and self._mode in ("image", "browser"))
 
     def set_obs_scene_is_media(self, is_media: bool):
         """
@@ -1682,22 +1638,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
 
     # ── Timer mode ────────────────────────────────────────────────────────
 
-    def _update_timer_preview(self, remaining: int) -> None:
-        if self._timer_presentation is MediaCountdownPresentation.YEARLY_TEXT:
-            preview = self._ensure_yearly_timer()
-            preview.set_countdown(remaining, self._timer_total_secs)
-            self.overlay_stack.setCurrentWidget(preview)
-            return
-
-        self.circular_timer.update_data(remaining, self._timer_total_secs)
-        self.overlay_stack.setCurrentWidget(self.circular_timer)
-
-    def _set_timer_preview_blink(self, on: bool) -> None:
-        if self._timer_presentation is MediaCountdownPresentation.YEARLY_TEXT:
-            self._ensure_yearly_timer().set_countdown_blink(on)
-        else:
-            self.circular_timer.set_blink(on)
-
     def _update_timer_bar_label(self, remaining: int):
         if self._timer_presentation is MediaCountdownPresentation.YEARLY_TEXT:
             text = format_fixed_countdown(remaining, self._timer_total_secs)
@@ -1718,7 +1658,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         remaining = ceil_remaining_seconds(self._timer_target)
         window = self.window()
         if window is None or not window.isMinimized():
-            self._update_timer_preview(remaining)
             self._update_timer_bar_label(remaining)
         self.timer_updated.emit(remaining, self._timer_total_secs)
         if remaining <= 0:
@@ -1726,14 +1665,12 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             self._start_blink_sequence()
 
     def _start_blink_sequence(self):
-        self._blink_count = 0
         self._blink_on = False
         self._timer_blink_timer.start()
         self._timer_auto_close.start()
 
     def _on_blink_tick(self):
         self._blink_on = not self._blink_on
-        self._set_timer_preview_blink(self._blink_on)
         self.timer_blink.emit(self._blink_on)
         color = PALETTE.danger if self._blink_on else PALETTE.accent
         self.timer_countdown_label.setStyleSheet(
@@ -1745,7 +1682,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         if self._mode != "timer":
             return
         self._timer_blink_timer.stop()
-        self._set_timer_preview_blink(False)
         self.stop_requested.emit()
 
     def _stop_timer_internals(self):
@@ -1755,10 +1691,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._timer_target = None
         self._timer_presentation = None
         self._blink_on = False
-        self._blink_count = 0
-        self.circular_timer.set_blink(False)
-        if self.yearly_timer is not None:
-            self.yearly_timer.clear_countdown()
 
     # Media callbacks
 

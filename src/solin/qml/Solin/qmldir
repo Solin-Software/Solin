@@ -1,10 +1,14 @@
 module Solin
+AddressQrDialog AddressQrDialog.qml
 AdvancedTimerPage AdvancedTimerPage.qml
 AnalogClockClassic AnalogClockClassic.qml
 AnalogClockFace AnalogClockFace.qml
 AnalogClockSector AnalogClockSector.qml
 AnalogClockSignature AnalogClockSignature.qml
 AnalogDigitalClockFace AnalogDigitalClockFace.qml
+AppActionButton AppActionButton.qml
+AppConfirmationPopup AppConfirmationPopup.qml
+AppPageHeader AppPageHeader.qml
 AppPointerCursor AppPointerCursor.qml
 AppScrollBar AppScrollBar.qml
 AppSelectionList AppSelectionList.qml
@@ -62,7 +66,7 @@ SettingsGroupHeadingContent SettingsGroupHeadingContent.qml
 SettingsIcon SettingsIcon.qml
 SettingsPage SettingsPage.qml
 SettingsReleaseHistory SettingsReleaseHistory.qml
-SettingsRemoteSetup SettingsRemoteSetup.qml
+SettingsRemoteAddressDialog SettingsRemoteAddressDialog.qml
 SettingsRow SettingsRow.qml
 SettingsSectionHeader SettingsSectionHeader.qml
 SettingsSelectionDialog SettingsSelectionDialog.qml
@@ -93,3 +97,8 @@ TimerSlider TimerSlider.qml
 TimerStepper TimerStepper.qml
 TimerToggle TimerToggle.qml
 TimerView TimerView.qml
+
+WifiReceiveView WifiReceiveView.qml
+WifiReceiveConnection WifiReceiveConnection.qml
+WifiReceivedMediaCard WifiReceivedMediaCard.qml
+WifiReceiveButton WifiReceiveButton.qml

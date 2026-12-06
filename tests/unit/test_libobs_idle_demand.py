@@ -330,13 +330,15 @@ def test_empty_owner_does_not_create_a_source_from_a_render_callback():
     assert not idle.demand
 
 
-def test_aggregate_render_flags_are_not_consumers_of_the_idle_source():
+def test_delivery_render_flags_are_not_consumers_of_the_idle_source():
     engine, idle, pointer, trees = _engine()
     trees[0].pointers = trees[1].pointers = (pointer,)
-    # Projection can require Program compositing while showing another scene.
-    # That coarse scheduling flag is not evidence that anyone sees Program idle.
-    engine._render_demand = {"virtual_camera": True, "media_windows": True, "editor": True}
-    engine._reconcile_idle_demand()
+    for sequence, bus in enumerate(("virtual_camera", "media_windows"), start=1):
+        engine.handle(SceneIpcEnvelope(
+            message_type="set_render_enabled", request_id=f"render-{bus}", session_id="idle-session",
+            process_generation="idle-generation", sequence=sequence, document_revision=0,
+            deadline_monotonic_ms=1000, payload={"bus_id": bus, "enabled": True},
+        ))
     assert not idle.demand
 
 

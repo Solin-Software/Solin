@@ -21,6 +21,7 @@ class Setting:
     visible_when: str = ""
     enabled_when: str = ""
     description_key: str = ""
+    secondary_enabled_when: str = ""
 
 
 @dataclass(frozen=True)
@@ -162,7 +163,12 @@ SECTIONS = (
         ), feedback_key="remoteFeedback", error_key="remoteError"),
         Group("remoteMedia", QT_TRANSLATE_NOOP("SettingsWidget", "Media"), "remote", (
             Setting("mediaEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Media"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Browse meetings and playlists and control media projection remotely."), enabled_when="enabled"),
-            Setting("mediaEndpoint", QT_TRANSLATE_NOOP("SettingsWidget", "Copy address"), "copy", enabled_when="mediaEndpoint"),
+            Setting(
+                "mediaEndpoint", QT_TRANSLATE_NOOP("SettingsWidget", "Copy address"), "copy",
+                enabled_when="mediaEndpoint", secondary_action="openMediaQr",
+                secondary_label=QT_TRANSLATE_NOOP("SettingsWidget", "QR code"),
+                secondary_enabled_when="mediaQrEnabled",
+            ),
         ), children=(
             Group("mediaCredentials", QT_TRANSLATE_NOOP("SettingsWidget", "Access credentials"), "remote", (
                 Setting("mediaUsername", QT_TRANSLATE_NOOP("SettingsWidget", "Username"), "input"),
@@ -173,7 +179,12 @@ SECTIONS = (
         ), error_key="mediaError"),
         Group("remoteTimer", QT_TRANSLATE_NOOP("SettingsWidget", "Timer"), "remote", (
             Setting("timerEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Timer"), description=QT_TRANSLATE_NOOP("SettingsWidget", "View the meeting timer in fullscreen without signing in, or sign in to control parts."), enabled_when="enabled"),
-            Setting("timerEndpoint", QT_TRANSLATE_NOOP("SettingsWidget", "Copy address"), "copy", enabled_when="timerEndpoint"),
+            Setting(
+                "timerEndpoint", QT_TRANSLATE_NOOP("SettingsWidget", "Copy address"), "copy",
+                enabled_when="timerEndpoint", secondary_action="openTimerQr",
+                secondary_label=QT_TRANSLATE_NOOP("SettingsWidget", "QR code"),
+                secondary_enabled_when="timerQrEnabled",
+            ),
         ), children=(
             Group("timerCredentials", QT_TRANSLATE_NOOP("SettingsWidget", "Access credentials"), "remote", (
                 Setting("timerUsername", QT_TRANSLATE_NOOP("SettingsWidget", "Username"), "input"),
@@ -209,6 +220,7 @@ def translated_catalogue(capabilities: dict[str, dict[str, Any]]) -> list[dict[s
             "description": tr(row.description), "options": row.options,
             "action": row.action, "secondaryAction": row.secondary_action,
             "secondaryLabel": tr(row.secondary_label),
+            "secondaryEnabledWhen": row.secondary_enabled_when,
             "visibleWhen": row.visible_when, "enabledWhen": row.enabled_when,
             "descriptionKey": row.description_key,
         } for row in group.rows]

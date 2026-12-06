@@ -15,11 +15,15 @@ import sys
 import threading
 import time
 from collections.abc import Iterator, Mapping
+from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from queue import Empty, SimpleQueue
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Protocol, cast
 
 if TYPE_CHECKING:
+    from solin.core.media.media_extract import TerminalSilence
+    from solin.core.media.terminal_silence import TerminalSilenceAnalyzer
     from solin.core.scenes.libobs_projection_route import LibobsProjectionRoute
     from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph, PreparedContentPresentation
     from solin.core.scenes.libobs_thumbnail_egress import LibobsThumbnailEgress
@@ -30,6 +34,8 @@ from solin.core.scenes.ipc_protocol import (
     SceneIpcError,
     read_envelope,
     reserve_protocol_stream,
+    require_bool,
+    require_identity,
     require_payload_fields,
     require_non_negative_int,
     require_text,
@@ -39,6 +45,7 @@ from solin.core.scenes.model import SceneValidationError
 from solin.core.scenes.recording import RECORDING_RESOLUTIONS
 from solin.core.scenes.engine import (
     SCENE_THUMBNAILS_CHANNEL,
+    THUMBNAIL_FEED_CLOSING,
     LocalCameraModeQuery,
     SceneSourcePreview,
     camera_still_camera_id,
@@ -49,6 +56,7 @@ from solin.core.scenes.media_control import (
     ContentSourceKind,
     MediaPlaybackNativeState,
     MediaPlaybackState,
+    normalize_media_slot,
 )
 from solin.core.scenes.idle import IdleScreenState
 from solin.core.scenes.output_health import OutputHealth, OutputHealthStatus
@@ -84,6 +92,7 @@ _MEDIA_AUDIO_POLL_INTERVAL_S = 0.04
 # Each open scene window renders its scene every frame tick; bound how many
 # the app can ask for so a runaway client cannot exhaust the render budget.
 _MAXIMUM_SCENE_WINDOW_FEEDS = 12
+_SCENE_WINDOW_FEED_RETRY_INTERVAL_S = 1.0
 _OUTPUT_POLL_INTERVAL_S = 0.5
 
 
@@ -135,6 +144,13 @@ def _payload_int(payload: Mapping[str, object], field: str, default: int = 0) ->
     if not isinstance(value, (int, float, str)):
         raise SceneIpcError(f"Invalid {field}")
     return int(value)
+
+
+def _content_source_kind(payload: Mapping[str, object]) -> ContentSourceKind:
+    try:
+        return ContentSourceKind(str(payload.get("content_source_kind", "frames")))
+    except ValueError as error:
+        raise SceneIpcError("Invalid content source kind") from error
 
 
 def _content_media_epoch(payload: Mapping[str, object]) -> int | None:
@@ -348,6 +364,20 @@ class _CameraHealthBinding:
     configuration_id: str
 
 
+@dataclass(eq=False, slots=True)
+class _MediaOpen:
+    """An individual decoder lifetime, even when a peer reuses an IPC ID."""
+
+    request_id: str
+    source_id: str
+    slot: int
+    analysis: set[Future[TerminalSilence | None]] = field(default_factory=set)
+
+    def register_analysis(self, future: Future[TerminalSilence | None]) -> None:
+        self.analysis = {pending for pending in self.analysis if not pending.done()}
+        self.analysis.add(future)
+
+
 class LibobsSidecarEngine:
     """Owns the libobs runtime lifecycle behind the control protocol.
 
@@ -370,6 +400,7 @@ class LibobsSidecarEngine:
         # lazily from the same factory as the card atlas, so every feed follows
         # the graph through suspend/resume/refresh exactly like the cards do.
         self._scene_window_feeds: dict[str, LibobsThumbnailEgress] = {}
+        self._next_scene_window_feed_retry_at: float | None = None
         self._scene_render_factory: Callable[[], LibobsThumbnailEgress] | None = None
         self._camera_still_factory: Callable[[], LibobsThumbnailEgress] | None = None
         self._content_consumer: Any | None = None
@@ -388,9 +419,14 @@ class LibobsSidecarEngine:
         self._camera_recovery: LocalCameraRecovery | None = None
         self._media_source: Any | None = None
         self._bg_media_source: Any | None = None
+        self._terminal_silence: TerminalSilenceAnalyzer | None = None
         # Transport close must not replace the outgoing picture with old ingress
         # pixels. Keep sources while compositions or native outputs reference them.
-        self._retired_media_sources: list[Any] = []
+        self._retired_media_sources: list[tuple[Any, _MediaOpen | None]] = []
+        self._released_media: SimpleQueue[_MediaOpen] = SimpleQueue()
+        self._destroying_media: SimpleQueue[_MediaOpen] = SimpleQueue()
+        # Keep each trampoline alive through its own native destroy task.
+        self._media_releases: dict[_MediaOpen, object | None] = {}
         self._retired_frame_sources: list[Any] = []
         self._prepared_content: dict[str, _PreparedContentBinding] = {}
         self._empty_content_source: Any | None = None
@@ -399,14 +435,18 @@ class LibobsSidecarEngine:
         self._requested_video_epoch: int | None = None
         self._reported_video_epoch: int | None = None
         self._media_lock = threading.Lock()
+        # The poller acquires the event lock before sampling under the media lock.
+        # Release notifications must take the event lock outside the media lock.
         self._media_event_lock = threading.Lock()
-        self._media_request_ids: dict[int, str] = {}
+        self._last_foreground_media: tuple[str, MediaPlaybackState, bool] | None = None
+        self._media_opens: dict[int, _MediaOpen] = {}
         self._media_poller: threading.Thread | None = None
         self._media_poll_stop = threading.Event()
         self._media_trim_start_ms = 0
         self._media_trim_end_from_ms = 0  # ms trimmed from the END (0 = play to natural end)
         self._media_trim_ended = False  # latched once the trim window's end is reached
         self._event_sink: Callable[[SceneIpcEnvelope], None] | None = None
+        self._idle_update_event_sink: Callable[[SceneIpcEnvelope], None] | None = None
         self._session_id = "not-started"
         self._process_generation = "not-started"
         self._document_revision: int | None = None
@@ -417,7 +457,6 @@ class LibobsSidecarEngine:
         self._idle_presentations_lock = threading.RLock()
         self._idle_callback: Any | None = None
         self._idle_suspended = False
-        self._render_demand: dict[str, object] = {}
         self._idle_definitions: tuple[str, ...] = ()
         self._idle_transport_health: tuple[str, str, int, tuple[str, ...], str] | None = None
 
@@ -425,9 +464,15 @@ class LibobsSidecarEngine:
     def runtime_started(self) -> bool:
         return self._runtime_started
 
-    def set_event_sink(self, sink: Callable[[SceneIpcEnvelope], None] | None) -> None:
-        """Register the (thread-safe) writer serve() uses for unsolicited events."""
+    def set_event_sink(
+        self,
+        sink: Callable[[SceneIpcEnvelope], None] | None,
+        *,
+        idle_update_sink: Callable[[SceneIpcEnvelope], None] | None = None,
+    ) -> None:
+        """Register thread-safe sinks for engine events and idle update events."""
         self._event_sink = sink
+        self._idle_update_event_sink = sink if idle_update_sink is None else idle_update_sink
         self._output_health = None
 
     def _capabilities(self) -> dict[str, bool]:
@@ -443,7 +488,7 @@ class LibobsSidecarEngine:
         return capabilities
 
     def _boot_runtime(self) -> None:
-        if self._runtime_factory is None or self._runtime_started:
+        if self._runtime_factory is None or self._runtime is not None:
             return
         try:
             runtime = self._runtime_factory()
@@ -521,19 +566,25 @@ class LibobsSidecarEngine:
         from solin.core.scenes.libobs_recorder import LibobsRecorder
         from solin.core.scenes.libobs_virtual_camera import LibobsVirtualCamera
         from solin.core.scenes.media_audio_activity import playback_silence_hold_ms
+        from solin.core.media.terminal_silence import TerminalSilenceAnalyzer
 
         self._virtual_camera = LibobsVirtualCamera(runtime)
         self._recorder = LibobsRecorder(runtime)
         self._audio_mixer = LibobsAudioMixer(runtime)
-        self._media_source = LibobsMediaSource(runtime, silence_hold_ms=playback_silence_hold_ms())
+        silence_hold_ms = playback_silence_hold_ms()
+        if silence_hold_ms:
+            self._terminal_silence = TerminalSilenceAnalyzer()
+        self._media_source = LibobsMediaSource(
+            runtime, silence_hold_ms=silence_hold_ms, terminal_silence=self._terminal_silence,
+        )
         # Background audio slot: monitored, but not composited into the scene.
         self._bg_media_source = LibobsMediaSource(runtime)
 
     def handle(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope | None:
         if request.message_type == "set_editor_source_preview":
             return self._handle_editor_source_preview(request)
-        if request.message_type == "clear_content_presentation":
-            return self._handle_clear_content_presentation(request)
+        if request.message_type == "set_content_presentation":
+            return self._handle_set_content_presentation(request)
         # Remember correlation ids so unsolicited events (recording state) are
         # accepted by the client (it validates session + generation on events).
         self._session_id = request.session_id
@@ -562,6 +613,8 @@ class LibobsSidecarEngine:
             return self._handle_control_media(request)
         if message_type == "set_media_properties":
             return self._handle_set_media_properties(request)
+        if message_type == "set_media_audio_activity":
+            return self._handle_set_media_audio_activity(request)
         if message_type == "list_local_cameras":
             if not self._runtime_started:
                 return _reply(request, "local_camera_list", _unavailable_discovery())
@@ -634,7 +687,7 @@ class LibobsSidecarEngine:
             self._validate_idle_request(request)
             assert self._idle_source is not None
             self._idle_source.apply(state, request.deadline_monotonic_ms)
-            self._publish_idle_health(request, "")
+            self._publish_idle_health(request, "", from_idle_update=True)
             self._reconcile_idle_demand()
             return _ack(request, applied=True)
         except (ValueError, IdleScreenError) as exc:
@@ -643,12 +696,17 @@ class LibobsSidecarEngine:
                         error_message="The idle screen could not be applied")
 
     def _publish_idle_health(
-        self, request: SceneIpcEnvelope, error_code: str, *, message: str | None = None,
+        self,
+        request: SceneIpcEnvelope,
+        error_code: str,
+        *,
+        message: str | None = None,
+        from_idle_update: bool = False,
     ) -> None:
         # A control update supersedes any transport notification, including a
         # recovery that installs annual text while preserving its own error.
         self._idle_transport_health = None
-        sink = self._event_sink
+        sink = self._idle_update_event_sink if from_idle_update else self._event_sink
         if sink is None:
             return
         if message is None:
@@ -1170,7 +1228,7 @@ class LibobsSidecarEngine:
     # ── media control (Fork A: libobs decodes; app drives over IPC) ─────────
 
     def _media_slot(self, payload: Mapping[str, object]) -> int:
-        return MEDIA_SLOT_BACKGROUND if _payload_int(payload, "slot") else 0
+        return normalize_media_slot(_payload_int(payload, "slot"))
 
     def _media_for_slot(self, slot: int) -> Any | None:
         return self._bg_media_source if slot else self._media_source
@@ -1186,6 +1244,18 @@ class LibobsSidecarEngine:
         if not path:
             return _ack(request, applied=False, error_code="invalid_path",
                         error_message="a media path is required")
+        try:
+            source_id = require_identity(payload.get("source_id"), "media source id")
+        except SceneIpcError as exc:
+            return _ack(request, applied=False, error_code="invalid_media_source_id",
+                        error_message=str(exc))
+        try:
+            monitor_audio_activity = require_bool(
+                payload.get("monitor_audio_activity", False), "Media audio activity monitoring",
+            )
+        except SceneIpcError as exc:
+            return _ack(request, applied=False, error_code="invalid_media_audio_activity",
+                        error_message=str(exc))
         is_local = bool(payload.get("is_local_file", True))
         autoplay = bool(payload.get("autoplay", True))
         volume = _payload_int(payload, "volume_percent", 100)
@@ -1193,24 +1263,35 @@ class LibobsSidecarEngine:
         trim_start = max(0, _payload_int(payload, "trim_start_ms"))
         trim_end = max(0, _payload_int(payload, "trim_end_ms"))
         epoch = _content_media_epoch(payload)
+        opening = _MediaOpen(request.request_id, source_id, slot)
+        self._media_releases[opening] = None
         with self._media_lock:
+            try:
+                retired_opening = self._retire_media_slot(media, slot)
+            except Exception:  # noqa: BLE001 - native detachment may fail before open starts
+                log.warning("Could not retire the previous media source", exc_info=True)
+                # Only the new request can be released here: it never owned
+                # a decoder, while the old request is still tracked.
+                self._released_media.put(opening)
+                return _ack(request, applied=False, error_code="media_open_failed",
+                            error_message="could not retire the previous media source")
             if not slot:
-                retired = media.detach_presentation()
-                if retired is not None:
-                    self._retired_media_sources.append(retired)
-                self._media_epoch = None
                 self._reported_video_epoch = None
+            self._media_opens[slot] = opening
             opened = media.open(
                 path,
                 autoplay=autoplay,
                 is_local_file=is_local,
                 volume_percent=volume,
                 speed_percent=speed,
+                monitor_audio_activity=not slot and monitor_audio_activity,
+                source_created=lambda source: self._observe_media_destruction(source, opening),
+                on_terminal_analysis=opening.register_analysis if not slot else None,
             )
-            if opened:
-                self._media_request_ids[slot] = request.request_id
-            else:
-                self._media_request_ids.pop(slot, None)
+            # A rejected candidate can still own a native reference and need targeted CLOSE.
+            retained_candidate = not opened and media.owns_source
+            if not opened and not retained_candidate:
+                self._media_opens.pop(slot)
             if opened and not slot:
                 if self._scene_graph is not None:
                     for token, binding in tuple(self._prepared_content.items()):
@@ -1229,29 +1310,46 @@ class LibobsSidecarEngine:
                     media.seek(trim_start)
                 if epoch is not None and epoch == self._requested_video_epoch:
                     media.require_video_frame()
-                self._collect_retired_presentations()
+        if retired_opening is not None:
+            self._release_unobserved_media(retired_opening)
         if not opened:
             with self._media_event_lock:
                 self._emit_media_state(MediaPlaybackNativeState(
                     MediaPlaybackState.ERROR, 0, 0, path, error_code="media_open_failed",
-                    slot=slot, source_request_id=request.request_id,
+                    slot=slot, source_request_id=opening.request_id, source_id=opening.source_id,
                 ))
+            if not retained_candidate:
+                self._release_unobserved_media(opening)
             return _ack(request, applied=False, error_code="media_open_failed",
                         error_message="could not open the media source")
+        if not slot:
+            self._collect_retired_presentations()
         self._ensure_media_poller()
         self._emit_media_state_now(slot)
         return _ack(request, applied=True)
 
     def _handle_control_media(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
-        slot = self._media_slot(request.payload)
+        payload = request.payload
+        slot = self._media_slot(payload)
         media = self._media_for_slot(slot)
         if not self._runtime_started or media is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
                         error_message="the libobs runtime is not running")
-        action = str(request.payload.get("action") or "")
-        position_ms = max(0, _payload_int(request.payload, "position_ms"))
+        action = str(payload.get("action") or "")
+        source_id = None
+        if action == "close":
+            if payload.keys() - {"action", "position_ms", "slot", "source_id"}:
+                return _ack(request, applied=False, error_code="invalid_media_control",
+                            error_message="invalid fields for media CLOSE")
+            if "source_id" in payload:
+                try:
+                    source_id = require_identity(payload["source_id"], "media source id")
+                except SceneIpcError as exc:
+                    return _ack(request, applied=False, error_code="invalid_media_source_id",
+                                error_message=str(exc))
+        position_ms = max(0, _payload_int(payload, "position_ms"))
         trim_start = self._media_trim_start_ms if not slot else 0
-        closed_request_id = None
+        retired_opening = None
         with self._media_lock:
             if action == "play":
                 media.play()
@@ -1270,29 +1368,29 @@ class LibobsSidecarEngine:
                 if not slot:
                     self._media_trim_ended = False  # re-evaluated on the next poll
             elif action == "close":
-                if slot:
-                    media.close()
-                else:
-                    retired = media.detach_presentation()
-                    self._media_epoch = None
-                    if retired is not None:
-                        self._retired_media_sources.append(retired)
+                if source_id is not None:
+                    current = self._media_opens.get(slot)
+                    if current is None or current.source_id != source_id:
+                        return _ack(request, applied=True)
+                try:
+                    retired_opening = self._retire_media_slot(media, slot)
+                except Exception:  # noqa: BLE001 - keep the slot owned for a targeted retry
+                    log.warning("Could not close media source", exc_info=True)
+                    return _ack(request, applied=False, error_code="media_close_failed",
+                                error_message="could not retire the media source")
                 if not slot:
                     self._media_trim_start_ms = 0
                     self._media_trim_end_from_ms = 0
                     self._media_trim_ended = False
-                closed_request_id = self._media_request_ids.pop(slot, None)
             else:
                 return _ack(request, applied=False, error_code="invalid_media_action",
                             error_message=f"unknown media action {action!r}")
         if action == "close":
+            if retired_opening is not None:
+                self._release_unobserved_media(retired_opening)
             self._maybe_stop_media_poller()
-            if closed_request_id is not None:
-                with self._media_event_lock:
-                    self._emit_media_state(MediaPlaybackNativeState(
-                        MediaPlaybackState.STOPPED, 0, 0, slot=slot,
-                        source_request_id=closed_request_id,
-                    ))
+            if not slot:
+                self._collect_retired_presentations()
         else:
             self._emit_media_state_now(slot)
         return _ack(request, applied=True)
@@ -1310,6 +1408,21 @@ class LibobsSidecarEngine:
             media.set_speed(speed)
         return _ack(request, applied=True)
 
+    def _handle_set_media_audio_activity(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+        media = self._media_source
+        if not self._runtime_started or media is None:
+            return _ack(request, applied=False, error_code="runtime_unavailable",
+                        error_message="the libobs runtime is not running")
+        try:
+            enabled = require_bool(request.payload.get("enabled"), "Media audio activity monitoring")
+        except SceneIpcError as exc:
+            return _ack(request, applied=False, error_code="invalid_media_audio_activity",
+                        error_message=str(exc))
+        with self._media_lock:
+            media.set_audio_activity_enabled(enabled)
+        self._emit_media_state_now()
+        return _ack(request, applied=True)
+
     def _effective_content_source(self) -> Any | None:
         """Hydration preserves the committed presentation, including staged media."""
         graph = self._scene_graph
@@ -1317,16 +1430,90 @@ class LibobsSidecarEngine:
             return graph.content_source
         return None
 
-    def _release_retired_media_source(self, source: Any) -> None:
+    def _retire_media_slot(self, media: Any, slot: int) -> _MediaOpen | None:
+        """Detach the slot and return any opening ready for a release check."""
+        source = None
+        if slot:
+            media.close()
+        else:
+            source = media.detach_presentation()
+            self._media_epoch = None
+        opening = self._media_opens.pop(slot, None)
+        if source is not None:
+            self._retired_media_sources.append((source, opening))
+            return None
+        return opening
+
+    def _release_unobserved_media(self, opening: _MediaOpen) -> None:
+        if self._media_releases.get(opening) is None:
+            self._complete_media_release(opening)
+
+    def _observe_media_destruction(self, source: Any, opening: _MediaOpen) -> None:
+        observe = getattr(self._runtime, "observe_source_destruction", None)
+        if observe is not None:
+            destroying = self._destroying_media
+            self._media_releases[opening] = observe(
+                source, lambda: destroying.put(opening),
+            )
+
+    def _schedule_media_release(self, release: _MediaOpen) -> None:
+        after_destruction = getattr(self._runtime, "after_source_destruction", None)
+        if after_destruction is None:
+            return
+        try:
+            # OBS emits destroy before running the decoder destructor. Posting
+            # from the control thread makes the marker run after both, including
+            # when the last reference is dropped by another native destroy task.
+            after_destruction(lambda: self._released_media.put(release))
+        except Exception:  # noqa: BLE001 - process exit will release outstanding file leases
+            log.warning("Could not schedule media release notification", exc_info=True)
+
+    def _publish_media_releases(self) -> None:
+        while True:
+            try:
+                destroying = self._destroying_media.get_nowait()
+            except Empty:
+                break
+            self._schedule_media_release(destroying)
+        while True:
+            try:
+                released = self._released_media.get_nowait()
+            except Empty:
+                return
+            self._complete_media_release(released)
+
+    def _complete_media_release(self, opening: _MediaOpen) -> None:
+        if opening not in self._media_releases:
+            return
+        analysis = next((job for job in opening.analysis if not job.done()), None)
+        if analysis is not None:
+            # The lease covers both the decoder and any active analysis child.
+            released = self._released_media
+            analysis.add_done_callback(lambda _result: released.put(opening))
+            return
+        del self._media_releases[opening]
+        # An in-flight sample must reach the sink before the pathless STOPPED
+        # that tells the client this opening can no longer use the file.
+        with self._media_event_lock:
+            self._emit_media_state(MediaPlaybackNativeState(
+                MediaPlaybackState.STOPPED, 0, 0, slot=opening.slot,
+                source_request_id=opening.request_id, source_id=opening.source_id,
+            ))
+
+    def _release_retired_media_source(self, retired: tuple[Any, _MediaOpen | None]) -> None:
+        source, opening = retired
         try:
             source.media_stop()
         except Exception:  # noqa: BLE001 - cleanup must still release the native reference
             log.warning("Could not stop the retired media presentation", exc_info=True)
         try:
             source.release()
-        except Exception:  # noqa: BLE001 - libobs boundary
+        except Exception:  # noqa: BLE001 - retain ownership for the next cleanup pass
             log.warning("Could not release the retired media presentation", exc_info=True)
-        self._retired_media_sources.remove(source)
+            return
+        self._retired_media_sources.remove(retired)
+        if opening is not None:
+            self._release_unobserved_media(opening)
 
     def _collect_retired_presentations(self) -> None:
         """Collect on the control thread after all libobs showing refs disappear.
@@ -1335,6 +1522,7 @@ class LibobsSidecarEngine:
         previews and thumbnails. A Take acknowledgement only starts a transition;
         neither that acknowledgement nor its configured duration proves retirement.
         """
+        self._publish_media_releases()
         consumer = self._content_consumer
         graph = self._scene_graph
         if graph is not None:
@@ -1350,13 +1538,14 @@ class LibobsSidecarEngine:
                 ))
             except Exception:  # noqa: BLE001 - cleanup must not break supervision
                 log.warning("Could not collect retired content scenes", exc_info=True)
-        for source in tuple(self._retired_media_sources):
+        for retired in tuple(self._retired_media_sources):
+            source, _opening = retired
             try:
                 if source.showing:
                     continue
                 if graph is not None and any(reference is source for reference in graph.content_sources):
                     continue
-                self._release_retired_media_source(source)
+                self._release_retired_media_source(retired)
             except Exception:  # noqa: BLE001 - cleanup must not break supervision
                 log.warning("Could not collect the retired media presentation", exc_info=True)
         if consumer is not None:
@@ -1428,14 +1617,22 @@ class LibobsSidecarEngine:
             if not slot and self._media_trim_ended:
                 state = STATE_ENDED  # latched: keep reporting ENDED past the trim end
             window_end = effective_end or duration
+            opening = self._media_opens[slot]
+            audio_silent = False
+            if not slot:
+                audio_silent = media.audio_is_silent(
+                    state, position, window_start_ms=start, window_end_ms=window_end,
+                    to_eof=not effective_end,
+                )
             return MediaPlaybackNativeState(
                 MediaPlaybackState(state),
                 max(0, position - start),
                 max(0, window_end - start),
                 media.path,
                 slot=slot,
-                audio_silent=not slot and media.audio_is_silent(state, position),
-                source_request_id=self._media_request_ids[slot],
+                audio_silent=audio_silent,
+                source_request_id=opening.request_id,
+                source_id=opening.source_id,
             )
 
     def _emit_media_state_now(self, slot: int = 0) -> None:
@@ -1463,6 +1660,7 @@ class LibobsSidecarEngine:
                 "path": snapshot.path,
                 "error_code": snapshot.error_code,
                 "slot": snapshot.slot,
+                "source_id": snapshot.source_id,
                 "audio_silent": snapshot.audio_silent,
             },
         )
@@ -1470,6 +1668,11 @@ class LibobsSidecarEngine:
             sink(envelope)
         except Exception:  # noqa: BLE001 - an event write must not break handling
             log.debug("could not emit media playback state", exc_info=True)
+        else:
+            if snapshot.slot == 0 and not snapshot.source_released:
+                self._last_foreground_media = (
+                    snapshot.source_request_id, snapshot.state, snapshot.audio_silent,
+                )
 
     def _maybe_stop_media_poller(self) -> None:
         """Stop the poller only when neither media slot has an open source."""
@@ -1497,7 +1700,6 @@ class LibobsSidecarEngine:
 
     def _media_poll_loop(self) -> None:
         next_transport_report = time.monotonic()
-        last_foreground = None
         while not self._media_poll_stop.is_set():
             foreground = self._media_source
             monitor = foreground is not None and foreground.monitors_audio_activity
@@ -1511,9 +1713,8 @@ class LibobsSidecarEngine:
                 snapshot = self._sample_media()
                 if snapshot is not None:
                     current = (snapshot.source_request_id, snapshot.state, snapshot.audio_silent)
-                    if transport_due or current != last_foreground:
+                    if transport_due or current != self._last_foreground_media:
                         self._emit_media_state(snapshot)
-                    last_foreground = current
             if transport_due:
                 self._emit_media_state_now(MEDIA_SLOT_BACKGROUND)
                 self._emit_video_ready()
@@ -1576,8 +1777,10 @@ class LibobsSidecarEngine:
         bus_id = payload.get("bus_id")
         enabled = bool(payload.get("enabled"))
         if bus_id != "virtual_camera":
-            # media_windows output is driven by set_window_targets; just ack.
-            return _ack(request, applied=True)
+            return _ack(
+                request, applied=False, error_code="invalid_request",
+                error_message="Only the virtual camera can be enabled explicitly",
+            )
         camera = self._virtual_camera
         if not self._runtime_started or camera is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
@@ -1602,7 +1805,10 @@ class LibobsSidecarEngine:
         if self._window_output is not None:
             self._window_output.poll()
         self._poll_camera_recovery()
-        if time.monotonic() >= self._next_output_poll_at:
+        self._publish_media_releases()
+        now = time.monotonic()
+        self._retry_scene_window_feed_shutdowns(now)
+        if now >= self._next_output_poll_at:
             self._publish_output_health(poll=True)
 
     def _publish_output_health(
@@ -1679,7 +1885,6 @@ class LibobsSidecarEngine:
                 and (source.get("configuration") or {}).get("mode", "presentation")
                 == "presentation"
             )
-            self._render_demand = _payload_object(payload.get("render_enabled") or {})
             if self._idle_source is not None and (
                 self._idle_definitions
                 or payload.get("idle_screen", IdleScreenState().to_record())
@@ -1856,7 +2061,6 @@ class LibobsSidecarEngine:
         # Only the editor bus gates its preview egress. Delivery outputs keep
         # independent demand and native references.
         payload = request.payload
-        self._render_demand[str(payload.get("bus_id") or "")] = bool(payload.get("enabled"))
         if payload.get("bus_id") == "editor" and self._preview_egress is not None:
             self._preview_egress.set_enabled(bool(payload.get("enabled")))
         self._reconcile_idle_demand()
@@ -1973,7 +2177,7 @@ class LibobsSidecarEngine:
                 feed.refresh_scene_sources()
         self._collect_retired_presentations()
 
-    def _handle_clear_content_presentation(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+    def _handle_set_content_presentation(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
         graph = self._scene_graph
         if not self._runtime_started or graph is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
@@ -1982,37 +2186,36 @@ class LibobsSidecarEngine:
             return _ack(request, applied=False, error_code="session_mismatch",
                         error_message="the content presentation belongs to another process")
         payload = require_payload_fields(
-            request.payload, frozenset({"content_media_epoch"}),
-            message_type="clear content presentation",
+            request.payload, frozenset({"content_media_epoch", "content_source_kind"}),
+            message_type="set content presentation",
         )
         epoch = _content_media_epoch(payload)
         if epoch is None:
             raise SceneIpcError("A content media epoch is required")
+        kind = _content_source_kind(payload)
         if (
             request.document_revision != self._document_revision
             or self._content_presentation_epoch is not None and epoch < self._content_presentation_epoch
         ):
             return _ack(request, applied=False, error_code="stale_request",
                         error_message="the content presentation was superseded")
-        source = self._resolve_content_source(
-            (ContentSourceKind.IDLE, epoch),
-            deadline=request.deadline_monotonic_ms / 1000,
-        )
-        empty = self._ensure_empty_content_source()
-        if source is None or empty is None:
+        binding = (kind, epoch)
+        source = self._resolve_content_source(binding, deadline=request.deadline_monotonic_ms / 1000)
+        media_only_source = self._ensure_empty_content_source() if kind is ContentSourceKind.IDLE else source
+        if source is None or media_only_source is None:
             return _ack(
                 request,
                 applied=False,
                 error_code="source_unavailable",
-                error_message="the idle presentation could not be prepared",
+                error_message="the content presentation could not be prepared",
             )
-        with graph.content_presentation(source, media_only_source=empty) as presentation:
-            if self._current_content_source((ContentSourceKind.IDLE, epoch)) is not source:
+        with graph.content_presentation(source, media_only_source=media_only_source) as presentation:
+            if self._current_content_source(binding) is not source:
                 return _ack(
                     request,
                     applied=False,
                     error_code="stale_request",
-                    error_message="the idle presentation was superseded",
+                    error_message="the content presentation was superseded",
                 )
             # Canonical state is prepared without modifying an outgoing scene.
             self._commit_content_presentation(presentation, preserve_editor=False)
@@ -2047,10 +2250,7 @@ class LibobsSidecarEngine:
         duration_ms = _payload_int(transition, "duration_ms")
         expected_epoch = _content_media_epoch(payload)
         idle_revision = self._idle_source.state.revision if self._idle_source is not None else None
-        try:
-            source_kind = ContentSourceKind(str(payload.get("content_source_kind", "frames")))
-        except ValueError as error:
-            raise SceneIpcError("Invalid content source kind") from error
+        source_kind = _content_source_kind(payload)
         if expected_epoch is not None and source_kind in (
             ContentSourceKind.FRAMES,
             ContentSourceKind.IDLE,
@@ -2243,7 +2443,8 @@ class LibobsSidecarEngine:
         return feeds if self._thumbnail_egress is None else (self._thumbnail_egress, *feeds)
 
     def _handle_set_thumbnail_egress(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
-        if not self._runtime_started or self._thumbnail_egress is None:
+        atlas = self._thumbnail_egress
+        if not self._runtime_started or atlas is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
                         error_message="the libobs runtime is not running")
         payload = request.payload
@@ -2251,73 +2452,104 @@ class LibobsSidecarEngine:
         if not is_scene_render_channel(channel_id):
             return _ack(request, applied=False, error_code="thumbnail_egress_failed",
                         error_message="unknown thumbnail channel")
+        channel_id = cast(str, channel_id)
         descriptor = payload.get("thumbnail_egress")
         scene_ids = payload.get("scene_ids") or []
+        is_atlas = channel_id == SCENE_THUMBNAILS_CHANNEL
+        if not is_atlas and descriptor is None:
+            if self._close_scene_window_feed(channel_id):
+                return _ack(request, applied=True)
+            return _ack(request, applied=False, error_code="thumbnail_egress_failed",
+                        error_message="could not detach the thumbnail channel")
+        egress = atlas if is_atlas else self._scene_window_feeds.get(channel_id)
+        if not is_atlas and egress is not None and egress.closing:
+            if not self._close_scene_window_feed(channel_id):
+                return _ack(request, applied=False, error_code=THUMBNAIL_FEED_CLOSING,
+                            error_message="could not detach the previous thumbnail channel")
+            egress = None
+        attaching = False
         try:
             if not isinstance(scene_ids, (list, tuple)):
                 raise SceneIpcError("Invalid scene_ids")
+            cell_width = _payload_int(payload, "cell_width")
+            cell_height = _payload_int(payload, "cell_height")
             camera_id = camera_still_camera_id(channel_id)
-            if camera_id and descriptor is not None:
+            factory = None
+            if egress is None:
+                if len(self._scene_window_feeds) >= _MAXIMUM_SCENE_WINDOW_FEEDS:
+                    raise SceneIpcError("Too many scene window feeds")
+                factory = self._camera_still_factory if camera_id else self._scene_render_factory
+                if factory is None:
+                    raise SceneIpcError("Thumbnail feed is unavailable")
+            if camera_id:
                 graph = self._scene_graph
                 if graph is None or not graph.prepare_camera_still(camera_id):
                     return _ack(request, applied=False, error_code="camera_unavailable",
                                 error_message="no scene shows that camera")
-            egress = self._scene_render_feed(str(channel_id), create=descriptor is not None)
-            if egress is not None:
-                egress.configure(
-                    descriptor,
-                    tuple(str(scene_id) for scene_id in scene_ids),
-                    _payload_int(payload, "cell_width"),
-                    _payload_int(payload, "cell_height"),
-                )
-            if descriptor is None and channel_id != SCENE_THUMBNAILS_CHANNEL:
-                self._close_scene_window_feed(str(channel_id))
+            if factory is not None:
+                try:
+                    egress = factory()
+                except Exception:  # noqa: BLE001 - roll back the borrowed camera still
+                    self._release_feed_camera_still(channel_id)
+                    raise
+                self._scene_window_feeds[channel_id] = egress
+            assert egress is not None
+            attaching = True
+            if not egress.configure(
+                descriptor, tuple(str(scene_id) for scene_id in scene_ids), cell_width, cell_height,
+            ):
+                raise SceneIpcError("Could not attach the thumbnail feed")
         except Exception:  # noqa: BLE001 - thumbnails must never break the engine
+            if attaching and not is_atlas:
+                self._close_scene_window_feed(channel_id)
             log.warning("could not configure the thumbnail egress", exc_info=True)
             return _ack(request, applied=False, error_code="thumbnail_egress_failed",
                         error_message="could not attach the thumbnail channel")
         return _ack(request, applied=True)
 
-    def _scene_render_feed(self, channel_id: str, *, create: bool) -> LibobsThumbnailEgress | None:
-        if channel_id == SCENE_THUMBNAILS_CHANNEL:
-            return self._thumbnail_egress
+    def _close_scene_window_feed(self, channel_id: str) -> bool:
         feed = self._scene_window_feeds.get(channel_id)
-        if feed is not None or not create:
-            return feed
-        factory = (
-            self._camera_still_factory if camera_still_camera_id(channel_id)
-            else self._scene_render_factory
-        )
-        if factory is None:
-            return None
-        if len(self._scene_window_feeds) >= _MAXIMUM_SCENE_WINDOW_FEEDS:
-            raise SceneIpcError("Too many scene window feeds")
-        feed = factory()
-        self._scene_window_feeds[channel_id] = feed
-        return feed
-
-    def _close_scene_window_feed(self, channel_id: str) -> None:
-        feed = self._scene_window_feeds.pop(channel_id, None)
         if feed is None:
-            return
+            return True
+        retrying = feed.closing
         try:
             feed.shutdown()
         except Exception:  # noqa: BLE001 - a closing window must not break the engine
-            log.warning("scene window feed shutdown errored", exc_info=True)
-            return  # still rendering, perhaps: keep what it renders alive
+            if self._next_scene_window_feed_retry_at is None:
+                self._next_scene_window_feed_retry_at = time.monotonic() + _SCENE_WINDOW_FEED_RETRY_INTERVAL_S
+            log.log(logging.DEBUG if retrying else logging.WARNING,
+                    "scene window feed shutdown errored (%s)", channel_id, exc_info=True)
+            return False
+        del self._scene_window_feeds[channel_id]
+        self._release_feed_camera_still(channel_id)
+        return True
+
+    def _retry_scene_window_feed_shutdowns(self, now: float) -> None:
+        retry_at = self._next_scene_window_feed_retry_at
+        if retry_at is None or now < retry_at:
+            return
+        self._next_scene_window_feed_retry_at = None
+        for channel_id, feed in tuple(self._scene_window_feeds.items()):
+            if feed.closing:
+                self._close_scene_window_feed(channel_id)
+
+    def _release_feed_camera_still(self, channel_id: str) -> None:
         camera_id = camera_still_camera_id(channel_id)
         graph = self._scene_graph
         if camera_id and graph is not None:
-            graph.release_camera_still(camera_id)
+            try:
+                graph.release_camera_still(camera_id)
+            except Exception:  # noqa: BLE001 - the feed no longer borrows the still
+                log.warning("camera still release errored", exc_info=True)
 
     def _prepare_camera_stills(self) -> None:
         """Rebuild the still scenes of open camera feeds after a graph rebuild."""
         graph = self._scene_graph
         if graph is None:
             return
-        for channel_id in self._scene_window_feeds:
+        for channel_id, feed in self._scene_window_feeds.items():
             camera_id = camera_still_camera_id(channel_id)
-            if camera_id:
+            if camera_id and not feed.closing:
                 graph.prepare_camera_still(camera_id)
 
     def _handle_set_window_targets(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
@@ -2376,12 +2608,18 @@ class LibobsSidecarEngine:
         # Stop the media poller before releasing the source it samples, and release
         # our media ref before the scene graph tears down (scenes hold their own ref).
         self._stop_media_poller()
-        media, self._media_source = self._media_source, None
-        if media is not None:
+        foreground, self._media_source = self._media_source, None
+        background, self._bg_media_source = self._bg_media_source, None
+        for media in (foreground, background):
+            if media is None:
+                continue
             try:
                 media.close()
             except Exception:  # noqa: BLE001 - shutdown must not raise out of the sidecar
                 log.warning("media source close errored", exc_info=True)
+        analysis, self._terminal_silence = self._terminal_silence, None
+        if analysis is not None:
+            analysis.close()
         camera, self._virtual_camera = self._virtual_camera, None
         if camera is not None:
             try:
@@ -2421,6 +2659,11 @@ class LibobsSidecarEngine:
                 route.shutdown()
             except Exception:  # noqa: BLE001 - shutdown must not raise out of the sidecar
                 log.warning("projection route shutdown errored", exc_info=True)
+        if self._scene_window_feeds:
+            # Callbacks still borrow graph sources. A subsequent shutdown can
+            # retry removal while the graph and native runtime are still alive.
+            self._runtime_started = False
+            return
         graph, self._scene_graph = self._scene_graph, None
         if graph is not None:
             try:
@@ -2429,8 +2672,8 @@ class LibobsSidecarEngine:
                 log.warning("libobs scene graph shutdown errored", exc_info=True)
         # Stop the content pump + release its source only after the scenes that
         # referenced it are gone.
-        for source in tuple(self._retired_media_sources):
-            self._release_retired_media_source(source)
+        for retired in tuple(self._retired_media_sources):
+            self._release_retired_media_source(retired)
         self._prepared_content.clear()
         self._stop_content_consumer()
         for wrapper in tuple(self._retired_frame_sources):
@@ -2448,7 +2691,7 @@ class LibobsSidecarEngine:
                 log.warning("Could not release the empty content source", exc_info=True)
         self._content_presentation_epoch = None
         self._media_epoch = None
-        self._media_request_ids.clear()
+        self._media_opens.clear()
         idle, self._idle_source = self._idle_source, None
         for owner, _source in tuple(self._idle_presentations.values()):
             try:
@@ -2472,6 +2715,8 @@ class LibobsSidecarEngine:
                 "libobs runtime shutdown errored in the scene-engine sidecar",
                 exc_info=True,
             )
+        else:
+            self._media_releases.clear()
 
 
 def serve(
@@ -2505,7 +2750,7 @@ def serve(
         active._local_camera_list, emit, query_modes=active._local_camera_modes,
         cancel=camera_catalog().cancel_discovery,
     )
-    active.set_event_sink(idle_updates.emit_event)
+    active.set_event_sink(emit, idle_update_sink=idle_updates.emit_update_event)
     try:
         while True:
             try:

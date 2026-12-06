@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import BinaryIO, Final, cast
 
 
-PROTOCOL_VERSION: Final = 13
+PROTOCOL_VERSION: Final = 16
 MAXIMUM_CONTROL_FRAME_BYTES: Final = 8 * 1024 * 1024
 _FRAME_HEADER = struct.Struct(">I")
 _MESSAGE_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -73,9 +73,9 @@ class SceneIpcEnvelope:
             raise SceneIpcMessageError("Unsupported scene IPC protocol version")
         if not isinstance(self.message_type, str) or not _MESSAGE_TYPE.fullmatch(self.message_type):
             raise SceneIpcMessageError("Invalid scene IPC message type")
-        _bounded_identity(self.request_id, "request id")
-        _bounded_identity(self.session_id, "session id")
-        _bounded_identity(self.process_generation, "process generation")
+        require_identity(self.request_id, "request id")
+        require_identity(self.session_id, "session id")
+        require_identity(self.process_generation, "process generation")
         _non_negative_int(self.sequence, "sequence")
         _non_negative_int(self.document_revision, "document revision")
         _non_negative_int(self.deadline_monotonic_ms, "deadline")
@@ -226,7 +226,7 @@ def _reject_json_constant(value: str) -> object:
     raise SceneIpcMessageError(f"Unsupported JSON constant: {value}")
 
 
-def _bounded_identity(value: object, field_name: str) -> None:
+def require_identity(value: object, field_name: str) -> str:
     if (
         not isinstance(value, str)
         or not value
@@ -234,6 +234,7 @@ def _bounded_identity(value: object, field_name: str) -> None:
         or any(ord(character) < 33 or ord(character) > 126 for character in value)
     ):
         raise SceneIpcMessageError(f"Invalid {field_name}")
+    return value
 
 
 def _non_negative_int(value: object, field_name: str) -> None:
