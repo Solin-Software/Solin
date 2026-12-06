@@ -14113,6 +14113,166 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <source>To install an app, open it and use the browser’s install option.</source>
         <translation>Open de app en gebruik de installatieoptie van de browser om de app te installeren.</translation>
     </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="478"/>
+        <source>Scenes</source>
+        <translation>Scènes</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="479"/>
+        <source>SCENES</source>
+        <translation>SCÈNES</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="480"/>
+        <source>Choose a scene</source>
+        <translation>Kies een scène</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="481"/>
+        <source>Outputs</source>
+        <translation>Uitgangen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="482"/>
+        <source>Virtual camera and projection</source>
+        <translation>Virtuele camera en projectie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="483"/>
+        <source>On the virtual camera</source>
+        <translation>Op de virtuele camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="484"/>
+        <source>{count} scene</source>
+        <translation>{count} scène</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="485"/>
+        <source>{count} scenes</source>
+        <translation>{count} scènes</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="486"/>
+        <source>Projection</source>
+        <translation>Projectie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="487"/>
+        <source>Virtual camera</source>
+        <translation>Virtuele camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="488"/>
+        <source>Recording</source>
+        <translation>Bezig met opnemen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="489"/>
+        <source>{output} · {scene}</source>
+        <translation>{output} · {scene}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="490"/>
+        <source>Switching</source>
+        <translation>Schakelen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="491"/>
+        <source>Virtual camera is off</source>
+        <translation>Virtuele camera staat uit</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="492"/>
+        <source>Starting…</source>
+        <translation>Starten…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="493"/>
+        <source>Recovering…</source>
+        <translation>Wordt hersteld…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="494"/>
+        <source>Error</source>
+        <translation>Fout</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="495"/>
+        <source>Turn on virtual camera</source>
+        <translation>Virtuele camera aanzetten</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="496"/>
+        <source>Turn off virtual camera</source>
+        <translation>Virtuele camera uitzetten</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="497"/>
+        <source>Turning off the virtual camera will stop the recording.</source>
+        <translation>Als je de virtuele camera uitzet, stopt de opname.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="500"/>
+        <source>Stop recording and turn off</source>
+        <translation>Opname stoppen en camera uitzetten</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="501"/>
+        <source>Recording is unavailable</source>
+        <translation>Opname niet beschikbaar</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="502"/>
+        <source>Starting recording…</source>
+        <translation>Opname starten…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="503"/>
+        <source>Finishing recording…</source>
+        <translation>Opname afronden…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="504"/>
+        <source>Recording failed</source>
+        <translation>Opname mislukt</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="505"/>
+        <source>Record</source>
+        <translation>Opnemen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="506"/>
+        <source>Preparing scenes…</source>
+        <translation>Scènes voorbereiden…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="507"/>
+        <source>Scene engine unavailable</source>
+        <translation>Scène-engine niet beschikbaar</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="508"/>
+        <source>Scene engine failed</source>
+        <translation>Fout in de scène-engine</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="509"/>
+        <source>No scenes available</source>
+        <translation>Geen scènes beschikbaar</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="510"/>
+        <source>Scenes changed while switching. Try again.</source>
+        <translation>De scènes zijn gewijzigd tijdens het schakelen. Probeer het opnieuw.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="511"/>
+        <source>Scene controls are unavailable.</source>
+        <translation>Scènebediening is niet beschikbaar.</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>

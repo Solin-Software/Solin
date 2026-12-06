@@ -38,6 +38,13 @@ from .contracts import (
     RemoteCommand,
     parse_projection_command,
 )
+from .scenes import (
+    SceneCommand,
+    SceneCommandResult,
+    SceneCommandSession,
+    SceneRemoteOperations,
+    parse_scene_command,
+)
 from .state import (
     ProjectionCommandSession,
     RemoteControlRuntimeSnapshot,
@@ -72,6 +79,7 @@ class MediaRemoteDependencies:
     profile_id: str = ""
     profile_name: str = ""
     meeting_week_start: Callable[[], date] = current_monday
+    scenes: SceneRemoteOperations | None = None
 
 
 class MediaRemoteHttpModule(ScopedRemoteHttpModule):
@@ -96,6 +104,10 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
         self._dependencies = dependencies
         self._last_catalog_revision = dependencies.state.catalog_revision
         self._last_playback_revision = dependencies.state.playback_revision
+        self._last_scenes_revision = -1
+        self._scene_commands = (
+            SceneCommandSession(dependencies.scenes.state) if dependencies.scenes else None
+        )
 
     def register_routes(self, app: web.Application) -> None:
         self._register_common_shell_and_auth_routes(
@@ -118,6 +130,15 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
         )
         app.router.add_post(f"{prefix}/api/commands", self._command)
         app.router.add_get(f"{prefix}/api/ws", self._websocket)
+        if self._scene_commands is not None:
+            app.router.add_post(f"{prefix}/api/scenes/commands", self._scene_command)
+        if self._dependencies.scenes is not None and self._dependencies.scenes.previews is not None:
+            app.router.add_get(f"{prefix}/api/scenes/previews", self._scene_previews)
+
+    async def _scene_previews(self, request: web.Request) -> web.StreamResponse:
+        operations = self._dependencies.scenes
+        assert operations is not None and operations.previews is not None
+        return await operations.previews.websocket(request, self)
 
     async def _localization(self, _request: web.Request) -> web.Response:
         self._require_enabled()
@@ -147,6 +168,11 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
                         snapshot=snapshot,
                     )
                 )
+            if self._dependencies.scenes is not None:
+                scenes = self._dependencies.scenes.state.snapshot()
+                if scenes.revision != self._last_scenes_revision:
+                    self._last_scenes_revision = scenes.revision
+                    events.append(self._event("scenes.snapshot", scenes.to_dict(), snapshot=snapshot))
             if not events:
                 return
             await self._broadcast_auth(events)
@@ -159,7 +185,7 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
 
     def _bootstrap_payload(self, csrf_token: str, principal: str = "") -> JsonObject:
         snapshot = self._dependencies.state.snapshot()
-        return {
+        payload: JsonObject = {
             "authenticated": True,
             "serverInstanceId": snapshot.server_instance_id,
             "eventSequence": self._event_sequence,
@@ -171,6 +197,9 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
             "playbackRevision": snapshot.playback_revision,
             "playback": snapshot.playback.to_dict(),
         }
+        if self._dependencies.scenes is not None:
+            payload["scenes"] = self._dependencies.scenes.state.snapshot().to_dict()
+        return payload
 
     def _revocation_event(self, reason: str) -> JsonObject:
         return self._event("session.revoked", {"reason": reason}, advance=False)
@@ -237,17 +266,50 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
             self._log_stale_command(command, decision.result, stage="precondition")
             return self._json_response(decision.result.to_dict())
 
-        task = self._track_command_task(self._execute_reserved_command(command))
+        result = await self._await_command(
+            self._execute_reserved_command(command),
+            lambda: self._dependencies.command_session.prepare(command).result,
+        )
+        return self._json_response(result.to_dict())
+
+    async def _scene_command(self, request: web.Request) -> web.Response:
+        operations = self._dependencies.scenes
+        session = self._scene_commands
+        assert operations is not None and session is not None
+        self._authorize_mutation(request)
         try:
-            result = await asyncio.wait_for(
+            payload = await self._strict_json(request, MAX_COMMAND_BODY_BYTES)
+            command = parse_scene_command(payload)
+        except (TypeError, ValueError) as error:
+            raise web.HTTPBadRequest(text="Invalid command") from error
+        token = self._authorize_mutation(request)
+        decision = session.prepare(command)
+        if not decision.should_execute:
+            assert decision.result is not None
+            return self._json_response(decision.result.to_dict())
+
+        def authorized() -> bool:
+            return self.is_enabled() and self._sessions.resolve(token) is not None
+
+        result = await self._await_command(
+            self._execute_scene_command(command, operations, session, authorized),
+            lambda: session.prepare(command).result,
+        )
+        return self._json_response(result.to_dict())
+
+    async def _await_command[ResultT](
+        self, operation: Awaitable[ResultT], on_timeout: Callable[[], ResultT | None]
+    ) -> ResultT:
+        task = self._track_command_task(operation)
+        try:
+            return await asyncio.wait_for(
                 asyncio.shield(task),
                 timeout=COMMAND_TIMEOUT_SECONDS,
             )
         except TimeoutError:
-            pending = self._dependencies.command_session.prepare(command)
-            assert pending.result is not None
-            result = pending.result
-        return self._json_response(result.to_dict())
+            result = on_timeout()
+            assert result is not None
+            return result
 
     async def _execute_reserved_command(self, command: RemoteCommand) -> CommandResult:
         try:
@@ -268,11 +330,36 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
                 command_error,
             )
             self._log_stale_command(command, result, stage="execution")
+        await self._publish_after_command()
+        return result
+
+    async def _execute_scene_command(
+        self,
+        command: SceneCommand,
+        operations: SceneRemoteOperations,
+        session: SceneCommandSession,
+        authorized: Callable[[], bool],
+    ) -> SceneCommandResult:
+        try:
+            error = await operations.execute(command, authorized)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - desktop command adapter boundary
+            log.exception("Remote scenes command failed")
+            error = CommandError(CommandErrorCode.FAILED, "The command could not be completed.")
+        result = (
+            session.complete_success(command)
+            if error is None
+            else session.complete_failure(command, error)
+        )
+        await self._publish_after_command()
+        return result
+
+    async def _publish_after_command(self) -> None:
         try:
             await self.publish_snapshot()
         except Exception:  # noqa: BLE001 - snapshot fan-out must not alter command result
             log.exception("Could not publish the completed remote media command")
-        return result
 
     @staticmethod
     def _log_stale_command(
@@ -323,6 +410,17 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
                 self._websocket_sessions[socket] = session_token
                 self._notify_inventory_changed()
                 snapshot = self._dependencies.state.snapshot()
+                payload: JsonObject = {
+                    "catalog": snapshot.catalog.to_dict(),
+                    "playback": snapshot.playback.to_dict(),
+                    "profile": self._profile_payload(),
+                    "currentMeetingWeekStart": self._current_meeting_week_start(),
+                }
+                if self._dependencies.scenes is not None:
+                    scenes = self._dependencies.scenes.state.snapshot()
+                    payload["scenes"] = scenes.to_dict()
+                    if first_socket:
+                        self._last_scenes_revision = scenes.revision
                 if first_socket:
                     self._last_catalog_revision = max(
                         self._last_catalog_revision,
@@ -337,12 +435,7 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
                     socket,
                     self._event(
                         "session.snapshot",
-                        {
-                            "catalog": snapshot.catalog.to_dict(),
-                            "playback": snapshot.playback.to_dict(),
-                            "profile": self._profile_payload(),
-                            "currentMeetingWeekStart": self._current_meeting_week_start(),
-                        },
+                        payload,
                         advance=False,
                         snapshot=snapshot,
                         sequence=baseline_sequence,

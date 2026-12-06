@@ -44,12 +44,16 @@ from solin.core.scenes.ipc_protocol import (
 from solin.core.scenes.model import SceneValidationError
 from solin.core.scenes.recording import RECORDING_RESOLUTIONS
 from solin.core.scenes.engine import (
+    MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE,
+    REMOTE_SCENE_PREVIEWS_CHANNEL,
     SCENE_THUMBNAILS_CHANNEL,
     THUMBNAIL_FEED_CLOSING,
     LocalCameraModeQuery,
     SceneSourcePreview,
     camera_still_camera_id,
+    is_remote_scene_preview_layout,
     is_scene_render_channel,
+    remote_scene_preview_atlas_height,
 )
 from solin.core.scenes.media_control import (
     MEDIA_SLOT_BACKGROUND,
@@ -94,6 +98,42 @@ _MEDIA_AUDIO_POLL_INTERVAL_S = 0.04
 _MAXIMUM_SCENE_WINDOW_FEEDS = 12
 _SCENE_WINDOW_FEED_RETRY_INTERVAL_S = 1.0
 _OUTPUT_POLL_INTERVAL_S = 0.5
+_REMOTE_PREVIEW_RENDER_INTERVAL_S = 0.5
+
+
+class _PreviewFrameNotifier:
+    """Coalesce shared-memory edges without writing IPC on the render thread."""
+
+    def __init__(self, emit: Callable[[str, int, str], None]) -> None:
+        self._emit = emit
+        self._condition = threading.Condition()
+        self._latest: tuple[str, int, str] | None = None
+        self._closed = False
+        self._worker = threading.Thread(target=self._run, name="solin-preview-frame-events", daemon=True)
+        self._worker.start()
+
+    def offer(self, channel_id: str, generation: int, handle_token: str) -> None:
+        with self._condition:
+            if not self._closed:
+                self._latest = (channel_id, generation, handle_token)
+                self._condition.notify()
+
+    def _run(self) -> None:
+        while True:
+            with self._condition:
+                self._condition.wait_for(lambda: self._closed or self._latest is not None)
+                if self._closed:
+                    return
+                latest, self._latest = self._latest, None
+            assert latest is not None
+            self._emit(*latest)
+
+    def close(self) -> None:
+        with self._condition:
+            self._closed = True
+            self._latest = None
+            self._condition.notify()
+        self._worker.join(timeout=1.0)
 
 
 # A runtime factory yields an object exposing ``ensure_started()`` / ``shutdown()``
@@ -402,6 +442,8 @@ class LibobsSidecarEngine:
         self._scene_window_feeds: dict[str, LibobsThumbnailEgress] = {}
         self._next_scene_window_feed_retry_at: float | None = None
         self._scene_render_factory: Callable[[], LibobsThumbnailEgress] | None = None
+        self._remote_preview_factory: Callable[[], LibobsThumbnailEgress] | None = None
+        self._remote_preview_notifier: _PreviewFrameNotifier | None = None
         self._camera_still_factory: Callable[[], LibobsThumbnailEgress] | None = None
         self._content_consumer: Any | None = None
         self._preview_egress: Any | None = None
@@ -529,7 +571,7 @@ class LibobsSidecarEngine:
         from solin.core.scenes.libobs_preview_egress import LibobsPreviewEgress
         from solin.core.scenes.libobs_program_egress import LibobsProgramEgress
 
-        from solin.core.scenes.libobs_thumbnail_egress import LibobsThumbnailEgress
+        from solin.core.scenes.libobs_thumbnail_egress import LibobsThumbnailEgress, ThumbnailRenderCadence
 
         self._preview_egress = LibobsPreviewEgress(
             runtime, before_render=self._scene_graph.refresh_source_crops,
@@ -541,10 +583,21 @@ class LibobsSidecarEngine:
                 runtime, resolver, before_render=graph_for_feeds.refresh_source_crops,
             )
 
+        def resolve_scene(scene_id: str) -> Any:
+            return self._scene_graph.scene_source(scene_id) if self._scene_graph is not None else None
+
         def scene_render_feed() -> LibobsThumbnailEgress:
-            return render_feed(
-                lambda scene_id: self._scene_graph.scene_source(scene_id)
-                if self._scene_graph is not None else None
+            return render_feed(resolve_scene)
+
+        remote_cadence = ThumbnailRenderCadence(_REMOTE_PREVIEW_RENDER_INTERVAL_S, reset_on_reconfigure=False)
+
+        def remote_preview_feed() -> LibobsThumbnailEgress:
+            if self._remote_preview_notifier is None:
+                self._remote_preview_notifier = _PreviewFrameNotifier(self._emit_frame_egress_ready)
+            return LibobsThumbnailEgress(
+                runtime, resolve_scene, before_render=graph_for_feeds.refresh_source_crops,
+                cadence=remote_cadence, fit_canvas=True, on_frame=self._remote_preview_notifier.offer,
+                max_cells_per_frame=MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE,
             )
 
         def camera_still_feed() -> LibobsThumbnailEgress:
@@ -555,6 +608,7 @@ class LibobsSidecarEngine:
             )
 
         self._scene_render_factory = scene_render_feed
+        self._remote_preview_factory = remote_preview_feed
         self._camera_still_factory = camera_still_feed
         self._thumbnail_egress = scene_render_feed()
         self._program_egress = LibobsProgramEgress(
@@ -1202,7 +1256,7 @@ class LibobsSidecarEngine:
         generation: int,
         handle_token: str,
     ) -> None:
-        """Emit a one-shot readiness edge after a frame egress publishes."""
+        """Emit a readiness edge after a frame egress publishes."""
         sink = self._event_sink
         if sink is None:
             return
@@ -2438,7 +2492,7 @@ class LibobsSidecarEngine:
                     error_message="no such prepared scene")
 
     def _scene_render_feeds(self) -> tuple[LibobsThumbnailEgress, ...]:
-        """The card atlas and every scene window's feed, in a stable order."""
+        """Every feed borrowing native sources, in a stable order."""
         feeds = tuple(self._scene_window_feeds.values())
         return feeds if self._thumbnail_egress is None else (self._thumbnail_egress, *feeds)
 
@@ -2456,6 +2510,10 @@ class LibobsSidecarEngine:
         descriptor = payload.get("thumbnail_egress")
         scene_ids = payload.get("scene_ids") or []
         is_atlas = channel_id == SCENE_THUMBNAILS_CHANNEL
+        is_remote = channel_id == REMOTE_SCENE_PREVIEWS_CHANNEL
+        if is_remote and descriptor is not None and time.monotonic() * 1000 >= request.deadline_monotonic_ms:
+            return _ack(request, applied=False, error_code="deadline_exceeded",
+                        error_message="remote scene preview attach expired")
         if not is_atlas and descriptor is None:
             if self._close_scene_window_feed(channel_id):
                 return _ack(request, applied=True)
@@ -2473,12 +2531,28 @@ class LibobsSidecarEngine:
                 raise SceneIpcError("Invalid scene_ids")
             cell_width = _payload_int(payload, "cell_width")
             cell_height = _payload_int(payload, "cell_height")
+            if is_remote and (
+                not is_remote_scene_preview_layout(len(scene_ids), cell_width, cell_height)
+                or not isinstance(descriptor, dict)
+                or descriptor.get("channel_id") != channel_id
+                or descriptor.get("width") != cell_width
+                or descriptor.get("height") != remote_scene_preview_atlas_height(len(scene_ids), cell_height)
+                or type(descriptor.get("generation")) is not int
+                or descriptor["generation"] < 0
+            ):
+                raise SceneIpcError("Invalid remote scene preview atlas")
             camera_id = camera_still_camera_id(channel_id)
             factory = None
             if egress is None:
-                if len(self._scene_window_feeds) >= _MAXIMUM_SCENE_WINDOW_FEEDS:
+                native_feed_count = len(self._scene_window_feeds) - int(
+                    REMOTE_SCENE_PREVIEWS_CHANNEL in self._scene_window_feeds
+                )
+                if not is_remote and native_feed_count >= _MAXIMUM_SCENE_WINDOW_FEEDS:
                     raise SceneIpcError("Too many scene window feeds")
-                factory = self._camera_still_factory if camera_id else self._scene_render_factory
+                if is_remote:
+                    factory = self._remote_preview_factory
+                else:
+                    factory = self._camera_still_factory if camera_id else self._scene_render_factory
                 if factory is None:
                     raise SceneIpcError("Thumbnail feed is unavailable")
             if camera_id:
@@ -2521,8 +2595,15 @@ class LibobsSidecarEngine:
                     "scene window feed shutdown errored (%s)", channel_id, exc_info=True)
             return False
         del self._scene_window_feeds[channel_id]
+        if channel_id == REMOTE_SCENE_PREVIEWS_CHANNEL:
+            self._close_remote_preview_notifier()
         self._release_feed_camera_still(channel_id)
         return True
+
+    def _close_remote_preview_notifier(self) -> None:
+        notifier, self._remote_preview_notifier = self._remote_preview_notifier, None
+        if notifier is not None:
+            notifier.close()
 
     def _retry_scene_window_feed_shutdowns(self, now: float) -> None:
         retry_at = self._next_scene_window_feed_retry_at
@@ -2647,6 +2728,7 @@ class LibobsSidecarEngine:
                 log.warning("program egress shutdown errored", exc_info=True)
         for channel_id in tuple(self._scene_window_feeds):
             self._close_scene_window_feed(channel_id)
+        self._close_remote_preview_notifier()
         thumbnails, self._thumbnail_egress = self._thumbnail_egress, None
         if thumbnails is not None:
             try:

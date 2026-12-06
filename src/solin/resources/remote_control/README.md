@@ -6,8 +6,8 @@ Solin's local HTTPS remote-control host.
 - `shared/` — common Service Worker template, CSS design tokens/base rules, and zero-storage
   ES modules (`dom.js`, `i18n.js`, `api.js`, `pwa.js`).
 - `setup/` — shared device trust guide template, stylesheet, and localization catalog.
-- `media/` — **Solin Media** (`/remote/media/`), for browsing meeting/playlist media and
-  controlling projection playback.
+- `media/` — **Solin Media** (`/remote/media/`), for browsing meeting/playlist media,
+  controlling projection playback, routing scenes, and recording Program.
 - `timer/` — **Solin Timer** (`/remote/timer/`), a fullscreen-first meeting clock/timer display
   with authenticated part and schedule control.
 
@@ -117,6 +117,39 @@ session.
 - `GET /remote/media/api/ws` — unidirectional server-to-client WebSocket emitting atomic
   `session.snapshot` baseline followed by `catalog.snapshot`, `playback.snapshot`,
   `profile.snapshot`, `session.revoked`, and 20 s `heartbeat` frames.
+
+### Scenes
+
+With Scenes enabled, Media includes a `scenes` snapshot in bootstrap and `session.snapshot`
+and publishes later changes as `scenes.snapshot`. The snapshot carries the active scene
+`contextId` and `revision`, scene IDs and names, desired and applied scene per output,
+virtual camera health, recording status and elapsed time at publication, and
+server-authoritative capabilities. The browser advances the timer with its monotonic clock.
+
+`POST /remote/media/api/scenes/commands` uses Media session authentication, same origin,
+CSRF, and the idempotent UUID `commandId` envelope. Every command carries the observed
+`contextId` and `revision`. A stale command returns `scenes_stale`.
+
+- `select_scene` takes `sceneId` and `output` (`projection` or `virtual_camera`).
+- `set_virtual_camera` takes `enabled` and requires `confirmStop: true` to turn the
+  output off during a recording.
+- `start_recording` and `stop_recording` use the desktop recording configuration.
+
+With previews enabled, `GET /remote/media/api/scenes/previews` upgrades to a separate
+authenticated, same-origin WebSocket. Each client subscribes with
+`{type: "subscribe", contextId, subscriptionId, sceneIds}` and acknowledges a batch with
+`{type: "ack", sequence}`. A batch consists of a four-byte big-endian header length,
+a UTF-8 JSON header (`contextId`, `subscriptionId`, `sequence`, and
+`frames: [{sceneId, length}]`), and concatenated JPEGs in header order. A length of zero
+clears that scene's preview. Cards keep their latest image between samples. The stream
+retains one unacknowledged batch per client and coalesces newer frames per scene.
+An unacknowledged batch closes the preview connection after five seconds. Preview
+connections have their own limits of four clients per host and three per session.
+
+Clients subscribe to all visible scene cards, up to the scene collection's limit.
+The host combines requests for the same scene and rotates through the resulting set
+with up to sixteen scenes per sample. Images are at most 256×144 and 16 KiB each.
+Samples run at up to two per second, and capture stops without preview demand.
 
 ---
 

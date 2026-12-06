@@ -17,6 +17,7 @@ from solin.core.scenes.engine import (
     SceneEngineStatus,
 )
 from solin.core.scenes import process_engine
+from solin.core.scenes.idle import IdleScreenState
 from solin.core.scenes.ipc_protocol import SceneIpcEnvelope, SceneIpcMessageError
 from solin.core.scenes.process_engine import (
     SceneEngineCommandRejectedError,
@@ -346,7 +347,7 @@ def ready_process_engine(monkeypatch):
     engine._started = engine._ready = True
     engine._session_id = "session-1"
     engine._process_generation = "generation-1"
-    engine._last_received_monotonic = clock[0]
+    engine._last_control_progress_monotonic = clock[0]
     engine._publish_health(SceneEngineStatus.READY, "")
     sent = []
     monkeypatch.setattr(engine, "_write", lambda envelope, _process: sent.append(envelope))
@@ -550,6 +551,75 @@ def test_foreground_commands_keep_oldest_deadline_and_timeout_barrier(ready_proc
     assert not second.done()
     assert engine._last_command_timeout_monotonic == clock[0]
     assert engine._command_liveness_deadline() is None
+
+
+@pytest.mark.parametrize("side_traffic", ["none", "preview frames", "idle worker replies"])
+def test_side_traffic_does_not_delay_detection_of_a_stalled_control_loop(
+    ready_process_engine, monkeypatch, side_traffic,
+):
+    from solin.core.scenes.engine import REMOTE_SCENE_PREVIEWS_CHANNEL, FrameEgressReadyEvent
+
+    engine, _sent, clock = ready_process_engine
+    started = clock[0]
+    events = []
+    engine.subscribe(events.append)
+    commands = []
+    idle_updates = []
+
+    def write(request, _process):
+        if request.message_type == "hello":
+            engine._receive(replace(request, message_type="hello_ack", payload={
+                "local_cameras": False, "rtsp_cameras": False,
+                "hardware_compositing": False, "virtual_camera": False,
+                "program_recording": False, "audio_input_capture": False,
+                "system_audio_capture": False,
+            }), request.process_generation)
+        elif request.message_type == "set_idle_screen":
+            engine._receive(replace(request, message_type="ack", payload={
+                "applied": True, "error_code": "", "error_message": "",
+            }), request.process_generation)
+
+    def tick(_timeout):
+        clock[0] += 0.25
+        elapsed = clock[0] - started
+        if elapsed >= 6:
+            engine._stop_event.set()
+            return True
+        if not commands:
+            commands.append(_request_foreground(engine, request_id="stalled", deadline_ms=1700))
+            commands.append(_request_foreground(engine, request_id="queued", deadline_ms=3600))
+        if side_traffic == "preview frames":
+            engine._receive(SceneIpcEnvelope(
+                message_type="frame_egress_ready", request_id="preview", session_id=engine._session_id,
+                process_generation=engine._process_generation, sequence=0, document_revision=0,
+                deadline_monotonic_ms=int(clock[0] * 1000) + 1000,
+                payload={"channel_id": REMOTE_SCENE_PREVIEWS_CHANNEL, "generation": 1, "handle_token": "atlas"},
+            ), engine._process_generation)
+        elif side_traffic == "idle worker replies":
+            idle_updates.append(engine.set_idle_screen(
+                IdleScreenState(), request_id=f"idle-{elapsed}", sequence=1, deadline_ms=1000,
+            ))
+        return False
+
+    monkeypatch.setattr(process_engine.threading, "Thread", Mock())
+    monkeypatch.setattr(engine, "_launch_process", lambda _generation: Mock(poll=lambda: None))
+    monkeypatch.setattr(engine, "_terminate_process", Mock())
+    monkeypatch.setattr(engine, "_stop_process_gracefully", Mock())
+    monkeypatch.setattr(engine, "_write", write)
+    monkeypatch.setattr(engine._stop_event, "wait", tick)
+
+    engine._supervise(engine._config.hello_timeout_ms)
+
+    if side_traffic == "preview frames":
+        assert any(isinstance(event, FrameEgressReadyEvent) for event in events)
+    if side_traffic == "idle worker replies":
+        assert idle_updates and all(update.result().applied for update in idle_updates)
+    assert engine.health.status is SceneEngineStatus.FAILED
+    assert clock[0] - started <= engine._config.heartbeat_timeout_ms / 1000 + 0.25
+    with pytest.raises(SceneEngineRequestTimeoutError):
+        commands[0].result()
+    with pytest.raises(SceneEngineProcessError, match="generation ended"):
+        commands[1].result()
 
 
 def test_camera_metadata_response_still_completes_typed_request(ready_process_engine, metadata_type):

@@ -43,6 +43,7 @@ from ..core.remote_control.timer.state import RemoteTimerStateStore
 from ..core.timer.hand_alert import TimerHandAlert
 from ..styles.theme import current_theme_scheme
 from .remote_media_adapter import RemoteMediaAdapter, RemoteMediaAdapterDependencies
+from .remote_scenes_adapter import RemoteScenesAdapter, RemoteScenesDependencies
 from .remote_timer_adapter import RemoteTimerAdapter, RemoteTimerAdapterDependencies
 
 
@@ -78,6 +79,7 @@ class RemoteControlDependencies:
     projection_stop: Any
     timer_operations: TimerOperations
     timer_feature_flags: TimerRemoteFeatureFlags = DEFAULT_TIMER_REMOTE_FEATURE_FLAGS
+    scenes: RemoteScenesDependencies | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +153,13 @@ class RemoteControlController(QObject):
         self._media_adapter.snapshot_updated.connect(self._on_media_snapshot_updated)
         self._media_adapter.catalog_became_ready.connect(self.reconfigure)
         self._timer_adapter.snapshot_updated.connect(self._on_timer_snapshot_updated)
+        scenes = dependencies.scenes
+        self._scenes_adapter = (
+            RemoteScenesAdapter(scenes, self) if scenes is not None and scenes.flags.allow_scenes
+            else None
+        )
+        if self._scenes_adapter is not None:
+            self._scenes_adapter.snapshot_updated.connect(self._on_media_snapshot_updated)
 
         self._runtime_timer = QTimer(self)
         self._runtime_timer.setInterval(15_000)
@@ -200,6 +209,8 @@ class RemoteControlController(QObject):
         self._media_serving = False
         self._timer_serving = False
         self._media_adapter.stop()
+        if self._scenes_adapter is not None:
+            self._scenes_adapter.set_active(False)
         self._timer_adapter.stop()
         self._media_sessions.revoke_all()
         self._timer_sessions.revoke_all()
@@ -257,6 +268,8 @@ class RemoteControlController(QObject):
         timer_eligible = timer_requested and timer_creds_ok
 
         self._media_adapter.set_active(media_eligible)
+        if self._scenes_adapter is not None:
+            self._scenes_adapter.set_active(media_eligible)
         self._timer_adapter.set_active(timer_eligible)
 
         if not media_eligible and not timer_eligible:
@@ -367,6 +380,7 @@ class RemoteControlController(QObject):
             shared_assets_directory=shared_assets,
             localization_provider=lambda: self._media_localization,
             enabled_predicate=lambda: self._media_serving,
+            scenes=self._scenes_adapter.operations if self._scenes_adapter is not None else None,
         )
         timer_module = self._timer_adapter.build_http_module(
             sessions=self._timer_sessions,
@@ -636,6 +650,8 @@ class RemoteControlController(QObject):
         self._media_serving = False
         self._timer_serving = False
         self._media_adapter.set_active(False)
+        if self._scenes_adapter is not None:
+            self._scenes_adapter.set_active(False)
         self._timer_adapter.set_active(False)
         self._teardown_server_only()
 
@@ -652,6 +668,8 @@ class RemoteControlController(QObject):
 
     def _stop_server(self) -> bool:
         self._media_adapter.abort_pending_commands()
+        if self._scenes_adapter is not None:
+            self._scenes_adapter.abort_pending_commands()
         self._timer_adapter.abort_pending_commands()
         server = self._server
         if server is None:

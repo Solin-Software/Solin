@@ -38,6 +38,9 @@ export function createInitialState() {
     catalogStatus: "loading",
     catalogError: null,
     playback: EMPTY_PLAYBACK,
+    scenes: null,
+    scenesReceivedAt: null,
+    pendingSceneCommand: null,
     pendingCommands: new Set(),
   };
 }
@@ -78,7 +81,7 @@ export class Store {
   }
 }
 
-export function applyBootstrap(store, bootstrap) {
+export function applyBootstrap(store, bootstrap, receivedAt = performance.now()) {
   const profile = bootstrap.profile ?? {};
   const catalog = bootstrap.catalog ?? {
     catalogRevision: bootstrap.catalogRevision ?? 0,
@@ -104,8 +107,29 @@ export function applyBootstrap(store, bootstrap) {
     catalogStatus: "ready",
     catalogError: null,
     playback,
+    ...(state.serverInstanceId !== bootstrap.serverInstanceId ||
+      !(bootstrap.eventSequence < state.eventSequence)
+      ? withScenes(state, bootstrap.scenes, bootstrap.serverInstanceId, receivedAt)
+      : {}),
     selected: reconcileSelection(state.selected, catalog.collections),
   }));
+}
+
+export function withScenes(
+  state, snapshot, serverInstanceId = state.serverInstanceId, receivedAt = performance.now(),
+) {
+  const scenes = snapshot ?? null;
+  const sameServer = state.serverInstanceId === serverInstanceId;
+  if (scenes && sameServer && state.scenes?.contextId === scenes.contextId &&
+      state.scenes.revision > scenes.revision) return {};
+  return {
+    scenes,
+    scenesReceivedAt: scenes ? receivedAt : null,
+    activeTab: !scenes && state.activeTab === "scenes" ? "meetings" : state.activeTab,
+    pendingSceneCommand: sameServer && scenes?.contextId === state.scenes?.contextId
+      ? state.pendingSceneCommand
+      : null,
+  };
 }
 
 function reconcileSelection(selected, collections) {

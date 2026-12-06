@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from concurrent.futures import Future
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import json
+from itertools import chain
 import logging
 from pathlib import Path
 import re
 import ssl
 import threading
+import time
 from typing import Any, Final, Protocol, cast
 
 from aiohttp import WSCloseCode, WSMsgType, web
@@ -56,7 +59,8 @@ COMMAND_SHUTDOWN_TIMEOUT_SECONDS: Final = 5.0
 REQUEST_BODY_TIMEOUT_SECONDS: Final = 5.0
 WEBSOCKET_HEARTBEAT_SECONDS: Final = 20.0
 WEBSOCKET_CLOSE_TIMEOUT_SECONDS: Final = 0.25
-OPAQUE_ROUTE_ID: Final = re.compile(r"[A-Za-z0-9._~:-]{1,512}\Z")
+MAX_OPAQUE_ROUTE_ID_LENGTH: Final = 512
+OPAQUE_ROUTE_ID: Final = re.compile(rf"[A-Za-z0-9._~:-]{{1,{MAX_OPAQUE_ROUTE_ID_LENGTH}}}\Z")
 
 _MAX_LOGIN_HASHES: Final = 2
 _DEFAULT_MAX_AUTH_WEBSOCKETS: Final = 32
@@ -212,11 +216,14 @@ class ScopedRemoteHttpModule:
         self._web_assets: RemoteControlWebAssets | None = None
         self._auth_websockets: dict[web.WebSocketResponse, asyncio.Lock] = {}
         self._websocket_sessions: dict[web.WebSocketResponse, str] = {}
+        self._auxiliary_websocket_sessions: dict[web.WebSocketResponse, str] = {}
+        self._auxiliary_admission_lock = asyncio.Lock()
         self._websocket_reservations: dict[str, int] = {}
         self._websocket_reservation_count = 0
         self._publication_lock = asyncio.Lock()
         self._command_tasks: set[asyncio.Task[Any]] = set()
         self._event_sequence = 0
+        self._shutting_down = False
 
     @property
     def scope(self) -> RemoteScope:
@@ -238,6 +245,7 @@ class ScopedRemoteHttpModule:
 
     def bind_host(self, host: RemoteHostContext) -> None:
         self._host = host
+        self._shutting_down = False
         self._web_assets = RemoteControlWebAssets(
             self._assets_directory,
             installation_id=host.installation_id,
@@ -485,7 +493,7 @@ class ScopedRemoteHttpModule:
         )
         reserved_for_session = self._websocket_reservations.get(session_token, 0)
         if (
-            len(self._auth_websockets) + self._websocket_reservation_count
+            len(self._websocket_sessions) + self._websocket_reservation_count
             >= self._max_auth_websockets
         ):
             raise web.HTTPServiceUnavailable(text="WebSocket connection limit reached")
@@ -504,6 +512,62 @@ class ScopedRemoteHttpModule:
             0,
             self._websocket_reservation_count - 1,
         )
+
+    def require_websocket_session(self, request: web.Request) -> str:
+        self._require_enabled()
+        self._require_same_origin(request)
+        return self._require_session(request)
+
+    def websocket_session_timeout(self, session_token: str) -> float | None:
+        self._publish_expired_sessions()
+        if self._shutting_down or not self.is_enabled():
+            return None
+        session = self._sessions.resolve(session_token)
+        if session is None:
+            return None
+        remaining = min(session.idle_expires_at, session.absolute_expires_at) - time.monotonic()
+        # Resolve uses the store's own clock, which can be injected by callers.
+        if remaining <= 0:
+            return WEBSOCKET_HEARTBEAT_SECONDS
+        return min(remaining, WEBSOCKET_HEARTBEAT_SECONDS)
+
+    @asynccontextmanager
+    async def auxiliary_websocket(
+        self,
+        request: web.Request,
+        socket: web.WebSocketResponse,
+        session_token: str,
+        *,
+        per_session_limit: int,
+    ) -> AsyncIterator[bool]:
+        """Track an authenticated data socket without consuming a state socket slot."""
+        async with self._auxiliary_admission_lock:
+            if self._shutting_down:
+                raise web.HTTPServiceUnavailable()
+            self._require_enabled()
+            if self.websocket_session_timeout(session_token) is None:
+                raise web.HTTPUnauthorized()
+            if sum(
+                token == session_token for token in self._auxiliary_websocket_sessions.values()
+            ) >= per_session_limit:
+                raise web.HTTPTooManyRequests(text="Session auxiliary WebSocket limit reached")
+            await socket.prepare(request)
+            admitted = self.websocket_session_timeout(session_token) is not None
+            if admitted:
+                self._auxiliary_websocket_sessions[socket] = session_token
+        if not admitted:
+            await socket.close(code=4401, message=b"Session ended", drain=False)
+            yield False
+            return
+        try:
+            self._notify_inventory_changed()
+            yield True
+        finally:
+            self._auxiliary_websocket_sessions.pop(socket, None)
+            self._notify_inventory_changed()
+
+    def _registered_websockets(self) -> Iterator[tuple[web.WebSocketResponse, str]]:
+        return chain(self._websocket_sessions.items(), self._auxiliary_websocket_sessions.items())
 
     async def _send_auth(self, socket: web.WebSocketResponse, payload: JsonObject) -> None:
         await self._send_many_to_map(self._auth_websockets, socket, (payload,))
@@ -555,13 +619,17 @@ class ScopedRemoteHttpModule:
         return stale
 
     async def _close_session_websockets(self, session_token: str, reason: str) -> None:
-        sockets = [
+        state_sockets = [
             socket for socket, token in self._websocket_sessions.items() if token == session_token
         ]
-        if not sockets:
+        await asyncio.gather(*(
+            socket.close(code=4401, message=b"Session revoked", drain=False)
+            for socket, token in self._auxiliary_websocket_sessions.items() if token == session_token
+        ), return_exceptions=True)
+        if not state_sockets:
             return
         event = self._revocation_event(reason)
-        for socket in sockets:
+        for socket in state_sockets:
             try:
                 await self._send_auth(socket, event)
             except (TimeoutError, ConnectionError, RuntimeError) as error:
@@ -573,7 +641,7 @@ class ScopedRemoteHttpModule:
         if not self.is_enabled():
             return ()
         socket_counts: dict[str, int] = {}
-        for token in self._websocket_sessions.values():
+        for _, token in self._registered_websockets():
             snapshot = self._sessions.resolve(token)
             if snapshot is not None:
                 socket_counts[snapshot.management_id] = (
@@ -605,7 +673,7 @@ class ScopedRemoteHttpModule:
         return True
 
     async def revoke_all_sessions(self) -> int:
-        tokens = tuple(set(self._websocket_sessions.values()))
+        tokens = {token for _, token in self._registered_websockets()}
         revoked = self._sessions.revoke_all()
         for token in tokens:
             await self._close_session_websockets(token, "revoked_all")
@@ -613,11 +681,11 @@ class ScopedRemoteHttpModule:
         return revoked
 
     async def close_disabled_connections(self) -> None:
-        tokens = tuple(set(self._websocket_sessions.values()))
+        tokens = {token for _, token in self._registered_websockets()}
         self._sessions.revoke_all()
         for token in tokens:
             await self._close_session_websockets(token, "service_disabled")
-        remaining = tuple(self._auth_websockets)
+        remaining = tuple(socket for socket, _ in self._registered_websockets())
         if remaining:
             await asyncio.gather(
                 *(
@@ -660,6 +728,7 @@ class ScopedRemoteHttpModule:
                 break
 
     async def shutdown(self) -> None:
+        self._shutting_down = True
         await asyncio.gather(
             *(
                 socket.close(
@@ -667,7 +736,7 @@ class ScopedRemoteHttpModule:
                     message=b"Server shutting down",
                     drain=False,
                 )
-                for socket in tuple(self._auth_websockets)
+                for socket, _ in self._registered_websockets()
             ),
             return_exceptions=True,
         )

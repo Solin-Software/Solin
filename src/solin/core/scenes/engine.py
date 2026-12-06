@@ -14,6 +14,7 @@ from solin.core.scenes.model import (
     MAXIMUM_CAMERA_SOURCE_FPS,
     MAXIMUM_CAMERA_SOURCE_PIXELS,
     MAXIMUM_CAMERA_SOURCE_SHORT_EDGE,
+    MAX_SCENES,
     BusId,
     CameraMediaType,
     SceneDocument,
@@ -409,9 +410,12 @@ class LocalCameraDiscovery:
             raise ValueError("Pending local camera discovery cannot contain results")
 
 
-# Scene-render feeds the engine keeps by channel: the scenes panel's card atlas,
-# plus one per open scene window (``scene_window_channel``).
+# Scene-render feeds are independent of the graph snapshot.
 SCENE_THUMBNAILS_CHANNEL = "scene-thumbnails"
+REMOTE_SCENE_PREVIEWS_CHANNEL = "remote-scene-previews"
+MAX_REMOTE_SCENE_PREVIEW_WIDTH = 256
+MAX_REMOTE_SCENE_PREVIEW_HEIGHT = 144
+MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE = 16
 THUMBNAIL_FEED_CLOSING = "thumbnail_feed_closing"
 _SCENE_WINDOW_CHANNEL_PREFIX = "scene-window:"
 # A camera's own picture, fitted to the frame, for a preset's still image.
@@ -442,10 +446,22 @@ def is_scene_render_channel(channel_id: object) -> bool:
     """Whether ``channel_id`` names a render feed the engine may keep."""
     if not isinstance(channel_id, str) or not 0 < len(channel_id) <= 160:
         return False
-    if channel_id == SCENE_THUMBNAILS_CHANNEL or camera_still_camera_id(channel_id):
+    if channel_id in (SCENE_THUMBNAILS_CHANNEL, REMOTE_SCENE_PREVIEWS_CHANNEL) or camera_still_camera_id(channel_id):
         return True
     scene_id = channel_id.removeprefix(_SCENE_WINDOW_CHANNEL_PREFIX)
     return scene_id != channel_id and bool(scene_id) and scene_id.isprintable()
+
+
+def is_remote_scene_preview_layout(count: int, cell_width: int, cell_height: int) -> bool:
+    return (
+        type(count) is int and 0 < count <= MAX_SCENES
+        and type(cell_width) is int and 0 < cell_width <= MAX_REMOTE_SCENE_PREVIEW_WIDTH
+        and type(cell_height) is int and 0 < cell_height <= MAX_REMOTE_SCENE_PREVIEW_HEIGHT
+    )
+
+
+def remote_scene_preview_atlas_height(scene_count: int, cell_height: int) -> int:
+    return min(scene_count, MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE) * cell_height
 
 
 @dataclass(frozen=True, slots=True)
@@ -777,7 +793,7 @@ class EngineHealthEvent:
 
 @dataclass(frozen=True, slots=True)
 class FrameEgressReadyEvent:
-    """A frame egress published its first frame for one channel generation."""
+    """A frame egress published a frame for one channel generation."""
 
     channel_id: str
     generation: int

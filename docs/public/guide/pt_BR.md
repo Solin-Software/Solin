@@ -271,6 +271,9 @@ Cada aplicativo funciona no navegador e pode ser instalado separadamente para ac
 4. **Controle a projeção atual**
 
    A área Reproduzindo permanece sincronizada com o Solin. Use-a para pausar, retomar, avançar pelas mídias compatíveis, ajustar o áudio ou parar a projeção.
+5. **Controle as cenas e a gravação**
+
+   Abra **Cenas** para selecionar uma cena para a câmera virtual. Use **Saídas** para acrescentar os controles da projeção ou ligar e desligar a câmera virtual. O botão de gravação fica acima das cenas. A gravação é salva no computador em que o Solin está aberto.
 
 <!-- callout -->
 

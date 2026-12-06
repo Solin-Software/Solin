@@ -83,8 +83,8 @@ export class RemoteApi {
     return this.#request(path, { accept: "application/pdf", readSuccess: readPdf });
   }
 
-  async command(command) {
-    return this.#request("/commands", { method: "POST", body: command });
+  async command(command, path = "/commands") {
+    return this.#request(path, { method: "POST", body: command });
   }
 
   #captureCsrf(response) {

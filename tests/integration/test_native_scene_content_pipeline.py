@@ -29,6 +29,7 @@ from solin.controllers.content_frame_ingress_controller import (
 )
 from solin.controllers.scene_runtime_controller import SceneRuntimeController
 from solin.controllers.program_content_controller import ProgramContentController
+from solin.controllers.remote_scene_previews import _encode_atlas
 from solin.core.foundation.runtime_paths import ProfilePaths
 from solin.core.projection.application import ProjectionSession
 from solin.core.projection.image_framing import ImageTransform
@@ -40,12 +41,15 @@ from solin.core.scenes.content_frame_channel import (
 )
 from solin.core.scenes.content_frame_publisher import SharedMemoryContentPublisher
 from solin.core.scenes.engine import (
+    MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE,
+    REMOTE_SCENE_PREVIEWS_CHANNEL,
     FrameEgressReadyEvent,
     MediaPlaybackEvent,
     MediaVideoReadyEvent,
     SceneEngine,
     SceneEngineSnapshot,
     camera_still_channel,
+    remote_scene_preview_atlas_height,
     scene_window_channel,
 )
 from solin.core.scenes.libobs_engine import create_libobs_scene_engine
@@ -569,13 +573,15 @@ class _FontManager(QObject):
 _TRANSITION_CANVAS = (320, 180)
 
 
-def _create_native_transition_engine(tmp_path: Path) -> SubprocessSceneEngine:
+def _create_native_transition_engine(
+    tmp_path: Path, *, size: tuple[int, int] = _TRANSITION_CANVAS,
+) -> SubprocessSceneEngine:
     """Measure real transition delivery at bounded native render cost.
 
     Full HD geometry/readback and individual shader phases are qualified
     separately, independently of asynchronous egress delivery cadence.
     """
-    width, height = _TRANSITION_CANVAS
+    width, height = size
     script = tmp_path / "native_transition_engine.py"
     script.write_text(textwrap.dedent(f'''
         import sys
@@ -598,6 +604,91 @@ def _create_native_transition_engine(tmp_path: Path) -> SubprocessSceneEngine:
     '''), encoding="utf-8")
     config = create_libobs_scene_engine()._config
     return SubprocessSceneEngine(replace(config, arguments=(str(script),)))
+
+
+@pytest.mark.parametrize("scene_count", [2, MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE + 2])
+def test_remote_scene_atlas_preserves_aspect_cadence_and_independent_detach(
+    tmp_path: Path, scene_workspace_factory, qt_object_owner: QObject, scene_count: int,
+) -> None:
+    from io import BytesIO
+
+    paths = ProfilePaths.from_roots(
+        data_dir=tmp_path / "data", cache_dir=tmp_path / "cache", profile_id="remote-scene-atlas",
+    )
+    paths.ensure_dirs()
+    workspace = scene_workspace_factory(paths, seed_names=_seed_names())
+    scene_id = workspace.documents.document.scenes[0].id
+    magenta = SourceDefinition(
+        id="preview-subject", kind=SourceKind.COLOR, name="Subject",
+        configuration=ColorSourceConfig(color="#FF00FFFF"),
+    )
+    workspace.documents.add_source_layer(scene_id, magenta, SceneLayer(
+        id="preview-subject-layer", source_id=magenta.id, name="Subject", rect=NormalizedRect(),
+    ))
+    engine = _create_native_transition_engine(tmp_path, size=(320, 240))
+    runtime = SceneRuntimeController(workspace, ProjectionSession(), engine=engine, parent=qt_object_owner)
+    app = QCoreApplication.instance()
+    assert app is not None
+    scene_ids = (*[f"missing-scene-{index}" for index in range(scene_count - 1)], scene_id)
+    previews = _BgraEgress(
+        256, remote_scene_preview_atlas_height(scene_count, 144), channel_id=REMOTE_SCENE_PREVIEWS_CHANNEL,
+    )
+    local = _BgraEgress(160, 90, channel_id=scene_window_channel(scene_id))
+    edges: SimpleQueue[tuple[FrameEgressReadyEvent, float]] = SimpleQueue()
+
+    def observe(event):
+        if isinstance(event, FrameEgressReadyEvent) and event.channel_id == REMOTE_SCENE_PREVIEWS_CHANNEL:
+            edges.put((event, time.monotonic()))
+
+    unsubscribe = engine.subscribe(observe)
+    try:
+        runtime.start_engine()
+        assert _wait_for(lambda: bool(runtime.applied_scenes), application=app, timeout=15)
+        assert engine.set_thumbnail_egress(
+            local.descriptor, (scene_id,), 160, 90, request_id="local-feed",
+            sequence=runtime._next_sequence(), deadline_ms=10_000, channel_id=local.descriptor.channel_id,
+        ).result(15).applied
+        assert engine.set_thumbnail_egress(
+            previews.descriptor, scene_ids, 256, 144, request_id="remote-feed",
+            sequence=runtime._next_sequence(), deadline_ms=10_000, channel_id=REMOTE_SCENE_PREVIEWS_CHANNEL,
+        ).result(15).applied
+        first_event, first_at = edges.get(timeout=5)
+        assert first_event.handle_token == previews.descriptor.handle_token
+        assert first_event.generation == previews.descriptor.generation
+        frame = previews._reader.read_latest(atlas=True)
+        if scene_count > MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE:
+            assert frame is not None and frame.atlas_start_index == 0
+            assert (frame.width, frame.height) == (192, MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE * 144)
+            assert _encode_atlas(frame, scene_ids) == dict.fromkeys(scene_ids[:MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE], b"")
+            edges.get(timeout=5)
+            frame = previews._reader.read_latest(atlas=True)
+            assert frame is not None and frame.atlas_start_index == MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE
+        assert frame is not None and (frame.width, frame.height) == (192, 288)
+        frames = _encode_atlas(frame, scene_ids)
+        assert frames.keys() == set(scene_ids[-2:])
+        assert frames[scene_ids[-2]] == b"" and 0 < len(frames[scene_id]) <= 16 * 1024
+        with Image.open(BytesIO(frames[scene_id])) as image:
+            assert image.format == "JPEG" and image.size == (192, 144)
+            assert image.getpixel((96, 72)) == pytest.approx((255, 0, 255), abs=4)
+        if scene_count <= MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE:
+            edges.get(timeout=5)
+        _, third_at = edges.get(timeout=5)
+        assert third_at - first_at >= 0.9
+        assert engine.set_thumbnail_egress(
+            None, (), 0, 0, request_id="detach-remote-feed", sequence=runtime._next_sequence(),
+            deadline_ms=10_000, channel_id=REMOTE_SCENE_PREVIEWS_CHANNEL,
+        ).result(15).applied
+        while not edges.empty():
+            edges.get_nowait()
+        local._reader.read_latest()
+        assert _wait_for_pixel(local, x=80, y=45, expected=bytes((255, 0, 255, 255))) is not None
+        with pytest.raises(Empty):
+            edges.get(timeout=0.75)
+    finally:
+        unsubscribe()
+        runtime.close()
+        previews.close()
+        local.close()
 
 
 @pytest.mark.parametrize("pinned", [False, True], ids=["auto-routes", "pinned-other-scene"])

@@ -53,6 +53,9 @@ _EXTERNAL_NAME = struct.Struct("<64s")
 _FRAMING_SEQ_OFFSET = 112
 _FRAMING_OFFSET = 120
 _FRAMING = struct.Struct("<QIIddd??")
+# Mask (relative to the slice) and start index are part of the frame seqlock.
+_ATLAS_OFFSET = 168
+_ATLAS = struct.Struct("<II")
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +77,8 @@ class ContentFrame:
     stride: int
     media_epoch: int
     is_image: bool = False
+    atlas_valid_cells: int = 0
+    atlas_start_index: int = 0
 
 
 def _payload_bytes(width: int, height: int) -> int:
@@ -166,6 +171,8 @@ class SharedFrameChannelWriter:
         height: int | None = None,
         media_epoch: int = 0,
         is_image: bool = False,
+        atlas_valid_cells: int | None = None,
+        atlas_start_index: int = 0,
     ) -> None:
         """Publish one BGRA frame (tear-free via the seqlock).
 
@@ -181,6 +188,12 @@ class SharedFrameChannelWriter:
             raise ValueError("frame channel is closed")
         if isinstance(media_epoch, bool) or not isinstance(media_epoch, int) or not 0 <= media_epoch < 2**64:
             raise ValueError("media epoch must be a non-negative 64-bit integer")
+        if atlas_valid_cells is not None and (
+            type(atlas_valid_cells) is not int or not 0 <= atlas_valid_cells < 2**32
+        ):
+            raise ValueError("atlas valid cells must be a 32-bit bitmask")
+        if type(atlas_start_index) is not int or not 0 <= atlas_start_index < 2**32:
+            raise ValueError("atlas start index must be an unsigned 32-bit integer")
         frame_width = self._width if width is None else int(width)
         frame_height = self._height if height is None else int(height)
         stride = frame_width * 4 if stride is None else int(stride)
@@ -217,6 +230,7 @@ class SharedFrameChannelWriter:
         )
         struct.pack_into("<Q", buf, _EPOCH_OFFSET, media_epoch)
         struct.pack_into("<?", buf, _IMAGE_OFFSET, is_image)
+        _ATLAS.pack_into(buf, _ATLAS_OFFSET, atlas_valid_cells or 0, atlas_start_index)
         _EXTERNAL_NAME.pack_into(buf, _EXTERNAL_NAME_OFFSET, external.name.encode("ascii") if external else b"")
         if external is None:
             buf[_HEADER_SIZE:_HEADER_SIZE + count] = data[:count]
@@ -305,7 +319,7 @@ class SharedFrameChannelReader:
     def unlink(self) -> None:
         self._shm.unlink()
 
-    def read_latest(self) -> ContentFrame | None:
+    def read_latest(self, *, atlas: bool = False) -> ContentFrame | None:
         """Return the newest complete frame, or None if none/torn/already read."""
         buf = self._buf
         if buf is None:
@@ -316,6 +330,7 @@ class SharedFrameChannelReader:
         width, height, stride = struct.unpack_from("<III", buf, _DIMS_OFFSET)
         (media_epoch,) = struct.unpack_from("<Q", buf, _EPOCH_OFFSET)
         (is_image,) = struct.unpack_from("<?", buf, _IMAGE_OFFSET)
+        valid_cells, start_index = _ATLAS.unpack_from(buf, _ATLAS_OFFSET) if atlas else (0, 0)
         size = height * stride
         if not width or not height or stride < width * 4:
             return None
@@ -347,6 +362,8 @@ class SharedFrameChannelReader:
             data=data, width=int(width), height=int(height), stride=int(stride),
             media_epoch=media_epoch,
             is_image=is_image,
+            atlas_valid_cells=valid_cells,
+            atlas_start_index=start_index,
         )
 
     def read_image_framing(self) -> tuple[int, ContentImageFraming] | None:

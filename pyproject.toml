@@ -134,6 +134,8 @@ include = [
     "src/solin/controllers/qt_command_bridge.py",
     "src/solin/controllers/remote_control_controller.py",
     "src/solin/controllers/remote_media_adapter.py",
+    "src/solin/controllers/remote_scene_previews.py",
+    "src/solin/controllers/remote_scenes_adapter.py",
     "src/solin/controllers/remote_timer_adapter.py",
     "src/solin/controllers/zoom_meeting_controller.py",
     "src/solin/core/foundation",

@@ -271,6 +271,9 @@ Each app works in the browser and can be installed separately for quick access f
 4. **Control the current projection**
 
    The playback area stays synchronized with Solin. Use it to pause, resume, move through supported media, adjust audio, or stop the projection.
+5. **Control scenes and recording**
+
+   Open **Scenes** to select a scene for the virtual camera. Use **Outputs** to add projection controls or turn the virtual camera on or off. Use the recording button above the scenes. Recordings are saved on the computer running Solin.
 
 <!-- callout -->
 

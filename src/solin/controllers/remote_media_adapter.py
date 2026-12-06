@@ -53,6 +53,7 @@ from ..core.remote_control.media.contracts import (
     StopCommand,
 )
 from ..core.remote_control.media.http import MediaRemoteDependencies, MediaRemoteHttpModule
+from ..core.remote_control.media.scenes import SceneRemoteOperations
 from ..core.remote_control.media.state import ProjectionCommandSession, RemoteControlStateStore
 from ..core.remote_control.media.thumbnails import (
     private_media_thumbnail_source,
@@ -201,6 +202,7 @@ class RemoteMediaAdapter(QObject):
         shared_assets_directory: Path | None,
         localization_provider: LocalizationProvider,
         enabled_predicate: Callable[[], bool],
+        scenes: SceneRemoteOperations | None = None,
     ) -> MediaRemoteHttpModule:
         self._state.rotate_server_instance()
         return MediaRemoteHttpModule(
@@ -220,6 +222,7 @@ class RemoteMediaAdapter(QObject):
                 collection_thumbnail_handler=self._load_collection_thumbnail,
                 profile_id=self._dependencies.active_profile_id,
                 profile_name=self._dependencies.active_profile_name,
+                scenes=scenes,
             )
         )
 
