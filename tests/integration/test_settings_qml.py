@@ -912,6 +912,26 @@ def test_remote_qr_keeps_the_address_usable_when_generation_fails(create_view, t
     assert view.warnings == []
 
 
+def _tab_to_remote_qr_copy(widget, copy):
+    for _ in range(4):
+        if copy.hasActiveFocus():
+            return
+        key_click(widget, Qt.Key.Key_Tab)
+    assert copy.hasActiveFocus()
+
+
+def _wait_for_copy_in_viewport(copy, viewport):
+    wait_until(
+        lambda: viewport.boundingRect().adjusted(-1, -1, 1, 1).contains(
+            copy.mapRectToItem(viewport, copy.boundingRect())
+        ),
+        description=lambda: (
+            f"the copy button to fit in {viewport.boundingRect()}. "
+            f"Actual bounds: {copy.mapRectToItem(viewport, copy.boundingRect())}"
+        ),
+    )
+
+
 @pytest.mark.usefixtures("all_controls_tab_focus")
 @pytest.mark.parametrize("destination", ["setup", "media", "timer"])
 def test_remote_qr_copy_confirmation_is_local_and_resets(create_view, destination):
@@ -929,13 +949,9 @@ def test_remote_qr_copy_confirmation_is_local_and_resets(create_view, destinatio
     assert field.property("text") == address
 
     # Tabs can reach the copy button and reveal it even in a short window.
-    for _ in range(4):
-        if copy.hasActiveFocus():
-            break
-        key_click(view.widget, Qt.Key.Key_Tab)
-    assert copy.hasActiveFocus()
+    _tab_to_remote_qr_copy(view.widget, copy)
+    _wait_for_copy_in_viewport(copy, viewport)
     copy_bounds = copy.mapRectToItem(viewport, copy.boundingRect())
-    assert viewport.boundingRect().adjusted(-1, -1, 1, 1).contains(copy_bounds)
     idle_label = copy.property("displayedText")
     geometry = (dialog.property("height"), viewport.property("contentY"), copy_bounds)
 
@@ -978,6 +994,26 @@ def test_remote_qr_copy_confirmation_is_local_and_resets(create_view, destinatio
     _settle(view)
     assert not dialog.property("visible")
     assert domain.calls[len(calls):] == [("closeQr",)]
+    assert view.warnings == []
+
+
+@pytest.mark.usefixtures("all_controls_tab_focus")
+def test_remote_setup_reveals_focused_copy_after_layout_reflow(create_view):
+    view = create_view(width=470, height=380)
+    view.domains["remote"].publish(qrDestination="setup", qrAddress=REMOTE_SETUP_URL)
+    _settle(view)
+
+    window_root = view.widget.quickWindow().contentItem()
+    copy = _find(window_root, "addressQrCopy")
+    viewport = _find(window_root, "addressQrViewport")
+    _tab_to_remote_qr_copy(view.widget, copy)
+    _wait_for_copy_in_viewport(copy, viewport)
+
+    # Rewrap the setup instructions while keeping the window height fixed.
+    view.widget.resize(360, 380)
+    _settle(view)
+    assert copy.hasActiveFocus()
+    _wait_for_copy_in_viewport(copy, viewport)
     assert view.warnings == []
 
 

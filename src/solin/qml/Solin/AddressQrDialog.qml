@@ -82,26 +82,26 @@ Dialog {
             flickableDirection: Flickable.VerticalFlick
 
             function revealFocusedItem() {
+                if (!dialog.opened)
+                    return
                 const window = viewport.Window.window
                 const focused = window && window.activeFocusItem
                 let ancestor = focused
                 while (ancestor && ancestor !== body)
                     ancestor = ancestor.parent
-                if (!ancestor || !dialog.opened)
-                    return
-                const top = focused.mapToItem(body, 0, 0).y
-                const bottom = top + focused.height
-                if (top < contentY)
-                    contentY = top
-                else if (bottom > contentY + height)
-                    contentY = Math.min(top, bottom - height)
+                if (ancestor)
+                    viewport.positionViewAtChild(focused, Flickable.Contain)
             }
 
+            // Reflow can move the focused control without changing the viewport height.
+            onWidthChanged: Qt.callLater(revealFocusedItem)
             onHeightChanged: Qt.callLater(revealFocusedItem)
+            onContentHeightChanged: Qt.callLater(revealFocusedItem)
 
             Connections {
                 target: viewport.Window.window
-                function onActiveFocusItemChanged() { viewport.revealFocusedItem() }
+                enabled: dialog.opened
+                function onActiveFocusItemChanged() { Qt.callLater(viewport.revealFocusedItem) }
             }
 
             ScrollBar.vertical: AppScrollBar {
