@@ -17,12 +17,12 @@ import uuid
 
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
+
 
 pytestmark = [
-    pytest.mark.integration,
     pytest.mark.skipif(sys.platform != "win32", reason="Windows virtual camera"),
 ]
-_ROOT = Path(__file__).resolve().parents[2]
 _REPORT = "VIRTUAL_CAMERA_REPORT="
 
 
@@ -37,7 +37,7 @@ def test_filter_qualification_preserves_broker_ownership(architecture):
 
     from solin.core.scenes.windows_vcam_identity import current_user_broker_pipe_name
 
-    directory = _ROOT / "build" / "native" / f"virtual-camera-{architecture}"
+    directory = REPO_ROOT / "build" / "native" / f"virtual-camera-{architecture}"
     harness = directory / "Release" / "solin-virtual-camera-filter-tests.exe"
     production = directory / "Release" / "solin-virtual-camera.dll"
     isolated = directory / "test" / "Release" / "solin-virtual-camera.dll"
@@ -84,13 +84,14 @@ def test_filter_qualification_preserves_broker_ownership(architecture):
 @pytest.mark.parametrize("architecture", ["x64", "x86"])
 @pytest.mark.skipif(importlib.util.find_spec("pylibobs") is None, reason="libobs required")
 def test_native_output_recovers_after_publication_stalls(architecture):
-    probe = (_ROOT / "build" / "native" / f"virtual-camera-{architecture}" / "Release"
+    probe = (REPO_ROOT / "build" / "native" / f"virtual-camera-{architecture}" / "Release"
              / "solin-virtual-camera-broker-probe.exe")
     if not probe.is_file():
         pytest.skip("Build the Release virtual-camera qualification targets first")
     result = subprocess.run(
-        [sys.executable, "-B", "-X", "faulthandler", str(Path(__file__).resolve()), str(probe)],
-        cwd=_ROOT, capture_output=True, text=True, timeout=30, check=False,
+        [sys.executable, "-B", "-X", "faulthandler", "-m", __name__, str(probe)],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=30, check=False,
     )
     output = result.stdout + result.stderr
     assert result.returncode == 0, output[-16000:]

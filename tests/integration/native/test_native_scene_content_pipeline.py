@@ -1,17 +1,15 @@
 from __future__ import annotations
 import time
-import struct
 import re
 import json
 import statistics
 import subprocess
 import sys
 import textwrap
-from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from pprint import pformat
 from queue import Empty, SimpleQueue
@@ -33,12 +31,9 @@ from solin.controllers.remote_scene_previews import _encode_atlas
 from solin.core.foundation.runtime_paths import ProfilePaths
 from solin.core.projection.application import ProjectionSession
 from solin.core.projection.image_framing import ImageTransform
-from solin.controllers.shared_memory_preview_egress import SharedMemoryPreviewEgressController
 from solin.core.scenes.content_frame_channel import (
     ContentFrame,
     SharedFrameChannelReader,
-    SharedFrameChannelWriter,
-    _SEQ_OFFSET,
 )
 from solin.core.scenes.content_frame_publisher import SharedMemoryContentPublisher
 from solin.core.scenes.engine import (
@@ -72,125 +67,8 @@ from solin.core.scenes.model import (
     VideoPixelFormat,
 )
 from solin.core.scenes.presets import SceneSeedNames, create_default_scene_document
-
-
-@dataclass(frozen=True, slots=True)
-class _BgraFrame:
-    sequence: int
-    width: int
-    height: int
-    pixels: bytes
-    pixel_format: VideoPixelFormat = VideoPixelFormat.BGRA
-
-
-@dataclass(slots=True)
-class _PixelWaitProbe:
-    read_attempts: int = 0
-    read_timeouts: int = 0
-    frames: int = 0
-    last_frame: _BgraFrame | None = None
-    empty_reads: Counter[str] = field(default_factory=Counter)
-    channel_samples: deque[tuple[int, int, int]] = field(default_factory=lambda: deque(maxlen=8))
-    read_total_ms: float = 0.0
-    read_maximum_ms: float = 0.0
-
-    def read_latest(self, subscriber: _BgraEgress) -> _BgraFrame | None:
-        self.read_attempts += 1
-        sequence_before = subscriber.channel_sequence()
-        started = time.perf_counter()
-        timed_out = False
-        try:
-            candidate = subscriber.read_latest()
-        except TimeoutError:
-            self.read_timeouts += 1
-            timed_out = True
-            candidate = None
-        elapsed_ms = (time.perf_counter() - started) * 1000
-        self.read_total_ms += elapsed_ms
-        self.read_maximum_ms = max(self.read_maximum_ms, elapsed_ms)
-        if candidate is not None:
-            self.frames += 1
-            self.last_frame = candidate
-        else:
-            sequence_after = subscriber.channel_sequence()
-            last_delivered = subscriber._reader._last_seq
-            sample = (sequence_before, sequence_after, last_delivered)
-            if not self.channel_samples or self.channel_samples[-1] != sample:
-                self.channel_samples.append(sample)
-            # These snapshots bracket the public read, not its internal copy.
-            # A stable unmatched header does not prove why that copy was rejected.
-            if timed_out:
-                return None
-            if sequence_before != sequence_after:
-                reason = "header_changed_during_read"
-            elif sequence_before == 0:
-                reason = "not_published"
-            elif sequence_before & 1:
-                reason = "observed_odd_sequence"
-            elif sequence_before == last_delivered:
-                reason = "already_delivered"
-            else:
-                reason = "stable_unaccepted"
-            self.empty_reads[reason] += 1
-        return candidate
-
-    def observation(self, *, aspect_ratio: bool = False) -> dict[str, object]:
-        frame = self.last_frame
-        points = ((200, 900), (200, 200), (1700, 200), (1700, 900), (1200, 700))
-        if aspect_ratio and frame is not None:
-            points = ((frame.width // 2, frame.height // 2), (0, frame.height // 2),
-                      (239, frame.height // 2), (240, frame.height // 2),
-                      (1679, frame.height // 2), (1680, frame.height // 2),
-                      (frame.width - 1, frame.height // 2))
-        return {
-            "read_attempts": self.read_attempts,
-            "read_timeouts": self.read_timeouts,
-            "frames": self.frames,
-            "read_total_ms": round(self.read_total_ms, 3),
-            "read_maximum_ms": round(self.read_maximum_ms, 3),
-            "empty_reads": dict(self.empty_reads),
-            "channel_samples_before_after_last": list(self.channel_samples),
-            "last_frame": None if frame is None else {
-                "sequence": frame.sequence,
-                "size": (frame.width, frame.height),
-                "pixels": [
-                    (x, y, _bgra_pixel(frame, x, y).hex())
-                    for x, y in points
-                ],
-            },
-        }
-
-
-class _BgraEgress:
-    """Observe the app-owned libobs egress without depending on Qt dispatch."""
-
-    def __init__(self, width: int, height: int, *, channel_id: str) -> None:
-        self._controller = SharedMemoryPreviewEgressController(width, height, channel_id=channel_id)
-        descriptor = self._controller.descriptor
-        assert descriptor is not None
-        self.descriptor = descriptor
-        self._reader = SharedFrameChannelReader(descriptor.handle_token, width, height)
-
-    def read_latest(self) -> _BgraFrame | None:
-        frame = self._reader.read_latest()
-        if frame is None:
-            return None
-        assert frame.stride == frame.width * 4
-        return _BgraFrame(
-            sequence=self._reader._last_seq,
-            width=frame.width,
-            height=frame.height,
-            pixel_format=VideoPixelFormat.BGRA,
-            pixels=frame.data,
-        )
-
-    def channel_sequence(self) -> int:
-        assert self._reader._buf is not None
-        return struct.unpack_from("<Q", self._reader._buf, _SEQ_OFFSET)[0]
-
-    def close(self) -> None:
-        self._reader.close()
-        self._controller.close()
+from tests._paths import REPO_ROOT, checkout_python_env
+from tests.fixtures.frame_probe import BgraEgress, BgraFrame, PixelWaitProbe, bgra_pixel
 
 
 def _wait_for(
@@ -209,11 +87,6 @@ def _wait_for(
     return False
 
 
-def _bgra_pixel(frame: _BgraFrame, x: int, y: int) -> bytes:
-    offset = (y * frame.width + x) * 4
-    return frame.pixels[offset : offset + 4]
-
-
 def _program_pixel_matches(pixel: bytes, expected: bytes) -> bool:
     # The main mix uses limited-range NV12; its BGRA mirror has the rounding
     # error of an RGB -> YUV -> RGB conversion. Editor BGRA stays lossless.
@@ -224,7 +97,7 @@ def _program_pixel_matches(pixel: bytes, expected: bytes) -> bool:
 
 @contextmanager
 def _record_program_centers(
-    subscriber: _BgraEgress,
+    subscriber: BgraEgress,
 ) -> Iterator[list[tuple[int, bytes]]]:
     """Observe egress while the control thread waits for prepare/Take replies."""
     samples: list[tuple[int, bytes]] = []
@@ -256,15 +129,15 @@ def _record_program_centers(
 
 
 def _wait_for_pixel(
-    subscriber: _BgraEgress,
+    subscriber: BgraEgress,
     *,
     x: int,
     y: int,
     expected: bytes,
     after_sequence: int = 0,
     timeout: float = 5.0,
-    probe: _PixelWaitProbe | None = None,
-) -> _BgraFrame | None:
+    probe: PixelWaitProbe | None = None,
+) -> BgraFrame | None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -272,7 +145,7 @@ def _wait_for_pixel(
         except TimeoutError:
             candidate = None
         if candidate is not None and candidate.sequence > after_sequence:
-            if _bgra_pixel(candidate, x, y) == expected:
+            if bgra_pixel(candidate, x, y) == expected:
                 return candidate
         time.sleep(1 / 120)
     return None
@@ -422,57 +295,8 @@ def _engine_observation(engine: SceneEngine) -> dict[str, object]:
     return observation
 
 
-def test_pixel_wait_probe_distinguishes_idle_writer_odd_sequence_and_read_timeout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    egress = _BgraEgress(16, 16, channel_id="pixel-wait-probe")
-    try:
-        writer = SharedFrameChannelWriter(
-            16, 16, name=egress.descriptor.handle_token, create=False,
-        )
-        try:
-            probe = _PixelWaitProbe()
-            assert probe.read_latest(egress) is None
-            payload = bytes((0xE0, 0x40, 0x20, 0xFF)) * (16 * 16)
-            for _ in range(12):
-                writer.write(payload)
-                assert probe.read_latest(egress) is not None
-                assert probe.read_latest(egress) is None
-            assert writer._buf is not None
-            struct.pack_into("<Q", writer._buf, _SEQ_OFFSET, 25)
-            assert probe.read_latest(egress) is None
-
-            def timed_out():
-                raise TimeoutError("Injected IPC read timeout")
-
-            with monkeypatch.context() as patch:
-                patch.setattr(egress._reader, "read_latest", timed_out)
-                assert probe.read_latest(egress) is None
-
-            observation = probe.observation()
-            assert probe.read_attempts == 27
-            assert probe.read_timeouts == 1
-            assert probe.frames == 12
-            assert observation["empty_reads"] == {
-                "not_published": 1, "already_delivered": 12, "observed_odd_sequence": 1,
-            }
-            assert len(probe.channel_samples) == 8
-            assert probe.channel_samples[-1] == (25, 25, 24)
-            assert probe.last_frame is not None
-            assert probe.last_frame.sequence == 24
-            assert probe.last_frame.pixels == payload
-            message = pformat(observation, width=120)
-            assert "(25, 25, 24)" in message
-            assert "observed_odd_sequence" in message
-            assert "..." not in message
-        finally:
-            writer.close()
-    finally:
-        egress.close()
-
-
 def _wait_for_clean_aspect_transition(
-    subscriber: _BgraEgress,
+    subscriber: BgraEgress,
     *,
     ingress: ContentFrameIngressController,
     engine: SceneEngine,
@@ -482,8 +306,8 @@ def _wait_for_clean_aspect_transition(
     next_center: bytes,
     next_edge: bytes,
     timeout: float = 5.0,
-) -> _BgraFrame:
-    probe = _PixelWaitProbe()
+) -> BgraFrame:
+    probe = PixelWaitProbe()
 
     def observation() -> dict[str, object]:
         return {
@@ -501,8 +325,8 @@ def _wait_for_clean_aspect_transition(
         if candidate is None:
             time.sleep(1 / 240)
             continue
-        center = _bgra_pixel(candidate, candidate.width // 2, candidate.height // 2)
-        edge = _bgra_pixel(candidate, 0, candidate.height // 2)
+        center = bgra_pixel(candidate, candidate.width // 2, candidate.height // 2)
+        edge = bgra_pixel(candidate, 0, candidate.height // 2)
         if center == previous_center:
             assert edge == previous_edge, (
                 "the previous raster was rendered with the next sample's geometry\n"
@@ -631,10 +455,10 @@ def test_remote_scene_atlas_delivers_all_slices_and_detaches_independently(
     app = QCoreApplication.instance()
     assert app is not None
     scene_ids = (*[f"missing-scene-{index}" for index in range(scene_count - 1)], scene_id)
-    previews = _BgraEgress(
+    previews = BgraEgress(
         256, remote_scene_preview_atlas_height(scene_count, 144), channel_id=REMOTE_SCENE_PREVIEWS_CHANNEL,
     )
-    local = _BgraEgress(160, 90, channel_id=scene_window_channel(scene_id))
+    local = BgraEgress(160, 90, channel_id=scene_window_channel(scene_id))
     edges: SimpleQueue[FrameEgressReadyEvent] = SimpleQueue()
 
     def observe(event):
@@ -716,16 +540,16 @@ def test_thumbnail_only_applies_image_opened_before_its_feed(
     engine = _create_native_transition_engine(tmp_path)
     ingress = ContentFrameIngressController(canvas_width=320, canvas_height=180)
     ingress.set_enabled(False)
-    thumbnails = _BgraEgress(160, 90, channel_id="solin-thumbnails")
+    thumbnails = BgraEgress(160, 90, channel_id="solin-thumbnails")
     controller = SceneRuntimeController(workspace, projection, engine=engine, parent=qt_object_owner)
     controller.content_ingress_demand_changed.connect(ingress.set_enabled)
     application = QCoreApplication.instance()
     assert application is not None
-    probe = _PixelWaitProbe()
+    probe = PixelWaitProbe()
 
     def thumbnail_is_green() -> bool:
         frame = probe.read_latest(thumbnails)
-        return frame is not None and _bgra_pixel(frame, 80, 45) == bytes((0, 255, 0, 255))
+        return frame is not None and bgra_pixel(frame, 80, 45) == bytes((0, 255, 0, 255))
 
     try:
         controller.set_content_ingress(ingress.descriptor)
@@ -785,15 +609,15 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
         publisher_factory=SharedMemoryContentPublisher,
         canvas_width=_TRANSITION_CANVAS[0], canvas_height=_TRANSITION_CANVAS[1],
     )
-    program = _BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
+    program = BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
     scene_ids = tuple(scene.id for scene in workspace.documents.document.scenes)
     thumbnails = (
-        _BgraEgress(160, 90 * len(scene_ids), channel_id="solin-thumbnails")
+        BgraEgress(160, 90 * len(scene_ids), channel_id="solin-thumbnails")
         if preview_content != "none" else None
     )
     # A scene window's feed runs beside the card atlas, at its own size.
     window_feed = (
-        _BgraEgress(320, 180, channel_id=scene_window_channel(content_scene_id))
+        BgraEgress(320, 180, channel_id=scene_window_channel(content_scene_id))
         if preview_content == "thumbnails" else None
     )
     projection = ProjectionSession()
@@ -808,12 +632,12 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
     controller = SceneRuntimeController(workspace, projection, engine=engine, parent=qt_object_owner)
     application = QCoreApplication.instance()
     assert application is not None
-    probe = _PixelWaitProbe()
+    probe = PixelWaitProbe()
 
     def green_on_air() -> bool:
         frame = probe.read_latest(program)
         return frame is not None and _program_pixel_matches(
-            _bgra_pixel(frame, frame.width // 2, frame.height // 2), bytes((0, 255, 0, 255)),
+            bgra_pixel(frame, frame.width // 2, frame.height // 2), bytes((0, 255, 0, 255)),
         )
 
     try:
@@ -930,7 +754,7 @@ def test_a_source_still_shows_that_source_alone(
         rect=NormalizedRect(x=0.7, y=0.7, width=0.2, height=0.2),
     ))
     engine = _create_native_transition_engine(tmp_path)
-    still = _BgraEgress(320, 180, channel_id=camera_still_channel(magenta.id))
+    still = BgraEgress(320, 180, channel_id=camera_still_channel(magenta.id))
     controller = SceneRuntimeController(workspace, ProjectionSession(), engine=engine, parent=qt_object_owner)
     application = QCoreApplication.instance()
     assert application is not None
@@ -944,7 +768,7 @@ def test_a_source_still_shows_that_source_alone(
         ).result(15).applied
         assert _wait_for_pixel(still, x=160, y=90, expected=bytes((255, 0, 255, 255))) is not None
         # A source no scene shows cannot be pictured.
-        ghost = _BgraEgress(320, 180, channel_id=camera_still_channel("ghost"))
+        ghost = BgraEgress(320, 180, channel_id=camera_still_channel("ghost"))
         try:
             refused = engine.set_thumbnail_egress(
                 ghost.descriptor, ("ghost",), 320, 180, request_id="ghost-still",
@@ -1011,9 +835,9 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
         publisher_factory=SharedMemoryContentPublisher,
         canvas_width=_TRANSITION_CANVAS[0], canvas_height=_TRANSITION_CANVAS[1],
     )
-    program = _BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
+    program = BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
     scene_ids = tuple(scene.id for scene in workspace.documents.document.scenes)
-    thumbnails = _BgraEgress(160, 90 * len(scene_ids), channel_id="solin-thumbnails")
+    thumbnails = BgraEgress(160, 90 * len(scene_ids), channel_id="solin-thumbnails")
     projection = ProjectionSession()
     unsubscribe_projection = projection.subscribe(
         lambda: ingress.begin_presentation(projection.presentation_session_id)
@@ -1027,14 +851,14 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
     controller.transition_fallback.connect(fallbacks.append)
     application = QCoreApplication.instance()
     assert application is not None
-    probe = _PixelWaitProbe()
+    probe = PixelWaitProbe()
     close_latencies_ms: list[float] = []
     destination_latencies_ms: list[float] = []
 
     def program_is_color(expected: bytes, after_sequence: int) -> bool:
         frame = probe.read_latest(program)
         return frame is not None and frame.sequence > after_sequence and _program_pixel_matches(
-            _bgra_pixel(frame, frame.width // 2, frame.height // 2),
+            bgra_pixel(frame, frame.width // 2, frame.height // 2),
             expected,
         )
 
@@ -1155,10 +979,10 @@ def test_video_auto_switch_reaches_program_without_app_decoded_frames(
                     nonlocal animation_origin
                     frame = probe.read_latest(program)
                     if frame is None or not _program_pixel_matches(
-                        _bgra_pixel(frame, frame.width // 2, frame.height // 2), expected,
+                        bgra_pixel(frame, frame.width // 2, frame.height // 2), expected,
                     ):
                         return False
-                    pixel = _bgra_pixel(frame, frame.width // 8, frame.height // 8)
+                    pixel = bgra_pixel(frame, frame.width // 8, frame.height // 8)
                     if animation_origin is None:
                         animation_origin = pixel
                     # Exclude limited-range conversion rounding from the motion check.
@@ -1317,7 +1141,7 @@ def test_slow_native_video_loading_preserves_image_then_updates_every_bus(
     ingress = ContentFrameIngressController(publisher_factory=SharedMemoryContentPublisher,
                                            canvas_width=_TRANSITION_CANVAS[0],
                                            canvas_height=_TRANSITION_CANVAS[1])
-    program = _BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
+    program = BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
     projection = ProjectionSession()
     unsubscribe = projection.subscribe(lambda: ingress.begin_presentation(projection.presentation_session_id))
     controller = SceneRuntimeController(workspace, projection, engine=engine, parent=qt_object_owner)
@@ -1337,7 +1161,7 @@ def test_slow_native_video_loading_preserves_image_then_updates_every_bus(
 
     def is_color(output, expected):
         frame = output.read_latest()
-        return frame is not None and _program_pixel_matches(_bgra_pixel(frame, 160, 90), expected)
+        return frame is not None and _program_pixel_matches(bgra_pixel(frame, 160, 90), expected)
 
     try:
         controller.set_content_ingress(ingress.descriptor)
@@ -1404,7 +1228,7 @@ def test_replacing_native_video_preserves_the_outgoing_picture_during_dissolve(
                 image.close()
         paths.append(path)
     engine = _create_native_transition_engine(tmp_path)
-    program = _BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
+    program = BgraEgress(*_TRANSITION_CANVAS, channel_id="solin-program")
     document, scene = _content_document()
     sequence = 1
     take_latencies_ms = []
@@ -1433,7 +1257,7 @@ def test_replacing_native_video_preserves_the_outgoing_picture_during_dissolve(
     def is_color(color: bytes):
         frame = program.read_latest()
         return frame is not None and _program_pixel_matches(
-            _bgra_pixel(frame, frame.width // 2, frame.height // 2), color,
+            bgra_pixel(frame, frame.width // 2, frame.height // 2), color,
         )
 
     try:
@@ -1490,7 +1314,6 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
     tmp_path: Path, local: bool, autoplay: bool,
 ) -> None:
     """Observe native destruction, not just Python bookkeeping or noisy RSS."""
-    from tests._paths import REPO_ROOT
 
     path = tmp_path / "retirement.gif"
     images = [Image.new("RGB", (160, 90), "red") for _ in range(40)]
@@ -1517,7 +1340,6 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
         from solin.core.scenes.ipc_protocol import SceneIpcEnvelope
         from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
 
-        sys.path.insert(0, sys.argv[4])
         from tests._http import ThreadingLoopbackHTTPServer
 
         lib = get_lib()
@@ -1697,7 +1519,8 @@ def test_retired_native_presentations_unload_inputs_and_release_scenes(
     '''), encoding="utf-8")
     try:
         result = subprocess.run(
-            [sys.executable, str(script), str(path), str(local), str(autoplay), str(REPO_ROOT)],
+            [sys.executable, str(script), str(path), str(local), str(autoplay)],
+            env=checkout_python_env(),
             capture_output=True, text=True,
             errors="replace", timeout=45,
         )
@@ -1723,8 +1546,8 @@ def test_return_to_cached_content_never_publishes_the_previous_presentation(
         canvas_height=1080,
     )
     descriptor = ingress.descriptor
-    preview = _BgraEgress(1920, 1080, channel_id="solin-preview")
-    program = _BgraEgress(1920, 1080, channel_id="solin-program")
+    preview = BgraEgress(1920, 1080, channel_id="solin-preview")
+    program = BgraEgress(1920, 1080, channel_id="solin-program")
     document, content_scene = _content_document()
     away_scene = next(
         scene
@@ -1757,7 +1580,7 @@ def test_return_to_cached_content_never_publishes_the_previous_presentation(
     unsubscribe = engine.subscribe(on_engine_event)
     prepare_latencies: list[float] = []
     take_latencies: list[float] = []
-    program_probe = _PixelWaitProbe()
+    program_probe = PixelWaitProbe()
     sequence = 1
 
     def prepare(
@@ -1800,7 +1623,7 @@ def test_return_to_cached_content_never_publishes_the_previous_presentation(
         if prepared.scene_id == content_scene.id:
             take_latencies.append((time.monotonic() - started_at) * 1000)
 
-    def program_matches(match: Callable[[_BgraFrame, int, int], bool]) -> bool:
+    def program_matches(match: Callable[[BgraFrame, int, int], bool]) -> bool:
         frame = program_probe.read_latest(program)
         return frame is not None and match(frame, frame.width // 2, frame.height // 2)
 
@@ -1860,7 +1683,7 @@ def test_return_to_cached_content_never_publishes_the_previous_presentation(
             assert _wait_for(
                 lambda: program_matches(
                     lambda frame, x, y: _program_pixel_matches(
-                        _bgra_pixel(frame, x, y), retained_pixel
+                        bgra_pixel(frame, x, y), retained_pixel
                     )
                 )
             ), pformat({
@@ -1875,7 +1698,7 @@ def test_return_to_cached_content_never_publishes_the_previous_presentation(
             assert _wait_for(
                 lambda: program_matches(
                     lambda frame, x, y: _program_pixel_matches(
-                        _bgra_pixel(frame, x, y), bytes((0, 0, 0, 0xFF))
+                        bgra_pixel(frame, x, y), bytes((0, 0, 0, 0xFF))
                     )
                 )
             ), events
@@ -1929,10 +1752,10 @@ def _run_native_readback(scenario: str) -> None:
     # Give each scenario the same lifetime boundary as the production sidecar.
     result = subprocess.run(
         [sys.executable, "-c", (
-            "from tests.integration.test_native_scene_content_pipeline import "
-            f"{scenario}; {scenario}()"
+            f"from {__name__} import {scenario}; {scenario}()"
         )],
-        capture_output=True, text=True, timeout=30, check=False,
+        env=checkout_python_env(),
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=30, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -1941,19 +1764,19 @@ def _run_native_readback(scenario: str) -> None:
 def test_unified_content_modes_transition_and_restart_in_the_same_scene(
     tmp_path: Path, arrangement: str,
 ) -> None:
-    from tests.integration import test_native_idle_screen as native
+    from tests.integration.native import test_native_idle_screen as native
 
     if any(mark.name == "skipif" and mark.args[0] for mark in native.pytestmark):
         pytest.skip("Native libobs and FFmpeg fixture tools required")
     result = subprocess.run(
         [sys.executable, "-B", "-X", "faulthandler", "-c", (
             "import sys; from pathlib import Path; "
-            "from tests.integration.test_native_scene_content_pipeline import "
-            "_assert_unified_content_modes; "
+            f"from {__name__} import _assert_unified_content_modes; "
             "_assert_unified_content_modes(Path(sys.argv[1]), sys.argv[2])"
         ), str(tmp_path), arrangement],
         capture_output=True, text=True, errors="replace", timeout=45, check=False,
-        cwd=Path(__file__).resolve().parents[2],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT,
     )
     assert result.returncode == 0, (result.stdout + result.stderr)[-16000:]
     report = json.loads((tmp_path / "unified-metrics.json").read_text(encoding="utf-8"))
@@ -1977,7 +1800,7 @@ def _assert_unified_content_modes(directory: Path, arrangement: str) -> None:
     from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
     from solin.core.scenes.libobs_idle_source import LibobsIdleSource
     from pylibobs._ffi import ffi, get_lib
-    from tests.integration import test_native_idle_screen as native
+    from tests.integration.native import test_native_idle_screen as native
 
     deadline = time.monotonic() + 38
     video = directory / "idle-first-red-then-blue.mp4"
@@ -2926,8 +2749,8 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
         canvas_width=1920,
         canvas_height=1080,
     )
-    egress = _BgraEgress(1920, 1080, channel_id="solin-preview")
-    program_egress = _BgraEgress(1920, 1080, channel_id="solin-program")
+    egress = BgraEgress(1920, 1080, channel_id="solin-preview")
+    program_egress = BgraEgress(1920, 1080, channel_id="solin-program")
     document, content_scene = _content_document()
     image = QImage(1280, 720, QImage.Format.Format_ARGB32)
     image.fill(QColor("#123456"))
@@ -2999,7 +2822,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
             except TimeoutError:
                 program_frame = None
             if program_frame is not None and _program_pixel_matches(
-                _bgra_pixel(program_frame, 960, 540), bytes((0x56, 0x34, 0x12, 0xFF))
+                bgra_pixel(program_frame, 960, 540), bytes((0x56, 0x34, 0x12, 0xFF))
             ):
                 break
             time.sleep(1 / 60)
@@ -3008,7 +2831,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
         assert (program_frame.width, program_frame.height) == (1920, 1080)
         assert len(program_frame.pixels) == 1920 * 1080 * 4
         assert _program_pixel_matches(
-            _bgra_pixel(program_frame, 960, 540), bytes((0x56, 0x34, 0x12, 0xFF))
+            bgra_pixel(program_frame, 960, 540), bytes((0x56, 0x34, 0x12, 0xFF))
         )
         assert (
             _wait_for_pixel(
@@ -3032,10 +2855,10 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
         publisher = ingress._publisher
         publisher_sequence = getattr(publisher, "_sequence", None)
         assert latest is not None, (publisher_sequence, events)
-        assert _bgra_pixel(latest, 239, 540) == bytes((0, 0, 0, 0xFF))
-        assert _bgra_pixel(latest, 240, 540) == bytes((0x20, 0xD0, 0x20, 0xFF))
-        assert _bgra_pixel(latest, 1679, 540) == bytes((0x20, 0xD0, 0x20, 0xFF))
-        assert _bgra_pixel(latest, 1680, 540) == bytes((0, 0, 0, 0xFF))
+        assert bgra_pixel(latest, 239, 540) == bytes((0, 0, 0, 0xFF))
+        assert bgra_pixel(latest, 240, 540) == bytes((0x20, 0xD0, 0x20, 0xFF))
+        assert bgra_pixel(latest, 1679, 540) == bytes((0x20, 0xD0, 0x20, 0xFF))
+        assert bgra_pixel(latest, 1680, 540) == bytes((0, 0, 0, 0xFF))
 
         sixteen_by_nine = QImage(1280, 720, QImage.Format.Format_ARGB32)
         sixteen_by_nine.fill(QColor("#d0d020"))
@@ -3054,7 +2877,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
                 next_center=yellow,
                 next_edge=yellow,
             )
-            assert _bgra_pixel(latest, 1919, 540) == yellow
+            assert bgra_pixel(latest, 1919, 540) == yellow
 
             ingress.submit_frame(four_by_three)
             latest = _wait_for_clean_aspect_transition(
@@ -3067,7 +2890,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
                 next_center=green,
                 next_edge=black,
             )
-            assert _bgra_pixel(latest, 240, 540) == green
+            assert bgra_pixel(latest, 240, 540) == green
 
         # Image framing is applied to the 4:3 source before the scene uses it. A 4:3
         # image normally has black side bars in the 16:9 scene; zooming it to
@@ -3105,7 +2928,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
         except TimeoutError:
             still_identity = None
         if still_identity is not None:
-            assert _bgra_pixel(still_identity, 0, 540) == black
+            assert bgra_pixel(still_identity, 0, 540) == black
 
         ingress.begin_presentation(2)
         ingress.submit_frame(four_by_three)
@@ -3118,7 +2941,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
             timeout=8.0,
         )
         assert zoomed is not None
-        assert _bgra_pixel(zoomed, 1919, 540) == green
+        assert bgra_pixel(zoomed, 1919, 540) == green
 
         # Arming a future presentation without supplying its first pixels must
         # preserve the currently published presentation. Identity becomes
@@ -3131,7 +2954,7 @@ def test_actual_size_content_reaches_composed_libobs_output() -> None:
         except TimeoutError:
             still_preserved = None
         if still_preserved is not None:
-            assert _bgra_pixel(still_preserved, 960, 540) == green
+            assert bgra_pixel(still_preserved, 960, 540) == green
 
         # The first frame makes the epoch ready; accepted Take commits it without
         # altering the preserved owner's texture while pixels are in transit.
@@ -3187,7 +3010,7 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
         canvas_width=1920,
         canvas_height=1080,
     )
-    egress = _BgraEgress(1920, 1080, channel_id="solin-preview")
+    egress = BgraEgress(1920, 1080, channel_id="solin-preview")
     document, content_scene = _content_document()
     try:
         capabilities = engine.start(
@@ -3232,7 +3055,7 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
         green = bytes((0x20, 0xD0, 0x20, 0xFF))
         blue = bytes((0xE0, 0x40, 0x20, 0xFF))
         yellow = bytes((0x20, 0xD0, 0xE0, 0xFF))
-        probe = _PixelWaitProbe()
+        probe = PixelWaitProbe()
         output = None
         ingress.submit_frame(quadrants)
         _take_content_presentation(engine, document, content_scene, 1)
@@ -3255,15 +3078,15 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
             "engine": _engine_observation(engine),
         }, width=120)
         samples = [
-            (x, y, _bgra_pixel(output, x, y))
+            (x, y, bgra_pixel(output, x, y))
             for y in (0, 100, 200, 400, 539, 540, 700, 900, 1079)
             for x in (0, 100, 200, 500, 959, 960, 1400, 1700, 1919)
         ]
-        assert _bgra_pixel(output, 200, 200) == red, samples
-        assert _bgra_pixel(output, 1700, 200) == green
-        assert _bgra_pixel(output, 200, 900) == blue
-        assert _bgra_pixel(output, 1700, 900) == yellow
-        assert _bgra_pixel(output, 1200, 700) == red
+        assert bgra_pixel(output, 200, 200) == red, samples
+        assert bgra_pixel(output, 1700, 200) == green
+        assert bgra_pixel(output, 200, 900) == blue
+        assert bgra_pixel(output, 1700, 900) == yellow
+        assert bgra_pixel(output, 1200, 700) == red
 
         # Retargeting the same retained image to a centered zoom exercises
         # negative X and Y simultaneously. It must crop proportionally instead
@@ -3278,7 +3101,7 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
             canvas_height=1080,
             animate=True,
         )
-        probe = _PixelWaitProbe()
+        probe = PixelWaitProbe()
         centered = _wait_for_pixel(
             egress,
             x=1200,
@@ -3294,10 +3117,10 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
             "ingress": _image_framing_ingress_observation(ingress),
             "engine": _engine_observation(engine),
         }, width=120)
-        assert _bgra_pixel(centered, 200, 200) == red
-        assert _bgra_pixel(centered, 200, 900) == blue
-        assert _bgra_pixel(centered, 1200, 700) == yellow
-        assert _bgra_pixel(centered, 1200, 900) == yellow
+        assert bgra_pixel(centered, 200, 200) == red
+        assert bgra_pixel(centered, 200, 900) == blue
+        assert bgra_pixel(centered, 1200, 700) == yellow
+        assert bgra_pixel(centered, 1200, 900) == yellow
         black = bytes((0, 0, 0, 255))
         ingress.set_image_transform(
             ImageTransform(1.0, 0.0, 0.0),

@@ -16,6 +16,17 @@ def workflow(name: str) -> dict:
     return yaml.load((REPO_ROOT / ".github" / "workflows" / name).read_text(), Loader=yaml.BaseLoader)
 
 
+def _bash_executable() -> str:
+    git = shutil.which("git")
+    if sys.platform == "win32" and git:
+        git_bash = Path(git).parents[1] / "bin" / "bash.exe"
+        if git_bash.is_file():
+            return str(git_bash)
+    if executable := shutil.which("bash"):
+        return executable
+    pytest.skip("Bash is not installed")
+
+
 def test_publication_requires_all_platforms_and_quality():
     release = workflow("release.yml")
     assert set(release["jobs"]["publish"]["needs"]) == {"quality", "windows", "linux", "macos"}
@@ -191,7 +202,7 @@ def test_contributor_maintenance_is_manual_body_only_and_serialized_with_publica
     assert credits["env"]["GH_TOKEN"] == "${{ secrets.RELEASE_NOTES_TOKEN || github.token }}"
 
 
-def test_quality_gate_waits_for_every_platform():
+def test_quality_gate_waits_for_both_suites_on_every_platform():
     quality_workflow = workflow("quality.yml")
     quality = quality_workflow["jobs"]
     assert quality["gate"]["name"] == "Quality Gate"
@@ -212,44 +223,47 @@ def test_quality_gate_waits_for_every_platform():
     assert preparation["if"] == "needs.changes.outputs.release_preparation == 'true'"
     assert "--noconftest tests/unit/test_release_metadata.py tests/unit/test_quality_changes.py" in preparation["run"]
     assert "load_notes(current_version())" in preparation["run"]
-    assert len(quality["platforms"]["strategy"]["matrix"]["include"]) == 4
+    strategy = quality["platforms"]["strategy"]
+    assert strategy["fail-fast"] == "false"
+    matrix = strategy["matrix"]
+    assert set(matrix["suite"]) == {"general", "native"}
+    assert quality["platforms"]["runs-on"] == "${{ matrix.target.runner }}"
+    linux_runner = workflow("build-solin-linux.yml")["jobs"]["build"]["runs-on"]
+    assert {target["runner"]: target["platform"] for target in matrix["target"]} == {
+        linux_runner: "Linux",
+        "windows-2025": "Windows",
+        "macos-15-intel": "Darwin",
+        "macos-15": "Darwin",
+    }
     assert quality_workflow["env"]["QT_QPA_PLATFORM"] == "offscreen"
-    for target in quality["platforms"]["strategy"]["matrix"]["include"]:
-        assert target["qt_platform"] == ("cocoa" if target["platform"] == "Darwin" else "offscreen")
     steps = {step.get("name"): step for step in quality["platforms"]["steps"]}
-    assert steps["Virtual-camera transport tests"]["if"] == "runner.os == 'Linux'"
-    windows = steps["Python suites on Windows"]
-    assert windows["if"] == "runner.os == 'Windows'"
-    assert "pytest tests/contract --durations=20" in windows["run"]
-    assert "pytest tests/integration --durations=20" in windows["run"]
-    assert "pytest tests/unit --durations=20" in windows["run"]
-    macos = steps["Python suites on macOS"]
-    assert macos["if"] == "runner.os == 'macOS'"
-    assert "pytest tests/contract --durations=20" in macos["run"]
-    assert "pytest tests/integration --durations=20" in macos["run"]
-    assert "pytest tests/unit --durations=20" in macos["run"]
+    assert steps["Type check"]["if"] == "matrix.suite == 'general'"
+    assert steps["Virtual-camera transport tests"]["if"] == (
+        "runner.os == 'Linux' && matrix.suite == 'native'"
+    )
+    windows_camera = steps["Windows virtual-camera filter tests"]
+    assert windows_camera["if"] == "runner.os == 'Windows' && matrix.suite == 'native'"
+    assert windows_camera["env"]["SOLIN_TEST_PRODUCTION_CAMERA"] == "1"
+
+
+def test_quality_cancellation_only_replaces_runs_of_the_same_pull_request():
+    concurrency = workflow("quality.yml")["concurrency"]
+    assert "github.event.pull_request.number || github.run_id" in concurrency["group"]
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
 @pytest.mark.parametrize("application_required,platform_result,accepted", [
     ("true", "success", True), ("false", "skipped", True),
-    ("true", "skipped", False), ("true", "failure", False),
+    ("true", "skipped", False), ("true", "failure", False), ("true", "cancelled", False),
     ("false", "failure", False), ("false", "success", False),
     ("", "skipped", False), ("unknown", "skipped", False),
 ])
 def test_quality_gate_requires_an_explicit_valid_classification(
     application_required, platform_result, accepted,
 ):
-    git_executable = shutil.which("git")
-    git_bash = (
-        Path(git_executable).parents[1] / "bin" / "bash.exe"
-        if sys.platform == "win32" and git_executable else None
-    )
-    executable = str(git_bash) if git_bash is not None and git_bash.is_file() else shutil.which("bash")
-    if executable is None:
-        pytest.skip("Bash is not installed")
     commands = workflow("quality.yml")["jobs"]["gate"]["steps"][0]["run"]
     result = subprocess.run(
-        [executable, "--noprofile", "--norc", "-e"], input=commands,
+        [_bash_executable(), "--noprofile", "--norc", "-e"], input=commands,
         env={
             **os.environ, "CHANGES_RESULT": "success", "STATIC_RESULT": "success",
             "APPLICATION_REQUIRED": application_required, "PLATFORM_RESULT": platform_result,
@@ -292,14 +306,8 @@ def test_reduced_preparation_accepts_empty_beta_notes_but_requires_matching_file
             exec(compile(script, "release-preparation-notes", "exec"), {})
 
 
-def test_macos_quality_preserves_crash_evidence_without_interactive_alerts():
+def test_macos_quality_reports_crash_evidence():
     steps = workflow("quality.yml")["jobs"]["platforms"]["steps"]
-    suites = next(step for step in steps if step.get("name") == "Python suites on macOS")
-    commands = suites["run"]
-    configuration = "defaults write com.apple.CrashReporter DialogType -string server"
-    assert configuration in commands
-    assert commands.index(configuration) < commands.index("python -m pytest")
-    assert "ulimit -c unlimited" in commands
     report = next(step for step in steps if step.get("name") == "Report macOS native crashes")
     assert report["if"] == "failure() && runner.os == 'macOS'"
     assert '"thread backtrace all"' in report["run"]
@@ -397,32 +405,103 @@ def test_all_external_actions_are_pinned_to_commits():
                     assert action.startswith("./") or re.search(r"@[a-f0-9]{40}$", action), action
 
 
-@pytest.mark.parametrize("failed_suite", ["contract", "integration", "unit", None])
-def test_windows_quality_preserves_suite_failure_and_stops_later_suites(failed_suite):
-    executable = shutil.which("pwsh")
-    if executable is None:
-        pytest.skip("PowerShell is not installed")
-    steps = workflow("quality.yml")["jobs"]["platforms"]["steps"]
-    commands = next(step["run"] for step in steps if step.get("name") == "Python suites on Windows")
-    failure_path = f"tests/{failed_suite}" if failed_suite else ""
-    # Simulate Python's native exit status while executing the actual CI script.
-    script = (
-        "function python {\n"
-        "    $suite = $args[2]\n"
-        "    Write-Output $suite\n"
-        f"    $global:LASTEXITCODE = if ($suite -eq '{failure_path}') {{ 7 }} else {{ 0 }}\n"
-        "}\n"
-        + commands
-        + "\nexit $LASTEXITCODE\n"
-    )
-    result = subprocess.run(
-        [executable, "-NoProfile", "-NonInteractive", "-Command", script],
+_NATIVE_INTEGRATION_DIR = "tests/integration/native"
+
+
+def _run_quality_python_suites(runner_os: str, suite: str, failed_path: str = ""):
+    job = workflow("quality.yml")["jobs"]["platforms"]
+    step = next(step for step in job["steps"] if step.get("name") == "Run Python suites")
+    assert step["shell"] == "bash"
+    stubs = r"""
+python() {
+    [[ "$1" == -m && "$2" == pytest ]]
+    shift 2
+    printf 'pytest'
+    printf '\t%s' "$@"
+    printf '\n'
+    if [[ "$1" == "$FAILED_PATH" ]]; then
+        return 7
+    fi
+}
+xvfb-run() {
+    [[ "$1" == --auto-servernum ]]
+    shift
+    printf 'xvfb\n'
+    "$@"
+}
+sudo() {
+    [[ "$1" == sysctl && "$2" == -w ]]
+    printf 'core-file %s\n' "${3%%=*}"
+}
+defaults() { printf 'crash-reporter %s\n' "$5"; }
+ulimit() { printf 'core-limit %s\n' "$2"; }
+"""
+    return subprocess.run(
+        [_bash_executable(), "--noprofile", "--norc", "-eo", "pipefail"],
+        input=stubs + step["run"],
+        env={
+            **os.environ, "RUNNER_OS": runner_os, "QUALITY_SUITE": suite,
+            "NATIVE_INTEGRATION_DIR": job["env"]["NATIVE_INTEGRATION_DIR"],
+            "FAILED_PATH": failed_path, "RUNNER_TEMP": "runner-temp",
+        },
         capture_output=True, text=True, timeout=15, check=False,
     )
-    assert result.returncode == (7 if failed_suite else 0), result.stdout + result.stderr
-    suites = ["contract", "integration", "unit"]
-    expected = suites[:suites.index(failed_suite) + 1] if failed_suite else suites
-    assert result.stdout.splitlines() == [f"tests/{suite}" for suite in expected]
+
+
+def _quality_pytest_calls(output: str) -> list[list[str]]:
+    return [
+        [arg for arg in line.split("\t")[1:] if not arg.startswith("--durations=")]
+        for line in output.splitlines() if line.startswith("pytest\t")
+    ]
+
+
+@pytest.mark.parametrize("runner_os", ["Linux", "Windows", "macOS"])
+@pytest.mark.parametrize("suite", ["general", "native"])
+def test_quality_runs_both_suite_partitions_on_every_platform(runner_os, suite):
+    result = _run_quality_python_suites(runner_os, suite)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    calls = _quality_pytest_calls(result.stdout)
+    if suite == "native":
+        assert calls == [[_NATIVE_INTEGRATION_DIR]]
+    else:
+        contract = ["tests/contract"]
+        unit = ["tests/unit"]
+        integration = ["tests/integration", f"--ignore={_NATIVE_INTEGRATION_DIR}"]
+        assert calls == {
+            "Linux": [contract + integration, unit],
+            "Windows": [contract, integration, unit],
+            "macOS": [contract, unit, integration],
+        }[runner_os]
+    if runner_os == "Linux":
+        assert lines[:2] == ["core-file kernel.core_pattern", "core-limit unlimited"]
+        assert all(lines[i - 1] == "xvfb" for i, line in enumerate(lines) if line.startswith("pytest\t"))
+    elif runner_os == "macOS":
+        assert lines[:3] == [
+            "crash-reporter server", "core-file kern.corefile", "core-limit unlimited",
+        ]
+
+
+@pytest.mark.parametrize(("suite", "failed_path", "attempted"), [
+    ("general", "tests/contract", ["tests/contract"]),
+    ("general", "tests/integration", ["tests/contract", "tests/integration"]),
+    ("general", "tests/unit", ["tests/contract", "tests/integration", "tests/unit"]),
+    ("native", _NATIVE_INTEGRATION_DIR, [_NATIVE_INTEGRATION_DIR]),
+])
+def test_quality_propagates_pytest_failure_and_stops_later_commands(suite, failed_path, attempted):
+    result = _run_quality_python_suites("Windows", suite, failed_path)
+    assert result.returncode == 7, result.stdout + result.stderr
+    assert [call[0] for call in _quality_pytest_calls(result.stdout)] == attempted
+
+
+def test_linux_quality_reports_contract_and_integration_errors_in_one_pytest_run():
+    result = _run_quality_python_suites("Linux", "general", "tests/contract")
+    assert result.returncode == 7, result.stdout + result.stderr
+    invocations = [
+        [arg for arg in call if arg.startswith("tests/")]
+        for call in _quality_pytest_calls(result.stdout)
+    ]
+    assert invocations == [["tests/contract", "tests/integration"]]
 
 
 @pytest.mark.parametrize("exit_code", [0, 7])

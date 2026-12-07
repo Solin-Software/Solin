@@ -4151,11 +4151,16 @@ def test_native_content_take_failure_never_replaces_the_live_image(failure, monk
             engine.handle(_request("control_media", {"action": "close"}))
         else:
             monkeypatch.setattr(graph._transition, "start", lambda *_: False)
-        response = engine.handle(_request("take_prepared", {
+        take = _request("take_prepared", {
             "preparation_token": prepared.payload["preparation_token"],
             "bus_id": "virtual_camera", "scene_id": "s1",
-        }))
-        assert not _ack_from_envelope(response).applied
+        })
+        if failure == "unready":
+            take = replace(take, deadline_monotonic_ms=int(time.monotonic() * 1000))
+        ack = _ack_from_envelope(engine.handle(take))
+        assert not ack.applied
+        if failure == "unready":
+            assert ack.error_code == "source_unavailable"
         assert graph.content_source is image and graph._scenes["s1"] is origin
         assert graph.active_scene_source is origin.as_source()
         assert origin.items[0].source is image and origin.released == 0

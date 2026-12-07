@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests._http import LoopbackHTTPServer, ThreadingLoopbackHTTPServer
-from tests.integration import test_native_media_startup as media_fixture
+from tests.fixtures import media_http
 
 
 @pytest.mark.parametrize("server_type", [LoopbackHTTPServer, ThreadingLoopbackHTTPServer])
@@ -74,10 +74,10 @@ def paced_clip_clock(monkeypatch):
         clock.now += seconds + clock.oversleep
 
     # Replace this fixture module's clock, not threading/socket's shared time module.
-    monkeypatch.setattr(media_fixture, "time", SimpleNamespace(
+    monkeypatch.setattr(media_http, "time", SimpleNamespace(
         monotonic=lambda: clock.now, sleep=sleep,
     ))
-    monkeypatch.setattr("tests._http.ThreadingLoopbackHTTPServer", ObservedServer)
+    monkeypatch.setattr(media_http, "ThreadingLoopbackHTTPServer", ObservedServer)
     yield clock, completed
     assert not errors, errors
 
@@ -92,7 +92,7 @@ def test_media_http_pacing_recovers_delayed_wakeups(tmp_path, paced_clip_clock, 
     start, end = 123, 123 + 4096 * 48 + 37 - 1
     requests = []
     began = clock.now
-    with media_fixture._serve_clip(path, stall_after=threading.Event(), requests=requests) as url:
+    with media_http.serve_clip(path, stall_after=threading.Event(), requests=requests) as url:
         host, route = url.removeprefix("http://").split("/", 1)
         with closing(HTTPConnection(host, timeout=2)) as client:
             client.request("GET", f"/{route}", headers={"Range": f"bytes={start}-{end}"})
@@ -137,7 +137,7 @@ def test_media_http_pacing_excludes_the_deliberate_stall(tmp_path, paced_clip_cl
             self.released = True
 
     began = clock.now
-    with media_fixture._serve_clip(
+    with media_http.serve_clip(
         path, stall_after=stall, stalled=stalled, release_read=ReleaseRead(),
     ) as url:
         host, route = url.removeprefix("http://").split("/", 1)
@@ -161,7 +161,7 @@ def test_media_http_sequential_stall_splits_response_at_the_requested_offset(
     path.write_bytes(data)
     cutoff = 4096 + 137
     stalled, release = threading.Event(), threading.Event()
-    with media_fixture._serve_clip(
+    with media_http.serve_clip(
         path, accept_ranges=False, stall_offset=cutoff, stalled=stalled, release_read=release,
     ) as url:
         host, route = url.removeprefix("http://").split("/", 1)
@@ -189,7 +189,7 @@ def test_media_http_pacing_preserves_disconnect_offset_and_range_resume(
     interrupt = threading.Event()
     interrupt.set()
     requests, offsets = [], []
-    with media_fixture._serve_clip(
+    with media_http.serve_clip(
         path, disconnect_once=True, disconnect_after=interrupt,
         requests=requests, disconnect_offsets=offsets,
         chunk_origin=chunk_origin,

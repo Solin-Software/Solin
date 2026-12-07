@@ -5,7 +5,6 @@ from contextlib import ExitStack
 import json
 import multiprocessing
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
@@ -15,12 +14,15 @@ import traceback
 
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
+
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="native Cocoa surface transport")
 def test_closed_receivers_release_sidecar_producers_and_render_callback():
     with subprocess.Popen(
-        [sys.executable, "-X", "faulthandler", str(Path(__file__).resolve())],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+        [sys.executable, "-X", "faulthandler", "-m", __name__],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
     ) as process:
         try:
             stdout, stderr = process.communicate(timeout=60)

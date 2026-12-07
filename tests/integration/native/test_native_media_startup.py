@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import json
 from queue import SimpleQueue
@@ -13,15 +12,16 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Event, Lock, Thread
+from threading import Event, Thread
 import time
 from uuid import uuid4
 import wave
 
 import pytest
 
+from tests._paths import MEDIA_EXTRACT_FIXTURES, REPO_ROOT, checkout_python_env
+from tests.fixtures.media_http import serve_clip
 
-pytestmark = pytest.mark.integration
 
 _SIZE = 64
 _FPS = 10
@@ -63,147 +63,6 @@ def _write_segmented_avi(path: Path, *, duration_seconds: float = _DURATION_SECO
     data = b"AVI " + headers + chunk(b"LIST", b"movi" + b"".join(frames))
     data += chunk(b"idx1", b"".join(index))
     path.write_bytes(b"RIFF" + struct.pack("<I", len(data)) + data)
-
-
-@contextmanager
-def _serve_clip(
-    path: Path, *, disconnect_once: bool = False, accept_ranges: bool = True,
-    disconnect_after: Event | None = None, requests: list[int] | None = None,
-    disconnect_offsets: list[int] | None = None,
-    reject_reconnections: Event | None = None,
-    abort_requests: Event | None = None,
-    stall_after: Event | None = None,
-    stalled: Event | None = None,
-    release_read: Event | None = None,
-    chunk_origin: int | None = None,
-    stall_offset: int | None = None,
-) -> Iterator[str]:
-    from tests._http import ThreadingLoopbackHTTPServer
-
-    data = path.read_bytes()
-    if stall_offset is not None:
-        assert not accept_ranges and stall_after is None, "A fixed stall requires a sequential read"
-        assert 0 < stall_offset < len(data), "A fixed stall must split the response body"
-        assert stalled is not None and release_read is not None, "A fixed stall requires both events"
-    disconnected = Event()
-    request_lock = Lock()
-    latest_request = 0
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            nonlocal latest_request
-            start, end = 0, len(data) - 1
-            byte_range = self.headers.get("Range") if accept_ranges else None
-            if byte_range is not None:
-                unit, interval = byte_range.split("=", 1)
-                assert unit == "bytes"
-                first, last = interval.split("-", 1)
-                start = int(first or 0)
-                end = min(int(last) if last else end, end)
-            with request_lock:
-                latest_request += 1
-                request_number = latest_request
-                if requests is not None:
-                    requests.append(start)
-            if disconnected.is_set() and reject_reconnections is not None and reject_reconnections.is_set():
-                self.send_error(503, "Origin unavailable")
-                return
-            if start > end:
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{len(data)}")
-                self.end_headers()
-                return
-            self.send_response(206 if byte_range is not None else 200)
-            self.send_header("Content-Type", "video/x-msvideo")
-            if accept_ranges:
-                self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Length", str(end - start + 1))
-            if byte_range is not None:
-                self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
-            self.end_headers()
-            if abort_requests is not None and abort_requests.is_set():
-                # Accept the range reopen but fail its read, exercising optional
-                # rewind/preload after a fully consumed, successful playback.
-                self.close_connection = True
-                return
-            try:
-                if (
-                    (disconnect_once and not disconnected.is_set())
-                    or stall_after is not None
-                    or stall_offset is not None
-                ):
-                    # Pace the transfer so the decoder can consume it while the
-                    # origin controls when the current read runs out of bytes.
-                    pacing_started = time.monotonic()
-                    paced_from = start
-                    origin = start if chunk_origin is None else chunk_origin
-                    offset = start
-                    while offset <= end:
-                        # An explicit payload origin can put disconnects between
-                        # complete codec packets, without relying on corruption.
-                        boundary = origin + ((offset - origin) // 4096 + 1) * 4096
-                        cut = min(boundary, end + 1)
-                        if stall_offset is not None and offset < stall_offset:
-                            cut = min(cut, stall_offset)
-                        self.wfile.write(data[offset:cut])
-                        self.wfile.flush()
-                        with request_lock:
-                            stall_this_read = (
-                                stall_after is not None and stall_after.is_set()
-                                and request_number == latest_request
-                            )
-                            interrupt_this_read = (
-                                disconnect_after is not None and disconnect_after.is_set()
-                                and request_number == latest_request and not disconnected.is_set()
-                            )
-                            if interrupt_this_read:
-                                disconnected.set()
-                        if cut == stall_offset or stall_this_read:
-                            assert stalled is not None and release_read is not None
-                            stalled.set()
-                            waiting_for_release = not release_read.is_set()
-                            if not release_read.wait(15):
-                                return
-                            # Deliberate starvation must not buy a catch-up burst.
-                            if waiting_for_release:
-                                pacing_started = time.monotonic()
-                                paced_from = offset
-                        if interrupt_this_read:
-                            if disconnect_offsets is not None:
-                                disconnect_offsets.append(cut)
-                            self.close_connection = True
-                            return
-                        if cut <= end:
-                            # Account for send overhead and delayed wakeups instead
-                            # of adding them to every block's nominal 10 ms budget.
-                            deadline = pacing_started + (cut - paced_from) / 409600
-                            remaining = deadline - time.monotonic()
-                            if remaining > 0:
-                                time.sleep(remaining)
-                        offset = cut
-                    return
-                self.wfile.write(data[start:end + 1])
-            except ConnectionError:
-                # Decoder rebuild/teardown can cancel an HTTP read in progress.
-                return
-
-        def log_message(self, _format: str, *_args: object) -> None:
-            return
-
-    server = ThreadingLoopbackHTTPServer(Handler)
-    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.02), daemon=True)
-    thread.start()
-    try:
-        yield f"http://127.0.0.1:{server.server_port}/{path.name}"
-    finally:
-        if release_read is not None:
-            release_read.set()
-        if disconnect_after is not None:
-            disconnect_after.set()
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
-        assert not thread.is_alive(), "The fixture HTTP server did not terminate"
 
 
 @contextmanager
@@ -431,7 +290,7 @@ def _assert_visual_wait_does_not_pause_before_the_first_video(*, poll_before_wai
 def _assert_speed_before_initial_pause_acknowledgement() -> None:
     from solin.core.scenes.libobs_media_source import STATE_PAUSED
 
-    with _native_media() as (runtime, media, path), _serve_clip(path) as url:
+    with _native_media() as (runtime, media, path), serve_clip(path) as url:
         assert media.open(url, autoplay=False)
         # Watch the native upload directly; wait_for_video_frame would also queue the pause.
         assert _wait_for(lambda: media._video_readiness.ready), _observation(media)
@@ -521,8 +380,9 @@ def _assert_startup_forwards_the_requested_seek(scenario: str) -> None:
 def _run_native(scenario: str) -> None:
     try:
         result = subprocess.run(
-            [sys.executable, "-B", "-X", "faulthandler", str(Path(__file__).resolve()), scenario],
-            capture_output=True, text=True, timeout=30, check=False,
+            [sys.executable, "-B", "-X", "faulthandler", "-m", __name__, scenario],
+            env=checkout_python_env(),
+            cwd=REPO_ROOT, capture_output=True, text=True, timeout=30, check=False,
         )
     except subprocess.TimeoutExpired as error:
         output = []
@@ -542,7 +402,7 @@ def _assert_finite_media_transport(scenario: str) -> None:
     failure = operation in ("failure", "failure-play")
     with _native_media() as (_runtime, media, path):
         if kind == "cover":
-            path = Path(__file__).resolve().parents[1] / "fixtures/media_extract/audio-seek-cover.mp3"
+            path = MEDIA_EXTRACT_FIXTURES / "audio-seek-cover.mp3"
         elif kind == "audio":
             path = path.with_suffix(".wav")
             with wave.open(str(path), "wb") as output:
@@ -566,7 +426,7 @@ def _assert_finite_media_transport(scenario: str) -> None:
                               "reconnect=1 reconnect_streamed=1 reconnect_on_network_error=1 "
                               "reconnect_delay_max=0 rw_timeout=200000")
             location = (
-                stack.enter_context(_serve_clip(
+                stack.enter_context(serve_clip(
                     path, disconnect_once=operation == "disconnect" or failure, accept_ranges=operation != "no-range",
                     disconnect_after=interrupt, requests=requests, disconnect_offsets=disconnect_offsets,
                     reject_reconnections=reject_reconnections,
@@ -742,7 +602,7 @@ def _assert_system_default_audio_monitoring() -> None:
             # This module subscribes to OS default-output changes, including in
             # the headless sidecar. Without it, the sentinel alone is insufficient.
             assert "wasapi_output_capture" in runtime.ob.enum_source_types()
-        audio = Path(__file__).resolve().parents[1] / "fixtures" / "media_extract" / "audio.mp3"
+        audio = MEDIA_EXTRACT_FIXTURES / "audio.mp3"
         for media_path in (path, audio):
             assert media.open(str(media_path), autoplay=False, volume_percent=0)
 
@@ -874,7 +734,7 @@ def _assert_audio_monitoring_reset_overlaps_media_replacement() -> None:
     with _native_media() as (runtime, media, path):
         assert runtime.ob.audio_monitoring_available()
         assert runtime.ob.get_audio_monitoring_device()[1] == "default"
-        audio = Path(__file__).resolve().parents[1] / "fixtures" / "media_extract" / "audio.mp3"
+        audio = MEDIA_EXTRACT_FIXTURES / "audio.mp3"
         stop = Event()
         first_reset = Event()
         reset_completed = Event()
@@ -1070,7 +930,6 @@ def test_native_visual_wait_recovers_an_acknowledged_audio_first_pause() -> None
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     if sys.argv[1].startswith("transport:"):
         _assert_finite_media_transport(sys.argv[1])
         raise SystemExit(0)

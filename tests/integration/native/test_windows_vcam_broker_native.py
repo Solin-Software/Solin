@@ -27,7 +27,9 @@ from solin.core.scenes.windows_vcam_transport import (
 )
 
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="real Win32 named pipes")
+pytestmark = [
+    pytest.mark.skipif(sys.platform != "win32", reason="real Win32 named pipes"),
+]
 
 
 @pytest.fixture

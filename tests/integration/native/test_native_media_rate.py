@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from array import array
 from contextlib import ExitStack, contextmanager
+from functools import partial
 import math
 from pathlib import Path
 from statistics import median
@@ -18,6 +19,7 @@ import wave
 
 import pytest
 
+from tests._paths import MEDIA_EXTRACT_FIXTURES, REPO_ROOT, checkout_python_env
 from tests.fixtures.av_clip import (
     AV_FRAME_NUMBER_BITS,
     AV_FRAME_NUMBER_ROWS,
@@ -26,15 +28,14 @@ from tests.fixtures.av_clip import (
     AV_LOW_TONE_HZ,
     write_av_clip,
 )
-from tests.integration.test_native_media_startup import (
+from tests.fixtures.media_http import serve_clip
+from tests.fixtures.playback_measurement import assert_playback_rate, measure_audio_progress
+from tests.integration.native.test_native_media_startup import (
     _RED_BGRA,
     _capture_prepared_source,
     _native_media,
-    _serve_clip,
     _wait_for,
 )
-
-pytestmark = pytest.mark.integration
 
 
 def _poll(media):
@@ -56,37 +57,6 @@ def _measure_progress(media, seconds=0.8):
         samples.append((time.monotonic(), position))
         time.sleep(0.02)
     return samples
-
-
-def _assert_rate(samples, rate):
-    elapsed = samples[-1][0] - samples[0][0]
-    progress = samples[-1][1] - samples[0][1]
-    slope = progress / (elapsed * 1000)
-    print(
-        "rate observation",
-        {"requested": rate, "slope": slope, "positions": [p for _, p in samples]},
-        flush=True,
-    )
-    assert rate / 100 * 0.65 <= slope <= rate / 100 * 1.35, slope
-    assert all(b >= a - 100 for (_, a), (_, b) in zip(samples, samples[1:], strict=False)), samples
-
-
-def _measure_audio_progress(media, blocks, lock, sample_rate, speed, duration):
-    with lock:
-        blocks.clear()
-        started = time.monotonic()
-    samples = _measure_progress(media, duration)
-    with lock:
-        elapsed = time.monotonic() - started
-        recorded = list(blocks)
-    _assert_rate(samples, speed)
-    pcm = array("f", b"".join(block[4] for block in recorded))
-    # The native producer keeps running while the observer is descheduled.
-    # Bound pacing against the same wall-clock window as the captured PCM.
-    assert sample_rate * elapsed * 0.7 <= len(pcm) <= sample_rate * elapsed * 1.3, (
-        speed, len(pcm), elapsed, duration,
-    )
-    return recorded, pcm
 
 
 def _change_rate_and_measure(runtime, media, speed, duration):
@@ -113,7 +83,7 @@ def _change_rate_and_measure(runtime, media, speed, duration):
         # The native rate contract checks frame scheduling with a controlled clock.
         samples = _measure_progress(media, duration)
         assert min(position for _, position in samples) >= before - 100, (before, samples)
-        _assert_rate(samples, speed)
+        assert_playback_rate(samples, speed)
     finally:
         disconnect()
 
@@ -124,7 +94,7 @@ def _transport(origin):
     with _native_media() as (runtime, media, path), ExitStack() as stack:
         requests = []
         location = (
-            stack.enter_context(_serve_clip(path, requests=requests))
+            stack.enter_context(serve_clip(path, requests=requests))
             if origin == "http"
             else str(path)
         )
@@ -149,7 +119,7 @@ def _transport(origin):
         media.play()
         assert _wait_for(lambda: media.state == STATE_PLAYING)
         time.sleep(0.35)
-        _assert_rate(_measure_progress(media, 1.0), 50)
+        assert_playback_rate(_measure_progress(media, 1.0), 50)
         assert len(requests) == count, (count, requests)
 
 
@@ -168,7 +138,7 @@ def _seek_and_restart():
                 media.position_ms,
             )
             time.sleep(0.3)
-            _assert_rate(_measure_progress(media), 150)
+            assert_playback_rate(_measure_progress(media), 150)
         media.seek(9400)
         assert _wait_for(lambda: media.state == STATE_ENDED, timeout=5), (
             media.state,
@@ -179,7 +149,7 @@ def _seek_and_restart():
             lambda: media.state == STATE_PLAYING and 100 < _poll(media) < 2000, timeout=5
         ), (media.state, media.position_ms)
         time.sleep(0.3)
-        _assert_rate(_measure_progress(media), 150)
+        assert_playback_rate(_measure_progress(media), 150)
 
 
 def _write_tone(path, *, seconds=40):
@@ -457,7 +427,7 @@ def _av_starvation(speed):
         prefix_frames = 3 * AV_FRAME_RATE // 2
         stalled, release = Event(), Event()
         url = stack.enter_context(
-            _serve_clip(
+            serve_clip(
                 path, accept_ranges=False, stall_offset=frame_ends[prefix_frames - 1],
                 stalled=stalled, release_read=release,
             )
@@ -683,7 +653,7 @@ def _rapid_audio_rates():
             _audio_rate_observation(recorded, sample_rate, acknowledgments[-1][2])
             _assert_audio_continuity(recorded, sample_rate, "rapid")
             _assert_no_silent_blocks(recorded)
-            _assert_rate(samples, 150)
+            assert_playback_rate(samples, 150)
         finally:
             remove_source_audio_capture_callback(media.source, callback)
 
@@ -701,7 +671,7 @@ def _audio(origin):
         _write_tone(path)
         requests = []
         location = (
-            stack.enter_context(_serve_clip(path, requests=requests))
+            stack.enter_context(serve_clip(path, requests=requests))
             if origin == "http"
             else str(path)
         )
@@ -734,8 +704,8 @@ def _audio(origin):
                     blocks.clear()
                 _assert_audio_continuity(transition, sample_rate, speed)
                 duration = 1.5 if speed == 25 else 1.0
-                recorded, pcm = _measure_audio_progress(
-                    media, blocks, lock, sample_rate, speed, duration,
+                recorded, pcm = measure_audio_progress(
+                    partial(_measure_progress, media), blocks, lock, sample_rate, speed, duration,
                 )
                 assert not any(block[3] for block in recorded), speed
                 rms = math.sqrt(sum(value * value for value in pcm) / len(pcm))
@@ -765,7 +735,7 @@ def _audio(origin):
             media.play()
             assert _wait_for(lambda: _playing(media), timeout=4)
             time.sleep(0.8)
-            _assert_rate(_measure_progress(media, 1.0), 50)
+            assert_playback_rate(_measure_progress(media, 1.0), 50)
             with lock:
                 resumed_audio = list(blocks)
             _assert_audio_continuity(resumed_audio, sample_rate, "resume")
@@ -809,10 +779,10 @@ def _mp3_audio(origin):
     from solin.core.scenes.libobs_media_source import STATE_ERROR, STATE_PAUSED
 
     with _native_audio() as (_runtime, media, _path), ExitStack() as stack:
-        path = Path(__file__).resolve().parents[1] / "fixtures/media_extract/audio-seek-cover.mp3"
+        path = MEDIA_EXTRACT_FIXTURES / "audio-seek-cover.mp3"
         requests = []
         location = (
-            stack.enter_context(_serve_clip(path, requests=requests))
+            stack.enter_context(serve_clip(path, requests=requests))
             if origin == "http"
             else str(path)
         )
@@ -835,8 +805,8 @@ def _mp3_audio(origin):
             assert _wait_for(lambda: _playing(media, 400), timeout=8), media.position_ms
 
             def sample_tone(speed, duration):
-                recorded, pcm = _measure_audio_progress(
-                    media, blocks, lock, sample_rate, speed, duration,
+                recorded, pcm = measure_audio_progress(
+                    partial(_measure_progress, media), blocks, lock, sample_rate, speed, duration,
                 )
                 assert not any(block[3] for block in recorded), speed
                 rms = math.sqrt(sum(value * value for value in pcm) / len(pcm))
@@ -894,31 +864,6 @@ def _mp3_audio(origin):
             remove_source_audio_capture_callback(media.source, callback)
 
 
-@pytest.mark.parametrize("observer_delay", [0, 0.35])
-@pytest.mark.parametrize("audio_pacing", [0.5, 1, 2])
-def test_audio_measurement_uses_elapsed_capture_window(monkeypatch, observer_delay, audio_pacing):
-    now = 10.0
-    blocks = []
-    sample_rate = 48000
-
-    def measure(_media, duration):
-        nonlocal now
-        elapsed = duration + observer_delay
-        frames = round(sample_rate * elapsed * audio_pacing)
-        blocks.append((now, 0, frames, False, array("f", [0.25] * frames).tobytes()))
-        samples = [(now, 0), (now + duration, round(duration * 1000))]
-        now += elapsed
-        return samples
-
-    monkeypatch.setattr(time, "monotonic", lambda: now)
-    monkeypatch.setattr(sys.modules[__name__], "_measure_progress", measure)
-    if audio_pacing == 1:
-        _measure_audio_progress(None, blocks, Lock(), sample_rate, 100, 0.7)
-    else:
-        with pytest.raises(AssertionError):
-            _measure_audio_progress(None, blocks, Lock(), sample_rate, 100, 0.7)
-
-
 def _run(scenario):
     result = subprocess.run(
         [
@@ -927,9 +872,11 @@ def _run(scenario):
             "-X",
             "faulthandler",
             "-m",
-            "tests.integration.test_native_media_rate",
+            __name__,
             scenario,
         ],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=45,

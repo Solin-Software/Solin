@@ -144,8 +144,6 @@ def test_linux_ci_provides_a_graphics_session_for_libobs_build_qualification():
     assert "mapfile -t libobs_packages < <(bash scripts/build_solin.sh --print-native-packages)" in quality
     assert '"${libobs_packages[@]}"' in quality
     assert "            xauth" in quality and "            xvfb" in quality
-    assert "xvfb-run --auto-servernum python -m pytest tests/contract tests/integration tests/e2e" in quality
-    assert "xvfb-run --auto-servernum python -m pytest tests/unit" in quality
 
     configuration = yaml.load(quality, Loader=yaml.BaseLoader)
     playback_steps = [
