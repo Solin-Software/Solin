@@ -6,7 +6,11 @@ import math
 import re
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+
+# Keep one symbol or none from confusable groups such as 1/I/L and 8/B.
+REMOTE_PROFILE_CODE_ALPHABET = "23456789ACDEFGHJKMNPQRTUVWXY"
+REMOTE_PROFILE_CODE_LENGTH = 4
 
 _PROFILE_ID_PATTERN = re.compile(r"^[\w-]+$", re.UNICODE)
 _WINDOWS_RESERVED_NAMES = frozenset(
@@ -57,33 +61,42 @@ def unique_profile_slug(slug: str, existing: set[str]) -> str:
     return f"{candidate}_{suffix}"
 
 
+def validate_remote_profile_code(code: str) -> None:
+    if len(code) != REMOTE_PROFILE_CODE_LENGTH or any(
+        character not in REMOTE_PROFILE_CODE_ALPHABET for character in code
+    ):
+        raise ValueError("Invalid remote profile code.")
+
+
 @dataclass(frozen=True, slots=True)
 class ProfileInfo:
     id: str
     name: str
     created_at: float = field(default_factory=time.time)
+    remote_code: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "id", validate_profile_id(self.id))
         object.__setattr__(self, "name", normalize_profile_name(self.name))
+        if self.remote_code is not None:
+            validate_remote_profile_code(self.remote_code)
         if not math.isfinite(self.created_at):
             raise ValueError("Profile creation time must be finite.")
         if self.created_at <= 0:
             object.__setattr__(self, "created_at", time.time())
 
     def renamed(self, name: str) -> "ProfileInfo":
-        return ProfileInfo(
-            id=self.id,
-            name=normalize_profile_name(name),
-            created_at=self.created_at,
-        )
+        return replace(self, name=name)
 
     def to_dict(self) -> dict[str, str | float]:
-        return {
+        data: dict[str, str | float] = {
             "id": self.id,
             "name": self.name,
             "created_at": self.created_at,
         }
+        if self.remote_code is not None:
+            data["remote_code"] = self.remote_code
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> "ProfileInfo":
@@ -93,6 +106,9 @@ class ProfileInfo:
         name = data.get("name")
         if not isinstance(profile_id, str) or not isinstance(name, str):
             raise ValueError("Profile registry entry requires string id and name.")
+        remote_code = data.get("remote_code")
+        if remote_code is not None and not isinstance(remote_code, str):
+            raise ValueError("Profile registry entry has an invalid remote code.")
         created_at = data.get("created_at", time.time())
         if not isinstance(created_at, (str, int, float)):
             raise ValueError("Profile registry entry has an invalid creation time.")
@@ -100,4 +116,4 @@ class ProfileInfo:
             created = float(created_at)
         except (TypeError, ValueError) as exc:
             raise ValueError("Profile registry entry has an invalid creation time.") from exc
-        return cls(profile_id, name, created)
+        return cls(profile_id, name, created, remote_code)

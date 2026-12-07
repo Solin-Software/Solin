@@ -9879,6 +9879,26 @@ Add content, a camera, or another scene.</source>
         <source>This shortcut cannot be used.</source>
         <translation>Эту быструю команду нельзя использовать.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Названия приложений</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Название места</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Используется в названиях установленных приложений для удалённого управления. Оставьте поле пустым, чтобы использовать названия по умолчанию.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Введите название длиной до %1 символов без переносов строк.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Не удалось сохранить изменения. Повторите попытку.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14384,6 +14404,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Управление сценами недоступно.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>Медиа · {location}</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>Таймер · {location}</translation>
     </message>
 </context>
 <context>

@@ -12,32 +12,44 @@ Internet.
 
 ## Hosted remote applications
 
-One shared HTTPS listener hosts independent, path-scoped web applications behind a master
-remote-control switch and per-service toggles:
+One shared HTTPS listener hosts the active profile's web applications behind a master
+remote-control switch and per-service toggles. On the first activation of remote access,
+Solin generates a four-character code and saves it to the profile. Each code is unique within
+the installation and stays the same when the profile is renamed. Solin reserves the code after
+profile deletion so an old shortcut cannot open a different profile. For example, a profile
+with the code `K7M4` opens Timer at `/remote/K7M4/timer/`.
 
-- **Media (`/remote/media/` — Solin Media):** Authenticated browsing of meeting trees,
-  playlists, and linked folders, with live playback state and transport controls (play, pause,
-  resume, seek, volume, previous/next, and stop). The **Scenes** tab routes the active
+- **Media (`/remote/<code>/media/` — Solin Media)** offers authenticated browsing of meeting
+  trees, playlists, and linked folders, with live playback state and transport controls (play,
+  pause, resume, seek, volume, previous/next, and stop). The **Scenes** tab routes the active
   scene profile to Projection and Virtual camera, controls the virtual camera, and starts
   or stops Program recording with the desktop settings. Filesystem paths, media URLs,
   and catalog editing are never exposed.
-- **Timer (`/remote/timer/` — Solin Timer):** Fullscreen-first live clock and active part
-  accessible without signing in. The authenticated workspace runs and edits meeting and
+- **Timer (`/remote/<code>/timer/` — Solin Timer)** shows the fullscreen-first live clock and
+  active part without signing in. The authenticated workspace runs and edits meeting and
   custom schedules according to server-authoritative capabilities. The authenticated
   controller workspace shows the pacing forecast and schedule window when available and can
   export the active schedule as a PDF.
 
-Each application has its own PWA manifest (`id`, `scope`, `start_url`) and distinct icon set so
-both can be installed side by side on the same phone or tablet. Enabling or disabling one
-service in Settings updates the running host in place without dropping sessions on the other.
+Each profile and app pair has its own PWA identity, start URL, and scope. Media and Timer have
+distinct icons and can be installed side by side. The running host returns `404` for inactive
+profile paths and legacy unscoped paths. If you installed an app before the URL change, use the
+current setup guide to install it at its new URL. Enabling or disabling one service in
+Settings updates the running host in place without dropping sessions on the other.
+
+Under **Remote access → App names**, set an optional location name of up to eight characters
+for the current profile. Settings previews the names of the enabled apps in the profile language.
+Clearing the location restores the default names. Saving updates the device guide, app pages,
+and install manifests. Devices with an installed app may need to approve the name update or
+reinstall it.
 
 ## Device trust
 
-The QR code and address under **Remote access → Set up a device** open `GET /remote/setup/`
-on the shared HTTPS host. The server renders a localized guide with a verification code, the
-Root CA SHA-256 fingerprint, and device-specific trust instructions. Compare the verification
-code with the one displayed by Solin before trusting the certificate. The guide ends with links
-to the apps currently being served or a message when no remote controls are active.
+The QR code and address under **Remote access → Set up a device** open
+`GET /remote/<code>/setup/` on the shared HTTPS host. The localized guide shows a verification
+code, the Root CA SHA-256 fingerprint, and device-specific trust instructions. Compare the
+verification code with the one displayed by Solin before trusting the certificate. The guide ends
+with links to the active profile's running apps or a message when no remote controls are active.
 
 `GET /remote/trust-certificate.cer` downloads the installation's public DER-encoded Root CA
 certificate. Its private key stays on the desktop. Trusting the certificate once on a device
@@ -54,6 +66,7 @@ explicit trust replacement.
 
 ## Authentication, isolation, and supervision
 
+The profile code selects an address. Access to protected endpoints requires authentication.
 Media and Timer maintain strictly separate credentials, `scrypt` password verifiers, login rate
 limiters, server-side session stores, `__Host-`-prefixed `Secure; HttpOnly; SameSite=Strict`
 cookies, in-memory CSRF tokens, and WebSocket pools. Authenticating on one app never grants

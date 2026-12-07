@@ -50,6 +50,7 @@ from solin.core.remote_control.security import (
     ScryptParameters,
     ScryptPasswordHasher,
 )
+from solin.core.remote_control.urls import RemoteProfileRoutes
 from solin.core.remote_control.server import (
     MEDIA_SESSION_COOKIE_NAME,
     TIMER_SESSION_COOKIE_NAME,
@@ -221,14 +222,17 @@ async def _harness(
     collection_thumbnail_handler: Any | None = None,
     localization_provider: Any | None = None,
     installation_id: str = "installation-1",
+    profile_id: str = "profile-1",
+    remote_code: str = "K7M4",
     scenes: SceneRemoteOperations | None = None,
 ) -> _Harness:
     media_assets = tmp_path / "media_assets"
     media_assets.mkdir()
     (media_assets / "index.html").write_text(
-        '<!doctype html><title>Media</title><script src="./app.js"></script>',
+        '<!doctype html><title>__SOLIN_REMOTE_APP_NAME__</title><script src="./app.js"></script>',
         "utf-8",
     )
+    (media_assets / "manifest.webmanifest").write_text('{"name":"Media"}', "utf-8")
     (media_assets / "app.js").write_text("", "utf-8")
     (media_assets / "service-worker.js").write_text(
         'const SHELL_REVISION = "__SOLIN_REMOTE_SHELL_REVISION__";\n'
@@ -242,6 +246,7 @@ async def _harness(
         '<!doctype html><title>Timer</title><script src="./app.js"></script>',
         "utf-8",
     )
+    (timer_assets / "manifest.webmanifest").write_text('{"name":"Timer"}', "utf-8")
     (timer_assets / "app.js").write_text("", "utf-8")
     (timer_assets / "service-worker.js").write_text(
         'const SHELL_REVISION = "__SOLIN_REMOTE_SHELL_REVISION__";\n'
@@ -311,7 +316,7 @@ async def _harness(
             theme_provider=lambda: "dark",
             thumbnail_handler=thumbnail_handler,
             collection_thumbnail_handler=collection_thumbnail_handler,
-            profile_id="profile-1",
+            profile_id=profile_id,
             profile_name="Sala principal",
             meeting_week_start=lambda: date(2026, 7, 13),
             scenes=scenes,
@@ -329,7 +334,7 @@ async def _harness(
             localization_provider=localization,
             enabled_predicate=lambda: timer_enabled[0],
             theme_provider=lambda: "dark",
-            profile_id="profile-1",
+            profile_id=profile_id,
             profile_name="Sala principal",
             clock_ms=lambda: 1_721_130_000_000,
         )
@@ -339,6 +344,7 @@ async def _harness(
         (media_module, timer_module),
         allowed_origin=_ORIGIN,
         installation_id=installation_id,
+        routes=RemoteProfileRoutes(remote_code),
         setup_localization_provider=lambda: remote_device_setup_localization("en"),
         trust_certificate=_TRUST_CERTIFICATE,
         session_inventory_changed=session_inventories.append,
@@ -367,7 +373,7 @@ async def _harness(
 
 async def _authenticated_headers(harness: _Harness) -> dict[str, str]:
     login = await harness.client.post(
-        "/remote/media/api/auth/login",
+        "/remote/K7M4/media/api/auth/login",
         headers={"Host": _HOST, "Origin": _ORIGIN},
         json={
             "username": "operator",
@@ -387,7 +393,7 @@ async def _authenticated_headers(harness: _Harness) -> dict[str, str]:
 
 async def _authenticated_timer_headers(harness: _Harness) -> dict[str, str]:
     login = await harness.client.post(
-        "/remote/timer/api/auth/login",
+        "/remote/K7M4/timer/api/auth/login",
         headers={"Host": _HOST, "Origin": _ORIGIN},
         json={
             "username": "timer.op",
@@ -409,7 +415,7 @@ def test_static_shell_has_strict_security_headers(tmp_path: Path) -> None:
     async def scenario() -> None:
         harness = await _harness(tmp_path)
         try:
-            response = await harness.client.get("/remote/media/", headers={"Host": _HOST})
+            response = await harness.client.get("/remote/K7M4/media/", headers={"Host": _HOST})
 
             assert response.status == 200
             assert response.headers["Content-Security-Policy"].startswith("default-src 'self'")
@@ -417,14 +423,14 @@ def test_static_shell_has_strict_security_headers(tmp_path: Path) -> None:
             assert response.headers["Cache-Control"] == "no-store"
 
             script = await harness.client.get(
-                "/remote/media/app.js",
+                "/remote/K7M4/media/app.js",
                 headers={"Host": _HOST},
             )
             assert script.status == 200
             assert script.headers["Cache-Control"] == "no-cache"
 
             service_worker = await harness.client.get(
-                "/remote/media/service-worker.js",
+                "/remote/K7M4/media/service-worker.js",
                 headers={"Host": _HOST},
             )
             assert service_worker.status == 200
@@ -433,13 +439,13 @@ def test_static_shell_has_strict_security_headers(tmp_path: Path) -> None:
             )
             assert service_worker.headers["Pragma"] == "no-cache"
             assert service_worker.headers["Expires"] == "0"
-            assert service_worker.headers["Service-Worker-Allowed"] == "/remote/media/"
+            assert service_worker.headers["Service-Worker-Allowed"] == "/remote/K7M4/media/"
             worker_source = await service_worker.text()
             assert "__SOLIN_REMOTE_" not in worker_source
 
             index = await response.text()
             versioned_script = re.search(
-                r'src="(?P<url>/remote/media/_assets/[a-f0-9]{32}/app\.js)"',
+                r'src="(?P<url>/remote/K7M4/media/_assets/[a-f0-9]{32}/app\.js)"',
                 index,
             )
             assert versioned_script is not None
@@ -474,32 +480,112 @@ def test_shared_device_guide_lists_only_serving_applications(tmp_path: Path) -> 
             for media, timer in ((True, True), (True, False), (False, True), (False, False)):
                 harness.media_enabled[0] = media
                 harness.timer_enabled[0] = timer
-                response = await harness.client.get("/remote/setup/", headers={"Host": _HOST})
+                response = await harness.client.get("/remote/K7M4/setup/", headers={"Host": _HOST})
                 assert response.status == 200
                 assert response.headers["Cache-Control"] == "no-store"
                 assert "script-src 'self'" in response.headers["Content-Security-Policy"]
                 assert "Set-Cookie" not in response.headers
                 body = await response.text()
-                assert ('href="/remote/media/"' in body) is media
-                assert ('href="/remote/timer/"' in body) is timer
+                assert ('href="/remote/K7M4/media/"' in body) is media
+                assert ('href="/remote/K7M4/timer/"' in body) is timer
                 assert 'href="/remote/trust-certificate.cer"' in body
                 assert _TRUST_CERTIFICATE.fingerprint in body
                 assert ('id="no-applications" hidden' in body) is (media or timer)
                 assert 'id="no-applications"' in body
                 assert "<script" not in body
-                assert "profile-1" not in body
                 assert "Sala principal" not in body
 
             redirect = await harness.client.get(
-                "/remote/setup", headers={"Host": _HOST}, allow_redirects=False,
+                "/remote/K7M4/setup", headers={"Host": _HOST}, allow_redirects=False,
             )
             assert redirect.status == 302
-            assert redirect.headers["Location"] == "/remote/setup/"
-            styles = await harness.client.get("/remote/setup/style.css", headers={"Host": _HOST})
+            assert redirect.headers["Location"] == "/remote/K7M4/setup/"
+            styles = await harness.client.get("/remote/K7M4/setup/style.css", headers={"Host": _HOST})
             assert styles.status == 200
             assert styles.content_type == "text/css"
-            rejected = await harness.client.get("/remote/setup/", headers={"Host": "other.test"})
+            rejected = await harness.client.get("/remote/K7M4/setup/", headers={"Host": "other.test"})
             assert rejected.status == 403
+        finally:
+            await harness.client.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("code", "inactive_code"), [("K7M4", "T3Q9"), ("T3Q9", "K7M4")])
+def test_profile_links_are_installable_and_only_serve_the_active_profile(
+    tmp_path: Path, code: str, inactive_code: str,
+) -> None:
+    async def scenario() -> None:
+        base_path = f"/remote/{code}"
+        inactive_path = f"/remote/{inactive_code}"
+        harness = await _harness(tmp_path, remote_code=code)
+        headers = {"Host": _HOST}
+        try:
+            guide = await harness.client.get(f"{base_path}/setup/", headers=headers)
+            assert guide.ok
+            for scope in ("media", "timer"):
+                path = f"{base_path}/{scope}/"
+                assert f'href="{path}"' in await guide.text()
+                response = await harness.client.get(path + "manifest.webmanifest", headers=headers)
+                assert response.ok
+                assert response.headers["Cache-Control"] == "no-store"
+                manifest = await response.json(content_type="application/manifest+json")
+                assert manifest["id"] == manifest["start_url"] == manifest["scope"] == path
+                worker = await harness.client.get(path + "service-worker.js", headers=headers)
+                assert worker.headers["Service-Worker-Allowed"] == path
+                shell = await harness.client.get(path, headers=headers)
+                script = re.search(r'src="([^"]+/app\.js)"', await shell.text())
+                assert script is not None
+                assert script[1].startswith(f"{path}_assets/")
+                asset = await harness.client.get(script[1], headers=headers)
+                assert asset.ok
+                assert "immutable" in asset.headers["Cache-Control"]
+
+            api = await harness.client.get(f"{base_path}/timer/api/public", headers=headers)
+            assert api.ok
+            for path in (
+                "/remote/timer/",
+                f"{inactive_path}/timer/",
+                f"{inactive_path}/timer/api/public",
+                f"{inactive_path}/timer/manifest.webmanifest",
+                f"{inactive_path}/setup/",
+            ):
+                response = await harness.client.get(path, headers=headers)
+                assert response.status == 404
+                assert response.headers.get("Cache-Control") == "no-store"
+        finally:
+            await harness.client.close()
+
+    asyncio.run(scenario())
+
+
+def test_app_name_changes_in_place_in_manifest_shell_and_device_guide(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        name = "Sala <A>"
+        localization = {"locale": "pt-BR", "messages": {"app.title": name}}
+        harness = await _harness(
+            tmp_path, localization_provider=lambda: localization, remote_code="T3Q9",
+        )
+        harness.timer_enabled[0] = False
+        headers = {"Host": _HOST}
+        path = "/remote/T3Q9/media/"
+        try:
+            async with harness.client.get(path + "manifest.webmanifest", headers=headers) as response:
+                before = await response.json(content_type="application/manifest+json")
+            assert before["name"] == before["short_name"] == name
+            assert before["lang"] == localization["locale"]
+
+            name = "Salão & Auditório"
+            localization["messages"] = {"app.title": name}
+            async with harness.client.get(path + "manifest.webmanifest", headers=headers) as response:
+                after = await response.json(content_type="application/manifest+json")
+            assert after["name"] == after["short_name"] == name
+            assert after["id"] == before["id"]
+
+            shell = await harness.client.get(path, headers=headers)
+            assert "<title>Salão &amp; Auditório</title>" in await shell.text()
+            guide = await harness.client.get("/remote/T3Q9/setup/", headers=headers)
+            assert "Salão &amp; Auditório" in await guide.text()
         finally:
             await harness.client.close()
 
@@ -511,7 +597,7 @@ def test_media_login_localization_is_public_and_only_contains_strings(tmp_path: 
         harness = await _harness(tmp_path)
         try:
             response = await harness.client.get(
-                "/remote/media/api/localization",
+                "/remote/K7M4/media/api/localization",
                 headers={"Host": _HOST},
             )
             payload = await response.json()
@@ -524,7 +610,7 @@ def test_media_login_localization_is_public_and_only_contains_strings(tmp_path: 
 
             for scope in ("media", "timer"):
                 removed = await harness.client.get(
-                    f"/remote/{scope}/api/setup", headers={"Host": _HOST},
+                    f"/remote/K7M4/{scope}/api/setup", headers={"Host": _HOST},
                 )
                 assert removed.status == 404
         finally:
@@ -546,7 +632,7 @@ def test_profile_snapshot_publishes_updated_localization(tmp_path: Path) -> None
         try:
             headers = await _authenticated_headers(harness)
             socket = await harness.client.ws_connect(
-                "/remote/media/api/ws",
+                "/remote/K7M4/media/api/ws",
                 headers=headers,
             )
             await socket.receive_json()
@@ -586,20 +672,21 @@ def test_collection_thumbnail_is_authenticated_and_route_scoped(tmp_path: Path) 
             tmp_path,
             collection_thumbnail_handler=load_thumbnail,
         )
+        base_path = "/remote/K7M4/media/api/collection-thumbnails/meeting"
         try:
             unauthenticated = await harness.client.get(
-                "/remote/media/api/collection-thumbnails/meeting/mwb:2026-07-13:E:1",
+                f"{base_path}/mwb:2026-07-13:E:1",
                 headers={"Host": _HOST},
             )
             assert unauthenticated.status == 401
 
             headers = await _authenticated_headers(harness)
             response = await harness.client.get(
-                "/remote/media/api/collection-thumbnails/meeting/mwb:2026-07-13:E:1",
+                f"{base_path}/mwb:2026-07-13:E:1",
                 headers=headers,
             )
             invalid = await harness.client.get(
-                "/remote/media/api/collection-thumbnails/meeting/not%2Fa%2Fcollection",
+                f"{base_path}/not%2Fa%2Fcollection",
                 headers=headers,
             )
 
@@ -619,7 +706,7 @@ def test_login_bootstrap_and_idempotent_command_flow(tmp_path: Path) -> None:
         harness = await _harness(tmp_path)
         try:
             login = await harness.client.post(
-                "/remote/media/api/auth/login",
+                "/remote/K7M4/media/api/auth/login",
                 headers={"Host": _HOST, "Origin": _ORIGIN},
                 json={
                     "username": "operator",
@@ -633,7 +720,7 @@ def test_login_bootstrap_and_idempotent_command_flow(tmp_path: Path) -> None:
             cookie = {"Cookie": f"{MEDIA_SESSION_COOKIE_NAME}={session_token}"}
 
             bootstrap = await harness.client.get(
-                "/remote/media/api/bootstrap",
+                "/remote/K7M4/media/api/bootstrap",
                 headers={"Host": _HOST, **cookie},
             )
             assert bootstrap.status == 200
@@ -655,16 +742,16 @@ def test_login_bootstrap_and_idempotent_command_flow(tmp_path: Path) -> None:
                 **cookie,
             }
             missing_route = await harness.client.post(
-                "/remote/media/api/scenes/commands", headers=headers, json={}
+                "/remote/K7M4/media/api/scenes/commands", headers=headers, json={}
             )
             assert missing_route.status in {404, 405}
             first = await harness.client.post(
-                "/remote/media/api/commands",
+                "/remote/K7M4/media/api/commands",
                 headers=headers,
                 json={"commandId": command_id, "type": "stop"},
             )
             replay = await harness.client.post(
-                "/remote/media/api/commands",
+                "/remote/K7M4/media/api/commands",
                 headers=headers,
                 json={"commandId": command_id, "type": "stop"},
             )
@@ -705,7 +792,7 @@ def test_scene_commands_are_scoped_versioned_and_idempotent(tmp_path: Path) -> N
         harness = await _harness(tmp_path, scenes=SceneRemoteOperations(state, execute))
         try:
             origin = {"Host": _HOST, "Origin": _ORIGIN}
-            path = "/remote/media/api/scenes/commands"
+            path = "/remote/K7M4/media/api/scenes/commands"
             command = {
                 "commandId": str(uuid.uuid4()),
                 "type": "select_scene",
@@ -717,7 +804,7 @@ def test_scene_commands_are_scoped_versioned_and_idempotent(tmp_path: Path) -> N
             denied = await harness.client.post(path, headers=origin, json=command)
             assert denied.status == 403
             login = await harness.client.post(
-                "/remote/media/api/auth/login",
+                "/remote/K7M4/media/api/auth/login",
                 headers=origin,
                 json={"username": "operator", "password": "correct horse battery staple"},
             )
@@ -726,7 +813,7 @@ def test_scene_commands_are_scoped_versioned_and_idempotent(tmp_path: Path) -> N
             assert bootstrap["scenes"]["previewEnabled"] is False
             cookie = login.cookies[MEDIA_SESSION_COOKIE_NAME].value
             headers = {**origin, "Cookie": f"{MEDIA_SESSION_COOKIE_NAME}={cookie}"}
-            async with harness.client.ws_connect("/remote/media/api/ws", headers=headers) as remote:
+            async with harness.client.ws_connect("/remote/K7M4/media/api/ws", headers=headers) as remote:
                 baseline = await remote.receive_json(timeout=2)
                 assert baseline["payload"]["scenes"]["revision"] == 0
                 headers["X-CSRF-Token"] = bootstrap["csrfToken"]
@@ -774,7 +861,7 @@ def test_timer_custom_catalog_auth_policy_and_command_replay(tmp_path: Path) -> 
             harness.timer_module._dependencies = replace(
                 harness.timer_module._dependencies, catalog_handler=catalog
             )
-            path = "/remote/timer/api/custom-schedules"
+            path = "/remote/K7M4/timer/api/custom-schedules"
             anonymous = await harness.client.get(path, headers={"Host": _HOST})
             assert anonymous.status == 401
             headers = await _authenticated_timer_headers(harness)
@@ -811,15 +898,15 @@ def test_timer_custom_catalog_auth_policy_and_command_replay(tmp_path: Path) -> 
                 "title": "Event",
             }
             first = await harness.client.post(
-                "/remote/timer/api/commands", headers=headers, json=payload
+                "/remote/K7M4/timer/api/commands", headers=headers, json=payload
             )
             replay = await harness.client.post(
-                "/remote/timer/api/commands", headers=headers, json=payload
+                "/remote/K7M4/timer/api/commands", headers=headers, json=payload
             )
             assert (await first.json())["ok"] and (await replay.json())["ok"]
             assert len(harness.timer_commands) == 1
             conflict = await harness.client.post(
-                "/remote/timer/api/commands", headers=headers, json={**payload, "title": "Other"}
+                "/remote/K7M4/timer/api/commands", headers=headers, json={**payload, "title": "Other"}
             )
             assert (await conflict.json())["error"]["code"] == "command_id_conflict"
         finally:
@@ -857,7 +944,7 @@ def test_timer_catalog_rechecks_session_after_main_thread_query(tmp_path: Path) 
             )
             headers = await _authenticated_timer_headers(harness)
             pending = asyncio.create_task(
-                harness.client.get("/remote/timer/api/custom-schedules", headers=headers)
+                harness.client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)
             )
             try:
                 await asyncio.wait_for(started.wait(), timeout=5)
@@ -926,10 +1013,10 @@ def test_timer_create_and_duplicate_commands_fail_when_handler_omits_created_id(
                 },
             ):
                 first = await (
-                    await harness.client.post("/remote/timer/api/commands", headers=headers, json=payload)
+                    await harness.client.post("/remote/K7M4/timer/api/commands", headers=headers, json=payload)
                 ).json()
                 replay = await (
-                    await harness.client.post("/remote/timer/api/commands", headers=headers, json=payload)
+                    await harness.client.post("/remote/K7M4/timer/api/commands", headers=headers, json=payload)
                 ).json()
                 assert first["ok"] is False
                 assert first["error"]["code"] == "failed"
@@ -969,17 +1056,17 @@ def test_public_timer_endpoints_omit_custom_section_ids_while_auth_preserves_the
             auth_headers = await _authenticated_timer_headers(harness)
 
             public_boot = await (
-                await harness.client.get("/remote/timer/api/public", headers=public_headers)
+                await harness.client.get("/remote/K7M4/timer/api/public", headers=public_headers)
             ).json()
             assert public_boot["live"]["activeSection"] is None
 
             auth_boot = await (
-                await harness.client.get("/remote/timer/api/bootstrap", headers=auth_headers)
+                await harness.client.get("/remote/K7M4/timer/api/bootstrap", headers=auth_headers)
             ).json()
             assert auth_boot["live"]["activeSection"] == "custom-section-uuid"
 
             public_ws = await harness.client.ws_connect(
-                "/remote/timer/api/ws/public", headers=public_headers,
+                "/remote/K7M4/timer/api/ws/public", headers=public_headers,
             )
             snap = await public_ws.receive_json(timeout=2)
             assert snap["type"] == "public.snapshot"
@@ -1019,16 +1106,16 @@ def test_media_and_timer_sessions_cookies_and_csrf_never_cross_contaminate(
             harness.client.session.cookie_jar.clear()
 
             media_on_timer_schedule = await harness.client.get(
-                "/remote/timer/api/schedule",
+                "/remote/K7M4/timer/api/schedule",
                 headers=media_headers,
             )
             media_on_timer_cmd = await harness.client.post(
-                "/remote/timer/api/commands",
+                "/remote/K7M4/timer/api/commands",
                 headers=media_headers,
                 json={"commandId": str(uuid.uuid4()), "type": "stop_part"},
             )
             timer_cookie_with_media_csrf = await harness.client.post(
-                "/remote/timer/api/commands",
+                "/remote/K7M4/timer/api/commands",
                 headers={
                     **timer_headers,
                     "X-CSRF-Token": media_headers["X-CSRF-Token"],
@@ -1036,11 +1123,11 @@ def test_media_and_timer_sessions_cookies_and_csrf_never_cross_contaminate(
                 json={"commandId": str(uuid.uuid4()), "type": "stop_part"},
             )
             timer_on_media_catalog = await harness.client.get(
-                "/remote/media/api/catalog",
+                "/remote/K7M4/media/api/catalog",
                 headers=timer_headers,
             )
             timer_on_media_cmd = await harness.client.post(
-                "/remote/media/api/commands",
+                "/remote/K7M4/media/api/commands",
                 headers=timer_headers,
                 json={"commandId": str(uuid.uuid4()), "type": "stop"},
             )
@@ -1053,7 +1140,7 @@ def test_media_and_timer_sessions_cookies_and_csrf_never_cross_contaminate(
 
             with pytest.raises(WSServerHandshakeError) as ws_error:
                 await harness.client.ws_connect(
-                    "/remote/timer/api/ws",
+                    "/remote/K7M4/timer/api/ws",
                     headers=media_headers,
                 )
             assert ws_error.value.status == 401
@@ -1070,7 +1157,7 @@ def test_timer_public_viewer_works_without_login_and_isolates_public_ws_pool(
         harness = await _harness(tmp_path)
         try:
             public_boot = await harness.client.get(
-                "/remote/timer/api/public",
+                "/remote/K7M4/timer/api/public",
                 headers={"Host": _HOST},
             )
             assert public_boot.status == 200
@@ -1081,7 +1168,7 @@ def test_timer_public_viewer_works_without_login_and_isolates_public_ws_pool(
             assert "scheduleRevision" not in boot_json
 
             public_ws = await harness.client.ws_connect(
-                "/remote/timer/api/ws/public",
+                "/remote/K7M4/timer/api/ws/public",
                 headers={"Host": _HOST, "Origin": _ORIGIN},
             )
             initial = await public_ws.receive_json()
@@ -1095,7 +1182,7 @@ def test_timer_public_viewer_works_without_login_and_isolates_public_ws_pool(
 
             auth_headers = await _authenticated_timer_headers(harness)
             auth_ws = await harness.client.ws_connect(
-                "/remote/timer/api/ws",
+                "/remote/K7M4/timer/api/ws",
                 headers=auth_headers,
             )
             auth_initial = await auth_ws.receive_json()
@@ -1152,7 +1239,7 @@ def test_timer_revocation_blocks_a_queued_hand_alert(
         )
         async with harness.client:
             headers = await _authenticated_timer_headers(harness)
-            socket = await harness.client.ws_connect("/remote/timer/api/ws", headers=headers)
+            socket = await harness.client.ws_connect("/remote/K7M4/timer/api/ws", headers=headers)
             assert (await socket.receive_json(timeout=1))["type"] == "session.snapshot"
             module = harness.timer_module
             (server_socket,) = module._auth_websockets
@@ -1190,9 +1277,9 @@ def test_timer_revocation_blocks_a_queued_hand_alert(
                 await socket.close()
             assert task.result()
 
-            auth_boot = await harness.client.get("/remote/timer/api/bootstrap", headers=headers)
+            auth_boot = await harness.client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)
             assert auth_boot.status == 401
-            public_boot = await harness.client.get("/remote/timer/api/public", headers=headers)
+            public_boot = await harness.client.get("/remote/K7M4/timer/api/public", headers=headers)
             body = await public_boot.json()
             assert body["authenticated"] is False
             assert "handAlert" not in body["live"]
@@ -1207,7 +1294,7 @@ def test_timer_view_only_mode_rejects_login_while_serving_public_timer(
         harness = await _harness(tmp_path, timer_credentials_configured=False)
         try:
             public_boot = await harness.client.get(
-                "/remote/timer/api/public",
+                "/remote/K7M4/timer/api/public",
                 headers={"Host": _HOST},
             )
             payload = await public_boot.json()
@@ -1215,7 +1302,7 @@ def test_timer_view_only_mode_rejects_login_while_serving_public_timer(
             assert payload["controlAvailable"] is False
 
             login = await harness.client.post(
-                "/remote/timer/api/auth/login",
+                "/remote/K7M4/timer/api/auth/login",
                 headers={"Host": _HOST, "Origin": _ORIGIN},
                 json={"username": "timer.op", "password": "timer secret battery staple"},
             )
@@ -1235,11 +1322,11 @@ def test_dynamic_module_disable_closes_only_disabled_scope_connections(
             media_headers = await _authenticated_headers(harness)
             timer_headers = await _authenticated_timer_headers(harness)
             media_ws = await harness.client.ws_connect(
-                "/remote/media/api/ws",
+                "/remote/K7M4/media/api/ws",
                 headers=media_headers,
             )
             timer_ws = await harness.client.ws_connect(
-                "/remote/timer/api/ws",
+                "/remote/K7M4/timer/api/ws",
                 headers=timer_headers,
             )
             await media_ws.receive_json()
@@ -1249,11 +1336,11 @@ def test_dynamic_module_disable_closes_only_disabled_scope_connections(
             await harness.application.sync_module_states()
 
             disabled_page = await harness.client.get(
-                "/remote/media/",
+                "/remote/K7M4/media/",
                 headers={"Host": _HOST},
             )
             active_timer_page = await harness.client.get(
-                "/remote/timer/",
+                "/remote/K7M4/timer/",
                 headers={"Host": _HOST},
             )
             assert disabled_page.status == 404
@@ -1278,11 +1365,11 @@ def test_origin_host_session_and_csrf_checks_fail_closed(tmp_path: Path) -> None
         harness = await _harness(tmp_path)
         try:
             wrong_host = await harness.client.get(
-                "/remote/media/",
+                "/remote/K7M4/media/",
                 headers={"Host": "attacker.invalid"},
             )
             missing_origin = await harness.client.post(
-                "/remote/media/api/auth/login",
+                "/remote/K7M4/media/api/auth/login",
                 headers={"Host": _HOST},
                 json={
                     "username": "operator",
@@ -1290,7 +1377,7 @@ def test_origin_host_session_and_csrf_checks_fail_closed(tmp_path: Path) -> None
                 },
             )
             no_session = await harness.client.get(
-                "/remote/media/api/catalog",
+                "/remote/K7M4/media/api/catalog",
                 headers={"Host": _HOST},
             )
 
@@ -1312,7 +1399,7 @@ def test_websocket_baseline_is_atomic_and_multiple_clients_keep_one_sequence(
         harness = await _harness(tmp_path)
         try:
             login = await harness.client.post(
-                "/remote/media/api/auth/login",
+                "/remote/K7M4/media/api/auth/login",
                 headers={"Host": _HOST, "Origin": _ORIGIN},
                 json={
                     "username": "operator",
@@ -1328,7 +1415,7 @@ def test_websocket_baseline_is_atomic_and_multiple_clients_keep_one_sequence(
 
             harness.state.update_catalog((), change_token="before-first-client")
             first = await harness.client.ws_connect(
-                "/remote/media/api/ws",
+                "/remote/K7M4/media/api/ws",
                 headers=websocket_headers,
             )
             first_snapshot = await first.receive_json()
@@ -1352,7 +1439,7 @@ def test_websocket_baseline_is_atomic_and_multiple_clients_keep_one_sequence(
             assert first_update["catalogRevision"] == 2
 
             second = await harness.client.ws_connect(
-                "/remote/media/api/ws",
+                "/remote/K7M4/media/api/ws",
                 headers=websocket_headers,
             )
             second_snapshot = await second.receive_json()
@@ -1383,7 +1470,7 @@ def test_server_shutdown_does_not_wait_for_connected_websocket_grace_period(
         try:
             headers = await _authenticated_headers(harness)
             socket = await harness.client.ws_connect(
-                "/remote/media/api/ws",
+                "/remote/K7M4/media/api/ws",
                 headers=headers,
             )
             await socket.receive_json()
@@ -1403,7 +1490,7 @@ def test_logout_revokes_every_websocket_using_that_session(tmp_path: Path) -> No
         harness = await _harness(tmp_path)
         try:
             login = await harness.client.post(
-                "/remote/media/api/auth/login",
+                "/remote/K7M4/media/api/auth/login",
                 headers={"Host": _HOST, "Origin": _ORIGIN},
                 json={
                     "username": "operator",
@@ -1420,7 +1507,7 @@ def test_logout_revokes_every_websocket_using_that_session(tmp_path: Path) -> No
             websockets = []
             for _ in range(2):
                 websocket = await harness.client.ws_connect(
-                    "/remote/media/api/ws",
+                    "/remote/K7M4/media/api/ws",
                     headers=session_headers,
                 )
                 websockets.append(websocket)
@@ -1440,7 +1527,7 @@ def test_logout_revokes_every_websocket_using_that_session(tmp_path: Path) -> No
                 for websocket in websockets:
                     group.create_task(receive_revocation(websocket))
                 logout = await harness.client.post(
-                    "/remote/media/api/logout",
+                    "/remote/K7M4/media/api/logout",
                     headers={
                         **session_headers,
                         "X-CSRF-Token": payload["csrfToken"],
@@ -1448,7 +1535,7 @@ def test_logout_revokes_every_websocket_using_that_session(tmp_path: Path) -> No
                 )
                 assert logout.status == 200
             bootstrap = await harness.client.get(
-                "/remote/media/api/bootstrap",
+                "/remote/K7M4/media/api/bootstrap",
                 headers={
                     "Host": _HOST,
                     "Cookie": f"{MEDIA_SESSION_COOKIE_NAME}={token}",
@@ -1473,7 +1560,7 @@ def test_inflight_login_cannot_create_session_after_global_revocation(tmp_path: 
         try:
             login_task = asyncio.create_task(
                 harness.client.post(
-                    "/remote/media/api/auth/login",
+                    "/remote/K7M4/media/api/auth/login",
                     headers={"Host": _HOST, "Origin": _ORIGIN},
                     json={
                         "username": "operator",
@@ -1505,7 +1592,7 @@ def test_login_password_hash_concurrency_is_bounded_to_two(tmp_path: Path) -> No
             requests = [
                 asyncio.create_task(
                     harness.client.post(
-                        "/remote/media/api/auth/login",
+                        "/remote/K7M4/media/api/auth/login",
                         headers={"Host": _HOST, "Origin": _ORIGIN},
                         json={
                             "username": "operator",
@@ -1616,7 +1703,7 @@ def test_command_reauthorizes_session_after_reading_body(
 
             monkeypatch.setattr(harness.media_module, "_strict_json", revoke_then_parse)
             response = await harness.client.post(
-                "/remote/media/api/commands",
+                "/remote/K7M4/media/api/commands",
                 headers=headers,
                 json={"commandId": command_id, "type": "stop"},
             )
@@ -1652,7 +1739,7 @@ def test_command_timeout_returns_in_progress_then_caches_background_result(
             headers = await _authenticated_headers(harness)
             command_id = str(uuid.uuid4())
             first = await harness.client.post(
-                "/remote/media/api/commands",
+                "/remote/K7M4/media/api/commands",
                 headers=headers,
                 json={"commandId": command_id, "type": "stop"},
             )
@@ -1676,7 +1763,7 @@ def test_command_timeout_returns_in_progress_then_caches_background_result(
             assert not harness.media_module._command_tasks
 
             replay = await harness.client.post(
-                "/remote/media/api/commands",
+                "/remote/K7M4/media/api/commands",
                 headers=headers,
                 json={"commandId": command_id, "type": "stop"},
             )
@@ -1711,7 +1798,7 @@ def test_shutdown_cancels_and_collects_unfinished_background_command(
         harness = await _harness(tmp_path, command_handler=execute)
         headers = await _authenticated_headers(harness)
         response = await harness.client.post(
-            "/remote/media/api/commands",
+            "/remote/K7M4/media/api/commands",
             headers=headers,
             json={"commandId": str(uuid.uuid4()), "type": "stop"},
         )
@@ -1736,7 +1823,7 @@ def test_websocket_limits_and_binary_messages_fail_closed(tmp_path: Path) -> Non
             headers = await _authenticated_headers(harness)
             for _index in range(4):
                 socket = await harness.client.ws_connect(
-                    "/remote/media/api/ws",
+                    "/remote/K7M4/media/api/ws",
                     headers=headers,
                 )
                 await socket.receive_json()
@@ -1744,7 +1831,7 @@ def test_websocket_limits_and_binary_messages_fail_closed(tmp_path: Path) -> Non
 
             with pytest.raises(WSServerHandshakeError) as limit_error:
                 await harness.client.ws_connect(
-                    "/remote/media/api/ws",
+                    "/remote/K7M4/media/api/ws",
                     headers=headers,
                 )
             assert limit_error.value.status == 429
@@ -1777,7 +1864,7 @@ def test_global_websocket_limit_is_enforced_across_sessions(tmp_path: Path) -> N
                 }
                 for _index in range(4):
                     socket = await harness.client.ws_connect(
-                        "/remote/media/api/ws",
+                        "/remote/K7M4/media/api/ws",
                         headers=headers,
                     )
                     await socket.receive_json()
@@ -1790,7 +1877,7 @@ def test_global_websocket_limit_is_enforced_across_sessions(tmp_path: Path) -> N
             }
             with pytest.raises(WSServerHandshakeError) as limit_error:
                 await harness.client.ws_connect(
-                    "/remote/media/api/ws",
+                    "/remote/K7M4/media/api/ws",
                     headers=overflow_headers,
                 )
             assert limit_error.value.status == 503
@@ -1855,7 +1942,7 @@ def test_login_publishes_safe_client_metadata_for_desktop_inventory(tmp_path: Pa
         harness = await _harness(tmp_path)
         try:
             response = await harness.client.post(
-                "/remote/media/api/auth/login",
+                "/remote/K7M4/media/api/auth/login",
                 headers={
                     "Host": _HOST,
                     "Origin": _ORIGIN,
@@ -1906,7 +1993,7 @@ def test_desktop_can_revoke_one_or_all_sessions_across_scopes_without_restarting
         second_socket = None
         try:
             first_socket = await harness.client.ws_connect(
-                "/remote/media/api/ws",
+                "/remote/K7M4/media/api/ws",
                 headers={
                     "Host": _HOST,
                     "Origin": _ORIGIN,
@@ -1914,7 +2001,7 @@ def test_desktop_can_revoke_one_or_all_sessions_across_scopes_without_restarting
                 },
             )
             second_socket = await harness.client.ws_connect(
-                "/remote/timer/api/ws",
+                "/remote/K7M4/timer/api/ws",
                 headers={
                     "Host": _HOST,
                     "Origin": _ORIGIN,
@@ -1980,7 +2067,7 @@ def test_expired_websocket_session_publishes_updated_session_count(
         harness = await _harness(tmp_path, sessions=sessions)
         try:
             socket = await harness.client.ws_connect(
-                "/remote/media/api/ws",
+                "/remote/K7M4/media/api/ws",
                 headers={
                     "Host": _HOST,
                     "Origin": _ORIGIN,

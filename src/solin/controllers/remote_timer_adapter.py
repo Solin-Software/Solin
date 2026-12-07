@@ -1,4 +1,4 @@
-"""Qt main-thread adapter between timer operations and /remote/timer."""
+"""Qt main-thread adapter between timer operations and the Timer remote."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ class RemoteTimerAdapterDependencies:
 
 
 class RemoteTimerAdapter(QObject):
-    """Synchronizes discrete desktop timer transitions with /remote/timer without tick flooding."""
+    """Publishes discrete desktop timer transitions to the Timer remote."""
 
     snapshot_updated = Signal()
 

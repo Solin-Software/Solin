@@ -40,6 +40,7 @@ from ..core.remote_control.settings import (
     RemoteControlSettingsStore,
 )
 from ..core.remote_control.timer.state import RemoteTimerStateStore
+from ..core.remote_control.urls import RemoteProfileRoutes
 from ..core.timer.hand_alert import TimerHandAlert
 from ..styles.theme import current_theme_scheme
 from .remote_media_adapter import RemoteMediaAdapter, RemoteMediaAdapterDependencies
@@ -62,6 +63,8 @@ class RemoteControlDependencies:
     active_profile_id: str
     active_profile_name: str
     active_profile_locale: Callable[[], str]
+    profile_remote_code: str | None
+    ensure_remote_code: Callable[[], str]
     settings: RemoteControlSettingsStore
     media_credentials: RemoteControlCredentialsStore
     timer_credentials: RemoteControlCredentialsStore
@@ -100,6 +103,11 @@ class RemoteControlController(QObject):
     def __init__(self, dependencies: RemoteControlDependencies, parent: QObject) -> None:
         super().__init__(parent)
         self._dependencies = dependencies
+        self._routes = (
+            RemoteProfileRoutes(dependencies.profile_remote_code)
+            if dependencies.profile_remote_code is not None
+            else None
+        )
         self._media_sessions = InMemorySessionStore(scope=RemoteScope.MEDIA)
         self._timer_sessions = InMemorySessionStore(scope=RemoteScope.TIMER)
         self._media_rate_limiter = LoginRateLimiter()
@@ -116,8 +124,7 @@ class RemoteControlController(QObject):
 
         locale_code = dependencies.active_profile_locale()
         self._setup_localization = remote_device_setup_localization(locale_code)
-        self._media_localization = remote_media_localization(locale_code)
-        self._timer_localization = remote_timer_localization(locale_code)
+        self._refresh_app_localization(locale_code)
 
         self._media_adapter = RemoteMediaAdapter(
             RemoteMediaAdapterDependencies(
@@ -371,6 +378,9 @@ class RemoteControlController(QObject):
             RemoteControlServerBinding,
         )
 
+        if self._routes is None:
+            self._routes = RemoteProfileRoutes(self._dependencies.ensure_remote_code())
+
         root_assets = application_resource_path("remote_control")
         shared_assets = root_assets / "shared"
         media_module = self._media_adapter.build_http_module(
@@ -404,6 +414,7 @@ class RemoteControlController(QObject):
                 host=str(identity.ipv4_address),
                 port=REMOTE_CONTROL_PORT,
                 tls_identity=identity,
+                routes=self._routes,
             )
         )
         return server
@@ -568,14 +579,25 @@ class RemoteControlController(QObject):
         if self._stopped:
             return
         self._setup_localization = remote_device_setup_localization(locale_code)
-        self._media_localization = remote_media_localization(locale_code)
-        self._timer_localization = remote_timer_localization(locale_code)
+        self._refresh_app_localization(locale_code)
         self._media_adapter.on_language_changed()
         self._timer_adapter.on_language_changed()
         if self._server is not None:
             self._server.publish_profile()
         if self._runtime_message is not None:
             self._publish_runtime_status(self._runtime_message)
+
+    def _refresh_app_localization(self, locale_code: str) -> None:
+        location_name = self._dependencies.settings.location_name()
+        self._media_localization = remote_media_localization(locale_code, location_name)
+        self._timer_localization = remote_timer_localization(locale_code, location_name)
+
+    @Slot()
+    def on_location_name_changed(self) -> None:
+        if not self._stopped:
+            self._refresh_app_localization(self._dependencies.active_profile_locale())
+            if self._server is not None:
+                self._server.publish_profile()
 
     @Slot()
     def on_theme_changed(self) -> None:
@@ -625,6 +647,7 @@ class RemoteControlController(QObject):
                 media_access_url=media_url,
                 timer_access_url=timer_url,
                 setup_url=binding.setup_url if binding is not None and running else "",
+                routes=self._routes,
                 verification_code=self._verification_code(fingerprint) if identity else "",
                 certificate_der=identity.trust_certificate_der() if identity and running else b"",
                 status=runtime_message.status,

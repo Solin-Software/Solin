@@ -32,8 +32,10 @@ from .security import (
     parse_global_management_id,
 )
 from .settings import REMOTE_CONTROL_PORT
+from .urls import TRUST_CERTIFICATE_ROUTE, RemoteProfileRoutes, remote_https_origin
 from .validation import JsonObject, JsonValue
 from .web_assets import (
+    REMOTE_MANIFEST_NAME,
     REMOTE_SHELL_ASSET_ROUTE,
     WEB_ASSET_CONTENT_TYPES,
     RemoteControlWebAssets,
@@ -41,12 +43,6 @@ from .web_assets import (
 
 
 log = logging.getLogger(__name__)
-
-REMOTE_CONTROL_PREFIX: Final = "/remote"
-REMOTE_MEDIA_PREFIX: Final = "/remote/media"
-REMOTE_TIMER_PREFIX: Final = "/remote/timer"
-DEVICE_SETUP_PATH: Final = "/remote/setup/"
-TRUST_CERTIFICATE_ROUTE: Final = "/remote/trust-certificate.cer"
 
 MEDIA_SESSION_COOKIE_NAME: Final = "__Host-solin_remote_media"
 TIMER_SESSION_COOKIE_NAME: Final = "__Host-solin_remote_timer"
@@ -90,6 +86,7 @@ class RemoteControlServerBinding:
     host: str
     port: int
     tls_identity: TLSIdentity
+    routes: RemoteProfileRoutes
 
     def __post_init__(self) -> None:
         if self.host != str(self.tls_identity.ipv4_address):
@@ -99,19 +96,19 @@ class RemoteControlServerBinding:
 
     @property
     def origin(self) -> str:
-        return f"https://{self.host}:{self.port}"
+        return remote_https_origin(self.host, self.port)
 
     @property
     def media_url(self) -> str:
-        return f"{self.origin}{REMOTE_MEDIA_PREFIX}/"
+        return self.routes.app_url(self.origin, RemoteScope.MEDIA)
 
     @property
     def timer_url(self) -> str:
-        return f"{self.origin}{REMOTE_TIMER_PREFIX}/"
+        return self.routes.app_url(self.origin, RemoteScope.TIMER)
 
     @property
     def setup_url(self) -> str:
-        return f"{self.origin}{DEVICE_SETUP_PATH}"
+        return f"{self.origin}{self.routes.setup_path}"
 
     @property
     def trust_certificate_url(self) -> str:
@@ -122,6 +119,7 @@ class RemoteControlServerBinding:
 class RemoteHostContext:
     allowed_origin: str
     installation_id: str
+    routes: RemoteProfileRoutes
     authenticate_with_slot: Callable[[RemoteControlCredentialsStore, str, str], Awaitable[bool]]
     notify_session_inventory_changed: Callable[[], None]
     notify_public_viewers_changed: Callable[[], None]
@@ -136,6 +134,9 @@ class RemoteRouteModule(Protocol):
 
     @property
     def cookie_name(self) -> str: ...
+
+    @property
+    def app_name(self) -> str: ...
 
     def is_enabled(self) -> bool: ...
 
@@ -167,7 +168,6 @@ class ScopedRemoteHttpModule:
         self,
         *,
         scope: RemoteScope,
-        url_prefix: str,
         cookie_name: str,
         assets_directory: Path,
         shared_assets_directory: Path | None = None,
@@ -189,12 +189,7 @@ class ScopedRemoteHttpModule:
             )
         if not cookie_name.startswith("__Host-"):
             raise ValueError("Remote session cookies must use the __Host- prefix")
-        normalized_prefix = "/" + str(url_prefix or "").strip("/")
-        if not normalized_prefix.startswith(f"{REMOTE_CONTROL_PREFIX}/"):
-            raise ValueError(f"Module URL prefix must live under {REMOTE_CONTROL_PREFIX}/")
-
         self._scope = scope
-        self._url_prefix = normalized_prefix
         self._cookie_name = cookie_name
         self._assets_directory = Path(assets_directory)
         self._shared_assets_directory = (
@@ -231,11 +226,24 @@ class ScopedRemoteHttpModule:
 
     @property
     def url_prefix(self) -> str:
-        return self._url_prefix
+        return self._host_context().routes.app_prefix(self.scope)
 
     @property
     def cookie_name(self) -> str:
         return self._cookie_name
+
+    @property
+    def app_name(self) -> str:
+        name, _locale = self._app_metadata()
+        return name
+
+    def _app_metadata(self) -> tuple[str, str]:
+        localization = self._localization_payload()
+        messages = cast(dict[str, str], localization["messages"])
+        return (
+            messages.get("app.title") or self._assets().default_app_name,
+            cast(str, localization["locale"]),
+        )
 
     def is_enabled(self) -> bool:
         return bool(self._enabled_predicate())
@@ -249,7 +257,7 @@ class ScopedRemoteHttpModule:
         self._web_assets = RemoteControlWebAssets(
             self._assets_directory,
             installation_id=host.installation_id,
-            url_prefix=self._url_prefix,
+            url_prefix=self.url_prefix,
             shared_root=self._shared_assets_directory,
         )
 
@@ -269,12 +277,13 @@ class ScopedRemoteHttpModule:
         *,
         register_specific_routes: Callable[[web.Application], None],
     ) -> None:
-        prefix = self._url_prefix
+        prefix = self.url_prefix
         app.router.add_get(prefix, self._redirect_to_trailing_slash)
         app.router.add_post(f"{prefix}/api/auth/login", self._login)
         app.router.add_post(f"{prefix}/api/logout", self._logout)
         app.router.add_get(f"{prefix}/api/bootstrap", self._bootstrap)
         register_specific_routes(app)
+        app.router.add_get(f"{prefix}/{REMOTE_MANIFEST_NAME}", self._manifest)
         app.router.add_get(f"{prefix}/service-worker.js", self._service_worker)
         app.router.add_get(f"{prefix}/", self._index)
         app.router.add_get(f"{prefix}/index.html", self._index)
@@ -322,13 +331,14 @@ class ScopedRemoteHttpModule:
     async def _redirect_to_trailing_slash(self, request: web.Request) -> web.StreamResponse:
         self._require_enabled()
         suffix = f"?{request.query_string}" if request.query_string else ""
-        raise web.HTTPFound(location=f"{self._url_prefix}/{suffix}")
+        raise web.HTTPFound(location=f"{self.url_prefix}/{suffix}")
 
     async def _index(self, request: web.Request) -> web.StreamResponse:
         del request
         self._require_enabled()
+        name, locale = self._app_metadata()
         return web.Response(
-            body=self._assets().index_html,
+            body=self._assets().render_index_html(name=name, locale=locale),
             content_type="text/html",
             charset="utf-8",
             headers={"Cache-Control": "no-store"},
@@ -345,8 +355,17 @@ class ScopedRemoteHttpModule:
                 "Cache-Control": "no-cache, no-store, must-revalidate",
                 "Expires": "0",
                 "Pragma": "no-cache",
-                "Service-Worker-Allowed": f"{self._url_prefix}/",
+                "Service-Worker-Allowed": f"{self.url_prefix}/",
             },
+        )
+
+    async def _manifest(self, request: web.Request) -> web.Response:
+        self._require_enabled()
+        name, locale = self._app_metadata()
+        return web.Response(
+            body=self._assets().render_manifest(name=name, locale=locale),
+            content_type="application/manifest+json",
+            headers={"Cache-Control": "no-store"},
         )
 
     async def _asset(self, request: web.Request) -> web.StreamResponse:
@@ -778,6 +797,7 @@ class RemoteControlHttpApplication:
         *,
         allowed_origin: str,
         installation_id: str,
+        routes: RemoteProfileRoutes,
         setup_localization_provider: LocalizationProvider,
         trust_certificate: RemoteTrustCertificate | None = None,
         theme_provider: Callable[[], str] | None = None,
@@ -787,21 +807,21 @@ class RemoteControlHttpApplication:
         if not modules:
             raise ValueError("RemoteControlHttpApplication requires at least one module")
         seen_scopes: set[RemoteScope] = set()
-        seen_prefixes: set[str] = set()
         seen_cookies: set[str] = set()
         for module in modules:
             if module.scope in seen_scopes:
                 raise ValueError(f"Duplicate remote module scope: {module.scope.value}")
-            if module.url_prefix in seen_prefixes:
-                raise ValueError(f"Duplicate remote module prefix: {module.url_prefix}")
             if module.cookie_name in seen_cookies:
                 raise ValueError(f"Duplicate remote session cookie: {module.cookie_name}")
             seen_scopes.add(module.scope)
-            seen_prefixes.add(module.url_prefix)
             seen_cookies.add(module.cookie_name)
 
         self._modules = tuple(modules)
         self._modules_by_scope = {module.scope: module for module in self._modules}
+        self._api_prefixes = tuple(
+            f"{routes.app_prefix(module.scope)}/api/" for module in self._modules
+        )
+        self._setup_path = routes.setup_path
         self._allowed_origin = allowed_origin.rstrip("/")
         self._allowed_host = self._allowed_origin.removeprefix("https://").casefold()
         self._trust_certificate_data = trust_certificate
@@ -820,14 +840,15 @@ class RemoteControlHttpApplication:
         host_context = RemoteHostContext(
             allowed_origin=self._allowed_origin,
             installation_id=installation_id,
+            routes=routes,
             authenticate_with_slot=self._authenticate_credentials,
             notify_session_inventory_changed=self.publish_session_inventory,
             notify_public_viewers_changed=self.publish_public_viewer_counts,
         )
         self._app.router.add_get(TRUST_CERTIFICATE_ROUTE, self._trust_certificate)
-        self._app.router.add_get(DEVICE_SETUP_PATH.rstrip("/"), self._redirect_to_device_setup)
-        self._app.router.add_get(DEVICE_SETUP_PATH, self._device_setup)
-        self._app.router.add_get(f"{DEVICE_SETUP_PATH}style.css", self._device_setup_stylesheet)
+        self._app.router.add_get(self._setup_path.rstrip("/"), self._redirect_to_device_setup)
+        self._app.router.add_get(self._setup_path, self._device_setup)
+        self._app.router.add_get(f"{self._setup_path}style.css", self._device_setup_stylesheet)
         for module in self._modules:
             module.bind_host(host_context)
             module.register_routes(self._app)
@@ -935,7 +956,7 @@ class RemoteControlHttpApplication:
         handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
     ) -> web.StreamResponse:
         error: web.HTTPException | None = None
-        is_api = _is_remote_api_path(request.path)
+        is_api = request.path.startswith(self._api_prefixes)
         try:
             if request.headers.get("Host", "").casefold() != self._allowed_host:
                 raise web.HTTPForbidden(text="Host rejected")
@@ -975,7 +996,7 @@ class RemoteControlHttpApplication:
             response.headers[name] = value
         response.headers["Content-Security-Policy"] = _CSP
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
-        if is_api:
+        if is_api or response.status == 404:
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
         if error is not None:
@@ -983,12 +1004,12 @@ class RemoteControlHttpApplication:
         return response
 
     async def _redirect_to_device_setup(self, _request: web.Request) -> web.StreamResponse:
-        raise web.HTTPFound(location=DEVICE_SETUP_PATH, headers={"Cache-Control": "no-store"})
+        raise web.HTTPFound(location=self._setup_path, headers={"Cache-Control": "no-store"})
 
     async def _device_setup(self, request: web.Request) -> web.Response:
         localization = validated_localization_payload(self._setup_localization_provider())
         applications = [
-            (module.scope, f"{module.url_prefix}/")
+            (module.app_name, f"{module.url_prefix}/")
             for module in self._modules
             if module.is_enabled()
         ]
@@ -1231,6 +1252,7 @@ class RemoteControlServer:
             self._dependencies.modules,
             allowed_origin=binding.origin,
             installation_id=binding.tls_identity.installation_id,
+            routes=binding.routes,
             setup_localization_provider=self._dependencies.setup_localization_provider,
             trust_certificate=RemoteTrustCertificate.from_identity(binding.tls_identity),
             theme_provider=self._dependencies.theme_provider,
@@ -1275,14 +1297,6 @@ class RemoteControlServer:
             keyfile=str(identity.private_key_path),
         )
         application.set_trust_certificate(certificate)
-
-
-def _is_remote_api_path(path: str) -> bool:
-    return (
-        path.startswith(f"{REMOTE_MEDIA_PREFIX}/api/")
-        or path.startswith(f"{REMOTE_TIMER_PREFIX}/api/")
-        or path.startswith(f"{REMOTE_CONTROL_PREFIX}/api/")
-    )
 
 
 def _build_ssl_context(identity: TLSIdentity) -> ssl.SSLContext:

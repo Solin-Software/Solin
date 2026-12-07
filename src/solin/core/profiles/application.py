@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from secrets import choice
 from typing import Protocol
 
 from solin.core.profiles.models import (
+    REMOTE_PROFILE_CODE_ALPHABET,
+    REMOTE_PROFILE_CODE_LENGTH,
     ProfileInfo,
     normalize_profile_name,
     profile_slug,
@@ -20,10 +23,24 @@ class ProfileRegistryLoadError(RuntimeError):
     """Raised when the persisted profile registry cannot be trusted."""
 
 
-class ProfileRegistry(Protocol):
-    def load(self) -> list[ProfileInfo]: ...
+@dataclass(frozen=True, slots=True)
+class ProfileRegistryState:
+    profiles: tuple[ProfileInfo, ...] = ()
+    retired_remote_codes: frozenset[str] = frozenset()
 
-    def save(self, profiles: Sequence[ProfileInfo]) -> None: ...
+    def without_profile(self, profile: ProfileInfo) -> ProfileRegistryState:
+        retired = self.retired_remote_codes
+        if profile.remote_code is not None:
+            retired = retired | {profile.remote_code}
+        return ProfileRegistryState(
+            tuple(entry for entry in self.profiles if entry.id != profile.id), retired,
+        )
+
+
+class ProfileRegistry(Protocol):
+    def load(self) -> ProfileRegistryState: ...
+
+    def save(self, state: ProfileRegistryState) -> None: ...
 
 
 class ProfileDataDeletion(Protocol):
@@ -82,12 +99,21 @@ class ProfileService:
         self._storage = storage
         self._preferences = preferences
         self._active_id = ""
-        self._profiles = registry.load()
-        log.debug("Profile service initialized with %d profile(s)", len(self._profiles))
+        self._state = registry.load()
+        codes = [
+            profile.remote_code for profile in self._state.profiles if profile.remote_code is not None
+        ]
+        if len(codes) != len(set(codes)) or self._state.retired_remote_codes.intersection(codes):
+            raise ProfileRegistryLoadError("Profile registry contains duplicate remote codes.")
+        log.debug("Profile service initialized with %d profile(s)", len(self._state.profiles))
+
+    def _save(self, state: ProfileRegistryState) -> None:
+        self._registry.save(state)
+        self._state = state
 
     @property
     def profiles(self) -> list[ProfileInfo]:
-        return list(self._profiles)
+        return list(self._state.profiles)
 
     @property
     def active_id(self) -> str:
@@ -99,19 +125,19 @@ class ProfileService:
 
     def get_profile(self, profile_id: str) -> ProfileInfo | None:
         return next(
-            (profile for profile in self._profiles if profile.id == profile_id),
+            (profile for profile in self._state.profiles if profile.id == profile_id),
             None,
         )
 
     def has_profiles(self) -> bool:
-        return bool(self._profiles)
+        return bool(self._state.profiles)
 
     def has_legacy_settings(self) -> bool:
         return self._preferences.has_legacy_settings()
 
     def create_profile(self, name: str) -> ProfileInfo:
         normalized_name = normalize_profile_name(name)
-        existing_ids = {profile.id for profile in self._profiles}
+        existing_ids = {profile.id for profile in self._state.profiles}
         profile_id = unique_profile_slug(
             profile_slug(normalized_name),
             existing_ids,
@@ -119,13 +145,12 @@ class ProfileService:
         profile = ProfileInfo(id=profile_id, name=normalized_name)
 
         self._storage.ensure_profile_dirs(profile.id)
-        updated = [*self._profiles, profile]
+        updated = replace(self._state, profiles=(*self._state.profiles, profile))
         try:
-            self._registry.save(updated)
+            self._save(updated)
         except Exception:  # noqa: BLE001 - registry transaction boundary
             self._storage.delete_profile_data(profile.id)
             raise
-        self._profiles = updated
         log.info("Profile created: %r (%s)", normalized_name, profile.id)
         return profile
 
@@ -135,44 +160,68 @@ class ProfileService:
             return False
 
         renamed = current.renamed(new_name)
-        updated = [
+        profiles = tuple(
             renamed if profile.id == profile_id else profile
-            for profile in self._profiles
-        ]
-        self._registry.save(updated)
-        self._profiles = updated
+            for profile in self._state.profiles
+        )
+        self._save(replace(self._state, profiles=profiles))
         log.info("Profile renamed: %s -> %r", profile_id, renamed.name)
         return True
 
+    def ensure_remote_code(self, profile_id: str) -> str:
+        """Allocate and persist the profile's address code on first use."""
+        profile = self.get_profile(profile_id)
+        if profile is None:
+            raise ValueError(f"Unknown profile: {profile_id!r}")
+        if profile.remote_code is not None:
+            return profile.remote_code
+
+        active_codes = {
+            entry.remote_code for entry in self._state.profiles if entry.remote_code is not None
+        }
+        retired_codes = self._state.retired_remote_codes
+        capacity = len(REMOTE_PROFILE_CODE_ALPHABET) ** REMOTE_PROFILE_CODE_LENGTH
+        if len(active_codes) + len(retired_codes) >= capacity:
+            raise RuntimeError("No remote profile codes are available.")
+        while True:
+            code = "".join(
+                choice(REMOTE_PROFILE_CODE_ALPHABET) for _ in range(REMOTE_PROFILE_CODE_LENGTH)
+            )
+            if code not in active_codes and code not in retired_codes:
+                break
+
+        profiles = tuple(
+            replace(entry, remote_code=code) if entry.id == profile_id else entry
+            for entry in self._state.profiles
+        )
+        self._save(replace(self._state, profiles=profiles))
+        return code
+
     def delete_profile(self, profile_id: str) -> bool:
-        if len(self._profiles) <= 1 or self.get_profile(profile_id) is None:
+        profile = self.get_profile(profile_id)
+        if len(self._state.profiles) <= 1 or profile is None:
             return False
 
         was_active = profile_id == self._active_id
         deletion = self._storage.stage_profile_deletion(profile_id)
-        previous = self._profiles
-        updated = [
-            profile for profile in self._profiles if profile.id != profile_id
-        ]
+        previous = self._state
+        updated = previous.without_profile(profile)
         try:
-            self._registry.save(updated)
+            self._save(updated)
         except Exception:  # noqa: BLE001 - staged deletion transaction boundary
             deletion.rollback()
             raise
-        self._profiles = updated
-
         try:
             self._preferences.clear_profile_settings(profile_id)
         except Exception:  # noqa: BLE001 - settings deletion transaction boundary
             try:
-                self._registry.save(previous)
-                self._profiles = previous
+                self._save(previous)
             finally:
                 deletion.rollback()
             raise
         deletion.commit()
 
-        replacement_id = updated[0].id
+        replacement_id = updated.profiles[0].id
         if was_active:
             self.set_active(replacement_id)
         else:
@@ -194,12 +243,12 @@ class ProfileService:
         log.info("Active profile: %s", profile_id)
 
     def restore_last_active(self) -> str | None:
-        if not self._profiles:
+        if not self._state.profiles:
             return None
         last_active = self._preferences.last_active_profile()
         if last_active and self.get_profile(last_active) is not None:
             return last_active
-        return self._profiles[0].id
+        return self._state.profiles[0].id
 
     def migrate_legacy(self, profile_name: str) -> ProfileInfo:
         profile = self.create_profile(profile_name)
@@ -219,13 +268,10 @@ class ProfileService:
             self._preferences.prepare_profile_creation(self._active_id)
 
     def rollback_profile_creation(self, profile_id: str) -> None:
-        if self.get_profile(profile_id) is None:
+        profile = self.get_profile(profile_id)
+        if profile is None:
             return
-        updated = [
-            profile for profile in self._profiles if profile.id != profile_id
-        ]
-        self._registry.save(updated)
-        self._profiles = updated
+        self._save(self._state.without_profile(profile))
         self._storage.delete_profile_data(profile_id)
         self._preferences.clear_profile_settings(profile_id)
         if self._active_id == profile_id:

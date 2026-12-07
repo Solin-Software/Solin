@@ -86,14 +86,37 @@ def test_remote_localization_uses_active_qt_catalog_and_preserves_placeholders(
     assert sessions_empty == catalog_translation(
         "pt_BR", "RemoteSessionsPopup", "No signed-in devices."
     )
-    for key, source in media_sources.items():
-        assert set(_PLACEHOLDER.findall(media_messages[key])) == set(
-            _PLACEHOLDER.findall(source)
+    for key, message in media_messages.items():
+        assert set(_PLACEHOLDER.findall(message)) == set(
+            _PLACEHOLDER.findall(media_sources[key])
         )
-    for key, source in timer_sources.items():
-        assert set(_PLACEHOLDER.findall(timer_messages[key])) == set(
-            _PLACEHOLDER.findall(source)
+    for key, message in timer_messages.items():
+        assert set(_PLACEHOLDER.findall(message)) == set(
+            _PLACEHOLDER.findall(timer_sources[key])
         )
+
+
+def test_location_name_uses_the_localized_app_label_order(compiled_translation_catalogs) -> None:
+    app = QCoreApplication.instance() or QCoreApplication([])
+    location = "Salão 東京"
+    translator = QTranslator(app)
+    assert translator.load(str(compiled_translation_catalogs / "solin_pt_BR.qm"))
+    assert app.installTranslator(translator)
+    try:
+        for builder, sources in (
+            (remote_media_localization, remote_media_message_sources()),
+            (remote_timer_localization, remote_timer_message_sources()),
+        ):
+            localized_format = translator.translate(REMOTE_CONTROL_CONTEXT, sources["app.locationTitle"])
+            prefix, placeholder, suffix = localized_format.partition("{location}")
+            assert placeholder and localized_format != sources["app.locationTitle"]
+            messages = builder("pt_BR", location)["messages"]
+            assert isinstance(messages, dict)
+            title = messages["app.title"]
+            assert isinstance(title, str) and title.count(location) == 1
+            assert title.startswith(prefix) and title.endswith(suffix)
+    finally:
+        app.removeTranslator(translator)
 
 
 def test_remote_localization_uses_its_dedicated_web_context(

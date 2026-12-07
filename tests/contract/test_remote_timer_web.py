@@ -1,24 +1,30 @@
 from __future__ import annotations
 
+from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
 import re
+from threading import Thread
 from urllib.parse import urlsplit
 
 import pytest
 
 from solin.core.remote_control.server import _CSP
 from solin.core.remote_control.web_assets import WEB_ASSET_CONTENT_TYPES, RemoteControlWebAssets
+from tests._http import LoopbackHTTPServer
 
 
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
 
 REMOTE_ROOT = Path(__file__).resolve().parents[2] / "src/solin/resources/remote_control"
-TIMER_PATH = "/remote/timer/"
-TIMER_URL = f"http://127.0.0.1:8877{TIMER_PATH}"
-MEDIA_PATH = "/remote/media/"
-MEDIA_URL = f"http://127.0.0.1:8877{MEDIA_PATH}"
+HOST = "127.0.0.1:8877"
+PROFILE_PATH = "/remote/K7M4"
+TIMER_PATH = f"{PROFILE_PATH}/timer/"
+MEDIA_PATH = f"{PROFILE_PATH}/media/"
+TIMER_URL = f"http://{HOST}{TIMER_PATH}"
+MEDIA_URL = f"http://{HOST}{MEDIA_PATH}"
+SETUP_URL = f"http://{HOST}{PROFILE_PATH}/setup/"
 
 
 @pytest.fixture(scope="module")
@@ -40,7 +46,7 @@ def open_stage(browser):
         REMOTE_ROOT / "timer",
         shared_root=REMOTE_ROOT / "shared",
         installation_id="web-test",
-        url_prefix=TIMER_PATH,
+        url_prefix=TIMER_PATH.removesuffix("/"),
     )
     contexts = []
 
@@ -55,7 +61,10 @@ def open_stage(browser):
         catalog=(),
         on_command=None,
         query="",
+        host=HOST,
+        on_socket=None,
     ):
+        timer_url = f"http://{host}{TIMER_PATH}"
         context = browser.new_context(
             viewport={"width": width, "height": height},
             reduced_motion=reduced_motion,
@@ -90,8 +99,10 @@ def open_stage(browser):
 
         def route_http(route):
             path = urlsplit(route.request.url).path.removeprefix(TIMER_PATH)
-            if not path:
-                route.fulfill(body=assets.index_html, content_type="text/html", headers={"Content-Security-Policy": _CSP})
+            if host != HOST and (not path or path in ("api/ws", "api/ws/public")):
+                route.continue_()
+            elif not path:
+                route.fulfill(body=assets.render_index_html(), content_type="text/html", headers={"Content-Security-Policy": _CSP})
             elif path in ("api/public", "api/bootstrap"):
                 route.fulfill(json=payload(private=path == "api/bootstrap"))
             elif path == "api/schedule" and authenticated:
@@ -119,17 +130,20 @@ def open_stage(browser):
                 )
             )
 
-        def route_socket(socket):
-            auth = not socket.url.endswith("/public")
+        def route_socket(socket, *, auth):
+            if on_socket and on_socket(socket, auth):
+                return
             sockets[auth] = socket
             send("session.snapshot" if auth else "public.snapshot", payload(private=auth), auth=auth)
 
         def push(alert=None, *, auth=False, **fields):
             send("timer.live", live(sequence + 1, alert, **fields), auth=auth)
 
-        page.route(f"{TIMER_URL}**", route_http)
-        page.route_web_socket(f"ws://127.0.0.1:8877{TIMER_PATH}api/ws**", route_socket)
-        page.goto(f"{TIMER_URL}{query}")
+        page.route(f"{timer_url}**", route_http)
+        events_url = f"ws://{host}{TIMER_PATH}api/ws"
+        page.route_web_socket(events_url, lambda socket: route_socket(socket, auth=True))
+        page.route_web_socket(f"{events_url}/public", lambda socket: route_socket(socket, auth=False))
+        page.goto(f"{timer_url}{query}")
         expect(page.locator("#stage-connection-chip")).to_have_attribute("data-state", "online")
         return page, push, send, page_errors
 
@@ -150,6 +164,174 @@ def _schedule(**fields):
         "capabilities": {"manageCustomSchedules": True, "managePacing": False},
         **fields,
     }
+
+
+@pytest.fixture
+def timer_ws_not_found():
+    requests = []
+    assets = RemoteControlWebAssets(
+        REMOTE_ROOT / "timer", shared_root=REMOTE_ROOT / "shared",
+        installation_id="web-test", url_prefix=TIMER_PATH.removesuffix("/"),
+    )
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == TIMER_PATH:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Security-Policy", _CSP)
+                self.end_headers()
+                self.wfile.write(assets.render_index_html())
+                return
+            requests.append(self.path)
+            self.send_error(404)
+
+        def log_message(self, *_args):
+            pass
+
+    with LoopbackHTTPServer(Handler) as server:
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        thread.start()
+        try:
+            yield f"127.0.0.1:{server.server_port}", requests
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.parametrize(
+    ("initially_authenticated", "missing_endpoint", "session_returns"),
+    [(False, "public", False), (True, "public", True), (True, "bootstrap", False)],
+    ids=["public", "authenticated", "session-expired"],
+)
+def test_open_timer_recovers_from_profile_switch(
+    open_stage, timer_ws_not_found, initially_authenticated, missing_endpoint, session_returns,
+):
+    host, failed_upgrades = timer_ws_not_found
+    api_url = f"http://{host}{TIMER_PATH}api/"
+    active_profile = "A"
+    block_socket = False
+    sockets = []
+    original_part = "Original part in A"
+    restored_part = "Current part in A"
+
+    def live(title, revision, elapsed):
+        return {
+            "liveRevision": revision, "active": True, "state": "running", "direction": "up",
+            "activePartId": "part-a", "activePartTitle": title, "elapsedSeconds": elapsed,
+        }
+
+    old_live = live(original_part, 10, 12)
+    new_live = live(restored_part, 1, 41)
+    old_schedule = _schedule(parts=[_part("part-a", original_part)])
+    new_schedule = _schedule(scheduleRevision=1, parts=[_part("part-a", restored_part)])
+
+    def payload(*, private):
+        restored = active_profile == "A again"
+        data = {
+            "serverInstanceId": "a-reopened" if restored else "test-timer",
+            "eventSequence": 1,
+            "authenticated": initially_authenticated,
+            "controlAvailable": True,
+            "live": new_live if restored else old_live,
+        }
+        if private:
+            data["schedule"] = new_schedule if restored else old_schedule
+        return data
+
+    def on_socket(socket, auth):
+        if block_socket:
+            socket.connect_to_server()
+            return True
+        sockets.append((socket, auth))
+        if active_profile != "A again":
+            return False
+        data = payload(private=auth)
+        socket.send(json.dumps({
+            "type": "session.snapshot" if auth else "public.snapshot",
+            "serverInstanceId": data["serverInstanceId"],
+            "sequence": data["eventSequence"],
+            "payload": data,
+        }))
+        return True
+
+    def route_bootstrap(route):
+        endpoint = route.request.url.rsplit("/", 1)[-1]
+        if active_profile == "B" and endpoint == missing_endpoint:
+            route.fulfill(status=404, body="404: Not Found")
+        elif active_profile == "unavailable":
+            route.fulfill(status=503)
+        elif active_profile == "A again" and endpoint == "bootstrap" and not session_returns:
+            route.fulfill(status=401)
+        else:
+            route.fulfill(json=payload(private=endpoint == "bootstrap"))
+
+    page, push, _, page_errors = open_stage(
+        host=host, on_socket=on_socket, authenticated=initially_authenticated,
+        schedule=old_schedule,
+    )
+    for endpoint in ("public", "bootstrap"):
+        page.route(f"{api_url}{endpoint}", route_bootstrap)
+    stage = page.locator("#stage-view")
+    chip = page.locator("#stage-connection-chip")
+    part = page.locator("#stage-part-pill")
+    readout = page.locator("#stage-sr-readout")
+    push(auth=initially_authenticated, **{key: value for key, value in old_live.items() if key != "liveRevision"})
+    expect(part).to_have_text(original_part)
+    if initially_authenticated:
+        page.locator("#stage-control-button").click()
+        expect(page.locator("#control-view")).to_be_visible()
+        expect(page.locator("#schedule-list")).to_contain_text(original_part)
+    else:
+        page.locator("#stage-canvas").click()
+        expect(stage).to_have_attribute("data-hud-visible", "false")
+
+    # A failed WebSocket upgrade with a healthy bootstrap is a transport outage.
+    block_socket = True
+    with page.expect_response(f"{api_url}public") as response:
+        sockets[-1][0].close(code=1012)
+    assert response.value.status == 200
+    expected_path = f"{TIMER_PATH}api/ws" + ("" if initially_authenticated else "/public")
+    assert expected_path in failed_upgrades
+    expect(part).to_have_text(original_part)
+    expect(readout).to_contain_text(original_part)
+
+    active_profile = "B"
+    with page.expect_response(f"{api_url}{missing_endpoint}") as response:
+        pass  # The WebSocket retry also probes the bootstrap API.
+    assert response.value.status == 404
+    expect(stage).to_be_visible()
+    expect(stage).to_have_attribute("data-hud-visible", "true")
+    expect(chip).to_have_attribute("data-state", "reconnecting")
+    expect(part).to_be_hidden()
+    expect(part).to_have_text("")
+    expect(readout).not_to_contain_text(original_part)
+    expect(page.locator("#stage-control-button")).to_be_hidden()
+    expect(page.locator("#stage-signin-button")).to_be_hidden()
+    assert original_part not in page.locator("#schedule-list").text_content()
+
+    page.context.set_offline(True)
+    expect(chip).to_have_attribute("data-state", "offline")
+
+    active_profile = "unavailable"
+    with page.expect_response(f"{api_url}public") as response:
+        page.context.set_offline(False)
+    assert response.value.status == 503
+    expect(chip).to_have_attribute("data-state", "reconnecting")
+    expect(part).to_be_hidden()
+
+    active_profile = "A again"
+    block_socket = False
+    expect(chip).to_have_attribute("data-state", "online")
+    expect(part).to_have_text(restored_part)
+    assert sockets[-1][1] == session_returns
+    if session_returns:
+        expect(page.locator("#control-view")).to_be_visible()
+        expect(page.locator("#schedule-list")).to_contain_text(restored_part)
+    else:
+        expect(stage).to_be_visible()
+        expect(page.locator("#stage-signin-button")).to_be_visible()
+    assert not page_errors
 
 
 def _offer_native_install(page):
@@ -183,7 +365,7 @@ def test_timer_legacy_setup_url_opens_the_stage_with_its_own_install(
         authenticated=authenticated, schedule=_schedule(), query="?setup=1"
     )
     expect(page.locator("#stage-view")).to_be_visible()
-    expect(page.locator("#stage-setup-link")).to_have_attribute("href", "/remote/setup/")
+    expect(page.locator("#stage-setup-link")).to_have_js_property("href", SETUP_URL)
 
     if authenticated:
         page.locator("#stage-control-button").click()
@@ -192,7 +374,7 @@ def test_timer_legacy_setup_url_opens_the_stage_with_its_own_install(
     else:
         page.locator("#stage-signin-button").click()
         modal = page.locator("#login-modal")
-        expect(modal.get_by_role("link")).to_have_attribute("href", "/remote/setup/")
+        expect(modal.get_by_role("link")).to_have_js_property("href", SETUP_URL)
         modal.locator("#login-close").click()
         install = page.locator("#stage-install-button")
 
@@ -207,7 +389,7 @@ def test_media_legacy_setup_url_opens_localized_login_with_its_own_install(brows
         REMOTE_ROOT / "media",
         shared_root=REMOTE_ROOT / "shared",
         installation_id="web-test",
-        url_prefix=MEDIA_PATH,
+        url_prefix=MEDIA_PATH.removesuffix("/"),
     )
     localization = {"locale": "pt-BR", "messages": {"app.installSolin": "Instalar Solin Mídia"}}
     calls = []
@@ -219,7 +401,7 @@ def test_media_legacy_setup_url_opens_localized_login_with_its_own_install(brows
             calls.append((route.request.method, path))
         if not path:
             route.fulfill(
-                body=assets.index_html,
+                body=assets.render_index_html(),
                 content_type="text/html",
                 headers={"Content-Security-Policy": _CSP},
             )
@@ -243,12 +425,12 @@ def test_media_legacy_setup_url_opens_localized_login_with_its_own_install(brows
         page_errors = []
         page.on("pageerror", lambda error: page_errors.append(error))
         page.route(f"{MEDIA_URL}**", route_http)
-        page.route_web_socket("**/remote/media/api/ws", lambda _socket: None)
+        page.route_web_socket(f"ws://{HOST}{MEDIA_PATH}api/ws", lambda _socket: None)
         page.goto(f"{MEDIA_URL}?setup=1")
 
         login = page.locator("#login-view")
         expect(login).to_be_visible()
-        expect(login.get_by_role("link")).to_have_attribute("href", "/remote/setup/")
+        expect(login.get_by_role("link")).to_have_js_property("href", SETUP_URL)
         expect(page.locator("html")).to_have_attribute("lang", localization["locale"])
         assert calls == [("GET", "api/localization"), ("GET", "api/bootstrap")]
 

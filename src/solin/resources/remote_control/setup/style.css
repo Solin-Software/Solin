@@ -116,6 +116,7 @@ body {
   font-weight: 650;
   text-align: center;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .setup-download {

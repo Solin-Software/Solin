@@ -9845,6 +9845,26 @@ Inhalt, eine Kamera oder eine andere Szene hinzufügen.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Dieses Kürzel kann nicht verwendet werden.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>App-Namen</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Standortname</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Wird in den Namen der installierten Fernsteuerungs-Apps verwendet. Leer lassen, um die Standardnamen zu verwenden.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Geben Sie einen Namen mit höchstens %1 Zeichen ohne Zeilenumbrüche ein.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Änderungen konnten nicht gespeichert werden. Erneut versuchen.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14341,6 +14361,14 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Die Szenensteuerung ist nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Medien</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Timer</translation>
     </message>
 </context>
 <context>

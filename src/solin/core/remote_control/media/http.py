@@ -1,4 +1,4 @@
-"""Authenticated HTTP/WebSocket route module for Solin Media Remote (/remote/media)."""
+"""Authenticated HTTP/WebSocket route module for Solin Media Remote."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from ..server import (
     MAX_COMMAND_BODY_BYTES,
     MEDIA_SESSION_COOKIE_NAME,
     OPAQUE_ROUTE_ID,
-    REMOTE_MEDIA_PREFIX,
     LocalizationProvider,
     ScopedRemoteHttpModule,
     WEBSOCKET_CLOSE_TIMEOUT_SECONDS,
@@ -83,12 +82,11 @@ class MediaRemoteDependencies:
 
 
 class MediaRemoteHttpModule(ScopedRemoteHttpModule):
-    """Mounted route module serving /remote/media with dedicated sessions and cookies."""
+    """Mounted route module serving the profile with dedicated sessions and cookies."""
 
     def __init__(self, dependencies: MediaRemoteDependencies) -> None:
         super().__init__(
             scope=RemoteScope.MEDIA,
-            url_prefix=REMOTE_MEDIA_PREFIX,
             cookie_name=MEDIA_SESSION_COOKIE_NAME,
             assets_directory=dependencies.assets_directory,
             shared_assets_directory=dependencies.shared_assets_directory,

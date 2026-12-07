@@ -147,14 +147,31 @@ FocusScope {
 
     Component {
         id: fieldComponent
-        AppTextField {
-            enabled: root.available
-            text: String(root.value === undefined ? "" : root.value)
-            echoMode: root.spec.kind === "password" ? TextInput.Password : TextInput.Normal
-            Accessible.name: root.spec.label
-            inputMethodHints: root.spec.kind === "password" ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
-            onTextEdited: root.domain.setValue(root.spec.key, text)
-            function focusControl() { forceActiveFocus() }
+        ColumnLayout {
+            spacing: 4
+            function focusControl() { field.forceActiveFocus() }
+
+            AppTextField {
+                id: field
+                Layout.fillWidth: true
+                enabled: root.available
+                text: String(root.value === undefined ? "" : root.value)
+                echoMode: root.spec.kind === "password" ? TextInput.Password : TextInput.Normal
+                Accessible.name: root.spec.label
+                Accessible.description: root.help
+                inputMethodHints: root.spec.kind === "password" ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
+                onTextEdited: root.domain.setValue(root.spec.key, text)
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: root.spec.previewKey ? (root.state[root.spec.previewKey] || []).join("\n") : ""
+                textFormat: Text.PlainText
+                color: appTheme.textMuted
+                font.pixelSize: 13
+                wrapMode: Text.Wrap
+            }
         }
     }
 

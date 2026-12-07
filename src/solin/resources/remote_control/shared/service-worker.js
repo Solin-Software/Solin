@@ -1,7 +1,6 @@
 const SHELL_REVISION = "__SOLIN_REMOTE_SHELL_REVISION__";
 const SCOPE_URL = new URL(self.registration.scope);
-const MODULE = SCOPE_URL.pathname.split("/")[2];
-const CACHE_PREFIX = `solin-remote-${MODULE}-shell-`;
+const CACHE_PREFIX = `solin-remote:${SCOPE_URL.pathname}shell:`;
 const CACHE_NAME = `${CACHE_PREFIX}${SHELL_REVISION}`;
 const SHELL_RESOURCES = __SOLIN_REMOTE_SHELL_RESOURCES__;
 const SHELL_URLS = new Set(

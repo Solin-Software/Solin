@@ -16,6 +16,7 @@ from solin.core.foundation.constants import (
 )
 from solin.core.foundation import settings_store
 from solin.core.foundation.settings_store import ProfileAppSettingsStore
+from solin.core.profiles.application import ProfileRegistryState
 from solin.core.profiles import infrastructure as profile_infrastructure
 from solin.core.profiles import models as profile_models
 from solin.core.profiles.settings import ProfileSettings
@@ -60,10 +61,10 @@ def test_deleting_profile_clears_every_profile_scoped_settings_app(monkeypatch, 
 
     registry = profile_infrastructure.JsonProfileRegistry(tmp_path / "profiles.json")
     registry.save(
-        [
+        ProfileRegistryState((
             profile_models.ProfileInfo("kept", "Kept"),
             profile_models.ProfileInfo("removed", "Removed"),
-        ]
+        ))
     )
     manager = profile_infrastructure.create_local_profile_service(
         tmp_path,

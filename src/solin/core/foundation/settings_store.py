@@ -51,12 +51,36 @@ class SettingsStore:
 
     def set_value(
         self, key: str, value: Any, *, sync: bool = True, checked: bool = False,
+        rollback_on_error: bool = False,
     ) -> None:
+        """Write a setting. Rollback implies a checked write and requires a leaf key."""
         settings = self._settings()
+        checked = checked or rollback_on_error
+        previous = None
+        if rollback_on_error:
+            # Inspect the primary store so rollback never copies fallback values into it.
+            settings.setFallbacksEnabled(False)
+            previous = (settings.contains(key), settings.value(key))
+            self._check_status(settings)
         settings.setValue(key, value)
         if sync or checked:
             settings.sync()
-        if checked and settings.status() != QSettings.Status.NoError:
+        if checked:
+            try:
+                self._check_status(settings)
+            except OSError:
+                if previous is not None:
+                    # Qt shares unsynced values with other instances of the same store.
+                    had_value, old_value = previous
+                    if had_value:
+                        settings.setValue(key, old_value)
+                    else:
+                        settings.remove(key)
+                    settings.sync()
+                raise
+
+    def _check_status(self, settings: QSettings) -> None:
+        if settings.status() != QSettings.Status.NoError:
             raise OSError(f"Could not save settings for {self.namespace.application}.")
 
     def remove(self, key: str, *, sync: bool = True) -> None:

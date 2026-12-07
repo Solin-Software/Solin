@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import textwrap
+from urllib.parse import urljoin
 import xml.etree.ElementTree as ET
 
 from PIL import Image
@@ -43,6 +44,11 @@ PWA_ROOT = PROJECT_ROOT / "src" / "solin" / "resources" / "remote_control"
 SHARED_ROOT = PWA_ROOT / "shared"
 MEDIA_ROOT = PWA_ROOT / "media"
 TIMER_ROOT = PWA_ROOT / "timer"
+APP_ROOTS = (MEDIA_ROOT, TIMER_ROOT)
+PROFILE_PREFIX = "/remote/K7M4"
+OTHER_PROFILE_PREFIX = "/remote/T3Q9"
+MANIFEST_NAME = "manifest.webmanifest"
+MANIFEST_URL_FIELDS = {"id", "start_url", "scope"}
 
 
 class _DocumentParser(HTMLParser):
@@ -62,6 +68,20 @@ def _document(app_root: Path) -> _DocumentParser:
     parser = _DocumentParser()
     parser.feed((app_root / "index.html").read_text(encoding="utf-8"))
     return parser
+
+
+def _web_assets(
+    app_root: Path,
+    *,
+    profile_prefix: str = PROFILE_PREFIX,
+    installation_id: str = "contract-installation",
+) -> RemoteControlWebAssets:
+    return RemoteControlWebAssets(
+        app_root,
+        shared_root=SHARED_ROOT,
+        installation_id=installation_id,
+        url_prefix=f"{profile_prefix}/{app_root.name}",
+    )
 
 
 def _svg_shape(svg: str) -> tuple:
@@ -127,22 +147,30 @@ def _javascript_function(source: str, name: str) -> str:
     raise AssertionError(f"Unclosed JavaScript function: {name}")
 
 
-@pytest.mark.parametrize(
-    ("app_root", "expected_scope"),
-    [
-        (MEDIA_ROOT, "/remote/media/"),
-        (TIMER_ROOT, "/remote/timer/"),
-    ],
-)
+@pytest.mark.parametrize("app_root", APP_ROOTS)
 def test_remote_control_pwa_manifests_and_icons_are_installable(
     app_root: Path,
-    expected_scope: str,
 ) -> None:
-    manifest = json.loads((app_root / "manifest.webmanifest").read_text(encoding="utf-8"))
+    metadata = json.loads((app_root / MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert MANIFEST_URL_FIELDS.isdisjoint(metadata)
 
-    assert manifest["id"] == expected_scope
-    assert manifest["start_url"] == expected_scope
-    assert manifest["scope"] == expected_scope
+    web_assets = _web_assets(app_root)
+    expected_scope = f"{PROFILE_PREFIX}/{app_root.name}/"
+    assert isinstance(web_assets.render_manifest(), bytes)
+    manifest = json.loads(web_assets.render_manifest())
+    assert {field: manifest[field] for field in MANIFEST_URL_FIELDS} == dict.fromkeys(
+        MANIFEST_URL_FIELDS, expected_scope
+    )
+
+    document = _DocumentParser()
+    document.feed(web_assets.render_index_html().decode("utf-8"))
+    manifest_links = [
+        urljoin(expected_scope, attributes["href"])
+        for tag, attributes in document.elements
+        if tag == "link" and "manifest" in attributes.get("rel", "").split()
+    ]
+    assert manifest_links == [f"{expected_scope}{MANIFEST_NAME}"]
+
     assert manifest["display"] == "standalone"
     assert manifest["name"] and manifest["short_name"]
 
@@ -163,13 +191,35 @@ def test_remote_control_pwa_manifests_and_icons_are_installable(
             assert image.format == "PNG"
 
 
-def test_media_and_timer_pwa_identities_and_icons_are_distinct() -> None:
-    media_manifest = json.loads((MEDIA_ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
-    timer_manifest = json.loads((TIMER_ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
+def test_remote_control_pwa_identities_are_distinct_across_apps_and_profiles() -> None:
+    identities = set()
+    for profile_prefix in (PROFILE_PREFIX, OTHER_PROFILE_PREFIX):
+        for app_root in APP_ROOTS:
+            manifest = json.loads(_web_assets(app_root, profile_prefix=profile_prefix).render_manifest())
+            identities.add(manifest["id"])
+    assert len(identities) == 2 * len(APP_ROOTS)
 
-    assert media_manifest["id"] != timer_manifest["id"]
-    assert media_manifest["name"] == media_manifest["short_name"] == "Solin Media"
-    assert timer_manifest["name"] == timer_manifest["short_name"] == "Solin Timer"
+
+@pytest.mark.parametrize("app_root", APP_ROOTS)
+def test_remote_app_initial_metadata_matches_the_localized_manifest(app_root: Path) -> None:
+    assets = _web_assets(app_root)
+    name = 'Salão "A" & B'
+    locale = "pt-BR"
+    manifest = json.loads(assets.render_manifest(name=name, locale=locale))
+    document = _DocumentParser()
+    document.feed(assets.render_index_html(name=name, locale=locale).decode("utf-8"))
+
+    html = next(attrs for tag, attrs in document.elements if tag == "html")
+    meta = {attrs.get("name"): attrs.get("content") for tag, attrs in document.elements if tag == "meta"}
+    assert html["lang"] == manifest["lang"] == locale
+    assert meta["application-name"] == meta["apple-mobile-web-app-title"] == manifest["name"] == name
+
+
+def test_media_and_timer_pwa_names_and_icons_are_distinct() -> None:
+    media_manifest = json.loads(_web_assets(MEDIA_ROOT).render_manifest())
+    timer_manifest = json.loads(_web_assets(TIMER_ROOT).render_manifest())
+    for field in ("name", "short_name"):
+        assert media_manifest[field] != timer_manifest[field]
 
     for icon_name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
         assert (MEDIA_ROOT / "icons" / icon_name).read_bytes() != (
@@ -205,7 +255,7 @@ def test_remote_control_shells_are_self_contained_csp_compatible_and_accessible(
     assert len(ids) == len(set(ids))
     assert set(labels) <= set(ids)
 
-    dynamic_routes = {"trust-certificate.cer", "/remote/trust-certificate.cer"}
+    dynamic_routes = {MANIFEST_NAME, "trust-certificate.cer"}
     for relative_path in app_assets - dynamic_routes:
         assert (app_root / relative_path).is_file(), relative_path
     for relative_path in shared_assets:
@@ -351,33 +401,16 @@ def test_timer_shell_is_fullscreen_first_with_modal_login_and_canonical_section_
         "sec-public_talk": ICON_SEC_PUBLIC_TALK,
         "sec-watchtower": ICON_SEC_WATCHTOWER,
     }
-    rendered_html = RemoteControlWebAssets(
-        TIMER_ROOT,
-        shared_root=SHARED_ROOT,
-        installation_id="contract-installation",
-        url_prefix="/remote/timer",
-    ).index_html.decode()
+    rendered_html = _web_assets(TIMER_ROOT).render_index_html().decode()
     for name, canonical in canonical_icons.items():
         assert _svg_shape(_sprite_symbol(rendered_html, name)) == _svg_shape(canonical)
 
 
-@pytest.mark.parametrize(
-    ("app_root", "url_prefix"),
-    [
-        (MEDIA_ROOT, "/remote/media"),
-        (TIMER_ROOT, "/remote/timer"),
-    ],
-)
+@pytest.mark.parametrize("app_root", APP_ROOTS)
 def test_remote_control_service_workers_cache_only_the_static_shell(
     app_root: Path,
-    url_prefix: str,
 ) -> None:
-    web_assets = RemoteControlWebAssets(
-        app_root,
-        shared_root=SHARED_ROOT,
-        installation_id="contract-installation",
-        url_prefix=url_prefix,
-    )
+    web_assets = _web_assets(app_root)
     service_worker = web_assets.service_worker.decode("utf-8")
     pwa = (SHARED_ROOT / "scripts" / "pwa.js").read_text(encoding="utf-8")
     match = re.search(
@@ -392,7 +425,8 @@ def test_remote_control_service_workers_cache_only_the_static_shell(
         f"_assets/{web_assets.revision}/{prefix}/{path.relative_to(root).as_posix()}"
         for prefix, root in (("app", app_root), ("shared", SHARED_ROOT))
         for path in root.rglob("*")
-        if path.is_file() and path.name not in {"README.md", "index.html", "service-worker.js"}
+        if path.is_file()
+        and path.name not in {"README.md", "index.html", "service-worker.js", MANIFEST_NAME}
     }
 
     assert cached == expected
@@ -400,100 +434,114 @@ def test_remote_control_service_workers_cache_only_the_static_shell(
     assert 'cache: "reload"' in service_worker
     assert "cacheFirstShellResource" in service_worker
     assert 'fetch(request, { cache: "reload" })' in service_worker
-    assert "name.startsWith(CACHE_PREFIX)" in service_worker
     assert 'updateViaCache: "none"' in pwa
     assert "registration.update()" in pwa
     assert 'navigator.serviceWorker.addEventListener("controllerchange"' in pwa
     assert "window.location.reload()" in pwa
 
 
-@pytest.mark.parametrize(
-    ("app_root", "url_prefix"),
-    [
-        (MEDIA_ROOT, "/remote/media"),
-        (TIMER_ROOT, "/remote/timer"),
-    ],
-)
-def test_remote_control_service_worker_leaves_navigation_to_the_browser(
+@pytest.mark.parametrize("app_root", APP_ROOTS)
+def test_remote_control_service_worker_filters_requests_and_isolates_profile_caches(
     app_root: Path,
-    url_prefix: str,
 ) -> None:
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node.js is required to run the rendered Service Worker")
-    assets = RemoteControlWebAssets(
-        app_root,
-        shared_root=SHARED_ROOT,
-        installation_id="contract-installation",
-        url_prefix=url_prefix,
-    )
+    assets = _web_assets(app_root)
+    previous_assets = _web_assets(app_root, installation_id="previous-installation")
 
     script = r"""
         import assert from "node:assert/strict";
         import { readFileSync } from "node:fs";
         import vm from "node:vm";
 
-        const scope = new URL(`https://solin.test${process.argv[1]}/`);
-        const scriptPath = `_assets/${process.argv[2]}/app/scripts/app.js`;
-        const handlers = {};
+        const { scope, otherProfileScope, otherAppScope, current, previous } =
+          JSON.parse(readFileSync(0, "utf8"));
+        const scopeUrl = new URL(scope);
         const cachedShell = {};
+        const cacheNames = [];
         const deleted = [];
-        const module = scope.pathname.split("/")[2];
-        const otherModule = module === "media" ? "timer" : "media";
-        const prefix = `solin-remote-${module}-shell-`;
-        const oldCache = prefix + "previous";
-        const cacheNames = [
-          oldCache, prefix + process.argv[2], `solin-remote-${otherModule}-shell-previous`, "unrelated",
-        ];
         let claimed = false;
-        const context = vm.createContext({
-          URL,
-          self: {
-            registration: { scope: scope.href },
-            clients: { claim: async () => { claimed = true; } },
-            addEventListener(type, listener) { handlers[type] = listener; },
-          },
-          caches: {
-            open: async () => ({ match: async () => cachedShell }),
-            keys: async () => cacheNames,
-            delete: async (key) => deleted.push(key),
-          },
-        });
-        vm.runInContext(readFileSync(0, "utf8"), context);
 
-        function dispatch(path, mode = "cors", method = "GET") {
-          let response;
-          handlers.fetch({
-            request: { url: new URL(path, scope).href, method, mode },
-            respondWith(result) { response = result; },
+        function loadWorker(workerScope, source) {
+          const handlers = {};
+          const opened = [];
+          vm.runInNewContext(source, {
+            URL,
+            self: {
+              registration: { scope: workerScope },
+              clients: { claim: async () => { claimed = true; } },
+              addEventListener(type, listener) { handlers[type] = listener; },
+            },
+            caches: {
+              open: async (name) => {
+                opened.push(name);
+                return { match: async () => cachedShell };
+              },
+              keys: async () => cacheNames,
+              delete: async (key) => deleted.push(key),
+            },
           });
-          return response;
+          function dispatch(path, mode = "cors", method = "GET") {
+            let response;
+            handlers.fetch({
+              request: { url: new URL(path, workerScope).href, method, mode },
+              respondWith(result) { response = result; },
+            });
+            return response;
+          }
+          return { handlers, opened, dispatch };
         }
 
+        const scriptPath = `_assets/${current.revision}/app/scripts/app.js`;
+        const { handlers, opened, dispatch } = loadWorker(scope, current.source);
         for (const path of ["./", "./?setup=1", "index.html", scriptPath]) {
           assert.equal(dispatch(path, "navigate"), undefined, path);
         }
         assert.equal(await dispatch(scriptPath), cachedShell);
         for (const path of [
-          "./", "index.html", "unversioned.js", "/remote/setup/", "/remote/trust-certificate.cer", "../",
-          `${scope.pathname.slice(0, -1)}-other/`,
-          `/remote/${otherModule}/${scriptPath}`,
-          "https://other.test" + scope.pathname + scriptPath,
+          "./", "index.html", "unversioned.js", "manifest.webmanifest", "../setup/",
+          "/remote/trust-certificate.cer", "../",
+          `${scopeUrl.pathname.slice(0, -1)}-other/${scriptPath}`,
+          new URL(scriptPath, otherAppScope).href,
+          new URL(scriptPath, otherProfileScope).href,
+          "https://other.test" + scopeUrl.pathname + scriptPath,
           "api", "api/localization", "api/public", "api/ws",
         ]) {
           assert.equal(dispatch(path), undefined, path);
         }
         assert.equal(dispatch(scriptPath, "cors", "POST"), undefined);
 
+        const oldScript = `_assets/${previous.revision}/app/scripts/app.js`;
+        async function oldCacheIn(workerScope) {
+          const worker = loadWorker(workerScope, previous.source);
+          assert.equal(await worker.dispatch(oldScript), cachedShell);
+          return worker.opened[0];
+        }
+        const oldCache = await oldCacheIn(scope);
+        cacheNames.push(oldCache, opened[0], await oldCacheIn(otherAppScope),
+          await oldCacheIn(otherProfileScope), "unrelated");
+        assert.equal(new Set(cacheNames).size, cacheNames.length);
         await new Promise((resolve) => {
           handlers.activate({ waitUntil: resolve });
         });
         assert.deepEqual(deleted, [oldCache]);
         assert.equal(claimed, true);
     """
+    other_app = TIMER_ROOT if app_root == MEDIA_ROOT else MEDIA_ROOT
+    origin = "https://solin.test"
     result = subprocess.run(
-        [node, "--input-type=module", "--eval", script, url_prefix, assets.revision],
-        input=assets.service_worker.decode("utf-8"),
+        [node, "--input-type=module", "--eval", script],
+        input=json.dumps({
+            "scope": f"{origin}{PROFILE_PREFIX}/{app_root.name}/",
+            "otherProfileScope": f"{origin}{OTHER_PROFILE_PREFIX}/{app_root.name}/",
+            "otherAppScope": f"{origin}{PROFILE_PREFIX}/{other_app.name}/",
+            "current": {"revision": assets.revision, "source": assets.service_worker.decode("utf-8")},
+            "previous": {
+                "revision": previous_assets.revision,
+                "source": previous_assets.service_worker.decode("utf-8"),
+            },
+        }),
         text=True,
         capture_output=True,
         check=False,
@@ -551,12 +599,7 @@ def test_remote_control_connection_uses_an_atomic_session_snapshot() -> None:
 
 def test_stale_play_recovery_is_bounded_and_revalidates_the_catalog_origin() -> None:
     app = (MEDIA_ROOT / "scripts" / "app.js").read_text(encoding="utf-8")
-    service_worker = RemoteControlWebAssets(
-        MEDIA_ROOT,
-        shared_root=SHARED_ROOT,
-        installation_id="contract-installation",
-        url_prefix="/remote/media",
-    ).service_worker.decode("utf-8")
+    service_worker = _web_assets(MEDIA_ROOT).service_worker.decode("utf-8")
 
     recovery = re.search(
         r"async function executeCommandWithStateRecovery\(.*?\n\}",
@@ -713,7 +756,8 @@ def test_remote_control_apps_link_to_the_shared_device_setup(
         and "login.setUpDevice"
         in (attributes.get("data-i18n"), attributes.get("data-i18n-aria-label"))
     ]
-    assert links == ["/remote/setup/"] * link_count
+    assert len(links) == link_count
+    assert set(links) == {"../setup/"}
 
 
 def test_remote_control_tree_constrains_long_content_on_narrow_screens() -> None:
@@ -847,8 +891,7 @@ def test_remote_control_ui_uses_complete_keyed_localization_catalog(app_root: Pa
     assert static_keys | direct_keys <= set(messages)
     for base in plural_bases:
         assert {f"{base}.one", f"{base}.other"} <= set(messages)
-    assert 'lang="en"' in html
-    assert "pt-BR" not in html
+    assert 'lang="en"' in _web_assets(app_root).render_index_html().decode("utf-8")
     assert not re.search(r"[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]", scripts)
 
 
@@ -877,10 +920,6 @@ def test_remote_control_scripts_never_persist_secrets_inject_markup_or_mutate_in
     ):
         assert forbidden not in scripts, forbidden
 
-    media_app = (MEDIA_ROOT / "scripts" / "app.js").read_text(encoding="utf-8")
-    timer_app = (TIMER_ROOT / "scripts" / "app.js").read_text(encoding="utf-8")
-    assert 'new RemoteApi("/remote/media/api")' in media_app
-    assert 'new RemoteApi("/remote/timer/api")' in timer_app
     assert "new WebSocket" in scripts
     assert 'credentials: "same-origin"' in scripts
     assert 'cache: "no-store"' in scripts

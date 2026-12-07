@@ -9845,6 +9845,26 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Deze sneltoets kan niet worden gebruikt.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Appnamen</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Locatienaam</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Wordt gebruikt in de namen van geïnstalleerde apps voor afstandsbediening. Laat leeg om de standaardnamen te gebruiken.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Voer een naam van maximaal %1 tekens in, zonder regeleinden.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>De wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14340,6 +14360,14 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Scènebediening is niet beschikbaar.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Media</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Timer</translation>
     </message>
 </context>
 <context>

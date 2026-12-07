@@ -2,6 +2,7 @@ import tempfile
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtCore import QSettings
 
 from solin.core.foundation.constants import (
     QSETTINGS_APP_APP,
@@ -270,3 +271,23 @@ def test_settings_store_clears_removes_and_lists_keys(monkeypatch) -> None:
     store.clear()
     assert store.all_keys() == []
     assert _FakeSettings.cleared == [("Org", "App")]
+
+
+def test_checked_write_rolls_back_pending_ini_value_when_sync_fails(monkeypatch, tmp_path):
+    blocked_parent = tmp_path / "blocked"
+    blocked_parent.write_text("not a directory", encoding="utf-8")
+    path = str(blocked_parent / "settings.ini")
+    monkeypatch.setattr(
+        settings_store.SettingsStore,
+        "_settings",
+        lambda _store: QSettings(path, QSettings.Format.IniFormat),
+    )
+    store = settings_store.SettingsStore.for_namespace("Org", "App")
+
+    with pytest.raises(OSError):
+        store.set_value("name", "Casa", rollback_on_error=True)
+    assert "name" not in store.all_keys()
+
+    blocked_parent.unlink()
+    store.set_value("name", "Salão", rollback_on_error=True)
+    assert store.string("name") == "Salão"

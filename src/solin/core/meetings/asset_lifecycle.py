@@ -257,7 +257,7 @@ class MeetingAssetLifecycle:
 
             entries = (
                 profile.id
-                for profile in JsonProfileRegistry(runtime.data_dir / "profiles.json").load()
+                for profile in JsonProfileRegistry(runtime.data_dir / "profiles.json").load().profiles
             )
         else:
             entries = self._profile_catalog()

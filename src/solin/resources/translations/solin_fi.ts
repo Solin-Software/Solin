@@ -9845,6 +9845,26 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Tätä pikakomentoa ei voi käyttää.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Sovellusten nimet</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Paikan nimi</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Nimeä käytetään asennettujen etäohjaussovellusten nimissä. Jätä kenttä tyhjäksi, jos haluat käyttää oletusnimiä.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Anna enintään %1 merkin pituinen nimi ilman rivinvaihtoja.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Muutoksia ei voitu tallentaa. Yritä uudelleen.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14341,6 +14361,14 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Näkymien ohjaus ei ole käytettävissä.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Media</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Ajastin</translation>
     </message>
 </context>
 <context>

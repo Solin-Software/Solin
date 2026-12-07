@@ -7,6 +7,7 @@ from PySide6.QtCore import QEvent, QObject, QUrl
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from solin.core.remote_control.urls import RemoteProfileRoutes
 from solin.styles import icons
 from solin.styles.theme import PALETTE
 from solin.ui.qml.host import apply_qml_theme, configure_qml_host
@@ -28,6 +29,7 @@ class SettingsWidget(QWidget):
         playback_protection, meeting_schedule_settings, watched_folder_settings,
         yeartext_settings, background_song_settings, remote_control_settings,
         remote_media_credentials, remote_timer_credentials, qr_generation_session_factory,
+        remote_profile_routes: RemoteProfileRoutes | None,
         yeartext_service_factory, congregation_lookup_factory,
         auto_share_accessibility_trusted,
         about_settings_factory: Callable[[QObject], AboutSettings],
@@ -58,7 +60,7 @@ class SettingsWidget(QWidget):
         )
         self.remote = RemoteSettings(
             remote_control_settings, remote_media_credentials, remote_timer_credentials,
-            qr_generation_session_factory, dialog_parent=self, parent=self,
+            qr_generation_session_factory, dialog_parent=self, parent=self, routes=remote_profile_routes,
         )
         self.navigation = SettingsNavigation({
             "general": self.general, "integrations": self.integrations, "remote": self.remote,

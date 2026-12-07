@@ -1,12 +1,9 @@
 {
-  "id": "/remote/timer/",
   "name": "Solin Timer",
   "short_name": "Solin Timer",
   "description": "View and control the Solin meeting timer securely over the local network.",
   "lang": "en",
   "dir": "ltr",
-  "start_url": "/remote/timer/",
-  "scope": "/remote/timer/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "any",

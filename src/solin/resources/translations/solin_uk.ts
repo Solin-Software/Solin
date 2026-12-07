@@ -9880,6 +9880,26 @@ Add content, a camera, or another scene.</source>
         <source>This shortcut cannot be used.</source>
         <translation>Це скорочення не можна використовувати.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Назви застосунків</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Назва місця</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Використовується в назвах установлених застосунків для віддаленого керування. Залиште поле порожнім, щоб використовувати назви за замовчуванням.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Введіть назву довжиною до %1 символів без перенесення рядків.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Не вдалося зберегти зміни. Спробуйте ще раз.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14385,6 +14405,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Керування сценами недоступне.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>Медіа · {location}</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>Таймер · {location}</translation>
     </message>
 </context>
 <context>

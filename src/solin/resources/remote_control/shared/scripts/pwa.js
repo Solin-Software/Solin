@@ -1,4 +1,4 @@
-export function setupPwa({ scope, onInstallAvailable, onInstalled, onError }) {
+export function setupPwa({ onInstallAvailable, onInstalled, onError }) {
   let installPrompt = null;
 
   window.addEventListener("beforeinstallprompt", (event) => {
@@ -35,7 +35,6 @@ export function setupPwa({ scope, onInstallAvailable, onInstalled, onError }) {
     });
     navigator.serviceWorker
       .register("./service-worker.js", {
-        scope,
         updateViaCache: "none",
       })
       .then((registration) => registration.update())

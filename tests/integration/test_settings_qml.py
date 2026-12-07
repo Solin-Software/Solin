@@ -49,7 +49,7 @@ from tests._qt import (
 
 
 REMOTE_ORIGIN = "https://192.168.1.2:8765"
-REMOTE_SETUP_URL = f"{REMOTE_ORIGIN}/remote/setup/"
+REMOTE_SETUP_URL = f"{REMOTE_ORIGIN}/remote/K7M4/setup/"
 
 
 class RecordingDomain(SettingsDomain):
@@ -170,8 +170,8 @@ def _domain_states():
         qrBusy=False, qrError="", qrImage="", verificationCode="",
         setupFeedback="", setupFeedbackKind="",
         mediaEnabled=False, timerEnabled=False,
-        mediaEndpoint=f"{REMOTE_ORIGIN}/remote/media/",
-        timerEndpoint=f"{REMOTE_ORIGIN}/remote/timer/",
+        mediaEndpoint=f"{REMOTE_ORIGIN}/remote/K7M4/media/",
+        timerEndpoint=f"{REMOTE_ORIGIN}/remote/K7M4/timer/",
         mediaQrEnabled=True, timerQrEnabled=True,
         setupEnabled=False,
         mediaUsername="", mediaPassword="", mediaPasswordConfirmation="",
@@ -937,7 +937,7 @@ def _wait_for_copy_in_viewport(copy, viewport):
 def test_remote_qr_copy_confirmation_is_local_and_resets(create_view, destination):
     view = create_view(width=360, height=380)
     domain = view.domains["remote"]
-    address = f"{REMOTE_ORIGIN}/remote/{destination}/"
+    address = f"{REMOTE_ORIGIN}/remote/K7M4/{destination}/"
     domain.publish(qrDestination=destination, qrAddress=address)
     _settle(view)
 

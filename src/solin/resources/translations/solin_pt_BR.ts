@@ -9870,6 +9870,26 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
         <source>QR code</source>
         <translation>Código QR</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Nomes dos apps</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Nome do local</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Usado nos nomes dos apps de controle remoto instalados. Deixe em branco para usar os nomes padrão.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Digite um nome de até %1 caracteres sem quebras de linha.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Não foi possível salvar as alterações. Tente novamente.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14373,6 +14393,14 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Os controles de cenas estão indisponíveis.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Mídia</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Cronômetro</translation>
     </message>
 </context>
 <context>

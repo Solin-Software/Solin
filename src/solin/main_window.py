@@ -114,6 +114,7 @@ from .core.remote_control.features import (
     DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
     TimerRemoteHandAlertPolicy,
 )
+from .core.remote_control.urls import RemoteProfileRoutes
 from .core.scenes.engine import MAXIMUM_OUTPUT_WINDOW_TARGETS, OutputWindowTarget
 from .core.scenes.model import BusId, SceneDocument
 from .core.scenes.output_health import OutputHealthStatus
@@ -275,6 +276,7 @@ class MainWindow(QWidget):
         timer_session: TimerSession,
         active_profile: ProfileInfo,
         *,
+        ensure_remote_code: Callable[[], str],
         jwpub_selection_factory: JwpubSelectionFactory,
         talk_theme_output_settings: Any,
         scene_workspace: SceneWorkspaceService,
@@ -326,6 +328,7 @@ class MainWindow(QWidget):
         self._meeting_thumbnail_store = meeting_thumbnail_store
         self.timer_session = timer_session
         self.active_profile = active_profile
+        self._ensure_remote_code = ensure_remote_code
         self._app_settings = profile_settings_bundle.app
         self._obs_settings = profile_settings_bundle.obs
         self._zoom_settings = profile_settings_bundle.zoom
@@ -803,6 +806,10 @@ class MainWindow(QWidget):
                 meeting_schedule_settings=self._meeting_schedule_settings,
                 watched_folder_settings=self._watched_folder_settings,
                 remote_control_settings=self._remote_control_settings,
+                remote_profile_routes=(
+                    RemoteProfileRoutes(active_profile.remote_code)
+                    if active_profile.remote_code is not None else None
+                ),
                 remote_media_credentials=self._remote_media_credentials,
                 remote_timer_credentials=self._remote_timer_credentials,
                 yeartext_settings=self._yeartext_settings,
@@ -1645,6 +1652,8 @@ class MainWindow(QWidget):
                 active_profile_id=self.active_profile.id,
                 active_profile_name=self.active_profile.name,
                 active_profile_locale=lambda: self.lang.current_code,
+                profile_remote_code=self.active_profile.remote_code,
+                ensure_remote_code=self._ensure_remote_code,
                 settings=self._remote_control_settings,
                 media_credentials=self._remote_media_credentials,
                 timer_credentials=self._remote_timer_credentials,
@@ -1675,6 +1684,7 @@ class MainWindow(QWidget):
         controller.set_timer_hand_alert(self._timer_hand_alert.alert)
         controller.runtime_status_reported.connect(self._quick_toolbar.set_remote_control_status)
         controller.runtime_status_reported.connect(remote_settings.set_remote_control_runtime_status)
+        remote_settings.location_name_changed.connect(controller.on_location_name_changed)
         controller.session_inventory_reported.connect(self._quick_toolbar.set_remote_sessions)
         controller.public_viewers_reported.connect(self._quick_toolbar.set_remote_public_viewers)
         controller.session_revocation_reported.connect(

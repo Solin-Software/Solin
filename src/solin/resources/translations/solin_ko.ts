@@ -6369,17 +6369,17 @@ Could not restore the previous playlist file.
     <message>
         <location filename="../../controllers/remote_control_controller.py" line="248"/>
         <source>Save Timer credentials to start Timer remote control.</source>
-        <translation>스톱워치 원격 제어를 시작하려면 스톱워치 자격 증명을 저장하십시오.</translation>
+        <translation>타이머 원격 제어를 시작하려면 타이머 자격 증명을 저장하십시오.</translation>
     </message>
     <message>
         <location filename="../../controllers/remote_control_controller.py" line="252"/>
         <source>Enable Media or Timer remote control to start accepting connections.</source>
-        <translation>연결을 허용하려면 미디어 또는 스톱워치 원격 제어를 활성화하십시오.</translation>
+        <translation>연결을 허용하려면 미디어 또는 타이머 원격 제어를 활성화하십시오.</translation>
     </message>
     <message>
         <location filename="../../controllers/remote_control_controller.py" line="323"/>
         <source>Timer remote control is running. Preparing the media catalog…</source>
-        <translation>스톱워치 원격 제어가 실행 중입니다. 미디어 카탈로그 준비 중…</translation>
+        <translation>타이머 원격 제어가 실행 중입니다. 미디어 카탈로그 준비 중…</translation>
     </message>
 </context>
 <context>
@@ -6621,7 +6621,7 @@ Could not restore the previous playlist file.
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="561"/>
         <source>Media and Timer active on local network</source>
-        <translation>로컬 네트워크에서 미디어 및 스톱워치 활성</translation>
+        <translation>로컬 네트워크에서 미디어 및 타이머 활성</translation>
     </message>
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="563"/>
@@ -6631,12 +6631,12 @@ Could not restore the previous playlist file.
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="565"/>
         <source>Timer active on local network</source>
-        <translation>로컬 네트워크에서 스톱워치 활성</translation>
+        <translation>로컬 네트워크에서 타이머 활성</translation>
     </message>
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="637"/>
         <source>No signed-in Timer controllers</source>
-        <translation>로그인된 스톱워치 제어 기기가 없습니다</translation>
+        <translation>로그인된 타이머 제어 기기가 없습니다</translation>
     </message>
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="639"/>
@@ -6646,7 +6646,7 @@ Could not restore the previous playlist file.
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="656"/>
         <source>Timer</source>
-        <translation>스톱워치</translation>
+        <translation>타이머</translation>
     </message>
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="656"/>
@@ -9704,7 +9704,7 @@ Add content, a camera, or another scene.</source>
     <message>
         <location filename="../../ui/qml/settings/catalogue.py" line="171"/>
         <source>Timer</source>
-        <translation>스톱워치</translation>
+        <translation>타이머</translation>
     </message>
     <message>
         <location filename="../../ui/qml/settings/catalogue.py" line="172"/>
@@ -9729,12 +9729,12 @@ Add content, a camera, or another scene.</source>
     <message>
         <location filename="../../ui/qml/settings/remote.py" line="197"/>
         <source>Save Timer credentials before enabling Timer remote control.</source>
-        <translation>스톱워치 원격 제어를 활성화하기 전에 스톱워치 자격 증명을 저장하십시오.</translation>
+        <translation>타이머 원격 제어를 활성화하기 전에 타이머 자격 증명을 저장하십시오.</translation>
     </message>
     <message>
         <location filename="../../ui/qml/settings/remote.py" line="311"/>
         <source>Enable Media or Timer remote control to start accepting connections.</source>
-        <translation>연결을 허용하려면 미디어 또는 스톱워치 원격 제어를 활성화하십시오.</translation>
+        <translation>연결을 허용하려면 미디어 또는 타이머 원격 제어를 활성화하십시오.</translation>
     </message>
     <message>
         <location filename="../../ui/qml/settings/remote.py" line="394"/>
@@ -9809,6 +9809,26 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>This shortcut cannot be used.</source>
         <translation>이 단축키는 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>App names</source>
+        <translation>앱 이름</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>장소 이름</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>설치된 원격 제어 앱의 이름에 사용됩니다. 기본 이름을 사용하려면 비워 두십시오.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>줄 바꿈 없이 %1자 이내로 이름을 입력하십시오.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>변경 사항을 저장할 수 없습니다. 다시 시도하세요.</translation>
     </message>
 </context>
 <context>
@@ -14296,6 +14316,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Scene controls are unavailable.</source>
         <translation>장면을 제어할 수 없습니다.</translation>
     </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · 미디어</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · 타이머</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -14384,7 +14412,7 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="108"/>
         <source>Timer</source>
-        <translation>스톱워치</translation>
+        <translation>타이머</translation>
     </message>
     <message>
         <location filename="../../widgets/remote_sessions_popup.py" line="109"/>

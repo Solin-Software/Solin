@@ -1,5 +1,6 @@
 {
   "app.title": "Solin Media",
+  "app.locationTitle": "{location} · Media",
   "app.mediaControl": "Media control",
   "app.skipToContent": "Skip to content",
   "app.installSolin": "Install Solin Media",

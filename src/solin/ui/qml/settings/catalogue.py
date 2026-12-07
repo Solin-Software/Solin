@@ -22,6 +22,7 @@ class Setting:
     enabled_when: str = ""
     description_key: str = ""
     secondary_enabled_when: str = ""
+    preview_key: str = ""
 
 
 @dataclass(frozen=True)
@@ -161,6 +162,14 @@ SECTIONS = (
             Setting("network", QT_TRANSLATE_NOOP("SettingsWidget", "Network interface"), "select", options="networkOptions"),
             Setting("setupEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Set up a device"), "action", action="openSetup", enabled_when="setupEnabled", description=QT_TRANSLATE_NOOP("SettingsWidget", "Install the certificate to add remote controls as apps without browser warnings.")),
         ), feedback_key="remoteFeedback", error_key="remoteError"),
+        Group("remoteNames", QT_TRANSLATE_NOOP("SettingsWidget", "App names"), "remote", (
+            Setting(
+                "locationName", QT_TRANSLATE_NOOP("SettingsWidget", "Location name"), "input",
+                description=QT_TRANSLATE_NOOP("SettingsWidget", "Used in the names of installed remote apps. Leave blank to use the default names."),
+                preview_key="locationNamePreview",
+            ),
+            Setting("locationNameDirty", QT_TRANSLATE_NOOP("SettingsWidget", "Save changes"), "action", action="saveLocationName", enabled_when="locationNameDirty"),
+        ), feedback_key="locationNameFeedback", error_key="locationNameError"),
         Group("remoteMedia", QT_TRANSLATE_NOOP("SettingsWidget", "Media"), "remote", (
             Setting("mediaEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Media"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Browse meetings and playlists and control media projection remotely."), enabled_when="enabled"),
             Setting(
@@ -223,6 +232,7 @@ def translated_catalogue(capabilities: dict[str, dict[str, Any]]) -> list[dict[s
             "secondaryEnabledWhen": row.secondary_enabled_when,
             "visibleWhen": row.visible_when, "enabledWhen": row.enabled_when,
             "descriptionKey": row.description_key,
+            "previewKey": row.preview_key,
         } for row in group.rows]
         children = [translated for child in group.children
                     if (translated := translate_group(child)) is not None]

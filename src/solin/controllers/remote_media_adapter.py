@@ -1,4 +1,4 @@
-"""Qt main-thread adapter bridging desktop media projection and /remote/media."""
+"""Qt main-thread adapter bridging desktop media projection and the Media remote."""
 
 from __future__ import annotations
 

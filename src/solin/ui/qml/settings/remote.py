@@ -10,6 +10,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QImage
 from PySide6.QtWidgets import QFileDialog, QWidget
 
+from solin.core.i18n.remote_control import remote_app_title
 from solin.core.remote_control.features import (
     DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
     TimerRemoteFeatureFlags,
@@ -20,10 +21,16 @@ from solin.core.remote_control.security import (
     PASSWORD_MIN_LENGTH,
     PasswordValidationError,
     RemoteControlCredentialsStore,
+    RemoteScope,
     UsernameValidationError,
 )
-from solin.core.remote_control.server import REMOTE_MEDIA_PREFIX, REMOTE_TIMER_PREFIX
-from solin.core.remote_control.settings import REMOTE_CONTROL_PORT, RemoteControlSettingsStore
+from solin.core.remote_control.settings import (
+    LOCATION_NAME_MAX_LENGTH,
+    REMOTE_CONTROL_PORT,
+    RemoteControlSettingsStore,
+    validate_location_name,
+)
+from solin.core.remote_control.urls import RemoteProfileRoutes, remote_https_origin
 from solin.core.storage.binary_files import write_bytes_atomic
 from solin.ui.qr_generation import QrGenerationSession, QrGenerationSessionFactory
 
@@ -58,6 +65,7 @@ class RemoteSettings(SettingsDomain):
     """Keep remote runtime state alive independently of instantiated QML pages."""
 
     remote_control_settings_changed = Signal()
+    location_name_changed = Signal()
     remote_media_credentials_changed = Signal()
     remote_timer_credentials_changed = Signal()
 
@@ -70,10 +78,12 @@ class RemoteSettings(SettingsDomain):
         dialog_parent: QWidget | None = None,
         parent: QObject | None = None,
         *,
+        routes: RemoteProfileRoutes | None = None,
         timer_feature_flags: TimerRemoteFeatureFlags = DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
     ) -> None:
         super().__init__(parent)
         self._settings = remote_control_settings
+        self._routes = routes
         self._media_credentials = remote_media_credentials
         self._timer_credentials = remote_timer_credentials
         self._timer_feature_flags = timer_feature_flags
@@ -86,6 +96,7 @@ class RemoteSettings(SettingsDomain):
         self._active_qr: _QrTarget | None = None
         self._qr_session: QrGenerationSession | None = None
         self._pending_auto_open = False
+        self._location_name_notice: _Notice | None = None
         self._host_notice: _Notice | None = None
         self._media_notice: _Notice | None = None
         self._media_credentials_notice: _Notice | None = None
@@ -98,6 +109,10 @@ class RemoteSettings(SettingsDomain):
         self._runtime_kind = "pending"
         self._closed = False
         self.publish(
+            locationName=self._settings.location_name(),
+            locationNameDirty=False,
+            locationNameFeedback="",
+            locationNameError="",
             mediaUsername=self._media_credentials.configured_username(),
             mediaPassword="",
             mediaPasswordConfirmation="",
@@ -132,7 +147,11 @@ class RemoteSettings(SettingsDomain):
     def setValue(self, key: str, value: Any) -> None:  # noqa: N802 - QML API
         if self._closed:
             return
-        if key in {"mediaUsername", "mediaPassword", "mediaPasswordConfirmation"}:
+        if key == "locationName":
+            name = str(value)
+            self._location_name_notice = None
+            self._publish_location_name(name, dirty=name != self._settings.location_name())
+        elif key in {"mediaUsername", "mediaPassword", "mediaPasswordConfirmation"}:
             self._media_credentials_notice = None
             self.publish(
                 **{key: str(value)},
@@ -225,6 +244,7 @@ class RemoteSettings(SettingsDomain):
         if self._closed:
             return
         actions = {
+            "saveLocationName": self._save_location_name,
             "cancelMediaCredentials": self._cancel_media_credentials,
             "saveMediaCredentials": self._save_media_credentials,
             "cancelTimerCredentials": self._cancel_timer_credentials,
@@ -241,6 +261,57 @@ class RemoteSettings(SettingsDomain):
             super().invoke(action)
             return
         callback()
+
+    def _publish_location_name(self, draft: str, *, dirty: bool) -> None:
+        self.publish(
+            locationName=draft,
+            locationNameDirty=dirty,
+            **self._location_name_state(
+                draft,
+                media_active=self._state["enabled"] and self._state["mediaEnabled"],
+                timer_active=self._state["enabled"] and self._state["timerEnabled"],
+            ),
+        )
+
+    def _location_name_state(
+        self, draft: str, *, media_active: bool, timer_active: bool
+    ) -> dict[str, Any]:
+        notice = self._location_name_notice
+        try:
+            name = validate_location_name(draft)
+        except ValueError:
+            notice = _Notice("error", "invalid_location_name")
+            name = self._settings.location_name()
+        error, feedback = self._notice_pair(notice)
+        return {
+            "locationNameError": error,
+            "locationNameFeedback": feedback,
+            "locationNamePreview": [
+                remote_app_title(scope, name)
+                for scope, active in (
+                    (RemoteScope.MEDIA, media_active),
+                    (RemoteScope.TIMER, timer_active),
+                )
+                if active
+            ],
+        }
+
+    def _save_location_name(self) -> None:
+        draft = self._state["locationName"]
+        previous = self._settings.location_name()
+        try:
+            name = self._settings.set_location_name(draft)
+        except ValueError:
+            self._location_name_notice = _Notice("error", "invalid_location_name")
+        except OSError:
+            self._location_name_notice = _Notice("error", "save_location_name_failed")
+        else:
+            self._location_name_notice = _Notice("feedback", "saved")
+            self._publish_location_name(name, dirty=False)
+            if name != previous:
+                self.location_name_changed.emit()
+            return
+        self._publish_location_name(draft, dirty=self._state["locationNameDirty"])
 
     def _selection_key(self) -> str:
         selection = self._settings.network_selection()
@@ -290,6 +361,12 @@ class RemoteSettings(SettingsDomain):
             ).replace("%1", str(PASSWORD_MIN_LENGTH))
         if code == "saved":
             return QCoreApplication.translate("SettingsWidget", "Saved")
+        if code == "invalid_location_name":
+            return QCoreApplication.translate(
+                "SettingsWidget", "Enter a name of up to %1 characters without line breaks."
+            ).replace("%1", str(LOCATION_NAME_MAX_LENGTH))
+        if code == "save_location_name_failed":
+            return QCoreApplication.translate("SettingsWidget", "Could not save changes. Try again.")
         if code == "save_cert_failed":
             return QCoreApplication.translate(
                 "RemoteControlSetupDialog",
@@ -334,7 +411,8 @@ class RemoteSettings(SettingsDomain):
     def _refresh_status(self) -> None:
         selected = self._selection_key()
         interface = self._interfaces.get(selected)
-        origin = f"https://{interface.ipv4_address}:{REMOTE_CONTROL_PORT}" if interface else ""
+        origin = remote_https_origin(str(interface.ipv4_address), REMOTE_CONTROL_PORT) if interface else ""
+        routes = self._routes if origin else None
         network_ok = interface is not None
         enabled = self._settings.enabled()
         media_enabled = self._settings.media_enabled()
@@ -425,8 +503,8 @@ class RemoteSettings(SettingsDomain):
                 "SettingsWidget",
                 "Use at least %1 characters. Credentials belong only to this profile.",
             ).replace("%1", str(PASSWORD_MIN_LENGTH)),
-            mediaEndpoint=f"{origin}{REMOTE_MEDIA_PREFIX}/" if origin else "",
-            timerEndpoint=f"{origin}{REMOTE_TIMER_PREFIX}/" if origin else "",
+            mediaEndpoint=routes.app_url(origin, RemoteScope.MEDIA) if routes else "",
+            timerEndpoint=routes.app_url(origin, RemoteScope.TIMER) if routes else "",
             statusMessage=message,
             statusKind=kind,
             remoteError=remote_error,
@@ -442,6 +520,11 @@ class RemoteSettings(SettingsDomain):
             setupEnabled="setup" in self._available_qr,
             mediaQrEnabled="media" in self._available_qr,
             timerQrEnabled="timer" in self._available_qr,
+            **self._location_name_state(
+                self._state["locationName"],
+                media_active=enabled and media_enabled,
+                timer_active=enabled and timer_enabled,
+            ),
         )
         if self._pending_auto_open:
             self._open_qr("setup")
@@ -563,6 +646,8 @@ class RemoteSettings(SettingsDomain):
     def set_remote_control_runtime_status(self, runtime: RemoteControlRuntimeStatus) -> None:
         if self._closed:
             return
+        if runtime.routes is not None:
+            self._routes = runtime.routes
         self._runtime_setup = None
         if (
             runtime.running

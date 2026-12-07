@@ -1,12 +1,9 @@
 {
-  "id": "/remote/media/",
   "name": "Solin Media",
   "short_name": "Solin Media",
   "description": "Control Solin projection securely over the local network.",
   "lang": "en",
   "dir": "ltr",
-  "start_url": "/remote/media/",
-  "scope": "/remote/media/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "any",

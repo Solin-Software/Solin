@@ -7,7 +7,6 @@ from pathlib import Path
 from string import Template
 
 from .certificates import TLSIdentity, verification_code
-from .security import RemoteScope
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +37,7 @@ class RemoteDeviceSetupPage:
         *,
         locale: str,
         messages: Mapping[str, str],
-        applications: Sequence[tuple[RemoteScope, str]],
+        applications: Sequence[tuple[str, str]],
         certificate: RemoteTrustCertificate | None,
         certificate_url: str,
         user_agent: str,
@@ -46,8 +45,8 @@ class RemoteDeviceSetupPage:
     ) -> str:
         app_links = [
             f'<a class="setup-link" href="{escape(url)}">'
-            f"{escape(messages['open_app'].replace('{app}', messages[scope.value]))}</a>"
-            for scope, url in applications
+            f"{escape(messages['open_app'].replace('{app}', name))}</a>"
+            for name, url in applications
         ]
         fingerprint = certificate.fingerprint if certificate else ""
         platform = user_agent.lower()

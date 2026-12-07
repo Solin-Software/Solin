@@ -15,12 +15,11 @@ import { Renderer, announce, showToast } from "./renderer.js";
 import { ScenesPanel, canSendSceneCommand } from "./scenes-panel.js";
 import { Store, applyBootstrap, withScenes } from "./state.js";
 
-const api = new RemoteApi("/remote/media/api");
+const api = new RemoteApi();
 const installButtons = ["login-install-button", "install-button"].map(
   (id) => document.getElementById(id),
 );
 const pwa = setupPwa({
-  scope: "/remote/media/",
   onInstallAvailable: (available) => {
     for (const button of installButtons) button.hidden = !available;
   },
@@ -52,7 +51,7 @@ store.subscribe((state, previous) => {
 });
 
 const eventStream = new EventStream({
-  wsPath: "/remote/media/api/ws",
+  wsPath: `${api.apiRoot}/ws`,
   onEvent: handleRemoteEvent,
   onStatus: handleConnectionStatus,
 });

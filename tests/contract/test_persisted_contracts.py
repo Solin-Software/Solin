@@ -36,8 +36,9 @@ from solin.core.foundation.settings_store import (
 )
 from solin.core.playlists import storage as playlist_storage
 from solin.core.playlists.schema import SCHEMA_VERSION, create_jwlplaylist_schema
+from solin.core.profiles import application as profile_application
 from solin.core.profiles import infrastructure as profile_infrastructure
-from solin.core.profiles.application import ProfileRegistryLoadError
+from solin.core.profiles.application import ProfileRegistryLoadError, ProfileRegistryState
 from solin.core.profiles import models as profile_models
 from solin.core.profiles import settings as profile_settings_module
 from solin.core.profiles.settings import ProfileSettings
@@ -61,6 +62,7 @@ EXPECTED_SETTINGS_KEYS = {
     "REMOTE_CONTROL_ENABLED": "remote_control/enabled",
     "REMOTE_CONTROL_NETWORK_SELECTION": "remote_control/network_selection",
     "REMOTE_CONTROL_ONBOARDING_SEEN": "remote_control/onboarding_seen",
+    "REMOTE_CONTROL_LOCATION_NAME": "remote_control/location_name",
     "REMOTE_CONTROL_MEDIA_ENABLED": "remote_control/media_enabled",
     "REMOTE_CONTROL_MEDIA_CREDENTIALS": "remote_control/media_credentials",
     "REMOTE_CONTROL_TIMER_ENABLED": "remote_control/timer_enabled",
@@ -234,7 +236,7 @@ def test_profile_registry_and_directory_layout_are_stable(
         name="Main Hall",
         created_at=1_700_000_000.0,
     )
-    registry.save([profile])
+    registry.save(ProfileRegistryState((profile,)))
     manager = profile_infrastructure.create_local_profile_service(
         tmp_path,
         cache_dir,
@@ -327,6 +329,32 @@ def test_profile_services_are_isolated_instances(tmp_path: Path) -> None:
     assert [profile.id for profile in first.profiles] == ["main_hall"]
     assert second.profiles == []
     assert first is not second
+    assert created.remote_code is None
+
+    code = first.ensure_remote_code(created.id)
+    registry = profile_infrastructure.JsonProfileRegistry(tmp_path / "first" / "profiles.json")
+    assert registry.load().profiles[0].remote_code == code
+
+
+def test_a_deleted_profiles_remote_code_stays_reserved_after_restart(tmp_path, monkeypatch):
+    def open_profiles():
+        return profile_infrastructure.create_local_profile_service(
+            tmp_path,
+            global_settings=_isolated_global_settings(),
+            profile_app_settings_for=_profile_app_settings_for,
+        )
+
+    draws = iter("K7M4K7M4T3Q9")
+    monkeypatch.setattr(profile_application, "choice", lambda _alphabet: next(draws))
+    service = open_profiles()
+    first = service.create_profile("First Hall")
+    service.create_profile("Second Hall")
+    assert service.ensure_remote_code(first.id) == "K7M4"
+    assert service.delete_profile(first.id)
+
+    restarted = open_profiles()
+    replacement = restarted.create_profile("First Hall")
+    assert restarted.ensure_remote_code(replacement.id) == "T3Q9"
 
 
 def test_corrupt_profile_registry_is_not_treated_as_first_run(

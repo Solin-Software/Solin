@@ -4,7 +4,12 @@ let activeLocale = "en";
 
 export async function initializeLocalization({ sourceCatalogUrl, loadRemote }) {
   sourceMessages = Object.freeze(await loadSourceCatalog(sourceCatalogUrl));
-  applyLocalization({ locale: "en", messages: {} });
+  const initialTitle = globalThis.document?.title;
+  const initialLocale = globalThis.document?.documentElement.lang ?? "en";
+  applyLocalization({
+    locale: initialLocale,
+    messages: initialTitle ? { "app.title": initialTitle } : {},
+  });
 
   if (typeof loadRemote === "function") {
     try {
@@ -53,7 +58,14 @@ export function currentLocale() {
 }
 
 function localizeDocument() {
-  document.title = t("app.title");
+  const appTitle = t("app.title");
+  document.title = appTitle;
+  const nameMetadata = document.querySelectorAll(
+    'meta[name="application-name"], meta[name="apple-mobile-web-app-title"]',
+  );
+  for (const node of nameMetadata) {
+    node.content = appTitle;
+  }
   for (const node of document.querySelectorAll("[data-i18n]")) {
     node.textContent = t(node.dataset.i18n);
   }
