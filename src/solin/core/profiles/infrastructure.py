@@ -24,8 +24,8 @@ from solin.core.foundation.settings_store import (
     ProfileAppSettingsStore,
     SettingsStore,
 )
-from solin.core.profiles.application import ProfileRegistryLoadError, ProfileService
-from solin.core.profiles.models import ProfileInfo
+from solin.core.profiles.application import ProfileRegistryLoadError, ProfileRegistryState, ProfileService
+from solin.core.profiles.models import ProfileInfo, validate_remote_profile_code
 from solin.core.profiles.settings import ProfileSettings
 from solin.core.storage.json_repository import JsonFileRepository
 from solin.core.storage.migration import merge_dirs
@@ -51,9 +51,9 @@ class JsonProfileRegistry:
     def path(self) -> Path:
         return self._json.path
 
-    def load(self) -> list[ProfileInfo]:
+    def load(self) -> ProfileRegistryState:
         if not self._json.exists():
-            return []
+            return ProfileRegistryState()
         try:
             data = self._json.read()
             if not isinstance(data, dict):
@@ -61,7 +61,18 @@ class JsonProfileRegistry:
             profiles = data.get("profiles", [])
             if not isinstance(profiles, list):
                 raise ValueError("Profile registry 'profiles' must be a list.")
-            return [ProfileInfo.from_dict(entry) for entry in profiles]
+            retired_codes = data.get("retired_remote_codes", [])
+            if not isinstance(retired_codes, list):
+                raise ValueError("Profile registry 'retired_remote_codes' must be a list.")
+            retired: set[str] = set()
+            for code in retired_codes:
+                if not isinstance(code, str):
+                    raise ValueError("Profile registry remote codes must be strings.")
+                validate_remote_profile_code(code)
+                retired.add(code)
+            return ProfileRegistryState(
+                tuple(ProfileInfo.from_dict(entry) for entry in profiles), frozenset(retired),
+            )
         except (
             OSError,
             UnicodeError,
@@ -74,10 +85,11 @@ class JsonProfileRegistry:
                 f"Could not load profile registry: {self.path}"
             ) from exc
 
-    def save(self, profiles: Sequence[ProfileInfo]) -> None:
-        self._json.write(
-            {"profiles": [profile.to_dict() for profile in profiles]}
-        )
+    def save(self, state: ProfileRegistryState) -> None:
+        payload: dict[str, object] = {"profiles": [profile.to_dict() for profile in state.profiles]}
+        if state.retired_remote_codes:
+            payload["retired_remote_codes"] = sorted(state.retired_remote_codes)
+        self._json.write(payload)
 
 
 class LocalProfileStorage:

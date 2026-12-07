@@ -1,4 +1,4 @@
-"""Public-viewer and authenticated-controller HTTP/WS module for Solin Timer (/remote/timer)."""
+"""Public-viewer and authenticated-controller HTTP/WS module for Solin Timer."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from ..security import (
 from ..server import (
     COMMAND_TIMEOUT_SECONDS,
     MAX_TIMER_COMMAND_BODY_BYTES,
-    REMOTE_TIMER_PREFIX,
     LocalizationProvider,
     ScopedRemoteHttpModule,
     TIMER_SESSION_COOKIE_NAME,
@@ -124,12 +123,11 @@ class _TimerSessionWebSocket(web.WebSocketResponse):
 
 
 class TimerRemoteHttpModule(ScopedRemoteHttpModule):
-    """Mounted route module serving /remote/timer with public fullscreen + authenticated control."""
+    """Mounted route module serving the profile with public fullscreen + authenticated control."""
 
     def __init__(self, dependencies: TimerRemoteDependencies) -> None:
         super().__init__(
             scope=RemoteScope.TIMER,
-            url_prefix=REMOTE_TIMER_PREFIX,
             cookie_name=TIMER_SESSION_COOKIE_NAME,
             assets_directory=dependencies.assets_directory,
             shared_assets_directory=dependencies.shared_assets_directory,

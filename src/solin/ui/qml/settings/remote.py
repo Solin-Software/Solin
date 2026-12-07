@@ -20,10 +20,11 @@ from solin.core.remote_control.security import (
     PASSWORD_MIN_LENGTH,
     PasswordValidationError,
     RemoteControlCredentialsStore,
+    RemoteScope,
     UsernameValidationError,
 )
-from solin.core.remote_control.server import REMOTE_MEDIA_PREFIX, REMOTE_TIMER_PREFIX
 from solin.core.remote_control.settings import REMOTE_CONTROL_PORT, RemoteControlSettingsStore
+from solin.core.remote_control.urls import RemoteProfileRoutes, remote_https_origin
 from solin.core.storage.binary_files import write_bytes_atomic
 from solin.ui.qr_generation import QrGenerationSession, QrGenerationSessionFactory
 
@@ -70,10 +71,12 @@ class RemoteSettings(SettingsDomain):
         dialog_parent: QWidget | None = None,
         parent: QObject | None = None,
         *,
+        routes: RemoteProfileRoutes | None = None,
         timer_feature_flags: TimerRemoteFeatureFlags = DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
     ) -> None:
         super().__init__(parent)
         self._settings = remote_control_settings
+        self._routes = routes
         self._media_credentials = remote_media_credentials
         self._timer_credentials = remote_timer_credentials
         self._timer_feature_flags = timer_feature_flags
@@ -334,7 +337,8 @@ class RemoteSettings(SettingsDomain):
     def _refresh_status(self) -> None:
         selected = self._selection_key()
         interface = self._interfaces.get(selected)
-        origin = f"https://{interface.ipv4_address}:{REMOTE_CONTROL_PORT}" if interface else ""
+        origin = remote_https_origin(str(interface.ipv4_address), REMOTE_CONTROL_PORT) if interface else ""
+        routes = self._routes if origin else None
         network_ok = interface is not None
         enabled = self._settings.enabled()
         media_enabled = self._settings.media_enabled()
@@ -425,8 +429,8 @@ class RemoteSettings(SettingsDomain):
                 "SettingsWidget",
                 "Use at least %1 characters. Credentials belong only to this profile.",
             ).replace("%1", str(PASSWORD_MIN_LENGTH)),
-            mediaEndpoint=f"{origin}{REMOTE_MEDIA_PREFIX}/" if origin else "",
-            timerEndpoint=f"{origin}{REMOTE_TIMER_PREFIX}/" if origin else "",
+            mediaEndpoint=routes.app_url(origin, RemoteScope.MEDIA) if routes else "",
+            timerEndpoint=routes.app_url(origin, RemoteScope.TIMER) if routes else "",
             statusMessage=message,
             statusKind=kind,
             remoteError=remote_error,
@@ -563,6 +567,8 @@ class RemoteSettings(SettingsDomain):
     def set_remote_control_runtime_status(self, runtime: RemoteControlRuntimeStatus) -> None:
         if self._closed:
             return
+        if runtime.routes is not None:
+            self._routes = runtime.routes
         self._runtime_setup = None
         if (
             runtime.running

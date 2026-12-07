@@ -23,6 +23,7 @@ from solin.core.remote_control.private_network import (
     parse_private_lan_ipv4,
 )
 from solin.core.remote_control.server import RemoteControlServerBinding
+from solin.core.remote_control.urls import RemoteProfileRoutes
 
 
 @dataclass(slots=True)
@@ -330,14 +331,16 @@ def test_verification_code_uses_a_short_human_comparable_prefix() -> None:
 def test_server_binding_requires_the_certificate_ip_and_fixed_port(tmp_path: Path) -> None:
     identity = TLSCertificateStore(tmp_path).load_or_create("192.168.1.5")
 
-    binding = RemoteControlServerBinding("192.168.1.5", 8765, identity)
+    routes = RemoteProfileRoutes("K7M4")
+    binding = RemoteControlServerBinding("192.168.1.5", 8765, identity, routes)
 
-    assert binding.media_url == "https://192.168.1.5:8765/remote/media/"
-    assert binding.timer_url == "https://192.168.1.5:8765/remote/timer/"
+    assert binding.media_url == "https://192.168.1.5:8765/remote/K7M4/media/"
+    assert binding.timer_url == "https://192.168.1.5:8765/remote/K7M4/timer/"
+    assert binding.setup_url == "https://192.168.1.5:8765/remote/K7M4/setup/"
     assert binding.trust_certificate_url == (
         "https://192.168.1.5:8765/remote/trust-certificate.cer"
     )
     with pytest.raises(ValueError, match="certificate IPv4"):
-        RemoteControlServerBinding("192.168.1.6", 8765, identity)
+        RemoteControlServerBinding("192.168.1.6", 8765, identity, routes)
     with pytest.raises(ValueError, match="fixed port"):
-        RemoteControlServerBinding("192.168.1.5", 9876, identity)
+        RemoteControlServerBinding("192.168.1.5", 9876, identity, routes)

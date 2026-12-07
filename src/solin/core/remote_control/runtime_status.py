@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from .urls import RemoteProfileRoutes
+
 
 @dataclass(frozen=True, slots=True)
 class RemoteControlRuntimeStatus:
@@ -17,3 +19,4 @@ class RemoteControlRuntimeStatus:
     certificate_der: bytes = b""
     status: str | None = None
     setup_url: str = ""
+    routes: RemoteProfileRoutes | None = None

@@ -18,13 +18,14 @@ from solin.core.remote_control.security import (
     ScryptPasswordHasher,
 )
 from solin.core.remote_control.settings import RemoteControlSettingsStore
+from solin.core.remote_control.urls import RemoteProfileRoutes
 from solin.ui.qml.settings import remote
 from solin.ui.qml.settings.domain import SettingsDomain
 from solin.ui.qml.settings.navigation import SettingsNavigation
 from solin.ui.qml.settings.remote import RemoteSettings
 
 
-SETUP_URL = "https://192.168.1.8:8765/remote/setup/"
+SETUP_URL = "https://192.168.1.8:8765/remote/K7M4/setup/"
 
 
 class _MemorySettings:
@@ -137,12 +138,13 @@ def _running(
             message="Secure remote control is running.",
             media_running=media_running,
             timer_running=timer_running,
-            media_access_url=f"{origin}/remote/media/" if media_running else "",
-            timer_access_url=f"{origin}/remote/timer/" if timer_running else "",
+            media_access_url=f"{origin}/remote/K7M4/media/" if media_running else "",
+            timer_access_url=f"{origin}/remote/K7M4/timer/" if timer_running else "",
             fingerprint=":".join(f"{value:02X}" for value in range(32)),
             verification_code=code,
             certificate_der=certificate,
             setup_url=setup_url,
+            routes=RemoteProfileRoutes("K7M4"),
         )
     )
 
@@ -554,7 +556,7 @@ def test_setup_only_uses_host_reports_for_the_selected_network(remote_settings, 
     assert not domain.state["setupEnabled"]
     assert not domain.state["qrDestination"]
 
-    new_url = "https://192.168.1.9:8765/remote/setup/"
+    new_url = "https://192.168.1.9:8765/remote/K7M4/setup/"
     _running(domain, setup_url=new_url)
     domain.invoke("openSetup")
     assert factory.sessions[1].started == new_url
@@ -600,7 +602,7 @@ def test_module_qr_copies_its_direct_address_without_certificate_actions(
     assert not domain.state[other_flag]
     domain.invoke(action)
 
-    address = f"https://192.168.1.8:8765/remote/{destination}/"
+    address = f"https://192.168.1.8:8765/remote/K7M4/{destination}/"
     assert factory.sessions[0].started == domain.state["qrAddress"] == address
     assert domain.state["qrDestination"] == destination
     assert domain.state["verificationCode"] == domain.state["fingerprint"] == ""
@@ -653,6 +655,12 @@ def test_copy_endpoint_preserves_notices_and_requires_an_available_address(remot
     domain.setValue("network", interface.selection_key)
     domain.setValue("enabled", True)
     domain.setValue("mediaEnabled", True)
+    assert not domain.copyAddress("mediaEndpoint")
+    domain.set_remote_control_runtime_status(
+        RemoteControlRuntimeStatus(
+            enabled=True, running=False, message="Cannot bind", routes=RemoteProfileRoutes("K7M4"),
+        )
+    )
     state = domain.state
     assert state["mediaError"]
 
@@ -663,6 +671,33 @@ def test_copy_endpoint_preserves_notices_and_requires_an_available_address(remot
 
     assert not domain.copyAddress("qrAddress")
     assert clipboard.text() == state["timerEndpoint"]
+
+    domain.setValue("enabled", False)
+    domain.set_remote_control_runtime_status(
+        RemoteControlRuntimeStatus(enabled=False, running=False, message="Disabled")
+    )
+    assert domain.copyAddress("timerEndpoint")
+    assert not domain.state["setupEnabled"]
+    assert not domain.state["timerQrEnabled"]
+
+
+def test_offline_profile_with_saved_route_exposes_copy_without_qr(remote_settings):
+    _, settings, media_credentials, timer_credentials, factory, interface = remote_settings
+    settings.set_network_selection(interface.identifier, interface.ipv4_address)
+    domain = RemoteSettings(
+        settings, media_credentials, timer_credentials, cast(Any, factory),
+        routes=RemoteProfileRoutes("K7M4"),
+    )
+    try:
+        assert not domain.state["enabled"]
+        clipboard = QApplication.clipboard()
+        for scope in ("media", "timer"):
+            assert domain.copyAddress(f"{scope}Endpoint")
+            assert clipboard.text() == f"https://192.168.1.8:8765/remote/K7M4/{scope}/"
+            assert not domain.state[f"{scope}QrEnabled"]
+        assert not domain.state["setupEnabled"]
+    finally:
+        domain.cleanup()
 
 
 def test_certificate_save_and_failure_feedback(remote_settings, monkeypatch, tmp_path):

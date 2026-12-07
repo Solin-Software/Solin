@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2] / "src/solin/resources/remote_control
 def assets():
     return RemoteControlWebAssets(
         ROOT / "timer", shared_root=ROOT / "shared",
-        installation_id="section-icons-test", url_prefix="/remote/timer",
+        installation_id="section-icons-test", url_prefix="/remote/K7M4/timer",
     )
 
 

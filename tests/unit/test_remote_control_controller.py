@@ -292,6 +292,7 @@ def _controller(
     playlists: list[dict[str, Any]],
     *,
     timer_feature_flags: TimerRemoteFeatureFlags = DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
+    profile_remote_code: str | None = None,
 ):
     playlist_repository = _Repository(playlists)
     meeting_repository = MeetingTreeStore(tmp_path / "meeting-trees.json")
@@ -310,6 +311,8 @@ def _controller(
             active_profile_id="profile-1",
             active_profile_name="Main hall",
             active_profile_locale=lambda: "en",
+            profile_remote_code=profile_remote_code,
+            ensure_remote_code=Mock(return_value="K7M4"),
             settings=SimpleNamespace(
                 enabled=lambda: False,
                 media_enabled=lambda: True,
@@ -367,8 +370,13 @@ def test_invalid_remote_catalog_does_not_escape_into_app_startup(tmp_path: Path)
     controller.stop()
 
 
-def test_disabled_start_does_not_build_catalog_or_create_tls(tmp_path: Path) -> None:
-    controller, *_ = _controller(tmp_path, [])
+@pytest.mark.parametrize("profile_remote_code", [None, "T3Q9"])
+def test_disabled_start_does_not_build_catalog_or_create_tls(
+    tmp_path: Path, profile_remote_code: str | None,
+) -> None:
+    controller, *_ = _controller(tmp_path, [], profile_remote_code=profile_remote_code)
+    reported: list[RemoteControlRuntimeStatus] = []
+    controller.runtime_status_reported.connect(reported.append)
     builds = []
     controller._media_adapter._catalog.build = lambda: builds.append(True)
 
@@ -377,6 +385,9 @@ def test_disabled_start_does_not_build_catalog_or_create_tls(tmp_path: Path) -> 
     assert builds == []
     assert controller._media_adapter._catalog_refresh_inflight is None
     assert controller._tls_store is None
+    controller._dependencies.ensure_remote_code.assert_not_called()
+    routes = reported[-1].routes
+    assert (routes.code if routes else None) == profile_remote_code
     assert controller.media_state.catalog_revision == 0
     controller.stop()
 
@@ -401,8 +412,8 @@ def test_stopped_controller_ignores_late_configuration_events(tmp_path: Path) ->
     server = SimpleNamespace(
         is_running=True,
         binding=SimpleNamespace(
-            timer_url="https://192.168.1.10:8765/remote/timer/",
-            setup_url="https://192.168.1.10:8765/remote/setup/",
+            timer_url="https://192.168.1.10:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.10:8765/remote/K7M4/setup/",
         ),
         stop=Mock(),
     )
@@ -471,9 +482,9 @@ def test_enabled_media_start_publishes_catalog_before_starting_server(tmp_path: 
         is_running=True,
         binding=SimpleNamespace(
             host="192.168.1.10",
-            media_url="https://192.168.1.10:8765/remote/media/",
-            timer_url="https://192.168.1.10:8765/remote/timer/",
-            setup_url="https://192.168.1.10:8765/remote/setup/",
+            media_url="https://192.168.1.10:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.10:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.10:8765/remote/K7M4/setup/",
         ),
     )
 
@@ -526,9 +537,9 @@ def test_timer_only_start_launches_immediately_without_waiting_on_media_catalog(
         is_running=True,
         binding=SimpleNamespace(
             host="192.168.1.10",
-            media_url="https://192.168.1.10:8765/remote/media/",
-            timer_url="https://192.168.1.10:8765/remote/timer/",
-            setup_url="https://192.168.1.10:8765/remote/setup/",
+            media_url="https://192.168.1.10:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.10:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.10:8765/remote/K7M4/setup/",
         ),
     )
     controller._start_server = lambda _identity: server
@@ -575,9 +586,9 @@ def test_enabling_media_while_timer_runs_keeps_server_up_and_syncs_modules_when_
         is_running=True,
         binding=SimpleNamespace(
             host="192.168.1.10",
-            media_url="https://192.168.1.10:8765/remote/media/",
-            timer_url="https://192.168.1.10:8765/remote/timer/",
-            setup_url="https://192.168.1.10:8765/remote/setup/",
+            media_url="https://192.168.1.10:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.10:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.10:8765/remote/K7M4/setup/",
         ),
         sync_module_states=lambda: events.append("sync") or None,
         publish_snapshot=lambda scope=None: events.append(f"publish:{scope.value if scope else 'all'}"),
@@ -626,9 +637,9 @@ def test_scoped_credential_rotation_revokes_only_matching_scope(tmp_path: Path) 
         is_running=True,
         binding=SimpleNamespace(
             host="192.168.1.10",
-            media_url="https://192.168.1.10:8765/remote/media/",
-            timer_url="https://192.168.1.10:8765/remote/timer/",
-            setup_url="https://192.168.1.10:8765/remote/setup/",
+            media_url="https://192.168.1.10:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.10:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.10:8765/remote/K7M4/setup/",
         ),
         revoke_all_sessions=lambda scope=None: revoked_scopes.append(scope) or None,
         publish_profile=lambda scope=None: profile_scopes.append(scope),
@@ -687,9 +698,9 @@ def test_view_only_timer_feature_flag_starts_without_saved_timer_credentials(
         is_running=True,
         binding=SimpleNamespace(
             host="192.168.1.10",
-            media_url="https://192.168.1.10:8765/remote/media/",
-            timer_url="https://192.168.1.10:8765/remote/timer/",
-            setup_url="https://192.168.1.10:8765/remote/setup/",
+            media_url="https://192.168.1.10:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.10:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.10:8765/remote/K7M4/setup/",
         ),
     )
     controller._start_server = lambda _identity: server
@@ -711,10 +722,13 @@ def test_real_server_wiring_builds_media_and_timer_modules_cleanly(tmp_path: Pat
         side_effect=lambda binding, **_kw: captured_bindings.append(binding),
     ):
         server = controller._start_server(identity)
+        controller._start_server(identity)
 
-    assert len(captured_bindings) == 1
-    assert captured_bindings[0].media_url == "https://192.168.1.10:8765/remote/media/"
-    assert captured_bindings[0].timer_url == "https://192.168.1.10:8765/remote/timer/"
+    controller._dependencies.ensure_remote_code.assert_called_once_with()
+    assert len(captured_bindings) == 2
+    assert captured_bindings[0].routes == captured_bindings[1].routes
+    assert captured_bindings[0].media_url == "https://192.168.1.10:8765/remote/K7M4/media/"
+    assert captured_bindings[0].timer_url == "https://192.168.1.10:8765/remote/K7M4/timer/"
     assert len(server._dependencies.modules) == 2
     assert [m.scope for m in server._dependencies.modules] == [
         RemoteScope.MEDIA,
@@ -765,9 +779,9 @@ def test_catalog_invalidated_while_disabled_is_rebuilt_before_reenable(
         is_running=True,
         binding=SimpleNamespace(
             host="192.168.1.10",
-            media_url="https://192.168.1.10:8765/remote/media/",
-            timer_url="https://192.168.1.10:8765/remote/timer/",
-            setup_url="https://192.168.1.10:8765/remote/setup/",
+            media_url="https://192.168.1.10:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.10:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.10:8765/remote/K7M4/setup/",
         ),
     )
     controller._start_server = lambda _identity: (
@@ -1670,9 +1684,9 @@ def test_tls_renewal_reloads_live_context_without_revoking_sessions_or_stopping_
         is_running = True
         binding = SimpleNamespace(
             host="192.168.1.20",
-            media_url="https://192.168.1.20:8765/remote/media/",
-            timer_url="https://192.168.1.20:8765/remote/timer/",
-            setup_url="https://192.168.1.20:8765/remote/setup/",
+            media_url="https://192.168.1.20:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.20:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.20:8765/remote/K7M4/setup/",
         )
 
         def __init__(self) -> None:
@@ -1720,9 +1734,9 @@ def test_failed_tls_hot_reload_keeps_running_identity_and_backs_off(tmp_path: Pa
         is_running = True
         binding = SimpleNamespace(
             host="192.168.1.20",
-            media_url="https://192.168.1.20:8765/remote/media/",
-            timer_url="https://192.168.1.20:8765/remote/timer/",
-            setup_url="https://192.168.1.20:8765/remote/setup/",
+            media_url="https://192.168.1.20:8765/remote/K7M4/media/",
+            timer_url="https://192.168.1.20:8765/remote/K7M4/timer/",
+            setup_url="https://192.168.1.20:8765/remote/K7M4/setup/",
         )
 
         @staticmethod

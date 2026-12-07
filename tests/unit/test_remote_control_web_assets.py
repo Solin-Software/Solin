@@ -86,14 +86,14 @@ def test_rendered_shell_uses_versioned_assets_and_keeps_dynamic_routes_stable(
     versioned_prefix = f"/remote/_assets/{assets.revision}"
 
     assert f"{versioned_prefix}/scripts/app.js" in index
-    assert f"{versioned_prefix}/manifest.webmanifest" in index
+    assert 'href="./manifest.webmanifest"' in index
+    assert json.loads(assets.manifest)["start_url"] == "/remote/"
     assert f"{versioned_prefix}/icons/icon.png" in index
     assert 'href="./trust-certificate.cer"' in index
     assert "__SOLIN_REMOTE_" not in index
     assert "__SOLIN_REMOTE_" not in worker
     assert _resources(worker) == [
         f"./_assets/{assets.revision}/icons/icon.png",
-        f"./_assets/{assets.revision}/manifest.webmanifest",
         f"./_assets/{assets.revision}/scripts/app.js",
     ]
 
@@ -110,7 +110,7 @@ def test_media_shell_shares_scenes_glyph_with_the_desktop() -> None:
         root / "media",
         shared_root=root / "shared",
         installation_id="installation-a",
-        url_prefix="/remote/media",
+        url_prefix="/remote/K7M4/media",
     )
     index = assets.index_html.decode()
     body = ICON_CLAPPERBOARD.split(">", 1)[1].removesuffix("</svg>")
@@ -183,18 +183,17 @@ def test_shared_root_maps_app_and_shared_trees_with_1_to_1_relative_imports(
         app_root,
         shared_root=shared_root,
         installation_id="installation-a",
-        url_prefix="/remote/timer",
+        url_prefix="/remote/K7M4/timer",
     )
     index = assets.index_html.decode("utf-8")
     worker = assets.service_worker.decode("utf-8")
     rev = assets.revision
 
-    assert f"/remote/timer/_assets/{rev}/shared/styles/tokens.css" in index
-    assert f"/remote/timer/_assets/{rev}/app/scripts/app.js" in index
+    assert f"/remote/K7M4/timer/_assets/{rev}/shared/styles/tokens.css" in index
+    assert f"/remote/K7M4/timer/_assets/{rev}/app/scripts/app.js" in index
     assert 'href="/remote/trust-certificate.cer"' in index
     assert _resources(worker) == [
         f"./_assets/{rev}/app/icons/icon.png",
-        f"./_assets/{rev}/app/manifest.webmanifest",
         f"./_assets/{rev}/app/scripts/app.js",
         f"./_assets/{rev}/shared/scripts/api.js",
         f"./_assets/{rev}/shared/styles/tokens.css",
@@ -217,6 +216,6 @@ def test_shared_root_maps_app_and_shared_trees_with_1_to_1_relative_imports(
         app_root,
         shared_root=shared_root,
         installation_id="installation-a",
-        url_prefix="/remote/timer",
+        url_prefix="/remote/K7M4/timer",
     )
     assert updated.revision != rev

@@ -68,6 +68,7 @@ from .lazy_page_controller import load_browser_widget_type
 
 if TYPE_CHECKING:
     from ..core.meetings.destinations import MeetingDestinationService
+    from ..core.remote_control.urls import RemoteProfileRoutes
     from ..widgets.meetings.controller_factory import MeetingTreeControllerFactory
     from ..widgets.meetings.tree_controller import MeetingTreeController
     from ..core.media.browser_downloads import BrowserDownloadService
@@ -114,6 +115,7 @@ class MainWindowUiContext:
     meeting_schedule_settings: Any
     watched_folder_settings: Any
     remote_control_settings: Any
+    remote_profile_routes: RemoteProfileRoutes | None
     remote_media_credentials: Any
     remote_timer_credentials: Any
     yeartext_settings: Any
@@ -463,6 +465,7 @@ class MainWindowUiController:
             meeting_schedule_settings=context.meeting_schedule_settings,
             watched_folder_settings=context.watched_folder_settings,
             remote_control_settings=context.remote_control_settings,
+            remote_profile_routes=context.remote_profile_routes,
             remote_media_credentials=context.remote_media_credentials,
             remote_timer_credentials=context.remote_timer_credentials,
             qr_generation_session_factory=context.qr_generation_session_factory,

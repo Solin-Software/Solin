@@ -207,7 +207,7 @@ export function mediaThumbnailUrl(source, collectionId, nodeId, thumbnailId) {
   const segments = [source, collectionId, nodeId].map((part) =>
     encodeURIComponent(String(part)),
   );
-  return `/remote/media/api/thumbnails/${segments.join("/")}?v=${encodeURIComponent(thumbnailId)}`;
+  return `./api/thumbnails/${segments.join("/")}?v=${encodeURIComponent(thumbnailId)}`;
 }
 
 export function collectionThumbnailUrl(collection) {
@@ -215,5 +215,5 @@ export function collectionThumbnailUrl(collection) {
   const segments = [collection.kind, collection.id].map((part) =>
     encodeURIComponent(String(part)),
   );
-  return `/remote/media/api/collection-thumbnails/${segments.join("/")}?v=${encodeURIComponent(collection.thumbnailId)}`;
+  return `./api/collection-thumbnails/${segments.join("/")}?v=${encodeURIComponent(collection.thumbnailId)}`;
 }

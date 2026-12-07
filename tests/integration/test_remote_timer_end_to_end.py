@@ -39,6 +39,7 @@ from solin.core.remote_control.security import (
     ScryptPasswordHasher,
 )
 from solin.core.i18n.remote_control import remote_device_setup_localization
+from solin.core.remote_control.urls import RemoteProfileRoutes
 from solin.core.remote_control.server import (
     TIMER_SESSION_COOKIE_NAME,
     RemoteControlHttpApplication,
@@ -198,6 +199,7 @@ def _build_stack(
     app = RemoteControlHttpApplication(
         (timer_module,),
         allowed_origin=_ORIGIN,
+        routes=RemoteProfileRoutes("K7M4"),
         installation_id="inst-timer-e2e",
         setup_localization_provider=lambda: remote_device_setup_localization("en"),
     )
@@ -206,7 +208,7 @@ def _build_stack(
 
 async def _login_headers(client: TestClient) -> dict[str, str]:
     resp = await client.post(
-        "/remote/timer/api/auth/login",
+        "/remote/K7M4/timer/api/auth/login",
         headers={"Host": _HOST, "Origin": _ORIGIN},
         json={"username": "timer.op", "password": "timer secret battery staple"},
     )
@@ -228,7 +230,7 @@ def test_schedule_pdf_download_requires_timer_session_and_current_revision(tmp_p
     )
 
     def pdf_url() -> str:
-        return f"/remote/timer/api/schedule.pdf?scheduleRevision={adapter.state.schedule_revision}"
+        return f"/remote/K7M4/timer/api/schedule.pdf?scheduleRevision={adapter.state.schedule_revision}"
 
     summary_labels = set()
     draw_summary = timer_report_pdf._PdfPainter.draw_summary
@@ -290,7 +292,7 @@ def test_schedule_pdf_download_requires_timer_session_and_current_revision(tmp_p
                 document.close()
                 assert (estimated_end in summary_labels) == (mode is PacingMode.MONITOR)
 
-            async with client.post("/remote/timer/api/logout", headers=headers) as response:
+            async with client.post("/remote/K7M4/timer/api/logout", headers=headers) as response:
                 assert response.ok
             async with client.get(pdf_url(), headers=headers) as response:
                 assert response.status == 401
@@ -346,7 +348,7 @@ def test_timer_hand_alert_policy_applies_to_bootstrap_and_live_streams(
             schedule_revision = adapter.state.schedule_revision
 
             login = await client.post(
-                "/remote/timer/api/auth/login",
+                "/remote/K7M4/timer/api/auth/login",
                 headers=public_headers,
                 json={"username": "timer.op", "password": "timer secret battery staple"},
             )
@@ -361,7 +363,7 @@ def test_timer_hand_alert_policy_applies_to_bootstrap_and_live_streams(
             assert alert_fields(login_payload["live"]) == expected_alert(initial_alert, auth_mode)
 
             async def bootstrap(path: str, headers: dict[str, str]) -> dict:
-                response = await client.get(f"/remote/timer/api/{path}", headers=headers)
+                response = await client.get(f"/remote/K7M4/timer/api/{path}", headers=headers)
                 assert response.status == 200
                 body = await response.json()
                 assert body["liveRevision"] == body["live"]["liveRevision"]
@@ -373,8 +375,8 @@ def test_timer_hand_alert_policy_applies_to_bootstrap_and_live_streams(
                 initial_alert, public_mode
             )
 
-            public_ws = await client.ws_connect("/remote/timer/api/ws/public", headers=auth_headers)
-            auth_ws = await client.ws_connect("/remote/timer/api/ws", headers=auth_headers)
+            public_ws = await client.ws_connect("/remote/K7M4/timer/api/ws/public", headers=auth_headers)
+            auth_ws = await client.ws_connect("/remote/K7M4/timer/api/ws", headers=auth_headers)
             streams = (
                 (public_ws, "public", public_headers, "public.snapshot", public_mode),
                 (auth_ws, "bootstrap", auth_headers, "session.snapshot", auth_mode),
@@ -487,7 +489,7 @@ def test_steady_state_timer_ticks_emit_zero_websocket_broadcasts(
         await client.start_server()
         try:
             public_ws = await client.ws_connect(
-                "/remote/timer/api/ws/public",
+                "/remote/K7M4/timer/api/ws/public",
                 headers={"Host": _HOST, "Origin": _ORIGIN},
             )
             initial = await public_ws.receive_json()
@@ -495,13 +497,13 @@ def test_steady_state_timer_ticks_emit_zero_websocket_broadcasts(
             assert "pacing" not in initial["payload"]
 
             headers = await _login_headers(client)
-            response = await client.get("/remote/timer/api/schedule", headers=headers)
+            response = await client.get("/remote/K7M4/timer/api/schedule", headers=headers)
             schedule = await response.json()
             assert schedule["pacing"]["end_epoch"] == expected_end
             assert schedule["capabilities"]["managePacing"] is allow_pacing_edits
             if not allow_pacing_edits:
                 edit = await client.post(
-                    "/remote/timer/api/commands",
+                    "/remote/K7M4/timer/api/commands",
                     headers=headers,
                     json={
                         "commandId": str(uuid.uuid4()),
@@ -513,7 +515,7 @@ def test_steady_state_timer_ticks_emit_zero_websocket_broadcasts(
                 assert (await edit.json())["error"]["code"] == "blocked"
 
             post_start = await client.post(
-                "/remote/timer/api/commands",
+                "/remote/K7M4/timer/api/commands",
                 headers=headers,
                 json={
                     "commandId": str(uuid.uuid4()),
@@ -529,7 +531,7 @@ def test_steady_state_timer_ticks_emit_zero_websocket_broadcasts(
             assert started_event["payload"]["active"] is True
             assert "pacing" not in started_event["payload"]
 
-            operator_ws = await client.ws_connect("/remote/timer/api/ws", headers=headers)
+            operator_ws = await client.ws_connect("/remote/K7M4/timer/api/ws", headers=headers)
             initial = await operator_ws.receive_json()
             schedule = initial["payload"]["schedule"]
             assert schedule["pacing"]["end_epoch"] == expected_end
@@ -565,7 +567,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
         await client.start_server()
         try:
             public_ws = await client.ws_connect(
-                "/remote/timer/api/ws/public",
+                "/remote/K7M4/timer/api/ws/public",
                 headers={"Host": _HOST, "Origin": _ORIGIN},
             )
             public_baseline = await public_ws.receive_json()
@@ -573,7 +575,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             assert "scheduleRevision" not in public_baseline
 
             headers = await _login_headers(client)
-            boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+            boot = await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
             rev = boot["scheduleRevision"]
             parts = boot["schedule"]["parts"]
             assert [part["displayNumber"] for part in parts] == [None, *range(1, len(parts) - 1), None]
@@ -582,7 +584,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
 
             async def send(payload: dict[str, object]) -> dict:
                 res = await client.post(
-                    "/remote/timer/api/commands",
+                    "/remote/K7M4/timer/api/commands",
                     headers=headers,
                     json={"commandId": str(uuid.uuid4()), **payload},
                 )
@@ -612,7 +614,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
                 }
             )
             rev = r2["scheduleRevision"]
-            sched = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            sched = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert (
                 next(p for p in sched["parts"] if p["id"] == second_part_id)["plannedSeconds"]
                 == 420
@@ -629,7 +631,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             )
             rev = r3_single["scheduleRevision"]
             sched_single = await (
-                await client.get("/remote/timer/api/schedule", headers=headers)
+                await client.get("/remote/K7M4/timer/api/schedule", headers=headers)
             ).json()
             ministry_single = [p for p in sched_single["parts"] if p["section"] == "ministry"]
             assert len(ministry_single) == 1
@@ -659,7 +661,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
                 }
             )
             rev = r3["scheduleRevision"]
-            sched = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            sched = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             ministry_parts = [p for p in sched["parts"] if p["section"] == "ministry"]
             assert len(ministry_parts) == 4
             assert all(p["durationEditable"] is True for p in ministry_parts)
@@ -681,7 +683,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             assert "scheduleRevision" not in live_msg
             assert live_msg["payload"]["activePartId"] == first_part_id
             sched_running = await (
-                await client.get("/remote/timer/api/schedule", headers=headers)
+                await client.get("/remote/K7M4/timer/api/schedule", headers=headers)
             ).json()
             assert (
                 next(p for p in sched_running["parts"] if p["id"] == first_part_id)[
@@ -711,7 +713,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             assert "scheduleRevision" not in stopped_msg
             assert stopped_msg["payload"]["state"] in {"stopped", "idle"}
             sched_stopped = await (
-                await client.get("/remote/timer/api/schedule", headers=headers)
+                await client.get("/remote/K7M4/timer/api/schedule", headers=headers)
             ).json()
             assert (
                 next(p for p in sched_stopped["parts"] if p["id"] == first_part_id)[
@@ -729,7 +731,7 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             )
             rev = r7["scheduleRevision"]
             sched_reset = await (
-                await client.get("/remote/timer/api/schedule", headers=headers)
+                await client.get("/remote/K7M4/timer/api/schedule", headers=headers)
             ).json()
             assert (
                 next(p for p in sched_reset["parts"] if p["id"] == first_part_id)[
@@ -741,13 +743,13 @@ def test_end_to_end_timer_part_and_schedule_commands_sync_public_and_controller_
             # 5. Switch meeting type to Weekend and navigate weeks
             await send({"type": "set_meeting_type", "meetingType": "weekend"})
             sched_wknd = await (
-                await client.get("/remote/timer/api/schedule", headers=headers)
+                await client.get("/remote/K7M4/timer/api/schedule", headers=headers)
             ).json()
             assert sched_wknd["meetingType"] == "weekend"
 
             await send({"type": "navigate_week", "target": "next"})
             sched_next = await (
-                await client.get("/remote/timer/api/schedule", headers=headers)
+                await client.get("/remote/K7M4/timer/api/schedule", headers=headers)
             ).json()
             assert sched_next["weekMonday"] == "2026-07-20"
             assert sched_next["isCurrentWeek"] is False
@@ -781,10 +783,10 @@ def test_remote_elapsed_adjustment_respects_the_previous_part_end(monkeypatch) -
             headers = await _login_headers(client)
 
             async def bootstrap():
-                return await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+                return await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
 
             async def nudge():
-                response = await client.post("/remote/timer/api/commands", headers=headers, json={
+                response = await client.post("/remote/K7M4/timer/api/commands", headers=headers, json={
                     "commandId": str(uuid.uuid4()),
                     "scheduleRevision": adapter.state.schedule_revision,
                     "type": "adjust_part",
@@ -816,7 +818,7 @@ def test_structure_edits_feature_flag_blocks_structural_mutations_end_to_end() -
         await client.start_server()
         try:
             headers = await _login_headers(client)
-            boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+            boot = await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
             caps = boot["schedule"]["capabilities"]
             assert caps["controlParts"] is True
             assert caps["adjustPlannedMinutes"] is True
@@ -826,7 +828,7 @@ def test_structure_edits_feature_flag_blocks_structural_mutations_end_to_end() -
             assert caps["navigateWeeks"] is False
 
             blocked = await client.post(
-                "/remote/timer/api/commands",
+                "/remote/K7M4/timer/api/commands",
                 headers=headers,
                 json={
                     "commandId": str(uuid.uuid4()),
@@ -867,13 +869,13 @@ def test_cross_thread_command_to_websocket_snapshot_p95_latency_stays_under_budg
             await client.start_server()
             try:
                 headers = await _login_headers(client)
-                ws = await client.ws_connect("/remote/timer/api/ws", headers=headers)
+                ws = await client.ws_connect("/remote/K7M4/timer/api/ws", headers=headers)
                 initial = await ws.receive_json()
                 rev = initial["scheduleRevision"]
                 part_id = initial["payload"]["schedule"]["parts"][0]["id"]
 
                 start_res = await client.post(
-                    "/remote/timer/api/commands",
+                    "/remote/K7M4/timer/api/commands",
                     headers=headers,
                     json={
                         "commandId": str(uuid.uuid4()),
@@ -893,7 +895,7 @@ def test_cross_thread_command_to_websocket_snapshot_p95_latency_stays_under_budg
                     delta = 1 if index % 2 == 0 else -1
                     t0 = time.perf_counter()
                     resp = await client.post(
-                        "/remote/timer/api/commands",
+                        "/remote/K7M4/timer/api/commands",
                         headers=headers,
                         json={
                             "commandId": str(uuid.uuid4()),
@@ -1007,7 +1009,7 @@ def test_atomic_custom_drafts_over_remote(tmp_path: Path, allow_pacing: bool) ->
             public_headers = {"Host": _HOST, "Origin": _ORIGIN}
 
             async def send(payload: dict) -> dict:
-                response = await client.post("/remote/timer/api/commands", headers=headers, json=payload)
+                response = await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=payload)
                 assert response.status == 200
                 return await response.json()
 
@@ -1029,7 +1031,7 @@ def test_atomic_custom_drafts_over_remote(tmp_path: Path, allow_pacing: bool) ->
             assert await send(command) == saved
             stale = await send({**command, "commandId": str(uuid.uuid4())})
             assert stale["error"]["code"] == "schedule_stale"
-            catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+            catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
             current = catalog["schedules"][0]
             assert [item["title"] for item in current["entries"]] == ["Opening", "Training"]
             part_id = current["entries"][0]["id"]
@@ -1046,7 +1048,7 @@ def test_atomic_custom_drafts_over_remote(tmp_path: Path, allow_pacing: bool) ->
             result = await send(timing)
             if allow_pacing:
                 assert result["ok"]
-                catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+                catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
                 current = catalog["schedules"][0]
                 assert current["entries"][0]["adjustmentWeight"] == 30
                 assert current["pacingConfig"]["start_time"] == "19:30"
@@ -1059,7 +1061,7 @@ def test_atomic_custom_drafts_over_remote(tmp_path: Path, allow_pacing: bool) ->
                     "closingSeconds": None,
                 })
                 assert cleared["ok"]
-                catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+                catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
                 current = catalog["schedules"][0]
                 assert current["pacingConfig"]["untracked_seconds"] is None
                 assert "transitions" not in current["pacingConfig"]
@@ -1073,11 +1075,11 @@ def test_atomic_custom_drafts_over_remote(tmp_path: Path, allow_pacing: bool) ->
             }) if allow_pacing else None
             if invalid is not None:
                 assert invalid["error"]["code"] == "duration_budget"
-                catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+                catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
                 assert catalog["schedules"][0]["revision"] == current["revision"]
-            public = await (await client.get("/remote/timer/api/public", headers=public_headers)).json()
+            public = await (await client.get("/remote/K7M4/timer/api/public", headers=public_headers)).json()
             assert "schedule" not in public
-            assert (await client.get("/remote/timer/api/schedule", headers=public_headers)).status in (401, 403)
+            assert (await client.get("/remote/K7M4/timer/api/schedule", headers=public_headers)).status in (401, 403)
 
     try:
         asyncio.run(scenario())
@@ -1099,26 +1101,26 @@ def test_large_atomic_custom_draft_is_accepted(tmp_path: Path) -> None:
                 "scheduleRevision": adapter.state.schedule_revision, "title": "Large",
                 "firstPart": {"title": "First", "plannedSeconds": 60},
             }
-            response = await client.post("/remote/timer/api/commands", headers=headers, json=create)
+            response = await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=create)
             created = await response.json()
             assert created["ok"]
-            repeated = await client.post("/remote/timer/api/commands", headers=headers, json=create)
+            repeated = await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=create)
             assert await repeated.json() == created
-            catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+            catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
             schedule = catalog["schedules"][0]
             assert schedule["entries"][0]["title"] == "First"
             entries = [
                 {"type": "part", "title": f"Part {index} " + "x" * 80, "plannedSeconds": 1}
                 for index in range(100)
             ]
-            response = await client.post("/remote/timer/api/commands", headers=headers, json={
+            response = await client.post("/remote/K7M4/timer/api/commands", headers=headers, json={
                 "commandId": str(uuid.uuid4()), "type": "replace_custom_schedule_entries",
                 "scheduleRevision": adapter.state.schedule_revision, "scheduleId": schedule["id"],
                 "customRevision": schedule["revision"], "entries": entries,
             })
             assert response.status == 200
             assert (await response.json())["ok"]
-            catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+            catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
             assert len(catalog["schedules"][0]["entries"]) == len(entries)
 
     try:
@@ -1137,16 +1139,16 @@ def test_custom_schedule_remote_lifecycle_and_privacy(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with TestClient(TestServer(app.app)) as client:
             public_headers = {"Host": _HOST, "Origin": _ORIGIN}
-            denied = await client.get("/remote/timer/api/custom-schedules", headers=public_headers)
+            denied = await client.get("/remote/K7M4/timer/api/custom-schedules", headers=public_headers)
             assert denied.status in (401, 403)
             headers = await _login_headers(client)
-            boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+            boot = await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
             assert boot["schedule"]["capabilities"]["manageCustomSchedules"] is True
             revision = boot["scheduleRevision"]
 
             async def send(payload: dict[str, object], *, command_id: str | None = None) -> dict:
                 response = await client.post(
-                    "/remote/timer/api/commands",
+                    "/remote/K7M4/timer/api/commands",
                     headers=headers,
                     json={"commandId": command_id or str(uuid.uuid4()), **payload},
                 )
@@ -1154,7 +1156,7 @@ def test_custom_schedule_remote_lifecycle_and_privacy(tmp_path: Path) -> None:
                 return await response.json()
 
             async def catalog() -> list[dict]:
-                response = await client.get("/remote/timer/api/custom-schedules", headers=headers)
+                response = await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)
                 assert response.status == 200
                 return (await response.json())["schedules"]
 
@@ -1168,7 +1170,7 @@ def test_custom_schedule_remote_lifecycle_and_privacy(tmp_path: Path) -> None:
                 }
             )
             assert renamed["ok"]
-            weekly = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            weekly = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert weekly["parts"][0]["id"] == original_part["id"]
             assert weekly["parts"][0]["section"] == original_part["section"]
             assert weekly["parts"][0]["title"] == "Opening rehearsal"
@@ -1255,7 +1257,7 @@ def test_custom_schedule_remote_lifecycle_and_privacy(tmp_path: Path) -> None:
                 }
             )
             assert selected["ok"]
-            current = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            current = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert current["customSchedule"]["id"] == schedule_id
             assert current["capabilities"]["setSectionCount"] is False
             assert current["capabilities"]["switchMeetingType"] is False
@@ -1274,7 +1276,7 @@ def test_custom_schedule_remote_lifecycle_and_privacy(tmp_path: Path) -> None:
                 }
             )
             assert started["ok"]
-            current = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            current = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             running_revision = current["scheduleRevision"]
             running_part = current["customSchedule"]["entries"][0]["parts"][0]
             assert running_part["startedAtEpoch"] is not None
@@ -1287,13 +1289,13 @@ def test_custom_schedule_remote_lifecycle_and_privacy(tmp_path: Path) -> None:
             )
             assert blocked["error"]["code"] == "blocked"
             public = await (
-                await client.get("/remote/timer/api/public", headers=public_headers)
+                await client.get("/remote/K7M4/timer/api/public", headers=public_headers)
             ).json()
             assert "schedule" not in public and "customSchedule" not in str(public)
             assert "sectionIconKey" not in str(public)
             assert (await send({"type": "stop_part", "partId": part_id}))["ok"]
 
-            current = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            current = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert (
                 await edit(
                     "set_section_icon",
@@ -1301,7 +1303,7 @@ def test_custom_schedule_remote_lifecycle_and_privacy(tmp_path: Path) -> None:
                     current["customSchedule"]["revision"],
                 )
             )["ok"]
-            current = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            current = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert current["parts"][0]["sectionIconKey"] == ""
             assert current["customSchedule"]["entries"][0]["icon"] == "none"
             copied = await send(
@@ -1350,11 +1352,11 @@ def test_pacing_is_authenticated_and_anchor_does_not_churn(monkeypatch) -> None:
     async def scenario() -> None:
         async with TestClient(TestServer(app.app)) as client:
             public_headers = {"Host": _HOST, "Origin": _ORIGIN}
-            assert (await client.get("/remote/timer/api/schedule", headers=public_headers)).status in (401, 403)
-            public = await (await client.get("/remote/timer/api/public", headers=public_headers)).json()
+            assert (await client.get("/remote/K7M4/timer/api/schedule", headers=public_headers)).status in (401, 403)
+            public = await (await client.get("/remote/K7M4/timer/api/public", headers=public_headers)).json()
             assert "pacing" not in str(public)
             headers = await _login_headers(client)
-            schedule = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            schedule = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert schedule["pacing"]["projection_anchor_epoch"] == 150.0
             assert "projected_end_epoch" not in schedule["pacing"]
             revision = adapter.state.schedule_revision
@@ -1366,10 +1368,10 @@ def test_pacing_is_authenticated_and_anchor_does_not_churn(monkeypatch) -> None:
                 "scheduleRevision": revision,
                 "mode": "automatic",
             }
-            first = await (await client.post("/remote/timer/api/commands", headers=headers, json=command)).json()
-            second = await (await client.post("/remote/timer/api/commands", headers=headers, json=command)).json()
+            first = await (await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=command)).json()
+            second = await (await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=command)).json()
             assert first["ok"] and second == first
-            published = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            published = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert published["pacingMode"] == "automatic"
             assert published["scheduleRevision"] > revision
             edit = {
@@ -1381,7 +1383,7 @@ def test_pacing_is_authenticated_and_anchor_does_not_churn(monkeypatch) -> None:
                 "action": "set_adjustment_weight",
                 "values": {"part_id": "part", "adjustment_weight": 100},
             }
-            result = await (await client.post("/remote/timer/api/commands", headers=headers, json=edit)).json()
+            result = await (await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=edit)).json()
             assert result["ok"]
             assert edits[-1] == ("schedule", 2, "set_adjustment_weight", {"part_id": "part", "adjustment_weight": 100})
             edit.update({
@@ -1392,7 +1394,7 @@ def test_pacing_is_authenticated_and_anchor_does_not_churn(monkeypatch) -> None:
                     "untracked_seconds": 30,
                 },
             })
-            result = await (await client.post("/remote/timer/api/commands", headers=headers, json=edit)).json()
+            result = await (await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=edit)).json()
             assert result["error"]["code"] == "duration_budget"
             assert result["error"]["availableSeconds"] == 100
             assert result["error"]["requestedSeconds"] == 120
@@ -1424,15 +1426,15 @@ def test_custom_pacing_round_trips_through_authenticated_remote(
     async def scenario() -> None:
         async with TestClient(TestServer(app.app)) as client:
             headers = await _login_headers(client)
-            published = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            published = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert published["pacingMode"] == "off"
             assert published["pacingAvailability"] == "missing_window"
-            result = await (await client.post("/remote/timer/api/commands", headers=headers, json={
+            result = await (await client.post("/remote/K7M4/timer/api/commands", headers=headers, json={
                 "commandId": str(uuid.uuid4()), "type": "set_pacing_mode",
                 "scheduleRevision": published["scheduleRevision"], "mode": "automatic",
             })).json()
             assert result["ok"]
-            catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+            catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
             current = catalog["schedules"][0]
             command = {
                 "commandId": str(uuid.uuid4()),
@@ -1446,9 +1448,9 @@ def test_custom_pacing_round_trips_through_authenticated_remote(
                     "untracked_seconds": 30,
                 },
             }
-            result = await (await client.post("/remote/timer/api/commands", headers=headers, json=command)).json()
+            result = await (await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=command)).json()
             assert result["ok"]
-            catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+            catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
             config = catalog["schedules"][0]["pacingConfig"]
             assert config == command["values"]
             part_id = catalog["schedules"][0]["entries"][0]["id"]
@@ -1464,15 +1466,15 @@ def test_custom_pacing_round_trips_through_authenticated_remote(
                     "values": {"before_part_id": before_id, "estimated_seconds": seconds},
                 }
                 result = await (await client.post(
-                    "/remote/timer/api/commands", headers=headers, json=transition_edit
+                    "/remote/K7M4/timer/api/commands", headers=headers, json=transition_edit
                 )).json()
                 assert result["ok"]
                 replay = await (await client.post(
-                    "/remote/timer/api/commands", headers=headers, json=transition_edit
+                    "/remote/K7M4/timer/api/commands", headers=headers, json=transition_edit
                 )).json()
                 assert replay == result
                 catalog = await (await client.get(
-                    "/remote/timer/api/custom-schedules", headers=headers
+                    "/remote/K7M4/timer/api/custom-schedules", headers=headers
                 )).json()
             assert catalog["schedules"][0]["pacingConfig"]["transitions"] == {
                 "before_parts": {part_id: 45}, "closing_seconds": 20,
@@ -1484,15 +1486,15 @@ def test_custom_pacing_round_trips_through_authenticated_remote(
                 "values": {"before_part_id": part_id, "estimated_seconds": None},
             })
             assert (await (await client.post(
-                "/remote/timer/api/commands", headers=headers, json=transition_edit
+                "/remote/K7M4/timer/api/commands", headers=headers, json=transition_edit
             )).json())["ok"]
             catalog = await (await client.get(
-                "/remote/timer/api/custom-schedules", headers=headers
+                "/remote/K7M4/timer/api/custom-schedules", headers=headers
             )).json()
             assert catalog["schedules"][0]["pacingConfig"]["transitions"] == {
                 "before_parts": {}, "closing_seconds": 20,
             }
-            published = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            published = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert published["pacing"]["end_epoch"] == PacingWindow("19:30", "19:33").resolve_at(fixed_now).end_epoch
             assert published["pacingMode"] == "automatic"
             assert published["pacingAvailability"] == "ready"
@@ -1552,7 +1554,7 @@ def test_custom_schedule_recovery_errors_are_returned_by_remote(
                 "scheduleRevision": adapter.state.schedule_revision,
                 **payload,
             }
-            response = await client.post("/remote/timer/api/commands", headers=headers, json=command)
+            response = await client.post("/remote/K7M4/timer/api/commands", headers=headers, json=command)
             result = await response.json()
             assert not result["ok"]
             assert result["error"]["code"] == "failed"
@@ -1575,13 +1577,13 @@ def test_custom_schedule_feature_can_be_disabled(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with TestClient(TestServer(app.app)) as client:
             headers = await _login_headers(client)
-            boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+            boot = await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
             assert boot["schedule"]["capabilities"]["manageCustomSchedules"] is False
             assert (
-                await client.get("/remote/timer/api/custom-schedules", headers=headers)
+                await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)
             ).status == 404
             response = await client.post(
-                "/remote/timer/api/commands",
+                "/remote/K7M4/timer/api/commands",
                 headers=headers,
                 json={
                     "commandId": str(uuid.uuid4()),
@@ -1616,9 +1618,9 @@ def test_catalog_read_failure_does_not_interrupt_live_timer(
     async def scenario() -> None:
         async with TestClient(TestServer(app.app)) as client:
             headers = await _login_headers(client)
-            boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+            boot = await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
             response = await client.post(
-                "/remote/timer/api/commands",
+                "/remote/K7M4/timer/api/commands",
                 headers=headers,
                 json={
                     "commandId": str(uuid.uuid4()),
@@ -1629,7 +1631,7 @@ def test_catalog_read_failure_does_not_interrupt_live_timer(
             )
             assert (await response.json())["ok"]
             assert adapter.state.live.active
-            catalog = await client.get("/remote/timer/api/custom-schedules", headers=headers)
+            catalog = await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)
             assert catalog.status == 503 or (await catalog.json())["error"]["code"] == "failed"
             assert adapter.state.live.active
 
@@ -1653,11 +1655,11 @@ def test_disabled_custom_feature_blocks_active_custom_controls(tmp_path: Path) -
     async def scenario() -> None:
         async with TestClient(TestServer(app.app)) as client:
             headers = await _login_headers(client)
-            boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+            boot = await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
             assert "customSchedule" not in boot["schedule"]
             assert not boot["schedule"]["capabilities"]["controlParts"]
             part_id = boot["schedule"]["parts"][0]["id"]
-            response = await client.post("/remote/timer/api/commands", headers=headers, json={
+            response = await client.post("/remote/K7M4/timer/api/commands", headers=headers, json={
                 "commandId": str(uuid.uuid4()), "type": "start_part",
                 "scheduleRevision": boot["scheduleRevision"], "partId": part_id,
             })
@@ -1722,7 +1724,7 @@ def test_remote_edit_part_is_atomic_and_restores_canonical_title(tmp_path: Path)
     async def scenario() -> None:
         async with TestClient(TestServer(app.app)) as client:
             headers = await _login_headers(client)
-            boot = await (await client.get("/remote/timer/api/bootstrap", headers=headers)).json()
+            boot = await (await client.get("/remote/K7M4/timer/api/bootstrap", headers=headers)).json()
             original = boot["schedule"]["parts"][0]
             assert original["titleOverridden"] is False
             assert original["canonicalTitle"] == original["title"]
@@ -1730,7 +1732,7 @@ def test_remote_edit_part_is_atomic_and_restores_canonical_title(tmp_path: Path)
 
             async def send(rev: int, **fields: object) -> dict:
                 response = await client.post(
-                    "/remote/timer/api/commands", headers=headers,
+                    "/remote/K7M4/timer/api/commands", headers=headers,
                     json={"commandId": str(uuid.uuid4()), "type": "edit_part",
                           "scheduleRevision": rev, "partId": original["id"], **fields},
                 )
@@ -1742,7 +1744,7 @@ def test_remote_edit_part_is_atomic_and_restores_canonical_title(tmp_path: Path)
             assert changed["scheduleRevision"] == revision + 1
             part = session.schedule.part_by_id(original["id"])
             assert (part.title_override, part.planned_seconds) == ("Rehearsal", 120)
-            current = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            current = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert current["parts"][0]["canonicalTitle"] == original["title"]
             assert current["parts"][0]["titleOverridden"] is True
 
@@ -1763,7 +1765,7 @@ def test_remote_edit_part_is_atomic_and_restores_canonical_title(tmp_path: Path)
 
             async def post(payload: dict) -> dict:
                 response = await client.post(
-                    "/remote/timer/api/commands", headers=headers,
+                    "/remote/K7M4/timer/api/commands", headers=headers,
                     json={"commandId": str(uuid.uuid4()), **payload},
                 )
                 assert response.status == 200
@@ -1774,14 +1776,14 @@ def test_remote_edit_part_is_atomic_and_restores_canonical_title(tmp_path: Path)
                 "title": "Custom", "firstPart": {"title": "Original", "plannedSeconds": 60},
             })
             assert created["ok"]
-            catalog = await (await client.get("/remote/timer/api/custom-schedules", headers=headers)).json()
+            catalog = await (await client.get("/remote/K7M4/timer/api/custom-schedules", headers=headers)).json()
             custom = catalog["schedules"][0]
             selected = await post({
                 "type": "select_custom_schedule", "scheduleRevision": created["scheduleRevision"],
                 "scheduleId": custom["id"], "customRevision": custom["revision"],
             })
             assert selected["ok"]
-            snapshot = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            snapshot = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             custom_part = snapshot["parts"][0]
             assert "canonicalTitle" not in custom_part and "titleOverridden" not in custom_part
             edited = await post({
@@ -1794,7 +1796,7 @@ def test_remote_edit_part_is_atomic_and_restores_canonical_title(tmp_path: Path)
                 "partId": custom_part["id"], "title": None, "plannedSeconds": 120,
             })
             assert not rejected["ok"]
-            snapshot = await (await client.get("/remote/timer/api/schedule", headers=headers)).json()
+            snapshot = await (await client.get("/remote/K7M4/timer/api/schedule", headers=headers)).json()
             assert (snapshot["parts"][0]["title"], snapshot["parts"][0]["plannedSeconds"]) == ("Edited", 90)
 
     try:

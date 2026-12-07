@@ -36,13 +36,14 @@ from solin.core.remote_control.security import (
     RemoteControlCredentialsStore,
 )
 from solin.core.remote_control.server import MEDIA_SESSION_COOKIE_NAME, RemoteHostContext
+from solin.core.remote_control.urls import RemoteProfileRoutes
 from solin.core.scenes.content_frame_channel import ContentFrame
 from solin.core.scenes.model import MAX_SCENES
 
 
 _ORIGIN = "https://192.168.1.10:8765"
-_PREVIEWS_PATH = "/remote/media/api/scenes/previews"
-_STATE_PATH = "/remote/media/api/ws"
+_PREVIEWS_PATH = "/remote/K7M4/media/api/scenes/previews"
+_STATE_PATH = "/remote/K7M4/media/api/ws"
 
 
 async def _unused(*_args):
@@ -77,12 +78,15 @@ async def _host(*, ttl: float = 60, previews_enabled: bool = True):
             assets_directory=application_resource_path("remote_control", "media"),
             shared_assets_directory=application_resource_path("remote_control", "shared"),
             command_handler=_unused,
+            profile_id="profile-1",
             localization_provider=lambda: {"locale": "en", "messages": {}},
             enabled_predicate=lambda: not disabled.is_set(),
             scenes=SceneRemoteOperations(scenes, _unused, hub if previews_enabled else None),
         )
     )
-    scope.bind_host(RemoteHostContext(_ORIGIN, "installation", _unused, lambda: None, lambda: None))
+    scope.bind_host(RemoteHostContext(
+        _ORIGIN, "installation", RemoteProfileRoutes("K7M4"), _unused, lambda: None, lambda: None,
+    ))
     app = web.Application()
 
     async def shutdown(_application):

@@ -9,6 +9,7 @@ from typing import Final, Protocol
 
 
 REMOTE_SHELL_ASSET_ROUTE: Final = "_assets"
+REMOTE_MANIFEST_NAME: Final = "manifest.webmanifest"
 
 WEB_ASSET_CONTENT_TYPES: Final = {
     ".css": "text/css",
@@ -24,8 +25,12 @@ WEB_ASSET_CONTENT_TYPES: Final = {
 _INDEX_NAME: Final = "index.html"
 _SERVICE_WORKER_NAME: Final = "service-worker.js"
 _DOCUMENTATION_NAME: Final = "README.md"
+_UNVERSIONED_ASSET_NAMES: Final = frozenset(
+    {_DOCUMENTATION_NAME, _INDEX_NAME, _SERVICE_WORKER_NAME, REMOTE_MANIFEST_NAME}
+)
 _DYNAMIC_INDEX_ASSETS: Final = frozenset(
     {
+        REMOTE_MANIFEST_NAME,
         "trust-certificate.cer",
         "/remote/trust-certificate.cer",
     }
@@ -59,6 +64,7 @@ class RemoteControlWebAssets:
     __slots__ = (
         "_asset_owners",
         "_index_html",
+        "_manifest",
         "_revision",
         "_root",
         "_service_worker",
@@ -131,6 +137,10 @@ class RemoteControlWebAssets:
         self._revision = revision
         self._versioned_route_prefix = route_prefix
         self._index_html = self._render_index(index_template, url_prefix_with_revision)
+        scope = f"{normalized_url_prefix}/"
+        manifest = json.loads(self._read_required(resolved_root / REMOTE_MANIFEST_NAME))
+        manifest.update(id=scope, scope=scope, start_url=scope)
+        self._manifest = json.dumps(manifest).encode("utf-8")
         self._service_worker = self._render_service_worker(
             worker_template, revision, logical_paths
         )
@@ -142,6 +152,10 @@ class RemoteControlWebAssets:
     @property
     def index_html(self) -> bytes:
         return self._index_html
+
+    @property
+    def manifest(self) -> bytes:
+        return self._manifest
 
     @property
     def service_worker(self) -> bytes:
@@ -175,7 +189,7 @@ class RemoteControlWebAssets:
         candidate = (owner_root / subpath).resolve()
         if owner_root not in candidate.parents or not candidate.is_file():
             return None
-        if candidate.name in {_DOCUMENTATION_NAME, _INDEX_NAME, _SERVICE_WORKER_NAME}:
+        if candidate.name in _UNVERSIONED_ASSET_NAMES:
             return None
         if candidate.suffix.lower() not in WEB_ASSET_CONTENT_TYPES:
             return None
@@ -237,13 +251,12 @@ class RemoteControlWebAssets:
 
     @staticmethod
     def _discover_shell_assets(root: Path) -> tuple[str, ...]:
-        excluded = {_DOCUMENTATION_NAME, _INDEX_NAME, _SERVICE_WORKER_NAME}
         return tuple(
             sorted(
                 path.relative_to(root).as_posix()
                 for path in root.rglob("*")
                 if path.is_file()
-                and path.name not in excluded
+                and path.name not in _UNVERSIONED_ASSET_NAMES
                 and path.suffix.lower() in WEB_ASSET_CONTENT_TYPES
             )
         )

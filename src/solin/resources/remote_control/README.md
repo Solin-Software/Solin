@@ -6,10 +6,10 @@ Solin's local HTTPS remote-control host.
 - `shared/` — common Service Worker template, CSS design tokens/base rules, and zero-storage
   ES modules (`dom.js`, `i18n.js`, `api.js`, `pwa.js`).
 - `setup/` — shared device trust guide template, stylesheet, and localization catalog.
-- `media/` — **Solin Media** (`/remote/media/`), for browsing meeting/playlist media,
+- `media/` — **Solin Media** (`/remote/<code>/media/`), for browsing meeting/playlist media,
   controlling projection playback, routing scenes, and recording Program.
-- `timer/` — **Solin Timer** (`/remote/timer/`), a fullscreen-first meeting clock/timer display
-  with authenticated part and schedule control.
+- `timer/` — **Solin Timer** (`/remote/<code>/timer/`), a fullscreen-first meeting clock/timer
+  display with authenticated part and schedule control.
 
 Neither app depends on external CDNs, bundlers, or browser storage (`localStorage`,
 `sessionStorage`, or `indexedDB`). All domain state remains authoritative in the desktop Qt
@@ -17,22 +17,26 @@ process.
 
 ## Static hosting and Service Worker contract
 
-Each module mounts under its own `/remote/<scope>/` prefix (`/remote/media/` and
-`/remote/timer/`):
+Each module mounts at `<app-prefix> = /remote/<code>/<scope>` on the shared private IPv4
+HTTPS origin. Here `<code>` is the active profile's persisted four-character ASCII code,
+such as `K7M4`, and `<scope>` is `media` or `timer`. Inactive profile paths and legacy unscoped
+app and setup paths return `404`.
 
-- `GET /remote/<scope>` redirects (`302`) to `/remote/<scope>/`, preserving query parameters.
-- The browser loads `GET /remote/<scope>/` and `/remote/<scope>/index.html` directly. These
+- `GET <app-prefix>` redirects (`302`) to `<app-prefix>/`, preserving query parameters.
+- The browser loads `GET <app-prefix>/` and `<app-prefix>/index.html` directly. These
   responses use `Cache-Control: no-store`, and the browser handles navigation and TLS errors.
-- `GET /remote/<scope>/service-worker.js` is served with `Service-Worker-Allowed: /remote/<scope>/`
+- `GET <app-prefix>/manifest.webmanifest` serves the profile-specific manifest at a stable URL
+  with `Cache-Control: no-store`. Its `id`, `scope`, and `start_url` all use `<app-prefix>/`.
+- `GET <app-prefix>/service-worker.js` is served with `Service-Worker-Allowed: <app-prefix>/`
   and `Cache-Control: no-cache, no-store, must-revalidate`. Both scopes use the same template.
-- `RemoteControlWebAssets` computes an installation-scoped SHA-256 shell revision over the
-  installation ID, `index.html`, `service-worker.js`, all module assets (`app/…`), and all
-  shared assets (`shared/…`). Rendered shells rewrite `./…` and `../shared/…` references to
-  immutable `/remote/<scope>/_assets/<revision>/…` URLs (`public, max-age=31536000, immutable`).
+- `RemoteControlWebAssets` computes a SHA-256 shell revision from the installation ID, app
+  prefix, shell templates, and versioned module and shared assets (`app/…` and `shared/…`).
+  Rendered shells link to those assets under `<app-prefix>/_assets/<revision>/…`
+  (`public, max-age=31536000, immutable`).
 - Each Service Worker handles only allowlisted versioned static assets. On activation it
-  removes older revisions of its own cache (`solin-remote-media-shell-*` or
-  `solin-remote-timer-shell-*`). API requests and WebSockets go directly to the host, and
-  the shared guide and certificate download are outside both scopes.
+  removes older cache revisions for its full app path. API requests, WebSockets, and
+  navigation go directly to the host. The setup guide and certificate download are outside
+  both app scopes.
 
 ### Security headers and CSP
 
@@ -52,11 +56,10 @@ Every response enforces:
 
 ## Shared certificate trust and onboarding
 
-`GET /remote/setup/` is a public, server-rendered HTML guide served by the shared host with
+`GET /remote/<code>/setup/` is a public, server-rendered HTML guide with
 `Cache-Control: no-store`. It shows localized device trust instructions, the verification code,
-the SHA-256 fingerprint, and the certificate download. Each request renders a link for each
-running module (`/remote/media/` or `/remote/timer/`) or a status message when no remote
-controls are active.
+the SHA-256 fingerprint, and the installation-wide certificate download. Each request renders
+links to the active profile's running apps or a status message when no remote controls are active.
 
 `GET /remote/trust-certificate.cer` returns the public DER certificate for Solin's
 installation-local Root CA (`application/pkix-cert`, `Cache-Control: no-store`). A 10-year Root
@@ -75,46 +78,45 @@ Media and Timer never share credentials, rate limiters, sessions, cookies, or CS
 
 | Property | Media (`RemoteScope.MEDIA`) | Timer (`RemoteScope.TIMER`) |
 | --- | --- | --- |
-| Prefix | `/remote/media` | `/remote/timer` |
+| Prefix | `/remote/<code>/media` | `/remote/<code>/timer` |
 | Cookie | `__Host-solin_remote_media` | `__Host-solin_remote_timer` |
-| Manifest `id` / `scope` | `/remote/media/` | `/remote/timer/` |
 
-- `POST /remote/<scope>/api/auth/login` validates `{"username", "password"}` against that
+- `POST <app-prefix>/api/auth/login` validates `{"username", "password"}` against that
   scope's credential store, sets `Secure; HttpOnly; SameSite=Strict; Path=/`, and returns the
   authenticated bootstrap payload including `csrfToken`.
 - `csrfToken` is kept strictly in JavaScript memory and sent as `X-CSRF-Token` on `POST`
   mutations (`/logout` and `/commands`).
-- `POST /remote/<scope>/api/logout` revokes the server session, closes its authenticated
+- `POST <app-prefix>/api/logout` revokes the server session, closes its authenticated
   WebSockets with `4401`, and expires that scope's cookie.
 - Desktop revocation accepts `<scope>:<managementId>` to revoke a single device or revokes all
   sessions in one or all scopes.
 
 ---
 
-## Media contract (`/remote/media/api`)
+## Media contract (`/remote/<code>/media/api`)
 
-`GET /remote/media/api/localization` is public and returns only `locale` and `messages` for
+`GET /remote/<code>/media/api/localization` is public and returns only `locale` and `messages` for
 the sign-in screen. The following runtime routes require an authenticated `RemoteScope.MEDIA`
 session.
 
-- `GET /remote/media/api/bootstrap` — returns `serverInstanceId`, `eventSequence`, `csrfToken`,
+- `GET /remote/<code>/media/api/bootstrap` — returns `serverInstanceId`, `eventSequence`, `csrfToken`,
   `principal`, `currentMeetingWeekStart`, `profile` (`id`, `name`, `theme`, `locale`,
   `messages`), `catalogRevision`, `playbackRevision`, and `playback`.
-- `GET /remote/media/api/catalog` — returns sanitized `collections` (`playlist`,
+- `GET /remote/<code>/media/api/catalog` — returns sanitized `collections` (`playlist`,
   `linked_folder`, `meeting`) and `nodes` (`section`, `subsection`, `marker`, `media`) without
   exposing local paths or upstream URLs.
-- `GET /remote/media/api/playback` — returns `playbackRevision`, `playbackSessionId`, `state`,
+- `GET /remote/<code>/media/api/playback` — returns `playbackRevision`, `playbackSessionId`, `state`,
   `origin`, `title`, `mediaKind`, `queue`, `positionMs`, `durationMs`, `volume`,
   `capabilities`, and `error`.
-- `GET /remote/media/api/thumbnails/{source}/{collectionId}/{nodeId}` and
-  `GET /remote/media/api/collection-thumbnails/{source}/{collectionId}` — re-resolve opaque
+- `GET /remote/<code>/media/api/thumbnails/{source}/{collectionId}/{nodeId}` and
+  `GET /remote/<code>/media/api/collection-thumbnails/{source}/{collectionId}` — re-resolve opaque
   public catalog IDs to bounded JPEG artwork (`Cache-Control: private, max-age=300`).
-- `POST /remote/media/api/commands` — idempotent UUID `commandId` envelope supporting `play`
+- `POST /remote/<code>/media/api/commands` — idempotent UUID `commandId` envelope supporting `play`
   (fenced by `catalogRevision`), `pause`, `resume`, `seek`, `set_volume`, `previous`, `next`
   (fenced by `playbackSessionId`), and unconditional `stop`. Error codes: `catalog_stale`,
   `playback_stale`, `blocked`, `not_found`, `unavailable`, `failed`, `invalid`,
   `command_id_conflict`, `command_in_progress`.
-- `GET /remote/media/api/ws` — unidirectional server-to-client WebSocket emitting atomic
+- `GET /remote/<code>/media/api/ws` — unidirectional server-to-client WebSocket emitting atomic
   `session.snapshot` baseline followed by `catalog.snapshot`, `playback.snapshot`,
   `profile.snapshot`, `session.revoked`, and 20 s `heartbeat` frames.
 
@@ -126,7 +128,7 @@ and publishes later changes as `scenes.snapshot`. The snapshot carries the activ
 virtual camera health, recording status and elapsed time at publication, and
 server-authoritative capabilities. The browser advances the timer with its monotonic clock.
 
-`POST /remote/media/api/scenes/commands` uses Media session authentication, same origin,
+`POST /remote/<code>/media/api/scenes/commands` uses Media session authentication, same origin,
 CSRF, and the idempotent UUID `commandId` envelope. Every command carries the observed
 `contextId` and `revision`. A stale command returns `scenes_stale`.
 
@@ -135,7 +137,7 @@ CSRF, and the idempotent UUID `commandId` envelope. Every command carries the ob
   output off during a recording.
 - `start_recording` and `stop_recording` use the desktop recording configuration.
 
-With previews enabled, `GET /remote/media/api/scenes/previews` upgrades to a separate
+With previews enabled, `GET /remote/<code>/media/api/scenes/previews` upgrades to a separate
 authenticated, same-origin WebSocket. Each client subscribes with
 `{type: "subscribe", contextId, subscriptionId, sceneIds}` and acknowledges a batch with
 `{type: "ack", sequence}`. A batch consists of a four-byte big-endian header length,
@@ -153,18 +155,18 @@ Samples run at up to two per second, and capture stops without preview demand.
 
 ---
 
-## Timer contract (`/remote/timer/api`)
+## Timer contract (`/remote/<code>/timer/api`)
 
 ### Public fullscreen stage (no login required)
 
-Opening `/remote/timer/` enters the fullscreen timer stage immediately and acquires a browser
+Opening `/remote/<code>/timer/` enters the fullscreen timer stage immediately and acquires a browser
 Screen Wake Lock (`navigator.wakeLock`) while visible:
 
-- `GET /remote/timer/api/public` — unauthenticated bootstrap returning `authenticated`,
+- `GET /remote/<code>/timer/api/public` — unauthenticated bootstrap returning `authenticated`,
   `controlAvailable`, `serverInstanceId`, `eventSequence`, `profile` (`id`, `name`,
   `displayName`, `theme`, `locale`, `messages`), `liveRevision`, and `live`. It never
   includes the meeting schedule or `scheduleRevision`.
-- `GET /remote/timer/api/ws/public` — unauthenticated, origin-checked, IP-bounded WebSocket
+- `GET /remote/<code>/timer/api/ws/public` — unauthenticated, origin-checked, IP-bounded WebSocket
   emitting `public.snapshot`, `timer.live`, `profile.snapshot`, and `heartbeat`.
 
 ### Zero-tick-flooding live synchronization
@@ -187,9 +189,9 @@ Tapping the fullscreen stage reveals an auto-hiding HUD with **Sign in** (when
 `controlAvailable` is `true`), opening a modal login dialog over the live timer, or **Control
 parts** when already authenticated:
 
-- `GET /remote/timer/api/bootstrap` — authenticated baseline returning `csrfToken`, `principal`,
+- `GET /remote/<code>/timer/api/bootstrap` — authenticated baseline returning `csrfToken`, `principal`,
   `profile`, `liveRevision`, `scheduleRevision`, `live`, and `schedule`.
-- `GET /remote/timer/api/schedule` — authenticated `TimerScheduleWireSnapshot` containing
+- `GET /remote/<code>/timer/api/schedule` — authenticated `TimerScheduleWireSnapshot` containing
   `scheduleRevision`, `weekMonday`, `weekLabel`, `isCurrentWeek`, `meetingType`, section-styled
   `parts` (including per-part `durationEditable` and `sectionIconKey`), and server-authoritative `capabilities`
   (`controlParts`, `adjustPlannedMinutes`, `setPlannedSeconds`, `setSectionCount`,
@@ -197,17 +199,17 @@ parts** when already authenticated:
   With `manageCustomSchedules` enabled, `customSchedule` describes the active custom schedule,
   including its ID, title, revision, and ordered root parts and sections. Sections carry their
   persisted `icon` and `color` choices, including when empty.
-- `GET /remote/timer/api/schedule.pdf?scheduleRevision={revision}` — authenticated download of
+- `GET /remote/<code>/timer/api/schedule.pdf?scheduleRevision={revision}` — authenticated download of
   the desktop timer report, available for a non-empty schedule with `exportPdf`. Returns an
   `application/pdf` attachment with `Cache-Control: no-store`, or `409` for a stale revision.
-- `GET /remote/timer/api/custom-schedules` — authenticated, on-demand custom schedule catalog;
+- `GET /remote/<code>/timer/api/custom-schedules` — authenticated, on-demand custom schedule catalog;
   unavailable when the capability or adapter is disabled. The Qt adapter obtains each snapshot on
   the main thread. Part progress contains `state`, accumulated `elapsedSeconds`,
   `startedAtEpoch`, and `firstStartedEpoch`. Catalog details are not sent to public viewers.
-- `GET /remote/timer/api/ws` — authenticated WebSocket emitting `session.snapshot` (`live` +
+- `GET /remote/<code>/timer/api/ws` — authenticated WebSocket emitting `session.snapshot` (`live` +
   `schedule` + `profile`), `timer.live`, `timer.schedule`, `profile.snapshot`,
   `session.revoked`, and `heartbeat`.
-- `POST /remote/timer/api/commands` — requires `__Host-solin_remote_timer`, same `Origin`, and
+- `POST /remote/<code>/timer/api/commands` — requires `__Host-solin_remote_timer`, same `Origin`, and
   `X-CSRF-Token`. Rejects unknown fields and enforces idempotency (`commandId`) plus optimistic
   concurrency (`scheduleRevision` on schedule-bound mutations):
   - `start_part` (`scheduleRevision`, `partId`)
@@ -293,7 +295,6 @@ parts** when already authenticated:
 
   Error codes: `schedule_stale`, `blocked`, `not_found`, `unavailable`, `failed`, `invalid`,
   `command_id_conflict`, `command_in_progress`, `duration_budget`. A `duration_budget` error
-  includes `availableSeconds` and `requestedSeconds`. On `schedule_stale`, the client refreshes via
-  `/remote/timer/api/schedule` rather than merging stale schedule state; on `401` or
-  `session.revoked`, the client drops smoothly back to the live public fullscreen stage without
-  blanking the timer.
+  includes `availableSeconds` and `requestedSeconds`. On `schedule_stale`, the client fetches the
+  current state from `/remote/<code>/timer/api/schedule`. On `401` or `session.revoked`, the client
+  drops smoothly back to the live public fullscreen stage without blanking the timer.

@@ -4,32 +4,37 @@ from pathlib import Path
 
 import pytest
 
+from solin.core.profiles import application as profile_application
 from solin.core.foundation.runtime_paths import ProfilePaths
 from solin.core.onboarding.application import (
     OnboardingService,
     ProfileOnboardingCommand,
     ZoomShareOnboardingConfiguration,
 )
-from solin.core.profiles.application import ProfileService
+from solin.core.profiles.application import ProfileRegistryState, ProfileService
 from solin.core.profiles.models import ProfileInfo
 from solin.core.profiles.settings import ProfileSettings
 
 
 class _Registry:
     def __init__(self, profiles=()):
-        self.current = list(profiles)
+        self.state = ProfileRegistryState(tuple(profiles))
         self.saved = []
         self.fail_next_save = False
 
-    def load(self):
-        return list(self.current)
+    @property
+    def current(self):
+        return list(self.state.profiles)
 
-    def save(self, profiles):
+    def load(self):
+        return self.state
+
+    def save(self, state):
         if self.fail_next_save:
             self.fail_next_save = False
             raise OSError("registry unavailable")
-        self.current = list(profiles)
-        self.saved.append([profile.id for profile in profiles])
+        self.state = state
+        self.saved.append([profile.id for profile in state.profiles])
 
 
 class _Storage:
@@ -144,6 +149,36 @@ def test_create_profile_uses_unique_slug_and_persists_after_storage_is_ready(
     assert registry.saved == [["main_hall", "main_hall_2"]]
 
 
+def test_remote_code_is_allocated_on_demand_and_stays_with_its_profile(tmp_path, monkeypatch):
+    profile = ProfileInfo("main_hall", "Main Hall")
+    service, registry, storage, preferences = _service(tmp_path, [profile])
+    other = service.create_profile("東京")
+    assert all(entry.remote_code is None for entry in registry.current)
+
+    draws = iter("K7M4K7M4T3Q9")
+    monkeypatch.setattr(profile_application, "choice", lambda alphabet: next(draws))
+    assert service.ensure_remote_code(profile.id) == "K7M4"
+    assert service.ensure_remote_code(other.id) == "T3Q9"
+
+    assert service.rename_profile(profile.id, "New Name")
+    restarted = ProfileService(registry, storage, preferences)
+    assert restarted.ensure_remote_code(profile.id) == "K7M4"
+    assert restarted.ensure_remote_code(other.id) == "T3Q9"
+
+
+def test_remote_code_is_only_exposed_after_the_registry_save(tmp_path):
+    profile = ProfileInfo("main_hall", "Main Hall")
+    service, registry, _, _ = _service(tmp_path, [profile])
+    registry.fail_next_save = True
+
+    with pytest.raises(OSError, match="registry unavailable"):
+        service.ensure_remote_code(profile.id)
+
+    assert service.get_profile(profile.id) == profile
+    assert registry.current == [profile]
+    assert service.ensure_remote_code(profile.id) == registry.current[0].remote_code
+
+
 def test_complete_onboarding_applies_settings_then_activates_profile(tmp_path):
     profiles, _, storage, preferences = _service(tmp_path)
     setup = _Setup()
@@ -202,18 +237,27 @@ def test_deleting_active_profile_selects_replacement(tmp_path):
     assert service.active_id == "first"
 
 
-def test_delete_rolls_back_staged_data_when_registry_save_fails(tmp_path):
+@pytest.mark.parametrize("failure", ["registry", "settings"])
+def test_delete_rolls_back_staged_data_and_remote_code(tmp_path, monkeypatch, failure):
     profiles = [
         ProfileInfo("first", "First", created_at=1.0),
-        ProfileInfo("second", "Second", created_at=2.0),
+        ProfileInfo("second", "Second", created_at=2.0, remote_code="K7M4"),
     ]
-    service, registry, storage, _ = _service(tmp_path, profiles)
-    registry.fail_next_save = True
+    service, registry, storage, preferences = _service(tmp_path, profiles)
+    if failure == "registry":
+        registry.fail_next_save = True
+    else:
+        def fail_settings(_profile_id):
+            raise OSError("settings unavailable")
 
-    with pytest.raises(OSError, match="registry unavailable"):
+        monkeypatch.setattr(preferences, "clear_profile_settings", fail_settings)
+
+    with pytest.raises(OSError, match=f"{failure} unavailable"):
         service.delete_profile("second")
 
-    assert [profile.id for profile in service.profiles] == ["first", "second"]
+    assert service.profiles == profiles
+    restarted = ProfileService(registry, storage, preferences)
+    assert restarted.ensure_remote_code("second") == "K7M4"
     assert storage.rolled_back == ["second"]
     assert storage.deleted == []
 

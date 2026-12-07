@@ -15,16 +15,8 @@ export class ApiError extends Error {
 }
 
 export class RemoteApi {
-  #apiRoot;
+  #apiRoot = new URL("./api", window.location.href).pathname;
   #csrfToken = null;
-
-  constructor(apiRoot) {
-    const normalized = String(apiRoot || "").replace(/\/+$/, "");
-    if (!normalized.startsWith("/remote/")) {
-      throw new Error("RemoteApi requires a /remote/ API root");
-    }
-    this.#apiRoot = normalized;
-  }
 
   get apiRoot() {
     return this.#apiRoot;

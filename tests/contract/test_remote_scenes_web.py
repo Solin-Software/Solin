@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import struct
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from uuid import UUID
 
 from PIL import Image
@@ -21,9 +21,13 @@ from solin.core.remote_control.web_assets import WEB_ASSET_CONTENT_TYPES, Remote
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
 
-MEDIA_PATH = "/remote/media/"
+MEDIA_PATH = "/remote/K7M4/media/"
 MEDIA_URL = f"http://127.0.0.1:8877{MEDIA_PATH}"
-SOCKET_URL = f"ws://127.0.0.1:8877{MEDIA_PATH}api/"
+API_URL = f"{MEDIA_URL}api/"
+BOOTSTRAP_URL = f"{API_URL}bootstrap"
+SCENE_COMMANDS_URL = f"{API_URL}scenes/commands"
+EVENTS_URL = f"ws://127.0.0.1:8877{MEDIA_PATH}api/ws"
+PREVIEWS_URL = f"ws://127.0.0.1:8877{MEDIA_PATH}api/scenes/previews"
 REMOTE_ROOT = Path(__file__).resolve().parents[2] / "src/solin/resources/remote_control"
 CONTEXT = "46fecd40-f70d-476e-980d-8d05f24ab00e"
 NEXT_CONTEXT = "a7d543ee-2ed3-4132-89ab-b9871baea5d4"
@@ -83,7 +87,7 @@ class MediaHost:
             REMOTE_ROOT / "media",
             shared_root=REMOTE_ROOT / "shared",
             installation_id="scenes-web-test",
-            url_prefix=MEDIA_PATH,
+            url_prefix=MEDIA_PATH.removesuffix("/"),
         )
         self.index_html = self.assets.index_html
         if preview_limits is not None:
@@ -97,10 +101,10 @@ class MediaHost:
 
         page.on("pageerror", lambda error: self.errors.append(error))
         page.route(f"{MEDIA_URL}**", self.route_http)
-        page.route_web_socket(f"{SOCKET_URL}ws", self.route_events)
-        page.route_web_socket(f"{SOCKET_URL}scenes/previews", lambda socket: self.preview_sockets.append(socket))
+        page.route_web_socket(EVENTS_URL, self.route_events)
+        page.route_web_socket(PREVIEWS_URL, lambda socket: self.preview_sockets.append(socket))
         page.add_init_script(
-            """(() => {
+            """((previewUrl) => {
                 window.previewMessages = [];
                 window.previewCloses = 0;
                 window.cspViolations = [];
@@ -110,13 +114,13 @@ class MediaHost:
                 const send = WebSocket.prototype.send;
                 const close = WebSocket.prototype.close;
                 WebSocket.prototype.send = function(data) {
-                    if (this.url.endsWith("/api/scenes/previews")) {
+                    if (this.url === previewUrl) {
                         window.previewMessages.push(JSON.parse(data));
                     }
                     return send.call(this, data);
                 };
                 WebSocket.prototype.close = function(...args) {
-                    if (this.url.endsWith("/api/scenes/previews")) window.previewCloses++;
+                    if (this.url === previewUrl) window.previewCloses++;
                     return close.apply(this, args);
                 };
                 const create = window.createImageBitmap;
@@ -125,7 +129,7 @@ class MediaHost:
                     if (window.holdPreview) await new Promise(resolve => { window.releasePreview = resolve; });
                     return bitmap;
                 };
-            })();"""
+            })(""" + json.dumps(PREVIEWS_URL) + ");"
         )
 
     def session(self):
@@ -213,6 +217,38 @@ def command_from(response):
     return command
 
 
+def test_media_requests_thumbnails_under_the_active_profile(open_media):
+    page, host = open_media(None)
+    clip = {"kind": "media", "mediaKind": "image", "id": "Clip #3", "thumbnailId": "item&4"}
+    meeting = {
+        "kind": "meeting",
+        "id": "Sessão/1",
+        "title": "Public meeting",
+        "thumbnailId": "cover?2",
+        "nodes": [clip],
+    }
+    collection_path = f"meeting/{quote(meeting['id'], safe='')}"
+    cover_query = urlencode({"v": meeting["thumbnailId"]})
+    item_query = urlencode({"v": clip["thumbnailId"]})
+    cover_url = f"{API_URL}collection-thumbnails/{collection_path}?{cover_query}"
+    item_url = f"{API_URL}thumbnails/{collection_path}/{quote(clip['id'], safe='')}?{item_query}"
+    image_path = REMOTE_ROOT / "media" / "icons" / "icon-192.png"
+
+    def serve_image(route):
+        route.fulfill(path=image_path, content_type="image/png")
+
+    page.route(cover_url, serve_image)
+    page.route(item_url, serve_image)
+    with page.expect_response(cover_url) as cover:
+        host.send("catalog.snapshot", {"catalogRevision": 2, "collections": [meeting]})
+    assert cover.value.ok and cover.value.request.resource_type == "image"
+
+    with page.expect_response(item_url) as item:
+        page.get_by_role("button", name=meeting["title"]).click()
+    assert item.value.ok and item.value.request.resource_type == "image"
+    assert not host.errors
+
+
 @pytest.mark.parametrize(
     ("width", "height", "touch"), [(1440, 900, False), (360, 740, True)], ids=["desktop", "mobile"],
 )
@@ -261,7 +297,7 @@ def test_scenes_navigation_theme_and_independent_outputs(open_media, width, heig
     single_output.click()
     expect(projection).to_be_hidden()
 
-    with page.expect_response("**/api/scenes/commands") as response:
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
         camera.click(position={"x": 20, "y": 24})
     command = command_from(response)
     assert command == {
@@ -293,7 +329,7 @@ def test_scenes_navigation_theme_and_independent_outputs(open_media, width, heig
 
     outputs_menu.click()
     both_outputs.click()
-    with page.expect_response("**/api/scenes/commands") as response:
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
         projection.click()
     command = command_from(response)
     assert command["output"] == "projection" and command["revision"] == 5
@@ -318,7 +354,7 @@ def test_scene_camera_control_remains_the_same_across_output_modes(open_media):
     page.get_by_text("Outputs", exact=True).first.click()
     page.get_by_role("radio", name="Virtual camera and projection").click()
     assert camera.is_visible()
-    with page.expect_response("**/api/scenes/commands") as response:
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
         camera.click()
     assert command_from(response)["output"] == "virtual_camera"
     assert len(host.commands) == 1
@@ -334,14 +370,14 @@ def test_scenes_camera_and_recording_require_current_explicit_confirmation(open_
     dialog = page.get_by_role("dialog")
     expect(recording_toggle).to_be_disabled()
     outputs_menu.click()
-    with page.expect_response("**/api/scenes/commands") as response:
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
         camera_toggle.click()
     enabled = command_from(response)
     assert enabled["type"] == "set_virtual_camera" and enabled["enabled"] is True
 
     ready = scene_snapshot()
     host.update(outputs=ready["outputs"], recording=ready["recording"])
-    with page.expect_response("**/api/scenes/commands") as response:
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
         recording_toggle.click()
     assert command_from(response)["type"] == "start_recording"
 
@@ -382,14 +418,14 @@ def test_scenes_camera_and_recording_require_current_explicit_confirmation(open_
 
     outputs_menu.click()
     camera_toggle.click()
-    with page.expect_response("**/api/scenes/commands") as response:
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
         dialog.locator("#scenes-confirm-stop").click()
     assert command_from(response) == {
         "commandId": host.commands[-1][1]["commandId"], "type": "set_virtual_camera",
         "enabled": False, "confirmStop": True, "contextId": NEXT_CONTEXT, "revision": 7,
     }
     expect(dialog).to_be_hidden()
-    with page.expect_response("**/api/scenes/commands") as response:
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
         recording_toggle.click()
     assert command_from(response)["type"] == "stop_recording"
     assert not host.errors
@@ -474,7 +510,7 @@ def test_scenes_stale_resynchronizes_and_authentication_retry_reuses_uuid(open_m
         return {"commandId": command["commandId"], "ok": False, "error": {"code": "scenes_stale"}}
 
     host.reply = stale
-    with page.expect_response("**/api/bootstrap"):
+    with page.expect_response(BOOTSTRAP_URL):
         camera.click()
     expect(camera).to_have_attribute("aria-pressed", "true")
     expect(camera).to_be_enabled()
@@ -488,7 +524,7 @@ def test_scenes_stale_resynchronizes_and_authentication_retry_reuses_uuid(open_m
         return {"commandId": command["commandId"], "ok": True}
 
     host.reply = refresh_auth
-    with page.expect_response(lambda response: response.url.endswith("/api/scenes/commands") and response.ok):
+    with page.expect_response(lambda response: response.url == SCENE_COMMANDS_URL and response.ok):
         camera.click()
     initial, retried = host.commands[-2:]
     assert initial[0] == "test-csrf" and retried[0] == "rotated-csrf"
@@ -512,17 +548,17 @@ def test_scenes_stale_resyncs_after_bootstrap_returns_503(open_media, socket_rec
     stale_socket = host.events
     if socket_recovers_first:
         held = []
-        page.route("**/api/bootstrap", lambda route: held.append(route), times=1)
-        with page.expect_request("**/api/bootstrap"):
+        page.route(BOOTSTRAP_URL, lambda route: held.append(route), times=1)
+        with page.expect_request(BOOTSTRAP_URL):
             camera.click()
         stale_socket.close()
         expect(camera).to_have_attribute("aria-pressed", "true")
         recovered_socket = host.events
-        with page.expect_response("**/api/bootstrap") as response:
+        with page.expect_response(BOOTSTRAP_URL) as response:
             held[0].fulfill(status=503)
     else:
-        page.route("**/api/bootstrap", lambda route: route.fulfill(status=503), times=1)
-        with page.expect_response("**/api/bootstrap") as response:
+        page.route(BOOTSTRAP_URL, lambda route: route.fulfill(status=503), times=1)
+        with page.expect_response(BOOTSTRAP_URL) as response:
             camera.click()
     assert response.value.status == 503
     expect(page.locator("#connection-chip")).to_have_attribute("data-state", "online", timeout=4_000)
@@ -534,7 +570,7 @@ def test_scenes_stale_resyncs_after_bootstrap_returns_503(open_media, socket_rec
     assert next_subscription(page, first_preview["subscriptionId"])["contextId"] == CONTEXT
     assert len(host.commands) == 1
     host.reply = lambda command: {"commandId": command["commandId"], "ok": True}
-    with page.expect_response("**/api/scenes/commands") as follow_up:
+    with page.expect_response(SCENE_COMMANDS_URL) as follow_up:
         page.get_by_role("button", name="Virtual camera · Scene 0").click()
     assert command_from(follow_up)["revision"] == 4
     assert not host.errors
@@ -546,17 +582,17 @@ def test_scenes_pending_command_keeps_keyboard_focus_and_blocks_repeat_sends(ope
     camera = page.get_by_role("button", name="Virtual camera · Scene 0")
     next_camera = page.get_by_role("button", name="Virtual camera · Scene 1")
     held = []
-    page.route("**/api/scenes/commands", lambda route: held.append(route))
+    page.route(SCENE_COMMANDS_URL, lambda route: held.append(route))
 
     camera.focus()
-    with page.expect_request("**/api/scenes/commands"):
+    with page.expect_request(SCENE_COMMANDS_URL):
         page.keyboard.press("Enter")
     expect(camera).to_be_disabled()
     expect(camera).to_be_focused(timeout=1_000)
     page.keyboard.press("Enter")
     page.keyboard.press("Space")
     assert len(held) == 1
-    with page.expect_response("**/api/scenes/commands"):
+    with page.expect_response(SCENE_COMMANDS_URL):
         held[0].fallback()
     expect(camera).to_be_enabled()
     expect(camera).to_be_focused()

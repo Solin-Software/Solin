@@ -20,6 +20,7 @@ import {
   applyAuthenticatedBootstrap,
   applyHeartbeatClock,
   applyPublicBootstrap,
+  createInitialState,
   isStoppedTimerPart,
   normalizeLiveSnapshot,
   normalizeProfile,
@@ -30,10 +31,10 @@ import {
 } from "./state.js";
 import { ScreenWakeLock } from "./wake-lock.js";
 
-const PUBLIC_WS_PATH = "/remote/timer/api/ws/public";
-const AUTH_WS_PATH = "/remote/timer/api/ws";
 const HUD_AUTOHIDE_MS = 4_000;
 const LIVE_TICK_INTERVAL_MS = 250;
+const PROFILE_RETRY_INITIAL_MS = 750;
+const PROFILE_RETRY_MAX_MS = 30_000;
 
 const SCHEDULE_BOUND_COMMANDS = new Set([
   "start_part",
@@ -48,9 +49,10 @@ const SCHEDULE_BOUND_COMMANDS = new Set([
 ]);
 const inflightCommandKeys = new Map();
 
-let api = new RemoteApi("/remote/timer/api");
+let api = new RemoteApi();
+const PUBLIC_WS_PATH = `${api.apiRoot}/ws/public`;
+const AUTH_WS_PATH = `${api.apiRoot}/ws`;
 const pwa = setupPwa({
-  scope: "/remote/timer/",
   onInstallAvailable: (available) => {
     byId("stage-install-button").hidden = !available;
     byId("control-install-button").hidden = !available;
@@ -86,8 +88,9 @@ const workspace = new ScheduleWorkspace({
 });
 
 let recoveryPromise = null;
-let websocketSyncTimer = 0;
+let recoveryTimer = 0;
 let hudHideTimer = 0;
+let unavailableProfile = null;
 
 const eventStream = new EventStream({
   wsPath: PUBLIC_WS_PATH,
@@ -123,6 +126,7 @@ function bindStaticEvents() {
   const stageHud = byId("stage-hud");
 
   stageView.addEventListener("click", (event) => {
+    if (unavailableProfile) return;
     if (stageHud.contains(event.target)) {
       armStageHudAutohide();
       return;
@@ -325,6 +329,7 @@ function revealStageHud() {
 
 function armStageHudAutohide() {
   clearStageHudAutohide();
+  if (unavailableProfile) return;
   hudHideTimer = window.setTimeout(() => {
     const hud = byId("stage-hud");
     if (
@@ -527,25 +532,30 @@ function loginErrorMessage(error) {
 
 async function handleLogout() {
   const logoutBtn = byId("logout-button");
+  const logoutApi = api;
   logoutBtn.disabled = true;
   eventStream.close();
   try {
-    await api.logout();
+    await logoutApi.logout();
   } catch {
     // Local downgrade still proceeds cleanly if the session already expired.
   } finally {
     logoutBtn.disabled = false;
-    downgradeToPublicStage({ reason: "local_logout", notify: true });
+    if (logoutApi === api) downgradeToPublicStage({ reason: "local_logout", notify: true });
   }
 }
 
-function downgradeToPublicStage({ reason = "", notify = false } = {}) {
-  clearWebsocketSync();
+function resetSessionConnection() {
+  clearScheduledRecovery();
   eventStream.close();
   api.clearSecrets();
   inflightCommandKeys.clear();
-  // Requests started before the downgrade must not restore the old session.
-  api = new RemoteApi(api.apiRoot);
+  // In-flight requests belong to the session that issued them.
+  api = new RemoteApi();
+}
+
+function downgradeToPublicStage({ reason = "", notify = false } = {}) {
+  resetSessionConnection();
   store.update((current) => ({
     view: "stage",
     authenticated: false,
@@ -587,15 +597,38 @@ function connectWebSocket(targetPath) {
   eventStream.connect({ immediate: true });
 }
 
-async function recover({ initial = false } = {}) {
+function markProfileUnavailable() {
+  if (unavailableProfile) return;
+  const { view, loginModalOpen } = store.state;
+  unavailableProfile = { view, retryDelay: PROFILE_RETRY_INITIAL_MS };
+  resetSessionConnection();
+  clearStageHudAutohide();
+  organizer.close({ force: true });
+  byId("password").value = "";
+  store.update({
+    ...createInitialState(),
+    view: "stage",
+    connection: navigator.onLine ? "reconnecting" : "offline",
+    controlAvailable: false,
+  });
+  if (view === "control" || loginModalOpen) byId("stage-view").focus({ preventScroll: true });
+}
+
+async function recover({ initial = false, keepSocket = false } = {}) {
   if (recoveryPromise) return recoveryPromise;
-  recoveryPromise = doRecover({ initial }).finally(() => {
+  clearScheduledRecovery();
+  recoveryPromise = doRecover({ initial, keepSocket }).finally(() => {
     recoveryPromise = null;
+    if (unavailableProfile && navigator.onLine) {
+      const { retryDelay } = unavailableProfile;
+      unavailableProfile.retryDelay = Math.min(PROFILE_RETRY_MAX_MS, 2 * retryDelay);
+      scheduleRecovery({ delay: retryDelay });
+    }
   });
   return recoveryPromise;
 }
 
-async function doRecover({ initial }) {
+async function doRecover({ initial, keepSocket }) {
   if (!navigator.onLine) {
     store.update((current) => ({
       view: current.view === "boot" ? "stage" : current.view,
@@ -604,44 +637,68 @@ async function doRecover({ initial }) {
     return false;
   }
 
-  if (!initial) {
+  if (!initial && !keepSocket && !unavailableProfile) {
     store.update({ connection: "connecting" });
   }
 
   const recoveryApi = api;
+  const profileRecovery = unavailableProfile;
+  // The existing WebSocket may have delivered a newer snapshot during a probe.
+  const obsolete = () => recoveryApi !== api || (keepSocket && store.state.connection === "online");
+  const connectRecoveredSocket = (path) => {
+    if (profileRecovery) {
+      unavailableProfile = null;
+      armStageHudAutohide();
+    }
+    if (!keepSocket || profileRecovery || eventStream.wsPath !== path) connectWebSocket(path);
+  };
   try {
     const publicPayload = await recoveryApi.publicBootstrap();
-    if (recoveryApi !== api || !navigator.onLine) return false;
+    if (obsolete() || !navigator.onLine) return false;
     if (store.state.authenticated && !(publicPayload.authenticated && publicPayload.controlAvailable)) {
       downgradeToPublicStage({ reason: "expired", notify: true });
       return true;
     }
-    applyLocalization(publicPayload.profile);
-    applyPublicBootstrap(store, publicPayload, { preserveView: !initial });
+    if (!profileRecovery) {
+      applyLocalization(publicPayload.profile);
+      applyPublicBootstrap(store, publicPayload, { preserveView: !initial });
+    }
 
     if (publicPayload.authenticated && publicPayload.controlAvailable) {
       try {
         const authPayload = await recoveryApi.bootstrap();
-        if (recoveryApi !== api || !navigator.onLine) return false;
+        if (obsolete() || !navigator.onLine) return false;
         applyLocalization(authPayload.profile);
-        const targetView = initial ? "stage" : store.state.view;
+        const view = profileRecovery?.view ?? store.state.view;
+        const targetView = !initial && view === "control" ? "control" : "stage";
         applyAuthenticatedBootstrap(store, authPayload, { targetView });
-        connectWebSocket(AUTH_WS_PATH);
+        connectRecoveredSocket(AUTH_WS_PATH);
         return true;
       } catch (authError) {
-        if (recoveryApi !== api) return false;
+        if (obsolete()) return false;
         if (!(authError instanceof ApiError && authError.status === 401)) {
           throw authError;
         }
-        downgradeToPublicStage({ reason: "expired", notify: true });
-        return true;
+        if (!profileRecovery) {
+          downgradeToPublicStage({ reason: "expired", notify: true });
+          return true;
+        }
       }
     }
 
-    connectWebSocket(PUBLIC_WS_PATH);
+    if (profileRecovery) {
+      applyLocalization(publicPayload.profile);
+      applyPublicBootstrap(store, publicPayload);
+    }
+    connectRecoveredSocket(PUBLIC_WS_PATH);
     return true;
   } catch (error) {
-    if (recoveryApi !== api) return false;
+    if (obsolete()) return false;
+    if (error instanceof ApiError && error.status === 404) {
+      markProfileUnavailable();
+      return false;
+    }
+    if (profileRecovery) return false;
     store.update((current) => ({
       view: current.view === "boot" ? "stage" : current.view,
       ...connectionPatch(current, navigator.onLine ? "reconnecting" : "offline"),
@@ -667,7 +724,8 @@ function handleConnectionStatus(status) {
     return;
   }
   if (status === "authentication-check") {
-    scheduleWebsocketSync();
+    // A rejected handshake does not expose its HTTP status to the browser.
+    scheduleRecovery({ keepSocket: true });
     return;
   }
   store.update((current) => connectionPatch(current, status));
@@ -680,17 +738,17 @@ function connectionPatch(current, connection) {
   return { connection };
 }
 
-function scheduleWebsocketSync() {
-  if (websocketSyncTimer) return;
-  websocketSyncTimer = window.setTimeout(() => {
-    websocketSyncTimer = 0;
-    void recover();
-  }, 180);
+function scheduleRecovery({ delay = 180, keepSocket = false } = {}) {
+  if (recoveryTimer) return;
+  recoveryTimer = window.setTimeout(() => {
+    recoveryTimer = 0;
+    void recover({ keepSocket });
+  }, delay);
 }
 
-function clearWebsocketSync() {
-  window.clearTimeout(websocketSyncTimer);
-  websocketSyncTimer = 0;
+function clearScheduledRecovery() {
+  window.clearTimeout(recoveryTimer);
+  recoveryTimer = 0;
 }
 
 function handleRemoteEvent(event) {
@@ -712,7 +770,7 @@ function handleRemoteEvent(event) {
     store.state.serverInstanceId &&
     nextInstanceId !== store.state.serverInstanceId
   ) {
-    scheduleWebsocketSync();
+    scheduleRecovery();
     return;
   }
 
@@ -763,7 +821,7 @@ function handleRemoteEvent(event) {
 
   if (Number.isFinite(nextSequence) && store.state.eventSequence > 0) {
     if (nextSequence > store.state.eventSequence + 1) {
-      scheduleWebsocketSync();
+      scheduleRecovery();
       return;
     }
     if (nextSequence < store.state.eventSequence) {
