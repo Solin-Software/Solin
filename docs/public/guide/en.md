@@ -1,6 +1,6 @@
 eyebrow: User guide
 description: Learn how to install Solin, prepare the computer, and keep the app ready for use.
-updated: Updated December 3, 2026
+updated: Updated December 7, 2026
 toc_title: On this page
 
 # Solin User Guide
@@ -53,7 +53,7 @@ The first time Solin opens, it guides you through creating a profile for your co
    Select the language for Solin's interface and the language used for downloaded media content.
 3. **Finish setup**
 
-   New profiles include **Solin Scenes**. After setup, open the **Scenes** tab to configure your cameras. Automatic Zoom sharing is optional.
+   New profiles include [**Solin Scenes**](#solin-scenes). After setup, open the **Scenes** tab to configure your cameras. Automatic Zoom sharing is optional.
 
 <!-- callout -->
 
@@ -281,6 +281,179 @@ Each app works in the browser and can be installed separately for quick access f
 >
 > Open **Remote control** from Solin’s quick access bar to see connected devices. You can disconnect a device or end all remote sessions.
 
+## Solin Scenes <!-- #solin-scenes -->
+
+Compose cameras, projected media, and multi-layer layouts inside Solin, then send them to the virtual camera, projection screens, and local recordings.
+
+### How Solin Scenes Works <!-- #solin-scenes-overview -->
+
+A scene is a layout you can build from **sources** such as a camera, **Solin Content**, or another scene. Solin sends scenes to two independent outputs:
+
+- **Virtual camera:** The main program output used by meeting apps (such as Zoom) and captured by Solin **Recording**.
+- **Projection:** The output shown on the congregation’s projection screens.
+
+Each output has its own live scene and can follow [automatic media switching](#solin-scenes-automation). A new scene profile starts with **Media** and **Camera**. **Media** shows the current projection through **Solin Content**. When nothing is projected, it shows the idle screen or annual text. **Camera** starts empty on setups with no configured camera.
+
+<!-- callout -->
+
+> **Scene profiles**
+>
+> Use the profile selector in the **Scenes** header (or the `⋮` menu in the **Scenes** panel) to manage layouts for different rooms or events. Creating, switching, and deleting scene profiles are unavailable while the virtual camera or recording is active. You can still rename the active profile.
+
+<!-- figures -->
+
+![Solin Scenes workspace with a projected image and a camera inset](assets/solin-scenes-workspace.png "Combine the projected media and camera scenes in a picture-in-picture layout.")
+
+### Virtual Camera Setup <!-- #solin-scenes-virtual-camera -->
+
+How the virtual camera works depends on your computer’s operating system:
+
+- **Windows** uses **Solin Virtual Camera**, which the Solin installer registers automatically.
+- **macOS** uses **OBS Virtual Camera**. Open **OBS Studio** once and [approve its camera extension](https://obsproject.com/kb/virtual-camera-troubleshooting#install-or-remove-the-virtual-camera) in **System Settings** if prompted. Keep OBS Studio installed. It can stay closed while Solin uses the extension. If the virtual camera is running in OBS, stop it before turning on Solin’s output.
+- On **Linux**, Solin shows **OBS Virtual Camera** in its menu. This output requires [`v4l2loopback`](https://github.com/obsproject/obs-studio/wiki/install-instructions#prerequisites-for-all-versions), a module that creates a software camera on Linux. Solin feeds this camera directly, with no OBS Studio installation required.
+
+<!-- steps -->
+
+1. **Enable the virtual camera in Solin**
+
+   In **Scenes**, open **Output** in the upper-right corner and turn on the virtual camera. You can also turn it on from the **Solin scenes** panel on the quick-access bar. Wait for **Output · On**.
+2. **Select the camera in your meeting app**
+
+   In Zoom Meetings or another video app, choose **Solin Virtual Camera** on Windows or **OBS Virtual Camera** on macOS and Linux. If the Linux virtual camera has a custom name, select that name.
+3. **Test switching before the meeting**
+
+   After adding a source to **Camera**, switch between **Camera** and **Media** and confirm the picture changes in your meeting app.
+
+<!-- callout -->
+
+> **If the virtual camera fails to start**
+>
+> On Windows, check that Solin was installed using its installer. On macOS, check that the OBS extension is enabled and that OBS has stopped sending to it. On Linux, check that the configured `v4l2loopback` device is available. Then turn the virtual camera off and back on in Solin.
+
+The virtual camera sends only video. To set up meeting sound, see [Audio for Zoom or Other Meeting Apps](#audio-for-online-meetings).
+
+### Build Scenes and Add Cameras <!-- #solin-scenes-setup -->
+
+Set up your cameras once, then arrange them into as many scenes as you need.
+
+<!-- steps -->
+
+1. **Create or organize scenes**
+
+   Select a scene from the list or click **Scene** (`+`) to create one. If the list is hidden, use the icon beside the **Scenes** heading to open it. Drag scenes to reorder them, or open a scene’s menu (`⋮` or right-click) to **Rename…**, **Duplicate**, or **Delete…**.
+2. **Add a local or network camera**
+
+   In the **Sources** panel on the right, click **Source** (`+`) and choose **Camera** (USB or built-in) or **Network camera** (RTSP). For local cameras, leave **Resolution** and **Frame rate** on **Automatic** unless you need a specific mode. For network cameras, enter the **RTSP address** or click **Find cameras…** (or search by IP address, range such as `192.168.0.1-254`, or subnet) to discover ONVIF cameras. Enter **Stream user name** and **Stream password** in their own fields rather than inside the RTSP address.
+3. **Add Solin Content or another scene**
+
+   Click **Source** (`+`) and choose **Solin Content** to display projected songs, images, videos, timers, or the idle screen, or choose **Scene** to reuse another scene inside the current one (such as for picture-in-picture).
+4. **Arrange and frame layers**
+
+   Drag sources in the **Sources** list to change layering order, or use the eye and lock icons to hide or lock a source. On the canvas, drag the source to position it or drag a handle to resize it. Open a source’s menu (`⋮` or right-click) for **Frame…**, **Fit** (**Contain**, **Cover**, **Stretch**), **Mirror horizontally**, **Center**, **Precise transform…**, or **Reset transform**.
+
+<!-- callout -->
+
+> **Shared camera settings**
+>
+> **Configure camera…** updates the connection and PTZ settings for every scene and scene profile that uses the camera. **Rename…** changes only the source’s label in the current scene.
+
+<!-- figures -->
+
+![Solin network camera dialog showing discovery and RTSP connection settings](assets/solin-scenes-camera.png "Use Find cameras to discover ONVIF cameras, or enter the RTSP address and stream credentials in separate fields.")
+
+### Scene Editing Shortcuts <!-- #solin-scenes-editing-shortcuts -->
+
+Select a source on the canvas to edit it. On macOS, use `Option` for `Alt` and `⌘ Command` for `Ctrl` in these shortcuts.
+
+- **Move without snapping.** Hold `Ctrl` while dragging the source to temporarily disable snapping to guides.
+- **Resize or crop.** Drag a handle to resize while keeping the aspect ratio. Hold `Shift` to resize freely, or `Alt` to crop the edge without scaling the content.
+- **Frame.** Select a visible, unlocked source with no rotation. With the canvas focused, press `F`. Drag the frame or move it with the arrow keys. Hold `Shift` with an arrow key to move ten times as far per press. Drag a corner or use the mouse wheel over the frame to adjust the zoom. Press `Enter` to apply or `Esc` to cancel.
+- **Rename, reset, or clear selection.** `F2` renames the selected source. `Ctrl+R` resets its transform. Outside framing mode, `Esc` clears the canvas selection.
+- **Reorder lists.** With an item focused in **Scenes** or **Sources**, press `Alt+↑` or `Alt+↓` to move it. `Esc` cancels reordering by drag.
+
+### Automatic Switching and Transitions <!-- #solin-scenes-automation -->
+
+With **Auto-switch media** on, Solin shows the media scene during visual projection. When projection ends, each output returns to its previous scene. This also applies if you switch to another scene that shows **Solin Content**, such as media with a camera inset. If you switch to a camera-only scene without **Solin Content** during projection, it stays live afterward.
+
+<!-- steps -->
+
+1. **Choose the media scene**
+
+   **Media** is assigned by default. To use a different scene, such as a picture-in-picture layout, open that scene’s menu (`⋮` or right-click) and choose **Set as media**.
+2. **Enable Auto-switch media**
+
+   In **Scenes** > **Output**, turn on **Auto-switch media**. This setting applies to **Projection** and the **Virtual camera**.
+
+   To change the return scene during media, find the scene you want in the **Solin scenes** quick-access panel and right-click the output control on its card.
+3. **Set transitions**
+
+   Click the transition button in the **Scenes** header to choose the profile’s **Program transition**. **Cut** is immediate. **Dissolve**, **Fade through black**, and **Merge** can run from 50 to 10,000 ms. To give a scene its own transition, open its menu and select **Transition override**.
+
+<!-- callout -->
+
+> **Manual control anytime**
+>
+> Use the **Projection** or **Virtual camera** buttons above the canvas (or **Take live** in a scene’s menu) whenever you want to send a scene to either output manually.
+
+### Quick Access, Recording, and Camera Control <!-- #solin-scenes-live-and-recording -->
+
+During a meeting, you can switch scenes, record, or move PTZ cameras without leaving what you are projecting.
+
+<!-- steps -->
+
+1. **Use the quick-access Solin scenes panel**
+
+   Click the scenes icon on the quick-access bar to open **Solin scenes**. Turn on **Show projection controls** to see the buttons for **Projection**. When both output controls are visible, click the one you want on the scene’s card. With one visible output, the whole card is its button. You can dock the panel at the bottom of Solin’s window or use a card’s expand icon to open a resizable scene window.
+2. **Record the virtual camera output**
+
+   With the virtual camera on, click **Record** in **Scenes** or use the record button in the quick-access panel. The arrow beside **Record** lets you choose the MP4 resolution (360p, 540p, 720p, or 1080p) and its destination under **Save recordings to**. On Windows and Linux, use **Microphone** and **System audio** to select available devices. On macOS, the recording saves the picture with silent audio, including while Solin media plays.
+3. **Control PTZ cameras**
+
+   In a camera’s settings under **Show advanced settings** > **PTZ control**, choose **ONVIF** (with **Find PTZ settings…**), **VISCA over IP**, or **VISCA serial**. Use **PTZ controls…** to pan, tilt, and zoom. With the panel focused, use the arrow keys to move the camera, `+` or `=` to zoom in, and `-` to zoom out. To capture the current position, use **Save current** in the separate scene window. Use **PTZ presets and scene actions…** to assign a preset under **When this scene goes live**. Solin recalls it when the scene goes live on the virtual camera output.
+4. **Use shortcuts or remote control**
+
+   Set up [Control Shortcuts](#control-shortcuts) to switch scenes from the keyboard or a controller, or use [Solin Media](#remote-control-use) from another device.
+
+<!-- figures -->
+
+![Solin scenes quick-access panel](assets/solin-scenes-popup.png "Switch scenes, turn the virtual camera on or off, open a scene window, or start recording from the quick-access bar.")
+
+## Shortcut Automations <!-- #shortcut-automations -->
+
+Open **Settings** > **Automations**. **Automatic Shortcuts** sends keys when an event happens in Solin. **Control Shortcuts** takes a key or controller input and runs an action in Solin. Each Solin profile has its own shortcuts.
+
+### Send Keys from Solin <!-- #automatic-shortcuts -->
+
+Use a shortcut the receiving app already recognizes. Solin sends the keys to the active app unless a global shortcut receives them.
+
+<!-- steps -->
+
+1. **Enable Automatic Shortcuts**
+
+   Open **Automatic Shortcuts**, turn it on, and click **Add shortcut**.
+2. **Choose the event**
+
+   Under **Event**, choose what will trigger the shortcut. **Media starts** and **Media ends** follow visual projection. **Video pauses** and **Video resumes** follow video playback. On Windows, the **Zoom** events send keys after the corresponding before-meeting, start-of-meeting, or end-of-meeting actions.
+3. **Record and test the shortcut**
+
+   Click the **Shortcut** field and press the key or combination. Leave **Enabled** on, click **Save**, and trigger the event with the receiving app ready. On macOS, allow Solin in **Accessibility**. On Linux, install `xdotool` and use an X11 session.
+
+### Control Solin with Keys or a Controller <!-- #control-shortcuts -->
+
+You can control media playback and navigation, stop projection, turn projection screens on or off, start the next timer part or stop the current one, and select the next, previous, or a specific scene. For scenes, **Program** is the virtual camera output. **Projection** is the room display output. A shortcut to a specific scene works in that scene’s profile.
+
+<!-- steps -->
+
+1. **Choose a Solin action**
+
+   In **Control Shortcuts**, click **Add control shortcut** and choose an **Action**.
+2. **Assign the input**
+
+   Click **Shortcut** and press a key or combination. On Windows, you can instead press a connected game controller’s button or D-pad. Leave **Enabled** on, click **Save**, and test the binding.
+3. **Choose where keyboard shortcuts work**
+
+   On macOS and Linux, keyboard shortcuts work while a Solin window is active. On Windows, **Keyboard shortcuts in the background** appears once you add a keyboard binding and is on by default. Windows reserves successfully registered combinations for Solin, even when another app is in front. If registration fails or you turn the option off, use the shortcut with Solin active. Controller buttons work in the background independently of this setting.
+
 ## OBS Studio Integration <!-- #obs-studio-integration -->
 
 Let Solin switch OBS scenes automatically when visual media is projected, then return to the regular camera scene when the projection stops.
@@ -437,9 +610,9 @@ Then install the NDI 6 Runtime: [Windows](https://ndi.link/NDIRedistV6) or [macO
 
 ![OBS NDI output flowing into Solin](assets/obs-ndi.png "OBS sends its main output through DistroAV/NDI. Solin finds that source and can project it with Show Stream.")
 
-### Audio for Zoom or Other Meeting Apps <!-- #obs-audio-for-online-meetings -->
+## Audio for Zoom or Other Meeting Apps <!-- #audio-for-online-meetings -->
 
-OBS scene switching controls the **video view**. Audio is a separate choice. Use the path that is easiest to test and most reliable for the congregation.
+Meeting audio is set up separately from video. Use the path that is easiest to test and most reliable for the congregation.
 
 One option is to share the computer audio in Zoom when sharing the screen. Another option is to use a virtual mixer to combine the hall microphone and Solin media into one virtual microphone. Examples include [MIXLINE](https://www.logitechg.com/en-us/software/mixline) on Windows and [BlackHole](https://github.com/ExistentialAudio/BlackHole) on macOS. If there is already a stable audio setup, it can continue being used.
 
