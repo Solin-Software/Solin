@@ -318,6 +318,7 @@ def _controller(
                 media_enabled=lambda: True,
                 timer_enabled=lambda: False,
                 network_selection=lambda: None,
+                location_name=lambda: "",
             ),
             media_credentials=SimpleNamespace(
                 has_credentials=lambda: False,

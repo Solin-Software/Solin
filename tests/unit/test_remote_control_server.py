@@ -229,10 +229,10 @@ async def _harness(
     media_assets = tmp_path / "media_assets"
     media_assets.mkdir()
     (media_assets / "index.html").write_text(
-        '<!doctype html><title>Media</title><script src="./app.js"></script>',
+        '<!doctype html><title>__SOLIN_REMOTE_APP_NAME__</title><script src="./app.js"></script>',
         "utf-8",
     )
-    (media_assets / "manifest.webmanifest").write_text("{}", "utf-8")
+    (media_assets / "manifest.webmanifest").write_text('{"name":"Media"}', "utf-8")
     (media_assets / "app.js").write_text("", "utf-8")
     (media_assets / "service-worker.js").write_text(
         'const SHELL_REVISION = "__SOLIN_REMOTE_SHELL_REVISION__";\n'
@@ -246,7 +246,7 @@ async def _harness(
         '<!doctype html><title>Timer</title><script src="./app.js"></script>',
         "utf-8",
     )
-    (timer_assets / "manifest.webmanifest").write_text("{}", "utf-8")
+    (timer_assets / "manifest.webmanifest").write_text('{"name":"Timer"}', "utf-8")
     (timer_assets / "app.js").write_text("", "utf-8")
     (timer_assets / "service-worker.js").write_text(
         'const SHELL_REVISION = "__SOLIN_REMOTE_SHELL_REVISION__";\n'
@@ -553,6 +553,39 @@ def test_profile_links_are_installable_and_only_serve_the_active_profile(
                 response = await harness.client.get(path, headers=headers)
                 assert response.status == 404
                 assert response.headers.get("Cache-Control") == "no-store"
+        finally:
+            await harness.client.close()
+
+    asyncio.run(scenario())
+
+
+def test_app_name_changes_in_place_in_manifest_shell_and_device_guide(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        name = "Sala <A>"
+        localization = {"locale": "pt-BR", "messages": {"app.title": name}}
+        harness = await _harness(
+            tmp_path, localization_provider=lambda: localization, remote_code="T3Q9",
+        )
+        harness.timer_enabled[0] = False
+        headers = {"Host": _HOST}
+        path = "/remote/T3Q9/media/"
+        try:
+            async with harness.client.get(path + "manifest.webmanifest", headers=headers) as response:
+                before = await response.json(content_type="application/manifest+json")
+            assert before["name"] == before["short_name"] == name
+            assert before["lang"] == localization["locale"]
+
+            name = "Salão & Auditório"
+            localization["messages"] = {"app.title": name}
+            async with harness.client.get(path + "manifest.webmanifest", headers=headers) as response:
+                after = await response.json(content_type="application/manifest+json")
+            assert after["name"] == after["short_name"] == name
+            assert after["id"] == before["id"]
+
+            shell = await harness.client.get(path, headers=headers)
+            assert "<title>Salão &amp; Auditório</title>" in await shell.text()
+            guide = await harness.client.get("/remote/T3Q9/setup/", headers=headers)
+            assert "Salão &amp; Auditório" in await guide.text()
         finally:
             await harness.client.close()
 

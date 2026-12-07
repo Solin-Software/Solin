@@ -6,6 +6,8 @@ import json
 import unicodedata
 from typing import Final
 
+from PySide6.QtCore import QTextBoundaryFinder
+
 from solin.core.foundation.settings_keys import SettingsKey
 from solin.core.foundation.settings_store import ProfileAppSettingsStore
 from solin.core.remote_control.private_network import parse_private_lan_ipv4
@@ -14,6 +16,20 @@ from solin.core.remote_control.private_network import parse_private_lan_ipv4
 REMOTE_CONTROL_PORT: Final = 8765
 _NETWORK_SELECTION_VERSION: Final = 1
 _INTERFACE_IDENTIFIER_MAX_LENGTH: Final = 256
+LOCATION_NAME_MAX_LENGTH: Final = 8
+
+
+def validate_location_name(name: str) -> str:
+    if any(unicodedata.category(character) in {"Cc", "Cs", "Zl", "Zp"} for character in name):
+        raise ValueError("Location name must be single-line text")
+    normalized = name.strip()
+    if len(normalized) <= LOCATION_NAME_MAX_LENGTH:
+        return normalized
+    finder = QTextBoundaryFinder(QTextBoundaryFinder.BoundaryType.Grapheme, normalized)
+    for _ in range(LOCATION_NAME_MAX_LENGTH + 1):
+        if finder.toNextBoundary() == -1:
+            return normalized
+    raise ValueError("Location name is too long")
 
 
 def validate_interface_identifier(identifier: str) -> str:
@@ -161,6 +177,21 @@ class RemoteControlSettingsStore:
             SettingsKey.REMOTE_CONTROL_ONBOARDING_SEEN,
             True,
         )
+
+    def location_name(self) -> str:
+        try:
+            return validate_location_name(
+                self.profile_settings.settings.string(SettingsKey.REMOTE_CONTROL_LOCATION_NAME),
+            )
+        except ValueError:
+            return ""
+
+    def set_location_name(self, name: str) -> str:
+        normalized = validate_location_name(name)
+        self.profile_settings.settings.set_value(
+            SettingsKey.REMOTE_CONTROL_LOCATION_NAME, normalized, rollback_on_error=True,
+        )
+        return normalized
 
     def network_selection(self) -> NetworkInterfaceSelection | None:
         raw = self.profile_settings.settings.string(SettingsKey.REMOTE_CONTROL_NETWORK_SELECTION)

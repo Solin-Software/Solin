@@ -102,7 +102,7 @@ def open_stage(browser):
             if host != HOST and (not path or path in ("api/ws", "api/ws/public")):
                 route.continue_()
             elif not path:
-                route.fulfill(body=assets.index_html, content_type="text/html", headers={"Content-Security-Policy": _CSP})
+                route.fulfill(body=assets.render_index_html(), content_type="text/html", headers={"Content-Security-Policy": _CSP})
             elif path in ("api/public", "api/bootstrap"):
                 route.fulfill(json=payload(private=path == "api/bootstrap"))
             elif path == "api/schedule" and authenticated:
@@ -181,7 +181,7 @@ def timer_ws_not_found():
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Security-Policy", _CSP)
                 self.end_headers()
-                self.wfile.write(assets.index_html)
+                self.wfile.write(assets.render_index_html())
                 return
             requests.append(self.path)
             self.send_error(404)
@@ -397,7 +397,7 @@ def test_media_legacy_setup_url_opens_localized_login_with_its_own_install(brows
             calls.append((route.request.method, path))
         if not path:
             route.fulfill(
-                body=assets.index_html,
+                body=assets.render_index_html(),
                 content_type="text/html",
                 headers={"Content-Security-Policy": _CSP},
             )

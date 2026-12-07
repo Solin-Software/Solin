@@ -9845,6 +9845,26 @@ Ongeza maudhui, kamera, au mandhari nyingine.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Njia hii ya mkato haiwezi kutumika.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Majina ya programu</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Jina la eneo</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Hutumika katika majina ya programu zilizosakinishwa za udhibiti wa mbali. Acha wazi ili kutumia majina chaguo-msingi.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Weka jina lenye hadi vibambo %1 kwenye mstari mmoja.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Imeshindwa kuhifadhi mabadiliko. Jaribu tena.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14340,6 +14360,14 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Vidhibiti vya mandhari havipatikani.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Media</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Kipima Muda</translation>
     </message>
 </context>
 <context>

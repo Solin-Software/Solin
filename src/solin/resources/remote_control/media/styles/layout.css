@@ -115,17 +115,22 @@
 .brand-lockup--login h1 {
   font-size: 30px;
   line-height: 1;
+  overflow-wrap: anywhere;
 }
 
 .brand-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 
 .brand-name {
+  overflow: hidden;
   font-size: 17px;
   font-weight: 750;
   letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .brand-subtitle {

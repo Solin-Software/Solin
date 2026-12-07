@@ -9845,6 +9845,26 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Hindi magagamit ang shortcut na ito.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Mga pangalan ng app</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Pangalan ng lokasyon</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Ginagamit sa mga pangalan ng mga naka-install na remote control app. Iwanang blangko para gamitin ang mga default na pangalan.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Maglagay ng pangalan na hanggang %1 karakter sa iisang linya.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Hindi ma-save ang mga pagbabago. Subukan muli.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14340,6 +14360,14 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Hindi available ang mga kontrol ng eksena.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>Media · {location}</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>Timer · {location}</translation>
     </message>
 </context>
 <context>

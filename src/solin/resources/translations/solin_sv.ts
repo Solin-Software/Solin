@@ -9844,6 +9844,26 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Det här kortkommandot kan inte användas.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Appnamn</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Platsnamn</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Används i namnen på installerade fjärrkontrollappar. Lämna fältet tomt för att använda standardnamnen.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Ange ett namn med högst %1 tecken utan radbrytningar.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Det gick inte att spara ändringarna. Försök igen.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14339,6 +14359,14 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Scenkontrollerna är inte tillgängliga.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Media</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Räknare</translation>
     </message>
 </context>
 <context>

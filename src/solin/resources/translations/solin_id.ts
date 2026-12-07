@@ -9810,6 +9810,26 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Pintasan ini tidak dapat digunakan.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Nama aplikasi</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Nama lokasi</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Digunakan dalam nama aplikasi kendali jarak jauh yang terinstal. Biarkan kosong untuk menggunakan nama bawaan.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Masukkan nama dengan maksimal %1 karakter tanpa pindah baris.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Tidak dapat menyimpan perubahan. Coba lagi.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14296,6 +14316,14 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Kontrol adegan tidak tersedia.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Media</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Pengatur Waktu</translation>
     </message>
 </context>
 <context>

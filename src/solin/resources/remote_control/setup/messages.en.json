@@ -24,8 +24,6 @@
   "reopen_detail": "Fully close and reopen the browser. The privacy warning should no longer appear.",
   "remote_controls": "Remote controls",
   "open_app": "Open {app}",
-  "media": "Solin Media",
-  "timer": "Solin Timer",
   "no_applications": "No remote controls are active.",
   "install_detail": "To install an app, open it and use the browser’s install option.",
   "install_app": "Install app",

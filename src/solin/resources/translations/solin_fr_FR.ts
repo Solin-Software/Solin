@@ -9845,6 +9845,26 @@ Ajouter du contenu, une caméra ou une autre scène.</translation>
         <source>This shortcut cannot be used.</source>
         <translation>Ce raccourci ne peut pas être utilisé.</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>Noms des applications</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Nom du lieu</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Utilisé dans le nom des applications de commande à distance installées. Laissez ce champ vide pour utiliser les noms par défaut.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Saisissez un nom de %1 caractères maximum, sans saut de ligne.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Impossible d’enregistrer les modifications. Réessayez.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14341,6 +14361,14 @@ Utilisez le bouton de lecture pour projeter · Faites glisser la poignée ⠿ po
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>Les commandes de scènes sont indisponibles.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>Médias · {location}</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>Minuteur · {location}</translation>
     </message>
 </context>
 <context>

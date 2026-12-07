@@ -9,11 +9,12 @@ import logging
 from pathlib import Path
 import re
 from types import MappingProxyType
-from typing import Final, Mapping
+from typing import Final, Mapping, cast
 
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
 from ..foundation.resources import application_resource_path
+from ..remote_control.security import RemoteScope
 from ..remote_control.validation import JsonObject
 
 
@@ -26,6 +27,7 @@ _PLACEHOLDER: Final = re.compile(r"\{[A-Za-z][A-Za-z0-9_]*\}")
 # with the browsers; contract tests keep both source sets synchronized.
 REMOTE_CONTROL_TRANSLATION_SOURCES = (
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Solin Media"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "{location} · Media"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Media control"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Skip to content"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Install Solin Media"),
@@ -253,6 +255,7 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Solin could not complete the request."),
     # Timer PWA sources
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Solin Timer"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "{location} · Timer"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Meeting timer"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Install Solin Timer"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Enable JavaScript to use Solin Timer."),
@@ -559,30 +562,64 @@ def remote_all_message_sources() -> tuple[str, ...]:
     return tuple(ordered)
 
 
-def _build_localization(locale_code: str, sources: Mapping[str, str]) -> JsonObject:
-    messages: JsonObject = {}
-    for key, source in sources.items():
-        translated = QCoreApplication.translate(REMOTE_CONTROL_CONTEXT, source) or source
-        if not _valid_remote_translation(source, translated):
-            log.warning("Ignoring invalid remote-control translation for %s", key)
-            translated = source
-        messages[key] = translated
+_APP_MESSAGE_SOURCES = {
+    RemoteScope.MEDIA: remote_media_message_sources,
+    RemoteScope.TIMER: remote_timer_message_sources,
+}
+
+
+def _translate_message(key: str, source: str) -> str:
+    translated = QCoreApplication.translate(REMOTE_CONTROL_CONTEXT, source) or source
+    if not _valid_remote_translation(source, translated):
+        log.warning("Ignoring invalid remote-control translation for %s", key)
+        return source
+    return translated
+
+
+def _build_localization(
+    locale_code: str, sources: Mapping[str, str], *, skip_keys: tuple[str, ...] = ()
+) -> JsonObject:
     return {
         "locale": str(locale_code or "en").replace("_", "-"),
-        "messages": messages,
+        "messages": {
+            key: _translate_message(key, source)
+            for key, source in sources.items()
+            if key not in skip_keys
+        },
     }
 
 
-def remote_media_localization(locale_code: str) -> JsonObject:
+def remote_app_title(scope: RemoteScope, location_name: str = "") -> str:
+    """Return the localized title used by the manifest and settings preview."""
+    sources = _APP_MESSAGE_SOURCES[scope]()
+    if not location_name:
+        return _translate_message("app.title", sources["app.title"])
+    return _translate_message("app.locationTitle", sources["app.locationTitle"]).replace(
+        "{location}", location_name
+    )
+
+
+def _build_app_localization(locale_code: str, scope: RemoteScope, location_name: str) -> JsonObject:
+    localization = _build_localization(
+        locale_code, _APP_MESSAGE_SOURCES[scope](), skip_keys=("app.title", "app.locationTitle")
+    )
+    messages = cast(JsonObject, localization["messages"])
+    messages["app.title"] = remote_app_title(scope, location_name)
+    if location_name:
+        messages["app.installSolin"] = messages["app.installApp"]
+    return localization
+
+
+def remote_media_localization(locale_code: str, location_name: str = "") -> JsonObject:
     """Build an immutable-at-source, JSON-safe localization snapshot for Solin Media."""
 
-    return _build_localization(locale_code, remote_media_message_sources())
+    return _build_app_localization(locale_code, RemoteScope.MEDIA, location_name)
 
 
-def remote_timer_localization(locale_code: str) -> JsonObject:
+def remote_timer_localization(locale_code: str, location_name: str = "") -> JsonObject:
     """Build an immutable-at-source, JSON-safe localization snapshot for Solin Timer."""
 
-    return _build_localization(locale_code, remote_timer_message_sources())
+    return _build_app_localization(locale_code, RemoteScope.TIMER, location_name)
 
 
 def remote_device_setup_localization(locale_code: str) -> JsonObject:
@@ -602,6 +639,7 @@ __all__ = [
     "REMOTE_CONTROL_CONTEXT",
     "REMOTE_CONTROL_TRANSLATION_SOURCES",
     "remote_all_message_sources",
+    "remote_app_title",
     "remote_device_setup_localization",
     "remote_device_setup_message_sources",
     "remote_media_localization",

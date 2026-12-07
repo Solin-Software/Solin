@@ -21,6 +21,7 @@ class SettingsKey:
     SCENES_PANEL_PROJECTION_CONTROLS_VISIBLE: Final = "toolbar/scenes_panel_projection_controls_visible"
     REMOTE_CONTROL_ENABLED: Final = "remote_control/enabled"
     REMOTE_CONTROL_NETWORK_SELECTION: Final = "remote_control/network_selection"
+    REMOTE_CONTROL_LOCATION_NAME: Final = "remote_control/location_name"
     REMOTE_CONTROL_ONBOARDING_SEEN: Final = "remote_control/onboarding_seen"
     REMOTE_CONTROL_MEDIA_ENABLED: Final = "remote_control/media_enabled"
     REMOTE_CONTROL_MEDIA_CREDENTIALS: Final = "remote_control/media_credentials"

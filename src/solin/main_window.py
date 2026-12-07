@@ -1684,6 +1684,7 @@ class MainWindow(QWidget):
         controller.set_timer_hand_alert(self._timer_hand_alert.alert)
         controller.runtime_status_reported.connect(self._quick_toolbar.set_remote_control_status)
         controller.runtime_status_reported.connect(remote_settings.set_remote_control_runtime_status)
+        remote_settings.location_name_changed.connect(controller.on_location_name_changed)
         controller.session_inventory_reported.connect(self._quick_toolbar.set_remote_sessions)
         controller.public_viewers_reported.connect(self._quick_toolbar.set_remote_public_viewers)
         controller.session_revocation_reported.connect(

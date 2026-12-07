@@ -124,8 +124,7 @@ class RemoteControlController(QObject):
 
         locale_code = dependencies.active_profile_locale()
         self._setup_localization = remote_device_setup_localization(locale_code)
-        self._media_localization = remote_media_localization(locale_code)
-        self._timer_localization = remote_timer_localization(locale_code)
+        self._refresh_app_localization(locale_code)
 
         self._media_adapter = RemoteMediaAdapter(
             RemoteMediaAdapterDependencies(
@@ -580,14 +579,25 @@ class RemoteControlController(QObject):
         if self._stopped:
             return
         self._setup_localization = remote_device_setup_localization(locale_code)
-        self._media_localization = remote_media_localization(locale_code)
-        self._timer_localization = remote_timer_localization(locale_code)
+        self._refresh_app_localization(locale_code)
         self._media_adapter.on_language_changed()
         self._timer_adapter.on_language_changed()
         if self._server is not None:
             self._server.publish_profile()
         if self._runtime_message is not None:
             self._publish_runtime_status(self._runtime_message)
+
+    def _refresh_app_localization(self, locale_code: str) -> None:
+        location_name = self._dependencies.settings.location_name()
+        self._media_localization = remote_media_localization(locale_code, location_name)
+        self._timer_localization = remote_timer_localization(locale_code, location_name)
+
+    @Slot()
+    def on_location_name_changed(self) -> None:
+        if not self._stopped:
+            self._refresh_app_localization(self._dependencies.active_profile_locale())
+            if self._server is not None:
+                self._server.publish_profile()
 
     @Slot()
     def on_theme_changed(self) -> None:

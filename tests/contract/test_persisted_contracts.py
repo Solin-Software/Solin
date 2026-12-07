@@ -62,6 +62,7 @@ EXPECTED_SETTINGS_KEYS = {
     "REMOTE_CONTROL_ENABLED": "remote_control/enabled",
     "REMOTE_CONTROL_NETWORK_SELECTION": "remote_control/network_selection",
     "REMOTE_CONTROL_ONBOARDING_SEEN": "remote_control/onboarding_seen",
+    "REMOTE_CONTROL_LOCATION_NAME": "remote_control/location_name",
     "REMOTE_CONTROL_MEDIA_ENABLED": "remote_control/media_enabled",
     "REMOTE_CONTROL_MEDIA_CREDENTIALS": "remote_control/media_credentials",
     "REMOTE_CONTROL_TIMER_ENABLED": "remote_control/timer_enabled",

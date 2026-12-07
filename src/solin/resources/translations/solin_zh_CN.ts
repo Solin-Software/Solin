@@ -9810,6 +9810,26 @@ Add content, a camera, or another scene.</source>
         <source>This shortcut cannot be used.</source>
         <translation>无法使用此快捷键。</translation>
     </message>
+    <message>
+        <source>App names</source>
+        <translation>应用名称</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>地点名称</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>用于已安装的远程控制应用的名称。留空则使用默认名称。</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>请输入不超过 %1 个字符且不含换行的名称。</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>无法保存更改，请重试。</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14295,6 +14315,14 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <location filename="../../core/i18n/remote_control.py" line="511"/>
         <source>Scene controls are unavailable.</source>
         <translation>场景控制不可用。</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · 媒体</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · 计时器</translation>
     </message>
 </context>
 <context>

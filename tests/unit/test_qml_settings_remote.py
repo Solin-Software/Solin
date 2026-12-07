@@ -4,11 +4,17 @@ from ipaddress import IPv4Address
 from typing import Any, cast
 
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QSettings, QTranslator, Signal
 from PySide6.QtWidgets import QApplication
 
 from solin.core.foundation.qr_codes import generate_qr_png
-from solin.core.foundation.settings_store import ProfileAppSettingsStore
+from solin.core.foundation.settings_keys import SettingsKey
+from solin.core.foundation.settings_store import ProfileAppSettingsStore, SettingsStore
+from solin.core.i18n.remote_control import (
+    REMOTE_CONTROL_CONTEXT,
+    remote_media_localization,
+    remote_timer_localization,
+)
 from solin.core.remote_control.features import TimerRemoteFeatureFlags
 from solin.core.remote_control.network import LanInterface
 from solin.core.remote_control.runtime_status import RemoteControlRuntimeStatus
@@ -39,7 +45,7 @@ class _MemorySettings:
     def string(self, key, default=""):
         return str(self.values.get(key, default))
 
-    def set_value(self, key, value):
+    def set_value(self, key, value, *, rollback_on_error=False):
         self.values[key] = value
 
     def remove(self, key):
@@ -106,6 +112,139 @@ def _save_media(domain):
     domain.invoke("saveMediaCredentials")
 
 
+def test_location_name_is_saved_per_profile_and_can_be_reset(remote_settings):
+    domain, settings, *_ = remote_settings
+    updates = []
+    domain.location_name_changed.connect(lambda: updates.append(settings.location_name()))
+
+    domain.setValue("locationName", "  Salão 東京  ")
+    assert not settings.location_name()
+    assert domain.state["locationNameDirty"]
+    domain.invoke("saveLocationName")
+    assert settings.location_name() == domain.state["locationName"] == "Salão 東京"
+    assert not domain.state["locationNameDirty"]
+
+    other_profile = ProfileAppSettingsStore(cast(Any, _MemorySettings()))
+    assert not RemoteControlSettingsStore.create(other_profile).location_name()
+
+    for invalid in ("Salão 東京駅", "Sala\nPrincipal"):
+        domain.setValue("locationName", invalid)
+        domain.invoke("saveLocationName")
+        assert settings.location_name() == "Salão 東京"
+        assert domain.state["locationNameError"]
+    assert updates == ["Salão 東京"]
+
+    domain.setValue("locationName", "   ")
+    domain.invoke("saveLocationName")
+    assert not settings.location_name()
+    assert updates == ["Salão 東京", ""]
+
+
+@pytest.mark.parametrize("draft", ["  Casa  ", "   "])
+def test_location_name_access_error_preserves_draft_and_allows_retry(
+    remote_settings, monkeypatch, draft
+):
+    _, _, media_credentials, timer_credentials, factory, _ = remote_settings
+    key = SettingsKey.REMOTE_CONTROL_LOCATION_NAME
+    saved = {key: "Salão"}
+    pending = saved.copy()
+    denied = True
+
+    class _Backend:
+        failed = False
+
+        def value(self, key, default=None, value_type=None):
+            value = pending.get(key, default)
+            return value_type(value) if value_type else value
+
+        def contains(self, key):
+            return key in pending
+
+        def setValue(self, key, value):
+            pending[key] = value
+
+        def remove(self, key):
+            pending.pop(key, None)
+
+        def setFallbacksEnabled(self, _enabled):
+            pass
+
+        def sync(self):
+            self.failed |= denied
+            if not denied:
+                saved.clear()
+                saved.update(pending)
+
+        def status(self):
+            return QSettings.Status.AccessError if self.failed else QSettings.Status.NoError
+
+    monkeypatch.setattr(SettingsStore, "_settings", lambda _store: _Backend())
+    settings = RemoteControlSettingsStore.create(ProfileAppSettingsStore.for_organization("Test"))
+    domain = RemoteSettings(settings, media_credentials, timer_credentials, cast(Any, factory))
+    updates = []
+    domain.location_name_changed.connect(lambda: updates.append(settings.location_name()))
+    try:
+        domain.setValue("locationName", draft)
+        domain.invoke("saveLocationName")
+
+        assert domain.state["locationName"] == draft
+        assert domain.state["locationNameDirty"]
+        assert domain.state["locationNameError"]
+        assert not domain.state["locationNameFeedback"]
+        assert not updates
+        assert settings.location_name() == saved[key] == "Salão"
+
+        class _NoticeTranslator(QTranslator):
+            def translate(self, context, source, disambiguation=None, n=-1):
+                if context == "SettingsWidget":
+                    return f"Translated: {source}"
+                return ""
+
+            def isEmpty(self):  # noqa: N802 - Qt API
+                return False
+
+        def check_retranslation(state_key):
+            initial = domain.state[state_key]
+            translator = _NoticeTranslator()
+            assert QApplication.installTranslator(translator)
+            try:
+                domain.refresh_language()
+                assert domain.state[state_key] == f"Translated: {initial}"
+            finally:
+                QApplication.removeTranslator(translator)
+                domain.refresh_language()
+
+        check_retranslation("locationNameError")
+        denied = False
+        domain.invoke("saveLocationName")
+
+        assert domain.state["locationName"] == settings.location_name() == draft.strip()
+        assert not domain.state["locationNameDirty"]
+        assert not domain.state["locationNameError"]
+        assert domain.state["locationNameFeedback"]
+        assert updates == [draft.strip()]
+        assert saved[key] == draft.strip()
+        check_retranslation("locationNameFeedback")
+    finally:
+        domain.cleanup()
+
+
+def test_location_name_limit_counts_whole_characters_and_ignores_invalid_stored_values(remote_settings):
+    _, settings, *_ = remote_settings
+    name = "A\u0301東京室 👩🏽‍💻東西"
+    assert settings.set_location_name(name) == settings.location_name() == name
+    with pytest.raises(ValueError):
+        settings.set_location_name(name + "駅")
+    assert settings.location_name() == name
+
+    raw_settings = settings.profile_settings.settings
+    raw_settings.set_value(SettingsKey.REMOTE_CONTROL_LOCATION_NAME, name + "駅")
+    assert settings.location_name() == ""
+    assert raw_settings.string(SettingsKey.REMOTE_CONTROL_LOCATION_NAME) == name + "駅"
+    settings.set_location_name(name)
+    assert raw_settings.string(SettingsKey.REMOTE_CONTROL_LOCATION_NAME) == name
+
+
 def _save_timer(domain):
     domain.setValue("timerUsername", " TimerOp ")
     domain.setValue("timerPassword", "another secure password")
@@ -119,6 +258,64 @@ def _enable_media(fixture):
     domain.setValue("enabled", True)
     _save_media(domain)
     domain.setValue("mediaEnabled", True)
+
+
+def test_location_name_preview_tracks_enabled_apps_draft_and_language(remote_settings):
+    class _NameTranslator(QTranslator):
+        def translate(self, context, source, disambiguation=None, n=-1):
+            if context == REMOTE_CONTROL_CONTEXT and source.startswith("{location} · "):
+                return source.split(" · ", 1)[1] + " → {location}"
+            return ""
+
+        def isEmpty(self):  # noqa: N802 - Qt API
+            return False
+
+    domain, settings, *_ = remote_settings
+
+    def titles():
+        return domain.state["locationNamePreview"]
+
+    def app_title(localize, name=""):
+        return localize("en", name)["messages"]["app.title"]
+
+    assert titles() == []
+    _enable_media(remote_settings)
+    assert titles() == [app_title(remote_media_localization)]
+
+    domain.setValue("locationName", "  Salão  ")
+    assert titles() == [app_title(remote_media_localization, "Salão")]
+    assert not settings.location_name()
+    _save_timer(domain)
+    domain.setValue("timerEnabled", True)
+    assert titles() == [
+        app_title(remote_media_localization, "Salão"),
+        app_title(remote_timer_localization, "Salão"),
+    ]
+
+    before = titles()
+    translator = _NameTranslator()
+    assert QApplication.installTranslator(translator)
+    try:
+        domain.refresh_language()
+        assert titles() != before
+        assert titles() == [
+            app_title(remote_media_localization, "Salão"),
+            app_title(remote_timer_localization, "Salão"),
+        ]
+    finally:
+        QApplication.removeTranslator(translator)
+        domain.refresh_language()
+
+    domain.invoke("saveLocationName")
+    domain.setValue("mediaEnabled", False)
+    domain.setValue("locationName", "Invalid long name")
+    assert domain.state["locationNameError"]
+    assert titles() == [app_title(remote_timer_localization, "Salão")]
+    domain.setValue("locationName", "")
+    assert not domain.state["locationNameError"]
+    assert titles() == [app_title(remote_timer_localization)]
+    domain.setValue("enabled", False)
+    assert titles() == []
 
 
 def _running(

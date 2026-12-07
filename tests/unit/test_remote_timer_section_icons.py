@@ -30,7 +30,7 @@ def shape(svg):
 
 
 def test_rendered_timer_sections_share_desktop_catalog():
-    html = assets().index_html.decode()
+    html = assets().render_index_html().decode()
     for choice in CustomSectionIcon:
         key = section_icon_key("custom", choice)
         if not key:
@@ -50,7 +50,7 @@ def test_icon_changes_invalidate_shell_revision(monkeypatch):
     original = assets()
     monkeypatch.setitem(TIMER_SECTION_ICONS, "book", TIMER_SECTION_ICONS["book"].replace('viewBox="0 0 24 24"', 'viewBox="0 0 25 24"'))
     changed = assets()
-    assert changed.index_html != original.index_html
+    assert changed.render_index_html() != original.render_index_html()
     assert changed.revision != original.revision
     assert changed.revision.encode() in changed.service_worker
 

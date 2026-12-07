@@ -135,6 +135,9 @@ class RemoteRouteModule(Protocol):
     @property
     def cookie_name(self) -> str: ...
 
+    @property
+    def app_name(self) -> str: ...
+
     def is_enabled(self) -> bool: ...
 
     def bind_host(self, host: RemoteHostContext) -> None: ...
@@ -229,6 +232,19 @@ class ScopedRemoteHttpModule:
     def cookie_name(self) -> str:
         return self._cookie_name
 
+    @property
+    def app_name(self) -> str:
+        name, _locale = self._app_metadata()
+        return name
+
+    def _app_metadata(self) -> tuple[str, str]:
+        localization = self._localization_payload()
+        messages = cast(dict[str, str], localization["messages"])
+        return (
+            messages.get("app.title") or self._assets().default_app_name,
+            cast(str, localization["locale"]),
+        )
+
     def is_enabled(self) -> bool:
         return bool(self._enabled_predicate())
 
@@ -320,8 +336,9 @@ class ScopedRemoteHttpModule:
     async def _index(self, request: web.Request) -> web.StreamResponse:
         del request
         self._require_enabled()
+        name, locale = self._app_metadata()
         return web.Response(
-            body=self._assets().index_html,
+            body=self._assets().render_index_html(name=name, locale=locale),
             content_type="text/html",
             charset="utf-8",
             headers={"Cache-Control": "no-store"},
@@ -344,8 +361,9 @@ class ScopedRemoteHttpModule:
 
     async def _manifest(self, request: web.Request) -> web.Response:
         self._require_enabled()
+        name, locale = self._app_metadata()
         return web.Response(
-            body=self._assets().manifest,
+            body=self._assets().render_manifest(name=name, locale=locale),
             content_type="application/manifest+json",
             headers={"Cache-Control": "no-store"},
         )
@@ -991,7 +1009,7 @@ class RemoteControlHttpApplication:
     async def _device_setup(self, request: web.Request) -> web.Response:
         localization = validated_localization_payload(self._setup_localization_provider())
         applications = [
-            (module.scope, f"{module.url_prefix}/")
+            (module.app_name, f"{module.url_prefix}/")
             for module in self._modules
             if module.is_enabled()
         ]

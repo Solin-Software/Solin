@@ -1,5 +1,6 @@
 {
   "app.title": "Solin Timer",
+  "app.locationTitle": "{location} · Timer",
   "app.timer": "Meeting timer",
   "app.skipToContent": "Skip to content",
   "app.installSolin": "Install Solin Timer",
@@ -22,7 +23,6 @@
   "stage.handAlert.showAll": "Show all",
   "stage.handAlert.close": "Close raised hands list",
   "login.eyebrow": "TIMER CONTROL",
-  "login.title": "Solin Timer",
   "login.intro": "Sign in to start, stop, and adjust meeting parts from this device.",
   "login.close": "Return to fullscreen timer",
   "login.offline": "Solin is unreachable. Check the network and try again.",

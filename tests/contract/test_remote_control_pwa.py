@@ -156,14 +156,14 @@ def test_remote_control_pwa_manifests_and_icons_are_installable(
 
     web_assets = _web_assets(app_root)
     expected_scope = f"{PROFILE_PREFIX}/{app_root.name}/"
-    assert isinstance(web_assets.manifest, bytes)
-    manifest = json.loads(web_assets.manifest)
+    assert isinstance(web_assets.render_manifest(), bytes)
+    manifest = json.loads(web_assets.render_manifest())
     assert {field: manifest[field] for field in MANIFEST_URL_FIELDS} == dict.fromkeys(
         MANIFEST_URL_FIELDS, expected_scope
     )
 
     document = _DocumentParser()
-    document.feed(web_assets.index_html.decode("utf-8"))
+    document.feed(web_assets.render_index_html().decode("utf-8"))
     manifest_links = [
         urljoin(expected_scope, attributes["href"])
         for tag, attributes in document.elements
@@ -195,14 +195,29 @@ def test_remote_control_pwa_identities_are_distinct_across_apps_and_profiles() -
     identities = set()
     for profile_prefix in (PROFILE_PREFIX, OTHER_PROFILE_PREFIX):
         for app_root in APP_ROOTS:
-            manifest = json.loads(_web_assets(app_root, profile_prefix=profile_prefix).manifest)
+            manifest = json.loads(_web_assets(app_root, profile_prefix=profile_prefix).render_manifest())
             identities.add(manifest["id"])
     assert len(identities) == 2 * len(APP_ROOTS)
 
 
+@pytest.mark.parametrize("app_root", APP_ROOTS)
+def test_remote_app_initial_metadata_matches_the_localized_manifest(app_root: Path) -> None:
+    assets = _web_assets(app_root)
+    name = 'Salão "A" & B'
+    locale = "pt-BR"
+    manifest = json.loads(assets.render_manifest(name=name, locale=locale))
+    document = _DocumentParser()
+    document.feed(assets.render_index_html(name=name, locale=locale).decode("utf-8"))
+
+    html = next(attrs for tag, attrs in document.elements if tag == "html")
+    meta = {attrs.get("name"): attrs.get("content") for tag, attrs in document.elements if tag == "meta"}
+    assert html["lang"] == manifest["lang"] == locale
+    assert meta["application-name"] == meta["apple-mobile-web-app-title"] == manifest["name"] == name
+
+
 def test_media_and_timer_pwa_names_and_icons_are_distinct() -> None:
-    media_manifest = json.loads(_web_assets(MEDIA_ROOT).manifest)
-    timer_manifest = json.loads(_web_assets(TIMER_ROOT).manifest)
+    media_manifest = json.loads(_web_assets(MEDIA_ROOT).render_manifest())
+    timer_manifest = json.loads(_web_assets(TIMER_ROOT).render_manifest())
     for field in ("name", "short_name"):
         assert media_manifest[field] != timer_manifest[field]
 
@@ -386,7 +401,7 @@ def test_timer_shell_is_fullscreen_first_with_modal_login_and_canonical_section_
         "sec-public_talk": ICON_SEC_PUBLIC_TALK,
         "sec-watchtower": ICON_SEC_WATCHTOWER,
     }
-    rendered_html = _web_assets(TIMER_ROOT).index_html.decode()
+    rendered_html = _web_assets(TIMER_ROOT).render_index_html().decode()
     for name, canonical in canonical_icons.items():
         assert _svg_shape(_sprite_symbol(rendered_html, name)) == _svg_shape(canonical)
 
@@ -876,8 +891,7 @@ def test_remote_control_ui_uses_complete_keyed_localization_catalog(app_root: Pa
     assert static_keys | direct_keys <= set(messages)
     for base in plural_bases:
         assert {f"{base}.one", f"{base}.other"} <= set(messages)
-    assert 'lang="en"' in html
-    assert "pt-BR" not in html
+    assert 'lang="en"' in _web_assets(app_root).render_index_html().decode("utf-8")
     assert not re.search(r"[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]", scripts)
 
 

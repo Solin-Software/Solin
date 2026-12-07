@@ -89,7 +89,7 @@ class MediaHost:
             installation_id="scenes-web-test",
             url_prefix=MEDIA_PATH.removesuffix("/"),
         )
-        self.index_html = self.assets.index_html
+        self.index_html = self.assets.render_index_html()
         if preview_limits is not None:
             batch_size, scene_limit = preview_limits
             self.index_html = re.sub(
@@ -215,6 +215,17 @@ def command_from(response):
     command = request.post_data_json
     assert UUID(command["commandId"]).version == 4
     return command
+
+
+def test_profile_snapshot_updates_the_installed_app_metadata(open_media):
+    page, host = open_media(None)
+    name = "Salão · Mídia"
+    host.send("profile.snapshot", {**host.profile, "locale": "pt-BR", "messages": {"app.title": name}})
+
+    expect(page).to_have_title(name)
+    expect(page.locator("html")).to_have_attribute("lang", "pt-BR")
+    for meta_name in ("application-name", "apple-mobile-web-app-title"):
+        expect(page.locator(f'meta[name="{meta_name}"]')).to_have_attribute("content", name)
 
 
 def test_media_requests_thumbnails_under_the_active_profile(open_media):

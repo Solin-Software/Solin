@@ -38,6 +38,8 @@ _DYNAMIC_INDEX_ASSETS: Final = frozenset(
 _SHELL_REVISION_DOMAIN: Final = b"solin-remote-shell-revision-v1\0"
 _SHELL_REVISION_PLACEHOLDER: Final = "__SOLIN_REMOTE_SHELL_REVISION__"
 _SHELL_RESOURCES_PLACEHOLDER: Final = "__SOLIN_REMOTE_SHELL_RESOURCES__"
+_APP_NAME_PLACEHOLDER: Final = b"__SOLIN_REMOTE_APP_NAME__"
+_APP_LANG_PLACEHOLDER: Final = b"__SOLIN_REMOTE_LANG__"
 _TIMER_SPRITE_PLACEHOLDER: Final = b"<!-- __SOLIN_TIMER_SPRITE__ -->"
 _MEDIA_SPRITE_PLACEHOLDER: Final = b"<!-- __SOLIN_MEDIA_SPRITE__ -->"
 _INDEX_ASSET_REFERENCE: Final = re.compile(
@@ -140,7 +142,7 @@ class RemoteControlWebAssets:
         scope = f"{normalized_url_prefix}/"
         manifest = json.loads(self._read_required(resolved_root / REMOTE_MANIFEST_NAME))
         manifest.update(id=scope, scope=scope, start_url=scope)
-        self._manifest = json.dumps(manifest).encode("utf-8")
+        self._manifest = manifest
         self._service_worker = self._render_service_worker(
             worker_template, revision, logical_paths
         )
@@ -150,12 +152,21 @@ class RemoteControlWebAssets:
         return self._revision
 
     @property
-    def index_html(self) -> bytes:
-        return self._index_html
+    def default_app_name(self) -> str:
+        return self._manifest.get("name", "")
 
-    @property
-    def manifest(self) -> bytes:
-        return self._manifest
+    def render_index_html(self, *, name: str | None = None, locale: str | None = None) -> bytes:
+        return self._index_html.replace(
+            _APP_LANG_PLACEHOLDER, escape(locale or self._manifest.get("lang", "en")).encode()
+        ).replace(_APP_NAME_PLACEHOLDER, escape(name or self.default_app_name).encode())
+
+    def render_manifest(self, *, name: str | None = None, locale: str | None = None) -> bytes:
+        manifest = self._manifest.copy()
+        if name:
+            manifest.update(name=name, short_name=name)
+        if locale:
+            manifest["lang"] = locale
+        return json.dumps(manifest, ensure_ascii=False).encode("utf-8")
 
     @property
     def service_worker(self) -> bytes:

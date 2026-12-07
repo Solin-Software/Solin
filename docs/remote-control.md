@@ -37,6 +37,12 @@ profile paths and legacy unscoped paths. If you installed an app before the URL 
 current setup guide to install it at its new URL. Enabling or disabling one service in
 Settings updates the running host in place without dropping sessions on the other.
 
+Under **Remote access → App names**, set an optional location name of up to eight characters
+for the current profile. Settings previews the names of the enabled apps in the profile language.
+Clearing the location restores the default names. Saving updates the device guide, app pages,
+and install manifests. Devices with an installed app may need to approve the name update or
+reinstall it.
+
 ## Device trust
 
 The QR code and address under **Remote access → Set up a device** open
