@@ -310,10 +310,14 @@ def test_open_timer_recovers_from_profile_switch(
     expect(page.locator("#stage-signin-button")).to_be_hidden()
     assert original_part not in page.locator("#schedule-list").text_content()
 
+    page.context.set_offline(True)
+    expect(chip).to_have_attribute("data-state", "offline")
+
     active_profile = "unavailable"
     with page.expect_response(f"{api_url}public") as response:
-        pass  # An HTTP retry runs while the WebSocket is closed.
+        page.context.set_offline(False)
     assert response.value.status == 503
+    expect(chip).to_have_attribute("data-state", "reconnecting")
     expect(part).to_be_hidden()
 
     active_profile = "A again"

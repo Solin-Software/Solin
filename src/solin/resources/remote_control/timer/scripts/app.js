@@ -615,6 +615,9 @@ function markProfileUnavailable() {
 }
 
 async function recover({ initial = false, keepSocket = false } = {}) {
+  if (unavailableProfile && navigator.onLine && store.state.connection === "offline") {
+    store.update({ connection: "reconnecting" });
+  }
   if (recoveryPromise) return recoveryPromise;
   clearScheduledRecovery();
   recoveryPromise = doRecover({ initial, keepSocket }).finally(() => {
