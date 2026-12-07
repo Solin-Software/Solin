@@ -16,6 +16,7 @@ from solin.styles.theme import PALETTE
 
 # Declared without eagerly constructing the SVG returned by __getattr__.
 ICON_CHECK: str
+ICON_CLAPPERBOARD: str
 ICON_CURSOR_HOVER: str
 ICON_INFO_CIRCLE: str
 ICON_MICROPHONE: str

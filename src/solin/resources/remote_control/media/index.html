@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="../shared/styles/base.css">
     <link rel="stylesheet" href="./styles/layout.css">
     <link rel="stylesheet" href="./styles/components.css">
+    <link rel="stylesheet" href="./styles/scenes.css">
     <script type="module" src="./scripts/app.js"></script>
   </head>
   <body>
@@ -58,6 +59,11 @@
           <path d="M12 14h.01"></path>
           <path d="M8 18h.01"></path>
           <path d="M12 18h.01"></path>
+        </symbol>
+        <!-- __SOLIN_MEDIA_SPRITE__ -->
+        <symbol id="icon-projection-output" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="13" rx="2"></rect>
+          <path d="M8 21h8m-4-4v4"></path>
         </symbol>
         <symbol id="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"></path>
@@ -253,6 +259,14 @@
             <span data-i18n="nav.playlists">Playlists</span>
             <span id="playlists-count" class="tab-count" aria-label="0 playlists">0</span>
           </button>
+          <button id="scenes-tab" class="tab-button" type="button" role="tab" aria-selected="false"
+                  aria-controls="scenes-panel" tabindex="-1" data-tab="scenes" hidden>
+            <svg class="ui-icon" aria-hidden="true" focusable="false">
+              <use href="#icon-nav-scenes"></use>
+            </svg>
+            <span data-i18n="nav.scenes">Scenes</span>
+            <span id="scenes-count" class="tab-count" aria-label="0 scenes">0</span>
+          </button>
         </div>
       </nav>
 
@@ -289,6 +303,56 @@
             <span id="tree-item-count" class="item-count"></span>
           </div>
           <div id="tree-content" class="tree-content" aria-live="polite"></div>
+        </section>
+
+        <section id="scenes-panel" class="scenes-panel" role="tabpanel" aria-labelledby="scenes-tab" tabindex="0"
+                 data-preview-batch-size="__SCENE_PREVIEW_BATCH_SIZE__" data-preview-scene-limit="__SCENE_PREVIEW_SCENE_LIMIT__" hidden>
+          <div class="scenes-content">
+            <header class="panel-heading scenes-heading">
+              <div>
+                <p class="eyebrow" data-i18n="scenes.eyebrow">SCENES</p>
+                <h2 data-i18n="scenes.chooseScene">Choose a scene</h2>
+              </div>
+              <div class="scenes-toolbar">
+                <div id="scenes-recording" class="scenes-recording">
+                  <button id="scenes-recording-toggle" class="button scenes-recording-toggle" type="button">
+                    <span class="scenes-record-icon" aria-hidden="true"></span>
+                    <span class="scenes-recording-label">
+                      <span class="scenes-record-label" data-i18n="scenes.startRecording">Record</span>
+                      <span class="scenes-stop-label" data-i18n="scenes.stopRecording">Stop</span>
+                    </span>
+                  </button>
+                  <div class="scenes-recording-readout">
+                    <span id="scenes-recording-status" role="status"></span>
+                    <span id="scenes-recording-time" hidden></span>
+                  </div>
+                </div>
+                <details id="scenes-outputs" class="scenes-outputs">
+                  <summary class="button button--ghost">
+                    <span data-i18n="scenes.outputs">Outputs</span>
+                    <span class="scenes-chevron" aria-hidden="true"></span>
+                  </summary>
+                  <div class="scenes-output-options">
+                    <fieldset id="scenes-output-mode">
+                      <legend class="visually-hidden" data-i18n="scenes.outputs">Outputs</legend>
+                      <label>
+                        <input type="radio" name="scene-outputs" value="camera" autocomplete="off" checked>
+                        <span data-i18n="scenes.virtualCamera">Virtual camera</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="scene-outputs" value="both" autocomplete="off">
+                        <span data-i18n="scenes.cameraAndProjection">Virtual camera and projection</span>
+                      </label>
+                    </fieldset>
+                    <button id="scenes-camera-toggle" class="button button--ghost" type="button"></button>
+                  </div>
+                </details>
+              </div>
+            </header>
+            <p id="scenes-status" class="scenes-status" role="status" hidden></p>
+            <span id="scenes-selection-pending" data-i18n="scenes.switching" hidden>Switching</span>
+            <ul id="scenes-grid" class="scenes-grid"></ul>
+          </div>
         </section>
       </main>
 
@@ -344,6 +408,15 @@
         </div>
       </section>
     </div>
+
+    <dialog id="scenes-camera-confirm" class="scenes-dialog" aria-labelledby="scenes-confirm-title" aria-describedby="scenes-confirm-detail">
+      <h2 id="scenes-confirm-title" data-i18n="scenes.disableCamera">Turn off virtual camera</h2>
+      <p id="scenes-confirm-detail" data-i18n="scenes.disableRecordingDetail">Turning off the virtual camera will stop the recording.</p>
+      <form method="dialog" class="scenes-dialog-actions">
+        <button class="button button--secondary" type="submit" value="cancel" autofocus data-i18n="scenes.cancel">Cancel</button>
+        <button id="scenes-confirm-stop" class="button button--danger" type="button" data-i18n="scenes.confirmStop">Stop recording and turn off</button>
+      </form>
+    </dialog>
 
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
     <div id="assertive-status" class="visually-hidden" aria-live="assertive" aria-atomic="true"></div>

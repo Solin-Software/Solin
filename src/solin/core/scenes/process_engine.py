@@ -19,8 +19,11 @@ from uuid import uuid4
 
 from solin.core.scenes.engine import (
     DEFAULT_ENGINE_STARTUP_DEADLINE_MS,
+    REMOTE_SCENE_PREVIEWS_CHANNEL,
     SCENE_THUMBNAILS_CHANNEL,
+    is_remote_scene_preview_layout,
     is_scene_render_channel,
+    remote_scene_preview_atlas_height,
     MAXIMUM_OUTPUT_WINDOW_TARGETS,
     EngineHealthEvent,
     FrameEgressReadyEvent,
@@ -370,8 +373,11 @@ class _PendingRequest(_RequestIdentity):
     is_liveness_probe: bool
     converter: Callable[[SceneIpcEnvelope], object]
     future: Future[object]
-    is_camera_metadata: bool = False
+    is_background: bool = False
     is_media_open: bool = False
+
+    def accepts(self, envelope: SceneIpcEnvelope) -> bool:
+        return envelope.message_type in (self.expected_message_type, "error") and self.matches(envelope)
 
 
 @dataclass(frozen=True, slots=True)
@@ -417,7 +423,7 @@ class SubprocessSceneEngine:
         self._generation_failed = threading.Event()
         self._session_id = "not-started"
         self._process_generation = "not-started"
-        self._last_received_monotonic: float | None = None
+        self._last_control_progress_monotonic: float | None = None
         self._last_command_timeout_monotonic: float | None = None
         self._document_revision = 0
         self._heartbeat_request_id: str | None = None
@@ -930,6 +936,13 @@ class SubprocessSceneEngine:
             isinstance(scene_id, str) and scene_id for scene_id in scene_ids
         ):
             return _failed_future(TypeError("Invalid thumbnail scene ids"))
+        if channel_id == REMOTE_SCENE_PREVIEWS_CHANNEL and descriptor is not None and (
+            not is_remote_scene_preview_layout(len(scene_ids), cell_width, cell_height)
+            or descriptor.channel_id != channel_id
+            or descriptor.width != cell_width
+            or descriptor.height != remote_scene_preview_atlas_height(len(scene_ids), cell_height)
+        ):
+            return _failed_future(ValueError("Invalid remote scene preview atlas"))
         with self._lock:
             document_revision = self._document_revision
         return self._request(
@@ -1242,7 +1255,7 @@ class SubprocessSceneEngine:
             with self._lock:
                 self._process_generation = generation
                 self._generation_failed.clear()
-                self._last_received_monotonic = None
+                self._last_control_progress_monotonic = None
                 self._last_command_timeout_monotonic = None
                 self._heartbeat_request_id = None
             self._publish_health(SceneEngineStatus.STARTING, "engine_starting")
@@ -1307,7 +1320,7 @@ class SubprocessSceneEngine:
                 if self._stop_event.is_set():
                     break
                 self._ready = True
-                self._last_received_monotonic = self._monotonic()
+                self._last_control_progress_monotonic = self._monotonic()
                 start_future = self._start_future
                 if start_future is not None and not start_future.done():
                     start_future.set_result(capabilities)
@@ -1324,17 +1337,15 @@ class SubprocessSceneEngine:
                 if process.poll() is not None or self._generation_failed.is_set():
                     break
                 with self._lock:
-                    last_received = self._last_received_monotonic
-                command_deadline = self._command_liveness_deadline()
-                heartbeat_timed_out = (
-                    last_received is None
-                    or now - last_received > self._config.heartbeat_timeout_ms / 1000.0
-                )
-                if heartbeat_timed_out and (
-                    command_deadline is None or now > command_deadline
-                ):
-                    self._generation_failed.set()
-                    break
+                    last_progress = self._last_control_progress_monotonic
+                    command_deadline = self._command_liveness_deadline()
+                    heartbeat_timed_out = (
+                        last_progress is None
+                        or now - last_progress > self._config.heartbeat_timeout_ms / 1000.0
+                    )
+                    if heartbeat_timed_out and (command_deadline is None or now > command_deadline):
+                        self._generation_failed.set()
+                        break
                 if command_deadline is None and now >= next_heartbeat:
                     self._send_heartbeat()
                     next_heartbeat = now + self._config.heartbeat_interval_ms / 1000.0
@@ -1383,7 +1394,6 @@ class SubprocessSceneEngine:
         with self._lock:
             self._process = process
             self._shutdown_worker = None
-            self._last_received_monotonic = self._monotonic()
         return process
 
     def _read_stdout(self, process: subprocess.Popen[bytes], generation: str) -> None:
@@ -1434,7 +1444,6 @@ class SubprocessSceneEngine:
                 or envelope.process_generation != generation
             ):
                 return
-            self._last_received_monotonic = self._monotonic()
             process = self._process
             media_source = self._media_sources.get(envelope.request_id)
             if envelope.message_type in {
@@ -1453,6 +1462,11 @@ class SubprocessSceneEngine:
                     # sequence. It cannot consume a newer media OPEN.
                     if pending.is_media_open and not pending.matches(envelope):
                         return
+                    # Only correlated replies from the ordered control loop
+                    # prove progress. Frame events and worker replies can
+                    # continue while that loop is stalled.
+                    if not pending.is_background and pending.accepts(envelope):
+                        self._last_control_progress_monotonic = self._monotonic()
                     del self._pending[envelope.request_id]
         if envelope.message_type == "source_health":
             self._emit_event(_source_health_from_envelope(envelope))
@@ -1541,10 +1555,7 @@ class SubprocessSceneEngine:
 
     @staticmethod
     def _validate_response(envelope: SceneIpcEnvelope, pending: _PendingRequest) -> None:
-        if (
-            envelope.message_type not in {pending.expected_message_type, "error"}
-            or not pending.matches(envelope)
-        ):
+        if not pending.accepts(envelope):
             raise SceneIpcMessageError("Scene IPC response does not match its request")
 
     def _request(
@@ -1626,8 +1637,8 @@ class SubprocessSceneEngine:
                 is_liveness_probe=is_liveness_probe,
                 converter=cast(Callable[[SceneIpcEnvelope], object], converter),
                 future=result,
-                is_camera_metadata=message_type in {
-                    "list_local_cameras", "query_local_camera_modes",
+                is_background=message_type in {
+                    "list_local_cameras", "query_local_camera_modes", "set_idle_screen",
                 },
                 is_media_open=is_media_open,
             )
@@ -1728,7 +1739,7 @@ class SubprocessSceneEngine:
             ]
             pending_requests = [self._pending.pop(request_id) for request_id in expired]
             if any(
-                not pending.is_liveness_probe and not pending.is_camera_metadata
+                not pending.is_liveness_probe and not pending.is_background
                 for pending in pending_requests
             ):
                 self._last_command_timeout_monotonic = now
@@ -1747,8 +1758,8 @@ class SubprocessSceneEngine:
             if (
                 self._last_command_timeout_monotonic is not None
                 and (
-                    self._last_received_monotonic is None
-                    or self._last_received_monotonic
+                    self._last_control_progress_monotonic is None
+                    or self._last_control_progress_monotonic
                     <= self._last_command_timeout_monotonic
                 )
             ):
@@ -1759,7 +1770,7 @@ class SubprocessSceneEngine:
                 if (
                     pending.process_generation == self._process_generation
                     and not pending.is_liveness_probe
-                    and not pending.is_camera_metadata
+                    and not pending.is_background
                 )
             )
             oldest = min(
@@ -1951,7 +1962,7 @@ class SubprocessSceneEngine:
                 session_id=self._session_id,
                 process_generation=self._process_generation,
                 process_id=None if process is None else process.pid,
-                last_heartbeat_monotonic=self._last_received_monotonic,
+                last_heartbeat_monotonic=self._last_control_progress_monotonic,
                 restart_count=self._restart_count,
                 message=message,
             )

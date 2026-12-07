@@ -12,7 +12,8 @@ import {
 import { setupPwa } from "../../shared/scripts/pwa.js";
 import { formatDuration } from "./format.js";
 import { Renderer, announce, showToast } from "./renderer.js";
-import { Store, applyBootstrap } from "./state.js";
+import { ScenesPanel, canSendSceneCommand } from "./scenes-panel.js";
+import { Store, applyBootstrap, withScenes } from "./state.js";
 
 const api = new RemoteApi("/remote/media/api");
 const installButtons = ["login-install-button", "install-button"].map(
@@ -38,11 +39,17 @@ await initializeLocalization({
 
 const store = new Store();
 const renderer = new Renderer(store);
+const previewUrl = new URL(`${api.apiRoot}/scenes/previews`, window.location.href);
+previewUrl.protocol = previewUrl.protocol === "https:" ? "wss:" : "ws:";
+const scenesPanel = new ScenesPanel({ sendCommand: sendSceneCommand, previewUrl });
 let lastNonZeroVolume = 100;
 let recoveryPromise = null;
 let websocketSyncTimer = 0;
 
-store.subscribe((state, previous) => renderer.render(state, previous));
+store.subscribe((state, previous) => {
+  renderer.render(state, previous);
+  scenesPanel.render(state, previous);
+});
 
 const eventStream = new EventStream({
   wsPath: "/remote/media/api/ws",
@@ -212,6 +219,7 @@ function togglePassword() {
 async function handleLogout() {
   document.getElementById("logout-button").disabled = true;
   eventStream.close();
+  store.update({ connection: "connecting", pendingSceneCommand: null });
   try {
     await api.logout();
   } catch (error) {
@@ -224,15 +232,15 @@ async function handleLogout() {
   }
 }
 
-async function recover({ initial = false } = {}) {
+async function recover({ initial = false, reconnectOnFailure = true } = {}) {
   if (recoveryPromise) return recoveryPromise;
-  recoveryPromise = doRecover({ initial }).finally(() => {
+  recoveryPromise = doRecover({ initial, reconnectOnFailure }).finally(() => {
     recoveryPromise = null;
   });
   return recoveryPromise;
 }
 
-async function doRecover({ initial }) {
+async function doRecover({ initial, reconnectOnFailure }) {
   if (!navigator.onLine) {
     store.update({
       view: initial ? "login" : store.state.view,
@@ -246,9 +254,10 @@ async function doRecover({ initial }) {
   }
   try {
     const bootstrap = await api.bootstrap();
+    const receivedAt = performance.now();
     const catalog = await api.catalog();
     applyLocalization(bootstrap.profile);
-    applyBootstrap(store, { ...bootstrap, catalog });
+    applyBootstrap(store, { ...bootstrap, catalog }, receivedAt);
     eventStream.connect({ immediate: true });
     return true;
   } catch (error) {
@@ -260,11 +269,16 @@ async function doRecover({ initial }) {
       store.update({ view: "login", connection: "offline" });
       return false;
     }
+    // A session snapshot may have restored the connection during the HTTP request.
+    if (store.state.connection === "online") return false;
     store.update({
       connection: navigator.onLine ? "reconnecting" : "offline",
       catalogStatus: store.state.catalog.collections.length ? "ready" : "error",
       catalogError: error instanceof Error ? error.message : t("connection.failure"),
     });
+    if (reconnectOnFailure && navigator.onLine && store.state.view === "app") {
+      eventStream.reconnectNow();
+    }
     return false;
   }
 }
@@ -303,15 +317,21 @@ function focusSelectedCollection() {
   document.getElementById("library-panel").focus();
 }
 
+function availableTabs() {
+  const tabs = ["meetings", "playlists"];
+  if (store.state.scenes) tabs.push("scenes");
+  return tabs;
+}
+
 function selectTab(tab) {
-  if (!new Set(["playlists", "meetings"]).has(tab)) return;
+  if (!availableTabs().includes(tab)) return;
   store.update({ activeTab: tab, mobileView: "list" });
 }
 
 function handleTabKeydown(event) {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
-  const tabs = ["meetings", "playlists"];
+  const tabs = availableTabs();
   const current = tabs.indexOf(store.state.activeTab);
   let target = current;
   if (event.key === "ArrowRight") target = (current + 1) % tabs.length;
@@ -442,9 +462,9 @@ function findCatalogNode(nodes, nodeId) {
   return null;
 }
 
-async function postCommandWithAuthenticationRecovery(command) {
+async function postCommandWithAuthenticationRecovery(command, post = (request) => api.command(request)) {
   try {
-    return await api.command(command);
+    return await post(command);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 403) throw error;
     const recovered = await recover();
@@ -455,7 +475,53 @@ async function postCommandWithAuthenticationRecovery(command) {
         retryable: true,
       });
     }
-    return api.command(command);
+    return post(command);
+  }
+}
+
+async function sendSceneCommand(fields) {
+  const state = store.state;
+  if (!canSendSceneCommand(state, fields)) return;
+  const { contextId, revision } = state.scenes;
+  const command = { ...fields, commandId: newUuid(), contextId, revision };
+  const isCurrent = () => store.state.pendingSceneCommand === command.commandId;
+  store.update({ pendingSceneCommand: command.commandId });
+
+  try {
+    const result = await postCommandWithAuthenticationRecovery(command, (request) => {
+      if (!isCurrent()) return null;
+      if (store.state.scenes.revision !== revision) {
+        throw new ApiError("", { code: "scenes_stale" });
+      }
+      return api.command(request, "/scenes/commands");
+    });
+    if (!isCurrent() || result === null) return;
+    if (result?.commandId !== command.commandId || typeof result.ok !== "boolean") {
+      throw new ApiError(t("api.invalidResponse"), { code: "invalid_response" });
+    }
+    if (!result.ok) {
+      throw new ApiError(t("command.notCompleted"), { code: result.error?.code });
+    }
+  } catch (error) {
+    if (!isCurrent()) return;
+    if (isUnauthorized(error)) {
+      showLogin({ expired: true });
+    } else if (error.code === "scenes_stale") {
+      showToast(t("scenes.stale"), "info");
+      if (store.state.scenes.revision === revision) await recover();
+    } else if (error.code === "command_in_progress") {
+      showToast(t("scenes.commandInProgress"), "info");
+    } else {
+      const message = {
+        blocked: "command.protected",
+        not_found: "scenes.unavailable",
+        unavailable: "scenes.unavailable",
+        failed: "scenes.commandFailed",
+      }[error.code] ?? "command.sendFailed";
+      showToast(t(message), "error");
+    }
+  } finally {
+    if (isCurrent()) store.update({ pendingSceneCommand: null });
   }
 }
 
@@ -504,6 +570,8 @@ function handleRemoteEvent(message) {
     if (playback?.playbackRevision >= state.playback.playbackRevision) {
       store.update({ playback });
     }
+  } else if (message.type === "scenes.snapshot" && message.payload) {
+    store.update((current) => withScenes(current, message.payload));
   } else if (message.type === "profile.snapshot") {
     const profile = message.payload ?? {};
     applyLocalization(profile);
@@ -545,6 +613,7 @@ function applyWebsocketSessionSnapshot(message) {
       snapshot.currentMeetingWeekStart || store.state.currentMeetingWeekStart,
     catalog: snapshot.catalog,
     playback: snapshot.playback,
+    ...withScenes(store.state, snapshot.scenes, message.serverInstanceId || store.state.serverInstanceId),
     connection: "online",
     catalogStatus: "ready",
     catalogError: null,
@@ -571,7 +640,8 @@ function handleConnectionStatus(status) {
   }
   if (status === "authentication-check") {
     clearWebsocketSync();
-    recover();
+    // The event stream already scheduled a reconnect with backoff.
+    recover({ reconnectOnFailure: false });
     return;
   }
   if (status === "syncing") {

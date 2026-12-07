@@ -610,6 +610,7 @@ RemoteCommand: TypeAlias = (
 class CommandErrorCode(StrEnum):
     CATALOG_STALE = "catalog_stale"
     PLAYBACK_STALE = "playback_stale"
+    SCENES_STALE = "scenes_stale"
     BLOCKED = "blocked"
     NOT_FOUND = "not_found"
     UNAVAILABLE = "unavailable"

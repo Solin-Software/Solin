@@ -17,8 +17,10 @@ remote-control switch and per-service toggles:
 
 - **Media (`/remote/media/` — Solin Media):** Authenticated browsing of meeting trees,
   playlists, and linked folders, with live playback state and transport controls (play, pause,
-  resume, seek, volume, previous/next, and stop). Filesystem paths, media URLs, and catalog
-  editing are never exposed.
+  resume, seek, volume, previous/next, and stop). The **Scenes** tab routes the active
+  scene profile to Projection and Virtual camera, controls the virtual camera, and starts
+  or stops Program recording with the desktop settings. Filesystem paths, media URLs,
+  and catalog editing are never exposed.
 - **Timer (`/remote/timer/` — Solin Timer):** Fullscreen-first live clock and active part
   accessible without signing in. The authenticated workspace runs and edits meeting and
   custom schedules according to server-authoritative capabilities. The authenticated
@@ -62,6 +64,13 @@ authenticated devices grouped by scope, allowing per-device or global session re
 interrupting projection or the running timer.
 
 ## Protocol reference
+
+The Media remote ships with two code-level flags enabled. `MEDIA_REMOTE_ALLOW_SCENES`
+controls availability of the Scenes workspace and its API. `MEDIA_REMOTE_SCENE_PREVIEWS`
+controls whether scenes include live previews. Media shows only Virtual camera controls
+when the page opens. The Outputs menu can add Projection controls for the open page or
+turn the virtual camera on or off. Switching off the virtual camera while recording
+requires confirmation and finalizes the recording.
 
 Custom schedule management is enabled for authenticated timer controllers by default.
 Changing pacing settings remotely requires a separate capability.

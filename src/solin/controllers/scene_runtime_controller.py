@@ -233,6 +233,7 @@ class _PendingThumbnailFeed:
     process_generation: str
     request_id: str
     sequence: int
+    on_complete: Callable[[SceneEngineAck | None], None] | None
 
 
 def content_category_for_projection(state: Mapping[str, Any]) -> ContentCategory:
@@ -1055,6 +1056,7 @@ class SceneRuntimeController(QObject):
         cell_height: int,
         *,
         channel_id: str = SCENE_THUMBNAILS_CHANNEL,
+        on_complete: Callable[[SceneEngineAck | None], None] | None = None,
     ) -> bool:
         """Point the engine at a scene-render feed: the card atlas or a scene window.
 
@@ -1063,6 +1065,10 @@ class SceneRuntimeController(QObject):
 
         Returns False when there is no engine to tell yet, so the caller knows to
         try again rather than assuming the engine heard it.
+
+        A caller supplying ``on_complete`` owns retries. It receives the matching
+        ACK on the Qt thread, or None when the result is uncertain. Engine loss
+        or a superseding request ends tracking without invoking the callback.
 
         Sent as its own command rather than through the snapshot: a hydrate
         rebuilds the whole scene graph (and reopens cameras), which is far too
@@ -1077,7 +1083,7 @@ class SceneRuntimeController(QObject):
             return False
         pending = _PendingThumbnailFeed(
             channel_id, requested, descriptor, int(cell_width), int(cell_height),
-            self._process_generation, self._request_id_factory(), self._next_sequence(),
+            self._process_generation, self._request_id_factory(), self._next_sequence(), on_complete,
         )
         self._send_thumbnail_feed(engine, pending)
         return True
@@ -1085,7 +1091,7 @@ class SceneRuntimeController(QObject):
     def _send_thumbnail_feed(
         self, engine: SceneEngine, pending: _PendingThumbnailFeed, *, retry: bool = False,
     ) -> None:
-        if pending.scene_ids:
+        if pending.scene_ids or pending.on_complete is not None:
             self._pending_thumbnail_feeds[pending.channel_id] = pending
         self._track_future(
             engine.set_thumbnail_egress(
@@ -1093,7 +1099,7 @@ class SceneRuntimeController(QObject):
                 request_id=pending.request_id, sequence=pending.sequence,
                 deadline_ms=_TAKE_DEADLINE_MS, channel_id=pending.channel_id,
             ),
-            "thumbnail_egress", pending, queued=retry,
+            "thumbnail_egress", pending, queued=retry or pending.on_complete is not None,
         )
 
     def _set_accepted_thumbnail_scenes(self, channel_id: str, scene_ids: tuple[str, ...]) -> None:
@@ -1129,14 +1135,16 @@ class SceneRuntimeController(QObject):
         accepted = ack is not None and ack.applied
         closing = ack is not None and not ack.applied and ack.error_code == THUMBNAIL_FEED_CLOSING
         timed_out = isinstance(error, SceneEngineRequestTimeoutError)
-        if not (closing or timed_out):
+        if context.on_complete is not None or not (closing or timed_out):
             del self._pending_thumbnail_feeds[channel_id]
         if not accepted:
             detail = result.error_code if isinstance(result, SceneEngineAck) else type(error).__name__
             log.debug("Scene thumbnail subscription failed (%s)", detail)
         scene_ids = context.scene_ids if accepted and not camera_still_camera_id(channel_id) else ()
         self._set_accepted_thumbnail_scenes(channel_id, scene_ids)
-        if closing:
+        if context.on_complete is not None:
+            context.on_complete(ack)
+        elif closing:
             QTimer.singleShot(_THUMBNAIL_FEED_RETRY_MS, self, lambda: self._retry_thumbnail_feed(context))
         elif timed_out:
             # A lost ACK leaves attachment uncertain. Replay with a fresh deadline.

@@ -49,6 +49,7 @@ export class Renderer {
     this.loginView = byId("login-view");
     this.appShell = byId("app-shell");
     this.workspace = byId("main-content");
+    this.tabs = this.appShell.querySelectorAll(".tab-list [data-tab]");
     this.libraryContent = byId("library-content");
     this.treeContent = byId("tree-content");
     this.treeToolbar = byId("tree-toolbar");
@@ -72,6 +73,11 @@ export class Renderer {
     const meetingWeekChanged =
       state.currentMeetingWeekStart !== previous?.currentMeetingWeekStart;
     const tabChanged = state.activeTab !== previous?.activeTab;
+    const scenesAvailabilityChanged = Boolean(state.scenes) !== Boolean(previous?.scenes);
+    const sceneCount = state.scenes?.scenes.length ?? 0;
+    if (sceneCount !== previous?.scenes?.scenes.length || profileChanged) {
+      this.#setCount("scenes-count", sceneCount, "count.scene");
+    }
     const selectionChanged = state.selected !== previous?.selected;
     const mobileChanged = state.mobileView !== previous?.mobileView;
     const statusChanged =
@@ -87,6 +93,7 @@ export class Renderer {
     if (
       catalogChanged ||
       tabChanged ||
+      scenesAvailabilityChanged ||
       selectionChanged ||
       mobileChanged ||
       statusChanged ||
@@ -94,8 +101,8 @@ export class Renderer {
       profileChanged ||
       meetingWeekChanged
     ) {
-      this.#renderNavigation(state);
-      this.#renderLibrary(state);
+      this.#renderNavigation(state, previous);
+      if (state.activeTab !== "scenes") this.#renderLibrary(state);
     }
     if (
       catalogChanged ||
@@ -108,7 +115,7 @@ export class Renderer {
       profileChanged ||
       meetingWeekChanged
     ) {
-      this.#renderTree(state);
+      if (state.activeTab !== "scenes") this.#renderTree(state);
     }
     if (
       state.playback !== previous?.playback ||
@@ -159,15 +166,21 @@ export class Renderer {
       state.view !== "login" || !["offline", "reconnecting"].includes(state.connection);
   }
 
-  #renderNavigation(state) {
-    for (const tab of ["playlists", "meetings"]) {
-      const button = byId(`${tab}-tab`);
-      const active = state.activeTab === tab;
+  #renderNavigation(state, previous) {
+    const scenesTab = byId("scenes-tab");
+    const restoreTabFocus = !state.scenes && previous?.activeTab === "scenes" &&
+      (document.activeElement === scenesTab || byId("scenes-panel").contains(document.activeElement));
+    scenesTab.hidden = !state.scenes;
+    for (const button of this.tabs) {
+      const active = state.activeTab === button.dataset.tab;
       button.setAttribute("aria-selected", String(active));
       button.tabIndex = active ? 0 : -1;
     }
-    const panel = byId("library-panel");
-    panel.setAttribute("aria-labelledby", `${state.activeTab}-tab`);
+    const showScenes = state.activeTab === "scenes";
+    this.libraryPanel.hidden = showScenes;
+    this.treePanel.hidden = showScenes;
+    this.libraryPanel.setAttribute("aria-labelledby", `${showScenes ? "meetings" : state.activeTab}-tab`);
+    if (restoreTabFocus) byId(`${state.activeTab}-tab`).focus();
     this.workspace.dataset.mobileView = state.mobileView;
     this.#applyMobilePanelState(state);
 

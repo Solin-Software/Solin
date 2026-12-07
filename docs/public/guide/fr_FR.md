@@ -271,6 +271,9 @@ Solin Media et Solin Timer fonctionnent dans le navigateur. Vous pouvez les inst
 4. **Contrôler la projection actuelle**
 
    Dans **Solin Media**, les commandes de lecture restent synchronisées avec Solin. Utilisez-les pour mettre en pause, reprendre, avancer ou reculer dans les médias compatibles, régler le son ou arrêter la projection.
+5. **Contrôler les scènes et l’enregistrement**
+
+   Ouvrez **Scènes** pour choisir une scène pour la caméra virtuelle. Utilisez le menu des sorties pour ajouter les commandes de projection ou activer et désactiver la caméra virtuelle. Le bouton d’enregistrement se trouve au-dessus des scènes. Le fichier est enregistré sur l’ordinateur qui exécute Solin.
 
 <!-- callout -->
 

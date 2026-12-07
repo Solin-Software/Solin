@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -7,7 +8,9 @@ from unittest.mock import Mock
 import pytest
 
 from solin.core.scenes import libobs_sidecar
-from solin.core.scenes.engine import SCENE_THUMBNAILS_CHANNEL, camera_still_channel, scene_window_channel
+from solin.core.scenes.engine import (
+    REMOTE_SCENE_PREVIEWS_CHANNEL, SCENE_THUMBNAILS_CHANNEL, camera_still_channel, scene_window_channel,
+)
 from solin.core.scenes.ipc_protocol import SceneIpcEnvelope
 from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
 
@@ -116,6 +119,29 @@ def test_requests_without_a_channel_still_address_the_card_atlas() -> None:
     assert [call[1] for call in cards.configured] == [("a", "b"), ()]
     assert cards.shutdowns == 0  # the atlas outlives a closed panel
     assert created == []
+
+
+def test_expired_remote_atlas_attach_cannot_replace_the_feed_and_detach_still_runs() -> None:
+    engine, cards, _ = _engine()
+    feed = _Feed()
+    factory = Mock(return_value=feed)
+    engine._remote_preview_factory = factory
+    channel = REMOTE_SCENE_PREVIEWS_CHANNEL
+    payload = _feed_payload(channel, ("visible",))
+    payload.update(
+        cell_width=256, cell_height=144,
+        thumbnail_egress={"channel_id": channel, "generation": 1, "width": 256, "height": 144},
+    )
+    request = _request(payload)
+    assert engine._handle_set_thumbnail_egress(request).payload["applied"]
+    expired = replace(request, deadline_monotonic_ms=1, payload={**payload, "scene_ids": ["obsolete"]})
+    assert engine._handle_set_thumbnail_egress(expired).payload["error_code"] == "deadline_exceeded"
+    assert feed.scene_ids == ("visible",)
+    assert len(feed.configured) == 1
+
+    detach = replace(expired, payload=_feed_payload(channel, cleared=True))
+    assert engine._handle_set_thumbnail_egress(detach).payload["applied"]
+    assert engine._scene_render_feeds() == (cards,)
 
 
 @pytest.mark.parametrize("channel", ["program", "scene-window:", "scene-window:\n", 42])

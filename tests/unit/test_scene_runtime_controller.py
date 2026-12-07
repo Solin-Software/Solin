@@ -5655,6 +5655,197 @@ def test_thumbnail_subscription_retries_while_previous_feed_is_closing(request, 
     assert not engine.takes
 
 
+@pytest.mark.parametrize("failure", ["allocation", "rejection", "persistent rejection"])
+def test_remote_preview_recovers_same_demand_after_transient_failure(request, monkeypatch, failure):
+    from solin.controllers import remote_scene_previews
+    from solin.core.remote_control.media.scene_previews import ScenePreviewDemand
+
+    engine = _Engine()
+    _documents, _runtime, runtime = _runtime_controller(request, engine, _Projection(), request_ids=())
+    runtime.start_engine()
+    preview = remote_scene_previews.RemoteScenePreviewController(runtime, runtime)
+    desired = ScenePreviewDemand(1, (CAMERA_SCENE_ID,))
+
+    def cleanup():
+        nonlocal desired
+        desired = ScenePreviewDemand(2)
+        preview.stop()
+
+    request.addfinalizer(cleanup)
+    monkeypatch.setattr(preview.hub, "take_demand", lambda: desired)
+    original = engine.set_thumbnail_egress
+    native = []
+    detached = []
+
+    def configure(descriptor, *args, **options):
+        result = original(descriptor, *args, **options)
+        if descriptor is not None:
+            native.append(descriptor)
+            if failure == "persistent rejection" or failure == "rejection" and len(native) == 1:
+                rejected: Future[SceneEngineAck] = Future()
+                rejected.set_result(replace(result.result(), applied=False, error_code="thumbnail_egress_failed"))
+                return rejected
+        else:
+            detached.append(True)
+        return result
+
+    reader_factory = remote_scene_previews.SharedFrameChannelReader
+    allocations = []
+
+    def allocate(*args, **kwargs):
+        allocations.append(args)
+        if failure == "allocation" and len(allocations) == 1:
+            raise OSError("injected pressure on shared memory")
+        return reader_factory(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "set_thumbnail_egress", configure)
+    monkeypatch.setattr(remote_scene_previews, "SharedFrameChannelReader", allocate)
+    monkeypatch.setattr(remote_scene_previews, "_RETRY_DELAYS_MS", (5, 10))
+    preview.set_context("preview-context", desired.scene_ids, True)
+    if failure == "persistent rejection":
+        wait_until(lambda: bool(detached), description="detach after exhausting preview retries")
+        for _ in range(5):
+            preview._demand_changed.emit()
+            QCoreApplication.processEvents()
+        assert len(native) == 3
+    else:
+        wait_until(lambda: len(native) == (1 if failure == "allocation" else 2),
+                   description="retry the same remote preview demand")
+
+
+@pytest.mark.parametrize("outcome", ["accepted", "timed out", "engine stopped"])
+def test_remote_preview_keeps_the_in_flight_mapping_and_coalesces_latest_selection(
+    request, monkeypatch, outcome,
+):
+    from multiprocessing.shared_memory import SharedMemory
+
+    from solin.controllers.remote_scene_previews import RemoteScenePreviewController
+    from solin.core.remote_control.media.scene_previews import ScenePreviewDemand
+
+    engine = _Engine()
+    _documents, _runtime, runtime = _runtime_controller(request, engine, _Projection(), request_ids=())
+    runtime.start_engine()
+    preview = RemoteScenePreviewController(runtime, runtime)
+    desired = ScenePreviewDemand(1, (CAMERA_SCENE_ID,))
+
+    def cleanup():
+        nonlocal desired
+        desired = ScenePreviewDemand(23)
+        preview.stop()
+
+    request.addfinalizer(cleanup)
+    monkeypatch.setattr(preview.hub, "take_demand", lambda: desired)
+    native = []
+
+    def configure(descriptor, scenes, *_args, **options):
+        response: Future[SceneEngineAck] = Future()
+        native.append((descriptor, scenes, response, engine._ack(options["request_id"], options["sequence"], 0)))
+        return response
+
+    monkeypatch.setattr(engine, "set_thumbnail_egress", configure)
+    preview.set_context("preview-context", (CAMERA_SCENE_ID, CONTENT_SCENE_ID), True)
+    old, _, first, accepted = native[0]
+    for generation in range(2, 22):
+        desired = ScenePreviewDemand(generation, (CONTENT_SCENE_ID,) if generation % 2 else (CAMERA_SCENE_ID,))
+        preview._demand_changed.emit()
+        QCoreApplication.processEvents()
+
+    probe = SharedMemory(name=old.handle_token, track=False)
+    probe.close()
+    assert len(native) == 1
+    if outcome == "engine stopped":
+        runtime.stop_engine()
+        first.set_result(accepted)
+        QCoreApplication.processEvents()
+        assert len(native) == 1
+        with pytest.raises(FileNotFoundError):
+            SharedMemory(name=old.handle_token, track=False)
+        return
+
+    request_count = 2
+    if outcome == "timed out":
+        first.set_exception(SceneEngineRequestTimeoutError("preview timed out"))
+        wait_until(lambda: len(native) == 2, description="detach after uncertain attach")
+        assert native[-1][0] is None
+        probe = SharedMemory(name=old.handle_token, track=False)
+        probe.close()
+        native[-1][2].set_result(native[-1][3])
+        request_count += 1
+    else:
+        first.set_result(accepted)
+    wait_until(lambda: len(native) == request_count, description="attach latest remote preview demand")
+    assert native[-1][1] == desired.scene_ids
+    with pytest.raises(FileNotFoundError):
+        SharedMemory(name=old.handle_token, track=False)
+    native[-1][2].set_result(native[-1][3])
+    desired = ScenePreviewDemand(22)
+    preview.stop()
+    wait_until(lambda: len(native) == request_count + 1, description="detach after pending attach settles")
+    assert native[-1][0] is None
+    native[-1][2].set_result(native[-1][3])
+
+
+@pytest.mark.parametrize("subscribe_during_detach", [True, False])
+def test_remote_preview_can_attach_after_unacknowledged_detach(
+    request, monkeypatch, subscribe_during_detach,
+):
+    from multiprocessing.shared_memory import SharedMemory
+
+    from solin.controllers import remote_scene_previews
+    from solin.core.remote_control.media.scene_previews import ScenePreviewDemand
+
+    engine = _Engine()
+    _documents, _runtime, runtime = _runtime_controller(request, engine, _Projection(), request_ids=())
+    runtime.start_engine()
+    preview = remote_scene_previews.RemoteScenePreviewController(runtime, runtime)
+    request.addfinalizer(runtime.stop_engine)
+    desired = ScenePreviewDemand(1, (CAMERA_SCENE_ID,))
+    monkeypatch.setattr(preview.hub, "take_demand", lambda: desired)
+    monkeypatch.setattr(remote_scene_previews, "_RETRY_DELAYS_MS", (5, 10))
+    native = []
+
+    def configure(descriptor, scenes, *_args, **options):
+        response: Future[SceneEngineAck] = Future()
+        native.append((descriptor, scenes, response, engine._ack(options["request_id"], options["sequence"], 0)))
+        return response
+
+    monkeypatch.setattr(engine, "set_thumbnail_egress", configure)
+    preview.set_context("preview-context", (CAMERA_SCENE_ID, CONTENT_SCENE_ID), True)
+    old, _, initial, _ = native[0]
+    desired = ScenePreviewDemand(2)
+    preview._demand_changed.emit()
+    initial.set_exception(SceneEngineRequestTimeoutError("preview attach timed out"))
+    wait_until(lambda: len(native) == 2, description="detach an unconfirmed preview")
+
+    if subscribe_during_detach:
+        desired = ScenePreviewDemand(3, (CONTENT_SCENE_ID,))
+        preview._demand_changed.emit()
+    detach_count = 1 if subscribe_during_detach else 3
+    for index in range(1, detach_count + 1):
+        wait_until(lambda index=index: len(native) > index, description="send preview detach")
+        descriptor, _, result, _ = native[index]
+        assert descriptor is None
+        result.set_exception(SceneEngineRequestTimeoutError("preview detach timed out"))
+        QCoreApplication.processEvents()
+
+    if not subscribe_during_detach:
+        # The process may finish the detach; the expired future cannot carry its ACK.
+        desired = ScenePreviewDemand(3, (CONTENT_SCENE_ID,))
+        preview._demand_changed.emit()
+    wait_until(lambda: len(native) >= detach_count + 2, description="attach the new scene demand")
+    new, scenes, attached, ack = native[detach_count + 1]
+    assert new is not None and scenes == (CONTENT_SCENE_ID,)
+    assert new.handle_token != old.handle_token
+    probe = SharedMemory(name=old.handle_token, track=False)
+    probe.close()
+
+    attached.set_result(ack)
+    _deliver_controller_results(runtime)
+    with pytest.raises(FileNotFoundError):
+        SharedMemory(name=old.handle_token, track=False)
+    assert runtime.content_ingress_required
+
+
 def test_closed_frame_route_reuses_published_content_for_thumbnail_feed(request) -> None:
     projection = _Projection()
     engine = _Engine()

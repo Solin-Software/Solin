@@ -28,6 +28,15 @@ from solin.core.remote_control.media.http import (
     MediaRemoteDependencies,
     MediaRemoteHttpModule,
 )
+from solin.core.remote_control.media.scenes import (
+    RemoteScenesSnapshot,
+    RemoteScenesState,
+    SceneCommand,
+    SceneOutputSnapshot,
+    SceneRecordingSnapshot,
+    SceneRemoteOperations,
+    VirtualCameraSnapshot,
+)
 from solin.core.remote_control.media.state import (
     ProjectionCommandSession,
     RemoteControlStateStore,
@@ -212,6 +221,7 @@ async def _harness(
     collection_thumbnail_handler: Any | None = None,
     localization_provider: Any | None = None,
     installation_id: str = "installation-1",
+    scenes: SceneRemoteOperations | None = None,
 ) -> _Harness:
     media_assets = tmp_path / "media_assets"
     media_assets.mkdir()
@@ -304,6 +314,7 @@ async def _harness(
             profile_id="profile-1",
             profile_name="Sala principal",
             meeting_week_start=lambda: date(2026, 7, 13),
+            scenes=scenes,
         )
     )
     timer_module = TimerRemoteHttpModule(
@@ -628,6 +639,7 @@ def test_login_bootstrap_and_idempotent_command_flow(tmp_path: Path) -> None:
             assert bootstrap.status == 200
             bootstrap_payload = await bootstrap.json()
             assert bootstrap_payload["csrfToken"] == csrf_token
+            assert "scenes" not in bootstrap_payload
             assert bootstrap_payload["profile"]["name"] == "Sala principal"
             assert bootstrap_payload["profile"]["locale"] == "pt-BR"
             assert bootstrap_payload["profile"]["messages"] == {
@@ -642,6 +654,10 @@ def test_login_bootstrap_and_idempotent_command_flow(tmp_path: Path) -> None:
                 "X-CSRF-Token": csrf_token,
                 **cookie,
             }
+            missing_route = await harness.client.post(
+                "/remote/media/api/scenes/commands", headers=headers, json={}
+            )
+            assert missing_route.status in {404, 405}
             first = await harness.client.post(
                 "/remote/media/api/commands",
                 headers=headers,
@@ -657,6 +673,79 @@ def test_login_bootstrap_and_idempotent_command_flow(tmp_path: Path) -> None:
             assert (await first.json())["ok"] is True
             assert (await replay.json())["ok"] is True
             assert len(harness.commands) == 1
+        finally:
+            await harness.client.close()
+
+    asyncio.run(scenario())
+
+
+def test_scene_commands_are_scoped_versioned_and_idempotent(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        context_id = str(uuid.uuid4())
+        initial = RemoteScenesSnapshot(
+            context_id=context_id,
+            revision=0,
+            engine_status="ready",
+            preview_enabled=False,
+            scenes=(("lobby", "Lobby"),),
+            projection=SceneOutputSnapshot(None, None, True),
+            virtual_camera=VirtualCameraSnapshot(
+                SceneOutputSnapshot(None, None, False), False, "stopped", True
+            ),
+            recording=SceneRecordingSnapshot("idle", True, False, False, None, None),
+        )
+        state = RemoteScenesState(initial)
+        commands: list[SceneCommand] = []
+
+        async def execute(command, authorized):
+            assert authorized()
+            commands.append(command)
+            state.update(replace(initial, projection=SceneOutputSnapshot("lobby", "lobby", True)))
+
+        harness = await _harness(tmp_path, scenes=SceneRemoteOperations(state, execute))
+        try:
+            origin = {"Host": _HOST, "Origin": _ORIGIN}
+            path = "/remote/media/api/scenes/commands"
+            command = {
+                "commandId": str(uuid.uuid4()),
+                "type": "select_scene",
+                "contextId": context_id,
+                "revision": 0,
+                "output": "projection",
+                "sceneId": "lobby",
+            }
+            denied = await harness.client.post(path, headers=origin, json=command)
+            assert denied.status == 403
+            login = await harness.client.post(
+                "/remote/media/api/auth/login",
+                headers=origin,
+                json={"username": "operator", "password": "correct horse battery staple"},
+            )
+            bootstrap = await login.json()
+            assert bootstrap["scenes"]["contextId"] == context_id
+            assert bootstrap["scenes"]["previewEnabled"] is False
+            cookie = login.cookies[MEDIA_SESSION_COOKIE_NAME].value
+            headers = {**origin, "Cookie": f"{MEDIA_SESSION_COOKIE_NAME}={cookie}"}
+            async with harness.client.ws_connect("/remote/media/api/ws", headers=headers) as remote:
+                baseline = await remote.receive_json(timeout=2)
+                assert baseline["payload"]["scenes"]["revision"] == 0
+                headers["X-CSRF-Token"] = bootstrap["csrfToken"]
+                invalid = await harness.client.post(
+                    path, headers=headers, json={**command, "executeOnBoth": True}
+                )
+                assert invalid.status == 400
+                success = await harness.client.post(path, headers=headers, json=command)
+                assert (await success.json())["ok"]
+                update = await remote.receive_json(timeout=2)
+                assert update["type"] == "scenes.snapshot"
+                assert update["payload"]["outputs"]["projection"]["appliedSceneId"] == "lobby"
+                replay = await harness.client.post(path, headers=headers, json=command)
+                assert (await replay.json())["ok"]
+                stale = await harness.client.post(
+                    path, headers=headers, json={**command, "commandId": str(uuid.uuid4())}
+                )
+                assert (await stale.json())["error"]["code"] == "scenes_stale"
+                assert len(commands) == 1
         finally:
             await harness.client.close()
 

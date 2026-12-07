@@ -16,6 +16,21 @@ class TimerRemoteHandAlertPolicy(StrEnum):
     DISABLED = "disabled"
 
 
+MEDIA_REMOTE_ALLOW_SCENES: Final[bool] = True
+MEDIA_REMOTE_SCENE_PREVIEWS: Final[bool] = True
+
+
+@dataclass(frozen=True, slots=True)
+class MediaRemoteFeatureFlags:
+    """Capabilities of the authenticated Media remote."""
+
+    allow_scenes: bool = MEDIA_REMOTE_ALLOW_SCENES
+    scene_previews: bool = MEDIA_REMOTE_SCENE_PREVIEWS
+
+
+DEFAULT_MEDIA_REMOTE_FEATURE_FLAGS: Final = MediaRemoteFeatureFlags()
+
+
 TIMER_REMOTE_REQUIRE_CREDENTIALS: Final[bool] = True
 TIMER_REMOTE_ALLOW_SCHEDULE_STRUCTURE_EDITS: Final[bool] = True
 TIMER_REMOTE_ALLOW_CUSTOM_SCHEDULES: Final[bool] = True

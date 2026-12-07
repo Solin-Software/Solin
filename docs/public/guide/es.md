@@ -271,6 +271,9 @@ Solin Media y Solin Timer funcionan en el navegador. Puede instalarlas por separ
 4. **Controlar la proyección actual**
 
    En **Solin Media**, los controles de reproducción se mantienen sincronizados con Solin. Úselos para pausar, reanudar, avanzar o retroceder en el contenido compatible, ajustar el audio o detener la proyección.
+5. **Controlar las escenas y la grabación**
+
+   Abra **Escenas** para seleccionar una escena para la cámara virtual. Use el menú de salidas para añadir los controles de proyección o encender y apagar la cámara virtual. El botón de grabación está encima de las escenas. El archivo se guarda en el equipo donde se ejecuta Solin.
 
 <!-- callout -->
 

@@ -34,6 +34,7 @@ _SHELL_REVISION_DOMAIN: Final = b"solin-remote-shell-revision-v1\0"
 _SHELL_REVISION_PLACEHOLDER: Final = "__SOLIN_REMOTE_SHELL_REVISION__"
 _SHELL_RESOURCES_PLACEHOLDER: Final = "__SOLIN_REMOTE_SHELL_RESOURCES__"
 _TIMER_SPRITE_PLACEHOLDER: Final = b"<!-- __SOLIN_TIMER_SPRITE__ -->"
+_MEDIA_SPRITE_PLACEHOLDER: Final = b"<!-- __SOLIN_MEDIA_SPRITE__ -->"
 _INDEX_ASSET_REFERENCE: Final = re.compile(
     r'(?P<prefix>\b(?:href|src)=")(?P<rel>\./|\.\./shared/)(?P<path>[^"?#]+)(?P<suffix>[^"]*")'
 )
@@ -41,6 +42,15 @@ _INDEX_ASSET_REFERENCE: Final = re.compile(
 
 class _HashWriter(Protocol):
     def update(self, data: bytes, /) -> None: ...
+
+
+def _icon_symbol(key: str, svg: str) -> str:
+    match = re.fullmatch(r'<svg(?P<attrs>[^>]*)>(?P<body>.*)</svg>', svg, flags=re.DOTALL)
+    namespace = ' xmlns="http://www.w3.org/2000/svg"'
+    if match is None or match.group("attrs").count(namespace) != 1:
+        raise ValueError(f"Invalid canonical SVG: {key}")
+    attrs = match.group("attrs").replace(namespace, "")
+    return f'<symbol id="icon-{key}"{attrs}>{match.group("body")}</symbol>'
 
 
 class RemoteControlWebAssets:
@@ -88,7 +98,8 @@ class RemoteControlWebAssets:
         if normalized_url_prefix == "/":
             raise ValueError("Remote-control URL prefix cannot be empty")
 
-        index_template = self._render_timer_sprite(self._read_required(resolved_root / _INDEX_NAME))
+        index_template = self._read_required(resolved_root / _INDEX_NAME)
+        index_template = self._render_media_template(self._render_timer_sprite(index_template))
         worker_root = resolved_shared_root or resolved_root
         worker_template = self._read_required(worker_root / _SERVICE_WORKER_NAME)
 
@@ -193,21 +204,27 @@ class RemoteControlWebAssets:
             "export": ICON_EXPORT,
             "sliders": ICON_SLIDERS,
         }
-        for key, svg in glyphs.items():
-            match = re.fullmatch(
-                r'<svg(?P<attrs>[^>]*)>(?P<body>.*)</svg>',
-                svg,
-                flags=re.DOTALL,
-            )
-            namespace = ' xmlns="http://www.w3.org/2000/svg"'
-            if match is None or match.group("attrs").count(namespace) != 1:
-                raise ValueError(f"Invalid canonical Timer SVG: {key}")
-            attrs = match.group("attrs").replace(namespace, "")
-            symbols.append(
-                f'<symbol id="icon-{key}"{attrs}>'
-                f'{match.group("body")}</symbol>'
-            )
+        symbols.extend(_icon_symbol(key, svg) for key, svg in glyphs.items())
         return template.replace(_TIMER_SPRITE_PLACEHOLDER, "\n        ".join(symbols).encode())
+
+    @staticmethod
+    def _render_media_template(template: bytes) -> bytes:
+        if _MEDIA_SPRITE_PLACEHOLDER not in template:
+            return template
+        if template.count(_MEDIA_SPRITE_PLACEHOLDER) != 1:
+            raise ValueError("Media sprite placeholder must occur exactly once")
+
+        from solin.core.scenes.engine import MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE
+        from solin.core.scenes.model import MAX_SCENES
+        from solin.styles.icons import ICON_CLAPPERBOARD
+
+        for placeholder, value in (
+            (_MEDIA_SPRITE_PLACEHOLDER, _icon_symbol("nav-scenes", ICON_CLAPPERBOARD)),
+            (b"__SCENE_PREVIEW_BATCH_SIZE__", str(MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE)),
+            (b"__SCENE_PREVIEW_SCENE_LIMIT__", str(MAX_SCENES)),
+        ):
+            template = template.replace(placeholder, value.encode())
+        return template
 
     @staticmethod
     def _read_required(path: Path) -> bytes:

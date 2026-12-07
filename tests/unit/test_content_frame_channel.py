@@ -43,6 +43,29 @@ def test_write_then_read_roundtrip_and_dedup():
         writer.unlink()
 
 
+def test_publishing_without_atlas_metadata_clears_the_previous_slice():
+    writer = SharedFrameChannelWriter(2, 2)
+    try:
+        reader = SharedFrameChannelReader(writer.name, 2, 2)
+        try:
+            writer.write(bytes(16), atlas_valid_cells=0b11, atlas_start_index=16)
+            atlas = reader.read_latest(atlas=True)
+            assert atlas is not None and atlas.atlas_valid_cells == 0b11
+            assert atlas.atlas_start_index == 16
+
+            pixels = bytes(range(16))
+            writer.write(pixels)
+            frame = reader.read_latest(atlas=True)
+            assert frame is not None and frame.data == pixels
+            assert frame.atlas_valid_cells == 0
+            assert frame.atlas_start_index == 0
+        finally:
+            reader.close()
+    finally:
+        writer.close()
+        writer.unlink()
+
+
 def test_reader_skips_a_frame_while_the_writer_is_mid_write():
     writer = SharedFrameChannelWriter(2, 2)
     try:

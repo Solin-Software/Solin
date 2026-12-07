@@ -1631,6 +1631,7 @@ class MainWindow(QWidget):
         from .controllers.remote_media_thumbnail_extractor import (
             RemoteMediaThumbnailExtractor,
         )
+        from .controllers.remote_scenes_adapter import RemoteScenesDependencies
 
         extractor = RemoteMediaThumbnailExtractor(
             self._media_info_queue_factory,
@@ -1660,6 +1661,7 @@ class MainWindow(QWidget):
                 projection_stop=self._projection_stop,
                 timer_operations=self.timer_operations,
                 timer_feature_flags=DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
+                scenes=RemoteScenesDependencies(self.scene_runtime, self._program_recording),
             ),
             self,
         )

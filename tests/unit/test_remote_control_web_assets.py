@@ -7,6 +7,7 @@ import re
 import pytest
 
 from solin.core.remote_control.web_assets import RemoteControlWebAssets
+from solin.styles.icons import ICON_CLAPPERBOARD
 
 
 def _asset_tree(root: Path, *, app_source: str = "window.shell = 'first';") -> Path:
@@ -101,6 +102,21 @@ def test_rendered_shell_uses_versioned_assets_and_keeps_dynamic_routes_stable(
     assert assets.resolve_versioned("_assets/outdated/scripts/app.js") is None
     assert assets.resolve_versioned(f"_assets/{assets.revision}/README.md") is None
     assert assets.resolve_versioned(f"_assets/{assets.revision}/../index.html") is None
+
+
+def test_media_shell_shares_scenes_glyph_with_the_desktop() -> None:
+    root = Path(__file__).resolve().parents[2] / "src/solin/resources/remote_control"
+    assets = RemoteControlWebAssets(
+        root / "media",
+        shared_root=root / "shared",
+        installation_id="installation-a",
+        url_prefix="/remote/media",
+    )
+    index = assets.index_html.decode()
+    body = ICON_CLAPPERBOARD.split(">", 1)[1].removesuffix("</svg>")
+    symbol = re.search(r'<symbol id="icon-nav-scenes"[^>]*>(.*?)</symbol>', index)
+    assert symbol is not None and symbol[1] == body
+    assert 'href="#icon-nav-scenes"' in index
 
 
 def test_shell_templates_fail_closed_when_required_placeholders_are_missing(
