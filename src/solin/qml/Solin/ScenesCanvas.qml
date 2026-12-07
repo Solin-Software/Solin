@@ -784,7 +784,7 @@ Item {
     }
 
     Shortcut {
-        sequence: "Ctrl+R"
+        sequence: root.bridge ? root.bridge.resetLayerTransformShortcut : ""
         enabled: root.bridge && root.bridge.selectedLayerId.length > 0
             && !root.bridge.framingActive
         onActivated: root.bridge.resetLayerTransform(root.bridge.selectedLayerId)

@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Scorciatoia acquisita.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Scorciatoia di controllo</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Scegliere un’azione di Solin e premere il pulsante del controller che la eseguirà. È anche possibile fare clic sul campo e premere un tasto.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Azione</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Premere un pulsante del controller</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9777,6 +9793,58 @@ Aggiungere contenuto, una videocamera o un’altra scena.</translation>
         <source>QR code</source>
         <translation>Codice QR</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Scorciatoie di controllo</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Esegui le azioni di Solin con un controller di gioco o con le scorciatoie da tastiera.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Scorciatoie da tastiera in secondo piano</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Le scorciatoie da tastiera funzionano anche quando un’altra app è in primo piano. Le altre app non possono usare questi tasti mentre Solin è aperto. I pulsanti del controller funzionano sempre in secondo piano.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Aggiungi scorciatoia di controllo</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Questa scorciatoia esegue già «{action}».</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Questa azione non è più disponibile.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Funziona anche quando un’altra app è in primo piano.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Funziona con il controller anche quando un’altra app è in primo piano.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Funziona quando una finestra di Solin è attiva.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Un’altra app usa già questa scorciatoia, che funziona solo quando una finestra di Solin è attiva.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Un’altra scorciatoia di controllo usa già questo tasto.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Impossibile usare questa scorciatoia.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14838,6 +14906,81 @@ Ferma la proiezione e riprova.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Anteprima non disponibile</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: riproduci / pausa</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: elemento successivo</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: elemento precedente</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: ferma proiezione</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Proiezione: attiva / disattiva schermi</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Timer: avvia parte successiva</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Timer: ferma la parte in corso</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programma</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Proiezione</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: scena successiva</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: scena precedente</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: scena «{scene}»</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>scena eliminata</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Pulsante {number} del controller</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Croce direzionale del controller: su</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Croce direzionale del controller: giù</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Croce direzionale del controller: sinistra</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Croce direzionale del controller: destra</translation>
     </message>
 </context>
 </TS>

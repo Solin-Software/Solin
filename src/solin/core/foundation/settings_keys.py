@@ -93,6 +93,9 @@ class SettingsKey:
     AUTO_KEYS_ENABLED: Final = "auto_keys/enabled"
     AUTO_KEYS_ACTIONS: Final = "auto_keys/actions"
 
+    CONTROL_KEYS_BACKGROUND: Final = "control_keys/background"
+    CONTROL_KEYS_SHORTCUTS: Final = "control_keys/shortcuts"
+
     TIMER_CLOCK_CONFIG: Final = "clock_config"
     TIMER_PACING_MODE: Final = "pacing_mode"
     TIMER_VISIBLE: Final = "timer_visible"

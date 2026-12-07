@@ -11,14 +11,19 @@ from solin.core.projection.application import ProjectionSession
 
 
 class _NavigationStub:
-    def __init__(self, raises=False):
+    def __init__(self, raises=False, tab_requested=False):
         self.raises = raises
+        self.tab_requested = tab_requested
         self.stopped = 0
+
+    def has_browser_tab_projection(self):
+        return self.tab_requested
 
     def stop_browser_tab_projection(self):
         self.stopped += 1
         if self.raises:
             raise RuntimeError("browser already gone")
+        self.tab_requested = False
 
 
 class _ServiceStub:
@@ -87,6 +92,7 @@ class _WindowStub:
         *,
         state_type="image",
         tab_active=False,
+        tab_requested=False,
         visual_active=False,
         nav_raises=False,
         auto_share=False,
@@ -95,7 +101,7 @@ class _WindowStub:
         self.projection_session = ProjectionSession()
         self.projection_session.set_state({"type": state_type})
         self.projection_session.set_tab_projection_active(tab_active)
-        self._navigation = _NavigationStub(raises=nav_raises)
+        self._navigation = _NavigationStub(raises=nav_raises, tab_requested=tab_requested)
         self.media_ctrl = _ServiceStub()
         self._ndi_service = _ServiceStub()
         self.proj_bar = _ProjectionBarStub(visual_active=visual_active)
@@ -125,6 +131,7 @@ def _controller(window):
             ),
         ),
         ProjectionStopHandlers(
+            has_browser_tab_projection=window._navigation.has_browser_tab_projection,
             stop_browser_tab_projection=(
                 window._navigation.stop_browser_tab_projection
             ),
@@ -173,6 +180,26 @@ def test_stop_projection_uses_delayed_ndi_stop_for_obs_stream():
     assert window._projection_integrations.statuses == [
         ((False,), {"sync_obs": False})
     ]
+
+
+def test_stop_availability_distinguishes_pending_tab_capture_from_idle():
+    window = _WindowStub(state_type="idle", tab_requested=True)
+    controller = _controller(window)
+
+    assert not window.projection_session.has_active_projection()
+    assert controller.can_stop_projection()
+    assert window._navigation.stopped == 0
+
+    controller.stop_projection()
+
+    assert window._navigation.stopped == 1
+    assert not controller.can_stop_projection()
+
+
+def test_stop_availability_includes_published_projection_without_a_pinned_tab():
+    controller = _controller(_WindowStub(state_type="video"))
+
+    assert controller.can_stop_projection()
 
 
 def test_stop_projection_swallows_navigation_errors():

@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Sneltoets vastgelegd.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Bedieningssneltoets</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Kies een Solin-actie en druk vervolgens op de controllerknop waarmee u die actie wilt uitvoeren. U kunt ook op het veld klikken en een toets op het toetsenbord indrukken.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Actie</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Druk op een controllerknop</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9777,6 +9793,58 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
         <source>QR code</source>
         <translation>QR-code</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Bedieningssneltoetsen</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Voer Solin-acties uit met een gamecontroller of met sneltoetsen op het toetsenbord.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Toetsenbordsneltoetsen op de achtergrond</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Toetsenbordsneltoetsen werken ook als een andere app op de voorgrond staat. Andere apps kunnen deze toetsen niet gebruiken zolang Solin open is. Controllerknoppen werken altijd op de achtergrond.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Bedieningssneltoets toevoegen</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Deze sneltoets voert ‘{action}’ al uit.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Deze actie is niet meer beschikbaar.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Werkt ook als een andere app op de voorgrond staat.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Werkt met de controller, ook als een andere app op de voorgrond staat.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Werkt zolang een Solin-venster actief is.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Een andere app gebruikt deze sneltoets al. Daarom werkt deze alleen als een Solin-venster actief is.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Een andere bedieningssneltoets gebruikt deze toets al.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Deze sneltoets kan niet worden gebruikt.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14838,6 +14906,81 @@ Stop de projectie en probeer het opnieuw.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Voorbeeld niet beschikbaar</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: afspelen / pauzeren</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: volgend item</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: vorig item</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: projectie stoppen</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projectie: schermen aan- / uitzetten</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Timer: volgend onderdeel starten</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Timer: huidig onderdeel stoppen</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programma</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projectie</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: volgende scène</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: vorige scène</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: scène ‘{scene}’</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>verwijderde scène</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Controllerknop {number}</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Richtingsknop op de controller: omhoog</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Richtingsknop op de controller: omlaag</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Richtingsknop op de controller: links</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Richtingsknop op de controller: rechts</translation>
     </message>
 </context>
 </TS>

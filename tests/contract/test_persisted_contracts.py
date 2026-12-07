@@ -121,6 +121,8 @@ EXPECTED_SETTINGS_KEYS = {
     "ZOOM_RAISED_HANDS_TIMER_INTEGRATION": "zoom/raised_hands/timer_integration",
     "AUTO_KEYS_ENABLED": "auto_keys/enabled",
     "AUTO_KEYS_ACTIONS": "auto_keys/actions",
+    "CONTROL_KEYS_BACKGROUND": "control_keys/background",
+    "CONTROL_KEYS_SHORTCUTS": "control_keys/shortcuts",
     "TIMER_CLOCK_CONFIG": "clock_config",
     "TIMER_PACING_MODE": "pacing_mode",
     "TIMER_VISIBLE": "timer_visible",

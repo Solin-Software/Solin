@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">快捷键已捕获。</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>控制快捷键</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>选择一个 Solin 操作，然后按下要分配给该操作的手柄按钮。也可以点击该字段，然后按下键盘上的按键。</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>请按下手柄按钮</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9742,6 +9758,58 @@ Add content, a camera, or another scene.</source>
         <source>QR code</source>
         <translation>二维码</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>控制快捷键</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>可使用游戏手柄或键盘快捷键执行 Solin 操作。</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>在后台使用键盘快捷键</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>即使其他应用在前台，键盘快捷键也可使用。Solin 打开时，其他应用无法使用这些按键。手柄按钮始终可在后台使用。</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>添加控制快捷键</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>此快捷键已用于执行“{action}”。</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>此操作已不可用。</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>即使其他应用在前台也可使用。</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>即使其他应用在前台，也可通过手柄操作。</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Solin 窗口处于活动状态时可使用。</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>其他应用已使用此快捷键，因此仅在 Solin 窗口处于活动状态时可使用。</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>此按键已分配给其他控制快捷键。</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>无法使用此快捷键。</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14791,6 +14859,81 @@ Stop the projection and try again.</source>
     <message>
         <source>Preview unavailable</source>
         <translation>预览不可用</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>媒体：播放 / 暂停</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>媒体：下一项</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>媒体：上一项</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>媒体：停止投影</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>投影：开启 / 关闭屏幕</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>计时器：开始下一环节</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>计时器：停止当前环节</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>节目</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>投影</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}：下一场景</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}：上一场景</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}：场景“{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>已删除的场景</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>手柄按钮 {number}</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>手柄方向键：上</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>手柄方向键：下</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>手柄方向键：左</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>手柄方向键：右</translation>
     </message>
 </context>
 </TS>

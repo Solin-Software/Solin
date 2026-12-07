@@ -1138,6 +1138,22 @@
         <source>Listening... press one shortcut.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Control Shortcut</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Action</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Press a controller button</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -8592,6 +8608,58 @@ Add content, a camera, or another scene.</source>
         <source>QR code</source>
         <translation>QR code</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Control Shortcuts</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Run Solin actions with a game controller or keyboard shortcuts.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Keyboard shortcuts in the background</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Add control shortcut</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>This shortcut already runs “{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>This action is no longer available.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Works even when another app is in front.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Works from the controller, even when another app is in front.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Works while a Solin window is active.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Another app already uses this shortcut, so it works only while a Solin window is active.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Another control shortcut already uses this key.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>This shortcut cannot be used.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -13439,6 +13507,81 @@ Stop the projection and try again.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Preview unavailable</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: play / pause</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: next item</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: previous item</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: stop projection</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projection: screens on / off</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Timer: start next part</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Timer: stop running part</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projection</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: next scene</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: previous scene</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: scene “{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>deleted scene</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Controller button {number}</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Controller D-pad up</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Controller D-pad down</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Controller D-pad left</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Controller D-pad right</translation>
     </message>
 </context>
 </TS>

@@ -366,6 +366,29 @@ def test_compact_search_result_reveals_control_and_back_restores_query(create_vi
     assert view.warnings == []
 
 
+def test_control_shortcut_search_points_to_the_visible_add_action(create_view):
+    view = create_view(width=560)
+    view.navigation.search("Add control shortcut")
+    assert [item["key"] for item in view.navigation.results] == ["controlShortcuts"]
+
+    view.navigation.search("Control Shortcuts")
+    assert "controlKeysBackground" not in {item["key"] for item in view.navigation.results}
+    view.navigation.search("Add control shortcut")
+    _settle(view)
+    results = _find(view.root, "settingsResults")
+    results.forceActiveFocus()
+    results.setProperty("currentIndex", 0)
+    key_click(view.widget, Qt.Key.Key_Return)
+    _settle(view)
+    row = _find(view.root, "setting_controlShortcuts")
+    assert row is not None, (view.navigation.currentSection["id"], view.warnings)
+    button = _find(row, "settingsAddShortcut")
+    assert button.isVisible()
+    assert view.widget.quickWindow().activeFocusItem() is button
+    key_click(view.widget, Qt.Key.Key_Space)
+    assert ("addControlShortcut",) in view.domains["integrations"].calls
+
+
 @pytest.mark.parametrize("width", [360, 1000])
 def test_word_navigation_edits_focused_setting_without_leaving_page(create_view, width):
     view = create_view(width=width)

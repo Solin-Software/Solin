@@ -331,6 +331,7 @@ class MainWindow(QWidget):
         self._zoom_settings = profile_settings_bundle.zoom
         self._auto_share_settings = profile_settings_bundle.auto_share
         self._auto_key_settings = profile_settings_bundle.auto_key
+        self._control_shortcut_settings = profile_settings_bundle.control_shortcut
         self._media_settings = profile_settings_bundle.media
         self._browser_settings = profile_settings_bundle.browser
         self._projection_playback_settings = profile_settings_bundle.projection_playback
@@ -795,6 +796,7 @@ class MainWindow(QWidget):
                 zoom_settings=self._zoom_settings,
                 auto_share_settings=self._auto_share_settings,
                 auto_key_settings=self._auto_key_settings,
+                control_shortcut_settings=self._control_shortcut_settings,
                 media_settings=self._media_settings,
                 playback_protection=self.playback_protection,
                 browser_settings=self._browser_settings,
@@ -995,6 +997,7 @@ class MainWindow(QWidget):
                 auto_share_configured=(self._projection_integrations.auto_share_configured),
             ),
             ProjectionStopHandlers(
+                has_browser_tab_projection=self._navigation.has_browser_tab_projection,
                 stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
                 update_projection_status=(self._projection_integrations.update_status),
                 set_obs_stream_active=lambda active: self._live_integrations.set_obs_stream_active(
@@ -1161,6 +1164,7 @@ class MainWindow(QWidget):
         startup_resources = self._bootstrap_controller.prepare_before_show()
         self._monitor_popup = startup_resources.monitor_popup
         self._ipc_controller = startup_resources.ipc_controller
+        self._setup_control_shortcuts()
         self._shutdown_controller = ShutdownController(
             ShutdownDependencies(
                 projection_session=self.projection_session,
@@ -1538,6 +1542,8 @@ class MainWindow(QWidget):
             self.scene_runtime.start_engine()
         self._ensure_remote_control_started()
         self._timer_output_startup_timer.start(_STARTUP_SCREEN_SETTLE_MS)
+        if self._control_shortcuts is not None:
+            self._control_shortcuts.set_suspended(not self.isEnabled())
 
         from .bootstrap.startup_timeline import startup_timeline
 
@@ -1926,6 +1932,10 @@ class MainWindow(QWidget):
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslateUi()
+        elif event.type() == QEvent.Type.EnabledChange and getattr(self, "_deferred_startup_started", False):
+            control_shortcuts = getattr(self, "_control_shortcuts", None)
+            if control_shortcuts is not None:
+                control_shortcuts.set_suspended(not self.isEnabled())
         super().changeEvent(event)
 
     def retranslateUi(self) -> None:
@@ -1960,12 +1970,68 @@ class MainWindow(QWidget):
             return
         self._closing = True
 
+        self._shutdown_control_shortcuts()
         self._close_media_destinations()
         if self._shutdown_controller is not None:
             self._shutdown_controller.shutdown()
         release_asset = getattr(self, "_release_projection_asset", None)
         if release_asset is not None:
             release_asset()
+
+    def _shutdown_control_shortcuts(self) -> None:
+        self._partial_cleanup_method(
+            "control shortcuts", getattr(self, "_control_shortcuts", None), "shutdown",
+        )
+
+    def _setup_control_shortcuts(self) -> None:
+        self._control_shortcuts = None
+        if self._control_shortcut_settings is None:
+            return
+        from .controllers.control_shortcut_controller import (
+            ControlActionExecutor,
+            ControlActionTargets,
+            ControlShortcutController,
+        )
+        from .controllers.gamepad_input import create_gamepad_reader
+
+        executor = ControlActionExecutor(
+            ControlActionTargets(
+                projection_session=self.projection_session,
+                projection_playback=self._projection_playback,
+                media_projection=self._media_projection,
+                projection_stop=self._projection_stop,
+                projection_screens=self._projection_targets,
+                timer_operations=self.timer_operations,
+                has_visible_timer_schedule=self.timer_bridge.has_visible_schedule,
+                scene_runtime=self.scene_runtime,
+            )
+        )
+        integrations = self.settings_widget.integrations
+        gamepad = create_gamepad_reader(self)
+        controller = ControlShortcutController(
+            self._control_shortcut_settings,
+            executor.execute,
+            self,
+            self,
+            capture_gamepad=integrations.capture_controller_button,
+            gamepad=gamepad,
+            action_available=executor.action_available,
+        )
+        self._control_shortcuts = controller
+        controller.set_suspended(True)
+
+        def publish_scenes(*_args) -> None:
+            integrations.set_control_scenes(
+                self.scene_runtime.workspace.catalog.active_collection_id,
+                [(scene.id, scene.name) for scene in self.scene_runtime.document.scenes],
+            )
+
+        controller.status_changed.connect(integrations.set_control_shortcut_status)
+        integrations.bind_control_shortcut_runtime(controller.refresh, gamepad_available=gamepad is not None)
+        integrations.shortcut_recording_changed.connect(controller.set_keyboard_recording)
+        integrations.control_editor_open_changed.connect(controller.set_controller_editor_open)
+        self.scene_runtime.document_changed.connect(publish_scenes)
+        publish_scenes()
 
     def commit_construction(self) -> None:
         if self._construction_finalized:
@@ -1997,6 +2063,7 @@ class MainWindow(QWidget):
             )
 
     def _abort_partial_resources(self) -> None:
+        self._shutdown_control_shortcuts()
         self._close_media_destinations()
         release_asset = getattr(self, "_release_projection_asset", None)
         if release_asset is not None:

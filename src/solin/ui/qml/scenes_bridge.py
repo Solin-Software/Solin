@@ -109,6 +109,7 @@ from solin.core.scenes.ptz import (
 )
 from solin.core.scenes.workspace import LocalCameraConflictError, SceneCameraApplyError, SceneWorkspaceBusyError
 from solin.core.scenes.resources import camera_credential_references
+from solin.ui.keyboard_shortcuts import SCENES_RENAME_LAYER, SCENES_RESET_LAYER_TRANSFORM
 from solin.ui.qml.scenes_models import SceneLayerListModel, SceneListModel
 from solin.ui.scene_engine_status import scene_engine_error_summary
 from solin.ui.scene_output_status import scene_output_state_label
@@ -335,6 +336,14 @@ class ScenesBridge(QObject):
     def selectedLayer(self) -> dict[str, object]:
         layer = self._selected_layer()
         return {} if layer is None else self._layer_record(layer)
+
+    @Property(str, constant=True)
+    def renameLayerShortcut(self) -> str:
+        return SCENES_RENAME_LAYER
+
+    @Property(str, constant=True)
+    def resetLayerTransformShortcut(self) -> str:
+        return SCENES_RESET_LAYER_TRANSFORM
 
     @Property("QVariantMap", constant=True)  # type: ignore[arg-type]
     def normalizedRectLimits(self) -> dict[str, float]:

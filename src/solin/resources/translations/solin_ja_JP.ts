@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">ショートカットが記録されました。</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>操作ショートカット</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Solin の操作を選択し、その操作に割り当てるコントローラーのボタンを押してください。フィールドをクリックしてからキーボードのキーを押すこともできます。</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>コントローラーのボタンを押してください</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9742,6 +9758,58 @@ Add content, a camera, or another scene.</source>
         <source>QR code</source>
         <translation>QRコード</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>操作ショートカット</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>ゲームコントローラーやキーボードショートカットで Solin を操作できます。</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>バックグラウンドでキーボードショートカットを使用</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>別のアプリが前面にあるときもキーボードショートカットが使えます。Solin を開いている間、これらのキーは他のアプリでは使えません。コントローラーのボタンはバックグラウンドでも常に使えます。</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>操作ショートカットを追加</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>このショートカットはすでに「{action}」に割り当てられています。</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>この操作は利用できなくなりました。</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>別のアプリが前面にあっても使えます。</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>別のアプリが前面にあってもコントローラーで操作できます。</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Solin のウィンドウがアクティブな間は使えます。</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>別のアプリがこのショートカットを使用しているため、Solin のウィンドウがアクティブな間だけ使えます。</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>このキーはすでに別の操作ショートカットに割り当てられています。</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>このショートカットは使えません。</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14791,6 +14859,81 @@ Stop the projection and try again.</source>
     <message>
         <source>Preview unavailable</source>
         <translation>プレビューを表示できません</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>メディア: 再生 / 一時停止</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>メディア: 次の項目</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>メディア: 前の項目</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>メディア: 投影を停止</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>投影: スクリーンのオン / オフ</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>タイマー: 次のパートを開始</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>タイマー: 進行中のパートを停止</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>プログラム</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>投影</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: 次のシーン</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: 前のシーン</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: シーン「{scene}」</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>削除されたシーン</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>コントローラーのボタン {number}</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>コントローラーの方向キー: 上</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>コントローラーの方向キー: 下</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>コントローラーの方向キー: 左</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>コントローラーの方向キー: 右</translation>
     </message>
 </context>
 </TS>

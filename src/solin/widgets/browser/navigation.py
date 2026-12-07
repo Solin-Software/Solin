@@ -91,6 +91,10 @@ class BrowserNavigationMixin:
         self._stack.removeWidget(w)
         self._stack.insertWidget(to_idx, w)
 
+    def has_pinned_tab(self) -> bool:
+        """Report whether a tab is pinned for projection, including startup."""
+        return self._pinned_tab is not None
+
     def _current_tab(self) -> "BrowserTab | None":
         w = self._stack.currentWidget()
         return w if isinstance(w, BrowserTab) else None

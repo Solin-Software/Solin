@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Скорочення записано.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Скорочення для керування</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Виберіть дію Solin і натисніть кнопку геймпада, яка її запускатиме. Можна також клацнути поле й натиснути клавішу на клавіатурі.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Дія</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Натисніть кнопку геймпада</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9812,6 +9828,58 @@ Add content, a camera, or another scene.</source>
         <source>QR code</source>
         <translation>QR-код</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Скорочення для керування</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Запускайте дії Solin за допомогою геймпада або клавіатурних скорочень.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Клавіатурні скорочення у фоновому режимі</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Клавіатурні скорочення працюють, навіть коли активна інша програма. Поки Solin відкрито, інші програми не можуть використовувати ці клавіші. Кнопки геймпада завжди працюють у фоновому режимі.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Додати скорочення для керування</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Це скорочення вже запускає дію «{action}».</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Ця дія більше недоступна.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Працює, навіть коли активна інша програма.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Працює з геймпада, навіть коли активна інша програма.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Працює, поки активне вікно Solin.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Інша програма вже використовує це скорочення, тому воно працює лише тоді, коли активне вікно Solin.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Цю клавішу вже призначено іншому скороченню для керування.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Це скорочення не можна використовувати.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14885,6 +14953,81 @@ Stop the projection and try again.</source>
     <message>
         <source>Preview unavailable</source>
         <translation>Попередній перегляд недоступний</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Медіа: відтворити / призупинити</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Медіа: наступний елемент</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Медіа: попередній елемент</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Медіа: зупинити проекцію</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Проекція: увімкнути / вимкнути екрани</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Таймер: почати наступну частину</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Таймер: зупинити відлік для поточної частини</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Програма</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Проекція</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: наступна сцена</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: попередня сцена</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: сцена «{scene}»</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>видалена сцена</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Кнопка {number} на геймпаді</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Хрестовина геймпада: вгору</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Хрестовина геймпада: вниз</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Хрестовина геймпада: ліворуч</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Хрестовина геймпада: праворуч</translation>
     </message>
 </context>
 </TS>

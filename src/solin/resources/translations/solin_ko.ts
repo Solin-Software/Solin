@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">단축키가 입력되었습니다.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>제어 단축키</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Solin 동작을 선택한 다음, 이 동작에 할당할 컨트롤러 버튼을 누르십시오. 필드를 클릭한 뒤 키보드 키를 눌러도 됩니다.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>동작</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>컨트롤러 버튼을 누르십시오</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9742,6 +9758,58 @@ Add content, a camera, or another scene.</source>
         <source>QR code</source>
         <translation>QR 코드</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>제어 단축키</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>게임 컨트롤러나 키보드 단축키로 Solin을 조작할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>백그라운드에서 키보드 단축키 사용</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>다른 앱이 전면에 있어도 키보드 단축키가 작동합니다. Solin이 열려 있는 동안에는 다른 앱에서 이 키를 사용할 수 없습니다. 컨트롤러 버튼은 백그라운드에서도 항상 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>제어 단축키 추가</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>이 단축키는 이미 “{action}”에 할당되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>이 동작은 더 이상 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>다른 앱이 전면에 있어도 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>다른 앱이 전면에 있어도 컨트롤러로 조작할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Solin 창이 활성 상태일 때 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>다른 앱에서 이미 이 단축키를 사용 중이므로 Solin 창이 활성 상태일 때만 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>다른 제어 단축키에 이미 이 키가 할당되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>이 단축키는 사용할 수 없습니다.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14791,6 +14859,81 @@ Stop the projection and try again.</source>
     <message>
         <source>Preview unavailable</source>
         <translation>미리 보기를 사용할 수 없음</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>미디어: 재생 / 일시 중지</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>미디어: 다음 항목</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>미디어: 이전 항목</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>미디어: 프로젝션 중지</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>프로젝션: 화면 켜기 / 끄기</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>스톱워치: 다음 파트 시작</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>스톱워치: 진행 중인 파트 중지</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>프로그램</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>프로젝션</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: 다음 장면</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: 이전 장면</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: 장면 “{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>삭제된 장면</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>컨트롤러 버튼 {number}</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>컨트롤러 방향 패드: 위</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>컨트롤러 방향 패드: 아래</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>컨트롤러 방향 패드: 왼쪽</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>컨트롤러 방향 패드: 오른쪽</translation>
     </message>
 </context>
 </TS>

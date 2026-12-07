@@ -149,6 +149,10 @@ SECTIONS = (
             Setting("autoKeysEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Automatic Shortcuts"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Sends keyboard shortcuts when selected app events occur.")),
             Setting("shortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Add shortcut"), "shortcuts", action="addShortcut"),
         ), True),
+        Group("controlKeys", QT_TRANSLATE_NOOP("SettingsWidget", "Control Shortcuts"), "integrations", (
+            Setting("controlShortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Add control shortcut"), "shortcuts", description=QT_TRANSLATE_NOOP("SettingsWidget", "Run Solin actions with a game controller or keyboard shortcuts."), action="addControlShortcut"),
+            Setting("controlKeysBackground", QT_TRANSLATE_NOOP("SettingsWidget", "Keyboard shortcuts in the background"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background."), visible_when="controlKeysBackgroundAvailable"),
+        ), True, visible_when="controlKeysAvailable"),
     )),
     Section("remote", QT_TRANSLATE_NOOP("SettingsWidget", "Remote access"),
             QT_TRANSLATE_NOOP("SettingsWidget", "Control over your local network"), "remote", (

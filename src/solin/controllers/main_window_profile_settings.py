@@ -6,6 +6,7 @@ from ..core.ingest.watched_folder_settings import WatchedFolderSettingsStore
 from ..core.integrations.automation.settings import (
     AutoKeySettingsStore,
     AutoShareSettingsStore,
+    ControlShortcutSettingsStore,
     OBSSettingsStore,
     ZoomSettingsStore,
 )
@@ -46,3 +47,4 @@ class MainWindowProfileSettings:
     remote_control: RemoteControlSettingsStore
     remote_media_credentials: RemoteControlCredentialsStore
     remote_timer_credentials: RemoteControlCredentialsStore
+    control_shortcut: ControlShortcutSettingsStore | None = None

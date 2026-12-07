@@ -27,6 +27,7 @@ class ProjectionStopContext:
 class ProjectionStopHandlers:
     """Shell actions affected by stopping projection."""
 
+    has_browser_tab_projection: Callable[[], bool]
     stop_browser_tab_projection: Callable[[], None]
     update_projection_status: Callable[..., None]
     set_obs_stream_active: Callable[[bool], None]
@@ -49,6 +50,10 @@ class ProjectionStopController:
         self._context = context
         self._handlers = handlers
         self._session = context.projection_session
+
+    def can_stop_projection(self) -> bool:
+        """Report live projection or a tab capture awaiting its first frame."""
+        return self._session.has_active_projection() or self._handlers.has_browser_tab_projection()
 
     def stop_any(self) -> None:
         self._stop(

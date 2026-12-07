@@ -59,6 +59,7 @@ def _build_main_window_profile_settings(profile_settings):
     from solin.core.integrations.automation.settings import (
         AutoKeySettingsStore,
         AutoShareSettingsStore,
+        ControlShortcutSettingsStore,
         OBSSettingsStore,
         ZoomSettingsStore,
     )
@@ -105,6 +106,7 @@ def _build_main_window_profile_settings(profile_settings):
         remote_timer_credentials=RemoteControlCredentialsStore.for_timer(
             profile_settings.app_settings()
         ),
+        control_shortcut=ControlShortcutSettingsStore.for_profile_settings(profile_settings),
     )
 
 

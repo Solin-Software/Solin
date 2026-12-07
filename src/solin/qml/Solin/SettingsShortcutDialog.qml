@@ -9,6 +9,12 @@ Dialog {
     property var domain: settingsIntegrations
     readonly property var draftState: domain ? domain.state : ({})
     property bool recording: false
+    onRecordingChanged: if (domain) domain.setShortcutRecording(recording)
+    readonly property bool controlMode: !!draftState.shortcutControlMode
+    readonly property bool controllerAvailable: controlMode && !!draftState.controlGamepadAvailable
+    readonly property int captureSerial: draftState.shortcutCaptureSerial || 0
+    onCaptureSerialChanged: if (recording) { recording = false; save.forceActiveFocus(Qt.TabFocusReason) }
+    readonly property var choices: controlMode ? (draftState.controlActions || []) : (draftState.shortcutEvents || [])
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(520, parent ? Math.max(0, parent.width - 24) : 520)
@@ -50,7 +56,8 @@ Dialog {
             Text {
                 Layout.fillWidth: true
                 text: root.draftState.shortcutShareMode
-                    ? qsTranslate("SettingsWidget", "Share Hotkey") : qsTr("Automatic Shortcut")
+                    ? qsTranslate("SettingsWidget", "Share Hotkey")
+                    : root.controlMode ? qsTr("Control Shortcut") : qsTr("Automatic Shortcut")
                 font.pixelSize: 21
                 font.weight: Font.DemiBold
                 color: appTheme.textPrimary
@@ -62,7 +69,10 @@ Dialog {
                 Layout.fillWidth: true
                 text: root.draftState.shortcutShareMode
                     ? qsTranslate("SettingsWidget", "Press the Zoom shortcut that starts and stops screen sharing.")
-                    : qsTr("Choose an app event and press the shortcut to send.")
+                    : root.controllerAvailable
+                    ? qsTr("Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.")
+                    : root.controlMode ? qsTr("Click the field, then press one shortcut.")
+                        : qsTr("Choose an app event and press the shortcut to send.")
                 font.pixelSize: 13
                 color: appTheme.textMuted
                 wrapMode: Text.Wrap
@@ -71,23 +81,23 @@ Dialog {
                 Layout.fillWidth: true
                 visible: !root.draftState.shortcutShareMode
                 spacing: 6
-                Text { text: qsTr("Event"); font.pixelSize: 15; color: appTheme.textPrimary }
+                Text { text: root.controlMode ? qsTr("Action") : qsTr("Event"); font.pixelSize: 15; color: appTheme.textPrimary }
                 ComboBox {
                     id: events
                     objectName: "settingsShortcutEvent"
                     Layout.fillWidth: true
                     implicitHeight: 44
-                    model: root.draftState.shortcutEvents || []
+                    model: root.choices
                     textRole: "label"
                     valueRole: "value"
                     displayText: currentIndex >= 0 ? currentText : root.draftState.shortcutEventLabel || ""
                     currentIndex: {
-                        const choices = root.draftState.shortcutEvents || []
+                        const choices = root.choices
                         for (let i = 0; i < choices.length; ++i)
                             if (choices[i].value === root.draftState.shortcutEvent) return i
                         return -1
                     }
-                    Accessible.name: qsTr("Event")
+                    Accessible.name: root.controlMode ? qsTr("Action") : qsTr("Event")
                     AppPointerCursor {}
                     onActivated: root.domain.setValue("shortcutEvent", currentValue)
                     background: Rectangle {
@@ -116,7 +126,7 @@ Dialog {
                         y: events.height + 4
                         width: events.width
                         padding: 4
-                        implicitHeight: Math.min(196, eventList.contentHeight + 8)
+                        implicitHeight: Math.min(root.controlMode ? 320 : 196, eventList.contentHeight + 8)
                         background: Rectangle {
                             radius: 8
                             color: appTheme.surface2
@@ -154,7 +164,9 @@ Dialog {
                     objectName: "settingsShortcutUnavailable"
                     Layout.fillWidth: true
                     visible: events.currentIndex < 0
-                    text: root.draftState.shortcutUnavailableReason || ""
+                    text: root.controlMode
+                        ? qsTranslate("SettingsWidget", "This action is no longer available.")
+                        : root.draftState.shortcutUnavailableReason || ""
                     color: appTheme.textMuted
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
@@ -169,7 +181,8 @@ Dialog {
                     objectName: "settingsShortcutCapture"
                     Layout.fillWidth: true
                     text: root.recording ? qsTr("Listening... press one shortcut.")
-                        : String(root.draftState.shortcutSequence || qsTranslate("_ShortcutSequenceEdit", "Click to record"))
+                        : String(root.draftState.shortcutSequenceLabel || root.draftState.shortcutSequence
+                                 || (root.controllerAvailable ? qsTr("Press a controller button") : qsTranslate("_ShortcutSequenceEdit", "Click to record")))
                     Accessible.name: qsTr("Shortcut") + ": " + text
                     onClicked: {
                         root.recording = true

@@ -1165,6 +1165,22 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Kortkommando registrerat.</translation>
     </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Kortkommando för styrning</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Välj en åtgärd i Solin och tryck sedan på knappen på handkontrollen som ska utföra den. Du kan också klicka i fältet och trycka på en tangent.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Åtgärd</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Tryck på en knapp på handkontrollen</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9776,6 +9792,58 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
         <source>QR code</source>
         <translation>QR-kod</translation>
     </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Kortkommandon för styrning</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Utför åtgärder i Solin med en handkontroll eller kortkommandon på tangentbordet.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Kortkommandon på tangentbordet i bakgrunden</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Kortkommandon på tangentbordet fungerar även när en annan app är i förgrunden. Andra appar kan inte använda de här tangenterna medan Solin är öppet. Knapparna på handkontrollen fungerar alltid i bakgrunden.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Lägg till kortkommando för styrning</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Det här kortkommandot utför redan ”{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Den här åtgärden är inte längre tillgänglig.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Fungerar även när en annan app är i förgrunden.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Fungerar med handkontrollen även när en annan app är i förgrunden.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Fungerar när ett Solin-fönster är aktivt.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>En annan app använder redan det här kortkommandot. Därför fungerar det bara när ett Solin-fönster är aktivt.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Ett annat kortkommando för styrning använder redan den här tangenten.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Det här kortkommandot kan inte användas.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
@@ -14837,6 +14905,81 @@ Stoppa projiceringen och försök igen.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Förhandsvisning inte tillgänglig</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: spela upp / pausa</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: nästa objekt</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: föregående objekt</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: stoppa projektion</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projicering: slå på / av skärmar</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Räknare: starta nästa programpunkt</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Räknare: stoppa pågående programpunkt</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projicering</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: nästa scen</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: föregående scen</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: scen ”{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>borttagen scen</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Knapp {number} på handkontrollen</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Styrkors på handkontrollen: upp</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Styrkors på handkontrollen: ned</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Styrkors på handkontrollen: vänster</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Styrkors på handkontrollen: höger</translation>
     </message>
 </context>
 </TS>

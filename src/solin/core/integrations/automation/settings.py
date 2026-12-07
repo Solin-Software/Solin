@@ -9,6 +9,11 @@ from solin.core.foundation.settings_store import SettingsStore
 from solin.core.profiles.settings import ProfileSettings
 
 from .auto_key_actions import AutoKeyAction, parse_actions, serialize_actions
+from .control_shortcuts import (
+    ControlShortcut,
+    parse_control_shortcuts,
+    serialize_control_shortcuts,
+)
 
 
 def _as_int(value: object, default: int) -> int:
@@ -154,6 +159,28 @@ class AutoKeySettingsStore(_ProfilePrefsSettings):
             1
             for action in self.actions()
             if action.enabled and action.event == event
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ControlShortcutSettingsStore(_ProfilePrefsSettings):
+    """Keys (usually sent by a game-controller mapper) that trigger Solin actions."""
+
+    def background_enabled(self) -> bool:
+        return bool(self.settings.value(SettingsKey.CONTROL_KEYS_BACKGROUND, True, bool))
+
+    def set_background_enabled(self, enabled: bool) -> None:
+        self.settings.set_value(SettingsKey.CONTROL_KEYS_BACKGROUND, bool(enabled))
+
+    def shortcuts(self) -> list[ControlShortcut]:
+        return parse_control_shortcuts(
+            self.settings.string(SettingsKey.CONTROL_KEYS_SHORTCUTS, "[]")
+        )
+
+    def save_shortcuts(self, shortcuts: list[ControlShortcut]) -> None:
+        self.settings.set_value(
+            SettingsKey.CONTROL_KEYS_SHORTCUTS,
+            serialize_control_shortcuts(shortcuts),
         )
 
 

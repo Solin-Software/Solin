@@ -463,6 +463,7 @@ def test_deleting_last_custom_schedule_publishes_only_the_empty_view(timer_ui_fa
     ctx = timer_ui_factory()
     schedule_id = ctx.bridge.createCustomSchedule("Training", "Talk", 120)
     revision = ctx.bridge.activeCustomSchedule["revision"]
+    assert ctx.bridge.has_visible_schedule()
     desktop_views = []
     ctx.bridge.scheduleChanged.connect(
         lambda: desktop_views.append((ctx.bridge.activeScheduleTab, ctx.bridge.parts))
@@ -472,6 +473,7 @@ def test_deleting_last_custom_schedule_publishes_only_the_empty_view(timer_ui_fa
 
     assert desktop_views == [("custom", [])]
     assert ctx.bridge.customSchedules == []
+    assert not ctx.bridge.has_visible_schedule()
 
 
 def test_custom_schedule_empty_idle_running_and_completed_states(timer_ui_factory) -> None:
@@ -2493,14 +2495,19 @@ def test_draft_section_uses_saved_section_palette(two_custom_schedules, color) -
 
 def test_external_meeting_reselection_leaves_empty_custom_view(timer_ui_factory) -> None:
     ctx = timer_ui_factory()
+    assert ctx.bridge.has_visible_schedule()
     assert ctx.bridge.selectScheduleTab("custom")
     assert ctx.bridge.activeScheduleTab == "custom"
     assert not ctx.bridge.parts
+    assert ctx.session.schedule.parts
+    assert not ctx.bridge.has_visible_schedule()
+    assert not ctx.bridge.startNextPart()
     changes = QSignalSpy(ctx.operations.changed)
     catalog = QSignalSpy(ctx.bridge.customSchedulesChanged)
     assert not ctx.operations.select_meeting_schedule()
     assert ctx.bridge.activeScheduleTab == "meetings"
     assert ctx.bridge.parts
+    assert ctx.bridge.has_visible_schedule()
     assert changes.count() == 0
     assert catalog.count() == 0
 
