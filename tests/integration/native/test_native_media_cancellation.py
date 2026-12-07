@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler
-from pathlib import Path
 import subprocess
 import sys
 from threading import Event, Thread
@@ -12,9 +11,8 @@ import time
 
 import pytest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-pytestmark = pytest.mark.integration
+from tests._paths import REPO_ROOT, checkout_python_env
+from tests.fixtures.media_http import serve_clip
 
 
 def _assert_stalled_input_closes(*, stop_first: bool = False) -> None:
@@ -84,8 +82,9 @@ def _assert_stalled_input_closes(*, stop_first: bool = False) -> None:
 def test_finite_http_transport_cancels_a_stalled_origin(operation) -> None:
     # A regression must fail with a bounded timeout instead of wedging pytest.
     result = subprocess.run(
-        [sys.executable, "-B", str(Path(__file__).resolve()), operation],
-        cwd=ROOT,
+        [sys.executable, "-B", "-m", __name__, operation],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=20,
@@ -100,10 +99,9 @@ def _assert_stop_reopens_input(scenario: str) -> None:
         STATE_PLAYING,
         STATE_STOPPED,
     )
-    from tests.integration.test_native_media_startup import (
+    from tests.integration.native.test_native_media_startup import (
         _hold_tick,
         _native_media,
-        _serve_clip,
         _wait_for,
     )
 
@@ -116,7 +114,7 @@ def _assert_stop_reopens_input(scenario: str) -> None:
             if scenario == "reconnecting":
                 reject_input.set()
             url = resources.enter_context(
-                _serve_clip(
+                serve_clip(
                     path,
                     requests=requests,
                     abort_requests=reject_input,
@@ -183,8 +181,9 @@ def _assert_stop_reopens_input(scenario: str) -> None:
 @pytest.mark.parametrize("scenario", ["local-close", "live", "live-rapid", "reconnecting"])
 def test_explicit_stop_releases_input_and_play_opens_a_fresh_input(scenario) -> None:
     result = subprocess.run(
-        [sys.executable, "-B", str(Path(__file__).resolve()), scenario],
-        cwd=ROOT,
+        [sys.executable, "-B", "-m", __name__, scenario],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=25,
@@ -193,7 +192,6 @@ def test_explicit_stop_releases_input_and_play_opens_a_fresh_input(scenario) -> 
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(ROOT))
     if sys.argv[1:] in (["close"], ["stop"]):
         _assert_stalled_input_closes(stop_first=sys.argv[1] == "stop")
     elif len(sys.argv) == 2 and sys.argv[1] in {

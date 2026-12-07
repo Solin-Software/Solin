@@ -13,7 +13,33 @@ from types import SimpleNamespace
 from PySide6.QtCore import QObject
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
+
+
+def test_python_child_imports_solin_from_the_checkout(tmp_path, monkeypatch):
+    site = tmp_path / "other-installation"
+    package = site / "solin"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (site / "inherited_dependency.py").write_text("", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(site))
+
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", """
+import sys
+from pathlib import Path
+import inherited_dependency
+import solin
 from tests._paths import REPO_ROOT
+
+assert REPO_ROOT == Path(sys.argv[1]), REPO_ROOT
+origin = Path(solin.__file__).resolve()
+assert origin == REPO_ROOT / "src" / "solin" / "__init__.py", origin
+""", str(REPO_ROOT)],
+        cwd=tmp_path, env=checkout_python_env(),
+        capture_output=True, text=True, timeout=10, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_progress_log_write_failure_does_not_skip_deferred_destruction(tmp_path, monkeypatch):

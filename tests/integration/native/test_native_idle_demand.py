@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import hashlib
-import os
 from contextlib import ExitStack
 from pathlib import Path
 import subprocess
@@ -20,7 +19,8 @@ from typing import Any
 
 import pytest
 
-from tests.integration import test_native_idle_screen as native
+from tests._paths import REPO_ROOT, checkout_python_env
+from tests.integration.native import test_native_idle_screen as native
 
 pytestmark = native.pytestmark
 
@@ -338,15 +338,15 @@ def test_native_sidecar_uses_effective_consumers_and_actual_nested_source_tree(
             "-X",
             "faulthandler",
             "-m",
-            "tests.integration.test_native_idle_demand",
+            __name__,
             str(tmp_path),
             live_route,
         ],
-        cwd=Path(__file__).resolve().parents[2],
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=native._PROCESS_TIMEOUT_SECONDS,
-        env=dict(os.environ, SOLIN_RECORD_HW_ENCODE="0"),
+        env=checkout_python_env(SOLIN_RECORD_HW_ENCODE="0"),
     )
     assert result.returncode == 0, (result.stdout + result.stderr)[-16000:]
     report = json.loads((tmp_path / "demand.json").read_text(encoding="utf-8"))

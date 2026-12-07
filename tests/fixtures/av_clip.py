@@ -12,6 +12,8 @@ AV_FRAME_NUMBER_ROWS = 4
 AV_FRAME_RATE = 10
 AV_LOW_TONE_HZ = 400
 AV_HIGH_TONE_HZ = 1000
+MONITORING_PLAY_SECONDS = 24
+MONITORING_TONE_HZ = 1000
 
 
 def write_av_clip(
@@ -138,3 +140,12 @@ def write_av_clip(
     # The tracked offsets start after the RIFF and LIST chunk headers.
     movi_payload_offset = 8 + len(prefix) + 8
     return tuple(movi_payload_offset + end for end in frame_ends)
+
+
+def write_monitoring_av_clip(path: Path) -> None:
+    write_av_clip(
+        path,
+        duration=(MONITORING_PLAY_SECONDS + 8) * 2,
+        alternate_colors=True,
+        constant_frequency=MONITORING_TONE_HZ,
+    )

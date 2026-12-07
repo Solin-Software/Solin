@@ -249,7 +249,7 @@ reuse, conflicts, and stale events. QML integration tests exercise dependent
 controls, refresh, missing selections, asynchronous custom-size errors, shared
 connection reuse, and layer naming. Migration tests cover strict legacy parsing,
 current-field rejection, resource normalization, and primary/backup recovery.
-`tests/integration/test_native_camera_capture.py` runs synthetic native sources
+`tests/integration/native/test_native_camera_capture.py` runs synthetic native sources
 in isolated processes to check passive observation, rendered pixels, and
 deferred updates without requiring camera hardware.
 The Windows synthetic recovery scenario also exercises an initially silent

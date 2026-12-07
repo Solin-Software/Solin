@@ -9,14 +9,14 @@ import time
 
 import pytest
 
-from tests.integration.test_native_media_startup import (
+from tests._paths import REPO_ROOT, checkout_python_env
+from tests.fixtures.media_http import serve_clip
+from tests.integration.native.test_native_media_startup import (
     _native_media,
     _observation,
-    _serve_clip,
     _wait_for,
 )
 
-pytestmark = pytest.mark.integration
 
 
 def _assert_finite_starvation(*, contract: str) -> None:
@@ -26,7 +26,7 @@ def _assert_finite_starvation(*, contract: str) -> None:
 
     with _native_media() as (_runtime, media, path), ExitStack() as resources:
         stall_after, stalled, release = Event(), Event(), Event()
-        url = resources.enter_context(_serve_clip(
+        url = resources.enter_context(serve_clip(
             path, stall_after=stall_after, stalled=stalled, release_read=release,
         ))
         resources.callback(media.close)
@@ -119,8 +119,9 @@ def _assert_finite_starvation(*, contract: str) -> None:
 def test_finite_http_starvation_reports_buffering_and_preserves_media_time(contract):
     result = subprocess.run(
         [sys.executable, "-B", "-X", "faulthandler", "-m",
-         "tests.integration.test_native_media_buffering", contract],
-        capture_output=True, text=True, timeout=25, check=False,
+         __name__, contract],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=25, check=False,
     )
     assert result.returncode == 0, "\n".join((result.stdout + result.stderr).splitlines()[-60:])
 

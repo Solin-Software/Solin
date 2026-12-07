@@ -167,15 +167,9 @@ def test_linux_ci_bounds_package_mirror_failures():
         assert 'sudo apt-get "${apt_options[@]}" install' in block
 
 
-def test_linux_build_and_platform_tests_use_the_reference_runner():
+def test_linux_build_uses_the_reference_runner():
     build = yaml.load(_read(".github/workflows/build-solin-linux.yml"), Loader=yaml.BaseLoader)
     assert build["jobs"]["build"]["runs-on"] == "ubuntu-26.04"
-    quality = yaml.load(_read(".github/workflows/quality.yml"), Loader=yaml.BaseLoader)
-    platforms = quality["jobs"]["platforms"]
-    linux = [row for row in platforms["strategy"]["matrix"]["include"] if row["platform"] == "Linux"]
-    assert len(linux) == 1
-    assert linux[0]["runner"] == "ubuntu-26.04"
-    assert platforms["runs-on"] == "${{ matrix.runner }}"
 
 
 def test_workflow_validator_explicitly_recognizes_the_new_runner_label():

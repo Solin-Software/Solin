@@ -8,6 +8,10 @@ on:
   workflow_dispatch:
   workflow_call:
 
+concurrency:
+  group: quality-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -81,30 +85,28 @@ jobs:
           "$RUNNER_TEMP/actionlint" -config-file "$config" -shellcheck=""
 
   platforms:
-    name: Tests (${{ matrix.runner }})
+    name: Tests (${{ matrix.target.runner }}, ${{ matrix.suite }})
     needs: changes
     if: needs.changes.outputs.application_required == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include:
+        suite: [general, native]
+        target:
           - runner: ubuntu-26.04
             platform: Linux
-            qt_platform: offscreen
           - runner: windows-2025
             platform: Windows
-            qt_platform: offscreen
           - runner: macos-15-intel
             platform: Darwin
-            qt_platform: cocoa
           - runner: macos-15
             platform: Darwin
-            qt_platform: cocoa
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.target.runner }}
     env:
-      PYTHON_VERSION: ${{ matrix.platform == 'Linux' && '3.13.18' || '3.13.17' }}
-      QT_QPA_PLATFORM: ${{ matrix.qt_platform }}
-      SOLIN_TEST_PROGRESS_LOG: build/test-progress-${{ matrix.runner }}.jsonl
+      NATIVE_INTEGRATION_DIR: tests/integration/native
+      PYTHON_VERSION: ${{ matrix.target.platform == 'Linux' && '3.13.18' || '3.13.17' }}
+      QT_QPA_PLATFORM: ${{ matrix.target.platform == 'Darwin' && 'cocoa' || 'offscreen' }}
+      SOLIN_TEST_PROGRESS_LOG: build/test-progress-${{ matrix.target.runner }}-${{ matrix.suite }}.jsonl
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,52 +172,74 @@ jobs:
         if: runner.os != 'Linux'
         run: python scripts/build_media_playback.py
 
-      - run: python scripts/typecheck.py --pythonplatform ${{ matrix.platform }}
+      - name: Type check
+        if: matrix.suite == 'general'
+        run: python scripts/typecheck.py --pythonplatform ${{ matrix.target.platform }}
 
       - name: Windows virtual-camera filter tests
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.suite == 'native'
         env:
           SOLIN_TEST_PRODUCTION_CAMERA: "1"
         run: |
           python scripts/build_virtual_camera.py --configuration Release --qualify-production --exclude-test-label '^performance$'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest tests/integration/test_native_virtual_camera.py -k filter_qualification -q
+          python -m pytest "$env:NATIVE_INTEGRATION_DIR/test_native_virtual_camera.py" -k filter_qualification -q
 
       - name: Virtual-camera transport tests
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.suite == 'native'
         run: |
           cmake -S native/virtual_camera -B build/native/virtual-camera-ci -DCMAKE_BUILD_TYPE=Release -DSOLIN_VIRTUAL_CAMERA_BUILD_TESTS=ON
           cmake --build build/native/virtual-camera-ci --config Release --parallel
           ctest --test-dir build/native/virtual-camera-ci -C Release --output-on-failure
 
-      - name: Python suites on Linux
-        if: runner.os == 'Linux'
+      - name: Run Python suites
+        shell: bash
+        env:
+          QUALITY_SUITE: ${{ matrix.suite }}
         run: |
-          sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/solin-core.%p"
-          ulimit -c unlimited
-          xvfb-run --auto-servernum python -m pytest tests/contract tests/integration tests/e2e --durations=20
-          xvfb-run --auto-servernum python -m pytest tests/unit --durations=20
+          launcher=()
+          case "$RUNNER_OS" in
+            Linux)
+              sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/solin-core.%p"
+              ulimit -c unlimited
+              launcher=(xvfb-run --auto-servernum)
+              ;;
+            macOS)
+              # Intentional fatal diagnostics must retain reports without covering native UI tests.
+              defaults write com.apple.CrashReporter DialogType -string server
+              sudo sysctl -w kern.corefile="$RUNNER_TEMP/solin-core.%P"
+              ulimit -c unlimited
+              ;;
+          esac
 
-      - name: Python suites on Windows
-        if: runner.os == 'Windows'
-        run: |
-          python -m pytest tests/contract --durations=20
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest tests/integration --durations=20
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest tests/unit --durations=20
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          run_pytest() {
+            "${launcher[@]}" python -m pytest "$@" --durations=20
+          }
 
-      - name: Python suites on macOS
-        if: runner.os == 'macOS'
-        run: |
-          # Intentional fatal diagnostics must retain reports without covering native UI tests.
-          defaults write com.apple.CrashReporter DialogType -string server
-          sudo sysctl -w kern.corefile="$RUNNER_TEMP/solin-core.%P"
-          ulimit -c unlimited
-          python -m pytest tests/contract --durations=20
-          python -m pytest tests/unit --durations=20
-          python -m pytest tests/integration --durations=20
+          general_integration=(tests/integration "--ignore=$NATIVE_INTEGRATION_DIR")
+          case "$QUALITY_SUITE:$RUNNER_OS" in
+            general:Linux)
+              run_pytest tests/contract "${general_integration[@]}"
+              run_pytest tests/unit
+              ;;
+            general:Windows)
+              run_pytest tests/contract
+              run_pytest "${general_integration[@]}"
+              run_pytest tests/unit
+              ;;
+            general:macOS)
+              run_pytest tests/contract
+              run_pytest tests/unit
+              run_pytest "${general_integration[@]}"
+              ;;
+            native:*)
+              run_pytest "$NATIVE_INTEGRATION_DIR"
+              ;;
+            *)
+              printf 'Unsupported suite %s on %s\n' "$QUALITY_SUITE" "$RUNNER_OS" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Report macOS native crashes
         if: failure() && runner.os == 'macOS'
@@ -267,24 +291,14 @@ jobs:
             cat "$report"
           done
 
-      - name: Preserve test progress and Linux crash reports
+      - name: Preserve test diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-diagnostics-${{ matrix.runner }}
+          name: test-diagnostics-${{ matrix.target.runner }}-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
-            build/test-progress-${{ matrix.runner }}.jsonl
+            ${{ env.SOLIN_TEST_PROGRESS_LOG }}
             ${{ runner.temp }}/solin-native-crashes
-
-      - name: Preserve macOS native crash reports
-        if: failure() && runner.os == 'macOS'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-crashes-${{ matrix.runner }}
-          path: ${{ runner.temp }}/solin-native-crashes
-
-      - name: Packaging source checks
-        run: python -m pytest tests/contract/test_build_console_modes.py tests/contract/test_linux_appimage_packaging.py tests/contract/test_playlist_file_associations.py
 
   gate:
     name: Quality Gate

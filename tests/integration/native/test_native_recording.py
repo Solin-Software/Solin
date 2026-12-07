@@ -13,8 +13,8 @@ import time
 
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
 
-pytestmark = pytest.mark.integration
 
 _CANVAS_WIDTH, _CANVAS_HEIGHT, _FPS = 320, 180, 10
 _RECORDING_FRAMES = 10
@@ -131,10 +131,10 @@ def test_native_recording_encoder_scale_does_not_resize_program():
 )
 @pytest.mark.parametrize("hardware", [False, True], ids=["software", "hardware-with-fallback"])
 def test_native_recording_resolutions_are_independent_and_playable(tmp_path, hardware):
-    environment = dict(os.environ, SOLIN_RECORD_HW_ENCODE="1" if hardware else "0")
+    environment = checkout_python_env(SOLIN_RECORD_HW_ENCODE="1" if hardware else "0")
     result = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), str(tmp_path)],
-        capture_output=True, text=True, env=environment, timeout=120, check=False,
+        [sys.executable, "-m", __name__, str(tmp_path)],
+        cwd=REPO_ROOT, capture_output=True, text=True, env=environment, timeout=120, check=False,
     )
     assert result.returncode == 0, (result.stdout + result.stderr)[-12000:]
     reports = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
@@ -143,5 +143,4 @@ def test_native_recording_resolutions_are_independent_and_playable(tmp_path, har
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
     _record(Path(sys.argv[1]))

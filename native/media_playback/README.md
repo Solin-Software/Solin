@@ -96,5 +96,5 @@ wakes. Native integration tests cover local/HTTP transport, output pitch,
 audio continuity, A/V synchronization, non-unity EOF drain and finite starvation:
 
 ```text
-python -m pytest tests/integration/test_native_media_startup.py tests/integration/test_native_media_rate.py tests/integration/test_native_media_buffering.py tests/integration/test_native_media_cancellation.py tests/integration/test_native_audio_monitoring.py
+python -m pytest tests/integration/native/test_native_media_startup.py tests/integration/native/test_native_media_rate.py tests/integration/native/test_native_media_buffering.py tests/integration/native/test_native_media_cancellation.py tests/integration/native/test_native_audio_monitoring.py
 ```

@@ -1,6 +1,6 @@
 """Isolated native idle playback, silent recording and shared-decoder measurements.
 
-Run with ``python -m pytest tests/integration/test_native_idle_screen.py -q -s``.
+Run with ``python -m pytest tests/integration/native/test_native_idle_screen.py -q -s``.
 Each child has the same 30-second timeout as the native media startup suite.
 Metrics describe small offscreen consumer surfaces, not physical monitor costs;
 CPU and peak RSS are informative measurements, never machine-specific gates.
@@ -32,9 +32,10 @@ from typing import Any
 
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
+
 
 pytestmark = [
-    pytest.mark.integration,
     pytest.mark.skipif(
         importlib.util.find_spec("pylibobs") is None
         or not shutil.which("ffmpeg")
@@ -672,14 +673,16 @@ def _run_native(scenario: str, directory: Path) -> dict:
         "-B",
         "-X",
         "faulthandler",
-        str(Path(__file__).resolve()),
+        "-m",
+        __name__,
         scenario,
         str(directory),
     ]
-    environment = dict(os.environ, SOLIN_RECORD_HW_ENCODE="0")
+    environment = checkout_python_env(SOLIN_RECORD_HW_ENCODE="0")
     try:
         result = subprocess.run(
             command,
+            cwd=REPO_ROOT,
             capture_output=True,
             text=True,
             timeout=_PROCESS_TIMEOUT_SECONDS,
@@ -740,9 +743,6 @@ def test_native_idle_preparation_and_shared_surface_metrics(tmp_path, request):
 
 
 if __name__ == "__main__":
-    # Direct children must find the repository's editable source without importing
-    # tests.conftest (which initializes QApplication in the pytest parent).
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
     scenario, directory = sys.argv[1], Path(sys.argv[2])
     deadline = time.monotonic() + _SCENARIO_TIMEOUT_SECONDS
     result = (

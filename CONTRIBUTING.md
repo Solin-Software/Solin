@@ -97,13 +97,18 @@ Use pytest's per-invocation temporary directories; concurrent invocations must
 not share a fixed `--basetemp`. Passing a rerun does not establish a correction.
 
 Application changes run tests on Windows, Linux, Intel macOS, and Apple Silicon.
+Each platform runs a general suite and a suite for integrations under
+`tests/integration/native/`. Put cases that exercise the real native media,
+projection, or camera runtime in that directory. Keep helper checks in the
+general suite and shared fixtures under `tests/fixtures/`.
+Platform build workflows run packaged-app E2E with the artifacts they produce.
 Documentation-only changes and verified version-only increases use static checks;
 version increases also validate release metadata and the matching release notes.
 Release tags always run the complete platform suite.
 Portable virtual-camera transport tests run on the Linux reference runner;
 Windows builds qualify both DirectShow architectures and gate the Release
-frame-adapter benchmark. Lint, locale validation,
-release-note validation, and workflow validation run once. Branch protection should require the aggregate
+frame-adapter benchmark. Lint, locale validation, release-note validation, and
+workflow validation run once. Branch protection should require the aggregate
 `Quality Gate` result.
 
 Release preparation is a separate pull request. Use an explicit

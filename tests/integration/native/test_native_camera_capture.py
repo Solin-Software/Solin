@@ -8,7 +8,6 @@ from dataclasses import dataclass
 import gc
 import importlib.util
 import json
-from pathlib import Path
 from queue import Empty, Queue
 import subprocess
 import sys
@@ -18,9 +17,10 @@ from typing import Any
 
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
+
 
 pytestmark = [
-    pytest.mark.integration,
     pytest.mark.skipif(importlib.util.find_spec("pylibobs") is None, reason="libobs required"),
 ]
 _TIMEOUT = 6.0
@@ -32,8 +32,9 @@ _REPORT = "CAMERA_CAPTURE_REPORT="
 )])
 def test_native_camera_capture(scenario: str) -> None:
     result = subprocess.run(
-        [sys.executable, "-B", "-X", "faulthandler", str(Path(__file__).resolve()), scenario],
-        cwd=Path(__file__).resolve().parents[2],
+        [sys.executable, "-B", "-X", "faulthandler", "-m", __name__, scenario],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT,
         capture_output=True, text=True, timeout=30, check=False,
     )
     output = result.stdout + result.stderr
@@ -303,5 +304,4 @@ def _scenario(scenario: str) -> None:
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
     _scenario(sys.argv[1])

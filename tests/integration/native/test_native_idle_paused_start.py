@@ -1,6 +1,6 @@
 """Qualify actual idle pixels across static previews and live transport edges.
 
-Run with ``python -m pytest tests/integration/test_native_idle_paused_start.py -q -s``.
+Run with ``python -m pytest tests/integration/native/test_native_idle_paused_start.py -q -s``.
 The isolated child samples the shared public scene in OBS main-render callbacks.
 Transport position and readiness flags never substitute for pixel assertions.
 """
@@ -21,9 +21,10 @@ from typing import Any, TypedDict
 
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
+
 
 pytestmark = [
-    pytest.mark.integration,
     pytest.mark.skipif(
         importlib.util.find_spec("pylibobs") is None or not shutil.which("ffmpeg"),
         reason="Native libobs and FFmpeg fixture tools required",
@@ -296,7 +297,9 @@ def _scenario(directory: Path) -> dict:
 
 def test_native_idle_static_previews_first_live_frame_and_rapid_return(tmp_path, request):
     result = subprocess.run(
-        [sys.executable, "-B", "-X", "faulthandler", str(Path(__file__).resolve()), str(tmp_path)],
+        [sys.executable, "-B", "-X", "faulthandler", "-m", __name__, str(tmp_path)],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=_PROCESS_TIMEOUT,
@@ -312,5 +315,4 @@ def test_native_idle_static_previews_first_live_frame_and_rapid_return(tmp_path,
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
     _scenario(Path(sys.argv[1]))

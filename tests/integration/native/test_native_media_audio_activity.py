@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from pathlib import Path
 from queue import SimpleQueue
 import struct
 import subprocess
@@ -18,10 +17,10 @@ from solin.core.media.terminal_silence import TerminalSilenceAnalyzer
 from solin.core.scenes.ipc_protocol import SceneIpcEnvelope
 from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
 from solin.core.scenes.media_control import MediaPlaybackState
+from tests._paths import MEDIA_EXTRACT_FIXTURES, REPO_ROOT, checkout_python_env
 from tests.fixtures.av_clip import write_av_clip
-from tests.integration.test_native_media_startup import _native_media, _serve_clip, _wait_for
-
-pytestmark = pytest.mark.integration
+from tests.fixtures.media_http import serve_clip
+from tests.integration.native.test_native_media_startup import _native_media, _wait_for
 
 
 def _write_activity_clip(path):
@@ -65,7 +64,7 @@ def _observe_activity(origin):
         resources.callback(media.close)
         requests = []
         location = (
-            resources.enter_context(_serve_clip(path, accept_ranges=False, requests=requests))
+            resources.enter_context(serve_clip(path, accept_ranges=False, requests=requests))
             if origin == "http" else str(path)
         )
         assert media.open(location, monitor_audio_activity=True)
@@ -120,7 +119,7 @@ def _observe_activity(origin):
 
 
 def _observe_offset_activity(*, trim):
-    path = Path(__file__).resolve().parents[1] / "fixtures" / "media_extract" / "audio-offset-silence.m4a"
+    path = MEDIA_EXTRACT_FIXTURES / "audio-offset-silence.m4a"
     with _native_media() as (runtime, _unused, _fixture_path):
         runtime.set_source_monitoring = lambda *_: None
         engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
@@ -175,8 +174,9 @@ def test_foreground_audio_activity_during_playback(origin, monkeypatch):
     monkeypatch.setenv("SOLIN_PLAYBACK_SILENCE_HOLD_MS", "700")
     result = subprocess.run(
         [sys.executable, "-B", "-X", "faulthandler", "-m",
-         "tests.integration.test_native_media_audio_activity", origin],
-        capture_output=True, text=True, timeout=30, check=False,
+         __name__, origin],
+        env=checkout_python_env(),
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=30, check=False,
     )
     diagnostics = "\n".join((result.stdout + result.stderr).splitlines()[-80:])
     assert result.returncode == 0, f"{origin} playback exited {result.returncode}:\n{diagnostics}"

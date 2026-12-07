@@ -7,7 +7,6 @@ import importlib.util
 import json
 import multiprocessing
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
@@ -16,8 +15,9 @@ import traceback
 
 import pytest
 
+from tests._paths import REPO_ROOT, checkout_python_env
+
 pytestmark = [
-    pytest.mark.integration,
     pytest.mark.skipif(
         sys.platform != "darwin" or importlib.util.find_spec("pylibobs") is None,
         reason="macOS and the native pylibobs runtime are required",
@@ -33,10 +33,10 @@ _SWITCHED_RGBA = {"projection": [0, 255, 0, 255], "editor": [0, 0, 255, 255]}
 @pytest.mark.parametrize("transition", ["cut", "fade"])
 def test_native_projection_take_and_editor_switch_remain_independent(frontend, transition):
     with subprocess.Popen(
-        [sys.executable, "-B", "-X", "faulthandler", str(Path(__file__).resolve()), frontend,
+        [sys.executable, "-B", "-X", "faulthandler", "-m", __name__, frontend,
          transition],
-        cwd=Path(__file__).resolve().parents[2], start_new_session=True,
-        env={**os.environ, "QT_QPA_PLATFORM": "cocoa"},
+        cwd=REPO_ROOT, start_new_session=True,
+        env=checkout_python_env(QT_QPA_PLATFORM="cocoa"),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     ) as process:
         try:

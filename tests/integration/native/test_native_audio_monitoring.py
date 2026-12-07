@@ -18,23 +18,25 @@ import wave
 
 import pytest
 
-from tests.fixtures.av_clip import write_av_clip
-from tests.integration.test_native_media_startup import _wait_for
+from tests._paths import REPO_ROOT, checkout_python_env
+from tests.fixtures.av_clip import (
+    MONITORING_PLAY_SECONDS,
+    MONITORING_TONE_HZ,
+    write_monitoring_av_clip,
+)
+from tests.integration.native.test_native_media_startup import _wait_for
 
-pytestmark = pytest.mark.integration
 _requires_windows_loopback = pytest.mark.skipif(
     sys.platform != "win32", reason="WASAPI process loopback requires Windows",
 )
 
-_MODULE = "tests.integration.test_native_audio_monitoring"
 _SAMPLE_RATE = 48000
-_FREQUENCY = 1000
-_PLAY_SECONDS = 24
 _SKIP = 77
 
 
 def _command(*arguments):
-    return [sys.executable, "-B", "-X", "faulthandler", "-m", _MODULE, *arguments]
+    assert __spec__ is not None
+    return [sys.executable, "-B", "-X", "faulthandler", "-m", __spec__.name, *arguments]
 
 
 @contextmanager
@@ -136,7 +138,7 @@ def _capture(title, directory):
         stack.callback(remove_source_audio_capture_callback, source, callback)
         time.sleep(0.6)
         (directory / "ready").touch()
-        time.sleep(_PLAY_SECONDS + 2)
+        time.sleep(MONITORING_PLAY_SECONDS + 2)
         with lock:
             recorded = list(blocks)
         (directory / "loopback.f32").write_bytes(b"".join(block[4] for block in recorded))
@@ -147,23 +149,14 @@ def _capture(title, directory):
 
 
 def _write_tone(path):
-    period_frames = _SAMPLE_RATE // _FREQUENCY
+    period_frames = _SAMPLE_RATE // MONITORING_TONE_HZ
     period = b"".join(
         struct.pack("<h", round(6000 * math.sin(2 * math.pi * i / period_frames))) * 2
         for i in range(period_frames)
     )
     with wave.open(str(path), "wb") as output:
         output.setparams((2, 2, _SAMPLE_RATE, 0, "NONE", "not compressed"))
-        output.writeframes(period * (_SAMPLE_RATE // period_frames) * (_PLAY_SECONDS + 8))
-
-
-def _write_monitoring_av_clip(path: Path) -> None:
-    write_av_clip(
-        path,
-        duration=(_PLAY_SECONDS + 8) * 2,
-        alternate_colors=True,
-        constant_frequency=_FREQUENCY,
-    )
+        output.writeframes(period * (_SAMPLE_RATE // period_frames) * (MONITORING_PLAY_SECONDS + 8))
 
 
 def _assert_continuous_tone(directory, started):
@@ -173,12 +166,12 @@ def _assert_continuous_tone(directory, started):
     offset = 0
     for arrival, timestamp, frames, muted in metadata:
         size = frames * 4
-        if started + 1 <= arrival <= started + _PLAY_SECONDS - 1:
+        if started + 1 <= arrival <= started + MONITORING_PLAY_SECONDS - 1:
             selected.append((timestamp, frames, muted, raw[offset : offset + size]))
         offset += size
     assert offset == len(raw)
     pcm = array("f", b"".join(block[3] for block in selected))
-    expected_seconds = _PLAY_SECONDS - 2
+    expected_seconds = MONITORING_PLAY_SECONDS - 2
     assert abs(len(pcm) / _SAMPLE_RATE - expected_seconds) < 0.1, len(pcm)
     assert all(math.isfinite(value) for value in pcm)
     assert not any(block[2] for block in selected)
@@ -190,13 +183,13 @@ def _assert_continuous_tone(directory, started):
     # monitor/capture resamplers. Even a gap at a sine zero crossing violates
     # this bound, unlike an RMS or peak-only silence check.
     precision_budget = 8 / 32768
-    coefficient = 2 * math.cos(2 * math.pi * _FREQUENCY / _SAMPLE_RATE)
+    coefficient = 2 * math.cos(2 * math.pi * MONITORING_TONE_HZ / _SAMPLE_RATE)
     maximum_residual = max(
         abs(pcm[i] - coefficient * pcm[i - 1] + pcm[i - 2]) for i in range(2, len(pcm))
     )
     peak = max(abs(value) for value in pcm)
     maximum_step = max(abs(b - a) for a, b in zip(pcm, pcm[1:], strict=False))
-    maximum_sine_step = 2 * peak * math.sin(math.pi * _FREQUENCY / _SAMPLE_RATE)
+    maximum_sine_step = 2 * peak * math.sin(math.pi * MONITORING_TONE_HZ / _SAMPLE_RATE)
     gaps = [
         (current[0] - previous[0]) / 1e9 - previous[1] / _SAMPLE_RATE
         for previous, current in zip(selected, selected[1:], strict=False)
@@ -219,7 +212,7 @@ def _assert_continuous_tone(directory, started):
 
 
 def _assert_source_sample_clock(blocks, started):
-    selected = [b for b in blocks if started + 1 <= b[0] <= started + _PLAY_SECONDS - 1]
+    selected = [b for b in blocks if started + 1 <= b[0] <= started + MONITORING_PLAY_SECONDS - 1]
     assert selected, "No source audio callbacks"
     assert not any(block[3] for block in selected), "Source audio was muted"
     frames = sum(block[2] for block in selected[:-1])
@@ -264,7 +257,7 @@ def _play(source_id, speed=100, video=False):
             return _SKIP
         path = directory / ("tone.avi" if video else "tone.wav")
         if video:
-            _write_monitoring_av_clip(path)
+            write_monitoring_av_clip(path)
         else:
             _write_tone(path)
         title = stack.enter_context(_window())
@@ -272,6 +265,7 @@ def _play(source_id, speed=100, video=False):
         log = stack.enter_context(log_path.open("w", encoding="utf-8"))
         process = subprocess.Popen(
             _command("capture", title, temporary),
+            cwd=REPO_ROOT,
             stdout=log,
             stderr=subprocess.STDOUT,
         )
@@ -327,7 +321,7 @@ def _play(source_id, speed=100, video=False):
         if video:
             colors = set()
             positions = []
-            while time.monotonic() < started + _PLAY_SECONDS:
+            while time.monotonic() < started + MONITORING_PLAY_SECONDS:
                 frame = render_source_to_bgra(source, 64, 64, canvas_width=64, canvas_height=64)
                 if frame:
                     pixels, stride = frame
@@ -342,7 +336,7 @@ def _play(source_id, speed=100, video=False):
             )
             assert {bytes((0, 0, 255, 255)), bytes((255, 0, 0, 255))} <= colors, colors
             assert positions and positions[-1] > 1000, "Video did not advance"
-        assert process.wait(timeout=_PLAY_SECONDS + 8) == 0, log_path.read_text(encoding="utf-8")
+        assert process.wait(timeout=MONITORING_PLAY_SECONDS + 8) == 0, log_path.read_text(encoding="utf-8")
         errors = []
         if video:
             with lock:
@@ -359,21 +353,15 @@ def _play(source_id, speed=100, video=False):
     return 0
 
 
-def test_monitoring_av_fixture_can_be_generated_without_an_audio_device(tmp_path):
-    path = tmp_path / "tone.avi"
-    _write_monitoring_av_clip(path)
-    with path.open("rb") as fixture:
-        header = fixture.read(12)
-    assert header[:4] == b"RIFF" and header[8:] == b"AVI "
-
-
 @_requires_windows_loopback
 @pytest.mark.parametrize("source_id", ["ffmpeg_source", "solin_media_source"])
 def test_native_monitoring_preserves_continuous_pcm(source_id):
     from tests.e2e._windows_process import run_windows_process_tree
 
     # Own the capture grandchild as well when a native crash skips finalizers.
-    result = run_windows_process_tree(_command("play", source_id), timeout=50)
+    result = run_windows_process_tree(
+        _command("play", source_id), cwd=REPO_ROOT, env=checkout_python_env(), timeout=50,
+    )
     diagnostics = "\n".join((result.stdout + result.stderr).splitlines()[-70:])
     if result.returncode == _SKIP:
         pytest.skip(diagnostics)
@@ -385,7 +373,9 @@ def test_native_monitoring_preserves_continuous_pcm(source_id):
 def test_native_av_monitoring_preserves_sample_clock_and_pcm(speed):
     from tests.e2e._windows_process import run_windows_process_tree
 
-    result = run_windows_process_tree(_command("play-av", str(speed)), timeout=60)
+    result = run_windows_process_tree(
+        _command("play-av", str(speed)), cwd=REPO_ROOT, env=checkout_python_env(), timeout=60,
+    )
     diagnostics = "\n".join((result.stdout + result.stderr).splitlines()[-70:])
     if result.returncode == _SKIP:
         pytest.skip(diagnostics)
