@@ -2343,6 +2343,12 @@ class SceneRuntimeController(QObject):
             self._clear_canonical_content_retry(keep_error=not cancelled)
             if not cancelled:
                 self._report_exception("canonical_content", error)
+            if (
+                isinstance(error, SceneEngineRequestTimeoutError)
+                and identity.source_kind is ContentSourceKind.NATIVE_MEDIA
+                and self._native_ready_revision != inflight.native_ready_revision
+            ):
+                self._schedule_next_take()
             return
         try:
             ack = self._validated_ack(

@@ -6321,6 +6321,59 @@ def test_player_preview_retries_terminal_video_on_ready_for_the_same_epoch(
     assert engine.preparations == engine.takes == []
 
 
+def test_player_preview_timeout_dispatches_newer_native_readiness(
+    request, monkeypatch, player_preview_target,
+) -> None:
+    projection, engine = _Projection(), _Engine()
+    _, runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    runtime.set_program_automatic(False, scene_ids=dict.fromkeys(DELIVERY_BUSES, CAMERA_SCENE_ID))
+    controller.start_engine()
+    controller.set_window_targets((player_preview_target,))
+    projection.set_type("video")
+    epoch = projection.session_id
+    ready = MediaPresentationReadyEvent(engine.session_id, engine.generation, epoch, has_video=True)
+    assert engine.listener is not None
+
+    pending: list[Future[SceneEngineAck]] = []
+    attempts: list[tuple[int, ContentSourceKind, int]] = []
+    publish = engine.set_content_presentation
+
+    def hold_publication(content_media_epoch, **options):
+        attempts.append((content_media_epoch, options["source_kind"], options["sequence"]))
+        response: Future[SceneEngineAck] = Future()
+        pending.append(response)
+        return response
+
+    monkeypatch.setattr(engine, "set_content_presentation", hold_publication)
+    engine.listener(ready)
+    _deliver_controller_results(controller)
+    ((first_epoch, first_kind, first_sequence),) = attempts
+    assert (first_epoch, first_kind) == (epoch, ContentSourceKind.NATIVE_MEDIA)
+
+    engine.listener(replace(ready))
+    _deliver_controller_results(controller)
+    assert len(attempts) == 1
+
+    pending[0].set_exception(SceneEngineRequestTimeoutError("native publication timed out"))
+    _deliver_controller_results(controller)
+
+    assert len(attempts) == 2
+    next_epoch, next_kind, next_sequence = attempts[1]
+    assert (next_epoch, next_kind) == (epoch, ContentSourceKind.NATIVE_MEDIA)
+    assert next_sequence > first_sequence
+
+    pending[1].set_exception(SceneEngineRequestTimeoutError("native publication timed out"))
+    _deliver_controller_results(controller)
+    assert len(attempts) == 2
+    assert not controller._canonical_content_retry_timer.isActive()
+
+    monkeypatch.setattr(engine, "set_content_presentation", publish)
+    engine.listener(replace(ready))
+    _deliver_controller_results(controller)
+    assert engine.offscreen_video_epochs == [epoch]
+    assert controller.last_engine_error_code == ""
+
+
 @pytest.mark.parametrize("content_type", ["browser", "video"])
 def test_player_preview_reuses_the_presentation_committed_by_a_take(
     request, player_preview_target, content_type,
