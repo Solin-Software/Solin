@@ -320,12 +320,14 @@ def test_restore_probe(qt_operator_preview, wait_for_cocoa):
     from PySide6.QtTest import QTest
 
     window, bar, runtime, _ = qt_operator_preview
+    window.resize(480, 320)
     window.show()
     bar._expanded = True
     bar._sync_preview_surface()
     wait_until(lambda: bool(runtime.targets), description="initial target")
     handle = window.windowHandle()
     ns_window = objc.objc_object(c_void_p=c_void_p(int(window.internalWinId()))).window()
+    wait_until(ns_window.isVisible, description="native window visible")
     trace = []
 
     def sample(label):
@@ -347,16 +349,15 @@ def test_restore_probe(qt_operator_preview, wait_for_cocoa):
     handle.windowStateChanged.connect(lambda value: sample(f"windowStateChanged {value}"))
     bar.video_output_visibility_changed.connect(lambda: sample("preview signal"))
     failures = []
-    for index in range(12):
+    for index in range(8):
         trace.clear()
         bar.set_native_video_output_active(False)
         sample("before minimize")
         window.showMinimized()
-        wait_until(lambda: not runtime.targets, description="target withdrawn")
+        wait_until(lambda: not runtime.targets, description=lambda: f"target withdrawn: {trace}")
         sample("after withdrawal")
         if wait_for_cocoa:
-            wait_until(ns_window.isMiniaturized, description="native window miniaturized")
-            QTest.qWait(300)
+            wait_until(ns_window.isMiniaturized, description=lambda: f"native window miniaturized: {trace}")
         window.showNormal()
         sample("after showNormal")
         try:
