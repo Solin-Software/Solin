@@ -269,7 +269,7 @@ class LibobsSceneGraph:
                 item = scene.add(source)
                 preview_source = scene.as_source()
                 release_showing = self._runtime.retain_source_showing(preview_source)
-            except Exception:
+            except Exception:  # noqa: BLE001 - release the new media preview scene before re-raising
                 scene.release()
                 raise
             replacement = _MediaPreview(scene, item, preview_source, source, release_showing)
@@ -442,7 +442,7 @@ class LibobsSceneGraph:
         scene = ob.Scene.create_private(name)
         try:
             self._apply_item_geometry(scene.add(source), geometry, self._runtime.video, ob)
-        except Exception:
+        except Exception:  # noqa: BLE001 - release the scene if fitting fails, then re-raise
             scene.release()
             raise
         return scene

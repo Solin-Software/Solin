@@ -218,6 +218,7 @@ class _AutomaticMediaSceneSelection:
     projection_session_id: int
     scene_id: str
     return_scene_id: str
+    awaiting_track_selection: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -597,13 +598,19 @@ class SceneRuntimeController(QObject):
         category = self._automation_category()
         try:
             if category in AUTOMATIC_MEDIA_CATEGORIES:
-                selection = self._media_session_selection(scene_id, bus_id)
+                keeps_automation = self._scene_keeps_media_automation(scene_id)
+                selection = self._media_session_selection(
+                    scene_id, bus_id,
+                    awaiting_track_selection=(
+                        keeps_automation
+                        and category is ContentCategory.VIDEO
+                        and self._native_track_has_video is None
+                    ),
+                )
                 self._automatic_media_scene_selections[bus_id] = selection
                 state = self._runtime.select_scene(
                     bus_id,
-                    selection.return_scene_id
-                    if self._scene_keeps_media_automation(scene_id)
-                    else scene_id,
+                    selection.return_scene_id if keeps_automation else scene_id,
                 )
             else:
                 self._automatic_media_scene_selections.pop(bus_id, None)
@@ -641,10 +648,10 @@ class SceneRuntimeController(QObject):
         for bus_id, scene_id in selections.items():
             selection = self._current_media_session_selection(bus_id)
             if selection is not None:
-                self._automatic_media_scene_selections[bus_id] = _AutomaticMediaSceneSelection(
-                    projection_session_id=selection.projection_session_id,
-                    scene_id=selection.scene_id,
+                self._automatic_media_scene_selections[bus_id] = replace(
+                    selection,
                     return_scene_id=scene_id,
+                    awaiting_track_selection=False,
                 )
         try:
             return self._runtime.select_base_scenes(selections)
@@ -1192,11 +1199,8 @@ class SceneRuntimeController(QObject):
             isinstance(target, OutputWindowTarget) for target in targets
         ):
             raise TypeError("Window targets must be an immutable target tuple")
-        if any(target.surface_endpoint for target in targets):
-            previous = {
-                target.target_id: target
-                for target in self._window_targets if target.visible and target.surface_endpoint
-            }
+        if any(target.surface_endpoint or target.bus_id is WindowOutputBus.PREVIEW for target in targets):
+            previous = {target.target_id: target for target in self._window_targets if target.visible}
             targets = tuple(self._assign_surface_binding(target, previous.get(target.target_id)) for target in targets)
         if targets == self._window_targets:
             return
@@ -1233,11 +1237,12 @@ class SceneRuntimeController(QObject):
     def _assign_surface_binding(
         self, target: OutputWindowTarget, previous: OutputWindowTarget | None,
     ) -> OutputWindowTarget:
-        if not (target.visible and target.surface_endpoint):
+        if not target.visible or not (target.surface_endpoint or target.bus_id is WindowOutputBus.PREVIEW):
             return target
         if (
             previous is not None and previous.visible
-            and previous.target_id == target.target_id and previous.surface_endpoint == target.surface_endpoint
+            and previous.target_id == target.target_id and previous.bus_id is target.bus_id
+            and previous.surface_endpoint == target.surface_endpoint and previous.native_handle == target.native_handle
         ):
             return replace(target, surface_binding_id=previous.surface_binding_id)
         self._surface_binding_id += 1
@@ -2001,9 +2006,14 @@ class SceneRuntimeController(QObject):
             return
         if isinstance(event, MediaPreviewUnavailableEvent):
             if (
-                self._engine_ready and self._player_preview_visible()
+                self._engine_ready
                 and (event.session_id, event.process_generation) == (self._session_id, self._process_generation)
-                and event.content_media_epoch == self._projection_session_id()
+                and any(
+                    target.visible
+                    and target.bus_id is WindowOutputBus.PREVIEW
+                    and target.surface_binding_id == event.surface_binding_id
+                    for target in self._window_targets
+                )
             ):
                 self.media_preview_unavailable.emit()
             return
@@ -2017,15 +2027,19 @@ class SceneRuntimeController(QObject):
                 return
             self._native_track_has_video = event.has_video
             if isinstance(event, MediaTrackSelectedEvent):
+                self._resolve_unclassified_media_selections(event.content_media_epoch, event.has_video)
                 self._reconcile_desired(prepare=True)
                 return
             previous_kind = self._content_source_kind()
             self._ready_native_presentation = event
             self._empty_content_epoch = None if event.has_video else event.content_media_epoch
             self._native_ready_revision += 1
-            if self._content_source_kind() is not previous_kind:
+            kind_changed = self._content_source_kind() is not previous_kind
+            if kind_changed:
                 self._pending_content_presentation_epoch = event.content_media_epoch
                 self._require_pending_content_takes()
+            self._resolve_unclassified_media_selections(event.content_media_epoch, event.has_video)
+            if kind_changed:
                 # Reclassify automation before resuming a prepared Take.
                 self._reconcile_desired(prepare=False)
             waiting, self._waiting_native_take = self._waiting_native_take, None
@@ -2508,12 +2522,28 @@ class SceneRuntimeController(QObject):
     def _hydration_active_scenes(self) -> tuple[tuple[BusId, str], ...]:
         """Preserve on-air ownership while graph topology is replaced."""
 
-        if len(self._applied_scenes) == len(BusId):
-            scene_ids = {scene.id for scene in self._documents.document.scenes}
-            if all(scene_id in scene_ids for _, scene_id in self._applied_scenes):
-                return self._applied_scenes
-        return self._resolve_desired_scenes(
-            category=self._automation_category(require_native_confirmation=True),
+        scene_ids = {scene.id for scene in self._documents.document.scenes}
+        applied = {
+            bus_id: scene_id for bus_id, scene_id in self._applied_scenes
+            if scene_id in scene_ids
+        }
+        if len(applied) == len(BusId):
+            return self._applied_scenes
+
+        category = self._automation_category()
+        # A video track can activate a scene that renders independently of its frames.
+        if category is ContentCategory.VIDEO and self._native_track_has_video is not True:
+            category = ContentCategory.IDLE
+        fallback = self._resolve_desired_scenes(category=category)
+        if category is ContentCategory.VIDEO and self._ready_native_presentation is None:
+            idle_fallback = dict(self._resolve_desired_scenes(category=ContentCategory.IDLE))
+            content_scenes = self._scenes_using_content()
+            fallback = tuple(
+                (bus_id, idle_fallback[bus_id] if scene_id in content_scenes else scene_id)
+                for bus_id, scene_id in fallback
+            )
+        return tuple(
+            (bus_id, applied.get(bus_id, scene_id)) for bus_id, scene_id in fallback
         )
 
     def _dispatch_layer_geometry(self) -> None:
@@ -3600,6 +3630,35 @@ class SceneRuntimeController(QObject):
                 return ContentCategory.IDLE
         return category
 
+    def _resolve_unclassified_media_selections(self, epoch: int, has_video: bool) -> None:
+        selections = {
+            bus_id: selection
+            for bus_id, selection in self._automatic_media_scene_selections.items()
+            if selection.awaiting_track_selection and selection.projection_session_id == epoch
+        }
+        if has_video:
+            for bus_id, selection in selections.items():
+                self._automatic_media_scene_selections[bus_id] = replace(
+                    selection, awaiting_track_selection=False,
+                )
+            return
+
+        bases = {}
+        for bus_id, selection in selections.items():
+            output = self._runtime.state.output(bus_id)
+            if output.mode is OutputMode.AUTO and output.base_scene_id == selection.return_scene_id:
+                bases[bus_id] = selection.scene_id
+        if bases:
+            try:
+                self._runtime.select_base_scenes(bases)
+            except Exception:  # noqa: BLE001 - persistence boundary for an engine event
+                # Keep the requested route and let presentation readiness retry the save.
+                log.warning("Could not save scene selections for audio playback", exc_info=True)
+                return
+        for bus_id, selection in selections.items():
+            if self._automatic_media_scene_selections.get(bus_id) is selection:
+                del self._automatic_media_scene_selections[bus_id]
+
     def _resolve_desired_scenes(
         self, *, category: ContentCategory | None = None,
     ) -> tuple[tuple[BusId, str], ...]:
@@ -3613,16 +3672,24 @@ class SceneRuntimeController(QObject):
             resolved[bus_id] = (
                 selection.scene_id
                 if runtime.mode is OutputMode.AUTO
-                and category in AUTOMATIC_MEDIA_CATEGORIES
                 and selection is not None
                 and selection.scene_id in scene_ids
+                and (
+                    category in AUTOMATIC_MEDIA_CATEGORIES
+                    or (
+                        selection.awaiting_track_selection
+                        and self._native_track_has_video is False
+                        and runtime.base_scene_id == selection.return_scene_id
+                    )
+                )
                 else self._runtime.resolve_scene(bus_id, category)
             )
         program_scene = resolved[BusId.VIRTUAL_CAMERA]
+        editor_scene = self._preview_scene_id if self._preview_scene_id in scene_ids else program_scene
         return (
             (BusId.MEDIA_WINDOWS, resolved[BusId.MEDIA_WINDOWS]),
             (BusId.VIRTUAL_CAMERA, program_scene),
-            (BusId.EDITOR, self._preview_scene_id or program_scene),
+            (BusId.EDITOR, editor_scene),
         )
 
     def _projection_session_id(self) -> int:
@@ -3656,25 +3723,21 @@ class SceneRuntimeController(QObject):
         )
 
     def _media_session_selection(
-        self, scene_id: str, bus_id: BusId,
+        self, scene_id: str, bus_id: BusId, *, awaiting_track_selection: bool = False,
     ) -> _AutomaticMediaSceneSelection:
         current = self._current_media_session_selection(bus_id)
-        scene_ids = {scene.id for scene in self._documents.document.scenes}
-        if current is not None:
-            return _AutomaticMediaSceneSelection(
-                projection_session_id=self._projection_session_id(),
-                scene_id=scene_id,
-                return_scene_id=(
-                    current.return_scene_id if current.return_scene_id in scene_ids
-                    else self._documents.document.scenes[0].id
-                ),
-            )
-        runtime = self._runtime.state.output(bus_id)
-        return_scene_id = runtime.base_scene_id
+        document = self._documents.document
+        return_scene_id = (
+            current.return_scene_id if current is not None
+            else self._runtime.state.output(bus_id).base_scene_id
+        )
+        if not any(scene.id == return_scene_id for scene in document.scenes):
+            return_scene_id = document.scenes[0].id
         return _AutomaticMediaSceneSelection(
             projection_session_id=self._projection_session_id(),
             scene_id=scene_id,
             return_scene_id=return_scene_id,
+            awaiting_track_selection=awaiting_track_selection,
         )
 
     def _destination_enabled(self, *, camera_enabled: bool | None = None) -> tuple[tuple[BusId, bool], ...]:

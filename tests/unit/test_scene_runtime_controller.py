@@ -3485,6 +3485,99 @@ def test_audio_only_mp4_does_not_take_the_automatic_media_scene(
     assert all(controller.applied_scene(bus_id) == CONTENT_SCENE_ID for bus_id in DELIVERY_BUSES)
 
 
+@pytest.mark.parametrize("event_type", [MediaTrackSelectedEvent, MediaPresentationReadyEvent])
+@pytest.mark.parametrize("has_video", [False, True], ids=["audio", "video"])
+def test_operator_selection_before_mp4_classification_keeps_the_right_base(
+    request, event_type, has_video,
+) -> None:
+    projection, engine = _Projection(), _Engine()
+    engine.video_ready = False
+    _, runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.start_engine()
+    projection.set_state({"type": "video", "path": "opening.mp4"})
+    bus_id = BusId.VIRTUAL_CAMERA
+    controller.select_scene(bus_id, CONTENT_CAMERA_PIP_SCENE_ID)
+    _deliver_controller_results(controller)
+    assert runtime.state.output(bus_id).base_scene_id == CAMERA_SCENE_ID
+    assert controller.desired_scene(bus_id) == CONTENT_CAMERA_PIP_SCENE_ID
+    assert not engine.takes
+
+    classification = event_type(engine.session_id, engine.generation, projection.session_id, has_video)
+    engine.listener(classification)
+    expected_base = CAMERA_SCENE_ID if has_video else CONTENT_CAMERA_PIP_SCENE_ID
+    assert runtime.state.output(bus_id).base_scene_id == expected_base
+    if event_type is MediaTrackSelectedEvent:
+        engine.listener(MediaPresentationReadyEvent(
+            engine.session_id, engine.generation, projection.session_id, has_video,
+        ))
+    _deliver_controller_results(controller)
+
+    assert controller.applied_scene(bus_id) == CONTENT_CAMERA_PIP_SCENE_ID
+    assert runtime.state.output(BusId.MEDIA_WINDOWS).base_scene_id == CAMERA_SCENE_ID
+    projection.set_type("idle")
+    assert controller.applied_scene(bus_id) == expected_base
+
+
+@pytest.mark.parametrize("action", ["new-selection", "manual-take", "change-return", "resume-auto", "new-epoch"])
+def test_audio_classification_respects_routing_changes_after_operator_selection(request, action) -> None:
+    projection, engine = _Projection(), _Engine()
+    engine.video_ready = False
+    _, runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.start_engine()
+    projection.set_state({"type": "video", "path": "opening.mp4"})
+    bus_id = BusId.MEDIA_WINDOWS
+    controller.select_scene(bus_id, CONTENT_CAMERA_PIP_SCENE_ID)
+    original_epoch = projection.session_id
+    expected = NO_SIGNAL_SCENE_ID
+    if action == "new-selection":
+        controller.select_scene(bus_id, CONTENT_SCENE_ID)
+        expected = CONTENT_SCENE_ID
+    elif action == "manual-take":
+        controller.take_scene(bus_id, expected)
+    elif action == "change-return":
+        controller.set_return_scene(bus_id, expected)
+    elif action == "resume-auto":
+        controller.set_program_automatic(False)
+        controller.set_program_automatic(True)
+        expected = CAMERA_SCENE_ID
+    else:
+        projection.set_state({"type": "video", "path": "next.mp4"})
+        controller.select_scene(bus_id, CONTENT_SCENE_ID)
+        engine.listener(MediaTrackSelectedEvent(engine.session_id, engine.generation, original_epoch, False))
+        assert runtime.state.output(bus_id).base_scene_id == CAMERA_SCENE_ID
+        expected = CONTENT_SCENE_ID
+
+    engine.listener(MediaPresentationReadyEvent(engine.session_id, engine.generation, projection.session_id, False))
+    _deliver_controller_results(controller)
+    assert runtime.state.output(bus_id).base_scene_id == expected
+    assert controller.applied_scene(bus_id) == expected
+
+
+def test_audio_selection_stays_requested_while_its_base_cannot_be_saved(request, monkeypatch) -> None:
+    class FailingStore:
+        def save(self, _state, *, expected_revision=None) -> None:
+            raise OSError("Runtime save failed")
+
+    projection, engine = _Projection(), _Engine()
+    engine.video_ready = False
+    _, runtime, controller = _runtime_controller(request, engine, projection, request_ids=())
+    controller.start_engine()
+    projection.set_state({"type": "video", "path": "opening.mp4"})
+    bus_id = BusId.VIRTUAL_CAMERA
+    controller.select_scene(bus_id, CONTENT_CAMERA_PIP_SCENE_ID)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runtime, "_store", FailingStore())
+        engine.listener(MediaTrackSelectedEvent(engine.session_id, engine.generation, projection.session_id, False))
+        assert controller.desired_scene(bus_id) == CONTENT_CAMERA_PIP_SCENE_ID
+        assert runtime.state.output(bus_id).base_scene_id == CAMERA_SCENE_ID
+
+    engine.listener(MediaPresentationReadyEvent(engine.session_id, engine.generation, projection.session_id, False))
+    _deliver_controller_results(controller)
+    assert controller.applied_scene(bus_id) == CONTENT_CAMERA_PIP_SCENE_ID
+    assert runtime.state.output(bus_id).base_scene_id == CONTENT_CAMERA_PIP_SCENE_ID
+
+
 def test_initial_hydration_keeps_base_scenes_while_native_readiness_is_absent(request) -> None:
     projection, engine = _Projection(), _Engine()
     projection.set_type("video")
@@ -3527,7 +3620,7 @@ def test_automatic_take_without_content_waits_for_tracks_but_never_requests_a_fr
     assert all(controller.applied_scene(bus_id) == expected for bus_id in DELIVERY_BUSES)
     assert bool(engine.takes) is has_video
     assert all(epoch is None for epoch in engine.preparation_content_media_epochs)
-    assert engine.offscreen_video_epochs == []
+    assert engine.offscreen_frame_epochs == engine.offscreen_video_epochs == []
 
 
 def test_automatic_take_without_content_discards_preparation_after_media_changes(request, monkeypatch):
@@ -5317,6 +5410,75 @@ def test_graph_hydration_preserves_readiness_for_a_replaced_video_take(
     assert controller._pending == {}
 
 
+@pytest.mark.parametrize("fallback_uses_content", [False, True], ids=["without-content", "solin-content"])
+def test_hydration_preserves_live_program_when_closed_projection_scene_is_deleted(
+    request, monkeypatch, fallback_uses_content,
+) -> None:
+    document = _document()
+    document = replace(
+        document,
+        scenes=(
+            document.scene(CAMERA_SCENE_ID),
+            *(scene for scene in document.scenes if scene.id != CAMERA_SCENE_ID),
+        ),
+    )
+    engine, projection = _Engine(), _Projection()
+    engine.video_ready = False
+    documents, _, controller = _runtime_controller(request, engine, projection, request_ids=(), document=document)
+    documents.set_program_media_scene(NO_SIGNAL_SCENE_ID)
+    documents.create_scene("Closed projection", scene_id="closed-projection")
+    controller.select_scene(BusId.MEDIA_WINDOWS, "closed-projection")
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    controller.start_engine()
+
+    prepare = engine.prepare_scene
+    pending_projection = Future()
+
+    def hold_closed_projection(bus_id, *args, **kwargs):
+        if bus_id is BusId.MEDIA_WINDOWS:
+            return pending_projection
+        return prepare(bus_id, *args, **kwargs)
+
+    monkeypatch.setattr(engine, "prepare_scene", hold_closed_projection)
+    projection.set_type("video")
+    engine.listener(MediaTrackSelectedEvent(engine.session_id, engine.generation, projection.session_id, True))
+    _deliver_controller_results(controller)
+    if fallback_uses_content:
+        controller.select_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
+    before = dict(controller.applied_scenes)
+    assert before[BusId.MEDIA_WINDOWS] == "closed-projection"
+    assert before[BusId.VIRTUAL_CAMERA] == NO_SIGNAL_SCENE_ID
+    snapshot_count = len(engine.snapshots)
+    take_count = len(engine.takes)
+
+    controller.delete_scene("closed-projection")
+    _deliver_controller_results(controller)
+
+    assert len(engine.snapshots) == snapshot_count + 1
+    snapshot = engine.snapshots[-1][1]
+    assert dict(snapshot.output_enabled)[BusId.VIRTUAL_CAMERA]
+    assert not dict(snapshot.render_enabled)[BusId.MEDIA_WINDOWS]
+    fallback = CAMERA_SCENE_ID if fallback_uses_content else NO_SIGNAL_SCENE_ID
+    assert dict(snapshot.active_scenes) == {**before, BusId.MEDIA_WINDOWS: fallback}
+    assert all(take.bus_id is not BusId.VIRTUAL_CAMERA for _, take in engine.takes[take_count:])
+    assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == NO_SIGNAL_SCENE_ID
+
+
+def test_hydration_replaces_a_deleted_editor_scene_with_program(request) -> None:
+    engine = _Engine()
+    documents, _, controller = _runtime_controller(request, engine, _Projection(), request_ids=())
+    documents.create_scene("Editor selection", scene_id="editor-selection")
+    controller.set_preview_scene("editor-selection")
+    controller.start_engine()
+    assert controller.applied_scene(BusId.EDITOR) == "editor-selection"
+
+    controller.delete_scene("editor-selection")
+
+    assert len(engine.snapshots) == 2
+    assert dict(engine.snapshots[-1][1].active_scenes)[BusId.EDITOR] == CAMERA_SCENE_ID
+    assert controller.applied_scene(BusId.EDITOR) == CAMERA_SCENE_ID
+
+
 def test_runtime_coalesces_rapid_scene_selection_while_prepare_is_in_flight(request) -> None:
     class _PendingPrepareEngine(_Engine):
         def __init__(self) -> None:
@@ -5583,7 +5745,7 @@ def test_failed_window_binding_retries_once_and_reports_only_its_target(
 
         def set_window_targets(self, targets, **kwargs):
             reply = super().set_window_targets(targets, **kwargs)
-            if target not in targets:
+            if not any(item.target_id == target.target_id for item in targets):
                 return reply
             pending = Future()
             self.replies.append((pending, reply.result()))
@@ -5596,6 +5758,8 @@ def test_failed_window_binding_retries_once_and_reports_only_its_target(
     controller.start_engine()
     projection = replace(player_preview_target, bus_id=BusId.MEDIA_WINDOWS, target_id="projection", native_handle=456)
     controller.set_window_targets((projection, target))
+    attached_targets = engine.window_target_updates[-1][1]
+    bound_target = next(item for item in attached_targets if item.target_id == target.target_id)
 
     resize = outcome.startswith("resize_")
 
@@ -5606,26 +5770,32 @@ def test_failed_window_binding_retries_once_and_reports_only_its_target(
     first, ack = engine.replies[0]
     if outcome == "superseded":
         controller.set_window_targets((projection,))
+        update_count = len(engine.window_target_updates)
         first.set_result(reject(ack))
         assert len(engine.replies) == 1
+        assert len(engine.window_target_updates) == update_count
         assert engine.window_target_updates[-1][1] == (projection,)
         assert failures == []
         return
     first.set_result(reject(ack))
     assert failures == []
-    assert [targets for _, targets in engine.window_target_updates[-2:]] == [(projection, target)] * 2
+    assert [targets for _, targets in engine.window_target_updates[-2:]] == [attached_targets] * 2
     retry, ack = engine.replies[1]
     if outcome == "retry_superseded":
         replacement = replace(target, native_handle=789)
         controller.set_window_targets((projection, replacement))
+        update_count = len(engine.window_target_updates)
+        assert [item.native_handle for item in engine.window_target_updates[-1][1]] == [
+            projection.native_handle, replacement.native_handle,
+        ]
         retry.set_result(reject(ack))
-        assert engine.window_target_updates[-1][1] == (projection, replacement)
+        assert len(engine.window_target_updates) == update_count
         assert failures == [] and controller.last_engine_error_code == ""
         return
     retry_succeeds = outcome in {"retry_succeeds", "resize_recovers"}
     retry.set_result(ack if retry_succeeds else reject(ack))
     assert len(engine.replies) == 2
-    assert failures == ([] if retry_succeeds or resize else [target])
+    assert failures == ([] if retry_succeeds or resize else [bound_target])
 
 
 @pytest.mark.parametrize("bus_id", [WindowOutputBus.PREVIEW, BusId.MEDIA_WINDOWS])
@@ -5850,23 +6020,39 @@ def player_preview_target() -> OutputWindowTarget:
     )
 
 
-def test_preview_failure_only_notifies_for_the_current_presentation(request, player_preview_target):
+@pytest.mark.parametrize("cocoa", [False, True], ids=["direct", "cocoa"])
+def test_preview_failure_follows_the_current_opening_across_media_changes(request, player_preview_target, cocoa):
     projection, engine = _Projection(), _Engine()
     _, _, controller = _runtime_controller(request, engine, projection, request_ids=())
     notices = []
     controller.media_preview_unavailable.connect(lambda: notices.append(True))
     controller.start_engine()
+    if cocoa:
+        player_preview_target = replace(
+            player_preview_target, native_handle=0, surface_endpoint="org.pylibobs.surfaces.player",
+        )
     controller.set_window_targets((player_preview_target,))
+    opening = engine.window_target_updates[-1][1][0]
     projection.set_type("video")
-    earlier = MediaPreviewUnavailableEvent(engine.session_id, engine.generation, projection.session_id)
-    projection.set_type("video")
+    event = MediaPreviewUnavailableEvent(engine.session_id, engine.generation, opening.surface_binding_id)
 
     assert engine.listener is not None
-    engine.listener(earlier)
+    projection.set_type("video")
+    resized = replace(player_preview_target, width=800)
+    controller.set_window_targets((resized,))
+    engine.listener(event)
+    _deliver_controller_results(controller)
+    assert notices == [True]
+
+    notices.clear()
+    controller.set_window_targets(())
+    controller.set_window_targets((resized,))
+    reopened = engine.window_target_updates[-1][1][0]
+    assert reopened.surface_binding_id != opening.surface_binding_id
+    engine.listener(event)
     _deliver_controller_results(controller)
     assert notices == []
-
-    engine.listener(replace(earlier, content_media_epoch=projection.session_id))
+    engine.listener(replace(event, surface_binding_id=reopened.surface_binding_id))
     _deliver_controller_results(controller)
     assert notices == [True]
 
@@ -5889,7 +6075,9 @@ def test_player_preview_publishes_frames_with_delivery_scenes_pinned_to_camera(
     controller.set_window_targets((player_preview_target,))
     _deliver_controller_results(controller)
     assert controller.content_ingress_required
-    assert engine.window_target_updates[-1][1] == (player_preview_target,)
+    (bound_preview,) = engine.window_target_updates[-1][1]
+    assert bound_preview.surface_binding_id > 0
+    assert replace(bound_preview, surface_binding_id=0) == player_preview_target
     assert engine.offscreen_frame_epochs == [projection.session_id]
     assert all(controller.applied_scene(bus_id) == CAMERA_SCENE_ID for bus_id in DELIVERY_BUSES)
     assert not engine.preparations and not engine.renders and not engine.outputs

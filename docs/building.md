@@ -413,8 +413,8 @@ devices, capture sources, and output plugins determine which features are
 available on a particular machine.
 
 - On native projection backends, the expanded player and its fullscreen view
-  show Solin Content through an internal preview output. Fullscreen fits the
-  content to the destination window's aspect. Set
+  show Solin Content through an internal preview output. Still images use the
+  image pill. Fullscreen fits the content to the destination window's aspect. Set
   `SOLIN_MEDIA_PREVIEW_OUTPUT=0` before launching Solin to mirror Media Windows
   in the player again.
 - Virtual-camera output on Windows requires registered Solin DirectShow

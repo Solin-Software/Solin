@@ -22,11 +22,14 @@ import logging
 import threading
 from typing import Any, Callable
 
+from .ipc_protocol import require_non_negative_int
 from .libobs_surface_output import LibobsSurfaceOutput, SurfaceBindingIdentity
 from .libobs_window_target import (
+    PreviewWindowBinding,
     WindowRenderRoute,
     WindowRenderSelection,
     WindowTargetError,
+    WindowViewport,
     window_render_route,
     window_target_id,
 )
@@ -55,9 +58,10 @@ class LibobsWindowOutput:
         self._runtime = runtime
         self._display_factory = display_factory or _default_display_factory
         self._displays: dict[int, Any] = {}
-        self._sizes: dict[int, tuple[int, int]] = {}
+        self._viewports: dict[int, WindowViewport] = {}
         # Replaced wholesale so the draw callback can read it without a lock.
         self._routes: dict[int, WindowRenderSelection] = {}
+        self._preview_bindings: frozenset[PreviewWindowBinding] = frozenset()
         self._scene_resolver: Callable[[str], Any] | None = None
         self._projection_resolver: Callable[[], Any] | None = None
         self._media_preview_resolver: Callable[[int, int], Any] | None = None
@@ -73,6 +77,12 @@ class LibobsWindowOutput:
         """Live display routes, read without blocking the graphics thread."""
         native = tuple(self._routes.values())
         return native + (self._surfaces.render_targets if self._surfaces is not None else ())
+
+    @property
+    def preview_bindings(self) -> frozenset[PreviewWindowBinding]:
+        bindings = self._preview_bindings
+        surfaces = self._surfaces
+        return bindings | surfaces.preview_bindings if surfaces is not None else bindings
 
     @property
     def hydrate_lock(self) -> "threading.RLock":
@@ -97,25 +107,36 @@ class LibobsWindowOutput:
     def set_targets(self, targets: list) -> None:
         """Reconcile the live displays against the requested window targets."""
         canvas = self._runtime.video
-        wanted: dict[int, tuple[str | None, int, int, WindowRenderSelection]] = {}
+        wanted: dict[
+            int, tuple[str | None, WindowViewport, tuple[int, int], WindowRenderSelection, int]
+        ] = {}
         surface_targets: list[dict] = []
+        failures: list[str | None] = []
+        unbound: list[str | None] = []
         for target in targets:
             if not isinstance(target, dict) or not target.get("visible", True):
                 continue
             if target.get("surface_endpoint"):
                 surface_targets.append(target)
                 continue
-            handle = int(target.get("native_handle") or 0)
-            if not handle:
-                continue
-            dpr = float(target.get("device_pixel_ratio", 1.0) or 1.0)
-            width = max(1, round(int(target.get("width", 1)) * dpr))
-            height = max(1, round(int(target.get("height", 1)) * dpr))
             target_id = window_target_id(target)
-            wanted[handle] = (target_id, width, height, window_render_route(target))
+            try:
+                handle = int(target.get("native_handle") or 0)
+                if not handle:
+                    continue
+                selection = window_render_route(target)
+                viewport = WindowViewport.from_target(target, (1, 1))
+                binding_id = (
+                    require_non_negative_int(target.get("surface_binding_id", 0), "preview binding id")
+                    if selection[0] is WindowRenderRoute.PREVIEW else 0
+                )
+                size = viewport.pixel_size
+            except (TypeError, ValueError, OverflowError):
+                failures.append(target_id)
+                unbound.append(target_id)
+                continue
+            wanted[handle] = target_id, viewport, size, selection, binding_id
 
-        failures: list[str | None] = []
-        unbound: list[str | None] = []
         if surface_targets and self._surfaces is None:
             self._surfaces = LibobsSurfaceOutput(
                 self._runtime, self._lock, self._resolve_source,
@@ -133,23 +154,30 @@ class LibobsWindowOutput:
                 if handle not in wanted:
                     self._release_one(handle)
 
-            for handle, (target_id, width, height, _route) in wanted.items():
+            preview_bindings: set[PreviewWindowBinding] = set()
+            for handle, (target_id, viewport, size, selection, binding_id) in wanted.items():
                 display = self._displays.get(handle)
+                width, height = size
                 if display is None:
                     if not self._create(handle, width, height, canvas):
                         failures.append(target_id)
                         unbound.append(target_id)
-                elif self._sizes.get(handle) != (width, height):
+                        continue
+                elif self._viewports[handle] != viewport and self._viewports[handle].pixel_size != size:
                     try:
                         display.resize(width, height)
-                        self._sizes[handle] = (width, height)
                     except Exception:  # noqa: BLE001 - libobs boundary
                         failures.append(target_id)
                         log.warning("libobs display resize failed for handle %d", handle, exc_info=True)
+                        viewport = self._viewports[handle]
+                self._viewports[handle] = viewport
+                if selection[0] is WindowRenderRoute.PREVIEW:
+                    preview_bindings.add(viewport.preview_binding(binding_id))
             # One store, so a draw callback never sees a half-updated map.
             self._routes = {
-                handle: route for handle, (_, _, _, route) in wanted.items() if handle in self._displays
+                handle: route for handle, (_, _, _, route, _) in wanted.items() if handle in self._displays
             }
+            self._preview_bindings = frozenset(preview_bindings)
         if failures:
             raise WindowTargetError(tuple(failures), unbound_target_ids=tuple(unbound))
 
@@ -229,12 +257,11 @@ class LibobsWindowOutput:
                 log.debug("display release after failed callback errored", exc_info=True)
             return False
         self._displays[handle] = display
-        self._sizes[handle] = (width, height)
         return True
 
     def _release_one(self, handle: int) -> None:
         display = self._displays.pop(handle, None)
-        self._sizes.pop(handle, None)
+        self._viewports.pop(handle, None)
         self._routes = {k: v for k, v in self._routes.items() if k != handle}
         if display is None:
             return
@@ -254,3 +281,4 @@ class LibobsWindowOutput:
         with self._lock:
             for handle in list(self._displays):
                 self._release_one(handle)
+            self._preview_bindings = frozenset()

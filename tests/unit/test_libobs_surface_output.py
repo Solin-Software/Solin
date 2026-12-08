@@ -281,6 +281,9 @@ def test_player_preview_surface_resizes_to_portrait_without_rebinding_projection
         landscape, unchanged = backend.producers
         manager.set_targets([{**preview, "width": 301, "height": 169}, projection])
         assert len(backend.producers) == 2
+        binding, = manager.preview_bindings
+        assert binding.binding_id == 0
+        assert (binding.width, binding.height) == (301, 169)
 
         portrait = {**preview, "width": 360, "height": 640, "device_pixel_ratio": 2}
         create = backend.factory.side_effect
@@ -320,10 +323,90 @@ def test_missing_projection_emits_black_frame_without_falling_back_to_program(ba
 
 def test_explicit_program_surface_route_is_rejected(backend):
     manager = _manager(backend)
-    with pytest.raises(ValueError, match="projection"):
-        manager.set_targets([_target(bus_id="virtual_camera")])
+    with pytest.raises(WindowTargetError) as failure:
+        manager.set_targets([_target("program", bus_id="virtual_camera")])
+    assert failure.value.target_ids == failure.value.unbound_target_ids == ("program",)
     backend.factory.assert_not_called()
     assert not backend.callbacks
+
+
+@pytest.mark.parametrize("transport,bus_id,scene_id", [
+    ("native", "preview", "old-scene"),
+    ("native", "unknown", ""),
+    ("surface", "preview", "old-scene"),
+    ("surface", "unknown", ""),
+    ("surface", "virtual_camera", ""),
+])
+def test_invalid_route_releases_stale_binding_and_reconciles_valid_neighbors(
+    backend, transport, bus_id, scene_id,
+):
+    native = Mock()
+    factory = Mock(side_effect=lambda handle, *_size: native if handle == 1 else Mock())
+    manager = LibobsWindowOutput(backend.runtime, factory)
+    target = (
+        _display_target(1, "invalid", bus_id="preview")
+        if transport == "native" else _target("invalid", bus_id="preview")
+    )
+    try:
+        manager.set_targets([target])
+        retired = native.release if transport == "native" else backend.producers[0].close
+        with pytest.raises(WindowTargetError) as failure:
+            manager.set_targets([
+                {**target, "bus_id": bus_id, "scene_id": scene_id},
+                _display_target(2, "native-neighbor", bus_id="virtual_camera"),
+                _target("surface-neighbor"),
+            ])
+        assert failure.value.target_ids == failure.value.unbound_target_ids == ("invalid",)
+        retired.assert_called_once()
+        assert manager.handles == (2,)
+        assert manager.render_targets == (("program", ""), ("projection", ""))
+        next(iter(backend.callbacks.values()))()
+        backend.producers[-1].render.assert_called_once()
+    finally:
+        manager.shutdown()
+
+
+@pytest.mark.parametrize("transport", ["native", "surface"])
+def test_preview_binding_reports_last_applied_viewport_until_withdrawal(backend, transport):
+    display = Mock()
+    manager = LibobsWindowOutput(backend.runtime, Mock(return_value=display))
+    target = (
+        _display_target(1, "preview", bus_id="preview")
+        if transport == "native" else _target("preview", bus_id="preview")
+    )
+    initial = {**target, "surface_binding_id": 7, "width": 640, "height": 360, "device_pixel_ratio": 1.5}
+    resized = {**initial, "width": 360, "height": 640, "device_pixel_ratio": 2}
+
+    def viewport():
+        binding, = manager.preview_bindings
+        return binding.binding_id, binding.width, binding.height, binding.device_pixel_ratio
+
+    try:
+        manager.set_targets([initial])
+        assert viewport() == (7, 640, 360, 1.5)
+
+        operation = display.resize if transport == "native" else backend.factory
+        resize = operation.side_effect
+        operation.side_effect = OSError("resize unavailable")
+        with pytest.raises(WindowTargetError):
+            manager.set_targets([resized])
+        assert viewport() == (7, 640, 360, 1.5)
+
+        operation.side_effect = resize
+        manager.set_targets([resized])
+        assert viewport() == (7, 360, 640, 2)
+        if transport == "surface":
+            backend.producers[-1].render.side_effect = ConnectionError("receiver disconnected")
+            next(iter(backend.callbacks.values()))()
+        else:
+            manager.set_targets([])
+        assert manager.preview_bindings == frozenset()
+
+        manager.set_targets([{**resized, "surface_binding_id": 8}])
+        assert viewport() == (8, 360, 640, 2)
+    finally:
+        manager.shutdown()
+    assert manager.preview_bindings == frozenset()
 
 
 def test_graph_contention_skips_frame_without_blocking_graphics_thread(backend):

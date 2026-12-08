@@ -170,17 +170,24 @@ diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/medi
 diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
 --- a/shared/media-playback/media-playback/media.c
 +++ b/shared/media-playback/media-playback/media.c
-@@ -1123,6 +1123,9 @@
+@@ -1120,9 +1120,16 @@
+ 	if (!mp_media_init2(m)) {
+ 		return false;
+ 	}
++	/* The video selection is valid before reset can block on input. */
++	if (m->has_video && m->tracks_cb)
++		m->tracks_cb(m->opaque, true);
++
  	if (!mp_media_reset(m)) {
  		return false;
  	}
-+	/* The selected decoder is initialized and can now accept transport actions. */
-+	if (m->tracks_cb)
-+		m->tracks_cb(m->opaque, m->has_video);
++	/* Audio-only startup still waits for the initial reset. */
++	if (!m->has_video && m->tracks_cb)
++		m->tracks_cb(m->opaque, false);
  
  	for (;;) {
  		bool reset, kill, is_active, seek, pause, reset_time, preload_frame, speed_changed;
-@@ -1292,6 +1295,7 @@
+@@ -1292,6 +1299,7 @@
  	media->a_cb = info->a_cb;
  	media->stop_cb = info->stop_cb;
  	media->buffer_cb = info->buffer_cb;

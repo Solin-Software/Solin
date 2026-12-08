@@ -703,3 +703,100 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
     assert not controller._timer.isActive()
     assert not controller._retry_timer.isActive()
     assert native.factory.call_count == (4 if exhausted else 1)
+
+
+def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
+    monkeypatch, request, native, clock,
+):
+    import solin.main_window as main_window
+    from solin.core.scenes.model import BusId
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
+    monkeypatch.setattr(
+        NativeVideoSurface, "surface_endpoint", property(lambda self: self._cocoa_presenter.endpoint),
+    )
+
+    class Projection:
+        native_output_active = False
+
+        def __init__(self):
+            surface = NativeVideoSurface()
+            request.addfinalizer(surface.deleteLater)
+            surface._cocoa_presenter = CocoaSurfacePresenterController(surface)
+            self.native_video_surface = surface
+
+        def set_native_output_active(self, active):
+            self.native_output_active = active
+            self.native_video_surface.setVisible(active)
+
+    class Runtime:
+        native_window_routing_ready = True
+
+        def set_window_targets(self, targets):
+            self.targets = targets
+
+    class Host(SimpleNamespace):
+        _reconcile_native_scene_surfaces = main_window.MainWindow._reconcile_native_scene_surfaces
+        _watch_surface_geometry = main_window.MainWindow._watch_surface_geometry
+        _native_window_target = main_window.MainWindow._native_window_target
+
+    physical, healthy, floating = (Projection() for _ in range(3))
+    runtime = Runtime()
+    host = Host(
+        _native_window_output_suppressed=False,
+        _native_scene_graph_ready=None,
+        _failed_projection_surfaces=WeakSet(),
+        _geometry_watched_surfaces=[],
+        projection_session=SimpleNamespace(
+            state={"type": "video", "is_audio": False},
+            projection_windows=(physical, healthy),
+            all_windows=lambda: (physical, healthy, floating),
+        ),
+        scene_runtime=runtime,
+        _projection_targets=SimpleNamespace(restore_state_to_window=Mock()),
+        notifications=Mock(),
+        tr=lambda value: value,
+    )
+    host._reconcile_native_scene_surfaces()
+    physical_target, healthy_target, floating_target = runtime.targets
+    healthy_presenter = native.created[1]
+    failed_handles = tuple(window.native_video_surface.native_handle for window in (physical, floating))
+    create = native.factory.side_effect
+
+    def create_while_unavailable(handle):
+        if handle in failed_handles:
+            raise RuntimeError("Cocoa allocation unavailable")
+        return create(handle)
+
+    native.factory.side_effect = create_while_unavailable
+    for target in (physical_target, floating_target):
+        main_window.MainWindow._on_native_window_target_failed(host, target)
+    clock.advance(5.25)
+    assert runtime.targets == (healthy_target,)
+    assert not physical.native_output_active and not floating.native_output_active
+    assert healthy.native_output_active
+
+    native.factory.side_effect = create
+    exhausted_calls = native.factory.call_count
+    host._reconcile_native_scene_surfaces()
+    assert runtime.targets == (healthy_target,)
+    runtime.native_window_routing_ready = False
+    main_window.MainWindow._on_native_scene_engine_ready_changed(host, False)
+    main_window.MainWindow._on_native_scene_engine_ready_changed(host, True)
+    assert runtime.targets == ()
+    assert native.factory.call_count == exhausted_calls
+
+    runtime.native_window_routing_ready = True
+    host._reconcile_native_scene_surfaces()
+
+    new_physical, retained, new_floating = runtime.targets
+    assert retained.surface_endpoint == healthy_target.surface_endpoint
+    healthy_presenter.close.assert_not_called()
+    for new, old in ((new_physical, physical_target), (new_floating, floating_target)):
+        assert new.target_id == old.target_id
+        assert new.bus_id is BusId.MEDIA_WINDOWS
+        assert new.surface_endpoint and new.surface_endpoint != old.surface_endpoint
+    assert physical.native_output_active and floating.native_output_active
+    assert tuple(window.native_video_surface.native_handle for window in (physical, floating)) == failed_handles
+    assert [call.args[0] for call in native.factory.call_args_list[exhausted_calls:]] == list(failed_handles)

@@ -34,10 +34,24 @@ jobs:
       - name: Test player recovery on Qt Cocoa
         run: |
           defaults write com.apple.CrashReporter DialogType -string server
-          python -m pytest -q -rs tests/unit/test_main_window_native_routing.py tests/unit/test_cocoa_surface_presenter.py tests/unit/test_projection_app_fullscreen.py
+          python -m pytest -q -rs \
+            tests/contract/test_exception_logging_policy.py \
+            tests/unit/test_main_window_native_routing.py \
+            tests/unit/test_cocoa_surface_presenter.py \
+            tests/unit/test_libobs_scene_engine.py \
+            tests/unit/test_libobs_surface_output.py \
+            tests/unit/test_scene_ipc_protocol.py \
+            tests/unit/test_scene_runtime_controller.py
       - name: Build native media runtime
         run: |
           python scripts/build_media_extract.py
           python scripts/build_media_playback.py
       - name: Test native Cocoa surface delivery
-        run: python -m pytest -q -rs tests/integration/native/test_macos_surface_disconnect.py
+        run: |
+          python -m pytest -q -rs \
+            tests/integration/native/test_macos_surface_disconnect.py \
+            tests/integration/native/test_native_player_preview_geometry.py \
+            tests/integration/native/test_native_scene_content_pipeline.py::test_native_camera_only_take_uses_selected_track_without_frame_readiness
+      - name: Verify native local audio continuity on Intel
+        if: matrix.runner == 'macos-15-intel'
+        run: python -m pytest -q 'tests/integration/native/test_native_media_rate.py::test_native_rate_preserves_pitch_and_continuous_audio[local]'

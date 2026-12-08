@@ -503,6 +503,10 @@ class WindowOutputBus(StrEnum):
     PREVIEW = "preview"
 
 
+def require_window_target_id(value: object) -> str:
+    return _identity(value, "window target id")
+
+
 @dataclass(frozen=True, slots=True)
 class OutputWindowTarget:
     bus_id: BusId | WindowOutputBus
@@ -522,19 +526,20 @@ class OutputWindowTarget:
     def __post_init__(self) -> None:
         if not isinstance(self.bus_id, (BusId, WindowOutputBus)):
             raise ValueError("Invalid window render bus")
-        _identity(self.target_id, "window target id")
+        require_window_target_id(self.target_id)
         _identity(self.screen_id, "screen id")
         if self.scene_id:
             if self.bus_id is WindowOutputBus.PREVIEW:
                 raise ValueError("The player preview has a fixed source")
             _bounded_text(self.scene_id, 256, "window target scene id")
-        _bounded_int(self.surface_binding_id, 0, 2**64 - 1, "surface binding id")
+        # Loss and preview failure events carry the binding ID in the envelope sequence.
+        _non_negative_int(self.surface_binding_id, "surface binding id")
         if self.surface_endpoint:
             _bounded_text(self.surface_endpoint, 120, "surface endpoint")
             if not self.surface_endpoint.startswith("org.pylibobs.surfaces.") or self.native_handle != 0:
                 raise ValueError("Surface targets require a binding endpoint and no native handle")
         else:
-            if self.surface_binding_id:
+            if self.surface_binding_id and self.bus_id is not WindowOutputBus.PREVIEW:
                 raise ValueError("A surface binding id requires a surface endpoint")
             _bounded_int(self.native_handle, 1, 2**64 - 1, "window native handle")
         _bounded_int(self.x, -(2**31), 2**31 - 1, "window x")
@@ -656,7 +661,7 @@ class SceneEngineAck:
             if not isinstance(targets, tuple) or len(targets) > MAXIMUM_OUTPUT_WINDOW_TARGETS:
                 raise ValueError("Invalid window target failures")
             for target_id in targets:
-                _identity(target_id, "failed window target id")
+                require_window_target_id(target_id)
             if len(set(targets)) != len(targets):
                 raise ValueError("Duplicate failed window target ids")
         if self.failed_target_ids and self.error_code != "window_targets_failed":
@@ -899,23 +904,25 @@ class WindowTargetLostEvent:
     def __post_init__(self) -> None:
         _identity(self.session_id, "window target session id")
         _identity(self.process_generation, "window target process generation")
-        _identity(self.target_id, "window target id")
+        require_window_target_id(self.target_id)
         _bounded_text(self.surface_endpoint, 120, "window surface endpoint")
         if not self.surface_endpoint.startswith("org.pylibobs.surfaces."):
             raise ValueError("Invalid window surface endpoint")
-        _bounded_int(self.surface_binding_id, 0, 2**64 - 1, "surface binding id")
+        _non_negative_int(self.surface_binding_id, "surface binding id")
 
 
 @dataclass(frozen=True, slots=True)
 class MediaPreviewUnavailableEvent:
+    """The current player preview binding exhausted its recovery attempts."""
+
     session_id: str
     process_generation: str
-    content_media_epoch: int
+    surface_binding_id: int
 
     def __post_init__(self) -> None:
         _identity(self.session_id, "media preview session id")
         _identity(self.process_generation, "media preview process generation")
-        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media preview epoch")
+        _non_negative_int(self.surface_binding_id, "preview binding id")
 
 
 SceneEngineEvent: TypeAlias = (
@@ -1187,7 +1194,7 @@ def _validate_bus_pairs(
         raise ValueError(f"{field_name} must define every output bus once")
 
 
-def _identity(value: object, field_name: str) -> None:
+def _identity(value: object, field_name: str) -> str:
     if (
         not isinstance(value, str)
         or not value
@@ -1195,6 +1202,7 @@ def _identity(value: object, field_name: str) -> None:
         or any(ord(character) < 32 or ord(character) == 127 for character in value)
     ):
         raise ValueError(f"Invalid {field_name}")
+    return value
 
 
 def _bounded_text(value: object, maximum: int, field_name: str) -> None:

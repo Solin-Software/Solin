@@ -71,9 +71,8 @@ class CocoaSurfacePresenterController(QObject):
             self._retry_timer.stop()
             return
         if not was_visible and 0 < self._failures <= len(self._RETRY_DELAYS_MS):
-            # Resume a failed session before exhaustion. Once exhausted, only
-            # close/reopen or a new handle can reset it: fallback reconciliation
-            # itself hides/shows the surface and must not start another retry loop.
+            # Resume a failed session before exhaustion. An exhausted session
+            # survives fallback hide/show until an explicit reset or a new handle.
             self._failures = 0
             self._recovery_frames = 0
             if self._presenter is None and self._handle:
@@ -90,8 +89,10 @@ class CocoaSurfacePresenterController(QObject):
             self._record_failure()
         return self._retry_timer.isActive()
 
-    def renew_recovery_budget(self) -> None:
-        """Start a fresh recovery session when the operator reopens the preview."""
+    def renew_recovery_budget(self, *, exhausted_only: bool = False) -> None:
+        """Start a fresh recovery session on an explicit lifecycle edge."""
+        if exhausted_only and self._failures <= len(self._RETRY_DELAYS_MS):
+            return
         self._failures = 0
         self._recovery_frames = 0
         self._retry_timer.stop()

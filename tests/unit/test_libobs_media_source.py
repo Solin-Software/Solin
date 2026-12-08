@@ -437,6 +437,24 @@ def test_nonblocking_visual_demand_arms_before_decoder_update_and_waits_for_paus
     assert not media.video_frame_ready
 
 
+def test_track_selection_waits_for_source_update_but_not_for_a_video_frame():
+    runtime = _Runtime()
+    media = LibobsMediaSource(runtime)
+    assert media.open("/slow.mp4", autoplay=False)
+    source, watch = media.source, runtime.watches[-1]
+    try:
+        watch.updating = True
+        source.track_selection = MediaTrackSelection.AUDIO_ONLY
+        assert media.presentation_status == (MediaTrackSelection.UNKNOWN, False)
+
+        source.track_selection = MediaTrackSelection.VIDEO
+        watch.updating = False
+        assert media.presentation_status == (MediaTrackSelection.VIDEO, False)
+        assert not media.video_frame_ready
+    finally:
+        media.close()
+
+
 def test_audio_only_initial_pause_uses_position_without_a_video_frame():
     runtime = _Runtime()
     media = LibobsMediaSource(runtime)
