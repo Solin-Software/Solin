@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   visibility:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     env:
       QT_QPA_PLATFORM: cocoa
