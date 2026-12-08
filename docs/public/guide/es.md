@@ -1,6 +1,6 @@
 eyebrow: Guía del usuario
 description: Aprenda a instalar Solin, preparar el computador y mantener la aplicación lista para usar.
-updated: Actualizado el 3 de diciembre de 2026
+updated: Actualizado el 7 de diciembre de 2026
 toc_title: En esta página
 
 # Guía del usuario de Solin
@@ -53,7 +53,7 @@ La primera vez que abra Solin, cree un perfil para la congregación o la configu
    Seleccione el idioma de la interfaz de Solin y el idioma usado para el contenido multimedia descargado.
 3. **Empezar a usar Solin**
 
-   Los perfiles nuevos incluyen **Escenas de Solin**. Configure las cámaras en la pestaña **Escenas** después de crear el perfil. Puede configurar ahora el uso compartido automático de Zoom o dejarlo para más adelante. Termine la configuración para abrir Solin con su perfil.
+   Los perfiles nuevos incluyen [**Escenas de Solin**](#solin-scenes). Configure las cámaras en la pestaña **Escenas** después de crear el perfil. Puede configurar ahora el uso compartido automático de Zoom o dejarlo para más adelante. Termine la configuración para abrir Solin con su perfil.
 
 <!-- callout -->
 
@@ -281,6 +281,187 @@ Solin Media y Solin Timer funcionan en el navegador. Puede instalarlas por separ
 >
 > Solin muestra los dispositivos conectados en el panel de control remoto. Puede desconectar un dispositivo o finalizar cada sesión remota en cualquier momento.
 
+## Escenas de Solin <!-- #solin-scenes -->
+
+Combine cámaras, contenido proyectado y diseños multicapa dentro de Solin, y envíelos a la cámara virtual, a las pantallas de proyección y a grabaciones locales.
+
+### Cómo funcionan las Escenas de Solin <!-- #solin-scenes-overview -->
+
+Una escena es una composición que puede crear con **fuentes** como cámaras, **Contenido de Solin** u otras escenas. Solin envía las escenas a dos salidas independientes:
+
+- **Cámara virtual:** la salida principal de programa usada por aplicaciones de reunión (como Zoom) y capturada por la **Grabación** de Solin.
+- **Proyección:** la salida mostrada en las pantallas de proyección de la congregación.
+
+Cada salida tiene su propia selección de escena, incluso durante el **Cambio automático**.
+
+Un perfil nuevo incluye **Multimedia** y **Cámara**. La escena **Multimedia** contiene la fuente **Contenido de Solin**, que muestra el contenido proyectado o, si no hay proyección, la pantalla de reposo o el texto del año. La escena **Cámara** puede estar vacía hasta que añada una fuente.
+
+<!-- callout -->
+
+> **Perfiles de escenas**
+>
+> Use el selector de perfil en el encabezado de **Escenas** (o el menú `⋮` del panel **Escenas**) para gestionar perfiles de escenas para distintas salas o eventos. Para crear, cambiar o eliminar un perfil, apague la cámara virtual y espere a que termine cualquier grabación en curso o en proceso de finalización.
+
+<!-- figures -->
+
+![Espacio de trabajo de Escenas de Solin con una imagen proyectada y la cámara en un recuadro](assets/solin-scenes-workspace.png "Combine el contenido proyectado y la escena de la cámara en una composición de imagen en imagen.")
+
+### Configurar la cámara virtual <!-- #solin-scenes-virtual-camera -->
+
+El dispositivo de cámara virtual depende del sistema operativo del computador:
+
+- **Windows:** usa **Solin Virtual Camera**. El instalador de Solin para Windows la registra automáticamente; no necesita software adicional ni instalar OBS.
+- **macOS:** usa **OBS Virtual Camera**. Abra **OBS Studio** una vez y, si macOS se lo pide, [autorice la extensión de cámara](https://obsproject.com/kb/virtual-camera-troubleshooting#install-or-remove-the-virtual-camera) en **Ajustes del Sistema**. Mantenga OBS Studio instalado. Puede dejarlo cerrado mientras Solin usa la extensión. Si la cámara virtual está activa en OBS, deténgala antes de activar la salida en Solin.
+- En **Linux**, el menú de Solin muestra **OBS Virtual Camera**. Esta salida requiere el módulo [`v4l2loopback`](https://github.com/obsproject/obs-studio/wiki/install-instructions#prerequisites-for-all-versions), que crea una cámara virtual en Linux. Solin le envía el video directamente, incluso sin tener instalado OBS Studio.
+
+<!-- steps -->
+
+1. **Active la cámara virtual en Solin**
+
+   En la pestaña **Escenas**, haga clic en **Salida · …** en la esquina superior derecha y active la cámara virtual. También puede activarla desde el botón **Escenas de Solin** en la barra de acceso rápido. Espere hasta que el estado muestre **Activado**.
+2. **Seleccione la cámara en la aplicación de reunión**
+
+   En Zoom Meetings u otra aplicación de video, elija **Solin Virtual Camera** en Windows u **OBS Virtual Camera** en macOS y Linux. Si la cámara virtual de Linux tiene un nombre personalizado, selecciónelo.
+3. **Pruebe el cambio antes de la reunión**
+
+   Una vez añadida una fuente a la escena **Cámara**, alterne entre **Cámara** y **Multimedia** en Solin y confirme que la imagen cambia en la aplicación de reunión.
+
+La cámara virtual envía solo video. Para configurar el sonido de la reunión, consulte [Audio para Zoom u otras aplicaciones de reunión](#audio-for-online-meetings).
+
+<!-- callout -->
+
+> **Si la cámara virtual falla al iniciar**
+>
+> - **Windows:** compruebe que el instalador de Solin haya registrado el dispositivo **Solin Virtual Camera**.
+> - **macOS:** compruebe que la extensión de cámara de OBS esté aprobada y que OBS haya dejado de enviarle video.
+> - **Linux:** compruebe que el módulo `v4l2loopback` esté cargado y que el dispositivo configurado esté disponible. Búsquelo por su nombre en la aplicación de reunión.
+>
+> Después de comprobar su sistema, desactive y vuelva a activar la salida en Solin.
+
+### Crear escenas y añadir cámaras <!-- #solin-scenes-setup -->
+
+Configure sus cámaras una sola vez y organícelas en todas las escenas que necesite.
+
+<!-- steps -->
+
+1. **Cree u ordene escenas**
+
+   Seleccione una escena de la lista o haga clic en **Escena** (`+`) para crear una nueva. Si la lista está oculta, ábrala con el icono situado junto al título **Escenas**. Arrastre las escenas para reordenarlas o abra el menú de una escena (`⋮` o clic derecho) para **Renombrar…**, **Duplicar** o **Eliminar…**.
+2. **Añada una cámara local o de red**
+
+   En el panel **Fuentes** a la derecha, haga clic en **Fuente** (`+`) y elija **Cámara** (USB o integrada) o **Cámara IP** (RTSP). En cámaras locales, deje **Resolución** y **Frecuencia de fotogramas** en **Automática** salvo que necesite un modo concreto. En cámaras IP, escriba la **Dirección RTSP** o use **Buscar cámaras en la red…** para detectar cámaras ONVIF. Puede buscar por dirección IP, rango como `192.168.0.1-254` o subred. Introduzca el usuario y la contraseña de la transmisión en sus propios campos, separados de la dirección RTSP y de las credenciales PTZ.
+3. **Añada Contenido de Solin u otra escena**
+
+   Haga clic en **Fuente** (`+`) y elija **Contenido de Solin** para mostrar canciones, imágenes, videos, cronómetros o la pantalla de reposo proyectados, o elija **Escena** para reutilizar otra escena dentro de la actual (por ejemplo, en imagen sobre imagen).
+4. **Ordene y encuadre las capas**
+
+   Arrastre las capas en **Fuentes** para cambiar el orden visual o use los iconos de ojo y candado para ocultar o bloquear una fuente. En el lienzo, arrastre la fuente para moverla o tire de un tirador para cambiar su tamaño. Abra el menú de la fuente (`⋮` o clic derecho) para usar **Encuadrar…**, **Ajustar** (**Caber entera**, **Rellenar**, **Estirar**), **Reflejar horizontalmente**, **Centrar**, **Transformación precisa…** o **Restablecer la transformación**.
+
+<!-- callout -->
+
+> **Ajustes de cámara compartidos**
+>
+> **Configurar cámara…** actualiza la conexión y los ajustes PTZ en todas las escenas y perfiles de escenas que usan la cámara. **Renombrar…** cambia solo el nombre de la fuente en la escena actual.
+
+<!-- figures -->
+
+![Cuadro de configuración de cámara IP en Escenas de Solin](assets/solin-scenes-camera.png "Use Buscar cámaras en la red… para detectar cámaras IP y los campos correspondientes para las credenciales de la transmisión.")
+
+### Atajos de edición <!-- #solin-scenes-editing-shortcuts -->
+
+Seleccione una fuente en el lienzo para editarla. En macOS, use `Opción` en lugar de `Alt` y `⌘ Comando` en lugar de `Ctrl` en estos atajos.
+
+- **Mover sin ajustar a las guías.** Mantenga pulsada `Ctrl` mientras arrastra la fuente para desactivar temporalmente el ajuste a las guías.
+- **Cambiar el tamaño o recortar.** Arrastre un tirador para cambiar el tamaño manteniendo la proporción. Mantenga pulsada `Mayús` para cambiar el tamaño libremente o `Alt` para recortar el borde sin cambiar la escala del contenido.
+- **Encuadrar.** Seleccione una fuente visible, desbloqueada y sin rotación. Con el lienzo activo, pulse `F`. Mueva el marco con el ratón o con las flechas. Use `Mayús` con las flechas para moverlo diez veces más por pulsación. Arrastre una esquina o use la rueda del ratón sobre el marco para ajustar el zoom. Pulse `Intro` para aplicar o `Esc` para cancelar.
+- **Renombrar, restablecer o quitar la selección.** `F2` cambia el nombre de la fuente seleccionada. `Ctrl+R` restablece su transformación. Fuera del modo de encuadre, `Esc` quita la selección del lienzo.
+- **Reordenar las listas.** Con un elemento activo en **Escenas** o **Fuentes**, pulse `Alt+↑` o `Alt+↓` para moverlo. `Esc` cancela la reordenación por arrastre.
+
+### Cambio automático y transiciones <!-- #solin-scenes-automation -->
+
+Con **Cambio automático** activado, Solin muestra la escena multimedia durante la proyección de contenido visual. Al terminar, cada salida vuelve a su escena anterior. También vuelve si cambia a otra escena que muestra **Contenido de Solin**, por ejemplo, el contenido con la cámara en un recuadro. Si durante la proyección cambia a una escena de solo cámara, sin **Contenido de Solin**, esa escena sigue en directo al terminar.
+
+<!-- steps -->
+
+1. **Elija otra escena multimedia, si lo desea**
+
+   **Multimedia** ya está asignada para este uso. Para usar otra escena, abra su menú (`⋮` o clic derecho) y elija **Establecer como multimedia**.
+2. **Active Cambio automático**
+
+   En **Escenas** > **Salida**, active **Cambio automático**. Esta opción se aplica a **Proyección** y **Cámara virtual**.
+
+   Para volver a otra escena al terminar, búsquela durante la proyección en el panel rápido **Escenas de Solin** y haga clic derecho en el control de la salida de su tarjeta.
+3. **Configure las transiciones**
+
+   Haga clic en el botón de transición en el encabezado de **Escenas** para elegir la **Transición de escena** del perfil. **Corte** es instantáneo. **Disolvencia**, **Fundido a negro** y **Fusionar** admiten una duración de 50 a 10.000 ms. Para asignar una transición distinta a una escena concreta, abra su menú y use **Transición personalizada**.
+
+<!-- callout -->
+
+> **Control manual en cualquier momento**
+>
+> Use los botones **Proyección** o **Cámara virtual** sobre el lienzo (o **Pasar a vivo** en el menú de la escena) siempre que quiera enviar una escena manualmente a cualquiera de las salidas.
+
+### Acceso rápido, grabación y control de cámara <!-- #solin-scenes-live-and-recording -->
+
+Durante una reunión, puede cambiar escenas, grabar o mover cámaras PTZ sin interrumpir lo que está proyectando.
+
+<!-- steps -->
+
+1. **Use el panel rápido Escenas de Solin**
+
+   Haga clic en el icono de escenas en la barra de acceso rápido para abrir **Escenas de Solin** con vistas previas en directo. Active **Mostrar controles de proyección** para ver el botón de **Proyección**. Con ambos botones visibles, haga clic en el de la salida deseada. Con uno solo, haga clic en la tarjeta. Puede acoplar el panel en la parte inferior de la ventana de Solin o usar el icono de expandir para abrir una escena en su propia ventana redimensionable.
+2. **Grabe la salida de la cámara virtual**
+
+   Active la cámara virtual en Solin para mostrar el botón **Grabar** en el encabezado de **Escenas** y el icono de grabación en el panel rápido. Use cualquiera de los dos para grabar en MP4 (`H.264/AAC`). En la flecha junto a **Grabar**, elija la **Resolución** (`360p`, `540p`, `720p` o `1080p`) y la carpeta en **Guardar grabaciones en**. En Windows y Linux, seleccione **Micrófono** y **Audio del sistema** cuando estén disponibles. En macOS, la pista de audio queda en silencio, incluso al proyectar contenido con sonido.
+3. **Controle cámaras PTZ**
+
+   En los ajustes de la cámara, dentro de **Mostrar ajustes avanzados** > **Control PTZ**, elija **ONVIF** (con **Buscar ajustes PTZ…**), **VISCA sobre IP** o **VISCA serie**. Abra **Controles PTZ…** para mover la cámara y ajustar el zoom. Con el panel activo, las flechas mueven la cámara, `+` o `=` acerca la imagen y `-` la aleja. En la ventana independiente de la escena, use **Guardar actual** para guardar la posición. En **Ajustes preestablecidos PTZ y acciones de escena…**, configure **Cuando esta escena pase a estar en vivo** para recuperar una posición al enviar la escena a la cámara virtual.
+4. **Use atajos o control remoto**
+
+   Configure el cambio de escenas en [Atajos de control](#control-shortcuts) o acceda a las escenas en **Solin Media** mediante el [Control remoto](#remote-control-use).
+
+<!-- figures -->
+
+![Panel rápido de Escenas de Solin](assets/solin-scenes-popup.png "El panel rápido reúne los controles de escena, salida y grabación.")
+
+## Automatización con atajos <!-- #shortcut-automations -->
+
+Los atajos se guardan en el perfil de la aplicación Solin. Abra **Ajustes** > **Automatizaciones** para configurarlos.
+
+### Atajos automáticos <!-- #automatic-shortcuts -->
+
+Solin envía un atajo cuando ocurre el evento que elija.
+
+<!-- steps -->
+
+1. **Active los atajos automáticos**
+
+   En **Atajos automáticos**, active el interruptor de la sección y haga clic en **Añadir atajo**.
+2. **Elija el evento y grabe el atajo**
+
+   En **Evento**, elija qué activa el atajo. Haga clic en el campo **Atajo** y pulse la combinación. Deje marcada la opción **Activado** y haga clic en **Guardar**.
+
+**La multimedia empieza** y **La multimedia termina** marcan el inicio y el fin de la sesión de proyección visual. **El video se pausa** y **El video se reanuda** siguen la reproducción de video. En Windows también están disponibles **Zoom: Antes de la reunión**, **Zoom: Inicio de la reunión** y **Zoom: Fin de la reunión**. Estos atajos se envían una vez completada la acción correspondiente en los controles de reunión de Zoom de Solin.
+
+El atajo se envía a la aplicación en primer plano, salvo que un atajo global intercepte la combinación. En macOS, conceda a Solin el permiso de **Accesibilidad**. En Linux, instale `xdotool` y use una sesión X11.
+
+### Atajos de control <!-- #control-shortcuts -->
+
+Use una tecla o un botón del mando para ejecutar una acción en Solin.
+
+<!-- steps -->
+
+1. **Elija una acción de Solin**
+
+   En **Atajos de control**, haga clic en **Añadir atajo de control** y elija una **Acción**.
+2. **Grabe y guarde el atajo**
+
+   Haga clic en el campo **Atajo** y pulse la combinación deseada. En Windows, también puede pulsar directamente un botón o la cruceta de un mando de juego. Deje marcada la opción **Activado** y haga clic en **Guardar**.
+
+Puede reproducir o pausar el contenido, ir al elemento anterior o siguiente, detener la proyección, activar o desactivar las pantallas e iniciar la siguiente parte del cronómetro o detener la actual. En **Programa** (cámara virtual) y **Proyección**, puede ir a la escena anterior, a la siguiente o a una específica. Un atajo para una escena concreta solo funciona en el perfil de escenas al que pertenece.
+
+En Windows, la opción **Atajos de teclado en segundo plano** aparece cuando hay un atajo de teclado y está activada de forma predeterminada. Windows reserva para Solin las combinaciones que puede registrar como globales, incluso con otra aplicación en primer plano. Si el registro falla o la opción está desactivada, use el atajo con Solin en primer plano. Los mandos de juego funcionan en segundo plano independientemente de esa opción. En macOS y Linux, use el teclado con Solin en primer plano.
+
 ## Integración con OBS Studio <!-- #obs-studio-integration -->
 
 Permita que Solin cambie automáticamente las escenas de OBS cuando se proyecta contenido visual y vuelva a la escena normal de la cámara cuando la proyección se detiene.
@@ -437,9 +618,9 @@ Después instala NDI 6 Runtime: [Windows](https://ndi.link/NDIRedistV6) o [macOS
 
 ![Salida NDI de OBS entrando en Solin](assets/obs-ndi.png "OBS envía su salida principal por DistroAV/NDI. Solin encuentra esa fuente y puede proyectarla con Mostrar transmisión.")
 
-### Audio para Zoom u otras aplicaciones de reunión <!-- #obs-audio-for-online-meetings -->
+## Audio para Zoom u otras aplicaciones de reunión <!-- #audio-for-online-meetings -->
 
-El cambio de escenas de OBS controla la **vista de video**. El audio es una elección separada. Use el camino que sea más fácil de probar y más confiable para la congregación.
+El audio de la reunión se configura por separado del video. Use el camino que sea más fácil de probar y más confiable para la congregación.
 
 Una opción es compartir el audio del computador en Zoom al compartir la pantalla. Otra opción es usar un mezclador virtual para combinar el micrófono del Salón del Reino y el contenido multimedia de Solin en un solo micrófono virtual. Algunos ejemplos son [MIXLINE](https://www.logitechg.com/en-us/software/mixline) en Windows y [BlackHole](https://github.com/ExistentialAudio/BlackHole) en macOS. Si ya existe una configuración de audio estable, puede seguir usándose.
 
