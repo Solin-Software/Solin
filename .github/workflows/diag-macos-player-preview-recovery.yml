@@ -31,11 +31,13 @@ jobs:
             requirements.txt
             requirements-dev.txt
       - run: python -m pip install -r requirements-dev.txt -e .
+      - name: Test player recovery on Qt Cocoa
+        run: |
+          defaults write com.apple.CrashReporter DialogType -string server
+          python -m pytest -q -rs tests/unit/test_main_window_native_routing.py tests/unit/test_cocoa_surface_presenter.py tests/unit/test_projection_app_fullscreen.py
       - name: Build native media runtime
         run: |
           python scripts/build_media_extract.py
           python scripts/build_media_playback.py
-      - name: Test player recovery and native Cocoa surface delivery
-        run: |
-          defaults write com.apple.CrashReporter DialogType -string server
-          python -m pytest -q -rs tests/unit/test_main_window_native_routing.py tests/unit/test_cocoa_surface_presenter.py tests/unit/test_projection_app_fullscreen.py tests/integration/native/test_macos_surface_disconnect.py
+      - name: Test native Cocoa surface delivery
+        run: python -m pytest -q -rs tests/integration/native/test_macos_surface_disconnect.py

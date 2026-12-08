@@ -21,6 +21,7 @@ from solin.main_window import (
     _use_native_media_presentation,
 )
 from solin.widgets.projection.bar import ProjectionBar, _ThemedVideoPreview
+from tests._qt import wait_until
 
 
 @pytest.mark.parametrize(
@@ -255,7 +256,7 @@ def test_expanded_preview_follows_window_visibility_edges(qt_operator_preview):
     assert bar.video_preview.native_surface is None
 
     window.show()
-    QCoreApplication.processEvents()
+    wait_until(lambda: bool(runtime.targets), description="preview target after showing the window")
     target = (bar.video_preview.native_surface, "media-control-video", WindowOutputBus.PREVIEW)
     assert target[0] is not None
     assert runtime.targets == (target,)
@@ -265,20 +266,23 @@ def test_expanded_preview_follows_window_visibility_edges(qt_operator_preview):
     assert bar.native_video_output_requested and bar.native_video_output_host_visible
 
     window.showMinimized()
-    QCoreApplication.processEvents()
-    assert runtime.targets == ()
+    wait_until(lambda: not runtime.targets, description="preview target removal after minimizing")
 
     window.showNormal()
-    QCoreApplication.processEvents()
-    assert runtime.targets == (target,)
+    wait_until(lambda: runtime.targets == (target,), description="preview target after restoring the window")
 
     window.hide()
-    QCoreApplication.processEvents()
-    assert runtime.targets == ()
+    wait_until(lambda: not runtime.targets, description="preview target removal after hiding")
 
     window.show()
-    QCoreApplication.processEvents()
-    assert runtime.targets == (target,)
+    wait_until(
+        lambda: runtime.targets == (target,),
+        description=lambda: (
+            "preview target after showing a hidden window "
+            f"(window visible={window.isVisible()}, minimized={window.isMinimized()}, "
+            f"preview host visible={bar.native_video_output_host_visible})"
+        ),
+    )
 
     bar._expanded = False
     bar._sync_preview_surface()
@@ -288,8 +292,7 @@ def test_expanded_preview_follows_window_visibility_edges(qt_operator_preview):
     bar._sync_preview_surface()
     assert runtime.targets == (target,)
     assert window.close()
-    QCoreApplication.processEvents()
-    assert runtime.targets == ()
+    wait_until(lambda: not runtime.targets, description="preview target removal after closing")
 
 
 def test_deliberate_reopening_renews_exhausted_cocoa_presenter_on_same_handle(
