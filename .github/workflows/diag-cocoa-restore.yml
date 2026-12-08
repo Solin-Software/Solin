@@ -1,0 +1,27 @@
+name: Diagnose Cocoa preview restore
+
+on:
+  push:
+    branches: [diag/macos-player-preview-recovery]
+    paths: [.github/workflows/diag-cocoa-restore.yml, tests/unit/test_main_window_native_routing.py, src/solin/widgets/projection/bar.py]
+
+permissions:
+  contents: read
+
+jobs:
+  visibility:
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: cocoa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt -e .
+      - run: python -m pytest -q --tb=short tests/unit/test_main_window_native_routing.py -k 'visibility_edges or restore_probe'

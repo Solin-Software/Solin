@@ -311,6 +311,65 @@ def test_expanded_preview_follows_window_visibility_edges(qt_operator_preview):
     wait_until(lambda: not runtime.targets, description="preview target removal after closing")
 
 
+@pytest.mark.parametrize("wait_for_cocoa", [False, True])
+def test_restore_probe(qt_operator_preview, wait_for_cocoa):
+    from ctypes import c_void_p
+
+    import objc
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtTest import QTest
+
+    window, bar, runtime, _ = qt_operator_preview
+    window.show()
+    bar._expanded = True
+    bar._sync_preview_surface()
+    wait_until(lambda: bool(runtime.targets), description="initial target")
+    handle = window.windowHandle()
+    ns_window = objc.objc_object(c_void_p=c_void_p(int(window.internalWinId()))).window()
+    trace = []
+
+    def sample(label):
+        trace.append((label, window.isVisible(), window.isMinimized(), handle.visibility().name,
+                      handle.isExposed(), bool(ns_window.isMiniaturized()),
+                      bool(ns_window.isVisible()), bar.native_video_output_host_visible,
+                      bool(runtime.targets)))
+
+    class Trace(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() in (QEvent.Type.Show, QEvent.Type.Hide, QEvent.Type.WindowStateChange, QEvent.Type.Expose):
+                sample(f"{'widget' if obj is window else 'handle' if obj is handle else 'player'} {event.type().name}")
+            return False
+
+    watcher = Trace(window)
+    for observed in (window, handle, bar.video_preview):
+        observed.installEventFilter(watcher)
+    handle.visibilityChanged.connect(lambda value: sample(f"visibilityChanged {value}"))
+    handle.windowStateChanged.connect(lambda value: sample(f"windowStateChanged {value}"))
+    bar.video_output_visibility_changed.connect(lambda: sample("preview signal"))
+    failures = []
+    for index in range(12):
+        trace.clear()
+        bar.set_native_video_output_active(False)
+        sample("before minimize")
+        window.showMinimized()
+        wait_until(lambda: not runtime.targets, description="target withdrawn")
+        sample("after withdrawal")
+        if wait_for_cocoa:
+            wait_until(ns_window.isMiniaturized, description="native window miniaturized")
+            QTest.qWait(300)
+        window.showNormal()
+        sample("after showNormal")
+        try:
+            wait_until(lambda: bool(runtime.targets), description="target restored")
+        except AssertionError:
+            sample("after timeout")
+            failures.append((index, trace.copy()))
+            if ns_window.isMiniaturized():
+                ns_window.deminiaturize_(None)
+                wait_until(lambda: bool(runtime.targets), description=lambda: repr(trace))
+    assert not failures, "\n".join(repr(item) for item in failures)
+
+
 def test_deliberate_reopening_renews_exhausted_cocoa_presenter_on_same_handle(
     qt_operator_preview, monkeypatch,
 ):
