@@ -46,7 +46,8 @@ MAX_PENDING_STAFF = 20
 # Someone whose connection dropped still counts for this long (a bad network, a reload).
 RECONNECT_GRACE_S = 180.0
 # What a moderator may do: the operator's power over people, nothing else.
-MODERATOR_COMMANDS = frozenset({"admit", "admit_all", "remove", "call_on", "done", "lower_hand", "lock_mics"})
+MODERATOR_COMMANDS = frozenset({"admit", "admit_all", "remove", "call_on", "done", "lower_hand", "lower_all_hands",
+                                "lock_mics", "set_part_holder"})
 
 
 class AttendeeState(StrEnum):
@@ -334,6 +335,10 @@ class MeetingCore:
                 self.done(other.device_id)
         attendee.live = True
         self._lower(attendee)
+        # Whoever is given the floor, the other raised hands are lowered too.
+        for other in self.hands():
+            self._lower(other)
+            self._effects.notify(other.device_id, {"type": "hand_lowered"})
         for galene_id in attendee.galene_ids:
             self._effects.present(galene_id)
         self._effects.notify(device_id, {"type": "called_on"})
@@ -360,6 +365,15 @@ class MeetingCore:
         self._effects.notify(device_id, {"type": "hand_lowered"})
         self._effects.changed()
         return True
+
+    def lower_all_hands(self) -> int:
+        raised = self.hands()
+        for attendee in raised:
+            self._lower(attendee)
+            self._effects.notify(attendee.device_id, {"type": "hand_lowered"})
+        if raised:
+            self._effects.changed()
+        return len(raised)
 
     def end(self) -> None:
         if self.ended:
@@ -527,9 +541,13 @@ class MeetingCore:
         if name == "lock_mics":
             self.lock_mics(bool(args[0]) if args else True)
             return True
-        if name == "admit_all":
-            self.admit_all()
+        if name in ("admit_all", "lower_all_hands"):
+            getattr(self, name)()
             return True
+        if name == "set_part_holder":
+            if len(args) != 2 or not isinstance(args[0], str):
+                return False
+            return self.set_part_holder(args[0], bool(args[1]))
         if len(args) != 1 or not isinstance(args[0], str):
             return False
         return bool(getattr(self, name)(args[0]))
@@ -712,9 +730,9 @@ class MeetingCore:
         return snapshot
 
     def stage_view(self) -> dict[str, Any]:
-        """The read-only stage page: who is present, raised hands in order, who speaks."""
+        """The read-only stage page: raised hands in order, then everyone else present."""
 
-        live = next((a.name for a in self._admitted() if a.live), "")
-        participants = [a.name for a in sorted(self._admitted(), key=lambda a: a.name.casefold())]
-        return {"hands": [a.name for a in self.hands()], "live": live, "participants": participants,
-                "staff": self._staff_rows(), "ended": self.ended}
+        hands = self.hands()
+        raised = {a.device_id for a in hands}
+        others = sorted((a for a in self._admitted() if a.device_id not in raised), key=lambda a: a.name.casefold())
+        return {"hands": [a.name for a in hands], "others": [a.name for a in others], "ended": self.ended}

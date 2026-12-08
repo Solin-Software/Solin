@@ -10,6 +10,7 @@ heartbeat handling; shutdown drains both before releasing shared native owners.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import sys
 import threading
@@ -527,6 +528,7 @@ class LibobsSidecarEngine:
             runtime,
             media_sources=self._playing_media_sources,
             on_state=self._emit_meeting_output_state,
+            on_levels=self._emit_meeting_audio_levels,
         )
 
     def handle(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope | None:
@@ -914,6 +916,25 @@ class LibobsSidecarEngine:
             document_revision=0,
             deadline_monotonic_ms=int(time.monotonic() * 1000) + 2000,
             payload={"state": state, "detail": str(detail)[:512].replace("\n", " ")},
+        ))
+
+    def _emit_meeting_audio_levels(self, hall_db: float, program_db: float, gain_db: float) -> None:
+        sink = self._event_sink
+        if sink is None:
+            return
+
+        def level(db: float) -> float:  # JSON has no -inf: silence is the meter's floor
+            return round(max(-120.0, db), 1) if math.isfinite(db) else -120.0
+
+        sink(SceneIpcEnvelope(
+            message_type="meeting_audio_levels",
+            request_id="event-meeting-levels",
+            session_id=self._session_id,
+            process_generation=self._process_generation,
+            sequence=0,
+            document_revision=0,
+            deadline_monotonic_ms=int(time.monotonic() * 1000) + 2000,
+            payload={"hall_db": level(hall_db), "program_db": level(program_db), "gain_db": round(gain_db, 1)},
         ))
 
     def _handle_start_recording(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:

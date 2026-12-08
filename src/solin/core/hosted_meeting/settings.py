@@ -42,6 +42,10 @@ class MeetingQuality(StrEnum):
         return {MeetingQuality.SD: (640, 360, 450), MeetingQuality.HD: (1280, 720, 1700)}.get(self)
 
 
+# Leveling of the hall feed: automatic, off, or a fixed boost in dB (see hall_leveler).
+HALL_LEVELS = ("auto", "off", "6", "12", "18", "24")
+
+
 @dataclass(frozen=True, slots=True)
 class HubServer:
     """The meeting server: its address is the meetings' public origin."""
@@ -158,16 +162,25 @@ class HostedMeetingSettingsStore(_ProfilePrefsSettings):
             {"mode": mode, "device_id": device_id, "display_name": display_name}))
 
     def hall_feed_delay_ms(self) -> int:
-        """Delay applied to the hall feed so the mixer's audio lines up with the camera (0-500 ms)."""
+        """Delay applied to the hall feed so the mixer's audio lines up with the camera (0-5000 ms)."""
 
         try:
             value = int(self.settings.value(SettingsKey.HOSTED_MEETING_HALL_FEED_DELAY, 0, int))
         except (TypeError, ValueError):
             return 0
-        return max(0, min(500, value))
+        return max(0, min(5000, value))
 
     def set_hall_feed_delay_ms(self, value: int) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_FEED_DELAY, max(0, min(500, int(value))))
+        self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_FEED_DELAY, max(0, min(5000, int(value))))
+
+    def hall_level(self) -> str:
+        """How the hall feed is leveled for attendees: ``auto``, ``off`` or a fixed boost in dB."""
+
+        value = self.settings.string(SettingsKey.HOSTED_MEETING_HALL_LEVEL, "auto") or "auto"
+        return value if value in HALL_LEVELS else "auto"
+
+    def set_hall_level(self, value: str) -> None:
+        self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_LEVEL, value if value in HALL_LEVELS else "auto")
 
     def remote_audio_device(self) -> dict[str, str]:
         """The output device the commenters are played on (``{"id", "name"}``; empty = default)."""

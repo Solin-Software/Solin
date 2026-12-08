@@ -5,9 +5,9 @@
 // hall's <base>/ws proxy. On any drop the page asks the hall for a fresh token and
 // reconnects with backoff (immediately when the page becomes visible again); while the
 // hall is unreachable it only says "reconnecting" — the meeting has ended only when the
-// hall says so. The microphone opens only while the operator has granted `present`
-// (called on, or microphones unlocked before/after the meeting); part-holders may also
-// send their camera.
+// hall says so. Permission for the microphone is asked when the video opens, but it
+// opens only while the operator has granted `present` (called on, or microphones
+// unlocked before/after the meeting); part-holders may also send their camera.
 'use strict';
 
 // The page is served at /<code>; every request stays under it.
@@ -22,16 +22,19 @@ const STRINGS = {
     yourName: 'Your name', join: 'Join', waiting: 'Waiting to be admitted…',
     waitingHint: 'The attendant will let you in shortly. Keep this page open.',
     tapForSound: 'Tap for sound', youAreLive: 'You can speak now', done: 'Done',
+    soundPaused: "The meeting's sound is paused on this device while you speak.",
+    useHeadphones: 'Use headphones to avoid echo.',
     raiseHand: 'Raise hand', lowerHand: 'Lower hand', micOn: 'Microphone on', micOff: 'Microphone off',
-    cameraOn: 'Camera on', cameraOff: 'Camera off', options: 'Options',
+    cameraOn: 'Camera on', cameraOff: 'Camera off', options: 'More options',
+    fullscreen: 'Full screen', exitFullscreen: 'Exit full screen',
     audioOnly: 'Audio only (saves data)', keepAwake: 'Keep the screen on', rejoin: 'Join again',
     reconnecting: 'Connection lost — reconnecting…', ended: 'The meeting has ended. Thank you!',
     removed: 'You were removed from the meeting.', refused: 'You cannot join this meeting.',
     noMic: 'Your microphone could not be opened. Check the browser permission.',
     micReady: 'Microphone open', connecting: 'Connecting…',
     password: 'Meeting password', howMany: 'How many people are watching on this device, including you?',
-    more: 'More…', alreadyCounted: 'Already counted', needName: 'Type your name.',
-    needPassword: 'Type the meeting password.', needCount: 'Choose how many people are watching.',
+    fewer: 'One fewer', more: 'One more', alreadyCounted: 'Already counted', needName: 'Type your name.',
+    needPassword: 'Type the meeting password.', needCount: 'Type how many people are watching (1 to 20).',
     wrongPassword: 'Wrong password. Check it and try again.',
     tooMany: 'Too many attempts. Wait a few minutes and try again.',
     invalidLink: 'This link is no longer valid. Ask your congregation for the current link.',
@@ -41,16 +44,19 @@ const STRINGS = {
     yourName: 'Seu nome', join: 'Entrar', waiting: 'Aguardando a admissão…',
     waitingHint: 'O indicador vai admitir você em breve. Mantenha esta página aberta.',
     tapForSound: 'Toque para ouvir', youAreLive: 'Você pode falar agora', done: 'Terminei',
+    soundPaused: 'O som da reunião fica pausado neste aparelho enquanto você fala.',
+    useHeadphones: 'Use fones de ouvido para evitar eco.',
     raiseHand: 'Levantar a mão', lowerHand: 'Abaixar a mão', micOn: 'Ligar microfone', micOff: 'Desligar microfone',
-    cameraOn: 'Ligar câmera', cameraOff: 'Desligar câmera', options: 'Opções',
+    cameraOn: 'Ligar câmera', cameraOff: 'Desligar câmera', options: 'Mais opções',
+    fullscreen: 'Tela cheia', exitFullscreen: 'Sair da tela cheia',
     audioOnly: 'Somente áudio (economiza dados)', keepAwake: 'Manter a tela ligada', rejoin: 'Entrar de novo',
     reconnecting: 'Conexão perdida — reconectando…', ended: 'A reunião terminou. Obrigado!',
     removed: 'Você foi removido da reunião.', refused: 'Você não pode entrar nesta reunião.',
     noMic: 'Não foi possível abrir o microfone. Verifique a permissão do navegador.',
     micReady: 'Microfone aberto', connecting: 'Conectando…',
     password: 'Senha da reunião', howMany: 'Quantas pessoas estão assistindo neste aparelho, incluindo você?',
-    more: 'Mais…', alreadyCounted: 'Já fui contado', needName: 'Digite seu nome.',
-    needPassword: 'Digite a senha da reunião.', needCount: 'Escolha quantas pessoas estão assistindo.',
+    fewer: 'Menos um', more: 'Mais um', alreadyCounted: 'Já fui contado', needName: 'Digite seu nome.',
+    needPassword: 'Digite a senha da reunião.', needCount: 'Digite quantas pessoas estão assistindo (1 a 20).',
     wrongPassword: 'Senha incorreta. Confira e tente de novo.',
     tooMany: 'Tentativas demais. Aguarde alguns minutos e tente de novo.',
     invalidLink: 'Este link não é mais válido. Peça à sua congregação o link atual.',
@@ -60,16 +66,19 @@ const STRINGS = {
     yourName: 'Su nombre', join: 'Entrar', waiting: 'Esperando a ser admitido…',
     waitingHint: 'El acomodador le dejará entrar en breve. Mantenga esta página abierta.',
     tapForSound: 'Toque para oír', youAreLive: 'Puede hablar ahora', done: 'Terminé',
+    soundPaused: 'El sonido de la reunión se pausa en este dispositivo mientras habla.',
+    useHeadphones: 'Use auriculares para evitar el eco.',
     raiseHand: 'Levantar la mano', lowerHand: 'Bajar la mano', micOn: 'Activar micrófono', micOff: 'Desactivar micrófono',
-    cameraOn: 'Activar cámara', cameraOff: 'Desactivar cámara', options: 'Opciones',
+    cameraOn: 'Activar cámara', cameraOff: 'Desactivar cámara', options: 'Más opciones',
+    fullscreen: 'Pantalla completa', exitFullscreen: 'Salir de pantalla completa',
     audioOnly: 'Solo audio (ahorra datos)', keepAwake: 'Mantener la pantalla encendida', rejoin: 'Entrar de nuevo',
     reconnecting: 'Conexión perdida — reconectando…', ended: 'La reunión ha terminado. ¡Gracias!',
     removed: 'Fue retirado de la reunión.', refused: 'No puede entrar en esta reunión.',
     noMic: 'No se pudo abrir el micrófono. Revise el permiso del navegador.',
     micReady: 'Micrófono abierto', connecting: 'Conectando…',
     password: 'Contraseña de la reunión', howMany: '¿Cuántas personas están viendo en este dispositivo, incluido usted?',
-    more: 'Más…', alreadyCounted: 'Ya me contaron', needName: 'Escriba su nombre.',
-    needPassword: 'Escriba la contraseña de la reunión.', needCount: 'Elija cuántas personas están viendo.',
+    fewer: 'Uno menos', more: 'Uno más', alreadyCounted: 'Ya me contaron', needName: 'Escriba su nombre.',
+    needPassword: 'Escriba la contraseña de la reunión.', needCount: 'Escriba cuántas personas están viendo (1 a 20).',
     wrongPassword: 'Contraseña incorrecta. Revísela e inténtelo de nuevo.',
     tooMany: 'Demasiados intentos. Espere unos minutos e inténtelo de nuevo.',
     invalidLink: 'Este enlace ya no es válido. Pida a su congregación el enlace actual.',
@@ -83,6 +92,12 @@ for (const el of document.querySelectorAll('[data-t]')) {
   const key = el.dataset.t;
   if (T[key]) el.textContent = T[key];
 }
+// Icon-only buttons are named by their tooltip.
+function label(el, key) {
+  el.setAttribute('aria-label', T[key]);
+  el.title = T[key];
+}
+for (const el of document.querySelectorAll('[data-label]')) label(el, el.dataset.label);
 document.documentElement.lang = STRINGS[LANG] ? LANG : 'en';
 
 // ── device identity ───────────────────────────────────────────────────────
@@ -113,6 +128,9 @@ function saveDevice() {
 const views = ['name', 'lobby', 'meeting', 'message'];
 function show(view) {
   for (const v of views) $(`view-${v}`).hidden = v !== view;
+  // In the meeting the name sits at the bottom, above the ⋯, leaving the top to the video.
+  $('title').hidden = view === 'meeting';
+  $('meeting-title').textContent = $('title').textContent;
 }
 function message(text, canRejoin = false) {
   $('message-text').textContent = text;
@@ -170,7 +188,12 @@ function onHallEvent(m) {
     case 'called_on': setLive(true); setHand(false); break;
     case 'done': setLive(false); break;
     case 'hand_lowered': setHand(false); break;
-    case 'part_holder': partHolder = !!m.value; updatePartControls(); break;
+    case 'part_holder':
+      partHolder = !!m.value;
+      if (partHolder) askPermissionEarly('camera');
+      updatePartControls();
+      updateSpeakerSound();
+      break;
   }
 }
 
@@ -186,33 +209,44 @@ function finish(text) {
 }
 
 // ── joining ───────────────────────────────────────────────────────────────
-let count = null;
-function selectCount(value) {
+// A link may carry the password after '#' (browsers never send that part to a
+// server): it is filled in, the field hidden, and the address bar cleaned.
+let linkPassword = '';
+try { linkPassword = decodeURIComponent(location.hash.slice(1)).trim().slice(0, 32); } catch (e) { /* bad escape */ }
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+function showPasswordField(visible) {
+  $('password').hidden = !visible;
+  $('password-label').hidden = !visible;
+}
+
+// How many watch on this device: 1-20 with − and +, or "already counted" (0) when
+// they are counted on another device. null while the typed number is out of range.
+const COUNT_MAX = 20;
+let count = 1;
+function typedCount() {
+  const n = Math.round(Number($('count').value));
+  return n >= 1 && n <= COUNT_MAX ? n : null;
+}
+function setCount(value, { keepField = false } = {}) {
   count = value;
-  for (const b of document.querySelectorAll('#name-form [data-count]')) {
-    const v = b.dataset.count;
-    b.classList.toggle('selected', v === 'more' ? value !== null && value > 5 : Number(v) === value);
-  }
+  const counted = value === 0;
+  if (value > 0 && !keepField) $('count').value = value;
+  $('counted').classList.toggle('selected', counted);
+  $('counted').setAttribute('aria-pressed', String(counted));
+  $('count-stepper').classList.toggle('dim', counted);
+  const shown = counted ? null : value;
+  $('count-minus').disabled = shown !== null && shown <= 1;
+  $('count-plus').disabled = shown !== null && shown >= COUNT_MAX;
 }
-for (const b of document.querySelectorAll('#name-form [data-count]')) {
-  b.addEventListener('click', () => {
-    if (b.dataset.count === 'more') {
-      $('count-more').hidden = false;
-      $('count-more').focus();
-      const n = Number($('count-more').value);
-      selectCount(n >= 6 && n <= 20 ? n : null);
-      b.classList.add('selected');
-      return;
-    }
-    $('count-more').hidden = true;
-    selectCount(Number(b.dataset.count));
-  });
+function stepCount(delta) {
+  const from = count > 0 ? count : (typedCount() || 1);
+  setCount(Math.max(1, Math.min(COUNT_MAX, count === 0 ? from : from + delta)));
 }
-$('count-more').addEventListener('input', () => {
-  const n = Math.round(Number($('count-more').value));
-  selectCount(n >= 6 && n <= 20 ? n : null);
-  document.querySelector('#name-form [data-count=more]').classList.add('selected');
-});
+$('count-minus').addEventListener('click', () => stepCount(-1));
+$('count-plus').addEventListener('click', () => stepCount(1));
+$('count').addEventListener('input', () => setCount(typedCount(), { keepField: true }));
+$('count').addEventListener('change', () => { if (typedCount() !== null) setCount(typedCount()); });
+$('counted').addEventListener('click', () => setCount(count === 0 ? (typedCount() || 1) : 0));
 
 function formError(text) {
   $('form-error').textContent = text || '';
@@ -233,7 +267,9 @@ async function requestJoin(password) {
   const s = res.data.status;
   if (s === 'ended') return finish(T.ended);
   if (s === 'refused') {
-    if (res.data.reason === 'password') { show('name'); formError(T.wrongPassword); $('password').select(); return; }
+    if (res.data.reason === 'password') {
+      show('name'); showPasswordField(true); formError(T.wrongPassword); $('password').select(); return;
+    }
     if (res.data.reason === 'too many attempts') { show('name'); formError(T.tooMany); return; }
     return finish(res.data.reason === 'removed' ? T.removed : T.refused);
   }
@@ -299,6 +335,25 @@ function startGalene(token) {
   wantGalene = true;
   show('meeting');
   connectGalene(token);
+  askPermissionEarly('microphone');
+}
+
+// Ask for the microphone as soon as the video opens (and the camera once this device
+// is made a part-holder), so that going live later does not wait on the browser's
+// prompt. Each is closed again at once: nothing is sent until the operator allows it.
+const asked = new Set();
+async function askPermissionEarly(kind) {  // 'microphone' | 'camera'
+  if (asked.has(kind) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  asked.add(kind);
+  try {
+    const status = navigator.permissions && await navigator.permissions.query({ name: kind });
+    if (status && status.state !== 'prompt') return;  // already allowed, or refused
+  } catch (e) { /* the browser cannot tell: ask */ }
+  try {
+    const probe = await navigator.mediaDevices.getUserMedia(
+      kind === 'camera' ? { video: true, audio: false } : { audio: true, video: false });
+    probe.getTracks().forEach(t => t.stop());
+  } catch (e) { /* refused: asked again when it is needed */ }
 }
 
 function restartGalene(token) {
@@ -393,6 +448,7 @@ function attachDown(stream, ms) {
     a = document.createElement('audio');
     a.autoplay = true;
     a.hidden = true;
+    a.muted = live && !partHolder;  // see updateSpeakerSound
     document.body.appendChild(a);
     voices.set(stream.id, a);
   }
@@ -425,7 +481,7 @@ function attachProgram(ms) {
   }
 }
 $('unmute').addEventListener('click', () => {
-  $('program').muted = false;
+  updateSpeakerSound();
   $('program').play();
   for (const a of voices.values()) a.play().catch(() => {});
   $('unmute').hidden = true;
@@ -440,16 +496,33 @@ function setHand(raised) {
   handRaised = raised;
   handToken = raised ? Date.now() : null;
   const b = $('hand');
-  b.textContent = raised ? T.lowerHand : T.raiseHand;
+  $('hand-text').textContent = raised ? T.lowerHand : T.raiseHand;
   b.classList.toggle('raised', raised);
+  $('fs-hand').classList.toggle('raised', raised);
+  $('fs-hand-text').textContent = raised ? T.lowerHand : T.raiseHand;
+  label($('fs-hand'), raised ? 'lowerHand' : 'raiseHand');
   if (sc) sc.userAction('setdata', sc.id, { raisehand: handToken });
 }
 $('hand').addEventListener('click', () => setHand(!handRaised));
+$('fs-hand').addEventListener('click', () => setHand(!handRaised));
 
+// While a commenter speaks, the meeting's sound is muted on their own device: without
+// headphones, a phone's speaker would feed their voice (which comes back in the program,
+// from the hall) into its microphone. Part-holders keep hearing the hall (they may be
+// in a conversation with someone on the platform), so they are asked for headphones.
+function updateSpeakerSound() {
+  const quiet = live && !partHolder;
+  $('program').muted = quiet;
+  for (const a of voices.values()) a.muted = quiet;
+  $('live-note').textContent = partHolder ? T.useHeadphones : T.soundPaused;
+}
 function setLive(value) {
   live = value;
   $('live-banner').hidden = !value;
+  updateSpeakerSound();
   $('hand').hidden = value;
+  $('fs-hand').hidden = value;
+  if (value) exitFullscreen();           // the "you can speak now" banner is below the video
   if (value && present) startMic();      // called on: the microphone opens by itself
   else if (!value && !partHolder) stopMic();
   updatePartControls();
@@ -528,6 +601,50 @@ function updatePartControls() {
 $('part-mic').addEventListener('click', () => { upMic ? stopMic() : startMic(); });
 $('part-cam').addEventListener('click', () => { upCam ? stopCam() : startCam(); });
 
+// ── full screen ───────────────────────────────────────────────────────────
+// The video and what sits on it (the hand, a part-holder's own camera) go full screen
+// together. iPhones cannot do that with an element, only with the video itself.
+const stageBox = document.querySelector('#view-meeting .stage');
+const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const canFullscreen = !!(stageBox.requestFullscreen || stageBox.webkitRequestFullscreen);
+function enterFullscreen() {
+  if (!canFullscreen) {
+    if ($('program').webkitEnterFullscreen) $('program').webkitEnterFullscreen();
+    return;
+  }
+  const request = stageBox.requestFullscreen ? stageBox.requestFullscreen() : stageBox.webkitRequestFullscreen();
+  Promise.resolve(request).then(() => {
+    // Phones turn to landscape where the browser allows it.
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+  }).catch(() => {});
+}
+function exitFullscreen() {
+  if (!fullscreenElement()) return;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  Promise.resolve(exit.call(document)).catch(() => {});
+}
+function onFullscreenChange() {
+  const on = fullscreenElement() === stageBox;
+  stageBox.classList.toggle('fullscreen', on);
+  label($('fullscreen'), on ? 'exitFullscreen' : 'fullscreen');
+}
+document.addEventListener('fullscreenchange', onFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+$('fullscreen').hidden = !canFullscreen && !$('program').webkitEnterFullscreen;
+$('fullscreen').addEventListener('click', () => (fullscreenElement() ? exitFullscreen() : enterFullscreen()));
+$('program').addEventListener('dblclick', () => (fullscreenElement() ? exitFullscreen() : enterFullscreen()));
+
+// ── more options (the ⋯ at the bottom) ───────────────────────────────────
+function setOptionsOpen(open) {
+  $('options').hidden = !open;
+  $('more').setAttribute('aria-expanded', String(open));
+}
+$('more').addEventListener('click', e => { e.stopPropagation(); setOptionsOpen($('options').hidden); });
+document.addEventListener('click', e => {
+  if (!$('options').hidden && !$('options').contains(e.target)) setOptionsOpen(false);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setOptionsOpen(false); });
+
 // ── keep the screen on (optional) ─────────────────────────────────────────
 async function requestWakeLock() {
   if (!('wakeLock' in navigator)) return;
@@ -556,10 +673,9 @@ $('wake-lock').addEventListener('change', e => (e.target.checked ? requestWakeLo
   } catch (e) { /* the join request will report problems */ }
   if (me.joined && await resume()) return;
   if (profile.name) $('name').value = profile.name;
-  if (Number.isInteger(profile.count) && profile.count >= 0 && profile.count <= 20) {
-    if (profile.count > 5) { $('count-more').hidden = false; $('count-more').value = profile.count; }
-    selectCount(profile.count);
-  }
+  setCount(Number.isInteger(profile.count) && profile.count >= 0 && profile.count <= COUNT_MAX ? profile.count : 1);
+  if (linkPassword) { $('password').value = linkPassword; showPasswordField(false); }
   show('name');
-  ($('name').value ? $('password') : $('name')).focus();
+  if (!$('name').value) $('name').focus();
+  else if (!linkPassword) $('password').focus();
 })();

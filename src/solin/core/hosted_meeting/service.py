@@ -146,6 +146,7 @@ class HostedMeetingService(QObject):
     snapshot_changed = Signal(object)   # dict (MeetingCore.snapshot)
     auto_started = Signal(object)       # dict (the scheduled meeting that opened by itself)
     official_count_taken = Signal(object)   # dict {"people", "devices", "at"}
+    levels_changed = Signal(object)     # dict {"hall", "program", "gain"} in dB; {} when no meeting
     _call_on_main = Signal(object)
 
     def __init__(
@@ -860,7 +861,7 @@ class HostedMeetingService(QObject):
             self._warn("The program cannot be sent to the meeting (scene engine or bridge unavailable).")
             self._update(output="failed")
             return
-        from solin.core.scenes.engine import MeetingOutputEvent, MeetingOutputSettings
+        from solin.core.scenes.engine import MeetingAudioLevelsEvent, MeetingOutputEvent, MeetingOutputSettings
         from solin.core.scenes.recording import AudioDeviceSelection, AudioSelectionMode
 
         quality = self._settings.quality()
@@ -878,12 +879,14 @@ class HostedMeetingService(QObject):
             bridge=str(bridge), whip_url=f"http://127.0.0.1:{self._galene.port}/group/{slug}/.whip", token=token,
             width=video[0] if video else 640, height=video[1] if video else 360,
             video_kbps=video[2] if video else 0, audio_only=quality is MeetingQuality.AUDIO, hall_feed=hall_feed,
-            hall_feed_delay_ms=self._settings.hall_feed_delay_ms(),
+            hall_feed_delay_ms=self._settings.hall_feed_delay_ms(), hall_level=self._settings.hall_level(),
         )
 
         def on_event(event: object) -> None:
             if isinstance(event, MeetingOutputEvent):
                 self._update(output=event.state)
+            elif isinstance(event, MeetingAudioLevelsEvent):
+                self.levels_changed.emit({"hall": event.hall_db, "program": event.program_db, "gain": event.gain_db})
 
         if hasattr(runtime, "engine_event"):
             runtime.engine_event.connect(on_event)
@@ -1018,6 +1021,9 @@ class HostedMeetingService(QObject):
 
     def lower_hand(self, device: str) -> None:
         self._command("lower_hand", device)
+
+    def lower_all_hands(self) -> None:
+        self._command("lower_all_hands")
 
     def set_part_holder(self, device: str, value: bool) -> None:
         self._command("set_part_holder", device, bool(value))

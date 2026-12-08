@@ -15,6 +15,7 @@ from solin.widgets.meeting_console_window import MeetingConsoleWindow
 class FakeService(QObject):
     info_changed = Signal(object)
     snapshot_changed = Signal(object)
+    levels_changed = Signal(object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -123,7 +124,7 @@ def _visible_texts(item: QQuickItem) -> list[str]:
 
 
 def test_meeting_information_folds_away_during_a_meeting():
-    """Open between meetings; folded (link and password still on one line) during one; the header toggles it."""
+    """Open between meetings; folded to an (i) button in the top bar during one; (i) opens it, ▴ folds it."""
     service = FakeService()
     window = MeetingConsoleWindow(service)
     try:
@@ -142,11 +143,13 @@ def test_meeting_information_folds_away_during_a_meeting():
         assert root.property("infoExpanded") is False
         texts = _visible_texts(root)
         assert "Stage page" not in texts
-        assert "meet.solin.run/k7m4p2  ·  password 482913" in texts
+        assert root.findChild(QQuickItem, "openInfo").isVisible() and "\u25B4" not in texts  # only (i) is left
 
-        root.setProperty("infoExpanded", True)   # what a click on the header does
+        root.setProperty("infoExpanded", True)   # what a click on (i) does
         _pump(0.2)
-        assert "Stage page" in _visible_texts(root)
+        texts = _visible_texts(root)
+        assert "Stage page" in texts
+        assert "\u25B4" in texts and not root.findChild(QQuickItem, "openInfo").isVisible()  # ▴ folds it again
         assert window.view.errors() == []
     finally:
         window.close()
@@ -160,8 +163,9 @@ def _attendee_delegates(window: MeetingConsoleWindow) -> dict[str, QQuickItem]:
 
     def visit(item: QQuickItem) -> None:
         children = item.childItems()
-        if item.property("text") == "⋯":
-            label = next((str(child.property("text")) for child in item.parentItem().childItems()
+        if item.property("tip") == "More":
+            line = item.parentItem().parentItem()  # the row's buttons -> the row's line
+            label = next((str(child.property("text")) for child in line.childItems()
                           if str(child.property("text") or "").startswith(("Ana", "Bia", "Caio"))), "")
             if label:
                 found[label.split()[0]] = item
@@ -170,6 +174,13 @@ def _attendee_delegates(window: MeetingConsoleWindow) -> dict[str, QQuickItem]:
 
     visit(window.view.rootObject())
     return found
+
+
+def _all_items(item: QQuickItem) -> list[QQuickItem]:
+    items = [item]
+    for child in item.childItems():
+        items.extend(_all_items(child))
+    return items
 
 
 def test_snapshots_update_rows_in_place():
@@ -329,11 +340,35 @@ def test_moderators_and_stage_come_after_the_attendees():
                                        "lobby": [], "staff": [{"device": "m1", "name": "Lima", "role": "moderator"}]})
         _pump(0.6)
         root = window.view.rootObject()
-        staff = root.findChild(QQuickItem, "staffOnline")
-        assert staff is not None and staff.isVisible()
-        list_view = staff.parentItem().parentItem()          # footer -> contentItem -> ListView
-        top = staff.mapToItem(list_view, 0, 0).y()
-        assert top >= 2 * 20, top                              # below both attendee rows
+        tops = {str(item.property("text")): item.mapToItem(root, 0, 0).y()
+                for item in _all_items(root) if item.isVisible() and item.property("text") in ("Ana", "Bia", "Lima")}
+        assert set(tops) == {"Ana", "Bia", "Lima"}, tops
+        assert tops["Lima"] > tops["Ana"] and tops["Lima"] > tops["Bia"], tops
+    finally:
+        window.close()
+        window.deleteLater()
+        _pump(0.1)
+
+
+def test_level_meters_show_the_hall_and_the_meeting_sound():
+    service = FakeService()
+    window = MeetingConsoleWindow(service)
+    try:
+        window.resize(1000, 600)
+        window.show()
+        service.info_changed.emit({"state": "live", "warnings": []})
+        service.snapshot_changed.emit({"attendees": [], "lobby": [], "hands": [], "people": 0})
+        _pump(0.3)
+        root = window.view.rootObject()
+        assert "Hall" not in _visible_texts(root)  # no levels yet: no meters
+        service.levels_changed.emit({"hall": -19.0, "program": -16.0, "gain": 12.2})
+        _pump(0.3)
+        texts = _visible_texts(root)
+        assert "Hall" in texts and "Meeting" in texts and "+12 dB" in texts
+        service.info_changed.emit({"state": "idle", "warnings": []})  # the meeting ends: meters go
+        _pump(0.3)
+        assert window.bridge.levels == {}
+        assert window.view.errors() == []
     finally:
         window.close()
         window.deleteLater()

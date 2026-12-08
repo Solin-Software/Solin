@@ -289,3 +289,32 @@ def test_an_upcoming_meeting_can_be_opened_early_with_its_own_link(store, tmp_pa
     assert service.set_meeting_cancelled(later["id"], True)
     assert service.start_meeting(later["id"]) is False
     assert workers == []
+
+
+def test_hall_feed_delay_allows_up_to_five_seconds(store):
+    from solin.core.scenes.libobs_meeting_output import MeetingOutputRequest
+
+    store.set_hall_feed_delay_ms(3200)
+    assert store.hall_feed_delay_ms() == 3200
+    store.set_hall_feed_delay_ms(9000)
+    assert store.hall_feed_delay_ms() == 5000
+    store.set_hall_feed_delay_ms(-5)
+    assert store.hall_feed_delay_ms() == 0
+    request = MeetingOutputRequest.from_payload({"hall_feed_delay_ms": 4500})
+    assert request.hall_feed_delay_ms == 4500
+    assert MeetingOutputRequest.from_payload({"hall_feed_delay_ms": 7000}).hall_feed_delay_ms == 5000
+
+
+def test_hall_level_setting_reaches_the_meeting_output(store):
+    from solin.core.scenes.hall_leveler import LevelSettings
+    from solin.core.scenes.libobs_meeting_output import MeetingOutputRequest
+
+    assert store.hall_level() == "auto"  # leveled by default
+    store.set_hall_level("12")
+    assert store.hall_level() == "12"
+    store.set_hall_level("loud")
+    assert store.hall_level() == "auto"
+    parse = MeetingOutputRequest.from_payload
+    assert parse({"hall_level": "12"}).hall_level == LevelSettings("fixed", 12.0)
+    assert parse({"hall_level": "off"}).hall_level == LevelSettings("off")
+    assert parse({}).hall_level == LevelSettings("auto")

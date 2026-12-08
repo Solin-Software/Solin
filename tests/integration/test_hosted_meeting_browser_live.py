@@ -204,17 +204,22 @@ def test_part_holder_camera_reaches_the_hall_and_not_the_attendees(meeting, chro
     async def scenario() -> dict:
         report: dict = {}
         async with aiohttp.ClientSession() as session:
-            async def open_page() -> tuple[Page, aiohttp.ClientWebSocketResponse]:
-                async with session.put(f"http://127.0.0.1:{chromium}/json/new?{base}/{SLUG}") as response:
+            async def open_page(fragment: str = "") -> tuple[Page, aiohttp.ClientWebSocketResponse]:
+                async with session.put(f"http://127.0.0.1:{chromium}/json/new?{base}/{SLUG}{fragment.replace('#', '%23')}") as response:
                     target = await response.json(content_type=None)
                 ws = await session.ws_connect(target["webSocketDebuggerUrl"], max_msg_size=0)
                 return Page(ws), ws
 
-            async def join(page: Page, name: str) -> str:
+            async def join(page: Page, name: str, *, typed_password: bool = True) -> str:
                 await page.wait("document.readyState === 'complete' && (document.getElementById('view-name') || {hidden: true}).hidden === false")
+                if not typed_password:
+                    # A link with the password after '#': the field is filled in and hidden,
+                    # and the address bar no longer shows it.
+                    report["link_password"] = await page.evaluate(
+                        "[document.getElementById('password').hidden, location.hash]")
                 await page.evaluate(f"document.getElementById('name').value = {json.dumps(name)};"
-                                    f"document.getElementById('password').value = {json.dumps(PASSWORD)};"
-                                    "document.querySelector('[data-count=\"2\"]').click();"
+                                    + (f"document.getElementById('password').value = {json.dumps(PASSWORD)};" if typed_password else "")
+                                    + "document.getElementById('count-plus').click();"
                                     "document.getElementById('name-form').requestSubmit(); true")
                 loop = asyncio.get_running_loop()
                 device = await loop.run_in_executor(None, lambda: wait_for(lambda: lobby_device(name), 15))
@@ -224,13 +229,17 @@ def test_part_holder_camera_reaches_the_hall_and_not_the_attendees(meeting, chro
                 return device
 
             ana, ana_ws = await open_page()
-            bruno, bruno_ws = await open_page()
+            bruno, bruno_ws = await open_page(f"#{PASSWORD}")
             ana_device = await join(ana, "Ana")
-            await join(bruno, "Bruno")
+            bruno_device = await join(bruno, "Bruno", typed_password=False)
+            # The microphone permission is asked as the video opens, but nothing goes up.
+            report["bruno_mic_asked"] = await bruno.evaluate("[asked.has('microphone'), asked.has('camera'), upMic === null]")
 
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(None, lambda: meeting.command("set_part_holder", ana_device, True).result(5))
             await ana.wait("present && partHolder && (document.getElementById('part-cam') || {hidden: true}).hidden === false")
+            # Made a part-holder: the camera permission is asked then, before going live.
+            report["ana_camera_asked"] = await ana.evaluate("asked.has('camera') && upCam === null")
             await ana.evaluate("startMic().then(() => true)")
             await ana.evaluate("document.getElementById('part-cam').click(); true")
             await ana.wait("upCam !== null && upMic !== null")
@@ -254,6 +263,20 @@ def test_part_holder_camera_reaches_the_hall_and_not_the_attendees(meeting, chro
             report["bruno_down_labels"] = await bruno.evaluate(
                 "Object.values(sc.down).map(s => ({label: s.label, user: s.username,"
                 " kinds: s.stream ? s.stream.getTracks().map(t => t.kind) : []}))")
+            # Called on, Bruno's phone mutes the meeting's sound (no echo without headphones);
+            # Ana, a part-holder, keeps hearing the hall and is asked for headphones instead.
+            await loop.run_in_executor(None, lambda: meeting.command("call_on", bruno_device).result(5))
+            await bruno.wait("live === true")
+            report["bruno_live_sound"] = await bruno.evaluate(
+                "[document.getElementById('program').muted, [...voices.values()].every(a => a.muted)]")
+            await loop.run_in_executor(None, lambda: meeting.command("done", bruno_device).result(5))
+            await bruno.wait("live === false")
+            report["bruno_after_sound"] = await bruno.evaluate(
+                "[document.getElementById('program').muted, [...voices.values()].some(a => a.muted)]")
+            await loop.run_in_executor(None, lambda: meeting.command("call_on", ana_device).result(5))
+            await ana.wait("live === true")
+            report["ana_live_sound"] = await ana.evaluate(
+                "[document.getElementById('program').muted, document.getElementById('live-note').textContent === T.useHeadphones]")
             for ws in (ana_ws, bruno_ws):
                 await ws.close()
         return report
@@ -275,6 +298,12 @@ def test_part_holder_camera_reaches_the_hall_and_not_the_attendees(meeting, chro
     assert video_events and video_events[0]["slot"] == 1 and video_events[0]["user"] == "Ana", bridge_events
     assert len(packets) >= 20, f"only {len(packets)} RTP packets reached slot 1"
     assert all(p[1] & 0x7F == 96 for p in packets)  # rewritten to the slot's payload type
+    assert report["link_password"] == [True, ""], report
+    assert report["bruno_mic_asked"] == [True, False, True], report
+    assert report["ana_camera_asked"] is True, report
+    assert report["bruno_live_sound"] == [True, True], report
+    assert report["bruno_after_sound"] == [False, False], report
+    assert report["ana_live_sound"] == [False, True], report
     assert report["ana_camera"] == [640, 360], report  # part-holder cameras go up at 360p
     assert report["ana_self_view_after_off"] == [True, None], report
     assert report["bruno_audio"] == [{"hidden": True, "audio": 1, "video": 0}], report
@@ -306,11 +335,12 @@ def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromi
             await attendee.wait("(document.getElementById('view-name') || {hidden: true}).hidden === false")
             await attendee.evaluate("document.getElementById('name').value = 'Família Souza';"
                                     "document.getElementById('password').value = '999999';"
+                                    "const c = document.getElementById('count'); c.value = '';"
+                                    "c.dispatchEvent(new Event('input'));"
                                     "document.getElementById('name-form').requestSubmit(); true")
             report["needs_count"] = await attendee.wait(
                 "(document.getElementById('form-error') || {hidden: true}).hidden === false && document.getElementById('form-error').textContent")
-            await attendee.evaluate("document.querySelector('[data-count=more]').click();"
-                                    "const f = document.getElementById('count-more'); f.value = '7';"
+            await attendee.evaluate("const f = document.getElementById('count'); f.value = '7';"
                                     "f.dispatchEvent(new Event('input')); document.getElementById('name-form').requestSubmit(); true")
             await attendee.wait("document.getElementById('form-error').textContent === T.wrongPassword")
             await attendee.evaluate(f"document.getElementById('password').value = {json.dumps(PASSWORD)};"
@@ -347,7 +377,9 @@ def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromi
             await moderator.wait("(document.getElementById('view-console') || {hidden: true}).hidden === false")
             report["login_after_reload"] = await moderator.evaluate(
                 "(document.getElementById('view-login') || {hidden: true}).hidden === false")
-            report["totals"] = await moderator.evaluate("document.getElementById('totals').textContent")
+            # The admitted family is listed with how many watch on that device.
+            await moderator.wait("document.getElementById('attendees').children.length === 1")
+            report["attendees"] = await moderator.evaluate("document.getElementById('attendees').textContent")
             for ws in (attendee_ws, moderator_ws):
                 await ws.close()
         return report
@@ -358,4 +390,4 @@ def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromi
     assert report["secure"] is True and report["key_kind"] == "ecdsa", report
     assert "Família Souza" in report["mod_lobby"], report
     assert report["login_after_reload"] is False, report
-    assert "7" in report["totals"], report
+    assert "Família Souza" in report["attendees"] and "7" in report["attendees"], report

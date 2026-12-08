@@ -114,6 +114,14 @@ def test_attendee_journey(meeting):
             await asyncio.sleep(0.5)
             results["perms_done"] = attendee.permissions
 
+            # Made a part-holder; a page that reconnects (a reload) is told again.
+            meeting.command("set_part_holder", device, True).result(5)
+            results["part_holder"] = json.loads((await asyncio.wait_for(events.receive(), 5)).data)
+            again = await session.ws_connect(f"{base}/{SLUG}/api/events")
+            await again.send_str(json.dumps({"type": "auth", "device": device, "secret": secret}))
+            results["reconnect"] = [json.loads((await asyncio.wait_for(again.receive(), 5)).data) for _ in range(2)]
+            await again.close()
+
             # A fresh token for reconnecting.
             status, body = await _post(base, f"/{SLUG}/api/token", {"device": device, "secret": secret})
             results["token"] = body["status"]
@@ -130,6 +138,8 @@ def test_attendee_journey(meeting):
         return results
 
     results = asyncio.run(scenario())
+    assert results["part_holder"] == {"type": "part_holder", "value": True}
+    assert results["reconnect"] == [{"type": "hello"}, {"type": "part_holder", "value": True}]
     assert results["page"] == 200 and "default-src 'self'" in results["csp"] and results["base"]
     assert results["info"]["valid"] is True and results["info"]["startsAt"].startswith("2026-11-18T19:30")
     assert results["wrong_password"] == (403, "password")
@@ -231,7 +241,7 @@ def test_stage_and_moderator_pages(meeting):
     assert results["stage_hello"] == "login" and results["stage_bad"] == "password"
     assert results["stage_pending"] == "pending" and results["requests"] == ["stage"]
     assert results["stage_ready"] == "ready"
-    assert {"hands", "live", "participants", "staff"} <= set(results["stage_view"])
+    assert {"hands", "others", "ended"} <= set(results["stage_view"])
     assert results["mod_lobby"] == [("Bia", 0)]
     assert results["admitted"] == "admitted" and results["ended"] is False
     assert results["staff"] == ["moderator", "stage"]

@@ -23,10 +23,6 @@ Rectangle {
 
     // Stacked, the lobby and hands fit their rows (up to three, then they scroll), so
     // the attendee list keeps the remaining height.
-    function stackedPanelHeight(rows, hasAdmitAll) {
-        return 52 + Math.min(rows, 3) * 36 + (hasAdmitAll ? 38 : 0)
-    }
-
     function statusText(key, value) {
         const labels = {
             idle: qsTr("Off"), starting: qsTr("Starting"), live: qsTr("Live"), reconnecting: qsTr("Reconnecting"),
@@ -34,6 +30,15 @@ Rectangle {
             stopped: qsTr("Stopped"), running: qsTr("Running"), restarting: qsTr("Restarting")
         }
         return labels[value] || value || "—"
+    }
+    // One colour for the meeting's parts together: red if one failed, amber while one is
+    // starting or there is a warning, green when all run.
+    function overallStatus() {
+        const values = [info.output || "idle", info.tunnel || "off", info.galene || "stopped", info.commenterAudio || "stopped"]
+        if (values.indexOf("failed") >= 0 || root.state_ === "failed") return appTheme.danger
+        const amber = ["starting", "connecting", "reconnecting", "restarting"]
+        if (values.some(function(v) { return amber.indexOf(v) >= 0 }) || (info.warnings || []).length > 0) return "#c9a227"
+        return root.live ? "#2e9e5b" : appTheme.textMuted
     }
     function statusColor(value) {
         if (value === "live" || value === "online" || value === "running") return "#2e9e5b"
@@ -69,19 +74,24 @@ Rectangle {
             if (!upcoming[i].cancelled && upcoming[i].url) lines.push(shareLine(upcoming[i]))
         return lines.join("\n")
     }
+    // The password after '#' fills in the join page; browsers never send it to a server.
+    function linkWithPassword(url, password) {
+        return url && password ? url + "#" + encodeURIComponent(password) : (url || "")
+    }
+    function iconSource(name, color) {
+        const shapes = {
+            mic: '<path fill="none" stroke="%C%" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/>',
+            hand: '<path fill="none" stroke="%C%" stroke-width="1.4" stroke-linejoin="round" d="M23 5.5V20c0 2.2-1.8 4-4 4h-7.3c-1.08 0-2.1-.43-2.85-1.19L1 14.83s1.26-1.23 1.3-1.25c.22-.19.49-.29.79-.29.22 0 .42.06.6.16.04.01 4.31 2.46 4.31 2.46V4c0-.83.67-1.5 1.5-1.5S11 3.17 11 4v7h1V1.5c0-.83.67-1.5 1.5-1.5S15 .67 15 1.5V11h1V2.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5V11h1V5.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5z"/>',
+            info: '<g fill="none" stroke="%C%" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/></g><circle cx="12" cy="7.6" r="1.2" fill="%C%"/>',
+            copy: '<g fill="none" stroke="%C%" stroke-width="1.7" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></g>',
+            dots: '<g fill="%C%"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g>'
+        }
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 26 26">' + (shapes[name] || "").split("%C%").join(color) + '</svg>'
+        return "data:image/svg+xml;utf8," + encodeURIComponent(svg)
+    }
     function shareSame() {
         return qsTr("%1 · Password: %2").arg(info.invitationUrl || "").arg(info.password || "")
     }
-    // One line for the folded card: the link in use, or the next meeting in per-meeting mode.
-    function infoSummary() {
-        if (info.invitationUrl && (!perMeeting || live || busy))
-            return info.invitationUrl.replace(/^https?:\/\//, "") + "  ·  " + qsTr("password %1").arg(info.password || "")
-        for (let i = 0; i < upcoming.length; i++)
-            if (!upcoming[i].cancelled)
-                return qsTr("Next: %1").arg(meetingDate(upcoming[i].startsAt)) + (upcoming[i].code ? "  ·  " + upcoming[i].code : "")
-        return ""
-    }
-
     component Badge: Rectangle {
         property string role
         implicitWidth: badgeText.implicitWidth + 12; implicitHeight: 18; radius: 9
@@ -180,6 +190,142 @@ Rectangle {
         background: Rectangle { radius: 7; color: dockControl.hovered ? appTheme.hover : "transparent" }
     }
 
+    // Opens (down) or folds (up) the meeting information.
+    component FoldButton: Button {
+        id: foldControl
+        property bool up: false
+        implicitWidth: up ? 48 : 30; implicitHeight: up ? 22 : 30  // ▴ a pill, (i) a circle
+        padding: 0
+        hoverEnabled: true
+        Accessible.name: up ? qsTr("Hide meeting information") : qsTr("Show meeting information")
+        ToolTip.visible: hovered
+        ToolTip.text: Accessible.name
+        ToolTip.delay: 500
+        // Folded, an (i): the meeting information is behind it.
+        contentItem: Item {
+            Text {
+                anchors.centerIn: parent
+                visible: foldControl.up
+                text: "\u25B4"; color: appTheme.textMuted; font.pixelSize: 14
+            }
+            Image {
+                anchors.centerIn: parent
+                visible: !foldControl.up
+                width: 20; height: 20; sourceSize: Qt.size(40, 40)
+                source: root.iconSource("info", String(appTheme.textMuted))
+            }
+        }
+        background: Rectangle {
+            radius: height / 2; border.color: appTheme.border_
+            color: foldControl.hovered ? appTheme.hover : appTheme.surface
+        }
+    }
+
+    // Section labels in the app's own style (as the meeting pill of the meeting view).
+    component Eyebrow: Text {
+        color: appTheme.accent; font.pixelSize: 9; font.weight: Font.ExtraBold
+        font.letterSpacing: 1.0; font.capitalization: Font.AllUppercase
+    }
+
+    // A line of the lists: name (and a part-holder tag), its buttons, how many watch there.
+    component PersonRow: Item {
+        id: personRow
+        property string name
+        property color nameColor: appTheme.textPrimary
+        property bool bold: false
+        property bool partHolder: false
+        property int count: -1          // -1: no count column; 0: "already counted", left blank
+        property bool last: false
+        default property alias actions: personActions.data
+        implicitWidth: personLine.implicitWidth
+        implicitHeight: 48
+        Layout.fillWidth: true
+        RowLayout {
+            id: personLine
+            anchors { fill: parent; leftMargin: 4; rightMargin: 4 }
+            spacing: 6
+            Text {
+                Layout.fillWidth: true; elide: Text.ElideRight
+                text: personRow.name; color: personRow.nameColor; font.pixelSize: 14; font.bold: personRow.bold
+            }
+            Rectangle {
+                visible: personRow.partHolder
+                implicitWidth: partText.implicitWidth + 12; implicitHeight: 18; radius: 9
+                color: Qt.rgba(1, 1, 1, 0.1)
+                Text { id: partText; anchors.centerIn: parent; text: qsTr("Part"); color: appTheme.textMuted; font.pixelSize: 11; font.bold: true }
+            }
+            RowLayout { id: personActions; spacing: 6 }
+            Text {
+                visible: personRow.count >= 0
+                Layout.preferredWidth: 22
+                horizontalAlignment: Text.AlignRight
+                text: personRow.count > 0 ? String(personRow.count) : ""
+                color: appTheme.textMuted; font.pixelSize: 12
+            }
+        }
+        Rectangle {
+            visible: !personRow.last
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 1; color: appTheme.border_
+        }
+    }
+
+    // An icon-only round button: mic, hand (lower) or dots (more).
+    component IconButton: Button {
+        id: iconControl
+        property string glyph
+        property bool filled: false
+        property bool outlined: false
+        property bool faded: false
+        property bool round: true
+        property string tip
+        implicitWidth: 34; implicitHeight: 34
+        padding: 0
+        hoverEnabled: true
+        Accessible.name: tip
+        ToolTip.visible: hovered && tip.length > 0
+        ToolTip.text: tip
+        ToolTip.delay: 500
+        opacity: !enabled ? 0.35 : faded && !hovered ? 0.55 : 1
+        contentItem: Item {
+            Image {
+                anchors.centerIn: parent
+                width: 18; height: 18
+                sourceSize: Qt.size(36, 36)
+                source: root.iconSource(iconControl.glyph, iconControl.filled ? "#0b1220" : String(appTheme.textPrimary))
+            }
+        }
+        background: Rectangle {
+            radius: iconControl.round ? 17 : 5
+            color: iconControl.filled ? (iconControl.hovered ? "#ffffff" : "#f3f6fa")
+                 : iconControl.hovered ? appTheme.hover : "transparent"
+            border.width: iconControl.outlined ? 1 : 0
+            border.color: appTheme.border_
+        }
+    }
+
+    // A thin level meter (dBFS, -60..0): green, amber near the top, red at the top.
+    component LevelMeter: RowLayout {
+        property string label
+        property real db: -120
+        property string extra
+        spacing: 6
+        Text { text: parent.label; color: appTheme.textMuted; font.pixelSize: 11; Layout.preferredWidth: 52; elide: Text.ElideRight }
+        Rectangle {
+            id: meterTrack
+            implicitWidth: 72; implicitHeight: 6; radius: 3
+            color: appTheme.border_
+            Rectangle {
+                readonly property real db: parent.parent.db
+                height: parent.height; radius: 3
+                width: parent.width * Math.max(0, Math.min(1, (db + 60) / 60))
+                color: db > -3 ? appTheme.danger : db > -9 ? "#c9a227" : "#2e9e5b"
+                Behavior on width { NumberAnimation { duration: 120 } }
+            }
+        }
+        Text { visible: parent.extra.length > 0; text: parent.extra; color: appTheme.textMuted; font.pixelSize: 10 }
+    }
+
     component Chip: RowLayout {
         property string label
         property string value
@@ -188,68 +334,109 @@ Rectangle {
         Text { text: parent.label + ": " + root.statusText("", parent.value); color: appTheme.textSecondary; font.pixelSize: 12 }
     }
 
-    component Panel: Rectangle {
-        property string title
-        property int count: -1
-        default property alias content: body.data
-        color: appTheme.surface
-        radius: 10
-        border.color: appTheme.border_
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 12
-            spacing: 8
-            Text {
-                text: parent.parent.title + (parent.parent.count >= 0 ? "  (" + parent.parent.count + ")" : "")
-                color: appTheme.textPrimary; font.pixelSize: 14; font.bold: true
-            }
-            Item { id: body; Layout.fillWidth: true; Layout.fillHeight: true }
-        }
-    }
-
     ColumnLayout {
-        anchors.fill: parent
+        // Above the lobby, which takes the bottom of the panel while someone waits.
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: lobbySheet.top }
         anchors.margins: root.compact ? 10 : 16
         spacing: root.compact ? 8 : 12
 
         // ── Header ────────────────────────────────────────────────────────
+        Item {
+        Layout.fillWidth: true
+        implicitHeight: headerGrid.implicitHeight + (root.compact && openInfo.visible ? openInfo.height + 6 : 0)
+        // Folded, the meeting information is just this button in the middle of the top bar
+        // (under it in a narrow docked panel, where the middle is taken).
+        // Under the header, the ▾ sits on a line across the panel (as ▴ does when open).
+        Rectangle {
+            visible: root.compact && openInfo.visible
+            x: -(root.compact ? 10 : 16); width: parent.width + 2 * (root.compact ? 10 : 16)
+            y: openInfo.y + openInfo.height / 2
+            height: 1; color: appTheme.border_
+        }
+        FoldButton {
+            id: openInfo
+            objectName: "openInfo"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.compact ? headerGrid.height + 6 : 6
+            visible: infoSection.available && !root.infoExpanded
+            onClicked: root.infoExpanded = true
+        }
         GridLayout {
-            Layout.fillWidth: true
-            columns: root.compact ? 2 : 3
+            id: headerGrid
+            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+            columns: 3  // the meeting button stays beside the dock button, even docked
             columnSpacing: 12; rowSpacing: 10
             ColumnLayout {
                 Layout.row: 0; Layout.column: 0
                 Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
                 spacing: 2
-                Text { Layout.fillWidth: true; text: qsTr("Live meeting"); color: appTheme.textPrimary; font.pixelSize: root.compact ? 16 : 20; font.bold: true; elide: Text.ElideRight }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text { text: qsTr("Live meeting"); color: appTheme.textPrimary; font.pixelSize: root.compact ? 16 : 20; font.bold: true; elide: Text.ElideRight; Layout.maximumWidth: implicitWidth }
+                    // The meeting's parts at a glance; hover for the details.
+                    Rectangle {
+                        objectName: "statusDot"
+                        visible: root.live || root.busy || (info.warnings || []).length > 0
+                        implicitWidth: 10; implicitHeight: 10; radius: 5
+                        color: root.overallStatus()
+                        MouseArea {
+                            anchors.fill: parent; anchors.margins: -8
+                            hoverEnabled: true
+                            onEntered: statusCard.open()
+                            onExited: statusCard.close()
+                        }
+                        Popup {
+                            id: statusCard
+                            objectName: "statusCard"
+                            y: parent.height + 10; x: -12
+                            width: Math.min(420, root.width - 24)
+                            padding: 12
+                            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                            background: Rectangle { color: appTheme.surface; radius: 10; border.color: appTheme.border_ }
+                            contentItem: ColumnLayout {
+                                spacing: 8
+                                Flow {
+                                    Layout.fillWidth: true; spacing: 14
+                                    Chip { label: qsTr("Program"); value: info.output || "idle" }
+                                    Chip { label: qsTr("Hub"); value: info.tunnel || "off" }
+                                    Chip { label: qsTr("Media server"); value: info.galene || "stopped" }
+                                    Chip { label: qsTr("Commenters' audio"); value: info.commenterAudio || "stopped" }
+                                }
+                                Text {
+                                    // Which remote part-holder is in each scene video slot ("Remote participant N").
+                                    readonly property var slots: info.participantVideo || ({})
+                                    Layout.fillWidth: true
+                                    visible: Object.keys(slots).length > 0
+                                    text: Object.keys(slots).sort().map(function(slot) {
+                                        return qsTr("Remote participant %1: %2").arg(slot).arg(slots[slot] || qsTr("unnamed"))
+                                    }).join("   ·   ")
+                                    color: appTheme.textSecondary; font.pixelSize: 12; wrapMode: Text.Wrap
+                                }
+                                Repeater {
+                                    model: info.warnings || []
+                                    Text { Layout.fillWidth: true; text: "⚠ " + modelData; color: "#c9a227"; font.pixelSize: 12; wrapMode: Text.Wrap }
+                                }
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                }
                 Text {
                     Layout.fillWidth: true; wrapMode: Text.Wrap
                     text: !root.componentsAvailable ? qsTr("Meeting components are not installed.")
-                        : root.live ? qsTr("Online: %1 people on %2 devices").arg(snap.people || 0).arg(snap.devices || 0)
+                        : root.live ? qsTr("Meeting in progress")
                         : root.busy ? qsTr("Please wait…") : qsTr("Not started")
                     color: appTheme.textMuted; font.pixelSize: 13
                 }
             }
             GridLayout {
-                Layout.row: root.compact ? 1 : 0; Layout.column: root.compact ? 0 : 1
-                Layout.columnSpan: root.compact ? 2 : 1
-                Layout.fillWidth: root.compact
-                columns: root.compact ? 1 : 3
+                Layout.row: 0; Layout.column: 1
+                Layout.alignment: Qt.AlignVCenter
+                columns: 1
                 columnSpacing: 12; rowSpacing: 6
                 ActionButton {
-                    Layout.fillWidth: root.compact
-                    visible: root.live
-                    text: qsTr("Copy count")
-                    onClicked: meeting.copyCount()
-                }
-                ActionButton {
-                    Layout.fillWidth: root.compact
-                    visible: root.live
-                    text: snap.micsLocked === false ? qsTr("Lock microphones") : qsTr("Unlock microphones")
-                    onClicked: meeting.lockMics(snap.micsLocked === false)
-                }
-                ActionButton {
-                    Layout.fillWidth: root.compact
                     text: root.live || root.busy ? qsTr("End meeting") : qsTr("Open meeting now")
                     primary: !root.live && !root.busy
                     danger: root.live
@@ -258,11 +445,12 @@ Rectangle {
                 }
             }
             DockButton {
-                Layout.row: 0; Layout.column: root.compact ? 1 : 2
-                Layout.alignment: Qt.AlignTop
+                Layout.row: 0; Layout.column: 2
+                Layout.alignment: Qt.AlignVCenter
                 visible: meeting && meeting.dockable
                 onClicked: meeting.requestDock(!meeting.docked)
             }
+        }
         }
 
         // ── Official count (scheduled meetings, at 0.75 of the meeting) ──
@@ -312,57 +500,49 @@ Rectangle {
         }
 
         // ── Meeting information: links, password, meetings ahead, devices ──
+        // Open, it sits in the panel itself between two lines; folded, only the button
+        // in the top bar is left.
         Rectangle {
+            id: infoSection
+            readonly property bool available: !!info.invitationUrl || root.perMeeting
+            // Edge to edge across the panel, on a slightly different background.
+            readonly property real bleed: root.compact ? 10 : 16
             Layout.fillWidth: true
-            visible: !!info.invitationUrl || root.perMeeting
-            color: appTheme.surface; radius: 10; border.color: appTheme.border_
-            implicitHeight: infoColumn.implicitHeight + 16
+            Layout.leftMargin: -bleed; Layout.rightMargin: -bleed
+            // As tall as its content when there is room; otherwise it scrolls between the lines.
+            Layout.fillHeight: true
+            Layout.maximumHeight: implicitHeight
+            implicitHeight: infoLayout.implicitHeight
+            visible: available && root.infoExpanded
+            color: "transparent"
+            // The different background ends at the bottom line (where ▴ sits), not below it.
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                height: infoBottom.y + infoBottom.height / 2
+                color: appTheme.surface
+            }
             ColumnLayout {
-                id: infoColumn
-                anchors.fill: parent; anchors.margins: 8; spacing: 8
-
-                // The header folds the card; folded, it still shows the link and password.
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: infoHeader.implicitHeight + 8
-                    radius: 7
-                    color: infoHeaderArea.containsMouse ? appTheme.hover : "transparent"
-                    MouseArea {
-                        id: infoHeaderArea
-                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: root.infoExpanded = !root.infoExpanded
-                    }
-                    RowLayout {
-                        id: infoHeader
-                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 4; rightMargin: 0 }
-                        spacing: 8
-                        Text {
-                            text: "\u25B8"; color: appTheme.textMuted; font.pixelSize: 13
-                            rotation: root.infoExpanded ? 90 : 0
-                            Behavior on rotation { NumberAnimation { duration: 120 } }
-                        }
-                        Text {
-                            text: qsTr("Meeting information"); color: appTheme.textPrimary; font.pixelSize: 14; font.bold: true
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            visible: !root.infoExpanded
-                            text: (info.lowOnCodes || info.hubError ? "⚠ " : "") + root.infoSummary()
-                            color: appTheme.textMuted; font.pixelSize: 12; elide: Text.ElideRight
-                        }
-                        Item { Layout.fillWidth: true; visible: root.infoExpanded }
-                        ActionButton {
-                            visible: !root.infoExpanded && !!info.invitationUrl && (!root.perMeeting || root.live || root.busy)
-                            text: qsTr("Copy invitation")
-                            onClicked: meeting.copy(root.shareSame())
-                        }
-                    }
-                }
-
+            id: infoLayout
+            anchors.fill: parent
+            spacing: 8
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: appTheme.border_ }
+            Flickable {
+                id: infoFlick
+                Layout.fillWidth: true
+                Layout.leftMargin: infoSection.bleed; Layout.rightMargin: infoSection.bleed
+                Layout.fillHeight: true
+                Layout.preferredHeight: infoContent.implicitHeight + 4
+                Layout.maximumHeight: infoContent.implicitHeight + 4
+                Layout.minimumHeight: Math.min(infoContent.implicitHeight + 4, 120)
+                clip: true
+                contentWidth: width
+                contentHeight: infoContent.implicitHeight + 4
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: infoFlick.contentHeight > infoFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 4; Layout.rightMargin: 4; Layout.bottomMargin: 4
-                    visible: root.infoExpanded
+                    id: infoContent
+                    x: 4; y: 4
+                    width: infoFlick.width - 8 - (infoFlick.contentHeight > infoFlick.height ? 10 : 0)
                     spacing: 8
 
                     Text {
@@ -374,7 +554,8 @@ Rectangle {
                     Repeater {
                         // The link in use (live) or the permanent one; per-meeting mode lists them below.
                         model: (!root.perMeeting || root.live || root.busy) && info.invitationUrl ? [
-                            { label: qsTr("Invitation"), value: info.invitationUrl || "" },
+                            // The invitation carries the password (after '#'): it fills in the join page.
+                            { label: qsTr("Invitation"), value: root.linkWithPassword(info.invitationUrl, info.password) },
                             { label: qsTr("Password"), value: info.password || "" },
                             { label: qsTr("Stage page"), value: info.stageUrl || "" },
                             { label: qsTr("Moderator"), value: info.moderatorUrl || "" }
@@ -382,12 +563,27 @@ Rectangle {
                         RowLayout {
                             Layout.fillWidth: true; spacing: 8
                             Text { text: modelData.label; color: appTheme.textMuted; font.pixelSize: 12; Layout.preferredWidth: root.compact ? 62 : 90; elide: Text.ElideRight }
-                            TextField {
-                                Layout.fillWidth: true; readOnly: true; selectByMouse: true
-                                text: modelData.value; font.pixelSize: 13; color: appTheme.textPrimary
-                                background: Rectangle { color: appTheme.surfaceAlt; radius: 6; border.color: appTheme.border_ }
+                            // The value and its copy button as one field.
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                color: appTheme.surfaceAlt; radius: 6; border.color: appTheme.border_
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 2; anchors.rightMargin: 2
+                                    spacing: 0
+                                    TextField {
+                                        Layout.fillWidth: true; readOnly: true; selectByMouse: true
+                                        text: modelData.value; font.pixelSize: 13; color: appTheme.textPrimary
+                                        background: null
+                                    }
+                                    IconButton {
+                                        implicitWidth: 30; implicitHeight: 30
+                                        glyph: "copy"; tip: qsTr("Copy"); faded: true; round: false
+                                        enabled: !!modelData.value
+                                        onClicked: meeting.copy(modelData.value)
+                                    }
+                                }
                             }
-                            ActionButton { text: qsTr("Copy"); enabled: !!modelData.value; onClicked: meeting.copy(modelData.value) }
                         }
                     }
                     Flow {
@@ -428,9 +624,17 @@ Rectangle {
                     }
                     Repeater {
                         model: root.upcoming
+                        // One card per meeting.
+                        Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: upcomingRow.implicitHeight + 16
+                        radius: 8; color: appTheme.surfaceAlt; border.color: appTheme.border_
+                        opacity: modelData.cancelled ? 0.5 : 1
                         RowLayout {
-                            Layout.fillWidth: true; spacing: 8
-                            opacity: modelData.cancelled ? 0.5 : 1
+                            id: upcomingRow
+                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8
+                            anchors.topMargin: 8; anchors.bottomMargin: 8
+                            spacing: 8
                             Text {
                                 Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 13
                                 font.strikeout: modelData.cancelled
@@ -451,6 +655,11 @@ Rectangle {
                                     visible: !root.live && !root.busy && !modelData.cancelled && !modelData.running
                                     height: visible ? implicitHeight : 0
                                     onTriggered: meeting.startUpcoming(modelData.id)
+                                }
+                                MenuItem {
+                                    text: qsTr("Copy link with password")
+                                    visible: root.perMeeting && !modelData.cancelled && !!modelData.url; height: visible ? implicitHeight : 0
+                                    onTriggered: meeting.copy(root.linkWithPassword(modelData.url, modelData.password))
                                 }
                                 MenuItem {
                                     text: qsTr("Change password…"); visible: root.perMeeting; height: visible ? implicitHeight : 0
@@ -475,6 +684,7 @@ Rectangle {
                                     onTriggered: meeting.removeMeeting(modelData.id)
                                 }
                             }
+                        }
                         }
                     }
                     Flow {
@@ -505,37 +715,18 @@ Rectangle {
                     }
                 }
             }
+            Item {
+                id: infoBottom
+                Layout.fillWidth: true; implicitHeight: 24
+                Rectangle {
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    height: 1; color: appTheme.border_
+                }
+                FoldButton { anchors.centerIn: parent; up: true; onClicked: root.infoExpanded = false }
+            }
+            }
         }
 
-        // ── Status of the meeting's parts ─────────────────────────────────
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 4
-            spacing: 6
-            visible: root.live || root.busy || (info.warnings || []).length > 0
-            Flow {
-                Layout.fillWidth: true; spacing: 16
-                visible: root.live || root.busy
-                Chip { label: qsTr("Program"); value: info.output || "idle" }
-                Chip { label: qsTr("Hub"); value: info.tunnel || "off" }
-                Chip { label: qsTr("Media server"); value: info.galene || "stopped" }
-                Chip { label: qsTr("Commenters' audio"); value: info.commenterAudio || "stopped" }
-            }
-            Text {
-                // Which remote part-holder is in each scene video slot ("Remote participant N").
-                readonly property var slots: info.participantVideo || ({})
-                Layout.fillWidth: true
-                visible: Object.keys(slots).length > 0
-                text: Object.keys(slots).sort().map(function(slot) {
-                    return qsTr("Remote participant %1: %2").arg(slot).arg(slots[slot] || qsTr("unnamed"))
-                }).join("   ·   ")
-                color: appTheme.textSecondary; font.pixelSize: 12; wrapMode: Text.Wrap
-            }
-            Repeater {
-                model: info.warnings || []
-                Text { Layout.fillWidth: true; text: "⚠ " + modelData; color: "#c9a227"; font.pixelSize: 12; wrapMode: Text.Wrap }
-            }
-        }
         Text {
             id: root_failed
             Layout.fillWidth: true
@@ -544,114 +735,194 @@ Rectangle {
             color: appTheme.danger; wrapMode: Text.Wrap; font.pixelSize: 13
         }
 
-        // ── Lobby · Hands · Attendees ─────────────────────────────────────
-        // Stable list models (MeetingRowsModel): a snapshot updates rows in place,
-        // so delegates, a pressed button and an open ⋯ menu survive it.
-        GridLayout {
+        // ── During the meeting: as on the moderator page ─────────────────
+        // A card on top while someone has the floor or a hand is up; the attendance as a
+        // plain list (offline people, then stage and moderator devices, last); the lobby
+        // slides up from the bottom; the count and the rarer actions sit at the bottom.
+        // Stable list models (MeetingRowsModel): a snapshot updates rows in place, so
+        // delegates, a pressed button and an open ⋯ menu survive it.
+        Rectangle {
+            id: commentingCard
+            readonly property var speaker: snap.speaker || null
+            Layout.fillWidth: true
+            visible: root.live && (!!speaker || (meeting && meeting.hands.count > 0))
+            color: appTheme.surface; radius: 12; border.color: appTheme.border_
+            implicitHeight: cardColumn.implicitHeight + 24
+            ColumnLayout {
+                id: cardColumn
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                spacing: 0
+                Eyebrow { Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 6; text: commentingCard.speaker ? qsTr("Commenting") : qsTr("Raised hands") }
+                PersonRow {
+                    visible: !!commentingCard.speaker
+                    name: commentingCard.speaker ? commentingCard.speaker.name : ""
+                    nameColor: "#3fae62"; bold: true
+                    count: commentingCard.speaker ? commentingCard.speaker.count : -1
+                    last: !meeting || meeting.hands.count === 0
+                    ActionButton {
+                        text: qsTr("Done"); danger: true
+                        onClicked: meeting.done(commentingCard.speaker.device)
+                    }
+                }
+                Repeater {
+                    model: meeting ? meeting.hands : null
+                    PersonRow {
+                        name: model.name; count: model.count
+                        last: index === (meeting ? meeting.hands.count - 1 : 0)
+                        IconButton { glyph: "mic"; filled: true; enabled: model.connected; tip: qsTr("Call on"); onClicked: meeting.callOn(model.device) }
+                        IconButton { glyph: "hand"; tip: qsTr("Lower"); onClicked: meeting.lowerHand(model.device) }
+                    }
+                }
+                ActionButton {
+                    Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 8
+                    visible: meeting && meeting.hands.count > 1
+                    text: qsTr("Lower all")
+                    onClicked: meeting.lowerAllHands()
+                }
+            }
+        }
+
+        Eyebrow {
+            Layout.alignment: Qt.AlignHCenter; Layout.topMargin: commentingCard.visible ? 8 : 0
+            visible: root.live
+            text: qsTr("Attendance")
+        }
+        Flickable {
+            id: attendanceFlick
             Layout.fillWidth: true
             Layout.fillHeight: true
-            columns: root.compact ? 1 : 3
-            columnSpacing: 12; rowSpacing: 8
             visible: root.live
-
-            Panel {
-                Layout.fillWidth: true; Layout.fillHeight: !root.compact; Layout.preferredWidth: 1
-                Layout.preferredHeight: root.compact ? root.stackedPanelHeight(count, count > 1) : -1
-                title: qsTr("Lobby"); count: meeting ? meeting.lobby.count : 0
-                ColumnLayout {
-                    anchors.fill: parent; spacing: 6
-                    ActionButton {
-                        text: qsTr("Admit all"); primary: true
-                        visible: meeting && meeting.lobby.count > 1
-                        onClicked: meeting.admitAll()
-                    }
-                    ListView {
-                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                        model: meeting ? meeting.lobby : null
-                        delegate: RowLayout {
-                            width: ListView.view.width; spacing: 6
-                            Text { Layout.fillWidth: true; text: model.name + "  · " + root.countText(model.count); color: appTheme.textPrimary; elide: Text.ElideRight; font.pixelSize: 14 }
-                            ActionButton { text: qsTr("Admit"); primary: true; onClicked: meeting.admit(model.device) }
-                            ActionButton { text: qsTr("Remove"); onClicked: meeting.remove(model.device) }
-                        }
-                    }
-                }
-            }
-
-            Panel {
-                Layout.fillWidth: true; Layout.fillHeight: !root.compact; Layout.preferredWidth: 1
-                Layout.preferredHeight: root.compact ? root.stackedPanelHeight(count, false) : -1
-                title: qsTr("Raised hands"); count: meeting ? meeting.hands.count : 0
-                ListView {
-                    anchors.fill: parent; clip: true; spacing: 4
-                    model: meeting ? meeting.hands : null
-                    delegate: RowLayout {
-                        width: ListView.view.width; spacing: 6
-                        Text { text: (index + 1) + "."; color: appTheme.textMuted; font.pixelSize: 14 }
-                        Text { Layout.fillWidth: true; text: model.name; color: appTheme.textPrimary; elide: Text.ElideRight; font.pixelSize: 14 }
-                        ActionButton { text: qsTr("Call on"); primary: true; enabled: model.connected; onClicked: meeting.callOn(model.device) }
-                        ActionButton { text: qsTr("Lower"); onClicked: meeting.lowerHand(model.device) }
-                    }
-                }
-            }
-
-            Panel {
-                Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1.3
-                Layout.minimumHeight: root.compact ? 120 : 0
-                title: qsTr("Attendees"); count: meeting ? meeting.attendees.count : 0
-                ListView {
-                    anchors.fill: parent
-                    // Moderators and stage devices come after the attendees.
-                    footer: Column {
-                        id: staffOnline
-                        objectName: "staffOnline"
-                        width: ListView.view.width
-                        topPadding: ListView.view.count > 0 && (snap.staff || []).length > 0 ? 4 : 0
-                        spacing: 4
-                        Repeater {
-                            model: snap.staff || []
-                            RowLayout {
-                                width: staffOnline.width; spacing: 6
-                                Text {
-                                    Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 14; color: appTheme.textPrimary
-                                    text: modelData.name + (modelData.networkChanged ? "  · " + qsTr("new network") : "")
-                                }
-                                Badge { role: modelData.role }
-                            }
-                        }
-                    }
-                    clip: true; spacing: 4
+            clip: true
+            contentWidth: width
+            contentHeight: attendanceColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { }
+            Column {
+                id: attendanceColumn
+                width: attendanceFlick.width
+                // Online first (alphabetical), then offline: two passes over one model.
+                Repeater {
                     model: meeting ? meeting.attendees : null
-                    delegate: ColumnLayout {
-                        width: ListView.view.width; spacing: 2
+                    PersonRow {
+                        width: attendanceColumn.width
+                        visible: model.connected && !model.hand && !model.live
+                        name: model.name; count: model.count; partHolder: model.partHolder
+                        IconButton { glyph: "mic"; outlined: true; tip: qsTr("Call on"); onClicked: meeting.callOn(model.device) }
+                        IconButton { glyph: "dots"; faded: true; tip: qsTr("More"); onClicked: personMenu.popup() }
+                        Menu {
+                            id: personMenu
+                            MenuItem { text: model.partHolder ? qsTr("Not a part-holder") : qsTr("Part-holder (camera)"); onTriggered: meeting.setPartHolder(model.device, !model.partHolder) }
+                            MenuItem { text: qsTr("Rename…"); onTriggered: { root.renameDevice = model.device; renameField.text = model.name; renameDialog.open() } }
+                            MenuItem { text: qsTr("Remove from meeting"); onTriggered: meeting.remove(model.device) }
+                        }
+                    }
+                }
+                Repeater {
+                    model: meeting ? meeting.attendees : null
+                    PersonRow {
+                        width: attendanceColumn.width
+                        visible: !model.connected && !model.hand && !model.live
+                        name: model.name; count: model.count; partHolder: model.partHolder
+                        nameColor: appTheme.textMuted
+                    }
+                }
+                // Stage devices and moderators: for information, faded at the end.
+                Repeater {
+                    objectName: "staffOnline"
+                    model: snap.staff || []
+                    PersonRow {
+                        width: attendanceColumn.width
+                        opacity: 0.5
+                        name: modelData.name + (modelData.networkChanged ? "  · " + qsTr("new network") : "")
+                        count: -1
+                        Badge { role: modelData.role }
+                    }
+                }
+            }
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            visible: root.live
+            columns: root.compact ? 1 : 3
+            rowSpacing: 6
+            // Hall (after the leveler) and the whole meeting sound attendees hear.
+            ColumnLayout {
+                id: meters
+                readonly property var levels: meeting ? meeting.levels : ({})
+                visible: meters.levels.hall !== undefined
+                Layout.alignment: root.compact ? Qt.AlignHCenter : Qt.AlignLeft | Qt.AlignVCenter
+                spacing: 3
+                LevelMeter {
+                    label: qsTr("Hall"); db: meters.levels.hall !== undefined ? meters.levels.hall : -120
+                    extra: (meters.levels.gain || 0) >= 0.5 ? "+" + Math.round(meters.levels.gain) + " dB" : ""
+                }
+                LevelMeter { label: qsTr("Meeting"); db: meters.levels.program !== undefined ? meters.levels.program : -120 }
+            }
+            RowLayout {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            Text {
+                text: (snap.people || 0) === 1 ? qsTr("1 person watching") : qsTr("%1 people watching").arg(snap.people || 0)
+                color: appTheme.textMuted; font.pixelSize: 13
+            }
+            IconButton {
+                glyph: "dots"; outlined: true; tip: qsTr("More options")
+                onClicked: moreMenu.popup()
+                Menu {
+                    id: moreMenu
+                    MenuItem { text: qsTr("Copy count"); onTriggered: meeting.copyCount() }
+                    MenuItem {
+                        text: snap.micsLocked === false ? qsTr("Lock microphones") : qsTr("Unlock microphones")
+                        onTriggered: meeting.lockMics(snap.micsLocked === false)
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true }
+            }
+            // Balances the meters so the count stays centred.
+            Item { visible: !root.compact && meters.visible; Layout.preferredWidth: meters.implicitWidth }
+        }
+
+        Item { Layout.fillHeight: true; visible: !root.live }
+    }
+
+    // ── The lobby during the meeting: grows from the bottom of the panel when someone
+    // waits (the lists above shrink, nothing is covered) and goes when nobody is left ──
+    Rectangle {
+        id: lobbySheet
+        objectName: "lobbySheet"
+        readonly property bool open: root.live && !!meeting && meeting.lobby.count > 0
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: open ? Math.min(sheetColumn.implicitHeight + 28, parent.height * 0.45) : 0
+        Behavior on height { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        visible: height > 0
+        clip: true
+        color: appTheme.surface
+        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: appTheme.border_ }
+        Flickable {
+            anchors { fill: parent; topMargin: 14; leftMargin: 16; rightMargin: 16; bottomMargin: 14 }
+            clip: true
+            contentWidth: width; contentHeight: sheetColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ColumnLayout {
+                id: sheetColumn
+                width: parent.width
+                spacing: 0
+                Eyebrow { Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 6; text: qsTr("Lobby") }
+                Repeater {
+                    model: meeting ? meeting.lobby : null
+                    PersonRow {
+                        name: model.name; count: model.count
+                        last: index === (meeting ? meeting.lobby.count - 1 : 0)
                         RowLayout {
-                            Layout.fillWidth: true; spacing: 6
-                            Rectangle { width: 8; height: 8; radius: 4; color: model.live ? "#2e9e5b" : model.connected ? appTheme.textSecondary : appTheme.border_ }
-                            Text {
-                                Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 14
-                                text: model.name + "  · " + root.countText(model.count) + (model.partHolder ? "  · " + qsTr("part") : "") + (model.hand ? "  ✋" : "")
-                                color: model.connected ? appTheme.textPrimary : appTheme.textMuted
-                            }
-                            ActionButton {
-                                text: model.live ? qsTr("Done") : qsTr("Call on")
-                                primary: !model.live; danger: model.live
-                                enabled: model.connected || model.live
-                                onClicked: model.live ? meeting.done(model.device) : meeting.callOn(model.device)
-                            }
-                            ActionButton { text: "⋯"; onClicked: menu.popup() }
-                            Menu {
-                                id: menu
-                                MenuItem { text: model.partHolder ? qsTr("Not a part-holder") : qsTr("Part-holder (camera)"); onTriggered: meeting.setPartHolder(model.device, !model.partHolder) }
-                                MenuItem { text: qsTr("Rename…"); onTriggered: { root.renameDevice = model.device; renameField.text = model.name; renameDialog.open() } }
-                                MenuItem { text: qsTr("Remove from meeting"); onTriggered: meeting.remove(model.device) }
-                            }
+                            spacing: 0
+                            ActionButton { text: qsTr("Admit"); primary: true; onClicked: meeting.admit(model.device) }
+                            ActionButton { text: qsTr("Refuse"); onClicked: meeting.remove(model.device) }
                         }
                     }
                 }
             }
         }
-
-        Item { Layout.fillHeight: true; visible: !root.live }
     }
 
     // Docked: the seam against the page content.

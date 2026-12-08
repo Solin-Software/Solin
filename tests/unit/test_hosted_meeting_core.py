@@ -105,7 +105,7 @@ def test_call_on_opens_one_microphone_at_a_time(core):
     assert core.call_on("d1")
     assert ("present", "g1") in core.fx.actions
     assert core.snapshot()["live"] == "d1"
-    assert [h["name"] for h in core.snapshot()["hands"]] == ["Bia"]  # calling on lowers the hand
+    assert core.snapshot()["hands"] == []  # calling on lowers that hand and every other
     assert core.call_on("d2")
     assert ("unpresent", "g1") in core.fx.actions and ("present", "g2") in core.fx.actions
     assert core.done("d2")
@@ -182,11 +182,33 @@ def test_end_notifies_everyone_and_blocks_joins(core):
 def test_stage_view(core):
     admit(core, "d1", "Ana")
     admit(core, "d2", "Bia")
-    connect(core, "d1", "g1", raisehand=True)
     connect(core, "d2", "g2")
-    core.call_on("d2")
-    assert core.stage_view() == {"hands": ["Ana"], "live": "Bia", "participants": ["Ana", "Bia"], "staff": [],
-                                 "ended": False}
+    core.call_on("d2")  # Bia speaks; hands raised afterwards stay up
+    connect(core, "d1", "g1", raisehand=True)
+    admit(core, "d3", "Caio")
+    connect(core, "d3", "g3", raisehand=True)
+    # Raised hands in order, then everyone else alphabetically; no staff, no "speaking".
+    assert core.stage_view() == {"hands": ["Ana", "Caio"], "others": ["Bia"], "ended": False}
+
+
+def test_calling_on_someone_lowers_every_other_hand(core):
+    for device, galene_id in (("d1", "g1"), ("d2", "g2"), ("d3", "g3")):
+        admit(core, device, device)
+        connect(core, device, galene_id, raisehand=True)
+    assert core.call_on("d2")
+    assert core.hands() == []
+    assert ("d1", {"type": "hand_lowered"}) in core.fx.notes and ("d3", {"type": "hand_lowered"}) in core.fx.notes
+    assert core.attendees["d2"].live
+
+
+def test_lower_all_hands(core):
+    for device, galene_id in (("d1", "g1"), ("d2", "g2"), ("d3", "g3")):
+        admit(core, device, device)
+        connect(core, device, galene_id, raisehand=device != "d3")
+    assert core.lower_all_hands() == 2
+    assert core.hands() == []
+    assert ("d1", {"type": "hand_lowered"}) in core.fx.notes and ("d2", {"type": "hand_lowered"}) in core.fx.notes
+    assert core.lower_all_hands() == 0
 
 
 def test_a_lowered_hand_does_not_come_back_from_stale_galene_data(core):

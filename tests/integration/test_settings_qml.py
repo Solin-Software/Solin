@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import (
+    Q_ARG,
     QMetaObject,
     QObject,
     QPointF,
@@ -1265,4 +1266,22 @@ def test_about_history_loading_empty_error_retry_and_more_actions(create_view):
     button.forceActiveFocus()
     key_click(view.widget, Qt.Key.Key_Space)
     assert ("loadMore",) in domain.calls
+    assert view.warnings == []
+
+
+def test_short_hosted_meeting_choices_are_inline_comboboxes(create_view):
+    """Meeting links has two choices: a combobox in the row, not the searchable picker."""
+    view = create_view(width=1280)
+    domain = view.domains["meetingHosting"]
+    domain.publish(solinHosting=True, linkMode="same", linkModeOptions=[
+        {"value": "same", "label": "Same link for every meeting"},
+        {"value": "per_meeting", "label": "A new link for each meeting"}])
+    view.navigation.openSection("integrations", "meetingHosting", "linkMode")
+    _settle(view)
+    row = _find(view.root, "setting_linkMode")
+    combo = _control(row, "ComboBox")
+    assert combo.property("displayText") == "Same link for every meeting"
+    QMetaObject.invokeMethod(combo, "activated", Q_ARG(int, 1))
+    _settle(view)
+    assert ("linkMode", "per_meeting") in domain.calls
     assert view.warnings == []

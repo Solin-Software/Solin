@@ -23,6 +23,63 @@ from solin.core.network import http
 log = logging.getLogger(__name__)
 
 
+# Helpers never outlive Solin: a frpc left behind by a crashed (or killed) Solin keeps
+# the meeting's tunnel name on the hub, so the next Solin's tunnel stays "connecting".
+def _die_with_parent() -> None:
+    """Linux, in the child before exec: the kernel sends SIGTERM when the launching thread
+    ends (the supervisor thread, alive as long as the helper should run, or Solin itself)."""
+
+    import ctypes
+    import signal
+
+    pr_set_pdeathsig = 1
+    ctypes.CDLL(None, use_errno=True).prctl(pr_set_pdeathsig, signal.SIGTERM, 0, 0, 0)
+
+
+_windows_job: int | None = None
+
+
+def _bind_to_windows_job(process: subprocess.Popen[bytes]) -> None:
+    """Windows: put the helper in a job that closes (killing it) when Solin's process ends."""
+
+    global _windows_job
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    if _windows_job is None:
+        class IoCounters(ctypes.Structure):
+            _fields_ = [(name, ctypes.c_ulonglong) for name in (
+                "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+                "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+        class BasicLimits(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                        ("SchedulingClass", wintypes.DWORD)]
+
+        class ExtendedLimits(ctypes.Structure):
+            _fields_ = [("BasicLimitInformation", BasicLimits), ("IoInfo", IoCounters),
+                        ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                        ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+        kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            return
+        limits = ExtendedLimits()
+        limits.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        job_object_extended_limit_information = 9
+        if not kernel32.SetInformationJobObject(wintypes.HANDLE(job), job_object_extended_limit_information,
+                                                ctypes.byref(limits), ctypes.sizeof(limits)):
+            return
+        _windows_job = job  # kept open for Solin's lifetime; closing it at exit kills the helpers
+    handle = int(process._handle)  # type: ignore[attr-defined]
+    kernel32.AssignProcessToJobObject(wintypes.HANDLE(_windows_job), wintypes.HANDLE(handle))
+
+
 class ProcessState(StrEnum):
     STOPPED = "stopped"
     STARTING = "starting"
@@ -141,7 +198,7 @@ class SupervisedProcess:
         flags = 0
         if sys.platform == "win32":
             flags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
-        return subprocess.Popen(  # noqa: S603 - fixed helper command
+        process = subprocess.Popen(  # noqa: S603 - fixed helper command
             self._command,
             cwd=self._cwd,
             env=self._env,
@@ -149,7 +206,14 @@ class SupervisedProcess:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             creationflags=flags,
+            preexec_fn=_die_with_parent if sys.platform.startswith("linux") else None,  # noqa: PLW1509
         )
+        if sys.platform == "win32":
+            try:
+                _bind_to_windows_job(process)
+            except Exception:  # noqa: BLE001 - best effort: a helper still runs without it
+                log.debug("could not tie %s to Solin's lifetime", self.name, exc_info=True)
+        return process
 
     def _pump(self, process: subprocess.Popen[bytes]) -> None:
         assert process.stdout is not None

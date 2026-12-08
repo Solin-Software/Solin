@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from solin.core.scenes.engine import MeetingOutputEvent, MeetingOutputSettings, SceneEngineStatus
+from solin.core.scenes.engine import MeetingAudioLevelsEvent, MeetingOutputEvent, MeetingOutputSettings, SceneEngineStatus
 from solin.core.scenes.libobs_engine import create_libobs_scene_engine
 from solin.core.scenes.recording import AudioDeviceSelection, AudioSelectionMode
 
@@ -35,9 +35,12 @@ def test_meeting_output_round_trip(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_BRIDGE_REPORT", str(report))
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2] / "src"))
     events: list[MeetingOutputEvent] = []
+    levels: list[MeetingAudioLevelsEvent] = []
     got_live = threading.Event()
 
     def on_event(event: object) -> None:
+        if isinstance(event, MeetingAudioLevelsEvent):
+            levels.append(event)
         if isinstance(event, MeetingOutputEvent):
             events.append(event)
             if event.state == "live":
@@ -70,3 +73,6 @@ def test_meeting_output_round_trip(tmp_path, monkeypatch):
     # The program may be idle (no scene hydrated) but the encoder still produces frames.
     assert counts["video"] > 0, counts
     assert [e.state for e in events][:1] == ["starting"]
+    # The console's meters: a few times a second, silence (no hall feed, nothing playing) as -120.
+    assert len(levels) >= 4, levels
+    assert all(-120.0 <= e.hall_db <= 20.0 and -120.0 <= e.program_db <= 20.0 for e in levels), levels

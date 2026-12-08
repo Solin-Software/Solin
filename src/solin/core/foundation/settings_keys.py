@@ -94,6 +94,7 @@ class SettingsKey:
     HOSTED_MEETING_REMOTE_AUDIO_DEVICE: Final = "hosted_meeting/remote_audio_device"
     HOSTED_MEETING_WEB_PORT: Final = "hosted_meeting/web_port"
     HOSTED_MEETING_HALL_FEED_DELAY: Final = "hosted_meeting/hall_feed_delay_ms"
+    HOSTED_MEETING_HALL_LEVEL: Final = "hosted_meeting/hall_level"
 
     AUTO_KEYS_ENABLED: Final = "auto_keys/enabled"
     AUTO_KEYS_ACTIONS: Final = "auto_keys/actions"

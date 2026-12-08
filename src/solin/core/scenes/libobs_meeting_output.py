@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from array import array
 import queue
 import struct
@@ -28,6 +29,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
+from solin.core.scenes.hall_leveler import HallLeveler, LevelSettings
 from solin.core.media.obs_runtime import (
     MEETING_AUDIO_MIXERS,
     MEETING_MIX_INDEX,
@@ -41,6 +43,7 @@ KIND_VIDEO = 1
 KIND_PCM = 2
 _QUEUE_LIMIT = 600  # ~10 s of video + audio chunks
 _X264_OPTS = "bframes=0 scenecut=0"
+_LEVELS_INTERVAL_S = 0.25
 
 _INPUT_CAPTURE_KINDS = {
     "win32": ("wasapi_input_capture",),
@@ -62,6 +65,7 @@ class MeetingOutputRequest:
     hall_feed_mode: str = "system_default"  # "system_default" | "device" | "none"
     hall_feed_device: str = ""
     hall_feed_delay_ms: int = 0
+    hall_level: LevelSettings = LevelSettings()
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> MeetingOutputRequest:
@@ -76,8 +80,17 @@ class MeetingOutputRequest:
             audio_only=bool(payload.get("audio_only", False)), fec=bool(payload.get("fec", True)),
             hall_feed_mode=text("hall_feed_mode", "system_default"),
             hall_feed_device=text("hall_feed_device"),
-            hall_feed_delay_ms=max(0, min(500, int(payload.get("hall_feed_delay_ms") or 0))),
+            hall_feed_delay_ms=max(0, min(5000, int(payload.get("hall_feed_delay_ms") or 0))),
+            hall_level=_level_settings(text("hall_level", "auto")),
         )
+
+
+def _level_settings(value: str) -> LevelSettings:
+    """``auto`` | ``off`` | a fixed boost in dB (the hosted-meeting setting)."""
+
+    if value in ("auto", "off"):
+        return LevelSettings(value)
+    return LevelSettings.parse("fixed", value)
 
 
 def frame(kind: int, pts_ns: int, data: bytes) -> bytes:
@@ -104,11 +117,18 @@ class LibobsMeetingOutput:
         *,
         media_sources: Callable[[], list[Any]] = list,
         on_state: Callable[[str, str], None] | None = None,
+        on_levels: Callable[[float, float, float], None] | None = None,
         popen: Callable[..., Any] = subprocess.Popen,
     ) -> None:
         self._runtime = runtime
         self._media_sources = media_sources
         self._on_state = on_state
+        self._on_levels = on_levels
+        self._mix_power = 0.0
+        self._mix_samples = 0
+        self._mix_lock = threading.Lock()
+        self._levels_stop = threading.Event()
+        self._levels_thread: threading.Thread | None = None
         self._popen = popen
         self._process: Any = None
         self._queue: queue.Queue[bytes | None] = queue.Queue(maxsize=_QUEUE_LIMIT)
@@ -121,6 +141,7 @@ class LibobsMeetingOutput:
         self._audio_cb: Any = None
         self._hall_feed: Any = None
         self._hall_feed_channel: int | None = None
+        self._leveler: HallLeveler | None = None
         self.state = "idle"
         self.dropped = 0
         self._request: MeetingOutputRequest | None = None
@@ -172,6 +193,7 @@ class LibobsMeetingOutput:
         try:
             self._route_audio(request)
             self._attach_audio()
+            self._start_levels()
             if not request.audio_only:
                 self._start_video(request)
         except Exception as error:  # noqa: BLE001 - libobs boundary
@@ -182,6 +204,7 @@ class LibobsMeetingOutput:
         return True
 
     def stop(self) -> None:
+        self._stop_levels()
         self._detach()
         process, self._process = self._process, None
         if process is not None:
@@ -260,6 +283,8 @@ class LibobsMeetingOutput:
             source.audio_mixers = MEETING_AUDIO_MIXERS
             if request.hall_feed_delay_ms:
                 set_sync_offset(source, request.hall_feed_delay_ms)
+            self._leveler = HallLeveler(self._runtime.ob, source, request.hall_level)
+            self._leveler.start()
             channel = self._runtime.acquire_channel()
             self._runtime.set_channel_source(channel, source)
             self._hall_feed, self._hall_feed_channel = source, channel
@@ -270,6 +295,9 @@ class LibobsMeetingOutput:
         self._runtime.meeting_mix_enabled = False
         for source in self._media_sources():
             route_media_to_meeting(self._runtime, source, False)
+        leveler, self._leveler = self._leveler, None
+        if leveler is not None:
+            leveler.stop()
         channel, self._hall_feed_channel = self._hall_feed_channel, None
         feed, self._hall_feed = self._hall_feed, None
         if channel is not None:
@@ -283,8 +311,44 @@ class LibobsMeetingOutput:
     def _attach_audio(self) -> None:
         def on_audio(_mix: int, planes: list[bytes], frames: int, ts_ns: int) -> None:
             self._enqueue(frame(KIND_PCM, int(ts_ns), interleave_stereo(planes, frames)))
+            if self._on_levels is not None and planes:
+                left = array("f")
+                left.frombytes(planes[0][:frames * 4])
+                power = sum(sample * sample for sample in left)
+                with self._mix_lock:
+                    self._mix_power += power
+                    self._mix_samples += len(left)
 
         self._audio_cb = self._runtime.ob.add_raw_audio_callback(on_audio, MEETING_MIX_INDEX, channels=2)
+
+    # ── levels for the console's meters: the leveled hall feed and the whole mix ──
+
+    def _start_levels(self) -> None:
+        if self._on_levels is None:
+            return
+        self._levels_stop.clear()
+        self._levels_thread = threading.Thread(target=self._levels_loop, name="solin-meeting-levels", daemon=True)
+        self._levels_thread.start()
+
+    def _stop_levels(self) -> None:
+        self._levels_stop.set()
+        thread, self._levels_thread = self._levels_thread, None
+        if thread is not None:
+            thread.join(1.0)
+
+    def _levels_loop(self) -> None:
+        while not self._levels_stop.wait(_LEVELS_INTERVAL_S):
+            with self._mix_lock:
+                power, samples = self._mix_power, self._mix_samples
+                self._mix_power, self._mix_samples = 0.0, 0
+            mix_db = 10 * math.log10(power / samples) if samples and power > 0 else float("-inf")
+            leveler = self._leveler
+            hall_db = leveler.level_db if leveler is not None else float("-inf")
+            gain_db = leveler.gain_db if leveler is not None else 0.0
+            try:
+                cast(Callable[[float, float, float], None], self._on_levels)(hall_db, mix_db, gain_db)
+            except Exception:  # noqa: BLE001 - observer boundary
+                log.debug("meeting levels observer failed", exc_info=True)
 
     # ── video ─────────────────────────────────────────────────────────────
 

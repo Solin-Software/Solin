@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -50,6 +51,7 @@ from solin.core.scenes.engine import (
     ScenePreparation,
     SceneSourcePreview,
     ProgramRecordingEvent,
+    MeetingAudioLevelsEvent,
     MeetingOutputEvent,
     MeetingOutputSettings,
     SourceHealthEvent,
@@ -1429,6 +1431,9 @@ class SubprocessSceneEngine:
         if envelope.message_type == "meeting_output_state":
             self._emit_event(_meeting_output_event_from_envelope(envelope))
             return
+        if envelope.message_type == "meeting_audio_levels":
+            self._emit_event(_meeting_audio_levels_from_envelope(envelope))
+            return
         if envelope.message_type == "media_playback_state":
             self._emit_event(_media_playback_event_from_envelope(envelope))
             return
@@ -2253,6 +2258,21 @@ def _meeting_output_event_from_envelope(envelope: SceneIpcEnvelope) -> MeetingOu
         raise SceneIpcMessageError("Invalid meeting output state")
     return MeetingOutputEvent(state=state, detail=require_text(payload["detail"], "meeting output detail",
                                                                   maximum=512))
+
+
+def _meeting_audio_levels_from_envelope(envelope: SceneIpcEnvelope) -> MeetingAudioLevelsEvent:
+    payload = require_payload_fields(
+        envelope.payload, frozenset({"hall_db", "program_db", "gain_db"}), message_type="meeting audio levels",
+    )
+
+    def level(name: str, low: float, high: float) -> float:
+        value = payload[name]
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+            raise SceneIpcMessageError(f"Invalid meeting audio level {name}")
+        return max(low, min(high, float(value)))
+
+    return MeetingAudioLevelsEvent(hall_db=level("hall_db", -120.0, 20.0), program_db=level("program_db", -120.0, 20.0),
+                                   gain_db=level("gain_db", -60.0, 60.0))
 
 
 def _program_recording_event_from_envelope(

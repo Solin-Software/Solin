@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>Raised hands</title>
 <link rel="stylesheet" href="{{BASE}}/assets/app.css">
 </head>
@@ -28,13 +28,9 @@
   </section>
 
   <section id="view-board" hidden>
-    <h2 data-t="live">Speaking</h2>
-    <p id="live" class="live-now">—</p>
-    <h2 data-t="hands">Raised hands</h2>
-    <ol id="hands"></ol>
-    <p id="empty" class="muted" data-t="empty">No hands raised.</p>
-    <h2 data-t="participants">Participants</h2>
-    <ul id="participants" class="names"></ul>
+    <ol id="hands" class="hands"></ol>
+    <p id="empty" class="empty" data-t="empty">No hands raised.</p>
+    <ul id="others" class="others"></ul>
   </section>
 </main>
 <script src="{{BASE}}/assets/staff.js"></script>

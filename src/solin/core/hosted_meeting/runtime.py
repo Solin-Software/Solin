@@ -590,6 +590,10 @@ class MeetingRuntime:
                 return ws
             self._device_sockets.setdefault(device_id, set()).add(ws)
             await ws.send_str(json.dumps({"type": "hello"}))
+            # A page that reconnects (a reload) learns again that it holds a part.
+            attendee = self.core.attendees.get(device_id)
+            if attendee is not None and attendee.part_holder:
+                await ws.send_str(json.dumps({"type": "part_holder", "value": True}))
             async for message in ws:
                 if message.type != WSMsgType.TEXT:
                     continue

@@ -802,6 +802,7 @@ class MeetingOutputSettings:
     fec: bool = True
     hall_feed: AudioDeviceSelection = field(default_factory=AudioDeviceSelection)
     hall_feed_delay_ms: int = 0
+    hall_level: str = "auto"  # auto | off | a fixed boost in dB
 
     def to_engine_record(self) -> dict[str, object]:
         feed = self.hall_feed.to_record()
@@ -811,7 +812,8 @@ class MeetingOutputSettings:
             "audio_only": bool(self.audio_only), "fec": bool(self.fec),
             "hall_feed_mode": str(feed.get("mode", "system_default")),
             "hall_feed_device": str(feed.get("device_id", "")),
-            "hall_feed_delay_ms": max(0, min(500, int(self.hall_feed_delay_ms))),
+            "hall_feed_delay_ms": max(0, min(5000, int(self.hall_feed_delay_ms))),
+            "hall_level": str(self.hall_level),
         }
 
 
@@ -821,6 +823,16 @@ class MeetingOutputEvent:
 
     state: str
     detail: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class MeetingAudioLevelsEvent:
+    """The meeting's sound, a few times a second: the leveled hall feed, the whole mix
+    attendees hear (dBFS RMS, -120 for silence) and the hall leveler's gain (dB)."""
+
+    hall_db: float
+    program_db: float
+    gain_db: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -853,6 +865,7 @@ SceneEngineEvent: TypeAlias = (
     | FrameEgressReadyEvent
     | ProgramRecordingEvent
     | MeetingOutputEvent
+    | MeetingAudioLevelsEvent
     | MediaPlaybackEvent
     | MediaVideoReadyEvent
 )

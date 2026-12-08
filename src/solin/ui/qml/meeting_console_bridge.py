@@ -105,6 +105,7 @@ class MeetingRowsModel(QAbstractListModel):
 class MeetingConsoleBridge(QObject):
     infoChanged = Signal()
     snapshotChanged = Signal()
+    levelsChanged = Signal()
     copied = Signal(str)
     dockedChanged = Signal()
     dockRequested = Signal(bool)
@@ -118,6 +119,7 @@ class MeetingConsoleBridge(QObject):
         self._docked = False
         self._info: dict[str, Any] = {}
         self._snapshot: dict[str, Any] = {}
+        self._levels: dict[str, float] = {}
         self._lobby = MeetingRowsModel(self)
         self._hands = MeetingRowsModel(self)
         self._attendees = MeetingRowsModel(self)
@@ -125,11 +127,25 @@ class MeetingConsoleBridge(QObject):
         self._on_snapshot(service.snapshot)
         service.info_changed.connect(self._on_info)
         service.snapshot_changed.connect(self._on_snapshot)
+        if hasattr(service, "levels_changed"):
+            service.levels_changed.connect(self._on_levels)
+
+    def _on_levels(self, levels: dict[str, float]) -> None:
+        self._levels = dict(levels)
+        self.levelsChanged.emit()
+
+    @Property("QVariantMap", notify=levelsChanged)
+    def levels(self) -> dict[str, float]:
+        """The hall feed and the meeting mix (dBFS) and the leveler's gain, for the meters."""
+
+        return self._levels
 
     def _on_info(self, info: dict[str, Any]) -> None:
         info = dict(info)
         if info.get("state") == "idle":
             self._on_snapshot({})
+            if self._levels:
+                self._on_levels({})
         if info != self._info:
             self._info = info
             self.infoChanged.emit()
@@ -141,6 +157,8 @@ class MeetingConsoleBridge(QObject):
         self._attendees.replace(snapshot.get("attendees") or [])
         # The lists live in the models; QML binds the rest (counts, mic lock).
         summary = {key: value for key, value in snapshot.items() if key not in ("lobby", "hands", "attendees")}
+        # Whoever has the floor, for the card on top.
+        summary["speaker"] = next((a for a in snapshot.get("attendees") or [] if a.get("live")), None)
         if summary != self._snapshot:
             self._snapshot = summary
             self.snapshotChanged.emit()
@@ -259,6 +277,10 @@ class MeetingConsoleBridge(QObject):
     @Slot(str)
     def lowerHand(self, device: str) -> None:  # noqa: N802 - QML API
         self._service.lower_hand(device)
+
+    @Slot()
+    def lowerAllHands(self) -> None:  # noqa: N802 - QML API
+        self._service.lower_all_hands()
 
     @Slot(str)
     def remove(self, device: str) -> None:

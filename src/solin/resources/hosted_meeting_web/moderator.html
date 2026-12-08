@@ -3,14 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>Moderator</title>
 <link rel="stylesheet" href="{{BASE}}/assets/app.css">
 </head>
 <body class="moderator-page" data-base="{{BASE}}">
 <main id="app">
   <header>
-    <h1 data-t="title">Moderator</h1>
     <p id="state" class="muted"></p>
   </header>
 
@@ -32,32 +31,48 @@
   </section>
 
   <section id="view-console" hidden>
-    <div id="official" class="banner count" hidden>
-      <span id="official-text"></span>
-      <button id="official-dismiss" data-t="ok">OK</button>
+    <div id="before" class="before" hidden>
+      <p class="eyebrow" data-t="startsIn">The meeting starts in</p>
+      <p id="countdown" class="countdown"></p>
     </div>
-    <div class="summary">
-      <p id="totals" class="big"></p>
-      <button id="mics"></button>
+    <div id="official" class="official" hidden>
+      <p class="eyebrow" data-t="officialTitle">Attendance count</p>
+      <p id="official-people" class="countdown"></p>
+      <p id="official-detail" class="muted"></p>
+      <div class="official-actions">
+        <button id="official-copy" data-t="copy">Copy</button>
+        <button id="official-dismiss" class="primary" data-t="ok">OK</button>
+      </div>
     </div>
     <div class="columns">
-      <section class="panel">
-        <h2><span data-t="lobby">Lobby</span> <span id="lobby-count" class="muted"></span></h2>
-        <button id="admit-all" class="primary" hidden data-t="admitAll">Admit all</button>
+      <section id="hands-panel" class="panel empty">
+        <h2><span id="hands-title" data-t="hands">Raised hands</span></h2>
+        <ul id="hands" class="rows"></ul>
+        <button id="lower-all" class="lower-all" data-t="lowerAll">Lower all</button>
+      </section>
+      <section id="lobby-panel" class="panel">
+        <h2><span data-t="lobby">Lobby</span></h2>
         <ul id="lobby" class="rows"></ul>
       </section>
-      <section class="panel">
-        <h2><span data-t="hands">Raised hands</span> <span id="hands-count" class="muted"></span></h2>
-        <ol id="hands" class="rows"></ol>
-      </section>
-      <section class="panel">
-        <h2><span data-t="attendees">Attendees</span> <span id="attendees-count" class="muted"></span></h2>
-        <ul id="staff" class="rows"></ul>
+      <section class="panel plain">
+        <h2><span data-t="attendees">Attendees</span></h2>
         <ul id="attendees" class="rows"></ul>
+        <ul id="staff" class="rows staff"></ul>
       </section>
+    </div>
+    <p id="watching" class="watching"></p>
+    <div class="more-wrap">
+      <button id="more" class="more" aria-haspopup="dialog" aria-expanded="false" aria-controls="options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
+      </button>
+      <div id="options" class="options-pop" role="dialog" aria-labelledby="more" hidden>
+        <label class="toggle"><input type="checkbox" id="lobby-sound"> <span data-t="lobbySound">Beep on arrivals and raised hands</span></label>
+        <button id="mics"></button>
+      </div>
     </div>
   </section>
 </main>
+<div id="row-menu" class="row-menu" role="menu" hidden></div>
 <script src="{{BASE}}/assets/staff.js"></script>
 <script src="{{BASE}}/assets/moderator.js"></script>
 </body>
