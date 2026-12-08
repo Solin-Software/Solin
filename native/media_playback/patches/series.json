@@ -82,5 +82,14 @@
     "requires": [
       "030-finite-buffering.patch"
     ]
+  },
+  {
+    "file": "060-track-selection.patch",
+    "purpose": "Expose the current decoder's playback track selection to visual consumers",
+    "upstream": "private",
+    "requires": [
+      "012-attached-pictures.patch",
+      "050-presentation-clock.patch"
+    ]
   }
 ]

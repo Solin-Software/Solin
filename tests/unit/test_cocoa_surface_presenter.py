@@ -6,6 +6,7 @@ import sys
 from itertools import pairwise
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
+from weakref import WeakSet
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QThread, Signal
 from PySide6.QtTest import QSignalSpy, QTest
@@ -230,6 +231,24 @@ def test_empty_polls_and_short_frame_runs_do_not_renew_budget(
             clock.advance(delay)
     assert len(native.created) == 4
     assert not any(timer.isActive() for timer in clock.timers)
+
+
+def test_remote_disconnection_replaces_the_endpoint_once_and_ignores_late_reports(surface, native, clock):
+    surface.show()
+    controller = CocoaSurfacePresenterController(surface)
+    previous = controller.endpoint
+    changed = QSignalSpy(surface.geometry_changed)
+
+    assert controller.recover_disconnection(previous)
+    assert controller.recover_disconnection(previous)
+    native.created[0].close.assert_called_once()
+    clock.advance(0.250)
+
+    assert changed.count() == 1
+    assert controller.endpoint != previous
+    assert not controller.recover_disconnection(previous)
+    assert len(native.created) == 2
+    native.created[1].close.assert_not_called()
 
 
 def test_delivered_frames_renew_the_budget_after_temporary_failure(surface, native, clock):
@@ -649,6 +668,8 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
     window.set_native_output_active = set_native_active
     host = SimpleNamespace(
         _native_window_output_suppressed=False,
+        _native_scene_graph_ready=None,
+        _failed_projection_surfaces=WeakSet(),
         _geometry_watched_surfaces=[],
         projection_session=SimpleNamespace(
             state={"type": "video", "is_audio": False},

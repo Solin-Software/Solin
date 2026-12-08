@@ -1,0 +1,41 @@
+name: macOS player preview recovery
+
+on:
+  push:
+    branches: [diag/macos-player-preview-recovery]
+
+permissions:
+  contents: read
+
+jobs:
+  cocoa:
+    name: Player preview and Cocoa transport (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      PYTHONFAULTHANDLER: "1"
+      QT_QPA_PLATFORM: cocoa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.17"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt -e .
+      - name: Build native media runtime
+        run: |
+          python scripts/build_media_extract.py
+          python scripts/build_media_playback.py
+      - name: Test player recovery and native Cocoa surface delivery
+        run: |
+          defaults write com.apple.CrashReporter DialogType -string server
+          python -m pytest -q -rs tests/unit/test_main_window_native_routing.py tests/unit/test_cocoa_surface_presenter.py tests/unit/test_projection_app_fullscreen.py tests/integration/native/test_macos_surface_disconnect.py

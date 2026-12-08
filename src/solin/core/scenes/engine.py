@@ -497,9 +497,15 @@ class FrameChannelDescriptor:
             raise ValueError("Invalid frame color range")
 
 
+class WindowOutputBus(StrEnum):
+    """Internal buses available only to native window targets."""
+
+    PREVIEW = "preview"
+
+
 @dataclass(frozen=True, slots=True)
 class OutputWindowTarget:
-    bus_id: BusId
+    bus_id: BusId | WindowOutputBus
     target_id: str
     screen_id: str
     native_handle: int
@@ -509,21 +515,27 @@ class OutputWindowTarget:
     height: int
     device_pixel_ratio: float
     visible: bool = True
-    scene_id: str = ""  # render this one scene directly ("" = the composited main mix)
+    scene_id: str = ""  # render this scene directly, or use the bus's default source
     surface_endpoint: str = ""  # a native GPU transport endpoint, never a foreign NSView
+    surface_binding_id: int = 0  # identifies a live registration across geometry updates
 
     def __post_init__(self) -> None:
-        if not isinstance(self.bus_id, BusId):
+        if not isinstance(self.bus_id, (BusId, WindowOutputBus)):
             raise ValueError("Invalid window render bus")
         _identity(self.target_id, "window target id")
         _identity(self.screen_id, "screen id")
         if self.scene_id:
+            if self.bus_id is WindowOutputBus.PREVIEW:
+                raise ValueError("The player preview has a fixed source")
             _bounded_text(self.scene_id, 256, "window target scene id")
+        _bounded_int(self.surface_binding_id, 0, 2**64 - 1, "surface binding id")
         if self.surface_endpoint:
             _bounded_text(self.surface_endpoint, 120, "surface endpoint")
             if not self.surface_endpoint.startswith("org.pylibobs.surfaces.") or self.native_handle != 0:
                 raise ValueError("Surface targets require a binding endpoint and no native handle")
         else:
+            if self.surface_binding_id:
+                raise ValueError("A surface binding id requires a surface endpoint")
             _bounded_int(self.native_handle, 1, 2**64 - 1, "window native handle")
         _bounded_int(self.x, -(2**31), 2**31 - 1, "window x")
         _bounded_int(self.y, -(2**31), 2**31 - 1, "window y")
@@ -623,6 +635,8 @@ class SceneEngineAck:
     applied: bool
     error_code: str = ""
     error_message: str = ""
+    failed_target_ids: tuple[str, ...] = ()
+    unbound_target_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _identity(self.request_id, "request id")
@@ -638,6 +652,17 @@ class SceneEngineAck:
             raise ValueError("A successful ack cannot contain an error")
         if not self.applied and not self.error_code:
             raise ValueError("A rejected ack must contain an error code")
+        for targets in (self.failed_target_ids, self.unbound_target_ids):
+            if not isinstance(targets, tuple) or len(targets) > MAXIMUM_OUTPUT_WINDOW_TARGETS:
+                raise ValueError("Invalid window target failures")
+            for target_id in targets:
+                _identity(target_id, "failed window target id")
+            if len(set(targets)) != len(targets):
+                raise ValueError("Duplicate failed window target ids")
+        if self.failed_target_ids and self.error_code != "window_targets_failed":
+            raise ValueError("Failed window target ids require a window target failure")
+        if not set(self.unbound_target_ids).issubset(self.failed_target_ids):
+            raise ValueError("Unbound window targets must be among the failed targets")
 
 
 @dataclass(frozen=True, slots=True)
@@ -824,17 +849,73 @@ class MediaPlaybackEvent:
 
 
 @dataclass(frozen=True, slots=True)
-class MediaVideoReadyEvent:
-    """An opened media presentation has an uploaded frame and acknowledged transport."""
+class MediaTrackSelectedEvent:
+    """The decoder selected tracks for this epoch. Rendering may still be pending."""
 
+    session_id: str
+    process_generation: str
+    content_media_epoch: int
+    has_video: bool
+
+    def __post_init__(self) -> None:
+        _identity(self.session_id, "media track session id")
+        _identity(self.process_generation, "media track process generation")
+        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media track epoch")
+        if type(self.has_video) is not bool:
+            raise ValueError("Invalid media track video state")
+
+
+@dataclass(frozen=True, slots=True)
+class MediaPresentationReadyEvent:
+    """A native video frame or confirmed audio-only presentation is ready.
+
+    `has_video` is true for an uploaded frame and false for acknowledged
+    audio-only playback. Both refer to the current presentation epoch.
+    """
+
+    session_id: str
+    process_generation: str
+    content_media_epoch: int
+    has_video: bool
+
+    def __post_init__(self) -> None:
+        _identity(self.session_id, "media presentation session id")
+        _identity(self.process_generation, "media presentation process generation")
+        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media presentation epoch")
+        if type(self.has_video) is not bool:
+            raise ValueError("Invalid media presentation video state")
+
+
+@dataclass(frozen=True, slots=True)
+class WindowTargetLostEvent:
+    """A bound surface was disconnected after a successful window update."""
+
+    session_id: str
+    process_generation: str
+    target_id: str
+    surface_endpoint: str
+    surface_binding_id: int
+
+    def __post_init__(self) -> None:
+        _identity(self.session_id, "window target session id")
+        _identity(self.process_generation, "window target process generation")
+        _identity(self.target_id, "window target id")
+        _bounded_text(self.surface_endpoint, 120, "window surface endpoint")
+        if not self.surface_endpoint.startswith("org.pylibobs.surfaces."):
+            raise ValueError("Invalid window surface endpoint")
+        _bounded_int(self.surface_binding_id, 0, 2**64 - 1, "surface binding id")
+
+
+@dataclass(frozen=True, slots=True)
+class MediaPreviewUnavailableEvent:
     session_id: str
     process_generation: str
     content_media_epoch: int
 
     def __post_init__(self) -> None:
-        _identity(self.session_id, "media video session id")
-        _identity(self.process_generation, "media video process generation")
-        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media video epoch")
+        _identity(self.session_id, "media preview session id")
+        _identity(self.process_generation, "media preview process generation")
+        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media preview epoch")
 
 
 SceneEngineEvent: TypeAlias = (
@@ -844,7 +925,10 @@ SceneEngineEvent: TypeAlias = (
     | FrameEgressReadyEvent
     | ProgramRecordingEvent
     | MediaPlaybackEvent
-    | MediaVideoReadyEvent
+    | MediaTrackSelectedEvent
+    | MediaPresentationReadyEvent
+    | WindowTargetLostEvent
+    | MediaPreviewUnavailableEvent
 )
 
 

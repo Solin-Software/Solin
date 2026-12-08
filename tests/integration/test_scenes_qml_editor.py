@@ -6,11 +6,12 @@ from pathlib import Path
 from types import SimpleNamespace
 import time
 from contextlib import ExitStack
+from unittest.mock import Mock
 
 import pytest
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, QPoint, QPointF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QMouseEvent
+from PySide6.QtGui import QColor, QImage, QMouseEvent
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtQml import QQmlComponent, QQmlEngine
@@ -19,7 +20,26 @@ from PySide6.QtWidgets import QApplication
 
 from solin.controllers.scene_runtime_controller import SceneRuntimeController
 from solin.core.foundation.runtime_paths import ProfilePaths
-from solin.core.scenes.engine import LocalCameraDevice, LocalCameraDiscovery, LocalCameraProbe, LocalCameraProbeStatus, LocalVideoFormat, LocalVideoFrameInterval, LocalVideoFrameRateRange, LocalVideoResolutionRange, SceneSourcePreview, SourceHealthEvent, SourceHealthStatus
+from solin.core.scenes.engine import (
+    EngineHealthEvent,
+    LocalCameraDevice,
+    LocalCameraDiscovery,
+    LocalCameraProbe,
+    LocalCameraProbeStatus,
+    LocalVideoFormat,
+    LocalVideoFrameInterval,
+    LocalVideoFrameRateRange,
+    LocalVideoResolutionRange,
+    SceneEngine,
+    SceneEngineAck,
+    SceneEngineCapabilities,
+    SceneEngineHealth,
+    SceneEngineStatus,
+    SceneSourcePreview,
+    SourceHealthEvent,
+    SourceHealthStatus,
+)
+from solin.core.scenes.ipc_protocol import PROTOCOL_VERSION
 from solin.core.scenes.model import BusId, CameraMediaType, Crop, DEFAULT_CAMERA_SOURCE_ID, LocalCameraConfig, NormalizedRect, SceneLayer, SourceDefinition, SourceKind, TransitionKind
 from solin.core.scenes.onvif_discovery import (
     OnvifDeviceDetails,
@@ -165,7 +185,7 @@ def scene_editor_factory(request, scene_workspace_factory, monkeypatch):
     from solin.ui.qml.scenes_bridge import ScenesBridge
     monkeypatch.setattr(ScenesBridge, "requestLocalCameraAccess", lambda self: "granted")
     def create(paths: ProfilePaths, *, recording=None, engine_ready=False, source_preview=None,
-               camera_device_notifications=None):
+               camera_device_notifications=None, engine=None):
         cleanup = ExitStack()
         request.addfinalizer(cleanup.close)
         workspace = scene_workspace_factory(paths, seed_names=_seed_names())
@@ -179,7 +199,8 @@ def scene_editor_factory(request, scene_workspace_factory, monkeypatch):
                 id="configured-camera-layer", source_id=camera.id, name="Camera",
             ))
         controller = SceneRuntimeController(
-            workspace, _Projection(), camera_device_notifications=camera_device_notifications,
+            workspace, _Projection(), engine=engine,
+            camera_device_notifications=camera_device_notifications,
         )
         controller.set_editor_source_preview = source_preview or EditorSourcePreview()
         cleanup.callback(controller.close)
@@ -200,6 +221,20 @@ def scene_editor_factory(request, scene_workspace_factory, monkeypatch):
 
         cleanup.callback(close_widget)
         return workspace, controller, widget, cleanup.close
+
+    return create
+
+
+@pytest.fixture
+def native_editor_factory(scene_editor_factory, monkeypatch):
+    monkeypatch.setattr("solin.ui.qml.scenes.native_editor_preview_enabled", lambda: True)
+
+    def create(paths, *, engine=None):
+        workspace, controller, widget, cleanup = scene_editor_factory(paths, engine=engine)
+        if engine is None:
+            controller._set_applied_scenes(controller.desired_scenes)
+            controller._set_engine_ready(True)
+        return workspace, controller, widget, cleanup
 
     return create
 
@@ -234,14 +269,22 @@ def test_native_editor_preview_accepts_cocoa_when_enabled(monkeypatch):
 
 
 def test_native_editor_routes_endpoint_and_reconnects_after_presenter_replacement(
-    scene_editor_factory, tmp_path, monkeypatch,
+    native_editor_factory, tmp_path, monkeypatch,
 ):
     from solin.widgets.projection.native_surface import NativeVideoSurface
 
     endpoint = "org.pylibobs.surfaces.editor-first"
-    monkeypatch.setattr("solin.ui.qml.scenes.native_editor_preview_enabled", lambda: True)
+    recoveries = []
+
+    def recover(_surface, lost_endpoint):
+        nonlocal endpoint
+        recoveries.append(lost_endpoint)
+        endpoint = "org.pylibobs.surfaces.editor-replacement"
+        return True
+
     monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda self: endpoint))
-    _, controller, widget, _ = scene_editor_factory(_profile_paths(tmp_path))
+    monkeypatch.setattr(NativeVideoSurface, "recover_surface_connection", recover)
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
     widget.resize(1280, 760)
     widget.show()
     widget._on_preview_canvas_rect(30, 40, 640, 360)
@@ -253,7 +296,10 @@ def test_native_editor_routes_endpoint_and_reconnects_after_presenter_replacemen
     assert target.native_handle == 0
     assert target.scene_id == CAMERA_SCENE_ID
 
-    endpoint = "org.pylibobs.surfaces.editor-replacement"
+    controller.window_target_failed.emit(replace(target, target_id="media-window-0"))
+    assert recoveries == []
+    controller.window_target_failed.emit(target)
+    assert recoveries == [target.surface_endpoint]
     surface.geometry_changed.emit()
     target = controller._editor_preview_target
     assert target is not None and target.surface_endpoint == endpoint
@@ -262,7 +308,7 @@ def test_native_editor_routes_endpoint_and_reconnects_after_presenter_replacemen
 
 
 def test_native_editor_allocation_failure_keeps_image_preview_and_allows_recovery(
-    scene_editor_factory, tmp_path, monkeypatch,
+    native_editor_factory, tmp_path, monkeypatch,
 ):
     from solin.widgets.projection.native_surface import NativeVideoSurface
 
@@ -273,9 +319,8 @@ def test_native_editor_allocation_failure_keeps_image_preview_and_allows_recover
             raise RuntimeError("Cannot allocate native presenter")
         return "org.pylibobs.surfaces.editor-recovered"
 
-    monkeypatch.setattr("solin.ui.qml.scenes.native_editor_preview_enabled", lambda: True)
     monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(endpoint))
-    _, controller, widget, _ = scene_editor_factory(_profile_paths(tmp_path))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
     widget.resize(1280, 760)
     widget.show()
     widget._on_preview_canvas_rect(30, 40, 640, 360)
@@ -288,6 +333,133 @@ def test_native_editor_allocation_failure_keeps_image_preview_and_allows_recover
     widget._on_preview_canvas_rect(30, 40, 640, 360)
     target = controller._editor_preview_target
     assert target is not None and target.surface_endpoint.endswith("editor-recovered")
+
+
+def test_native_editor_recovers_when_reopened(native_editor_factory, tmp_path, monkeypatch):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda self: ""))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
+    widget.resize(1280, 760)
+    widget.show()
+    widget._on_preview_canvas_rect(30, 40, 640, 360)
+    target = controller._editor_preview_target
+    assert target is not None
+
+    controller.window_target_failed.emit(target)
+    widget._on_preview_canvas_rect(30, 40, 640.2, 360)
+    assert controller._editor_preview_target is None
+    assert not widget._preview_surface.isVisible() and widget._qml.isVisible()
+
+    widget.hide()
+    widget.show()
+    assert controller._editor_preview_target is not None
+    assert widget._preview_surface.isVisible()
+
+
+@pytest.mark.parametrize("restart_host", ["visible", "hidden", "empty_canvas"])
+def test_native_editor_recovers_after_rehydration(
+    native_editor_factory, tmp_path, monkeypatch, restart_host,
+):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    engine = Mock(spec=SceneEngine)
+    startup = Future()
+    engine.start.return_value = startup
+    generation = "original"
+    revision = 0
+    reject_bind = True
+
+    def ack_window_targets(targets, *, request_id, sequence, deadline_ms):
+        target_ids = tuple(target.target_id for target in targets) if reject_bind else ()
+        future = Future()
+        future.set_result(SceneEngineAck(
+            request_id, session_id, generation, sequence, revision, not target_ids,
+            error_code="window_targets_failed" if target_ids else "",
+            failed_target_ids=target_ids, unbound_target_ids=target_ids,
+        ))
+        return future
+
+    def engine_status(status):
+        listener(EngineHealthEvent(SceneEngineHealth(
+            status, session_id, generation, None, None, int(generation == "restarted"),
+        )))
+
+    def acknowledge_hydration():
+        nonlocal revision
+        # Hold the hydrate future so READY and a usable graph are separate steps.
+        snapshot, = engine.hydrate.call_args.args
+        revision = snapshot.document.revision
+        hydration.set_result(SceneEngineAck(
+            engine.hydrate.call_args.kwargs["request_id"], session_id,
+            generation, snapshot.sequence, revision, True,
+        ))
+
+    engine.set_window_targets.side_effect = ack_window_targets
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda self: ""))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path), engine=engine)
+    listener, = engine.subscribe.call_args.args
+    widget.resize(1280, 760)
+    widget.show()
+    assert _wait_until(lambda: widget._qml.rootObject() is not None)
+    widget.bridge.reportCanvasRect(30, 40, 640, 360)
+    controller.start_engine()
+    session_id = engine.start.call_args.kwargs["session_id"]
+
+    hydration = Future()
+    engine.hydrate.return_value = hydration
+    terminal_failure = Mock()
+    controller.window_target_failed.connect(terminal_failure)
+    startup.set_result(SceneEngineCapabilities(
+        protocol_version=PROTOCOL_VERSION, process_generation=generation,
+        local_cameras=False, rtsp_cameras=False, hardware_compositing=True,
+        virtual_camera=False, program_recording=False, audio_input_capture=False,
+        system_audio_capture=False,
+    ))
+    acknowledge_hydration()
+    assert any(call.args[0] for call in engine.set_window_targets.call_args_list)
+    terminal_failure.assert_called_once()
+    assert controller._editor_preview_target is None
+    assert not widget._preview_surface.isVisible()
+
+    fallback = QImage(2, 2, QImage.Format.Format_RGB32)
+    fallback.fill(QColor("red"))
+    controller.preview_frame_changed.emit(controller.preview_scene_id, fallback)
+    assert widget.bridge.previewAvailable and widget._qml.isVisible()
+
+    engine.set_window_targets.reset_mock()
+    controller.operational_state_changed.emit()
+    widget._preview_surface.geometry_changed.emit()
+    assert not engine.set_window_targets.called
+
+    engine_status(SceneEngineStatus.DEGRADED)
+    if restart_host == "hidden":
+        widget.hide()
+    elif restart_host == "empty_canvas":
+        widget.bridge.reportCanvasRect(30, 40, 0, 0)
+    generation = "restarted"
+    reject_bind = False
+    hydration = Future()
+    engine.hydrate.return_value = hydration
+    engine.set_window_targets.reset_mock()
+    engine_status(SceneEngineStatus.READY)
+    assert not engine.set_window_targets.called
+    assert not widget._preview_surface.isVisible()
+
+    acknowledge_hydration()
+    if restart_host == "empty_canvas":
+        assert controller._editor_preview_target is None
+        widget.bridge.reportCanvasRect(30, 40, 640, 360)
+    requested = restart_host != "hidden"
+    assert (controller._editor_preview_target is not None) is requested
+    assert widget._preview_surface.isVisible() is requested
+
+    # Unrelated lifecycle and geometry notifications must leave the binding alone.
+    engine_status(SceneEngineStatus.READY)
+    widget._preview_surface.geometry_changed.emit()
+    updates = [call.args[0] for call in engine.set_window_targets.call_args_list]
+    assert sum(bool(targets) for targets in updates) == int(requested)
+    assert not requested or updates[-1]
 
 
 def test_output_button_tracks_delivery_health_while_toggle_remains_requested(

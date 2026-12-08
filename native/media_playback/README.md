@@ -61,6 +61,10 @@ The native range remains the upstream 1–200%; Solin settings and controls use
 The private source rejects `full_decode`, which Solin does not request. Upstream
 `ffmpeg_source` remains available for other OBS consumers, including stingers.
 
+`get_track_selection` reports the active decoder's selection (pending, audio-only,
+or video). Attached artwork is excluded by the decoder's stream selection.
+Selecting a video track still requires a decoded frame for visual readiness.
+
 Finite input starvation publishes `BUFFERING` from FFmpeg's interrupt callback.
 Read service time shares the remaining presentation interval, bounded below by
 decoder cadence rather than gaps between interleaved events; only its excess

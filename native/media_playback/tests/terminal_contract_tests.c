@@ -72,6 +72,7 @@ struct ffmpeg_source {
 	void *reconnect_stop_event;
 	void *source;
 	volatile long state;
+	volatile long track_selection;
 };
 
 static int read_result, callbacks, ended, started, destroyed, opened, locked;
@@ -150,6 +151,12 @@ static int pthread_join(int thread, void **result)
 static bool os_atomic_set_bool(volatile bool *value, bool desired)
 {
 	bool previous = *value;
+	*value = desired;
+	return previous;
+}
+static long os_atomic_set_long(volatile long *value, long desired)
+{
+	long previous = *value;
 	*value = desired;
 	return previous;
 }
@@ -407,6 +414,26 @@ static void test_physical_eof(void)
 	REQUIRE(mp_media_next_packet(&media) == AVERROR_EOF);
 }
 
+static void test_explicit_start_retires_reconnect_owner(void)
+{
+	for (int play = 0; play <= 1; play++) {
+		for (int entered = 0; entered <= 1; entered++) {
+			struct ffmpeg_source source = transport_source(false, false);
+			media_stopped(&source, true);
+			ffmpeg_source_tick(&source, 0);
+			REQUIRE(source.media == NULL && source.reconnect_thread_valid);
+			reconnect_entered = entered != 0;
+			if (play)
+				ffmpeg_source_play_pause(&source, false);
+			else
+				ffmpeg_source_restart(&source);
+			REQUIRE(reconnect_joined == 1 && !source.reconnect_thread_valid);
+			REQUIRE(opened == 1 && source.media == &replacement_media);
+			REQUIRE(source.state == OBS_MEDIA_STATE_PLAYING);
+		}
+	}
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 2) {
@@ -432,6 +459,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	test_physical_eof();
+	test_explicit_start_retires_reconnect_owner();
 	for (int waiting = 0; waiting <= 1; waiting++) {
 		struct ffmpeg_source buffering = fresh_source();
 		buffering.state = waiting ? OBS_MEDIA_STATE_PLAYING : OBS_MEDIA_STATE_BUFFERING;

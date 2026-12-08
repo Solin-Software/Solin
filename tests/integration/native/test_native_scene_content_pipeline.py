@@ -41,7 +41,8 @@ from solin.core.scenes.engine import (
     REMOTE_SCENE_PREVIEWS_CHANNEL,
     FrameEgressReadyEvent,
     MediaPlaybackEvent,
-    MediaVideoReadyEvent,
+    MediaPresentationReadyEvent,
+    MediaTrackSelectedEvent,
     SceneEngine,
     SceneEngineSnapshot,
     camera_still_channel,
@@ -67,7 +68,7 @@ from solin.core.scenes.model import (
     VideoPixelFormat,
 )
 from solin.core.scenes.presets import SceneSeedNames, create_default_scene_document
-from tests._paths import REPO_ROOT, checkout_python_env
+from tests._paths import MEDIA_EXTRACT_FIXTURES, REPO_ROOT, checkout_python_env
 from tests.fixtures.frame_probe import BgraEgress, BgraFrame, PixelWaitProbe, bgra_pixel
 
 
@@ -399,7 +400,7 @@ _TRANSITION_CANVAS = (320, 180)
 
 
 def _create_native_transition_engine(
-    tmp_path: Path, *, size: tuple[int, int] = _TRANSITION_CANVAS,
+    tmp_path: Path, *, size: tuple[int, int] = _TRANSITION_CANVAS, withhold_video_readiness: bool = False,
 ) -> SubprocessSceneEngine:
     """Measure real transition delivery at bounded native render cost.
 
@@ -415,6 +416,14 @@ def _create_native_transition_engine(
             LibobsSidecarEngine, serve,
         )
         from solin.core.scenes.ipc_protocol import reserve_protocol_stream
+
+        if {withhold_video_readiness!r}:
+            from solin.core.scenes.libobs_media_source import LibobsMediaSource
+            presentation_ready = LibobsMediaSource._presentation_ready
+            LibobsMediaSource._presentation_ready = (
+                lambda self, state, *, audio_only:
+                    audio_only and presentation_ready(self, state, audio_only=audio_only)
+            )
 
         def runtime_factory():
             runtime = ObsRuntime()
@@ -781,6 +790,53 @@ def test_a_source_still_shows_that_source_alone(
     finally:
         controller.close()
         still.close()
+
+
+def test_native_camera_only_take_uses_selected_track_without_frame_readiness(
+    tmp_path: Path, scene_workspace_factory, qt_object_owner: QObject,
+) -> None:
+    paths = ProfilePaths.from_roots(
+        data_dir=tmp_path / "data", cache_dir=tmp_path / "cache", profile_id="track-selection",
+    )
+    paths.ensure_dirs()
+    workspace = scene_workspace_factory(paths, seed_names=_seed_names())
+    base_scene_id = _select_black_return_scene(workspace)
+    media_scene_id = "camera-only"
+    workspace.documents.create_scene("Camera only", scene_id=media_scene_id)
+    workspace.documents.add_layer(
+        media_scene_id, replace(workspace.documents.document.scene(base_scene_id).layers[0], id="camera-only-layer"),
+    )
+    workspace.documents.set_program_media_scene(media_scene_id)
+    engine = _create_native_transition_engine(tmp_path, withhold_video_readiness=True)
+    projection = ProjectionSession()
+    controller = SceneRuntimeController(workspace, projection, engine=engine, parent=qt_object_owner)
+    app = QCoreApplication.instance()
+    events = []
+    unsubscribe = engine.subscribe(events.append)
+    try:
+        controller.start_engine()
+        assert _wait_for(lambda: controller.applied_scene(BusId.VIRTUAL_CAMERA) == base_scene_id,
+                         application=app, timeout=15)
+        projection.set_state({"type": "video"})
+        epoch = projection.presentation_session_id
+        _, opened = engine.open_media(
+            str(MEDIA_EXTRACT_FIXTURES / "video.mp4"), is_local_file=True, autoplay=False,
+            content_media_epoch=epoch, request_id="camera-only-video", deadline_ms=4000,
+        )
+        assert opened.result(5).applied
+        assert _wait_for(
+            lambda: all(controller.applied_scene(bus) == media_scene_id for bus in BusId),
+            application=app,
+        ), (events, _engine_observation(engine))
+        assert any(
+            isinstance(event, MediaTrackSelectedEvent) and event.content_media_epoch == epoch and event.has_video
+            for event in events
+        )
+        assert not any(isinstance(event, MediaPresentationReadyEvent) for event in events)
+        assert engine.metrics.protocol_error_count == 0
+    finally:
+        controller.close()
+        unsubscribe()
 
 
 @pytest.mark.parametrize("autoplay", [True, False], ids=["playing", "paused"])
@@ -1198,7 +1254,7 @@ def test_slow_native_video_loading_preserves_image_then_updates_every_bus(
         assert not controller._pending
         assert all(controller.applied_scene(bus) == content_scene_id for bus in BusId)
         assert takes[image_takes:] == [BusId.VIRTUAL_CAMERA, BusId.MEDIA_WINDOWS, BusId.EDITOR]
-        ready = [event for event in events if isinstance(event, MediaVideoReadyEvent)]
+        ready = [event for event in events if isinstance(event, MediaPresentationReadyEvent)]
         assert len(ready) == 1 and ready[0].content_media_epoch == projection.presentation_session_id
         assert errors == []
     finally:
@@ -2120,6 +2176,10 @@ def test_native_video_replacement_preserves_both_producers_during_dissolve() -> 
     _run_native_readback("_assert_native_video_replacement_dissolve_phases")
 
 
+def test_native_player_preview_keeps_video_when_media_windows_changes_scene() -> None:
+    _run_native_readback("_assert_native_player_preview_keeps_video")
+
+
 def _assert_native_dissolve_phases() -> None:
     _assert_native_transition_phases("dissolve")
 
@@ -2347,6 +2407,232 @@ def _assert_native_video_replacement_dissolve_phases() -> None:
         shutdown()
         engine.shutdown()
         directory.cleanup()
+
+
+def _assert_native_player_preview_keeps_video() -> None:
+    from contextlib import ExitStack
+    from shutil import copyfile
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from pylibobs import display
+    from solin.core.media.obs_runtime import ObsRuntime
+    from solin.core.media.obs_source_render import render_source_to_bgra, shutdown
+    from solin.core.scenes.engine import WindowOutputBus
+    from solin.core.scenes.idle import IdleScreenState
+    from solin.core.scenes.ipc_protocol import SceneIpcEnvelope
+    from solin.core.scenes.libobs_media_source import STATE_PAUSED
+    from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
+    from solin.core.scenes.process_engine import _media_presentation_event_from_envelope
+
+    width, height = 128, 64  # A square video should have black side margins.
+    preview_handle, projection_handle = 1, 2
+    blue = bytes((255, 0, 0, 255))
+    red = bytes((0, 0, 255, 255))
+    green = bytes((0, 255, 0, 255))
+    yellow = bytes((0, 255, 255, 255))
+    black = bytes((0, 0, 0, 255))
+    runtime = ObsRuntime()
+
+    def runtime_factory():
+        runtime.ensure_started(width=width, height=height)
+        return runtime
+
+    engine = LibobsSidecarEngine(runtime_factory)
+    events = SimpleQueue()
+    engine.set_event_sink(events.put)
+    sequence = 0
+
+    def send(kind, payload=None):
+        nonlocal sequence
+        sequence += 1
+        result = engine.handle(SceneIpcEnvelope(
+            message_type=kind, request_id=f"player-preview-{sequence}",
+            session_id="player-preview", process_generation="player-preview",
+            sequence=sequence, document_revision=0,
+            deadline_monotonic_ms=int(time.monotonic() * 1000) + 4000,
+            payload=payload or {},
+        ))
+        assert result.message_type != "error", result
+        assert result.payload.get("applied", True), result
+        return result
+
+    def open_media(path: Path, epoch: int) -> None:
+        send("open_media", {
+            "source_id": uuid4().hex, "path": str(path), "autoplay": False,
+            "is_local_file": True, "content_media_epoch": epoch,
+        })
+    def publish_media(epoch: int, source_kind: str = "native_media") -> None:
+        send("set_content_presentation", {
+            "content_media_epoch": epoch, "content_source_kind": source_kind,
+        })
+
+    def assert_audio_ready(epoch: int) -> None:
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            try:
+                event = events.get(timeout=max(0, deadline - time.monotonic()))
+            except Empty:
+                break
+            if event.message_type != "media_presentation_ready":
+                continue
+            presentation = _media_presentation_event_from_envelope(event)
+            if presentation.content_media_epoch == epoch:
+                assert not presentation.has_video
+                assert engine._media_source.source.media_state == STATE_PAUSED
+                assert engine._media_source.source.volume > 0
+                return
+        pytest.fail("The paused audio-only MP4 never became ready for publication")
+
+    draws = {}
+
+    class HeadlessDisplay:
+        def __init__(self, handle, _width, _height, _background):
+            self.handle = handle
+
+        def add_draw_callback(self, draw):
+            draws[self.handle] = draw
+
+        def release(self):
+            del draws[self.handle]
+
+    def assert_windows(expected_projection: bytes, expected_preview: bytes) -> None:
+        drawn = []
+        captured = Event()
+        observations = SimpleQueue()
+
+        def readback(pointer, canvas_width, canvas_height, display_width, display_height):
+            frame = render_source_to_bgra(
+                SimpleNamespace(_ptr=pointer), display_width, display_height,
+                canvas_width=canvas_width, canvas_height=canvas_height, opaque_background=True,
+            )
+            assert frame is not None
+            pixels, stride = frame
+            row = (display_height // 2) * stride
+            center = row + (display_width // 2) * 4
+            drawn.append((pixels[center:center + 4], pixels[row + 4:row + 8]))
+
+        def sample(_width, _height):
+            if captured.is_set() or not output.hydrate_lock.acquire(blocking=False):
+                return
+            try:
+                drawn.clear()
+                draws[projection_handle](width, height)
+                if not drawn or not _program_pixel_matches(drawn[0][0], expected_projection):
+                    return
+                draws[preview_handle](width, height)
+                observations.put(tuple(drawn))
+                captured.set()
+            except Exception as error:  # noqa: BLE001 - propagate native callback failures
+                observations.put(error)
+                captured.set()
+            finally:
+                output.hydrate_lock.release()
+
+        # Keep the real display routing and substitute readback for the final
+        # draw into the platform window's swap chain.
+        with patch.object(display, "render_source_letterboxed", readback):
+            callback = runtime.ob.add_main_render_callback(sample)
+            try:
+                result = observations.get(timeout=5)
+            except Empty:
+                pytest.fail(f"Projection did not reach {expected_projection!r}: {tuple(drawn)!r}")
+            finally:
+                runtime.ob.remove_main_render_callback(callback)
+        if isinstance(result, Exception):
+            raise result
+        assert len(result) == 2, "The Preview display did not render"
+        preview_center, preview_margin = result[1]
+        assert _program_pixel_matches(preview_center, expected_preview), (
+            f"Expected video {expected_preview!r} in Preview with projection {expected_projection!r}, "
+            f"got {preview_center!r}"
+        )
+        assert _program_pixel_matches(preview_margin, black), preview_margin
+
+    with TemporaryDirectory() as directory, ExitStack() as stack:
+        stack.callback(engine.shutdown)
+        stack.callback(shutdown)
+        first_clip = _write_native_phase_clip(Path(directory), "preview-blue", "#0000ff")
+        second_clip = _write_native_phase_clip(Path(directory), "preview-red", "#ff0000")
+        audio_clip = Path(directory) / "audio-only.mp4"
+        copyfile(MEDIA_EXTRACT_FIXTURES / "audio-offset-silence.m4a", audio_clip)
+        idle_image = Path(directory) / "idle.png"
+        with Image.new("RGB", (width, height), "#ffff00") as image:
+            image.save(idle_image)
+        send("hello")
+        graph = engine._scene_graph
+        output = engine._window_output
+        assert graph is not None and output is not None
+        output._display_factory = HeadlessDisplay
+        # Neither the current Program nor either projection scene references Solin Content.
+        colors = {"red": "#ff0000", "green": "#00ff00"}
+        send("hydrate", {
+            "document": {
+                "sources": [
+                    {"id": name, "type": "color", "configuration": {"color": color}}
+                    for name, color in colors.items()
+                ] + [{"id": "content", "type": "solin_content", "configuration": {}}],
+                "scenes": [
+                    {"id": name, "layers": [{"id": "background", "source_id": name}]}
+                    for name in colors
+                ] + [{"id": "content-scene", "layers": [{"id": "media", "source_id": "content"}]}],
+            },
+            "active_scenes": dict.fromkeys((bus.value for bus in BusId), "red"),
+            "idle_screen": IdleScreenState(1, str(idle_image), "", 0).to_record(),
+        })
+        open_media(first_clip, epoch=1)
+        publish_media(epoch=1)
+        assert graph.media_preview_source is None
+        targets = [
+            {"bus_id": bus.value, "native_handle": handle, "width": width, "height": height}
+            for bus, handle in (
+                (WindowOutputBus.PREVIEW, preview_handle), (BusId.MEDIA_WINDOWS, projection_handle),
+            )
+        ]
+        send("set_window_targets", {"window_targets": targets})
+        assert_windows(expected_projection=red, expected_preview=blue)
+
+        prepared = send("prepare_scene", {
+            "bus_id": BusId.MEDIA_WINDOWS.value, "scene_id": "green",
+            "transition": {"kind": "cut", "duration_ms": 0},
+        })
+        send("take_prepared", {
+            "bus_id": BusId.MEDIA_WINDOWS.value,
+            "preparation_token": prepared.payload["preparation_token"],
+        })
+        assert_windows(expected_projection=green, expected_preview=blue)
+
+        preview_draw = draws[preview_handle]
+        open_media(audio_clip, epoch=2)
+        assert_windows(expected_projection=green, expected_preview=blue)
+        assert_audio_ready(epoch=2)
+        publish_media(epoch=2, source_kind="idle")
+        assert_windows(expected_projection=green, expected_preview=black)
+
+        open_media(second_clip, epoch=3)
+        publish_media(epoch=3)
+        assert draws[preview_handle] is preview_draw
+        assert_windows(expected_projection=green, expected_preview=red)
+
+        open_media(audio_clip, epoch=4)
+        assert_audio_ready(epoch=4)
+        prepared = send("prepare_scene", {
+            "bus_id": BusId.MEDIA_WINDOWS.value, "scene_id": "content-scene",
+            "transition": {"kind": "cut", "duration_ms": 0},
+            "content_media_epoch": 4, "content_source_kind": "idle",
+        })
+        send("take_prepared", {
+            "bus_id": BusId.MEDIA_WINDOWS.value,
+            "preparation_token": prepared.payload["preparation_token"],
+        })
+        assert draws[preview_handle] is preview_draw
+        assert_windows(expected_projection=yellow, expected_preview=black)
+
+        send("set_window_targets", {"window_targets": targets[1:]})
+        assert set(draws) == {projection_handle}
+        assert graph.media_preview_source is None
+        open_media(audio_clip, epoch=5)
+        assert_audio_ready(epoch=5)
 
 
 def test_native_readiness_preserves_frames_queued_before_the_video_tick() -> None:
