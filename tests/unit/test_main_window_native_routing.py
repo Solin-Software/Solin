@@ -22,7 +22,7 @@ from solin.main_window import (
     _use_native_media_presentation,
 )
 from solin.widgets.projection.bar import ProjectionBar, _ThemedVideoPreview
-from tests._qt import wait_until
+from tests._qt import wait_for_cocoa_minimization, wait_until
 
 
 @pytest.mark.parametrize(
@@ -273,6 +273,7 @@ def test_expanded_preview_follows_window_visibility_edges(qt_operator_preview):
 
     window.show()
     wait_until(lambda: bool(runtime.targets), description="preview target after showing the window")
+    wait_for_cocoa_minimization(window, minimized=False)
     target = (bar.video_preview.native_surface, "media-control-video", WindowOutputBus.PREVIEW)
     assert target[0] is not None
     assert runtime.targets == (target,)
@@ -283,9 +284,11 @@ def test_expanded_preview_follows_window_visibility_edges(qt_operator_preview):
 
     window.showMinimized()
     wait_until(lambda: not runtime.targets, description="preview target removal after minimizing")
+    wait_for_cocoa_minimization(window, minimized=True)
 
     window.showNormal()
     wait_until(lambda: runtime.targets == (target,), description="preview target after restoring the window")
+    wait_for_cocoa_minimization(window, minimized=False)
 
     window.hide()
     wait_until(lambda: not runtime.targets, description="preview target removal after hiding")
@@ -317,7 +320,6 @@ def test_restore_probe(qt_operator_preview, wait_for_cocoa):
 
     import objc
     from PySide6.QtCore import QEvent, QObject
-    from PySide6.QtTest import QTest
 
     window, bar, runtime, _ = qt_operator_preview
     window.resize(480, 320)
@@ -350,6 +352,8 @@ def test_restore_probe(qt_operator_preview, wait_for_cocoa):
     bar.video_output_visibility_changed.connect(lambda: sample("preview signal"))
     failures = []
     for index in range(8):
+        if wait_for_cocoa:
+            wait_for_cocoa_minimization(window, minimized=False)
         trace.clear()
         bar.set_native_video_output_active(False)
         sample("before minimize")
@@ -357,11 +361,13 @@ def test_restore_probe(qt_operator_preview, wait_for_cocoa):
         wait_until(lambda: not runtime.targets, description=lambda: f"target withdrawn: {trace}")
         sample("after withdrawal")
         if wait_for_cocoa:
-            wait_until(ns_window.isMiniaturized, description=lambda: f"native window miniaturized: {trace}")
+            wait_for_cocoa_minimization(window, minimized=True)
         window.showNormal()
         sample("after showNormal")
         try:
             wait_until(lambda: bool(runtime.targets), description="target restored")
+            if wait_for_cocoa:
+                wait_for_cocoa_minimization(window, minimized=False)
         except AssertionError:
             sample("after timeout")
             failures.append((index, trace.copy()))
@@ -485,14 +491,15 @@ def test_fullscreen_preview_replaces_expanded_target_and_withdraws_on_minimize(
     QCoreApplication.processEvents()
     fullscreen_target = (overlay.native_video_surface, "media-control-video", WindowOutputBus.PREVIEW)
     assert runtime.targets == (fullscreen_target,)
+    wait_for_cocoa_minimization(overlay, minimized=False)
 
     overlay.showMinimized()
-    QCoreApplication.processEvents()
-    assert runtime.targets == ()
+    wait_until(lambda: not runtime.targets, description="fullscreen preview target removal after minimizing")
+    wait_for_cocoa_minimization(overlay, minimized=True)
 
     overlay.showFullScreen()
-    QCoreApplication.processEvents()
-    assert runtime.targets == (fullscreen_target,)
+    wait_until(lambda: runtime.targets == (fullscreen_target,), description="fullscreen preview target after restoring")
+    wait_for_cocoa_minimization(overlay, minimized=False)
 
     assert overlay.close()
     QCoreApplication.processEvents()
