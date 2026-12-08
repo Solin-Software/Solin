@@ -58,6 +58,7 @@ from solin.core.scenes.engine import (
     SourceHealthEvent,
     SourceHealthStatus,
     WindowTargetLostEvent,
+    require_window_target_id,
     scene_engine_document_record,
 )
 from solin.core.scenes.idle import IdleScreenState
@@ -94,6 +95,7 @@ from solin.core.scenes.ipc_protocol import (
     require_non_negative_int,
     require_payload_fields,
     require_text,
+    require_uint64,
     write_envelope,
 )
 from solin.core.scenes.model import (
@@ -1501,12 +1503,9 @@ class SubprocessSceneEngine:
             self._emit_event(event)
             return
         if envelope.message_type == "media_preview_unavailable":
-            payload = require_payload_fields(
-                envelope.payload, frozenset({"content_media_epoch"}), message_type="Media preview unavailable",
-            )
+            require_payload_fields(envelope.payload, frozenset(), message_type="Media preview unavailable")
             self._emit_event(MediaPreviewUnavailableEvent(
-                envelope.session_id, envelope.process_generation,
-                require_non_negative_int(payload["content_media_epoch"], "Media preview epoch"),
+                envelope.session_id, envelope.process_generation, envelope.sequence,
             ))
             return
         if envelope.message_type in {"media_track_selected", "media_presentation_ready"}:
@@ -1518,7 +1517,7 @@ class SubprocessSceneEngine:
             )
             self._emit_event(WindowTargetLostEvent(
                 envelope.session_id, envelope.process_generation,
-                require_identity(payload["target_id"], "window target id"),
+                _window_target_id_from_payload(payload["target_id"]),
                 require_text(payload["surface_endpoint"], "window surface endpoint", maximum=120),
                 envelope.sequence,
             ))
@@ -2040,6 +2039,13 @@ def _capabilities_from_envelope(envelope: SceneIpcEnvelope) -> SceneEngineCapabi
     )
 
 
+def _window_target_id_from_payload(value: object) -> str:
+    try:
+        return require_window_target_id(value)
+    except ValueError as exc:
+        raise SceneIpcMessageError(str(exc)) from exc
+
+
 def _ack_from_envelope(envelope: SceneIpcEnvelope) -> SceneEngineAck:
     fields = _ACK_FIELDS | ({"failed_target_ids", "unbound_target_ids"} & envelope.payload.keys())
     payload = require_payload_fields(envelope.payload, fields, message_type="acknowledgement")
@@ -2048,7 +2054,7 @@ def _ack_from_envelope(envelope: SceneIpcEnvelope) -> SceneEngineAck:
         values = payload.get(field, [])
         if not isinstance(values, list) or len(values) > MAXIMUM_OUTPUT_WINDOW_TARGETS:
             raise SceneIpcMessageError("Invalid window target failures")
-        return tuple(require_identity(value, "failed window target id") for value in values)
+        return tuple(_window_target_id_from_payload(value) for value in values)
 
     return SceneEngineAck(
         request_id=envelope.request_id,
@@ -2561,7 +2567,7 @@ def _media_presentation_event_from_envelope(
     event_type = MediaTrackSelectedEvent if envelope.message_type == "media_track_selected" else MediaPresentationReadyEvent
     return event_type(
         envelope.session_id, envelope.process_generation,
-        require_non_negative_int(payload["content_media_epoch"], "Media presentation epoch"),
+        require_uint64(payload["content_media_epoch"], "Media presentation epoch"),
         require_bool(payload["has_video"], "Media presentation video state"),
     )
 

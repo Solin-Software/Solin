@@ -12,9 +12,11 @@ from typing import Any, Callable, NamedTuple
 
 from .ipc_protocol import require_non_negative_int
 from .libobs_window_target import (
+    PreviewWindowBinding,
     WindowRenderRoute,
     WindowRenderSelection,
     WindowTargetError,
+    WindowViewport,
     window_render_route,
     window_target_id,
 )
@@ -22,10 +24,9 @@ from .libobs_window_target import (
 log = logging.getLogger(__name__)
 
 
-def _preview_surface_size(target: dict, canvas: tuple[int, int]) -> tuple[int, int]:
+def _preview_surface_size(viewport: WindowViewport, canvas: tuple[int, int]) -> tuple[int, int]:
     """Allocate at the window's aspect within the existing canvas pixel budget."""
-    width = max(1, int(target.get("width", canvas[0])))
-    height = max(1, int(target.get("height", canvas[1])))
+    width, height = viewport.width, viewport.height
     limit_w, limit_h = canvas
     if (width >= height) != (limit_w >= limit_h):
         limit_w, limit_h = limit_h, limit_w
@@ -48,6 +49,7 @@ class _SurfaceBinding(NamedTuple):
     identity: SurfaceBindingIdentity
     size: tuple[int, int]
     selection: WindowRenderSelection
+    viewport: WindowViewport
 
 
 class LibobsSurfaceOutput:
@@ -69,35 +71,54 @@ class LibobsSurfaceOutput:
     def render_targets(self) -> tuple[WindowRenderSelection, ...]:
         return tuple(binding.selection for binding in tuple(self._outputs.values()))
 
+    @property
+    def preview_bindings(self) -> frozenset[PreviewWindowBinding]:
+        return frozenset(
+            binding.viewport.preview_binding(binding.identity.binding_id)
+            for binding in tuple(self._outputs.values())
+            if binding.selection[0] is WindowRenderRoute.PREVIEW
+        )
+
     def set_targets(self, targets: list[dict]) -> None:
         if self._closed:
             raise RuntimeError("Surface output is shut down")
         canvas = self._runtime.video.width, self._runtime.video.height
-        wanted: dict[str, tuple[SurfaceBindingIdentity, WindowRenderSelection, tuple[int, int]]] = {}
+        wanted: dict[
+            str, tuple[SurfaceBindingIdentity, WindowRenderSelection, tuple[int, int], WindowViewport]
+        ] = {}
+        failures: list[str | None] = []
         for target in targets:
             if not target.get("visible", True):
                 continue
-            selection = window_render_route(target)
-            if selection[0] is WindowRenderRoute.PROGRAM:
-                raise ValueError("Surface output requires projection, player preview or an explicit scene")
-            endpoint = str(target["surface_endpoint"])
-            identity = SurfaceBindingIdentity(
-                window_target_id(target), endpoint,
-                require_non_negative_int(target.get("surface_binding_id", 0), "surface binding id"),
-            )
-            size = _preview_surface_size(target, canvas) if selection[0] is WindowRenderRoute.PREVIEW else canvas
-            wanted[endpoint] = identity, selection, size
+            target_id = window_target_id(target)
+            try:
+                selection = window_render_route(target)
+                if selection[0] is WindowRenderRoute.PROGRAM:
+                    raise ValueError("Surface output requires projection, player preview or an explicit scene")
+                endpoint = str(target["surface_endpoint"])
+                identity = SurfaceBindingIdentity(
+                    target_id, endpoint,
+                    require_non_negative_int(target.get("surface_binding_id", 0), "surface binding id"),
+                )
+                viewport = WindowViewport.from_target(target, canvas)
+                size = (
+                    _preview_surface_size(viewport, canvas)
+                    if selection[0] is WindowRenderRoute.PREVIEW else canvas
+                )
+            except (TypeError, ValueError, OverflowError):
+                failures.append(target_id)
+                continue
+            wanted[endpoint] = identity, selection, size, viewport
 
-        failures: list[str | None] = []
-        unbound: list[str | None] = []
+        unbound = failures.copy()
         with self._guard:
             self._close_retired()
             # An exhausted registration stays failed until it is withdrawn or replaced.
-            self._failed_bindings.intersection_update(identity for identity, _, _ in wanted.values())
+            self._failed_bindings.intersection_update(identity for identity, _, _, _ in wanted.values())
             for endpoint in self._outputs.keys() - wanted.keys():
                 self._outputs.pop(endpoint).producer.close()
 
-            for endpoint, (identity, selection, size) in wanted.items():
+            for endpoint, (identity, selection, size, viewport) in wanted.items():
                 target_id = identity.target_id
                 if identity in self._failed_bindings:
                     failures.append(target_id)
@@ -123,7 +144,8 @@ class LibobsSurfaceOutput:
                             continue
                         # Keep rendering on the previous allocation until resize can be retried.
                         producer, producer_size = current.producer, current.size
-                self._outputs[endpoint] = _SurfaceBinding(producer, identity, producer_size, selection)
+                        viewport = current.viewport
+                self._outputs[endpoint] = _SurfaceBinding(producer, identity, producer_size, selection, viewport)
                 if current is not None and current.producer is not producer:
                     current.producer.close()
 
@@ -159,7 +181,7 @@ class LibobsSurfaceOutput:
             return
         try:
             canvas = self._runtime.video
-            for endpoint, (producer, identity, size, selection) in tuple(self._outputs.items()):
+            for endpoint, (producer, identity, size, selection, _) in tuple(self._outputs.items()):
                 try:
                     if selection[0] is WindowRenderRoute.PREVIEW:
                         # Cocoa presents the fitted surface at its own aspect.
@@ -212,5 +234,5 @@ class LibobsSurfaceOutput:
             outputs, self._outputs = self._outputs, {}
             self._failed_bindings.clear()
             self._disconnections.clear()
-            self._retired.extend(producer for producer, _, _, _ in outputs.values())
+            self._retired.extend(binding.producer for binding in outputs.values())
             self._close_retired()

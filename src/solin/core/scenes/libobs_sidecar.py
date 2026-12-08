@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph, PreparedContentPresentation
     from solin.core.scenes.libobs_thumbnail_egress import LibobsThumbnailEgress
     from solin.core.scenes.libobs_window_output import LibobsWindowOutput
+    from solin.core.scenes.libobs_window_target import PreviewWindowBinding
 
 from solin.core.scenes.ipc_protocol import (
     SceneIpcEnvelope,
@@ -482,9 +483,10 @@ class LibobsSidecarEngine:
         self._content_presentation_epoch: int | None = None
         self._media_preview_retry_at: float | None = None
         self._media_preview_retry_count = 0
+        self._media_preview_exhausted = False
         self._media_epoch: int | None = None
         self._requested_video_epoch: int | None = None
-        self._media_preview_visible = False
+        self._media_preview_bindings: frozenset[PreviewWindowBinding] = frozenset()
         self._media_readiness_revision = 0
         self._reported_media_track_selection: tuple[int, bool] | None = None
         self._reported_media_presentation_ready: tuple[int, int] | None = None
@@ -1378,7 +1380,7 @@ class LibobsSidecarEngine:
                 self._media_trim_ended = False
                 if trim_start:
                     media.seek(trim_start)
-                if epoch is not None and (epoch == self._requested_video_epoch or self._media_preview_visible):
+                if epoch is not None and (epoch == self._requested_video_epoch or self._media_preview_bindings):
                     media.require_video_frame()
         if retired_opening is not None:
             self._release_unobserved_media(retired_opening)
@@ -2284,7 +2286,7 @@ class LibobsSidecarEngine:
         if presentation.changes_graph:
             for feed in self._scene_render_feeds():
                 feed.refresh_scene_sources()
-        if self._media_preview_visible:
+        if self._media_preview_bindings:
             self._refresh_media_preview()
         self._collect_retired_presentations()
 
@@ -2690,19 +2692,22 @@ class LibobsSidecarEngine:
 
     def _update_media_preview_demand(self) -> bool:
         output = self._window_output
-        visible = output is not None and any(
-            route == WindowRenderRoute.PREVIEW for route, _ in output.render_targets
-        )
-        if visible == self._media_preview_visible:
+        bindings = output.preview_bindings if output is not None else frozenset()
+        previous = self._media_preview_bindings
+        if bindings == previous:
             return False
         with self._media_lock:
-            self._media_preview_visible = visible
-            if visible and self._media_epoch is not None and self._media_source is not None:
+            self._media_preview_bindings = bindings
+            if bindings and not previous and self._media_epoch is not None and self._media_source is not None:
                 try:
                     self._media_source.require_video_frame()
                 except Exception:  # noqa: BLE001 - native transport is independent of window binding
                     log.warning("Could not arm the first player preview frame", exc_info=True)
-        return True
+        # An accepted viewport change can retry an exhausted graph binding.
+        # Healthy bindings only need a refresh when their registration changes.
+        return self._media_preview_exhausted or (
+            {binding.binding_id for binding in bindings} != {binding.binding_id for binding in previous}
+        )
 
     def _reconcile_media_preview(self, enabled: bool) -> None:
         graph, output = self._scene_graph, self._window_output
@@ -2713,21 +2718,23 @@ class LibobsSidecarEngine:
     def _refresh_media_preview(self) -> None:
         self._media_preview_retry_at = None
         self._media_preview_retry_count = 0
+        self._media_preview_exhausted = False
         self._retry_media_preview_binding()
 
     def _retry_media_preview_binding(self) -> None:
         self._media_preview_retry_at = None
         try:
-            self._reconcile_media_preview(self._media_preview_visible)
+            self._reconcile_media_preview(bool(self._media_preview_bindings))
         except Exception:  # noqa: BLE001 - preserve the last frame during bounded recovery
             log.warning("Could not update the player preview", exc_info=True)
-            if not self._media_preview_visible:
+            if not self._media_preview_bindings:
                 return
             if self._media_preview_retry_count < len(_MEDIA_PREVIEW_RETRY_DELAYS_S):
                 delay = _MEDIA_PREVIEW_RETRY_DELAYS_S[self._media_preview_retry_count]
                 self._media_preview_retry_at = time.monotonic() + delay
                 self._media_preview_retry_count += 1
                 return
+            self._media_preview_exhausted = True
             try:
                 self._reconcile_media_preview(False)
             except Exception:  # noqa: BLE001 - preserve supervision
@@ -2736,15 +2743,16 @@ class LibobsSidecarEngine:
 
     def _emit_media_preview_unavailable(self) -> None:
         sink = self._event_sink
-        epoch = self._content_presentation_epoch
-        if sink is not None and epoch is not None:
+        if sink is None:
+            return
+        for binding_id in {binding.binding_id for binding in self._media_preview_bindings}:
             try:
                 sink(SceneIpcEnvelope(
                     message_type="media_preview_unavailable", request_id="event-media-preview-unavailable",
                     session_id=self._session_id, process_generation=self._process_generation,
-                    sequence=0, document_revision=0,
+                    sequence=binding_id, document_revision=0,
                     deadline_monotonic_ms=int(time.monotonic() * 1000) + 2000,
-                    payload={"content_media_epoch": epoch},
+                    payload={},
                 ))
             except Exception:  # noqa: BLE001 - event delivery is isolated from supervision
                 log.warning("Could not report player preview failure", exc_info=True)

@@ -739,7 +739,7 @@ class LibobsMediaSource:
             # Native unregistration can wait for the render thread.
             try:
                 readiness.close()
-            except Exception:
+            except Exception:  # noqa: BLE001 - restore the watch on any unregister failure before re-raising
                 with self._transport_lock:
                     self._video_readiness = readiness
                 raise

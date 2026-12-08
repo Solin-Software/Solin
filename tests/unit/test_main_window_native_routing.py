@@ -1,4 +1,5 @@
 import sys
+from dataclasses import replace
 from types import ModuleType, SimpleNamespace
 from typing import NamedTuple, cast
 from unittest.mock import Mock
@@ -103,10 +104,14 @@ def _native_preview_host(*, requested: bool, visible: bool = True):
     return host, projection_bar, runtime
 
 
-def test_exhausted_preview_binding_withdraws_only_failed_surface_and_reopens(monkeypatch):
+@pytest.mark.parametrize(
+    ("flag", "bus"), [("1", WindowOutputBus.PREVIEW), ("0", BusId.MEDIA_WINDOWS)],
+    ids=["preview", "media-windows"],
+)
+def test_exhausted_operator_binding_withdraws_only_failed_surface_and_reopens(monkeypatch, flag, bus):
+    monkeypatch.setenv("SOLIN_MEDIA_PREVIEW_OUTPUT", flag)
     monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
     host, bar, runtime = _native_preview_host(requested=True)
-    host._operator_video_output_bus = WindowOutputBus.PREVIEW
     preview_surface = Mock(native_handle=37)
     bar.native_video_output_surface = preview_surface
     physical = SimpleNamespace(native_video_surface=Mock(), set_native_output_active=Mock())
@@ -117,10 +122,21 @@ def test_exhausted_preview_binding_withdraws_only_failed_surface_and_reopens(mon
     host._reconcile_native_scene_surfaces = lambda: MainWindow._reconcile_native_scene_surfaces(host)
     host._reconcile_native_scene_surfaces()
 
-    MainWindow._on_native_window_target_failed(host, OutputWindowTarget(
-        bus_id=WindowOutputBus.PREVIEW, target_id="media-control-video", screen_id="primary",
+    operator_target = OutputWindowTarget(
+        bus_id=bus, target_id="media-control-video", screen_id="primary",
         native_handle=37, x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
-    ))
+    )
+    registered = (
+        (physical.native_video_surface, "media-window-0", BusId.MEDIA_WINDOWS),
+        (preview_surface, "media-control-video", bus),
+    )
+    assert runtime.targets == registered
+    MainWindow._on_native_window_target_failed(host, replace(operator_target, native_handle=36))
+    assert bar.active_states[-1]
+    assert runtime.targets == registered
+    host.notifications.error.assert_not_called()
+
+    MainWindow._on_native_window_target_failed(host, operator_target)
 
     assert not bar.active_states[-1]
     assert runtime.targets == ((physical.native_video_surface, "media-window-0", BusId.MEDIA_WINDOWS),)
@@ -130,7 +146,7 @@ def test_exhausted_preview_binding_withdraws_only_failed_surface_and_reopens(mon
     bar.native_video_output_requested = True
     host._reconcile_native_scene_surfaces()
     assert bar.active_states[-1]
-    assert (preview_surface, "media-control-video", WindowOutputBus.PREVIEW) in runtime.targets
+    assert runtime.targets == registered
 
 
 def test_physical_surface_disconnect_goes_to_only_its_window(monkeypatch):

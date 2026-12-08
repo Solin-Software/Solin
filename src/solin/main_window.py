@@ -1379,6 +1379,8 @@ class MainWindow(QWidget):
         def reconcile_projection_window(window, target_id: str) -> None:
             set_native_active = getattr(window, "set_native_output_active", None)
             surface = getattr(window, "native_video_surface", None)
+            if graph_restored and surface is not None:
+                surface.renew_surface_recovery(exhausted_only=True)
             use_native = native_presentation and surface is not None and surface not in self._failed_projection_surfaces
             if callable(set_native_active):
                 was_native = bool(getattr(window, "native_output_active", False))
@@ -1467,8 +1469,6 @@ class MainWindow(QWidget):
         if surface is None:
             return
         if target.surface_endpoint and surface.recover_surface_connection(target.surface_endpoint):
-            return
-        if target.bus_id is not WindowOutputBus.PREVIEW:
             return
         try:
             same_surface = (

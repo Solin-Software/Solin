@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import NamedTuple
 
-from solin.core.scenes.engine import WindowOutputBus
+from solin.core.scenes.engine import WindowOutputBus, require_window_target_id
 from solin.core.scenes.model import BusId
 
 
@@ -39,9 +40,44 @@ class WindowRenderRoute(StrEnum):
 WindowRenderSelection = tuple[WindowRenderRoute, str]
 
 
+class PreviewWindowBinding(NamedTuple):
+    """A live preview registration and its applied logical viewport."""
+
+    binding_id: int
+    width: int
+    height: int
+    device_pixel_ratio: float
+
+
+class WindowViewport(NamedTuple):
+    width: int
+    height: int
+    device_pixel_ratio: float
+
+    @classmethod
+    def from_target(cls, target: dict, default_size: tuple[int, int]) -> WindowViewport:
+        return cls(
+            max(1, int(target.get("width", default_size[0]))),
+            max(1, int(target.get("height", default_size[1]))),
+            float(target.get("device_pixel_ratio", 1.0) or 1.0),
+        )
+
+    @property
+    def pixel_size(self) -> tuple[int, int]:
+        return (
+            max(1, round(self.width * self.device_pixel_ratio)),
+            max(1, round(self.height * self.device_pixel_ratio)),
+        )
+
+    def preview_binding(self, binding_id: int) -> PreviewWindowBinding:
+        return PreviewWindowBinding(binding_id, self.width, self.height, self.device_pixel_ratio)
+
+
 def window_target_id(target: dict) -> str | None:
-    target_id = target.get("target_id")
-    return target_id if isinstance(target_id, str) and target_id else None
+    try:
+        return require_window_target_id(target.get("target_id"))
+    except ValueError:
+        return None
 
 
 def window_render_route(target: dict) -> WindowRenderSelection:

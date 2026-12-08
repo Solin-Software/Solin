@@ -1161,6 +1161,7 @@ def test_window_output_draw_never_blocks_on_the_reconcile_lock(monkeypatch):
 
 class _RecordingWindowOutput:
     render_targets = ()
+    preview_bindings = frozenset()
 
     def __init__(self) -> None:
         import threading
@@ -1280,7 +1281,7 @@ def test_surface_disconnect_reaches_the_engine_client_without_a_window_update(mo
         sidecar.shutdown()
 
 
-@pytest.mark.parametrize("reconcile", ["on_control_loop", "on_same_publication", "exhausted", "closed"])
+@pytest.mark.parametrize("reconcile", ["on_control_loop", "on_same_publication", "exhausted", "exhausted_resize", "closed"])
 def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_content(monkeypatch, reconcile):
     runtime = _CompositingRuntime()
     monkeypatch.setattr(runtime, "retain_source_showing", Mock(return_value=Mock()), raising=False)
@@ -1288,6 +1289,7 @@ def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_conte
     client = create_libobs_scene_engine()
     client._session_id, client._process_generation = "sess-1", "gen-1"
     events = []
+    target = {**_window_target(1, bus_id="preview"), "surface_binding_id": 7}
     unsubscribe = client.subscribe(events.append)
     engine.set_event_sink(lambda envelope: client._receive(envelope, "gen-1"))
     try:
@@ -1298,7 +1300,7 @@ def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_conte
         assert _ack_from_envelope(engine.handle(_request("hydrate", {
             "document": {"scenes": [{"id": "camera", "layers": []}]},
             "active_scenes": {"media_windows": "camera", "virtual_camera": "camera"},
-            "window_targets": [_window_target(1, bus_id="preview")],
+            "window_targets": [target],
         }))).applied
         media = {epoch: runtime.ob.Source.create("color_source_v3", str(epoch), {})
                  for epoch in (1, 2)}
@@ -1334,7 +1336,7 @@ def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_conte
                 assert allocation.call_count == 1
                 now += 2
                 engine.poll_outputs()
-                if reconcile == "exhausted":
+                if reconcile in {"exhausted", "exhausted_resize"}:
                     for _ in range(3):
                         now += 2
                         engine.poll_outputs()
@@ -1343,15 +1345,29 @@ def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_conte
                     now += 10
                     engine.poll_outputs()
                     assert allocation.call_count == attempts
-                    assert events == [MediaPreviewUnavailableEvent("sess-1", "gen-1", 2)]
+                    assert events == [MediaPreviewUnavailableEvent("sess-1", "gen-1", 7)]
         assert graph.media_only_source is media[2]
-        if reconcile != "exhausted":
+        if reconcile not in {"exhausted", "exhausted_resize"}:
             assert graph.media_preview_source is previous
 
         if reconcile == "on_control_loop":
             now += 2
             monkeypatch.setattr("solin.core.scenes.libobs_sidecar.time.monotonic", lambda: now)
             engine.poll_outputs()
+        elif reconcile == "exhausted_resize":
+            assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+                "window_targets": [target, _window_target(2, bus_id="media_windows")],
+            }))).applied
+            assert graph.media_preview_source is None
+            resize_request = _request("set_window_targets", {
+                "window_targets": [{**target, "width": target["width"] + 200}],
+            })
+            with monkeypatch.context() as failing:
+                failing.setattr(_FakeDisplay, "resize", Mock(side_effect=OSError("busy")))
+                ack = _ack_from_envelope(engine.handle(resize_request))
+                assert ack.failed_target_ids == (target["target_id"],)
+                assert graph.media_preview_source is None
+            assert _ack_from_envelope(engine.handle(resize_request)).applied
         else:
             assert publish(2).applied
         assert graph.media_preview_source is not None and graph.media_preview_source is not previous
@@ -4232,6 +4248,14 @@ def test_native_track_selection_without_requested_frame(monkeypatch, has_video):
 @pytest.mark.parametrize("visual_consumer", ["take_before", "take_after", "preview", None])
 def test_native_readiness_notifies_visual_consumers_after_upload_and_replay(monkeypatch, visual_consumer):
     runtime = _CompositingRuntime()
+    if visual_consumer == "preview":
+        update = _FakeVideoReadiness.update
+
+        def update_before_first_upload(watch, settings):
+            update(watch, settings)
+            watch.ready = False
+
+        monkeypatch.setattr(_FakeVideoReadiness, "update", update_before_first_upload)
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events = []
     engine.set_event_sink(events.append)
@@ -4251,6 +4275,8 @@ def test_native_readiness_notifies_visual_consumers_after_upload_and_replay(monk
         engine.handle(_request("open_media", {
             "path": "/video.mp4", "content_media_epoch": 7, "autoplay": False,
         }))
+        source = engine._media_source.source
+        source.readiness.ready = False
         if visual_consumer == "take_after":
             prepare()
         if visual_consumer == "preview":
@@ -4258,13 +4284,17 @@ def test_native_readiness_notifies_visual_consumers_after_upload_and_replay(monk
             assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
                 "window_targets": [_window_target(1, bus_id="preview")],
             }))).applied
-        source = engine._media_source.source
-        source.readiness.ready = False
+            source.media_time = 40
+            engine._sample_media()
+            engine._sample_media()
+            assert source.play_pause_calls == []
         engine._emit_media_presentation()
         assert not any(event.message_type == "media_presentation_ready" for event in events)
         source.readiness.ready = True
         source._state = 1
         engine._sample_media()
+        if visual_consumer == "preview":
+            assert source.play_pause_calls == [True]
         engine._emit_media_presentation()
         assert not any(event.message_type == "media_presentation_ready" for event in events)
         source._state = 4
