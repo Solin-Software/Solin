@@ -1043,3 +1043,28 @@ def test_media_projection_controller_uses_explicit_dependencies():
     controller = _controller(_WindowStub())
 
     assert not hasattr(controller, "_window")
+
+
+def test_meeting_part_row_takes_the_part_scene_instead_of_playing_a_file():
+    window = _WindowStub()
+    controller = _controller(window)
+    item = MeetingMedia(
+        mime_type="application/x-solin-part",
+        file_path="solin-part:scene/speaker",
+        label="Bible reading",
+        origin_kind="meeting",
+        origin_container_id="mwb:2026-07-13:T:20260700",
+        origin_item_id="part-1",
+    )
+
+    controller.on_meeting_media_project(item)
+
+    state = window.projection_session.state
+    assert (state["type"], state["title"], state["scene_id"]) == ("part", "Bible reading", "speaker")
+    assert state["origin"] == {
+        "kind": "meeting",
+        "container_id": "mwb:2026-07-13:T:20260700",
+        "item_id": "part-1",
+    }
+    assert window.media_ctrl.played == []
+    assert window.proj_bar.playlists[-1][0][0]["url"] == "solin-part:scene/speaker"

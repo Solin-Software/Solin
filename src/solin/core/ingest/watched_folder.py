@@ -45,6 +45,7 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QFileSystemWatcher, Signal, QThread
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from solin.core.foundation.constants import (
     PDF_EXTS, PPTX_EXTS, DOCX_EXTS, JWPUB_EXTS, PLAYLIST_EXTS,
 )
@@ -159,7 +160,7 @@ def _playlist_cache_references(manifest: dict) -> set[str]:
     names: set[str] = set()
     for item in manifest.get("playlist", {}).get("items", []):
         url = str(item.get("url") or "")
-        if not url or url.startswith(("http://", "https://")):
+        if not url or url.startswith(NON_FILE_URL_PREFIXES):
             continue
         path = Path(url)
         parts = path.parts
@@ -230,7 +231,7 @@ def _scan_subfolder(sub: Path, manifest: dict) -> list[dict]:
         _manifest_resource_key(str(vi.get("url") or ""), sub)
         for entry in manifest.get("processed", {}).values()
         for vi in entry.get("virtual_items", [])
-        if vi.get("url") and not str(vi["url"]).startswith(("http://", "https://"))
+        if vi.get("url") and not str(vi["url"]).startswith(NON_FILE_URL_PREFIXES)
     }
 
     # 1. Media files at the subfolder root
@@ -416,7 +417,7 @@ def save_manifest_playlist(subfolder_path: str, pl: dict) -> None:
 def _manifest_resource_key(url: str, folder: Path) -> str:
     if not url:
         return ""
-    if url.startswith(("http://", "https://")):
+    if url.startswith(NON_FILE_URL_PREFIXES):
         return url.strip()
     resolved = _from_manifest_url(url, folder)
     return os.path.normcase(os.path.normpath(os.path.abspath(resolved)))

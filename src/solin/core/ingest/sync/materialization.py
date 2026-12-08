@@ -3,6 +3,7 @@
 from pathlib import Path
 import uuid
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from solin.core.ingest.manifest import (
     CACHE_DIR_NAME, absolute_local_url_tail, cache_dir, is_absolute_local_url, to_manifest_url,
 )
@@ -11,7 +12,7 @@ from solin.core.ingest.watched_folder_files import WatchedFolderCopyRequest, Wat
 
 def portable_playlist_url(url: str, folder: Path) -> tuple[str, str | None]:
     """Adopt an external local file, or retain a portable unavailable reference."""
-    if not url or url.startswith(("http://", "https://")):
+    if not url or url.startswith(NON_FILE_URL_PREFIXES):
         return url, None
     portable = to_manifest_url(url, folder)
     if portable != url:

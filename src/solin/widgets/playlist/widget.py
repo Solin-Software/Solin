@@ -700,6 +700,7 @@ class PlaylistEditView(
         self.bridge.playAllRequested.connect(self._do_play_all)
         self.bridge.shuffleRequested.connect(self._do_shuffle)
         self.bridge.newSectionRequested.connect(self._create_section)
+        self.bridge.newPartRequested.connect(self._create_part)
         self.bridge.newSubsectionRequested.connect(self._create_subsection)
         self.bridge.newMarkerRequested.connect(self._create_marker)
 
@@ -1811,6 +1812,22 @@ class PlaylistEditView(
             "collapsed": False,
         }
         sections.append(sec)
+        self._save()
+        self._publish_tree_snapshot()
+        self._sync_playlist_chrome(emit_data_changed=False)
+
+    def _create_part(self):
+        """A Part item: projecting it shows a scene (or the meeting's next participants)."""
+        if not self._pl:
+            return
+        from solin.core.playlists import part_items
+
+        from .dialogs import PartDialog
+
+        dlg = PartDialog(part_items.scene_choices(), parent=self)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.get_name():
+            return
+        self._pl.setdefault("items", []).append(part_items.create_part_item(dlg.get_name(), dlg.scene_id()))
         self._save()
         self._publish_tree_snapshot()
         self._sync_playlist_chrome(emit_data_changed=False)

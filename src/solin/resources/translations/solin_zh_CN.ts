@@ -4556,6 +4556,11 @@ The current organization and files will be preserved. Pending changes from the p
             <numerusform>%n 个媒体项目</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>节目</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6441,6 +6446,11 @@ The current organization and files will be preserved. Pending changes from the p
         <source>Remote participant %1</source>
         <translation>远程参与者 %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>节目</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7715,6 +7725,16 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Two remote participants</source>
         <translation>两位远程参与者</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>设为节目</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>取消节目</translation>
     </message>
 </context>
 <context>
@@ -10987,6 +11007,11 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Add marker</source>
         <translation>添加标记</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>节目...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12447,6 +12472,39 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>无法为“%1”拍摄图片。请使用“刷新图片”重试。</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>节目标题：</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>例如：读经</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>新建节目</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>下一位参与者（托管聚会）</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>投射此节目会在投影和虚拟摄像头上显示此场景。</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>显示：</translation>
     </message>
 </context>
 </TS>

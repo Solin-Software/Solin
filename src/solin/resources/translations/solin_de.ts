@@ -4585,6 +4585,11 @@ Die aktuelle Anordnung und die Dateien bleiben erhalten. Ausstehende Änderungen
             <numerusform>%n Medienelemente</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Programmpunkt</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6473,6 +6478,11 @@ Die aktuelle Anordnung und die Dateien bleiben erhalten. Ausstehende Änderungen
         <source>Remote participant %1</source>
         <translation>Externer Teilnehmer %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Programmpunkt</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7747,6 +7757,16 @@ Inhalt, eine Kamera oder eine andere Szene hinzufügen.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Zwei externe Teilnehmer</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Als Programmpunkt festlegen</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Programmpunkt entfernen</translation>
     </message>
 </context>
 <context>
@@ -11029,6 +11049,11 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <source>Add marker</source>
         <translation>Markierung hinzufügen</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Programmpunkt...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12489,6 +12514,39 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Von „%1“ konnte kein Bild aufgenommen werden. Versuche es mit „Bild aktualisieren“ erneut.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Titel des Programmpunkts:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>z. B.: Bibellesung</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Neuer Programmpunkt</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Nächste Teilnehmer (gehostete Zusammenkunft)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Beim Projizieren des Programmpunkts wird diese Szene auf der Projektion und der virtuellen Kamera gezeigt.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Zeigt:</translation>
     </message>
 </context>
 </TS>

@@ -8,7 +8,7 @@ const STRINGS = {
   en: { title: 'Moderator', yourName: 'Your name', password: 'Meeting password', continue: 'Continue',
         approvalHint: 'The meeting operator approves this device the first time.',
         pending: 'Waiting for the operator to approve this device…', lobby: 'Lobby', hands: 'Raised hands', commenting: 'Commenting', lowerAll: 'Lower all', more: 'More', part: 'Part',
-        partHolder: 'Part-holder (camera)', notPartHolder: 'Not a part-holder',
+        partHolder: 'Part-holder', notPartHolder: 'Not a part-holder', next: 'Next participant (camera on)', notNext: 'Not next', nextTag: 'Next', onAir: 'On air', endPart: 'End part', showPart: 'Show part',
         attendees: 'Attendees', admit: 'Admit', refuse: 'Refuse', callOn: 'Call on',
         done: 'Done', lower: 'Lower', remove: 'Remove', lockMics: 'Lock microphones', unlockMics: 'Unlock microphones',
         officialTitle: 'Attendance count', officialDetail: 'people on {d} devices', copy: 'Copy', copied: 'Copied',
@@ -20,7 +20,7 @@ const STRINGS = {
   pt: { title: 'Moderador', yourName: 'Seu nome', password: 'Senha da reunião', continue: 'Continuar',
         approvalHint: 'O operador da reunião aprova este aparelho na primeira vez.',
         pending: 'Aguardando o operador aprovar este aparelho…', lobby: 'Sala de espera', hands: 'Mãos levantadas', commenting: 'Comentando', lowerAll: 'Abaixar todas', more: 'Mais', part: 'Parte',
-        partHolder: 'Tem parte (câmera)', notPartHolder: 'Não tem parte',
+        partHolder: 'Tem parte', notPartHolder: 'Não tem parte', next: 'Próximo participante (câmera ligada)', notNext: 'Não é o próximo', nextTag: 'Próximo', onAir: 'No ar', endPart: 'Encerrar parte', showPart: 'Mostrar parte',
         attendees: 'Assistência', admit: 'Admitir', refuse: 'Recusar', callOn: 'Dar a palavra',
         done: 'Encerrar', lower: 'Abaixar', remove: 'Remover', lockMics: 'Bloquear microfones', unlockMics: 'Liberar microfones',
         officialTitle: 'Contagem da assistência', officialDetail: 'pessoas em {d} aparelhos', copy: 'Copiar', copied: 'Copiado',
@@ -32,7 +32,7 @@ const STRINGS = {
   es: { title: 'Moderador', yourName: 'Su nombre', password: 'Contraseña de la reunión', continue: 'Continuar',
         approvalHint: 'El operador de la reunión aprueba este dispositivo la primera vez.',
         pending: 'Esperando que el operador apruebe este dispositivo…', lobby: 'Sala de espera', hands: 'Manos levantadas', commenting: 'Comentando', lowerAll: 'Bajar todas', more: 'Más', part: 'Asignación',
-        partHolder: 'Tiene asignación (cámara)', notPartHolder: 'Sin asignación',
+        partHolder: 'Tiene asignación', notPartHolder: 'Sin asignación', next: 'Siguiente participante (cámara encendida)', notNext: 'No es el siguiente', nextTag: 'Siguiente', onAir: 'Al aire', endPart: 'Terminar asignación', showPart: 'Mostrar asignación',
         attendees: 'Asistentes', admit: 'Admitir', refuse: 'Rechazar', callOn: 'Dar la palabra',
         done: 'Terminar', lower: 'Bajar', remove: 'Retirar', lockMics: 'Bloquear micrófonos', unlockMics: 'Desbloquear micrófonos',
         officialTitle: 'Conteo de asistencia', officialDetail: 'personas en {d} dispositivos', copy: 'Copiar', copied: 'Copiado',
@@ -141,22 +141,27 @@ function render(m) {
   // and whoever has the floor stays in it too; before it, hands lead the list instead.
   // People who are offline go last, before the stage and moderator devices.
   const handOrder = m.hands.map(a => a.device);
-  const speaker = m.attendees.find(a => a.live);
-  const handsCard = !beforeMeeting && (handOrder.length > 0 || !!speaker);
+  const speakers = m.attendees.filter(a => a.live);   // several may comment at once
+  const nextUp = m.next || [];   // next participants: camera open, on air while their scene is shown
+  const handsCard = nextUp.length > 0 || (!beforeMeeting && (handOrder.length > 0 || speakers.length > 0));
   $('hands-panel').classList.toggle('empty', !handsCard);
   // "Commenting" only while someone has the floor; otherwise it holds raised hands
-  $('hands-title').textContent = speaker ? T.commenting : T.hands;
+  $('hands-title').textContent = speakers.length ? T.commenting : nextUp.length ? T.part : T.hands;
   $('hands').replaceChildren(...(handsCard ? [
-    ...(speaker ? [speakerRow(speaker)] : []),
+    ...nextUp.map(nextRow),
+    ...speakers.map(speakerRow),
     ...m.hands.filter(a => !a.live).map(a => row(a.name, countLabel(a), [  // the speaker is listed once
       iconButton(MIC, T.callOn, () => session.command('call_on', a.device), 'mic filled'),
       iconButton(HAND, T.lower, () => session.command('lower_hand', a.device), 'lower'),
     ])),
   ] : []));
   $('lower-all').hidden = m.hands.length < 2;
+  // Show part until the part is on air; End part throughout.
+  $('part-actions').hidden = nextUp.length === 0;
+  $('show-part').hidden = nextUp.some(a => a.onStage);
   const rank = a => (beforeMeeting && handOrder.includes(a.device) ? handOrder.indexOf(a.device) : handOrder.length);
   // with the card, the people in it are listed only there
-  const inCard = a => handsCard && (handOrder.includes(a.device) || a.live);
+  const inCard = a => handsCard && (handOrder.includes(a.device) || a.live || !!a.nextSlot);
   const attendees = m.attendees.filter(a => !inCard(a))
     .sort((p, q) => (!p.connected - !q.connected) || rank(p) - rank(q));
   $('attendees').replaceChildren(...attendees.map(a => {
@@ -168,7 +173,7 @@ function render(m) {
         : !a.connected ? []
         : [iconButton(MIC, T.callOn, () => session.command('call_on', a.device), 'mic')]),
       ...(a.connected ? [iconButton(DOTS, T.more, e => openRowMenu(e.currentTarget, a), 'row-more')] : []),
-    ], undefined, a.partHolder ? T.part : '');
+    ], undefined, partTag(a));
     li.classList.toggle('offline', !a.connected);
     li.classList.toggle('live', !!a.live);
     li.classList.toggle('raised', raised);
@@ -180,17 +185,31 @@ function render(m) {
 // Whoever has the floor, at the top of the card: their name and Done.
 function speakerRow(a) {
   const li = row(a.name, countLabel(a), [button(T.done, () => session.command('done', a.device), 'danger')],
-                 undefined, a.partHolder ? T.part : '');
+                 undefined, partTag(a));
   li.classList.add('live');
   return li;
 }
 
-// The ⋯ menu of a line: part-holder on or off, and remove.
+// Part-holders (any number) are prepared; up to two of them are the next participants.
+const partTag = a => (a.partHolder ? T.part : '');
+
+// A next participant, in the card: "Next" (camera open), then "On air" with their scene.
+function nextRow(a) {
+  const li = row(a.name, countLabel(a), [iconButton(DOTS, T.more, e => openRowMenu(e.currentTarget, a), 'row-more')],
+                 undefined, a.onStage ? T.onAir : T.nextTag);
+  li.classList.toggle('live', !!a.onStage);
+  return li;
+}
+
+// The ⋯ menu of a line: part-holder on or off (two at most, one per video slot), and remove.
 function openRowMenu(anchor, a) {
   const menu = $('row-menu');
   const item = (label, onClick, cls = '') => button(label, () => { closeRowMenu(); onClick(); }, cls);
+  const nextFull = ((lastView && lastView.next) || []).length >= 2;
   menu.replaceChildren(
     item(a.partHolder ? T.notPartHolder : T.partHolder, () => session.command('set_part_holder', a.device, !a.partHolder)),
+    ...(a.nextSlot ? [item(T.notNext, () => session.command('set_next', a.device, false))]
+      : a.partHolder && !nextFull ? [item(T.next, () => session.command('set_next', a.device, true))] : []),
     item(T.remove, () => { if (confirm(fill(T.confirmRemove, { n: a.name }))) session.command('remove', a.device); }, 'danger-text'),
   );
   menu.hidden = false;
@@ -274,6 +293,8 @@ document.addEventListener('pointerdown', () => {
 }, { once: true });
 
 $('lower-all').addEventListener('click', () => session.command('lower_all_hands'));
+$('end-part').addEventListener('click', () => session.command('end_part'));
+$('show-part').addEventListener('click', () => session.command('show_part'));
 
 // Before the meeting: a countdown to the start (on the hall's clock, not the phone's).
 let startsAt = 0, clockOffset = 0;

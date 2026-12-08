@@ -17,6 +17,7 @@ from solin.styles.icons import (
     ICON_FOLDER_LINK,
     ICON_GRIP,
     ICON_IMAGE,
+    ICON_PEOPLE,
     ICON_MARKER,
     ICON_MEDIA_TRIM,
     ICON_MORE_VERT,
@@ -49,6 +50,8 @@ def playlist_media_badge(media_type: str) -> str:
         return QCoreApplication.translate("PlaylistPanel", "Image")
     if media_type == "audio":
         return QCoreApplication.translate("PlaylistPanel", "Audio")
+    if media_type == "part":
+        return QCoreApplication.translate("PlaylistPanel", "Part")
     return QCoreApplication.translate("PlaylistPanel", "Video")
 
 
@@ -156,6 +159,7 @@ PLAYLIST_ICON_SVGS = {
     "media_image":    ICON_IMAGE,
     "media_audio":    ICON_MUSIC,
     "media_video":    ICON_VIDEO,
+    "media_part":     ICON_PEOPLE,
 }
 
 

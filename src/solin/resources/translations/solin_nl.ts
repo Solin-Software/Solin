@@ -4585,6 +4585,11 @@ De huidige indeling en bestanden blijven behouden. Openstaande wijzigingen van d
             <numerusform>%n media-items</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Programmaonderdeel</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6473,6 +6478,11 @@ De huidige indeling en bestanden blijven behouden. Openstaande wijzigingen van d
         <source>Remote participant %1</source>
         <translation>Deelnemer op afstand %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Programmaonderdeel</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7747,6 +7757,16 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Twee deelnemers op afstand</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Instellen als programmaonderdeel</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Programmaonderdeel verwijderen</translation>
     </message>
 </context>
 <context>
@@ -11029,6 +11049,11 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <source>Add marker</source>
         <translation>Markering toevoegen</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Programmaonderdeel...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12489,6 +12514,39 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Van ‘%1’ kon geen afbeelding worden gemaakt. Probeer het opnieuw met Afbeelding vernieuwen.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Titel van programmaonderdeel:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>Bijv.: Bijbellezing</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Nieuw programmaonderdeel</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Volgende deelnemers (gehoste vergadering)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Als je het programmaonderdeel projecteert, wordt deze scène getoond op de projectie en de virtuele camera.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Toont:</translation>
     </message>
 </context>
 </TS>

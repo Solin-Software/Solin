@@ -1770,6 +1770,29 @@ def test_playback_events_are_forwarded_without_changing_engine_health(request, s
         cleanup.close()
 
 
+def test_meeting_audio_levels_are_forwarded_without_an_engine_error(request) -> None:
+    from solin.core.scenes.engine import MeetingAudioLevelsEvent
+
+    engine = _Engine()
+    cleanup = ExitStack()
+    _documents, _runtime, controller = _runtime_controller(
+        request, engine, _Projection(), request_ids=(), cleanup=cleanup,
+    )
+    try:
+        controller.start_engine()
+        assert engine.listener is not None
+        events: list[SceneEngineEvent] = []
+        controller.engine_event.connect(events.append)
+        event = MeetingAudioLevelsEvent(hall_db=-24.0, program_db=-18.0, gain_db=6.0)
+
+        engine.listener(event)
+
+        assert events == [event]
+        assert controller.last_engine_error_code == ""
+    finally:
+        cleanup.close()
+
+
 def test_source_health_is_retained_until_ready_or_stopped(request) -> None:
     engine = _Engine()
     _documents, runtime, controller = _runtime_controller(
@@ -6372,3 +6395,39 @@ def test_windows_custom_size_alias_queries_current_selector_once(request, monkey
     assert queried.formats[0] in controller.local_cameras.devices[0].formats
     assert controller.query_local_camera_modes("USB-DEVICE", 800, 600).result() == first.result()
     assert len(engine.mode_calls) == 1
+
+
+def test_a_part_scene_takes_both_outputs_and_leaving_it_puts_them_back(request) -> None:
+    documents, runtime, controller = _runtime_controller(request, _Engine(), _Projection(), request_ids=())
+    projection, program = BusId.MEDIA_WINDOWS, BusId.VIRTUAL_CAMERA
+    runtime.select_scene(projection, CAMERA_SCENE_ID)
+    runtime.take_scene(program, CONTENT_CAMERA_PIP_SCENE_ID)  # the program pinned by hand
+    documents.set_scene_part(NO_SIGNAL_SCENE_ID, True)
+    assert controller.document.scene(NO_SIGNAL_SCENE_ID).part
+
+    # Clicked on the projection only: both outputs take the part scene.
+    controller.select_scene(projection, NO_SIGNAL_SCENE_ID)
+    assert [runtime.state.output(bus).base_scene_id for bus in DELIVERY_BUSES] == [NO_SIGNAL_SCENE_ID] * 2
+
+    # Another scene on the program: the projection goes back too, in its earlier mode.
+    controller.select_scene(program, CAMERA_SCENE_ID)
+    assert runtime.state.output(program).base_scene_id == CAMERA_SCENE_ID
+    assert runtime.state.output(projection).base_scene_id == CAMERA_SCENE_ID
+    assert runtime.state.output(projection).mode is OutputMode.AUTO
+
+    # Back to the part, and this time leaving from the projection: the program returns pinned.
+    controller.select_scene(program, NO_SIGNAL_SCENE_ID)
+    controller.select_scene(projection, CONTENT_SCENE_ID)
+    assert runtime.state.output(program).base_scene_id == CAMERA_SCENE_ID
+    assert runtime.state.output(projection).base_scene_id == CONTENT_SCENE_ID
+
+
+def test_scene_part_flag_round_trips_and_stays_out_of_ordinary_scenes() -> None:
+    from solin.core.scenes.model import SceneDefinition
+
+    plain = SceneDefinition(id="s1", name="Camera")
+    part = replace(plain, part=True)
+    assert "part" not in plain.to_record()
+    assert part.to_record()["part"] is True
+    assert SceneDefinition.from_record(part.to_record()).part is True
+    assert SceneDefinition.from_record(plain.to_record()).part is False

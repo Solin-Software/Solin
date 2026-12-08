@@ -46,8 +46,10 @@ MAX_PENDING_STAFF = 20
 # Someone whose connection dropped still counts for this long (a bad network, a reload).
 RECONNECT_GRACE_S = 180.0
 # What a moderator may do: the operator's power over people, nothing else.
+# Next participants at once: one scene video slot each (solin.core.hosted_meeting.participant_video).
+PART_SLOTS = 2
 MODERATOR_COMMANDS = frozenset({"admit", "admit_all", "remove", "call_on", "done", "lower_hand", "lower_all_hands",
-                                "lock_mics", "set_part_holder"})
+                                "lock_mics", "set_part_holder", "set_next", "show_part", "end_part"})
 
 
 class AttendeeState(StrEnum):
@@ -114,6 +116,8 @@ class Attendee:
     hand_value: Any = None      # the client's raisehand value currently counted as raised
     hand_lowered: Any = None    # a value the hall lowered: ignored until the client sends a new one
     live: bool = False  # the operator called on them (microphone open)
+    next_slot: int = 0  # a next participant's scene video slot (1 or 2): their camera is open; 0 otherwise
+    on_stage: bool = False  # a next participant whose slot is in a scene on air: microphone open too
 
     @property
     def connected(self) -> bool:
@@ -178,6 +182,9 @@ class MeetingCore:
         self._by_galene: dict[str, str] = {}
         self.mics_locked = True
         self.ended = False
+        self.stage_slots: frozenset[int] = frozenset()  # video slots in the scenes on air
+        self.parts_ended = 0  # "End part" presses: the hall takes the participants' scene off air
+        self.parts_shown = 0  # "Show part" presses: the hall puts the participants' scene on air
         self.official_count: dict[str, Any] | None = None
 
     # ── password ──────────────────────────────────────────────────────────
@@ -252,7 +259,7 @@ class MeetingCore:
         return self._authenticate(device_id, secret) is not None
 
     def _permissions(self, attendee: Attendee) -> tuple[str, ...]:
-        return PRESENT if attendee.part_holder else OBSERVE
+        return PRESENT if attendee.next_slot else OBSERVE
 
     def _token(self, attendee: Attendee) -> str:
         return self._mint(attendee.name, self._permissions(attendee))
@@ -266,6 +273,7 @@ class MeetingCore:
         attendee.state = AttendeeState.ADMITTED
         attendee.admitted_at = self._clock()
         self._effects.notify(device_id, {"type": "admitted", "token": self._token(attendee), "name": attendee.name})
+        self._update_stage(attendee)
         self._effects.changed()
         return True
 
@@ -280,6 +288,7 @@ class MeetingCore:
         attendee.state = AttendeeState.REMOVED
         attendee.hand_raised_at = None
         attendee.live = False
+        attendee.part_holder, attendee.next_slot, attendee.on_stage = False, 0, False
         self._effects.notify(device_id, {"type": "removed"})
         for galene_id in list(attendee.galene_ids):
             self._effects.kick(galene_id, "Removed from the meeting")
@@ -299,19 +308,118 @@ class MeetingCore:
         return True
 
     def set_part_holder(self, device_id: str, part_holder: bool) -> bool:
+        """Part-holders (any number) have a part in the program; it only prepares their device.
+
+        Up to two of them are then made the next participants (:meth:`set_next`).
+        """
         attendee = self.attendees.get(device_id)
         if attendee is None or attendee.state is AttendeeState.REMOVED or attendee.part_holder == part_holder:
             return False
         attendee.part_holder = part_holder
+        if not part_holder:
+            self._clear_next(attendee)
         if attendee.state is AttendeeState.ADMITTED:
-            for galene_id in attendee.galene_ids:
-                if part_holder:
-                    self._effects.present(galene_id)
-                elif not attendee.live and self.mics_locked:
-                    self._effects.unpresent(galene_id)
             self._effects.notify(device_id, {"type": "part_holder", "value": part_holder})
         self._effects.changed()
         return True
+
+    def set_next(self, device_id: str, value: bool) -> bool:
+        """Next participant (two at most): their camera opens now, in scene video slot 1 or 2,
+        so it is ready when a scene showing the slot goes on air (then the microphone opens too).
+        """
+        attendee = self.attendees.get(device_id)
+        if attendee is None or attendee.state is not AttendeeState.ADMITTED or bool(attendee.next_slot) == value:
+            return False
+        if value:
+            taken = {a.next_slot for a in self.attendees.values()}
+            free = [slot for slot in range(1, PART_SLOTS + 1) if slot not in taken]
+            if not free:
+                return False
+            attendee.part_holder = True
+            attendee.next_slot = free[0]
+            self._effects.notify(device_id, {"type": "part_holder", "value": True})
+            self._effects.notify(device_id, {"type": "next", "value": True, "slot": attendee.next_slot})
+            self._sync_present(attendee)
+            self._update_stage(attendee)
+        else:
+            self._clear_next(attendee)
+        self._effects.changed()
+        return True
+
+    def show_part(self) -> bool:
+        """Put the part on air: the hall takes the scene matching the next participants
+        (``partsShown``) on the projection and the program."""
+
+        if not any(a.next_slot for a in self._admitted()):
+            return False
+        self.parts_shown += 1
+        self._effects.changed()
+        return True
+
+    def move_next(self, device_id: str, slot: int) -> bool:
+        """A next participant changes video slot (a one-person scene showing the other slot)."""
+
+        attendee = self.attendees.get(device_id)
+        if (attendee is None or not attendee.next_slot or not isinstance(slot, int) or isinstance(slot, bool)
+                or not 1 <= slot <= PART_SLOTS or attendee.next_slot == slot
+                or any(a.next_slot == slot for a in self.attendees.values())):
+            return False
+        attendee.next_slot = slot
+        self._effects.notify(device_id, {"type": "next", "value": True, "slot": slot})
+        attendee.on_stage = slot in self.stage_slots
+        self._effects.notify(device_id, {"type": "on_stage", "value": attendee.on_stage, "slot": slot})
+        self._effects.changed()
+        return True
+
+    def end_part(self) -> int:
+        """The part is over: the next participants close camera and microphone and are no
+        longer part-holders; the hall takes their scene off air (``partsEnded``)."""
+
+        ended = [a for a in self._admitted() if a.next_slot]
+        for attendee in ended:
+            self._clear_next(attendee)
+            attendee.part_holder = False
+            self._effects.notify(attendee.device_id, {"type": "part_holder", "value": False})
+        self.parts_ended += 1
+        self._effects.changed()
+        return len(ended)
+
+    def _clear_next(self, attendee: Attendee) -> None:
+        if not attendee.next_slot:
+            return
+        attendee.next_slot = 0
+        attendee.on_stage = False
+        self._sync_present(attendee)
+        self._effects.notify(attendee.device_id, {"type": "next", "value": False, "slot": 0})
+
+    def set_stage_slots(self, slots: Iterable[int]) -> None:
+        """The video slots shown by the scenes on air: their next participants speak."""
+
+        stage = frozenset(int(slot) for slot in slots)
+        if stage == self.stage_slots:
+            return
+        self.stage_slots = stage
+        for attendee in self._admitted():
+            self._update_stage(attendee)
+        self._effects.changed()
+
+    def _update_stage(self, attendee: Attendee) -> None:
+        on_stage = (bool(attendee.next_slot) and attendee.state is AttendeeState.ADMITTED
+                    and attendee.next_slot in self.stage_slots)
+        if on_stage == attendee.on_stage:
+            return
+        attendee.on_stage = on_stage
+        self._effects.notify(attendee.device_id, {"type": "on_stage", "value": on_stage, "slot": attendee.next_slot})
+
+    def _should_present(self, attendee: Attendee) -> bool:
+        return bool(attendee.next_slot) or attendee.live or not self.mics_locked
+
+    def _sync_present(self, attendee: Attendee) -> None:
+        if attendee.state is not AttendeeState.ADMITTED:
+            return
+        present = self._should_present(attendee)
+        for galene_id in attendee.galene_ids:
+            (self._effects.present if present else self._effects.unpresent)(galene_id)
 
     def lock_mics(self, locked: bool) -> None:
         """Locked (during the meeting): only called-on commenters and part-holders speak."""
@@ -320,7 +428,7 @@ class MeetingCore:
             return
         self.mics_locked = locked
         for attendee in self._admitted():
-            if attendee.part_holder or attendee.live:
+            if attendee.next_slot or attendee.live:
                 continue
             for galene_id in attendee.galene_ids:
                 (self._effects.unpresent if locked else self._effects.present)(galene_id)
@@ -330,15 +438,9 @@ class MeetingCore:
         attendee = self.attendees.get(device_id)
         if attendee is None or attendee.state is not AttendeeState.ADMITTED or not attendee.connected:
             return False
-        for other in self._admitted():
-            if other.live and other.device_id != device_id:
-                self.done(other.device_id)
+        # Several people may comment at once: the others keep the floor and their hands.
         attendee.live = True
         self._lower(attendee)
-        # Whoever is given the floor, the other raised hands are lowered too.
-        for other in self.hands():
-            self._lower(other)
-            self._effects.notify(other.device_id, {"type": "hand_lowered"})
         for galene_id in attendee.galene_ids:
             self._effects.present(galene_id)
         self._effects.notify(device_id, {"type": "called_on"})
@@ -350,7 +452,7 @@ class MeetingCore:
         if attendee is None or not attendee.live:
             return False
         attendee.live = False
-        if not attendee.part_holder and self.mics_locked:
+        if not self._should_present(attendee):
             for galene_id in attendee.galene_ids:
                 self._effects.unpresent(galene_id)
         self._effects.notify(device_id, {"type": "done"})
@@ -541,13 +643,13 @@ class MeetingCore:
         if name == "lock_mics":
             self.lock_mics(bool(args[0]) if args else True)
             return True
-        if name in ("admit_all", "lower_all_hands"):
+        if name in ("admit_all", "lower_all_hands", "show_part", "end_part"):
             getattr(self, name)()
             return True
-        if name == "set_part_holder":
+        if name in ("set_part_holder", "set_next"):
             if len(args) != 2 or not isinstance(args[0], str):
                 return False
-            return self.set_part_holder(args[0], bool(args[1]))
+            return bool(getattr(self, name)(args[0], bool(args[1])))
         if len(args) != 1 or not isinstance(args[0], str):
             return False
         return bool(getattr(self, name)(args[0]))
@@ -603,7 +705,7 @@ class MeetingCore:
         """Who was admitted, so a restarted Solin lets them straight back in."""
 
         return [{"device": a.device_id, "secret": a.secret_hash, "name": a.name, "count": a.count,
-                 "partHolder": a.part_holder}
+                 "partHolder": a.part_holder, "nextSlot": a.next_slot}
                 for a in self.attendees.values() if a.state is AttendeeState.ADMITTED]
 
     def restore_admitted(self, rows: Iterable[Any]) -> int:
@@ -615,11 +717,15 @@ class MeetingCore:
             device_id, secret, name = str(row.get("device") or ""), str(row.get("secret") or ""), clean_name(
                 str(row.get("name") or ""))
             count = clean_count(row.get("count"))
+            slot = row.get("nextSlot")
+            taken = {a.next_slot for a in self.attendees.values()}
+            if not isinstance(slot, int) or isinstance(slot, bool) or not 1 <= slot <= PART_SLOTS or slot in taken:
+                slot = 0
             if not device_id or len(secret) != 64 or not name or count is None or device_id in self.attendees:
                 continue
             self.attendees[device_id] = Attendee(
                 device_id=device_id, name=name, secret_hash=secret, count=count, state=AttendeeState.ADMITTED,
-                requested_at=now, admitted_at=now, part_holder=bool(row.get("partHolder")), disconnected_at=now,
+                requested_at=now, admitted_at=now, part_holder=bool(row.get("partHolder")) or bool(slot), next_slot=slot, disconnected_at=now,
             )
             restored += 1
         if restored:
@@ -651,7 +757,7 @@ class MeetingCore:
         self._by_galene[user.id] = device_id
         attendee.galene_ids.add(user.id)
         attendee.disconnected_at = None
-        should_present = attendee.part_holder or attendee.live or not self.mics_locked
+        should_present = self._should_present(attendee)
         if new_client and should_present != user.present:
             (self._effects.present if should_present else self._effects.unpresent)(user.id)
         elif not should_present and user.present:
@@ -695,6 +801,7 @@ class MeetingCore:
             return {
                 "device": a.device_id, "name": a.name, "state": a.state.value, "count": a.count,
                 "connected": a.connected, "live": a.live, "partHolder": a.part_holder,
+                "nextSlot": a.next_slot, "onStage": a.on_stage,
                 "hand": a.hand_raised_at is not None,
             }
 
@@ -711,7 +818,11 @@ class MeetingCore:
             "hands": [row(a) for a in self.hands()],
             "connected": sum(1 for a in admitted if a.connected),
             **self.totals(),
-            "live": next((a.device_id for a in admitted if a.live), ""),
+            "live": [a.device_id for a in admitted if a.live],
+            "next": [row(a) for a in sorted((a for a in admitted if a.next_slot), key=lambda a: a.next_slot)],
+            "stageSlots": sorted(self.stage_slots),
+            "partsEnded": self.parts_ended,
+            "partsShown": self.parts_shown,
             "staffRequests": [{"device": m.device_id, "name": m.name, "role": m.role.value} for m in pending],
             "staff": self._staff_rows(),
             "approvedDevices": [{"device": d.device_id, "name": d.name, "role": d.role.value,

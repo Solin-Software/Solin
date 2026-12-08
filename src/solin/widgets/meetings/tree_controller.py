@@ -35,6 +35,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QDesktopServices, QImage, QPixmap
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QDialog
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from ...core.media.cache import MediaCacheManager
 from ...core.media.destinations import create_media_destination_request
 from ...core.i18n.strings import tr_document_page_title, tr_item_count
@@ -111,6 +112,7 @@ from ...core.meetings.canonical_restore import (
 from ...core.meetings.media_nodes import (
     create_jw_media_node,
     create_manual_media_node,
+    create_part_media_node,
     create_playlist_media_node,
     meeting_media_from_ref,
     media_ref_title,
@@ -1455,7 +1457,7 @@ class MeetingTreeController(QObject):
             linked_source = str(node.get("linked_folder_source") or "")
             path = self._url_for_node(node)
             return bool(
-                linked_source and path and not path.startswith(("http://", "https://"))
+                linked_source and path and not path.startswith(NON_FILE_URL_PREFIXES)
                 and folder_resource_key(linked_source) == folder_key
                 and folder_resource_key(Path(path).parent) == folder_key
                 and file_resource_key(path) not in present
@@ -2405,6 +2407,23 @@ class MeetingTreeController(QObject):
         if paths:
             self.add_files(paths)
 
+    @Slot()
+    def newPartClicked(self):  # noqa: N802 - QML API
+        """Add a Part row: projecting it takes a scene (or the hosted meeting's next
+        participants) on the projection and the virtual camera."""
+        from ...core.playlists import part_items
+        from ..playlist.dialogs import PartDialog
+
+        dlg = PartDialog(part_items.scene_choices(), parent=self.parent())
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.get_name():
+            return
+        self.add_part(dlg.get_name(), dlg.scene_id())
+
+    def add_part(
+        self, title: str, scene_id: str = "", list_id: str = "root", insert_index: int = _BIG_INDEX
+    ) -> bool:
+        return self._insert_nodes(list_id or "root", insert_index, [create_part_media_node(title, scene_id)])
+
     @Slot(bool)
     def setSyncEnabled(self, enabled: bool) -> None:
         if (
@@ -2476,7 +2495,7 @@ class MeetingTreeController(QObject):
             url = QUrl(source)
             if url.isLocalFile():
                 source = url.toLocalFile()
-            elif source.startswith(("http://", "https://")):
+            elif source.startswith(NON_FILE_URL_PREFIXES):
                 continue
             if source and Path(source).resolve().is_relative_to(resolved):
                 return True
@@ -4725,7 +4744,7 @@ class MeetingTreeController(QObject):
     def _canonical_media_recovery_key(self, node: Node) -> tuple[str, str]:
         source = self._url_for_node(node)
         source_key = str(node.get("meeting_source_key") or node.get("id") or "")
-        if source and not source.startswith(("http://", "https://")):
+        if source and not source.startswith(NON_FILE_URL_PREFIXES):
             for parent in Path(source).parents:
                 if parent.name.startswith("x_"):
                     return os.path.normcase(os.path.abspath(parent)), source

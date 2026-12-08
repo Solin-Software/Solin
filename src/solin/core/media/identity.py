@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Generic, Hashable, TypeVar
 from urllib.parse import urlsplit, urlunsplit
 
+from solin.core.media.virtual_sources import is_virtual_source
 from solin.core.jw.identifiers import is_jw_url
 from solin.core.media.formats import MediaKind, media_kind_from_path
 from solin.core.media.jw_reference import parse_jw_media_reference
@@ -321,6 +322,8 @@ PLAYLIST_MEDIA_OCCURRENCES = MediaOccurrencePolicy(frozenset({MediaKind.VIDEO}))
 
 
 def media_identity(record: Mapping[str, Any]) -> MediaIdentity | None:
+    if any(is_virtual_source(_text(record.get(key))) for key in ("url", "file_path")):
+        return None  # a Part item: many may show the same scene, none is a duplicate
     locations = tuple(
         dict.fromkeys(
             normalized

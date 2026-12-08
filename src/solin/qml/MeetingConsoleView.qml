@@ -234,6 +234,8 @@ Rectangle {
         property color nameColor: appTheme.textPrimary
         property bool bold: false
         property bool partHolder: false
+        property string tag: partHolder ? qsTr("Part") : ""   // the badge after the name
+        property color tagColor: appTheme.textMuted
         property int count: -1          // -1: no count column; 0: "already counted", left blank
         property bool last: false
         default property alias actions: personActions.data
@@ -249,10 +251,10 @@ Rectangle {
                 text: personRow.name; color: personRow.nameColor; font.pixelSize: 14; font.bold: personRow.bold
             }
             Rectangle {
-                visible: personRow.partHolder
+                visible: personRow.tag !== ""
                 implicitWidth: partText.implicitWidth + 12; implicitHeight: 18; radius: 9
                 color: Qt.rgba(1, 1, 1, 0.1)
-                Text { id: partText; anchors.centerIn: parent; text: qsTr("Part"); color: appTheme.textMuted; font.pixelSize: 11; font.bold: true }
+                Text { id: partText; anchors.centerIn: parent; text: personRow.tag; color: personRow.tagColor; font.pixelSize: 11; font.bold: true }
             }
             RowLayout { id: personActions; spacing: 6 }
             Text {
@@ -743,25 +745,63 @@ Rectangle {
         // delegates, a pressed button and an open ⋯ menu survive it.
         Rectangle {
             id: commentingCard
-            readonly property var speaker: snap.speaker || null
+            readonly property var speakers: snap.speakers || []
+            readonly property var nextUp: snap.next || []   // next participants (two at most)
             Layout.fillWidth: true
-            visible: root.live && (!!speaker || (meeting && meeting.hands.count > 0))
+            visible: root.live && (speakers.length > 0 || nextUp.length > 0 || (meeting && meeting.hands.count > 0))
             color: appTheme.surface; radius: 12; border.color: appTheme.border_
             implicitHeight: cardColumn.implicitHeight + 24
             ColumnLayout {
                 id: cardColumn
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
                 spacing: 0
-                Eyebrow { Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 6; text: commentingCard.speaker ? qsTr("Commenting") : qsTr("Raised hands") }
-                PersonRow {
-                    visible: !!commentingCard.speaker
-                    name: commentingCard.speaker ? commentingCard.speaker.name : ""
-                    nameColor: "#3fae62"; bold: true
-                    count: commentingCard.speaker ? commentingCard.speaker.count : -1
-                    last: !meeting || meeting.hands.count === 0
+                Eyebrow { Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 6; text: commentingCard.speakers.length > 0 ? qsTr("Commenting")
+                                                                               : commentingCard.nextUp.length > 0 ? qsTr("Part")
+                                                                               : qsTr("Raised hands") }
+                // The next participants: their camera is open (in the scene's participant slot
+                // 1 or 2); "On air" while that scene is shown, and then their microphone too.
+                Repeater {
+                    model: commentingCard.nextUp
+                    PersonRow {
+                        name: modelData.name
+                        bold: !!modelData.onStage
+                        tag: modelData.onStage ? qsTr("On air") : qsTr("Next")
+                        tagColor: modelData.onStage ? "#3fae62" : appTheme.textMuted
+                        count: modelData.count
+                        last: index === commentingCard.nextUp.length - 1
+                        IconButton { glyph: "dots"; faded: true; tip: qsTr("More"); onClicked: nextMenu.popup() }
+                        Menu {
+                            id: nextMenu
+                            MenuItem { text: qsTr("Not next"); onTriggered: meeting.setNext(modelData.device, false) }
+                        }
+                    }
+                }
+                // Show part: the scene with one or two participant boxes (matching how many are
+                // next) on the projection and the virtual camera. End part: back to before.
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 8; Layout.bottomMargin: 8
+                    visible: commentingCard.nextUp.length > 0
+                    spacing: 8
                     ActionButton {
-                        text: qsTr("Done"); danger: true
-                        onClicked: meeting.done(commentingCard.speaker.device)
+                        visible: !snap.nextOnAir
+                        text: qsTr("Show part"); primary: true
+                        onClicked: meeting.showPart()
+                    }
+                    ActionButton { text: qsTr("End part"); danger: true; onClicked: meeting.endPart() }
+                }
+                // Several people may have the floor at once.
+                Repeater {
+                    model: commentingCard.speakers
+                    PersonRow {
+                        name: modelData.name
+                        nameColor: "#3fae62"; bold: true
+                        partHolder: !!modelData.partHolder
+                        count: modelData.count
+                        last: index === commentingCard.speakers.length - 1 && (!meeting || meeting.hands.count === 0)
+                        ActionButton {
+                            text: qsTr("Done"); danger: true
+                            onClicked: meeting.done(modelData.device)
+                        }
                     }
                 }
                 Repeater {
@@ -805,13 +845,20 @@ Rectangle {
                     model: meeting ? meeting.attendees : null
                     PersonRow {
                         width: attendanceColumn.width
-                        visible: model.connected && !model.hand && !model.live
+                        visible: model.connected && !model.hand && !model.live && !model.nextSlot
                         name: model.name; count: model.count; partHolder: model.partHolder
                         IconButton { glyph: "mic"; outlined: true; tip: qsTr("Call on"); onClicked: meeting.callOn(model.device) }
                         IconButton { glyph: "dots"; faded: true; tip: qsTr("More"); onClicked: personMenu.popup() }
                         Menu {
                             id: personMenu
-                            MenuItem { text: model.partHolder ? qsTr("Not a part-holder") : qsTr("Part-holder (camera)"); onTriggered: meeting.setPartHolder(model.device, !model.partHolder) }
+                            MenuItem { text: model.partHolder ? qsTr("Not a part-holder") : qsTr("Part-holder"); onTriggered: meeting.setPartHolder(model.device, !model.partHolder) }
+                            // Two next participants at most: one per participant slot of the scenes.
+                            MenuItem {
+                                text: qsTr("Next participant (camera on)")
+                                visible: model.partHolder; height: visible ? implicitHeight : 0
+                                enabled: (snap.nextCount || 0) < 2
+                                onTriggered: meeting.setNext(model.device, true)
+                            }
                             MenuItem { text: qsTr("Rename…"); onTriggered: { root.renameDevice = model.device; renameField.text = model.name; renameDialog.open() } }
                             MenuItem { text: qsTr("Remove from meeting"); onTriggered: meeting.remove(model.device) }
                         }
@@ -843,7 +890,7 @@ Rectangle {
         GridLayout {
             Layout.fillWidth: true
             visible: root.live
-            columns: root.compact ? 1 : 3
+            columns: root.compact ? 1 : 2
             rowSpacing: 6
             // Hall (after the leveler) and the whole meeting sound attendees hear.
             ColumnLayout {
@@ -877,10 +924,9 @@ Rectangle {
                     }
                 }
             }
-            Item { Layout.fillWidth: true }
+            // Centred under the meters when narrow; at the right edge when wide.
+            Item { Layout.fillWidth: true; visible: root.compact }
             }
-            // Balances the meters so the count stays centred.
-            Item { visible: !root.compact && meters.visible; Layout.preferredWidth: meters.implicitWidth }
         }
 
         Item { Layout.fillHeight: true; visible: !root.live }

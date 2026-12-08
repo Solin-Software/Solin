@@ -15,6 +15,14 @@ from ..playlists.items import (
     create_playlist_item,
     looks_like_filename_title,
 )
+from ..playlists.part_items import (
+    PART_MIME_TYPE,
+    PART_TYPE,
+    create_part_item,
+    is_part_url,
+    part_scene_id,
+    part_url,
+)
 from .models import MeetingMedia, media_type_for_mime_type
 from .tree_types import Node, new_node_id
 
@@ -110,6 +118,8 @@ def playlist_item_from_meeting_node(node: Node, *, url: str) -> PlaylistMediaIte
 
     ref = node.get("media_ref") or {}
     title = clean_media_title(str(node.get("title") or media_ref_title(ref)))
+    if is_part_url(str(ref.get("file_path") or "")):
+        return create_part_item(title, part_scene_id(str(ref.get("file_path"))))
     media_type = str(node.get("media_type") or "").lower()
     if media_type not in {"image", "audio", "video"}:
         mime_type = str(ref.get("mime_type") or "")
@@ -183,6 +193,43 @@ def create_manual_media_node(
         "meeting_generated": False,
     }
     return node
+
+
+def create_part_media_node(
+    title: str,
+    scene_id: str = "",
+    *,
+    node_id_factory: Callable[[], str] = new_node_id,
+) -> Node:
+    """A Part row in a meeting: projecting it takes a scene (or the hosted meeting's
+    next participants) on the projection and the virtual camera. Its ``file_path`` is
+    the ``solin-part:`` link, which folder sync and copying leave alone like a web URL."""
+
+    display_title = clean_media_title(title) or title
+    ref = {
+        "multimedia_id": 0,
+        "mime_type": PART_MIME_TYPE,
+        "file_path": part_url(scene_id),
+        "label": display_title,
+        "caption": "",
+        "begin_ordinal": 0,
+        "key_symbol": "",
+        "track": 0,
+        "issue_tag": 0,
+        "meps_doc_id": 0,
+        "section": "",
+        "is_song": False,
+        "cbs_article_title": "",
+    }
+    return {
+        "id": node_id_factory(),
+        "type": "media",
+        "title": display_title,
+        "media_type": PART_TYPE,
+        "media_ref": ref,
+        "children": [],
+        "meeting_generated": False,
+    }
 
 
 def create_jw_media_node(

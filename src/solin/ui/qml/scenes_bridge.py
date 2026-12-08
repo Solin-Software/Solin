@@ -1089,6 +1089,18 @@ class ScenesBridge(QObject):
             self._preview_selected_scene()
 
     @Slot(str, bool)
+    def setPartScene(self, scene_id: str, enabled: bool) -> None:
+        """A part scene goes on the projection and the virtual camera together."""
+        self._run_edit(lambda: self._controller.documents.set_scene_part(scene_id, bool(enabled)))
+
+    @Slot(str, result=bool)
+    def isPartScene(self, scene_id: str) -> bool:  # noqa: N802 - QML API
+        try:
+            return self._controller.document.scene(scene_id).part
+        except StopIteration:
+            return False
+
+    @Slot(str, bool)
     def setMediaScene(self, scene_id: str, enabled: bool) -> None:
         self._run_edit(
             lambda: self._controller.documents.set_program_media_scene(
@@ -2548,6 +2560,8 @@ class ScenesBridge(QObject):
             roles = []
             if scene.id == media_id:
                 roles.append(self.tr("Media"))
+            if scene.part:
+                roles.append(self.tr("Part"))
             if scene.id == live_id:
                 roles.append(self.tr("Live"))
             override = self._scene_transition_override(scene.id)

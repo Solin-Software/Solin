@@ -236,22 +236,35 @@ def test_part_holder_camera_reaches_the_hall_and_not_the_attendees(meeting, chro
             report["bruno_mic_asked"] = await bruno.evaluate("[asked.has('microphone'), asked.has('camera'), upMic === null]")
 
             loop = asyncio.get_running_loop()
+
+            def stage(*slots: int) -> None:
+                meeting.command("set_stage_slots", list(slots)).result(5)
+
             await loop.run_in_executor(None, lambda: meeting.command("set_part_holder", ana_device, True).result(5))
-            await ana.wait("present && partHolder && (document.getElementById('part-cam') || {hidden: true}).hidden === false")
-            # Made a part-holder: the camera permission is asked then, before going live.
-            report["ana_camera_asked"] = await ana.evaluate("asked.has('camera') && upCam === null")
-            await ana.evaluate("startMic().then(() => true)")
-            await ana.evaluate("document.getElementById('part-cam').click(); true")
-            await ana.wait("upCam !== null && upMic !== null")
+            await ana.wait("partHolder")
+            # Made a part-holder: the camera permission is asked then, and nothing opens.
+            await asyncio.sleep(1.0)
+            report["ana_before_next"] = await ana.evaluate(
+                "[asked.has('camera'), upCam === null, upMic === null, present,"
+                " document.getElementById('part-cam').hidden]")
+            # Next participant: the camera opens at once (in slot 1), the microphone does not.
+            await loop.run_in_executor(None, lambda: meeting.command("set_next", ana_device, True).result(5))
+            await ana.wait("nextSlot === 1 && upCam !== null")
+            await asyncio.sleep(0.5)
+            report["ana_next"] = await ana.evaluate(
+                "[upMic === null, document.getElementById('status-line').textContent === T.nextUp]")
             report["ana_camera"] = await ana.evaluate(
-                "(() => { const s = camStream.getVideoTracks()[0].getSettings(); return [s.width, s.height]; })()")
-            # Ana sees her own camera in a corner, and not after turning it off.
+                "(() => { const s = camStream.getVideoTracks()[0].getSettings(); return [s.width, s.height, upCam.label]; })()")
+            # Ana sees her own camera in a corner while it is open.
             await ana.wait("(v => !v.hidden && v.srcObject === camStream && v.videoWidth > 0)(document.getElementById('self-view'))")
-            await ana.evaluate("document.getElementById('part-cam').click(); true")
-            report["ana_self_view_after_off"] = await ana.evaluate(
-                "(v => [v.hidden, v.srcObject])(document.getElementById('self-view'))")
-            await ana.evaluate("document.getElementById('part-cam').click(); true")
-            await ana.wait("upCam !== null")
+            # Her scene on air: the microphone opens; off air, it closes and the camera stays.
+            await loop.run_in_executor(None, lambda: stage(1))
+            await ana.wait("onStage && upMic !== null")
+            await loop.run_in_executor(None, lambda: stage())
+            await ana.wait("!onStage && upMic === null")
+            report["ana_camera_off_air"] = await ana.evaluate("upCam !== null")
+            await loop.run_in_executor(None, lambda: stage(1))
+            await ana.wait("upMic !== null")
 
             # Bruno: Ana's voice as a hidden <audio>; the main video untouched (no program here).
             await bruno.wait("voices.size === 1")
@@ -269,14 +282,23 @@ def test_part_holder_camera_reaches_the_hall_and_not_the_attendees(meeting, chro
             await bruno.wait("live === true")
             report["bruno_live_sound"] = await bruno.evaluate(
                 "[document.getElementById('program').muted, [...voices.values()].every(a => a.muted)]")
+            # Several may comment at once: calling on Ana leaves Bruno the floor.
+            await loop.run_in_executor(None, lambda: meeting.command("call_on", ana_device).result(5))
+            await ana.wait("live === true")
+            report["both_live"] = bool(await loop.run_in_executor(None, lambda: wait_for(
+                lambda: sorted(meeting.snapshots[-1]["live"]) == sorted([ana_device, bruno_device]), 5)))
+            report["ana_live_sound"] = await ana.evaluate(
+                "[document.getElementById('program').muted, document.getElementById('live-note').textContent === T.useHeadphones]")
             await loop.run_in_executor(None, lambda: meeting.command("done", bruno_device).result(5))
             await bruno.wait("live === false")
             report["bruno_after_sound"] = await bruno.evaluate(
                 "[document.getElementById('program').muted, [...voices.values()].some(a => a.muted)]")
-            await loop.run_in_executor(None, lambda: meeting.command("call_on", ana_device).result(5))
-            await ana.wait("live === true")
-            report["ana_live_sound"] = await ana.evaluate(
-                "[document.getElementById('program').muted, document.getElementById('live-note').textContent === T.useHeadphones]")
+            # End part: camera and microphone close, the tags drop, the self view goes.
+            await loop.run_in_executor(None, lambda: meeting.command("done", ana_device).result(5))
+            await loop.run_in_executor(None, lambda: meeting.command("end_part").result(5))
+            await ana.wait("!partHolder && nextSlot === 0 && upCam === null && upMic === null")
+            report["ana_self_view_after_end"] = await ana.evaluate(
+                "(v => [v.hidden, v.srcObject])(document.getElementById('self-view'))")
             for ws in (ana_ws, bruno_ws):
                 await ws.close()
         return report
@@ -300,12 +322,15 @@ def test_part_holder_camera_reaches_the_hall_and_not_the_attendees(meeting, chro
     assert all(p[1] & 0x7F == 96 for p in packets)  # rewritten to the slot's payload type
     assert report["link_password"] == [True, ""], report
     assert report["bruno_mic_asked"] == [True, False, True], report
-    assert report["ana_camera_asked"] is True, report
+    assert report["ana_before_next"] == [True, True, True, False, True], report
+    assert report["ana_next"] == [True, True], report
+    assert report["ana_camera_off_air"] is True, report
+    assert report["both_live"] is True, report
     assert report["bruno_live_sound"] == [True, True], report
     assert report["bruno_after_sound"] == [False, False], report
     assert report["ana_live_sound"] == [False, True], report
-    assert report["ana_camera"] == [640, 360], report  # part-holder cameras go up at 360p
-    assert report["ana_self_view_after_off"] == [True, None], report
+    assert report["ana_camera"] == [640, 360, "participant-1"], report  # 360p, labelled with its slot
+    assert report["ana_self_view_after_end"] == [True, None], report
     assert report["bruno_audio"] == [{"hidden": True, "audio": 1, "video": 0}], report
     assert report["bruno_program_src"] is True, report
     assert [d["label"] for d in report["bruno_down_labels"]] == ["camera"], report  # Ana's mic only

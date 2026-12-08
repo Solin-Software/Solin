@@ -16,6 +16,7 @@ Item {
     property string contextSceneId: ""
     property string contextSceneName: ""
     property bool contextSceneMedia: false
+    property bool contextScenePart: false
     property bool contextSceneTransitionOverride: false
     property string contextSceneTransitionKind: ""
     property int contextSceneTransitionDurationMs: 0
@@ -92,6 +93,7 @@ Item {
         contextSceneId = sceneId
         contextSceneName = sceneName
         contextSceneMedia = isMediaScene
+        contextScenePart = bridge ? bridge.isPartScene(sceneId) : false
         contextSceneTransitionOverride = hasTransitionOverride
         contextSceneTransitionKind = transitionKind
         contextSceneTransitionDurationMs = transitionDurationMs
@@ -807,6 +809,15 @@ Item {
                 ? qsTr("Remove media") : qsTr("Set as media")
             onTriggered: root.bridge.setMediaScene(
                 root.contextSceneId, !root.contextSceneMedia)
+        }
+        // A part scene (a speaker, remote participants) goes on the projection and the
+        // virtual camera together, whichever output takes it.
+        ScenesMenuItem {
+            theme: root.theme
+            text: root.contextScenePart
+                ? qsTr("Remove part") : qsTr("Set as part")
+            onTriggered: root.bridge.setPartScene(
+                root.contextSceneId, !root.contextScenePart)
         }
         Menu {
             title: qsTr("Transition override")

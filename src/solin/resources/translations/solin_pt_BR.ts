@@ -4582,6 +4582,11 @@ A organização atual e os arquivos serão preservados. As alterações pendente
         <source>Video</source>
         <translation>Vídeo</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Parte</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6494,6 +6499,11 @@ A organização atual e os arquivos serão preservados. As alterações pendente
         <source>Remote participant %1</source>
         <translation>Participante remoto %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Parte</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7772,6 +7782,16 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Dois participantes remotos</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Definir como parte</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Remover parte</translation>
     </message>
 </context>
 <context>
@@ -11054,6 +11074,11 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <source>Add marker</source>
         <translation>Adicionar marcador</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Parte...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12522,6 +12547,39 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Não foi possível tirar uma imagem de “%1”. Use Atualizar imagem para tentar de novo.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Título da parte:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>Ex.: Leitura da Bíblia</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Nova parte</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Próximos participantes (reunião hospedada)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Projetar a parte mostra esta cena na projeção e na câmera virtual.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Mostra:</translation>
     </message>
 </context>
 </TS>

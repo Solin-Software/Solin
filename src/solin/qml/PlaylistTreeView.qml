@@ -113,6 +113,8 @@ Item {
             return appTheme.success
         if (mediaType === "audio")
             return appTheme.warning
+        if (mediaType === "part")
+            return "#EC4899"   // the scenes' "Remote participant" colour
         return appTheme.accent
     }
 
@@ -1810,6 +1812,7 @@ Item {
                         source: root.picon(
                             node && node.mediaType === "audio" ? "media_audio"
                             : node && node.mediaType === "image" ? "media_image"
+                            : node && node.mediaType === "part" ? "media_part"
                             : "media_video",
                             22,
                             root.iconHex(root.mediaToneColor(node ? node.mediaType : "video", false)))

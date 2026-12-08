@@ -105,6 +105,32 @@ class NameDialog(QDialog):
         return self.name_edit.text().strip()
 
 
+class PartDialog(NameDialog):
+    """A new Part item: its title and what it shows (a scene, or the meeting's next participants)."""
+
+    def __init__(self, scenes: list[tuple[str, str]], parent=None):
+        super().__init__(
+            lang=True,
+            parent=parent,
+            label=self.tr("Part title:"),
+            placeholder=self.tr("E.g.: Bible reading"),
+        )
+        self.setWindowTitle(self.tr("New Part"))
+        from PySide6.QtWidgets import QComboBox
+
+        self.scene_combo = QComboBox()
+        self.scene_combo.addItem(self.tr("Next participants (hosted meeting)"), "")
+        for scene_id, name in scenes:
+            self.scene_combo.addItem(name, scene_id)
+        self.scene_combo.setToolTip(self.tr(
+            "Projecting the part shows this scene on the projection and the virtual camera."))
+        self._name_layout.insertWidget(2, QLabel(self.tr("Shows:")))
+        self._name_layout.insertWidget(3, self.scene_combo)
+
+    def scene_id(self) -> str:
+        return str(self.scene_combo.currentData() or "")
+
+
 class LinkedFolderNameDialog(NameDialog):
     """Validate folder components inline while preserving ordinary playlist names."""
 

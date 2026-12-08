@@ -31,7 +31,7 @@ const STRINGS = {
     reconnecting: 'Connection lost — reconnecting…', ended: 'The meeting has ended. Thank you!',
     removed: 'You were removed from the meeting.', refused: 'You cannot join this meeting.',
     noMic: 'Your microphone could not be opened. Check the browser permission.',
-    micReady: 'Microphone open', connecting: 'Connecting…',
+    nextUp: 'You are next: your camera is on.', onAir: 'You are on air.', micReady: 'Microphone open', connecting: 'Connecting…',
     password: 'Meeting password', howMany: 'How many people are watching on this device, including you?',
     fewer: 'One fewer', more: 'One more', alreadyCounted: 'Already counted', needName: 'Type your name.',
     needPassword: 'Type the meeting password.', needCount: 'Type how many people are watching (1 to 20).',
@@ -53,7 +53,7 @@ const STRINGS = {
     reconnecting: 'Conexão perdida — reconectando…', ended: 'A reunião terminou. Obrigado!',
     removed: 'Você foi removido da reunião.', refused: 'Você não pode entrar nesta reunião.',
     noMic: 'Não foi possível abrir o microfone. Verifique a permissão do navegador.',
-    micReady: 'Microfone aberto', connecting: 'Conectando…',
+    nextUp: 'Você é o próximo: sua câmera está ligada.', onAir: 'Você está no ar.', micReady: 'Microfone aberto', connecting: 'Conectando…',
     password: 'Senha da reunião', howMany: 'Quantas pessoas estão assistindo neste aparelho, incluindo você?',
     fewer: 'Menos um', more: 'Mais um', alreadyCounted: 'Já fui contado', needName: 'Digite seu nome.',
     needPassword: 'Digite a senha da reunião.', needCount: 'Digite quantas pessoas estão assistindo (1 a 20).',
@@ -75,7 +75,7 @@ const STRINGS = {
     reconnecting: 'Conexión perdida — reconectando…', ended: 'La reunión ha terminado. ¡Gracias!',
     removed: 'Fue retirado de la reunión.', refused: 'No puede entrar en esta reunión.',
     noMic: 'No se pudo abrir el micrófono. Revise el permiso del navegador.',
-    micReady: 'Micrófono abierto', connecting: 'Conectando…',
+    nextUp: 'Usted es el siguiente: su cámara está encendida.', onAir: 'Está al aire.', micReady: 'Micrófono abierto', connecting: 'Conectando…',
     password: 'Contraseña de la reunión', howMany: '¿Cuántas personas están viendo en este dispositivo, incluido usted?',
     fewer: 'Uno menos', more: 'Uno más', alreadyCounted: 'Ya me contaron', needName: 'Escriba su nombre.',
     needPassword: 'Escriba la contraseña de la reunión.', needCount: 'Escriba cuántas personas están viendo (1 a 20).',
@@ -149,6 +149,9 @@ let sc = null;              // Galene ServerConnection
 let finished = false;       // ended / removed: never reconnect
 let attempt = 0, retryTimer = null, wantGalene = false;
 let present = false, partHolder = false, live = false, handRaised = false;
+// Next participant: the scene video slot (1 or 2) their camera feeds, already open;
+// on stage: a scene showing that slot is on air (the microphone opens too).
+let nextSlot = 0, onStage = false;
 let micStream = null, upMic = null, camStream = null, upCam = null;
 let wakeLock = null;
 
@@ -190,10 +193,13 @@ function onHallEvent(m) {
     case 'hand_lowered': setHand(false); break;
     case 'part_holder':
       partHolder = !!m.value;
-      if (partHolder) askPermissionEarly('camera');
+      if (partHolder) askPermissionEarly('camera');   // ready before the part starts
+      else setNext(false);
       updatePartControls();
       updateSpeakerSound();
       break;
+    case 'next': setNext(!!m.value, m.slot || 0); break;
+    case 'on_stage': setOnStage(!!m.value); break;
   }
 }
 
@@ -399,14 +405,18 @@ function connectGalene(token) {
 // Part-holders' cameras go up under their own label: the hall puts them in the
 // program, so attendees never download them separately (Galene matches a stream's
 // label first, then '').
+// Each part-holder's camera carries its slot ("participant-1"), so the hall's bridge
+// puts it in the scene box made for that slot.
 const PARTICIPANT_LABEL = 'participant';
+const participantLabel = slot => `${PARTICIPANT_LABEL}-${slot}`;
 // 360p like the program's default quality: the hall shows it in a scene box.
 const PARTICIPANT_VIDEO = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } };
 const PARTICIPANT_VIDEO_BITRATE = 500000;
 
 function requestMedia() {
   if (!sc) return;
-  sc.request({ '': $('audio-only').checked ? ['audio'] : ['audio', 'video'], [PARTICIPANT_LABEL]: [] });
+  sc.request({ '': $('audio-only').checked ? ['audio'] : ['audio', 'video'], [PARTICIPANT_LABEL]: [],
+              [participantLabel(1)]: [], [participantLabel(2)]: [] });
 }
 
 async function scheduleReconnect(now = false) {
@@ -448,7 +458,7 @@ function attachDown(stream, ms) {
     a = document.createElement('audio');
     a.autoplay = true;
     a.hidden = true;
-    a.muted = live && !partHolder;  // see updateSpeakerSound
+    a.muted = live && !onStage;  // see updateSpeakerSound
     document.body.appendChild(a);
     voices.set(stream.id, a);
   }
@@ -511,10 +521,10 @@ $('fs-hand').addEventListener('click', () => setHand(!handRaised));
 // from the hall) into its microphone. Part-holders keep hearing the hall (they may be
 // in a conversation with someone on the platform), so they are asked for headphones.
 function updateSpeakerSound() {
-  const quiet = live && !partHolder;
+  const quiet = live && !onStage;
   $('program').muted = quiet;
   for (const a of voices.values()) a.muted = quiet;
-  $('live-note').textContent = partHolder ? T.useHeadphones : T.soundPaused;
+  $('live-note').textContent = onStage ? T.useHeadphones : T.soundPaused;
 }
 function setLive(value) {
   live = value;
@@ -524,7 +534,27 @@ function setLive(value) {
   $('fs-hand').hidden = value;
   if (value) exitFullscreen();           // the "you can speak now" banner is below the video
   if (value && present) startMic();      // called on: the microphone opens by itself
-  else if (!value && !partHolder) stopMic();
+  else if (!value && !onStage) stopMic();
+  updatePartControls();
+}
+
+// Made a next participant: the camera opens now, so the hall's scene has the picture the
+// moment it goes on air; the microphone opens while that scene is on air (setOnStage).
+// No button to press for either.
+function setNext(value, slot = 0) {
+  const moved = value && nextSlot && slot !== nextSlot;
+  nextSlot = value ? slot : 0;
+  // Moved to the other box (a one-person scene): the camera goes up again under its new label.
+  if (moved && upCam) { try { upCam.close(); } catch (e) { /* ignore */ } upCam = null; }
+  if (nextSlot) { exitFullscreen(); if (present) startCam(); }
+  else { onStage = false; stopCam(); if (!live) stopMic(); updateSpeakerSound(); }
+  updatePartControls();
+}
+function setOnStage(value) {
+  onStage = value && !!nextSlot;
+  updateSpeakerSound();
+  if (onStage) { if (present) startMic(); }
+  else if (!live) stopMic();
   updatePartControls();
 }
 $('done').addEventListener('click', () => { sendEvent({ type: 'done' }); setLive(false); });
@@ -532,7 +562,7 @@ $('done').addEventListener('click', () => { sendEvent({ type: 'done' }); setLive
 function setPresent(value) {
   present = value;
   if (!value) { stopMic(); stopCam(); }
-  else if (live) startMic();
+  else { if (live || onStage) startMic(); if (nextSlot) startCam(); }
   updatePartControls();
 }
 
@@ -563,12 +593,13 @@ function stopMic() {
 }
 
 async function startCam() {
-  if (!present || !sc || upCam || !partHolder) return;
+  if (!present || !sc || upCam || !nextSlot) return;
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: PARTICIPANT_VIDEO, audio: false });
+    camStream = camStream || await navigator.mediaDevices.getUserMedia({ video: PARTICIPANT_VIDEO, audio: false });
   } catch (e) { return; }
+  if (!present || !sc || upCam || !nextSlot) return;
   upCam = sc.newUpStream();
-  upCam.label = PARTICIPANT_LABEL;
+  upCam.label = participantLabel(nextSlot);
   upCam.setStream(camStream);
   upCam.onclose = () => { upCam = null; updatePartControls(); };
   for (const t of camStream.getVideoTracks()) {
@@ -588,7 +619,9 @@ function updatePartControls() {
   // Microphone toggle: while allowed to speak without being called on (microphones
   // unlocked before/after the meeting, or a part-holder). Camera: part-holders only.
   $('part-mic').hidden = !(present && !live);
-  $('part-cam').hidden = !(present && partHolder);
+  // The camera follows "next participant" (setNext): no button for it.
+  $('part-cam').hidden = true;
+  if (nextSlot) $('status-line').textContent = onStage ? T.onAir : T.nextUp;
   $('part-mic').textContent = upMic ? T.micOff : T.micOn;
   $('part-cam').textContent = upCam ? T.cameraOff : T.cameraOn;
   // While the camera goes up, the part-holder sees it in a corner of the video.

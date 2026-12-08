@@ -4585,6 +4585,11 @@ Se conservarán la organización actual y los archivos. No se aplicarán los cam
             <numerusform>%n elementos multimedia</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Asignación</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6473,6 +6478,11 @@ Se conservarán la organización actual y los archivos. No se aplicarán los cam
         <source>Remote participant %1</source>
         <translation>Participante remoto %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Asignación</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7747,6 +7757,16 @@ Añada contenido, una cámara u otra escena.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Dos participantes remotos</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Definir como asignación</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Quitar asignación</translation>
     </message>
 </context>
 <context>
@@ -11029,6 +11049,11 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
         <source>Add marker</source>
         <translation>Añadir marcador</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Asignación...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12489,6 +12514,39 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>No se pudo tomar una imagen de «%1». Usa Actualizar imagen para volver a intentarlo.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Título de la asignación:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>Ej.: Lectura de la Biblia</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Nueva asignación</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Próximos participantes (reunión alojada)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Al proyectar la asignación se muestra esta escena en la proyección y en la cámara virtual.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Muestra:</translation>
     </message>
 </context>
 </TS>

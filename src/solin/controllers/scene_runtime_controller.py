@@ -28,6 +28,7 @@ from solin.core.scenes.engine import (
     OutputHealthEvent,
     OutputWindowTarget,
     ProgramRecordingEvent,
+    MeetingAudioLevelsEvent,
     MeetingOutputEvent,
     SceneEngine,
     SceneEngineAck,
@@ -112,6 +113,8 @@ _CATEGORY_BY_PROJECTION_TYPE = {
     "timer": ContentCategory.TIMER,
     "browser": ContentCategory.BROWSER,
     "obs_stream": ContentCategory.EXTERNAL_STREAM,
+    # A Part item: its own scene is taken by PartProjectionController; no media scene.
+    "part": ContentCategory.IDLE,
 }
 # How long past a transition's nominal duration its outgoing scene still counts
 # as on air: the engine starts it once the take is acknowledged.
@@ -332,6 +335,8 @@ class SceneRuntimeController(QObject):
             self._on_camera_devices_changed, Qt.ConnectionType.QueuedConnection,
         )
         self._automatic_media_scene_selections: dict[BusId, _AutomaticMediaSceneSelection] = {}
+        # Part scenes: what each output showed before a part scene took it (scene id, mode).
+        self._part_return: dict[BusId, tuple[str, OutputMode]] = {}
         self._last_projection_session_id = self._projection_session_id()
         self._pending_content_presentation_epoch: int | None = None
         self._last_content_playing = self.content_is_playing
@@ -531,7 +536,54 @@ class SceneRuntimeController(QObject):
         return False
 
     def select_scene(self, bus_id: BusId, scene_id: str) -> SceneRuntimeState:
-        """Take one output now; only content scenes return after the media session."""
+        """Take one output now; only content scenes return after the media session.
+
+        A part scene goes on every delivery output at once (each remembers what it showed);
+        leaving it on one output puts the others still on a part scene back as they were.
+        """
+        scene = self._documents.document.scene(scene_id)
+        if scene.part:
+            return self._select_part_scene(scene_id)
+        state = self._select_one_scene(bus_id, scene_id)
+        if self._part_return:
+            state = self._leave_part_scenes(skip=bus_id) or state
+        return state
+
+    def _is_part_scene(self, scene_id: str) -> bool:
+        try:
+            return self._documents.document.scene(scene_id).part
+        except StopIteration:
+            return False
+
+    def _select_part_scene(self, scene_id: str) -> SceneRuntimeState:
+        state = self._runtime.state
+        for bus in DELIVERY_BUSES:
+            output = state.output(bus)
+            if not self._is_part_scene(output.base_scene_id):
+                self._part_return[bus] = (output.base_scene_id, output.mode)
+        for bus in DELIVERY_BUSES:
+            state = self._select_one_scene(bus, scene_id)
+        return state
+
+    def _leave_part_scenes(self, *, skip: BusId) -> SceneRuntimeState | None:
+        state = None
+        for bus, (previous, mode) in list(self._part_return.items()):
+            if bus is skip:
+                self._part_return.pop(bus)
+                continue
+            if not self._is_part_scene(self._runtime.state.output(bus).base_scene_id):
+                self._part_return.pop(bus)  # switched by hand meanwhile: it stays
+                continue
+            self._part_return.pop(bus)
+            try:
+                self._documents.document.scene(previous)
+            except StopIteration:
+                continue
+            state = (self._select_one_scene(bus, previous) if mode is OutputMode.AUTO
+                     else self.take_scene(bus, previous))
+        return state
+
+    def _select_one_scene(self, bus_id: BusId, scene_id: str) -> SceneRuntimeState:
         self._documents.document.scene(scene_id)
         previous_selections = self._automatic_media_scene_selections.copy()
         category = content_category_for_projection(self._projection.state)
@@ -1824,6 +1876,7 @@ class SceneRuntimeController(QObject):
                 FrameEgressReadyEvent,
                 ProgramRecordingEvent,
                 MeetingOutputEvent,
+                MeetingAudioLevelsEvent,
                 MediaPlaybackEvent,
                 MediaVideoReadyEvent,
             ),
@@ -1857,7 +1910,7 @@ class SceneRuntimeController(QObject):
                     self._run_ptz_entry_actions(preparation, pending)
             return
         if isinstance(event, (FrameEgressReadyEvent, ProgramRecordingEvent, MeetingOutputEvent,
-                              MediaPlaybackEvent)):
+                              MeetingAudioLevelsEvent, MediaPlaybackEvent)):
             return
         if isinstance(event, SourceHealthEvent):
             if event.configuration_id:

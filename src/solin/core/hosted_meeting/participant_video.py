@@ -104,3 +104,56 @@ def source_settings(sdp_path: Path) -> dict[str, object]:
         "close_when_inactive": False,
         "clear_on_media_end": True,
     }
+
+
+def slots_on_air(document: object, scenes: object) -> frozenset[int]:
+    """The video slots shown by the given scenes (nested scenes included).
+
+    ``scenes`` is the scene runtime's ``applied_scenes``: ``(bus, scene id)`` pairs. The
+    editor's canvas is not on air, so only the projection and program buses count.
+    """
+
+    from solin.core.scenes.model import BusId, RemoteParticipantConfig, SceneReferenceConfig
+
+    found: set[int] = set()
+    seen: set[str] = set()
+    pending = [scene_id for bus, scene_id in (scenes or ()) if bus is not BusId.EDITOR and scene_id]
+    while pending:
+        scene_id = pending.pop()
+        if scene_id in seen:
+            continue
+        seen.add(scene_id)
+        try:
+            scene = document.scene(scene_id)  # type: ignore[attr-defined]
+        except StopIteration:
+            continue
+        for layer in scene.layers:
+            if not layer.visible:
+                continue
+            try:
+                configuration = document.source(layer.source_id).configuration  # type: ignore[attr-defined]
+            except StopIteration:
+                continue
+            if isinstance(configuration, RemoteParticipantConfig):
+                found.add(configuration.slot)
+            elif isinstance(configuration, SceneReferenceConfig):
+                pending.append(configuration.target_scene_id)
+    return frozenset(found)
+
+
+def part_scene(document: object, slots: frozenset[int]) -> tuple[str, frozenset[int]] | None:
+    """The scene for a part with these next participants' slots: ``(scene id, its slots)``.
+
+    The first scene (in the scenes' order) showing exactly those slots. For one participant,
+    failing that, the first scene showing exactly one slot, whichever it is: the participant
+    is then moved to that slot. ``None`` when no scene fits.
+    """
+
+    from solin.core.scenes.model import BusId
+
+    shown = [(scene.id, slots_on_air(document, ((BusId.VIRTUAL_CAMERA, scene.id),)))
+             for scene in document.scenes]  # type: ignore[attr-defined]
+    exact = next(((scene_id, found) for scene_id, found in shown if found and found == slots), None)
+    if exact is not None or len(slots) != 1:
+        return exact
+    return next(((scene_id, found) for scene_id, found in shown if len(found) == 1), None)

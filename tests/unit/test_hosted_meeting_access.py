@@ -231,6 +231,8 @@ def test_moderators_have_the_operators_power_over_people_only(core):
     assert core.moderator_command("m1", "lower_all_hands", [])
     assert core.moderator_command("m1", "set_part_holder", ["d1", True]) and core.attendees["d1"].part_holder
     assert core.moderator_command("m1", "set_part_holder", ["d1"]) is False
+    assert core.moderator_command("m1", "set_next", ["d1", True]) and core.attendees["d1"].next_slot == 1
+    assert core.moderator_command("m1", "end_part", []) and not core.attendees["d1"].part_holder
     assert core.moderator_command("m1", "lock_mics", [False]) and core.mics_locked is False
     assert core.moderator_command("m1", "remove", ["d1"])
     for forbidden in ("end", "rename", "approve_staff", "forget_all_devices", "take_official_count"):

@@ -142,6 +142,7 @@ type galeneMessage struct {
 	Kind             string                   `json:"kind,omitempty"`
 	ID               string                   `json:"id,omitempty"`
 	Username         *string                  `json:"username,omitempty"`
+	Label            string                   `json:"label,omitempty"`
 	Error            string                   `json:"error,omitempty"`
 	Value            json.RawMessage          `json:"value,omitempty"`
 	SDP              string                   `json:"sdp,omitempty"`
@@ -393,7 +394,7 @@ func (r *receiver) session(ctx context.Context) (joined bool, err error) {
 				_ = conn.send(galeneMessage{Type: "abort", ID: m.ID})
 				continue
 			}
-			s, err := r.newDownStream(conn, m.ID, user, m.SDP)
+			s, err := r.newDownStream(conn, m.ID, user, m.Label, m.SDP)
 			if err != nil {
 				log.Printf("stream %s from %q: %v", m.ID, user, err)
 				_ = conn.send(galeneMessage{Type: "abort", ID: m.ID})
@@ -421,11 +422,12 @@ func (r *receiver) session(ctx context.Context) (joined bool, err error) {
 
 // downStream is one stream offered by Galene (one remote participant).
 type downStream struct {
-	r    *receiver
-	conn *wsConn
-	id   string
-	user string
-	pc   *webrtc.PeerConnection
+	r     *receiver
+	conn  *wsConn
+	id    string
+	user  string
+	label string
+	pc    *webrtc.PeerConnection
 
 	mu       sync.Mutex
 	answered bool
@@ -435,12 +437,12 @@ type downStream struct {
 	closed  bool // guarded by mu
 }
 
-func (r *receiver) newDownStream(conn *wsConn, id, user, sdp string) (*downStream, error) {
+func (r *receiver) newDownStream(conn *wsConn, id, user, label, sdp string) (*downStream, error) {
 	pc, err := r.api.NewPeerConnection(*r.rtc.Load())
 	if err != nil {
 		return nil, err
 	}
-	s := &downStream{r: r, conn: conn, id: id, user: user, pc: pc}
+	s := &downStream{r: r, conn: conn, id: id, user: user, label: label, pc: pc}
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c == nil {
 			return

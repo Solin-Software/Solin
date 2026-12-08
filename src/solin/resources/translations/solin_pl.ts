@@ -4614,6 +4614,11 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
             <numerusform>%n elementów multimedialnych</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Punkt programu</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6505,6 +6510,11 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <source>Remote participant %1</source>
         <translation>Uczestnik zdalny %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Punkt programu</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7779,6 +7789,16 @@ Dodaj treść, kamerę lub inną scenę.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Dwóch uczestników zdalnych</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Ustaw jako punkt programu</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Usuń punkt programu</translation>
     </message>
 </context>
 <context>
@@ -11071,6 +11091,11 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <source>Add marker</source>
         <translation>Dodaj znacznik</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Punkt programu...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12531,6 +12556,39 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Nie udało się zrobić obrazu „%1”. Użyj opcji Odśwież obraz, aby spróbować ponownie.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Tytuł punktu programu:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>Np.: Czytanie Biblii</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Nowy punkt programu</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Następni uczestnicy (zebranie prowadzone)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Wyświetlenie punktu programu pokazuje tę scenę na projekcji i w kamerze wirtualnej.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Pokazuje:</translation>
     </message>
 </context>
 </TS>

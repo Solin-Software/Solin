@@ -225,6 +225,11 @@ class SceneDocumentService:
         scene = self._scene(scene_id)
         return self.update_scene(scene_id, replace(scene, name=name))
 
+    def set_scene_part(self, scene_id: str, part: bool) -> SceneDocument:
+        """Mark a scene as a part scene (both outputs at once), or unmark it."""
+        scene = self._scene(scene_id)
+        return self.update_scene(scene_id, replace(scene, part=bool(part)))
+
     def reorder_scene(self, scene_id: str, index: int) -> SceneDocument:
         scene = self._scene(scene_id)
         scenes = [candidate for candidate in self._document.scenes if candidate.id != scene_id]

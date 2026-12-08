@@ -4613,6 +4613,11 @@ The current organization and files will be preserved. Pending changes from the p
             <numerusform>%n медиафайлов</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Часть программы</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6504,6 +6509,11 @@ The current organization and files will be preserved. Pending changes from the p
         <source>Remote participant %1</source>
         <translation>Удалённый участник %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Часть программы</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7778,6 +7788,16 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Two remote participants</source>
         <translation>Два удалённых участника</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Сделать частью программы</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Убрать часть программы</translation>
     </message>
 </context>
 <context>
@@ -11070,6 +11090,11 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Add marker</source>
         <translation>Добавить маркер</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Часть программы...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12530,6 +12555,39 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Не удалось сделать изображение «%1». Используйте «Обновить изображение», чтобы повторить.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Название части программы:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>Напр.: Чтение Библии</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Новая часть программы</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Следующие участники (проводимая встреча)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>При показе части программы эта сцена выводится на проекцию и виртуальную камеру.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Показывает:</translation>
     </message>
 </context>
 </TS>

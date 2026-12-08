@@ -594,6 +594,10 @@ class MeetingRuntime:
             attendee = self.core.attendees.get(device_id)
             if attendee is not None and attendee.part_holder:
                 await ws.send_str(json.dumps({"type": "part_holder", "value": True}))
+                if attendee.next_slot:
+                    await ws.send_str(json.dumps({"type": "next", "value": True, "slot": attendee.next_slot}))
+                if attendee.on_stage:
+                    await ws.send_str(json.dumps({"type": "on_stage", "value": True, "slot": attendee.next_slot}))
             async for message in ws:
                 if message.type != WSMsgType.TEXT:
                     continue

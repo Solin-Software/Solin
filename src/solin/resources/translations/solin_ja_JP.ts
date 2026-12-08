@@ -4556,6 +4556,11 @@ The current organization and files will be preserved. Pending changes from the p
             <numerusform>%n 個のメディアアイテム</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>割り当て</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6441,6 +6446,11 @@ The current organization and files will be preserved. Pending changes from the p
         <source>Remote participant %1</source>
         <translation>リモート参加者 %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>割り当て</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7715,6 +7725,16 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Two remote participants</source>
         <translation>リモート参加者 2 人</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>割り当てに設定</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>割り当てを解除</translation>
     </message>
 </context>
 <context>
@@ -10987,6 +11007,11 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Add marker</source>
         <translation>マーカーを追加</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>割り当て...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12447,6 +12472,39 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>「%1」の画像を撮影できませんでした。「画像を更新」でもう一度お試しください。</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>割り当てのタイトル:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>例: 聖書朗読</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>新しい割り当て</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>次の参加者（ホストする集会）</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>割り当てを投影すると、このシーンが投影と仮想カメラに表示されます。</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>表示:</translation>
     </message>
 </context>
 </TS>

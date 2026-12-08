@@ -4556,6 +4556,11 @@ Susunan saat ini dan file akan dipertahankan. Perubahan tertunda dari sinkronisa
             <numerusform>%n item media</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Bagian</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6441,6 +6446,11 @@ Susunan saat ini dan file akan dipertahankan. Perubahan tertunda dari sinkronisa
         <source>Remote participant %1</source>
         <translation>Peserta jarak jauh %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Bagian</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7715,6 +7725,16 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Dua peserta jarak jauh</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Jadikan bagian</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Hapus bagian</translation>
     </message>
 </context>
 <context>
@@ -10987,6 +11007,11 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <source>Add marker</source>
         <translation>Tambah penanda</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Bagian...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12447,6 +12472,39 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Gambar “%1” tidak dapat diambil. Gunakan Perbarui gambar untuk mencoba lagi.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Judul bagian:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>Mis.: Pembacaan Alkitab</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Bagian Baru</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Peserta berikutnya (perhimpunan yang di-host)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Menayangkan bagian ini menampilkan adegan ini di proyeksi dan kamera virtual.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Menampilkan:</translation>
     </message>
 </context>
 </TS>

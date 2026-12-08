@@ -4584,6 +4584,11 @@ Den nuvarande ordningen och filerna bevaras. Väntande ändringar från den tidi
             <numerusform>%n mediaobjekt</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Programpunkt</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6472,6 +6477,11 @@ Den nuvarande ordningen och filerna bevaras. Väntande ändringar från den tidi
         <source>Remote participant %1</source>
         <translation>Fjärrdeltagare %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Programpunkt</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7746,6 +7756,16 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Två fjärrdeltagare</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Ange som programpunkt</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Ta bort programpunkt</translation>
     </message>
 </context>
 <context>
@@ -11028,6 +11048,11 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <source>Add marker</source>
         <translation>Lägg till markör</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Programpunkt...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12488,6 +12513,39 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Ingen bild av ”%1” kunde tas. Använd Uppdatera bild för att försöka igen.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Programpunktens titel:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>T.ex.: Bibelläsning</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Ny programpunkt</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Nästa deltagare (värdmöte)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>När programpunkten projiceras visas den här scenen på projektionen och den virtuella kameran.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Visar:</translation>
     </message>
 </context>
 </TS>

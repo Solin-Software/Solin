@@ -4585,6 +4585,11 @@ Nykyinen järjestys ja tiedostot säilytetään. Edellisen synkronoinnin odottav
             <numerusform>%n mediatiedostoa</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Ohjelmanosa</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6473,6 +6478,11 @@ Nykyinen järjestys ja tiedostot säilytetään. Edellisen synkronoinnin odottav
         <source>Remote participant %1</source>
         <translation>Etäosallistuja %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Ohjelmanosa</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7747,6 +7757,16 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
     <message>
         <source>Two remote participants</source>
         <translation>Kaksi etäosallistujaa</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Aseta ohjelmanosaksi</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Poista ohjelmanosa</translation>
     </message>
 </context>
 <context>
@@ -11029,6 +11049,11 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <source>Add marker</source>
         <translation>Lisää merkintä</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Ohjelmanosa...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12489,6 +12514,39 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Kohteesta ”%1” ei voitu ottaa kuvaa. Yritä uudelleen valitsemalla Päivitä kuva.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Ohjelmanosan otsikko:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>Esim.: Raamatun lukeminen</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>Uusi ohjelmanosa</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Seuraavat osallistujat (isännöity kokous)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Ohjelmanosan heijastaminen näyttää tämän näkymän projektiossa ja virtuaalikamerassa.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Näyttää:</translation>
     </message>
 </context>
 </TS>

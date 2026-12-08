@@ -56,7 +56,7 @@ from .galene_server import GaleneServer, GaleneUnavailable
 from .hub_client import CodeState, HubClient, HubError, TunnelInfo, new_secret
 from .devices import DeviceRegistry
 from .links import UNSCHEDULED, LinkMode, LinksState, ScheduledMeeting, clean_password
-from .participant_video import bridge_ports_argument, valid_slot
+from .participant_video import bridge_ports_argument, part_scene, slots_on_air, valid_slot
 from .processes import ProcessState, SupervisedProcess
 from .runtime import MeetingRuntime, MeetingRuntimeConfig
 from .settings import HostedMeetingSettingsStore, HubServer, MeetingProvider, MeetingQuality
@@ -193,6 +193,18 @@ class HostedMeetingService(QObject):
         self._hub_timer.timeout.connect(self._sync_hub_codes)
         self._info = MeetingInfo()
         self.refresh_links()
+        # Next participants speak while a scene on air shows their slot; "End part" puts back
+        # what each output showed before that scene (remembered as the outputs change).
+        self._before_part: dict[Any, tuple[str, Any]] = {}  # bus -> (scene id, output mode)
+        self._parts_ended = self._parts_shown = 0
+        for name in ("applied_scenes_changed", "document_changed"):
+            signal = getattr(scene_runtime, name, None)
+            if signal is not None:
+                signal.connect(lambda *_: self._push_stage_slots())
+        signal = getattr(scene_runtime, "runtime_changed", None)
+        if signal is not None:
+            signal.connect(self._remember_scenes)
+        self._remember_current_scenes()  # the participants' scene may be the first switch
         self._auto_timer: QTimer | None = None
         if auto_start:
             self._auto_timer = QTimer(self)
@@ -751,6 +763,7 @@ class HostedMeetingService(QObject):
         self._galene.layout.write_group(slug, self._group_key, display_name=title)
 
         port = settings.web_port()
+        self._parts_ended = self._parts_shown = 0
         self._runtime = MeetingRuntime(
             MeetingRuntimeConfig(slug=slug, title=title, group_key=self._group_key,
                                  galene_port=self._galene.port, web_port=port, password=self._password,
@@ -853,7 +866,20 @@ class HostedMeetingService(QObject):
     def _audience(self, slug: str) -> str:
         return f"https://solin.invalid/group/{slug}/"
 
+    def _push_stage_slots(self) -> None:
+        runtime, scenes = self._runtime, self._scene_runtime
+        if runtime is None or not runtime.running or scenes is None:
+            return
+        try:
+            slots = slots_on_air(scenes.document, scenes.applied_scenes)
+        except Exception:  # noqa: BLE001 - a scene document mid-change: the next signal retries
+            log.debug("could not read the scenes on air", exc_info=True)
+            return
+        runtime.command("set_stage_slots", sorted(slots))
+
     def _start_output(self, slug: str) -> None:
+        self._remember_current_scenes()
+        self._push_stage_slots()
         runtime = self._scene_runtime
         engine = getattr(runtime, "scene_engine", None) if runtime is not None else None
         bridge = find_helper(Helper.BRIDGE)
@@ -990,7 +1016,83 @@ class HostedMeetingService(QObject):
 
     def _on_snapshot(self, snapshot: dict[str, Any]) -> None:
         self._snapshot = snapshot
+        ended, shown = int(snapshot.get("partsEnded") or 0), int(snapshot.get("partsShown") or 0)
+        if shown > self._parts_shown:
+            self._main(self._take_part_scene_on_air)
+        if ended > self._parts_ended:
+            self._main(self._take_part_scene_off_air)
+        self._parts_ended, self._parts_shown = ended, shown
         self.snapshot_changed.emit(snapshot)
+
+    def _remember_scenes(self, state: Any) -> None:
+        """Each output's last scene without a participant slot, to return to after a part."""
+
+        from solin.core.scenes.model import DELIVERY_BUSES
+
+        scenes = self._scene_runtime
+        try:
+            for bus in DELIVERY_BUSES:
+                output = state.output(bus)
+                if not slots_on_air(scenes.document, ((bus, output.base_scene_id),)):
+                    self._before_part[bus] = (output.base_scene_id, output.mode)
+        except Exception:  # noqa: BLE001 - a document mid-change: the next state retries
+            log.debug("could not read the outputs", exc_info=True)
+
+    def _remember_current_scenes(self) -> None:
+        state = getattr(getattr(self._scene_runtime, "runtime", None), "state", None)
+        if state is not None:
+            self._remember_scenes(state)
+
+    def _take_part_scene_on_air(self) -> None:
+        """Show part: the scene matching the next participants, on the projection and the program."""
+
+        from solin.core.scenes.model import DELIVERY_BUSES
+
+        scenes, runtime = self._scene_runtime, self._runtime
+        rows = [row for row in self._snapshot.get("next") or [] if row.get("nextSlot")]
+        if scenes is None or runtime is None or not rows:
+            return
+        try:
+            found = part_scene(scenes.document, frozenset(int(row["nextSlot"]) for row in rows))
+        except Exception:  # noqa: BLE001 - a document mid-change
+            log.warning("could not find the participants' scene", exc_info=True)
+            return
+        if found is None:
+            self._warn("No scene shows the participants' boxes for this part. Add a scene with "
+                       "\"Remote participant\" sources for one and for two participants.")
+            return
+        scene_id, slots = found
+        if len(rows) == 1 and int(rows[0]["nextSlot"]) not in slots:
+            # A one-person scene showing the other box: the participant moves to it.
+            runtime.command("move_next", str(rows[0]["device"]), next(iter(slots)))
+        for bus in DELIVERY_BUSES:
+            try:
+                scenes.take_scene(bus, scene_id)
+            except Exception:  # noqa: BLE001 - the output is off or the engine is busy
+                log.warning("could not put the participants' scene on air", exc_info=True)
+
+    def _take_part_scene_off_air(self) -> None:
+        """End part: outputs showing a participant slot go back to what they showed before."""
+
+        from solin.core.scenes.model import DELIVERY_BUSES
+        from solin.core.scenes.model import OutputMode
+
+        scenes = self._scene_runtime
+        if scenes is None or getattr(scenes, "runtime", None) is None:
+            return
+        for bus in DELIVERY_BUSES:
+            try:
+                output = scenes.runtime.state.output(bus)
+                previous = self._before_part.get(bus)
+                if previous is None or not slots_on_air(scenes.document, ((bus, output.base_scene_id),)):
+                    continue
+                scene_id, mode = previous
+                if mode is OutputMode.AUTO:
+                    scenes.select_scene(bus, scene_id)
+                else:
+                    scenes.take_scene(bus, scene_id)
+            except Exception:  # noqa: BLE001 - the scene was deleted meanwhile, or the engine is busy
+                log.warning("could not take the participants' scene off air", exc_info=True)
 
     # ── operator actions ──────────────────────────────────────────────────
 
@@ -1027,6 +1129,15 @@ class HostedMeetingService(QObject):
 
     def set_part_holder(self, device: str, value: bool) -> None:
         self._command("set_part_holder", device, bool(value))
+
+    def set_next(self, device: str, value: bool) -> None:
+        self._command("set_next", device, bool(value))
+
+    def end_part(self) -> None:
+        self._command("end_part")
+
+    def show_part(self) -> None:
+        self._command("show_part")
 
     def lock_mics(self, locked: bool) -> None:
         self._command("lock_mics", bool(locked))

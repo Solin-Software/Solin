@@ -38,6 +38,7 @@ class PlaylistEditBridge(QObject):
     playAllRequested       = Signal()
     shuffleRequested       = Signal()
     newSectionRequested    = Signal()
+    newPartRequested       = Signal()
     newSubsectionRequested = Signal(str)      # parent_section_id
     newMarkerRequested     = Signal(str)      # subsection_id
 
@@ -171,6 +172,10 @@ class PlaylistEditBridge(QObject):
     @Slot()
     def newSectionClicked(self):
         self.newSectionRequested.emit()
+
+    @Slot()
+    def newPartClicked(self):
+        self.newPartRequested.emit()
 
     @Slot(str)
     def newSubsectionClicked(self, parent_section_id: str):

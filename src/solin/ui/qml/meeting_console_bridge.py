@@ -20,7 +20,7 @@ from PySide6.QtGui import QGuiApplication
 
 from solin.core.hosted_meeting.service import HostedMeetingService
 
-_ROW_ROLES = ("device", "name", "state", "count", "connected", "live", "partHolder", "hand")
+_ROW_ROLES = ("device", "name", "state", "count", "connected", "live", "partHolder", "nextSlot", "onStage", "hand")
 _DATE_FORMATS = ("%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y")
 
 
@@ -157,8 +157,10 @@ class MeetingConsoleBridge(QObject):
         self._attendees.replace(snapshot.get("attendees") or [])
         # The lists live in the models; QML binds the rest (counts, mic lock).
         summary = {key: value for key, value in snapshot.items() if key not in ("lobby", "hands", "attendees")}
-        # Whoever has the floor, for the card on top.
-        summary["speaker"] = next((a for a in snapshot.get("attendees") or [] if a.get("live")), None)
+        # Whoever has the floor (several may comment at once), for the card on top.
+        summary["speakers"] = [a for a in snapshot.get("attendees") or [] if a.get("live")]
+        summary["nextCount"] = len(snapshot.get("next") or [])
+        summary["nextOnAir"] = any(a.get("onStage") for a in snapshot.get("next") or [])
         if summary != self._snapshot:
             self._snapshot = summary
             self.snapshotChanged.emit()
@@ -293,6 +295,18 @@ class MeetingConsoleBridge(QObject):
     @Slot(str, bool)
     def setPartHolder(self, device: str, value: bool) -> None:  # noqa: N802 - QML API
         self._service.set_part_holder(device, value)
+
+    @Slot(str, bool)
+    def setNext(self, device: str, value: bool) -> None:  # noqa: N802 - QML API
+        self._service.set_next(device, value)
+
+    @Slot()
+    def endPart(self) -> None:  # noqa: N802 - QML API
+        self._service.end_part()
+
+    @Slot()
+    def showPart(self) -> None:  # noqa: N802 - QML API
+        self._service.show_part()
 
     @Slot(bool)
     def lockMics(self, locked: bool) -> None:  # noqa: N802 - QML API

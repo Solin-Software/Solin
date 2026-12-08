@@ -228,6 +228,8 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 .badge.role-part { background: rgba(255,255,255,.1); color: var(--muted); font-weight: 600; }
 /* whoever has the floor, at the top of the raised-hands card */
 .moderator-page #hands li.live .name { color: var(--live); font-weight: 700; }
+.moderator-page .part-actions { display: flex; justify-content: center; gap: 8px; margin: 10px auto 2px; }
+.moderator-page .part-actions button { min-height: 36px; padding: 6px 18px; font-size: .9rem; }
 .moderator-page .lower-all { display: block; margin: 10px auto 2px; min-height: 36px; padding: 6px 18px; font-size: .9rem; }
 .icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7;
   stroke-linecap: round; stroke-linejoin: round; }

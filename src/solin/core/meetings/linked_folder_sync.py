@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from solin.core.foundation.thread_workers import CancellationFlag
 from solin.core.media.operations import MediaOperationCancelled
 from solin.core.storage.binary_files import write_bytes_atomic
@@ -449,7 +450,7 @@ class MeetingLinkedFolderSync:
         # Suppression records are the durable cleanup queue. Retrying after a
         # restart never requires guessing from a missing filesystem entry.
         for identity, resource in (suppressed | active).items():
-            if resource.startswith(("http://", "https://")):
+            if resource.startswith(NON_FILE_URL_PREFIXES):
                 continue
             try:
                 if identity in active:
@@ -483,7 +484,7 @@ class MeetingLinkedFolderSync:
             resource = str(node.get(RESOURCE) or "")
             if (
                 not resource or node.get(AUXILIARY) or content_identity(node.get(CONTENT)) is not None
-                or resource.startswith(("http://", "https://"))
+                or resource.startswith(NON_FILE_URL_PREFIXES)
             ):
                 continue
             try:
@@ -500,7 +501,7 @@ class MeetingLinkedFolderSync:
         contexts = self._replica(folder).entity_creation_contexts(snapshot, legacy) if legacy else {}
         for key, node in snapshot.entities.items():
             resource = str(node.get(SUPPRESSED) or "")
-            if not resource or SUPPRESSED_CONTENTS in node or resource.startswith(("http://", "https://")):
+            if not resource or SUPPRESSED_CONTENTS in node or resource.startswith(NON_FILE_URL_PREFIXES):
                 continue
             identity = resource_identity_key(resource)
             try:
@@ -682,7 +683,7 @@ class MeetingLinkedFolderSync:
                 if (
                     node.get("type") == "media"
                     and url
-                    and not url.startswith(("http://", "https://"))
+                    and not url.startswith(NON_FILE_URL_PREFIXES)
                 ):
                     try:
                         if not stage_only:
@@ -955,7 +956,7 @@ class MeetingLinkedFolderSync:
                 continue
             for owner, field in self._local_url_fields(node):
                 value = str(owner.get(field) or "")
-                if not value or value.startswith(("http://", "https://")):
+                if not value or value.startswith(NON_FILE_URL_PREFIXES):
                     continue
                 path = Path(value)
                 if not self._is_inside(path, sync_cache):
@@ -1283,7 +1284,7 @@ class MeetingLinkedFolderSync:
         if not isinstance(ref, dict):
             return False
         value = str(ref.get("file_path") or "")
-        if not value or value.startswith(("http://", "https://")):
+        if not value or value.startswith(NON_FILE_URL_PREFIXES):
             return False
         try:
             return Path(value).resolve().parent == folder.resolve()
@@ -1292,14 +1293,14 @@ class MeetingLinkedFolderSync:
 
     @staticmethod
     def _copyable_local_url(value: str) -> bool:
-        if not value or value.startswith(("http://", "https://")):
+        if not value or value.startswith(NON_FILE_URL_PREFIXES):
             return False
         path = Path(value)
         return path.is_absolute() and path.is_file()
 
     @staticmethod
     def _is_absolute_local_path(value: str) -> bool:
-        if not value or value.startswith(("http://", "https://")):
+        if not value or value.startswith(NON_FILE_URL_PREFIXES):
             return False
         return Path(value).is_absolute() or PureWindowsPath(value).is_absolute()
 

@@ -16,6 +16,7 @@ from ..core.foundation.constants import (
 )
 from ..core.media.formats import AUDIO_EXTS
 from ..core.media.playback_request import MediaPlaybackRequest, MediaTrim
+from ..core.playlists.part_items import PART_TYPE, is_part_url
 from ..core.projection.aspect_ratio import (
     DEFAULT_PROJECTION_ASPECT_RATIO,
     ProjectionAspectRatio,
@@ -143,6 +144,9 @@ class MediaProjectionController:
             url = item.get("url") or item.get("file_path") or ""
             title = item.get("title") or item.get("label") or "Media"
             media_type = item.get("type") or item.get("media_type") or "video"
+            if is_part_url(url):
+                self._project_meeting_part(item, url, title)
+                return
             if media_type == "image" and url:
                 origin_item = {
                     "url": url,
@@ -172,6 +176,10 @@ class MediaProjectionController:
 
         mime = item.mime_type or ""
         title = re.sub(r"<[^>]+>", "", item.label or item.caption or "Media").strip()
+
+        if is_part_url(item.file_path or ""):
+            self._project_meeting_part(item, item.file_path, title)
+            return
 
         if "image" in mime and item.file_path:
             origin_item = {
@@ -228,6 +236,10 @@ class MediaProjectionController:
         order: str,
     ) -> None:
         mtype = playlist[0].get("type", "video") if playlist else "video"
+        if mtype == "part":
+            self.project_part(playlist[0], playlist=playlist, playback_order=order or None,
+                              from_saved_playlist=True, index=0)
+            return
         if mtype == "image":
             selected_item = playlist[0] if playlist else {}
             self._project_image_path(
@@ -290,6 +302,9 @@ class MediaProjectionController:
         media_type = str(item.get("type") or "video")
         if url == "__replay__":
             context.media_controller.replay()
+            return
+        if media_type == "part":
+            self.project_part(item, user_initiated=False)
             return
 
         if media_type == "image":
@@ -548,6 +563,10 @@ class MediaProjectionController:
         item = playlist[index]
         media_type = item.get("type", "video")
 
+        if media_type == "part":
+            self.project_part(item, playlist=playlist, playback_order=playback_order, index=index,
+                              user_initiated=False)
+            return
         if media_type == "image":
             self._project_image_path(
                 item["title"],
@@ -583,6 +602,10 @@ class MediaProjectionController:
 
         item = playlist[index]
         media_type = item.get("type", "video")
+        if media_type == "part":
+            projection_bar.set_playlist_index(index)
+            self.project_part(item, user_initiated=False)
+            return
         if media_type == "image":
             self._project_image_path(
                 item["title"],
@@ -672,6 +695,10 @@ class MediaProjectionController:
             "Meetings",
             f"Could not resolve video URL for: {title}\nCheck your internet connection.",
         )
+
+    def _project_meeting_part(self, item: object, url: str, title: str) -> None:
+        part = {"url": url, "title": title, "type": PART_TYPE, **self._meeting_origin_fields(item)}
+        self.project_part(part, playlist=[part], user_initiated=False)
 
     @staticmethod
     def _meeting_origin_fields(item: object) -> dict[str, str]:
@@ -808,6 +835,49 @@ class MediaProjectionController:
             title,
             auto_keys_media=auto_keys_media,
         )
+        return True
+
+    def project_part(
+        self,
+        item: dict[str, Any],
+        *,
+        playlist: list | None = None,
+        playback_order: str | None = None,
+        from_saved_playlist: bool = False,
+        index: int | None = None,
+        user_initiated: bool = True,
+    ) -> bool:
+        """A Part item: nothing to play; the projection state says which scene to take
+        (PartProjectionController switches the outputs and puts them back after)."""
+
+        from solin.core.playlists.part_items import part_scene_id
+
+        if user_initiated and not self._allow_manual_projection_change():
+            return False
+        context = self._context
+        title = str(item.get("title") or "")
+        self._session.set_tab_projection_active(False)
+        self._handlers.stop_browser_tab_projection()
+        context.media_controller.stop()
+        context.ndi_service.stop()
+        if playlist is not None:
+            if playback_order is None:
+                context.projection_bar.set_playlist(playlist, from_saved_playlist=from_saved_playlist)
+            else:
+                context.projection_bar.set_playlist(playlist, playback_order, from_saved_playlist=from_saved_playlist)
+            if index is not None:
+                context.projection_bar.set_playlist_index(index)
+        for projection_window in context.projection_windows():
+            projection_window.clear()
+        self._session.set_state({
+            "type": "part",
+            "title": title,
+            "scene_id": part_scene_id(str(item.get("url") or "")),
+            "origin": self._projection_origin(item),
+        })
+        context.projection_bar.activate_image(title, allow_add_to_destination=False, allow_set_as_idle=False,
+                                              persist_operator_copy=False)
+        self._handlers.update_projection_status(True, title, auto_keys_media=False)
         return True
 
     def _allow_manual_projection_change(self, *, notify: bool = True) -> bool:

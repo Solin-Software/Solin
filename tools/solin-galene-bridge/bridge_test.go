@@ -477,22 +477,22 @@ func TestVideoSlotsAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer v.close()
-	s1 := v.acquire("s1", "Ana")
-	s2 := v.acquire("s2", "Bruno")
+	s1 := v.acquire("s1", "Ana", 0)
+	s2 := v.acquire("s2", "Bruno", 0)
 	if s1 == nil || s2 == nil || s1.index != 1 || s2.index != 2 {
 		t.Fatalf("slots %v %v", s1, s2)
 	}
-	if v.acquire("s3", "Carla") != nil {
+	if v.acquire("s3", "Carla", 0) != nil {
 		t.Fatal("a third track got a slot")
 	}
 	// Ana leaves and Bruno reconnects: Bruno keeps slot 2, slot 1 stays free for Ana.
 	v.release(s1, "s1")
 	v.release(s2, "s2")
 	v.release(s2, "s2") // twice is harmless
-	if got := v.acquire("s4", "Bruno"); got == nil || got.index != 2 {
+	if got := v.acquire("s4", "Bruno", 0); got == nil || got.index != 2 {
 		t.Fatalf("Bruno got %v", got)
 	}
-	if got := v.acquire("s5", "Ana"); got == nil || got.index != 1 {
+	if got := v.acquire("s5", "Ana", 0); got == nil || got.index != 1 {
 		t.Fatalf("Ana got %v", got)
 	}
 	var events []map[string]any
@@ -520,7 +520,7 @@ func TestVideoSlotForwardsOnlyTheHolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer v.close()
-	s := v.acquire("s1", "Ana")
+	s := v.acquire("s1", "Ana", 0)
 	p := &rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: 7, Timestamp: 9, SSRC: 1, PayloadType: 102}, Payload: []byte{0x65, 1, 2}}
 	if err := s.write("other", p); err != nil {
 		t.Fatal(err)
@@ -559,6 +559,27 @@ func TestLocalEndpointSkipsICEServers(t *testing.T) {
 	} {
 		if got := localEndpoint(raw); got != want {
 			t.Errorf("localEndpoint(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestVideoSlotsFollowTheLabel(t *testing.T) {
+	var out bytes.Buffer
+	v, err := newVideoSlots([]int{47994, 47996}, &emitter{enc: json.NewEncoder(&out)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.close()
+	// The second part-holder goes on air alone: their camera lands in slot 2, not the first free.
+	if got := v.acquire("s1", "Bruno", labelSlot("participant-2")); got == nil || got.index != 2 {
+		t.Fatalf("Bruno got %v", got)
+	}
+	if got := v.acquire("s2", "Ana", labelSlot("participant-1")); got == nil || got.index != 1 {
+		t.Fatalf("Ana got %v", got)
+	}
+	for label, want := range map[string]int{"participant": 0, "participant-x": 0, "participant-0": 0, "camera": 0, "participant-1": 1} {
+		if got := labelSlot(label); got != want {
+			t.Errorf("labelSlot(%q) = %d, want %d", label, got, want)
 		}
 	}
 }

@@ -4556,6 +4556,11 @@ The current organization and files will be preserved. Pending changes from the p
             <numerusform>미디어 항목 %n개</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>배정</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -6441,6 +6446,11 @@ The current organization and files will be preserved. Pending changes from the p
         <source>Remote participant %1</source>
         <translation>원격 참가자 %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>배정</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -7715,6 +7725,16 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Two remote participants</source>
         <translation>원격 참가자 2명</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>배정으로 설정</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>배정 해제</translation>
     </message>
 </context>
 <context>
@@ -10987,6 +11007,11 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Add marker</source>
         <translation>마커 추가</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>배정...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -12447,6 +12472,39 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>“%1”의 이미지를 찍을 수 없습니다. 이미지 새로 고침으로 다시 시도하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>배정 제목:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>예: 성경 낭독</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>새 배정</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>다음 참가자(호스팅 집회)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>배정을 투사하면 이 장면이 투사 화면과 가상 카메라에 표시됩니다.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>표시:</translation>
     </message>
 </context>
 </TS>

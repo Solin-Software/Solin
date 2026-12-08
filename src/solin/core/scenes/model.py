@@ -1636,10 +1636,15 @@ class SceneDefinition:
     entry_actions: tuple[RecallPtzPresetAction, ...] = ()
     created_at: str = field(default_factory=utc_now_iso)
     updated_at: str = field(default_factory=utc_now_iso)
+    # A part scene (a speaker, remote participants) goes on the projection AND the virtual
+    # camera whichever output takes it; leaving it puts the other output back as it was.
+    part: bool = False
 
     def __post_init__(self) -> None:
         _validate_identity(self.id, field_name="scene id")
         _validate_name(self.name, field_name="scene name")
+        if not isinstance(self.part, bool):
+            raise SceneValidationError("Scene part flag must be a boolean")
         if not isinstance(self.layers, tuple) or not all(
             isinstance(layer, SceneLayer) for layer in self.layers
         ):
@@ -1666,6 +1671,8 @@ class SceneDefinition:
             "entry_actions": [action.to_record() for action in self.entry_actions],
             "created_at": self.created_at,
             "updated_at": self.updated_at,
+            # Written only when set, so documents without part scenes stay as they were.
+            **({"part": True} if self.part else {}),
         }
 
     @classmethod
@@ -1680,10 +1687,15 @@ class SceneDefinition:
                 "entry_actions",
                 "created_at",
                 "updated_at",
+                "part",
             },
         )
+        part = data.get("part", False)
+        if not isinstance(part, bool):
+            raise SceneValidationError("scene.part must be a boolean")
         return cls(
             id=_string(data.get("id"), field_name="scene.id", maximum=128),
+            part=part,
             name=_string(data.get("name"), field_name="scene.name", maximum=120),
             layers=tuple(
                 SceneLayer.from_record(item)

@@ -33,7 +33,7 @@ def export_jwlplaylist_document(request: JwlPlaylistExportRequest) -> None:
         options["should_cancel"] = request.should_cancel
     write_jwlplaylist_document(
         request.name,
-        list(request.items),
+        [item for item in request.items if item.get("type") != "part"],  # Parts are Solin-only
         request.output_path,
         request.media_cache_dir,
         **options,

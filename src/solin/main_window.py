@@ -1148,6 +1148,7 @@ class MainWindow(QWidget):
             "browser",
             "timer",
             "obs_stream",
+            "part",
         }
         # Native windows follow their independent scene selections. Solin Content
         # presents foreground visuals or idle inside the selected composition.
@@ -1666,6 +1667,13 @@ class MainWindow(QWidget):
             store, self.runtime_paths.data_dir, scene_runtime=self.scene_runtime, auto_start=True, parent=self,
         )
         self._hosted_meeting.auto_started.connect(self._on_meeting_auto_started)
+        # Part items in the media lists: projecting one switches the outputs to the part's scene.
+        from solin.controllers.part_projection_controller import PartProjectionController
+        from solin.core.playlists import part_items
+
+        self._part_projection = PartProjectionController(
+            self.projection_session, self.scene_runtime, self._hosted_meeting, parent=self)
+        part_items.scene_choices = lambda: [(scene.id, scene.name) for scene in self.scene_runtime.document.scenes]
         self._hosted_meeting.official_count_taken.connect(self._on_meeting_official_count)
         self._meeting_console = None
 

@@ -76,3 +76,83 @@ def test_remote_participant_rejects_bad_slots(slot):
 def test_remote_participant_config_rejects_unknown_keys():
     with pytest.raises(SceneValidationError):
         RemoteParticipantConfig.from_record({"slot": 1, "user": "Ana"})
+
+
+def test_slots_on_air_follow_the_scenes_on_the_outputs():
+    from solin.core.hosted_meeting.participant_video import slots_on_air
+    from solin.core.scenes.model import (
+        BusId,
+        RemoteParticipantConfig,
+        SceneDefinition,
+        SceneLayer,
+        SceneReferenceConfig,
+        SourceDefinition,
+        SourceKind,
+    )
+
+    class Doc:
+        def __init__(self, sources, scenes):
+            self.sources, self.scenes = sources, scenes
+
+        def source(self, source_id):
+            return next(s for s in self.sources if s.id == source_id)
+
+        def scene(self, scene_id):
+            return next(s for s in self.scenes if s.id == scene_id)
+
+    def source(sid, kind, config):
+        return SourceDefinition(id=sid, name=sid, kind=kind, configuration=config)
+
+    def scene(sid, *layers):
+        return SceneDefinition(id=sid, name=sid, layers=tuple(
+            SceneLayer(id=f"{sid}-{i}", source_id=src, name=src, visible=visible)
+            for i, (src, visible) in enumerate(layers)))
+
+    doc = Doc(
+        [source("p1", SourceKind.REMOTE_PARTICIPANT, RemoteParticipantConfig(slot=1)),
+         source("p2", SourceKind.REMOTE_PARTICIPANT, RemoteParticipantConfig(slot=2)),
+         source("ref", SourceKind.SCENE_REFERENCE, SceneReferenceConfig(target_scene_id="two"))],
+        [scene("one", ("p1", True)), scene("two", ("p2", True)), scene("nested", ("ref", True)),
+         scene("hidden", ("p1", False))],
+    )
+    assert slots_on_air(doc, ((BusId.VIRTUAL_CAMERA, "one"),)) == {1}
+    assert slots_on_air(doc, ((BusId.MEDIA_WINDOWS, "nested"), (BusId.VIRTUAL_CAMERA, "one"))) == {1, 2}
+    assert slots_on_air(doc, ((BusId.EDITOR, "one"),)) == set()  # the editor's canvas is not on air
+    assert slots_on_air(doc, ((BusId.VIRTUAL_CAMERA, "hidden"),)) == set()
+    assert slots_on_air(doc, ((BusId.VIRTUAL_CAMERA, "missing"),)) == set()
+
+
+def test_part_scene_matches_how_many_are_next():
+    from solin.core.hosted_meeting.participant_video import part_scene
+    from solin.core.scenes.model import (
+        RemoteParticipantConfig,
+        SceneDefinition,
+        SceneLayer,
+        SourceDefinition,
+        SourceKind,
+    )
+
+    class Doc:
+        def __init__(self, sources, scenes):
+            self.sources, self.scenes = sources, scenes
+
+        def source(self, source_id):
+            return next(s for s in self.sources if s.id == source_id)
+
+        def scene(self, scene_id):
+            return next(s for s in self.scenes if s.id == scene_id)
+
+    sources = [SourceDefinition(id=f"p{n}", name=f"p{n}", kind=SourceKind.REMOTE_PARTICIPANT,
+                                configuration=RemoteParticipantConfig(slot=n)) for n in (1, 2)]
+
+    def scene(sid, *slots):
+        return SceneDefinition(id=sid, name=sid, layers=tuple(
+            SceneLayer(id=f"{sid}-{n}", source_id=f"p{n}", name=f"p{n}") for n in slots))
+
+    doc = Doc(sources, [scene("camera"), scene("one", 1), scene("two", 1, 2)])
+    assert part_scene(doc, frozenset({1, 2})) == ("two", {1, 2})
+    assert part_scene(doc, frozenset({1})) == ("one", {1})
+    # Alone in slot 2 with only a slot-1 scene: that scene, and the participant moves.
+    assert part_scene(doc, frozenset({2})) == ("one", {1})
+    assert part_scene(Doc(sources, [scene("camera"), scene("two", 1, 2)]), frozenset({1})) is None
+    assert part_scene(Doc(sources, [scene("one", 1)]), frozenset({1, 2})) is None

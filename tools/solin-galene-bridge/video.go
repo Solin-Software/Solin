@@ -144,12 +144,27 @@ func (v *videoSlots) close() {
 	}
 }
 
-// acquire gives holder (a stream id) a free slot, or nil when all are taken.
-func (v *videoSlots) acquire(holder, user string) *videoSlot {
+// labelSlot is the slot a stream label asks for: Solin gives each part-holder a
+// fixed slot, and their page labels the camera "participant-<slot>"; 0 for none.
+func labelSlot(label string) int {
+	n, err := strconv.Atoi(strings.TrimPrefix(label, "participant-"))
+	if err != nil || !strings.HasPrefix(label, "participant-") || n < 1 {
+		return 0
+	}
+	return n
+}
+
+// acquire gives holder (a stream id) a free slot, or nil when all are taken:
+// the slot it asks for (want, 1-based; 0 for any) when free, else the one this
+// user had last, else the first free one.
+func (v *videoSlots) acquire(holder, user string, want int) *videoSlot {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	var chosen *videoSlot
-	if i, ok := v.last[user]; ok && v.slots[i-1].free() {
+	if want >= 1 && want <= len(v.slots) && v.slots[want-1].free() {
+		chosen = v.slots[want-1]
+	}
+	if i, ok := v.last[user]; chosen == nil && ok && v.slots[i-1].free() {
 		chosen = v.slots[i-1]
 	}
 	for _, s := range v.slots {
@@ -204,7 +219,7 @@ func (s *downStream) forwardVideo(t *webrtc.TrackRemote) {
 		log.Printf("stream %s from %q: video %s not forwarded (H.264 only)", s.id, s.user, mime)
 		return
 	}
-	slot := slots.acquire(s.id, s.user)
+	slot := slots.acquire(s.id, s.user, labelSlot(s.label))
 	if slot == nil {
 		log.Printf("stream %s from %q: no free video slot", s.id, s.user)
 		return

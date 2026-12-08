@@ -3784,6 +3784,11 @@ The current organization and files will be preserved. Pending changes from the p
             <numerusform>%n media items</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Part</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -5353,6 +5358,11 @@ The current organization and files will be preserved. Pending changes from the p
         <source>Remote participant %1</source>
         <translation>Remote participant %1</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>Part</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -6626,6 +6636,16 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Two remote participants</source>
         <translation>Two remote participants</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>Set as part</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>Remove part</translation>
     </message>
 </context>
 <context>
@@ -9689,6 +9709,11 @@ Click an item to project it · Drag the grip ⠿ to reorder</source>
         <source>Add marker</source>
         <translation>Add marker</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>Part...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -11076,6 +11101,39 @@ Click an item to project it · Drag the grip ⠿ to reorder</source>
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>No picture of “%1” could be taken. Use Refresh picture to try again.</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>Part title:</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>E.g.: Bible reading</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>New Part</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>Next participants (hosted meeting)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>Projecting the part shows this scene on the projection and the virtual camera.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>Shows:</translation>
     </message>
 </context>
 </TS>

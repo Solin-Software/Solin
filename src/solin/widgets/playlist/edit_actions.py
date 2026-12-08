@@ -497,7 +497,7 @@ class PlaylistEditActionsMixin:
 
     def _is_playable(self, item: dict) -> bool:
         url = item.get("url", "")
-        if not url:
+        if not url or item.get("type") == "part":  # play all / shuffle skip parts
             return False
         if url.startswith(("http://", "https://")):
             return True

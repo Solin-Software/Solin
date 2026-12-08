@@ -19,6 +19,7 @@ from threading import Lock
 import unicodedata
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from solin.core.ingest.staging import (
     WATCHED_FOLDER_STAGING_SUFFIX,
     is_watched_folder_staging_path,
@@ -55,7 +56,7 @@ def resource_identity_key(key: str) -> str:
     """Normalize local identity without changing the usable file-path spelling."""
     return (
         key
-        if key.lower().startswith(("http://", "https://"))
+        if key.lower().startswith(NON_FILE_URL_PREFIXES)
         else _name_key(key.replace("\\", "/"))
     )
 
@@ -121,7 +122,7 @@ def portable_resource_key(url: str, folder: Path) -> str:
     Absolute local paths must belong to this machine's linked folder. Relative
     paths from another machine are accepted only when portable and unambiguous.
     """
-    if url.lower().startswith(("https://", "http://")):
+    if url.lower().startswith(NON_FILE_URL_PREFIXES):
         return url
     root = folder.resolve()
     value = url.replace("\\", "/")

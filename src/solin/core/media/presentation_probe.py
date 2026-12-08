@@ -49,6 +49,12 @@ def probe_media_presentation(
         else ""
     )
     source = request.source
+    if source.startswith("solin-part:"):  # a Part item: scenes, no file (core.playlists.part_items)
+        return MediaPresentationProbeResult(
+            ProbedMediaAvailability.AVAILABLE,
+            thumbnail_exists=thumbnail_exists,
+            thumbnail_source_signature=thumbnail_source_signature,
+        )
     if not source:
         return MediaPresentationProbeResult(
             ProbedMediaAvailability.MISSING,

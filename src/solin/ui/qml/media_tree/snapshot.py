@@ -89,7 +89,7 @@ _OPERATION_STATES = frozenset({
     "failed",
     "ready",
 })
-_MEDIA_TYPES = frozenset({"audio", "image", "video"})
+_MEDIA_TYPES = frozenset({"audio", "image", "video", "part"})  # part: core.playlists.part_items
 _REQUIRED_ROLES = {
     MediaTreeNodeType.MEDIA: frozenset({"title", "mediaType"}),
     MediaTreeNodeType.SECTION: frozenset({"title", "collapsed", "itemCount"}),

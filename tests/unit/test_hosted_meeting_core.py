@@ -96,21 +96,24 @@ def test_locked_mics_unpresent_a_client_that_sneaks_present(core):
     assert ("unpresent", "g1") in core.fx.actions
 
 
-def test_call_on_opens_one_microphone_at_a_time(core):
+def test_several_can_comment_at_once(core):
     admit(core, "d1", "Ana")
     admit(core, "d2", "Bia")
-    connect(core, "d1", "g1", raisehand=True)
-    connect(core, "d2", "g2", raisehand=True)
-    assert [h["name"] for h in core.snapshot()["hands"]] == ["Ana", "Bia"]
+    admit(core, "d3", "Caio")
+    for device, galene_id in (("d1", "g1"), ("d2", "g2"), ("d3", "g3")):
+        connect(core, device, galene_id, raisehand=True)
+    assert [h["name"] for h in core.snapshot()["hands"]] == ["Ana", "Bia", "Caio"]
     assert core.call_on("d1")
     assert ("present", "g1") in core.fx.actions
-    assert core.snapshot()["live"] == "d1"
-    assert core.snapshot()["hands"] == []  # calling on lowers that hand and every other
+    assert core.snapshot()["live"] == ["d1"]
+    # Only the called-on hand comes down: the others may be called on too.
+    assert [h["name"] for h in core.snapshot()["hands"]] == ["Bia", "Caio"]
     assert core.call_on("d2")
-    assert ("unpresent", "g1") in core.fx.actions and ("present", "g2") in core.fx.actions
+    assert ("unpresent", "g1") not in core.fx.actions and ("present", "g2") in core.fx.actions
+    assert core.snapshot()["live"] == ["d1", "d2"]
     assert core.done("d2")
     assert core.fx.actions[-1] == ("unpresent", "g2")
-    assert core.snapshot()["live"] == ""
+    assert core.snapshot()["live"] == ["d1"]
 
 
 def test_cannot_call_on_someone_not_connected(core):
@@ -130,15 +133,106 @@ def test_unlocked_mics_let_everyone_present(core):
     assert ("unpresent", "g1") in core.fx.actions and ("unpresent", "g2") in core.fx.actions
 
 
-def test_part_holder_keeps_present_when_locked(core):
+def test_any_number_of_part_holders_and_two_next_participants(core):
+    for device in ("d1", "d2", "d3", "d4"):
+        admit(core, device)
+        assert core.set_part_holder(device, True)  # no limit: a meeting has several parts
+    assert core.fx.notes[-1] == ("d4", {"type": "part_holder", "value": True})
+    assert core.set_next("d1", True) and core.set_next("d2", True)
+    assert [core.attendees[d].next_slot for d in ("d1", "d2")] == [1, 2]
+    assert ("d2", {"type": "next", "value": True, "slot": 2}) in core.fx.notes
+    assert not core.set_next("d3", True)  # one scene video slot each, and there are two
+    assert [row["device"] for row in core.snapshot()["next"]] == ["d1", "d2"]
+    assert core.set_next("d1", False)
+    assert core.attendees["d1"].part_holder and core.attendees["d1"].next_slot == 0
+    assert core.set_next("d3", True) and core.attendees["d3"].next_slot == 1
+
+
+def test_next_opens_the_camera_and_the_scene_on_air_the_microphone(core):
     admit(core, "d1")
     connect(core, "d1", "g1")
     assert core.set_part_holder("d1", True)
-    assert ("present", "g1") in core.fx.actions
+    # Being a part-holder prepares the device; nothing opens yet.
+    assert ("present", "g1") not in core.fx.actions
+    assert core.token_for("d1", SECRET).token.endswith(":")
+    assert core.set_next("d1", True)
+    # Next: allowed to send (the page opens the camera only), and its token says so.
+    assert core.fx.actions[-1] == ("present", "g1")
     assert core.token_for("d1", SECRET).token.endswith("present,message")
+    core.set_stage_slots([2])  # the other slot's scene: not on air
+    assert core.attendees["d1"].on_stage is False
+    core.set_stage_slots([1, 2])
+    assert core.fx.notes[-1] == ("d1", {"type": "on_stage", "value": True, "slot": 1})
+    assert core.snapshot()["attendees"][0]["onStage"] is True
     core.lock_mics(False)
     core.lock_mics(True)
     assert ("unpresent", "g1") not in core.fx.actions
+    core.set_stage_slots([])
+    assert core.fx.notes[-1] == ("d1", {"type": "on_stage", "value": False, "slot": 1})
+    assert ("unpresent", "g1") not in core.fx.actions  # still next: the camera stays open
+    assert core.set_part_holder("d1", False)  # no longer a part-holder: no longer next either
+    assert core.fx.actions[-1] == ("unpresent", "g1")
+    assert ("d1", {"type": "next", "value": False, "slot": 0}) in core.fx.notes
+
+
+def test_end_part_closes_the_next_participants_and_drops_their_tags(core):
+    for device, galene_id in (("d1", "g1"), ("d2", "g2"), ("d3", "g3")):
+        admit(core, device)
+        connect(core, device, galene_id)
+        core.set_part_holder(device, True)
+    core.set_next("d1", True)
+    core.set_next("d2", True)
+    core.set_stage_slots([1, 2])
+    assert core.end_part() == 2
+    for device, galene_id in (("d1", "g1"), ("d2", "g2")):
+        attendee = core.attendees[device]
+        assert (attendee.part_holder, attendee.next_slot, attendee.on_stage) == (False, 0, False)
+        assert ("unpresent", galene_id) in core.fx.actions
+        assert (device, {"type": "part_holder", "value": False}) in core.fx.notes
+    assert core.attendees["d3"].part_holder  # a later part keeps its part-holder
+    snapshot = core.snapshot()
+    assert snapshot["next"] == [] and snapshot["partsEnded"] == 1
+
+
+def test_show_part_and_moving_a_next_participant(core):
+    admit(core, "d1")
+    admit(core, "d2")
+    assert not core.show_part()  # nobody is next
+    core.set_next("d1", True)
+    core.set_next("d2", True)
+    core.set_next("d1", False)  # Bia alone, in slot 2
+    assert core.show_part() and core.snapshot()["partsShown"] == 1
+    assert not core.move_next("d2", 2) and not core.move_next("d2", 3) and not core.move_next("d1", 1)
+    core.set_stage_slots([1])  # a one-person scene showing slot 1 went on air
+    assert core.attendees["d2"].on_stage is False
+    assert core.move_next("d2", 1)
+    assert core.attendees["d2"].next_slot == 1 and core.attendees["d2"].on_stage is True
+    assert core.fx.notes[-2:] == [("d2", {"type": "next", "value": True, "slot": 1}),
+                                  ("d2", {"type": "on_stage", "value": True, "slot": 1})]
+
+
+def test_a_participant_on_air_who_comments_keeps_the_microphone(core):
+    admit(core, "d1")
+    connect(core, "d1", "g1")
+    core.set_next("d1", True)  # next makes a part-holder too
+    assert core.attendees["d1"].part_holder
+    core.set_stage_slots([1])
+    assert core.call_on("d1") and core.done("d1")
+    assert ("unpresent", "g1") not in core.fx.actions
+
+
+def test_next_participants_survive_a_restart(core):
+    admit(core, "d1", "Ana")
+    admit(core, "d2", "Bia")
+    core.set_part_holder("d1", True)
+    core.set_next("d2", True)
+    core.set_next("d1", True)
+    core.set_next("d2", False)  # Ana keeps slot 2
+    rows = core.export_admitted()
+    fresh = MeetingCore(Effects(), lambda name, perms: "token", clock=lambda: 0.0)
+    assert fresh.restore_admitted(rows) == 2
+    assert [(a.name, a.part_holder, a.next_slot) for a in fresh.attendees.values()] == [
+        ("Ana", True, 2), ("Bia", True, 0)]
 
 
 def test_remove_kicks_and_refuses_new_tokens(core):
@@ -167,7 +261,7 @@ def test_hand_and_disconnect_tracking(core):
     core.call_on("d1")
     core.on_galene_user("delete", user)
     snapshot = core.snapshot()
-    assert snapshot["attendees"][0]["connected"] is False and snapshot["live"] == ""
+    assert snapshot["attendees"][0]["connected"] is False and snapshot["live"] == []
 
 
 def test_end_notifies_everyone_and_blocks_joins(core):
@@ -191,13 +285,13 @@ def test_stage_view(core):
     assert core.stage_view() == {"hands": ["Ana", "Caio"], "others": ["Bia"], "ended": False}
 
 
-def test_calling_on_someone_lowers_every_other_hand(core):
+def test_calling_on_someone_lowers_only_their_hand(core):
     for device, galene_id in (("d1", "g1"), ("d2", "g2"), ("d3", "g3")):
         admit(core, device, device)
         connect(core, device, galene_id, raisehand=True)
     assert core.call_on("d2")
-    assert core.hands() == []
-    assert ("d1", {"type": "hand_lowered"}) in core.fx.notes and ("d3", {"type": "hand_lowered"}) in core.fx.notes
+    assert [a.device_id for a in core.hands()] == ["d1", "d3"]
+    assert ("d1", {"type": "hand_lowered"}) not in core.fx.notes
     assert core.attendees["d2"].live
 
 
