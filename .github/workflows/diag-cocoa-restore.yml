@@ -1,9 +1,7 @@
 name: Diagnose Cocoa preview restore
 
 on:
-  push:
-    branches: [diag/macos-player-preview-recovery]
-    paths: [.github/workflows/diag-cocoa-restore.yml, tests/unit/test_main_window_native_routing.py, src/solin/widgets/projection/bar.py]
+  workflow_dispatch:
 
 permissions:
   contents: read

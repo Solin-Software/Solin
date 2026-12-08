@@ -55,3 +55,6 @@ jobs:
       - name: Verify native local audio continuity on Intel
         if: matrix.runner == 'macos-15-intel'
         run: python -m pytest -q 'tests/integration/native/test_native_media_rate.py::test_native_rate_preserves_pitch_and_continuous_audio[local]'
+      - name: Check remote preview atlas on Intel
+        if: matrix.runner == 'macos-15-intel'
+        run: python -m pytest -q -rs tests/integration/native/test_native_scene_content_pipeline.py::test_remote_scene_atlas_delivers_all_slices_and_detaches_independently
