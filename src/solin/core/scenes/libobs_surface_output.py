@@ -87,7 +87,6 @@ class LibobsSurfaceOutput:
             str, tuple[SurfaceBindingIdentity, WindowRenderSelection, tuple[int, int], WindowViewport]
         ] = {}
         failures: list[str | None] = []
-        unbound: list[str | None] = []
         for target in targets:
             if not target.get("visible", True):
                 continue
@@ -108,10 +107,10 @@ class LibobsSurfaceOutput:
                 )
             except (TypeError, ValueError, OverflowError):
                 failures.append(target_id)
-                unbound.append(target_id)
                 continue
             wanted[endpoint] = identity, selection, size, viewport
 
+        unbound = failures.copy()
         with self._guard:
             self._close_retired()
             # An exhausted registration stays failed until it is withdrawn or replaced.

@@ -1359,9 +1359,15 @@ def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_conte
                 "window_targets": [target, _window_target(2, bus_id="media_windows")],
             }))).applied
             assert graph.media_preview_source is None
-            assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+            resize_request = _request("set_window_targets", {
                 "window_targets": [{**target, "width": target["width"] + 200}],
-            }))).applied
+            })
+            with monkeypatch.context() as failing:
+                failing.setattr(_FakeDisplay, "resize", Mock(side_effect=OSError("busy")))
+                ack = _ack_from_envelope(engine.handle(resize_request))
+                assert ack.failed_target_ids == (target["target_id"],)
+                assert graph.media_preview_source is None
+            assert _ack_from_envelope(engine.handle(resize_request)).applied
         else:
             assert publish(2).applied
         assert graph.media_preview_source is not None and graph.media_preview_source is not previous

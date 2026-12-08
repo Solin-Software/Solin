@@ -112,7 +112,6 @@ class LibobsWindowOutput:
         ] = {}
         surface_targets: list[dict] = []
         failures: list[str | None] = []
-        unbound: list[str | None] = []
         for target in targets:
             if not isinstance(target, dict) or not target.get("visible", True):
                 continue
@@ -133,10 +132,10 @@ class LibobsWindowOutput:
                 size = viewport.pixel_size
             except (TypeError, ValueError, OverflowError):
                 failures.append(target_id)
-                unbound.append(target_id)
                 continue
             wanted[handle] = target_id, viewport, size, selection, binding_id
 
+        unbound = failures.copy()
         if surface_targets and self._surfaces is None:
             self._surfaces = LibobsSurfaceOutput(
                 self._runtime, self._lock, self._resolve_source,
@@ -154,6 +153,7 @@ class LibobsWindowOutput:
                 if handle not in wanted:
                     self._release_one(handle)
 
+            routes: dict[int, WindowRenderSelection] = {}
             preview_bindings: set[PreviewWindowBinding] = set()
             for handle, (target_id, viewport, size, selection, binding_id) in wanted.items():
                 display = self._displays.get(handle)
@@ -163,20 +163,21 @@ class LibobsWindowOutput:
                         failures.append(target_id)
                         unbound.append(target_id)
                         continue
-                elif self._viewports[handle] != viewport and self._viewports[handle].pixel_size != size:
-                    try:
-                        display.resize(width, height)
-                    except Exception:  # noqa: BLE001 - libobs boundary
-                        failures.append(target_id)
-                        log.warning("libobs display resize failed for handle %d", handle, exc_info=True)
-                        viewport = self._viewports[handle]
+                else:
+                    previous = self._viewports[handle]
+                    if previous != viewport and previous.pixel_size != size:
+                        try:
+                            display.resize(width, height)
+                        except Exception:  # noqa: BLE001 - libobs boundary
+                            failures.append(target_id)
+                            log.warning("libobs display resize failed for handle %d", handle, exc_info=True)
+                            viewport = previous
                 self._viewports[handle] = viewport
+                routes[handle] = selection
                 if selection[0] is WindowRenderRoute.PREVIEW:
                     preview_bindings.add(viewport.preview_binding(binding_id))
             # One store, so a draw callback never sees a half-updated map.
-            self._routes = {
-                handle: route for handle, (_, _, _, route, _) in wanted.items() if handle in self._displays
-            }
+            self._routes = routes
             self._preview_bindings = frozenset(preview_bindings)
         if failures:
             raise WindowTargetError(tuple(failures), unbound_target_ids=tuple(unbound))

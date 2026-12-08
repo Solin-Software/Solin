@@ -3518,7 +3518,9 @@ def test_operator_selection_before_mp4_classification_keeps_the_right_base(
     assert controller.applied_scene(bus_id) == expected_base
 
 
-@pytest.mark.parametrize("action", ["new-selection", "manual-take", "change-return", "resume-auto", "new-epoch"])
+@pytest.mark.parametrize("action", [
+    "new-selection", "manual-take", "change-return", "keep-return", "resume-auto", "new-epoch",
+])
 def test_audio_classification_respects_routing_changes_after_operator_selection(request, action) -> None:
     projection, engine = _Projection(), _Engine()
     engine.video_ready = False
@@ -3535,6 +3537,9 @@ def test_audio_classification_respects_routing_changes_after_operator_selection(
     elif action == "manual-take":
         controller.take_scene(bus_id, expected)
     elif action == "change-return":
+        controller.set_return_scene(bus_id, expected)
+    elif action == "keep-return":
+        expected = CAMERA_SCENE_ID
         controller.set_return_scene(bus_id, expected)
     elif action == "resume-auto":
         controller.set_program_automatic(False)
@@ -5410,9 +5415,13 @@ def test_graph_hydration_preserves_readiness_for_a_replaced_video_take(
     assert controller._pending == {}
 
 
-@pytest.mark.parametrize("fallback_uses_content", [False, True], ids=["without-content", "solin-content"])
+@pytest.mark.parametrize(("fallback_scene", "video_ready", "expected_scene"), [
+    pytest.param(NO_SIGNAL_SCENE_ID, False, NO_SIGNAL_SCENE_ID, id="without-content"),
+    pytest.param(CONTENT_SCENE_ID, False, CAMERA_SCENE_ID, id="content-waiting"),
+    pytest.param(CONTENT_SCENE_ID, True, CONTENT_SCENE_ID, id="content-ready"),
+])
 def test_hydration_preserves_live_program_when_closed_projection_scene_is_deleted(
-    request, monkeypatch, fallback_uses_content,
+    request, monkeypatch, fallback_scene, video_ready, expected_scene,
 ) -> None:
     document = _document()
     document = replace(
@@ -5443,8 +5452,12 @@ def test_hydration_preserves_live_program_when_closed_projection_scene_is_delete
     projection.set_type("video")
     engine.listener(MediaTrackSelectedEvent(engine.session_id, engine.generation, projection.session_id, True))
     _deliver_controller_results(controller)
-    if fallback_uses_content:
-        controller.select_scene(BusId.MEDIA_WINDOWS, CONTENT_SCENE_ID)
+    if fallback_scene != NO_SIGNAL_SCENE_ID:
+        controller.select_scene(BusId.MEDIA_WINDOWS, fallback_scene)
+    if video_ready:
+        engine.listener(MediaPresentationReadyEvent(
+            engine.session_id, engine.generation, projection.session_id, has_video=True,
+        ))
     before = dict(controller.applied_scenes)
     assert before[BusId.MEDIA_WINDOWS] == "closed-projection"
     assert before[BusId.VIRTUAL_CAMERA] == NO_SIGNAL_SCENE_ID
@@ -5458,8 +5471,7 @@ def test_hydration_preserves_live_program_when_closed_projection_scene_is_delete
     snapshot = engine.snapshots[-1][1]
     assert dict(snapshot.output_enabled)[BusId.VIRTUAL_CAMERA]
     assert not dict(snapshot.render_enabled)[BusId.MEDIA_WINDOWS]
-    fallback = CAMERA_SCENE_ID if fallback_uses_content else NO_SIGNAL_SCENE_ID
-    assert dict(snapshot.active_scenes) == {**before, BusId.MEDIA_WINDOWS: fallback}
+    assert dict(snapshot.active_scenes) == {**before, BusId.MEDIA_WINDOWS: expected_scene}
     assert all(take.bus_id is not BusId.VIRTUAL_CAMERA for _, take in engine.takes[take_count:])
     assert controller.applied_scene(BusId.VIRTUAL_CAMERA) == NO_SIGNAL_SCENE_ID
 
