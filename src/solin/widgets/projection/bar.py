@@ -96,10 +96,9 @@ _ANIM_MS = 220
 
 
 class _ThemedVideoPreview(QWidget):
-    """Native-surface host for the media-window preview.
+    """Native-surface host for the expanded player's preview.
 
-    The libobs sidecar renders the selected composition into a shared native window handle
-    and letterboxes it internally.
+    The libobs sidecar renders and letterboxes its output for the native surface.
 
     The surface is inset to the canvas aspect rather than filling this widget. The
     sidecar's ``obs_display`` is only resized when a fresh window target reaches it, so
@@ -228,6 +227,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
     set_as_idle_requested      = Signal(str) # path: user wants to set media as the idle screen
     expanded_changed           = Signal(bool)
     video_output_target_changed = Signal()
+    video_output_visibility_changed = Signal()
 
     _BAR_H = 48
 
@@ -722,11 +722,17 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         c = self._container
         self.overlay.setGeometry(0, 0, c.width(), max(0, c.height() - self._BAR_H))
 
-    # Event filter: close button icon changes on hover.
-
     def eventFilter(self, obj, event):
-        from PySide6.QtCore import QEvent
-        if obj is self._container and event.type() == QEvent.Type.Resize:
+        event_type = event.type()
+        preview = getattr(self, "video_preview", None)
+        if obj is preview and event_type in (QEvent.Type.Show, QEvent.Type.Hide):
+            self.video_output_visibility_changed.emit()
+        elif event_type == QEvent.Type.WindowStateChange and (
+            obj is self.window() or obj is getattr(self, "_fullscreen_overlay", None)
+        ):
+            if bool(event.oldState() & Qt.WindowState.WindowMinimized) != obj.isMinimized():
+                self.video_output_visibility_changed.emit()
+        if obj is self._container and event_type == QEvent.Type.Resize:
             if self._expanded:
                 self._update_overlay_geometry()
                 self.overlay.raise_()
@@ -734,7 +740,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             obj
             in (
                 getattr(self, "preview_content", None),
-                getattr(self, "video_preview", None),
+                preview,
             )
             and event.type() == QEvent.Type.MouseButtonDblClick
             and getattr(event, "button", lambda: None)() == Qt.MouseButton.LeftButton
@@ -807,6 +813,8 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             False,
         ):
             self._video_preview_route_requested = video_visible
+            if video_visible and video_preview is not None and video_preview.native_surface is not None:
+                video_preview.native_surface.renew_surface_recovery()
             self.video_output_target_changed.emit()
 
     @property
@@ -816,6 +824,16 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             "_video_preview_route_requested",
             False,
         )
+
+    @property
+    def native_video_output_host_visible(self) -> bool:
+        overlay = getattr(self, "_fullscreen_overlay", None)
+        host = (
+            overlay if overlay is not None and overlay.is_active()
+            else getattr(self, "video_preview", None)
+        )
+        # The host remains visible when a failed presenter hides its native child.
+        return host is not None and host.isVisible() and not host.window().isMinimized()
 
     @property
     def native_video_output_surface(self) -> NativeVideoSurface | None:
@@ -972,6 +990,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             self._on_fullscreen_visibility_changed
         )
         self._fullscreen_overlay = overlay
+        overlay.installEventFilter(self)
         return overlay
 
     def _schedule_fullscreen_preparation(self) -> None:
@@ -990,7 +1009,10 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._ensure_fullscreen_overlay().prepare()
 
     @Slot(bool)
-    def _on_fullscreen_visibility_changed(self, _visible: bool) -> None:
+    def _on_fullscreen_visibility_changed(self, visible: bool) -> None:
+        surface = self.native_video_output_surface if visible else None
+        if surface is not None:
+            surface.renew_surface_recovery()
         self.video_output_target_changed.emit()
 
     def _hydrate_fullscreen_overlay(self, overlay: FullscreenVideoOverlay) -> None:

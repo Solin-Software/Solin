@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+from solin.core.media.obs_runtime import MediaTrackSelection
 from solin.core.scenes import libobs_media_source
 from solin.core.scenes.libobs_media_source import (
     _PROGRESSIVE_FFMPEG_OPTIONS,
@@ -35,6 +36,7 @@ class _FakeMediaSource:
         self.width = self.height = 0
         self.media_duration = 0
         self.media_state = STATE_PLAYING
+        self.track_selection = MediaTrackSelection.UNKNOWN
 
     def media_play_pause(self, pause: bool) -> None:
         self.play_pause.append(pause)
@@ -115,6 +117,9 @@ class _Runtime:
         watch = _FakeVideoReadiness(source)
         self.watches.append(watch)
         return watch
+
+    def media_track_selection(self, source):
+        return lambda: source.track_selection
 
     def set_source_monitoring(self, source, monitoring_type) -> None:
         self.monitored.append((source, monitoring_type))
@@ -451,6 +456,78 @@ def test_audio_only_initial_pause_uses_position_without_a_video_frame():
         media.apply_startup_transport()
         assert source.volume == 0.6 and media.state == STATE_PAUSED
         assert not media.wait_for_video_frame(deadline=time.monotonic())
+    finally:
+        media.close()
+
+
+@pytest.mark.parametrize("selection_pending", [False, True], ids=["selected", "selected-during-wait"])
+def test_audio_only_visual_wait_returns_without_changing_pending_or_applied_pause(monkeypatch, selection_pending):
+    media = LibobsMediaSource(_Runtime())
+    assert media.open("/song.mp4", autoplay=False, volume_percent=60)
+    source = media.source
+    try:
+        media.require_video_frame()
+        source._media_time = 30
+        media.apply_startup_transport()
+        assert source.play_pause == [] and media.presentation_status == (MediaTrackSelection.UNKNOWN, False)
+
+        def complete_selection(_delay):
+            if source.track_selection is MediaTrackSelection.AUDIO_ONLY:
+                pytest.fail("Visual wait slept after audio-only selection")
+            source.track_selection = MediaTrackSelection.AUDIO_ONLY
+
+        if not selection_pending:
+            source.track_selection = MediaTrackSelection.AUDIO_ONLY
+        monkeypatch.setattr(libobs_media_source, "threading", types.SimpleNamespace(
+            Event=lambda: types.SimpleNamespace(wait=complete_selection),
+        ))
+        assert not media.wait_for_video_frame(deadline=time.monotonic() + 10)
+        assert source.play_pause == [] and source.volume == 0
+
+        media.apply_startup_transport()
+        assert source.play_pause == [True] and source.seeks == [0]
+        assert not media.wait_for_presentation(deadline=time.monotonic())
+        source.media_state = STATE_PAUSED
+        assert media.wait_for_presentation(deadline=time.monotonic())
+        assert media.presentation_status == (MediaTrackSelection.AUDIO_ONLY, True)
+        assert not media.wait_for_video_frame(deadline=time.monotonic() + 10)
+        assert source.play_pause == [True] and source.volume == 0.6
+        assert not media.video_frame_ready
+    finally:
+        media.close()
+
+
+def test_visual_wait_handles_an_unattached_or_retired_watch(monkeypatch):
+    media = LibobsMediaSource(_Runtime())
+    before_watch = []
+    assert media.open("/video.mp4", source_created=lambda _source: before_watch.append(
+        media.wait_for_video_frame(deadline=time.monotonic() + 10),
+    ))
+    try:
+        assert before_watch == [False]
+
+        def reroute(_delay):
+            media.close()
+            assert media.open("/other.mp4")
+
+        monkeypatch.setattr(libobs_media_source, "threading", types.SimpleNamespace(
+            Event=lambda: types.SimpleNamespace(wait=reroute),
+        ))
+        assert not media.wait_for_video_frame(deadline=time.monotonic() + 10)
+        assert media.path == "/other.mp4"
+    finally:
+        media.close()
+
+
+def test_visual_wait_dispatches_pending_stop_without_a_first_frame():
+    media = LibobsMediaSource(_Runtime())
+    assert media.open("/video.mp4")
+    source = media.source
+    try:
+        media.stop()
+        source._media_time = 40
+        assert not media.wait_for_video_frame(deadline=time.monotonic())
+        assert source.stops == 1
     finally:
         media.close()
 

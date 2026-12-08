@@ -10,11 +10,12 @@ import pytest
 from solin.core.media import obs_runtime
 
 
-def test_local_presentation_clock_keeps_native_call_storage_alive(monkeypatch):
+def test_media_proc_bindings_keep_independent_native_call_storage_alive(monkeypatch):
     from pylibobs._ffi import ffi
 
-    stack_ref = None
+    stack_refs = []
     timestamp = 243_961_188
+    selection = obs_runtime.MediaTrackSelection.UNKNOWN
 
     @ffi.callback("proc_handler_t *(*)(obs_source_t *)")
     def get_handler(_source):
@@ -30,32 +31,38 @@ def test_local_presentation_clock_keeps_native_call_storage_alive(monkeypatch):
 
         @staticmethod
         def new(cdecl, initializer=None):
-            nonlocal stack_ref
             value = ffi.new(cdecl, initializer)
             if ffi.typeof(value).kind == "array":
-                stack_ref = weakref.ref(value)
+                stack_refs.append(weakref.ref(value))
             return value
 
     def call_proc(_handler, name, calldata):
         nonlocal timestamp
-        assert stack_ref is not None and stack_ref() is not None
-        assert calldata.stack == stack_ref()
+        stack = stack_refs[int(name == b"get_track_selection")]()
+        assert stack is not None
+        assert calldata.stack == stack
         if name == b"begin_time_change":
             timestamp = -1
         return True
 
-    def get_data(_calldata, _name, destination, _size):
-        destination[0] = timestamp
+    def get_data(_calldata, name, destination, _size):
+        destination[0] = selection if name == b"selection" else timestamp
         return True
 
     lib = SimpleNamespace(proc_handler_call=call_proc, calldata_get_data=get_data)
     monkeypatch.setitem(sys.modules, "pylibobs._ffi", SimpleNamespace(
         ffi=NativeClockFfi(), get_lib=lambda: lib,
     ))
-    clock = obs_runtime.ObsRuntime.media_presentation_clock(SimpleNamespace(_ptr=ffi.NULL))
+    source = SimpleNamespace(_ptr=ffi.NULL)
+    clock = obs_runtime.ObsRuntime.media_presentation_clock(source)
+    tracks = obs_runtime.ObsRuntime.media_track_selection(source)
     assert clock is not None
+    assert tracks is not None
+    assert tracks() is obs_runtime.MediaTrackSelection.UNKNOWN
+    selection = obs_runtime.MediaTrackSelection.AUDIO_ONLY
     assert clock.read() == 243_961_188
     clock.begin_time_change()
+    assert tracks() is obs_runtime.MediaTrackSelection.AUDIO_ONLY
     assert clock.read() is None
 
 

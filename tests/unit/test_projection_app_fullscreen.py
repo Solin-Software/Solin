@@ -296,13 +296,15 @@ def test_fullscreen_visibility_notifies_output_routing_without_forwarding_bool()
             notifications.append(None)
 
     host = SimpleNamespace(
-        video_output_target_changed=_Notification()
+        video_output_target_changed=_Notification(),
+        native_video_output_surface=Mock(),
     )
 
     projection_bar.ProjectionBar._on_fullscreen_visibility_changed(host, True)
     projection_bar.ProjectionBar._on_fullscreen_visibility_changed(host, False)
 
     assert notifications == [None, None]
+    host.native_video_output_surface.renew_surface_recovery.assert_called_once_with()
 
 
 def test_recovery_feedback_is_mirrored_to_app_fullscreen():

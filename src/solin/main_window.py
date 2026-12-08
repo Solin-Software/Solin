@@ -4,11 +4,12 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from functools import partial
 import logging
+import os
 import weakref
 from typing import Any, TYPE_CHECKING
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
-from PySide6.QtCore import QObject, QPoint, QTimer, Signal, Slot, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QObject, QPoint, QTimer, Signal, Slot, QEvent, Qt
 
 from .controllers.auto_key_projection_controller import AutoKeyProjectionController
 from .controllers.language_controller import LanguageContext, LanguageController
@@ -115,7 +116,7 @@ from .core.remote_control.features import (
     TimerRemoteHandAlertPolicy,
 )
 from .core.remote_control.urls import RemoteProfileRoutes
-from .core.scenes.engine import MAXIMUM_OUTPUT_WINDOW_TARGETS, OutputWindowTarget
+from .core.scenes.engine import MAXIMUM_OUTPUT_WINDOW_TARGETS, OutputWindowTarget, WindowOutputBus
 from .core.scenes.model import BusId, SceneDocument
 from .core.scenes.output_health import OutputHealthStatus
 from .core.scenes.recording import ProgramRecordingState, ProgramRecordingStatus
@@ -174,6 +175,12 @@ _STARTUP_SCREEN_SETTLE_MS = 900
 _OPERATOR_VIDEO_OUTPUT_TARGET_ID = "media-control-video"
 
 
+def _configured_operator_video_output_bus() -> BusId | WindowOutputBus:
+    if os.environ.get("SOLIN_MEDIA_PREVIEW_OUTPUT", "1").strip() == "0":
+        return BusId.MEDIA_WINDOWS
+    return WindowOutputBus.PREVIEW
+
+
 def _use_native_media_presentation(
     *,
     native_window_routing_ready: bool,
@@ -198,6 +205,7 @@ def _native_scene_routing_supported() -> bool:
 log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from .widgets.projection.native_surface import NativeVideoSurface
     from .ui.qml.jwpub_selection import JwpubSelectionFactory
     from .bootstrap.application_window import ApplicationWindow
     from .controllers.remote_control_controller import RemoteControlController
@@ -477,6 +485,11 @@ class MainWindow(QWidget):
             self._projection_targets.on_idle_media_applied
         )
         self._native_window_output_suppressed = False
+        self._native_scene_graph_ready: bool | None = None
+        self._operator_video_output_bus = _configured_operator_video_output_bus()
+        self._failed_operator_video_surface: weakref.ReferenceType | None = None
+        self._projection_surface_owners: dict[str, weakref.ReferenceType[NativeVideoSurface]] = {}
+        self._failed_projection_surfaces: weakref.WeakSet[NativeVideoSurface] = weakref.WeakSet()
         # Surfaces whose geometry_changed is already wired to the reconcile.
         self._geometry_watched_surfaces: list[weakref.ref] = []
         self._unsubscribe_native_projection_state = self.projection_session.subscribe(
@@ -1272,7 +1285,7 @@ class MainWindow(QWidget):
         self,
         surface,
         target_id: str,
-        bus_id: BusId,
+        bus_id: BusId | WindowOutputBus,
     ) -> OutputWindowTarget:
         # A resized surface keeps its obs_display at the old size until a fresh target
         # is sent, which stretches the letterboxed image into the new shape. Every
@@ -1317,6 +1330,8 @@ class MainWindow(QWidget):
             self.media_ctrl.on_engine_media_state(event.state)
 
     def _reconcile_native_scene_surfaces(self) -> None:
+        if getattr(self, "_closing", False):
+            return
         state = self.projection_session.state
         raw_visual = projection_presentation_type(state) in {
             "idle",
@@ -1326,11 +1341,12 @@ class MainWindow(QWidget):
             "timer",
             "obs_stream",
         }
-        # Native windows follow their independent scene selections. Solin Content
-        # presents foreground visuals or idle inside the selected composition.
+        graph_ready = self.scene_runtime.native_window_routing_ready
+        graph_restored = graph_ready and self._native_scene_graph_ready is False
+        self._native_scene_graph_ready = graph_ready
         native_window_routing_ready = (
             _native_scene_routing_supported()
-            and self.scene_runtime.native_window_routing_ready
+            and graph_ready
             and not self._native_window_output_suppressed
         )
         native_presentation = _use_native_media_presentation(
@@ -1339,11 +1355,12 @@ class MainWindow(QWidget):
         )
         physical_windows = tuple(self.projection_session.projection_windows)
         targets: list[OutputWindowTarget] = []
+        projection_surface_owners: dict[str, weakref.ReferenceType[NativeVideoSurface]] = {}
         raw_fallback_windows: list[object] = []
 
-        def add_target(surface, target_id: str) -> bool:
+        def add_target(surface, target_id: str, bus_id: BusId | WindowOutputBus) -> bool:
             try:
-                target = self._native_window_target(surface, target_id, BusId.MEDIA_WINDOWS)
+                target = self._native_window_target(surface, target_id, bus_id)
             except (OSError, RuntimeError):
                 # A native view/context can become unavailable while windows
                 # are changing. Keep the failure local to its receiving host.
@@ -1355,44 +1372,54 @@ class MainWindow(QWidget):
                 )
                 return False
             targets.append(target)
+            if target_id != _OPERATOR_VIDEO_OUTPUT_TARGET_ID:
+                projection_surface_owners[target_id] = weakref.ref(surface)
             return True
 
+        def reconcile_projection_window(window, target_id: str) -> None:
+            set_native_active = getattr(window, "set_native_output_active", None)
+            surface = getattr(window, "native_video_surface", None)
+            use_native = native_presentation and surface is not None and surface not in self._failed_projection_surfaces
+            if callable(set_native_active):
+                was_native = bool(getattr(window, "native_output_active", False))
+                set_native_active(use_native)
+                if was_native and not use_native:
+                    raw_fallback_windows.append(window)
+            if use_native and not add_target(surface, target_id, BusId.MEDIA_WINDOWS):
+                if callable(set_native_active):
+                    set_native_active(False)
+                raw_fallback_windows.append(window)
+
         for index, window in enumerate(physical_windows):
-            set_native_active = getattr(window, "set_native_output_active", None)
-            if callable(set_native_active):
-                was_native = bool(getattr(window, "native_output_active", False))
-                set_native_active(native_presentation)
-                if was_native and not native_presentation:
-                    raw_fallback_windows.append(window)
-            if native_presentation:
-                surface = window.native_video_surface
-                if not add_target(surface, f"media-window-{index}"):
-                    if callable(set_native_active):
-                        set_native_active(False)
-                    raw_fallback_windows.append(window)
+            reconcile_projection_window(window, f"media-window-{index}")
         for window in self.projection_session.all_windows():
-            if window in physical_windows:
-                continue
-            set_native_active = getattr(window, "set_native_output_active", None)
-            if callable(set_native_active):
-                was_native = bool(getattr(window, "native_output_active", False))
-                auxiliary_native = (
-                    native_presentation
-                    and hasattr(window, "native_video_surface")
-                )
-                set_native_active(auxiliary_native)
-                if was_native and not auxiliary_native:
-                    raw_fallback_windows.append(window)
-                if auxiliary_native:
-                    if not add_target(window.native_video_surface, "media-floating-preview"):
-                        set_native_active(False)
-                        raw_fallback_windows.append(window)
+            if window not in physical_windows and callable(getattr(window, "set_native_output_active", None)):
+                reconcile_projection_window(window, "media-floating-preview")
 
         projection_bar = getattr(self, "proj_bar", None)
         if projection_bar is not None:
+            if graph_restored:
+                self._failed_operator_video_surface = None
+                surface = projection_bar.native_video_output_surface
+                if surface is not None:
+                    surface.renew_surface_recovery()
+            operator_video_requested = projection_bar.native_video_output_requested and (
+                self._operator_video_output_bus is not WindowOutputBus.PREVIEW
+                or projection_bar.native_video_output_host_visible
+            )
+            failed_surface_ref = self._failed_operator_video_surface
+            failed_surface = failed_surface_ref() if failed_surface_ref is not None else None
+            surface_failed = (
+                operator_video_requested
+                and failed_surface is not None
+                and failed_surface is projection_bar.native_video_output_surface
+            )
+            if not surface_failed:
+                self._failed_operator_video_surface = None
             operator_video_native = (
                 native_presentation
-                and projection_bar.native_video_output_requested
+                and operator_video_requested
+                and not surface_failed
                 and len(targets) < MAXIMUM_OUTPUT_WINDOW_TARGETS
             )
             projection_bar.set_native_video_output_active(
@@ -1402,9 +1429,14 @@ class MainWindow(QWidget):
                 projection_bar.native_video_output_surface
             )
             if operator_video_native and operator_video_surface is not None:
-                if not add_target(operator_video_surface, _OPERATOR_VIDEO_OUTPUT_TARGET_ID):
+                if not add_target(
+                    operator_video_surface,
+                    _OPERATOR_VIDEO_OUTPUT_TARGET_ID,
+                    self._operator_video_output_bus,
+                ):
                     projection_bar.set_native_video_output_active(False)
 
+        self._projection_surface_owners = projection_surface_owners
         if targets:
             self.scene_runtime.set_window_targets(tuple(targets))
         else:
@@ -1415,6 +1447,44 @@ class MainWindow(QWidget):
     def _on_native_scene_engine_ready_changed(self, ready: bool) -> None:
         if ready:
             self._native_window_output_suppressed = False
+            self._failed_projection_surfaces.clear()
+        self._reconcile_native_scene_surfaces()
+
+    @Slot(object)
+    def _on_native_window_target_failed(self, target: OutputWindowTarget) -> None:
+        if target.target_id != _OPERATOR_VIDEO_OUTPUT_TARGET_ID:
+            owner_ref = self._projection_surface_owners.get(target.target_id)
+            owner = owner_ref() if owner_ref is not None else None
+            if owner is None:
+                return
+            if target.surface_endpoint:
+                owner.recover_surface_connection(target.surface_endpoint)
+            elif owner.native_handle == target.native_handle:
+                self._failed_projection_surfaces.add(owner)
+                self._reconcile_native_scene_surfaces()
+            return
+        surface = self.proj_bar.native_video_output_surface
+        if surface is None:
+            return
+        if target.surface_endpoint and surface.recover_surface_connection(target.surface_endpoint):
+            return
+        if target.bus_id is not WindowOutputBus.PREVIEW:
+            return
+        try:
+            same_surface = (
+                surface.surface_endpoint == target.surface_endpoint if target.surface_endpoint
+                else surface.native_handle == target.native_handle
+            )
+        except (OSError, RuntimeError):
+            log.debug("Could not verify the failed player preview presenter", exc_info=True)
+            return
+        if not same_surface:
+            return
+        self._failed_operator_video_surface = weakref.ref(surface)
+        self.notifications.error(
+            scene_engine_error_summary("window_targets_failed"), title=self.tr("Scenes"),
+            dedupe_key=f"native-presenter-failed-{target.target_id}",
+        )
         self._reconcile_native_scene_surfaces()
 
     def _on_native_scene_engine_error(self, _message: str) -> None:
@@ -1428,6 +1498,13 @@ class MainWindow(QWidget):
             scene_engine_error_summary(error_code),
             title=self.tr("Scenes"),
             dedupe_key="idle-screen-media-failed",
+        )
+
+    def _on_media_preview_unavailable(self) -> None:
+        self.notifications.error(
+            QCoreApplication.translate("_ThemedVideoPreview", "Preview unavailable"),
+            title=self.tr("Scenes"),
+            dedupe_key="player-preview-unavailable",
         )
 
     def _on_scene_output_health_changed(self, bus_id: BusId) -> None:
@@ -1814,6 +1891,17 @@ class MainWindow(QWidget):
             self._scenes_dock = container
         return self._scenes_dock
 
+    def _connect_player_preview(self) -> None:
+        self.proj_bar.video_output_target_changed.connect(
+            self._reconcile_native_scene_surfaces
+        )
+        if self._operator_video_output_bus is WindowOutputBus.PREVIEW:
+            self._window_host.installEventFilter(self.proj_bar)
+            # Sample visibility after Qt finishes propagating the window event.
+            self.proj_bar.video_output_visibility_changed.connect(
+                self._reconcile_native_scene_surfaces, Qt.ConnectionType.QueuedConnection
+            )
+
     def _install_ui_resources(self, resources: MainWindowUiResources) -> None:
         self.stack = resources.stack
         self._lazy_pages = resources.lazy_pages
@@ -1822,9 +1910,7 @@ class MainWindow(QWidget):
         self._ui_preparation.completed.connect(self._on_ui_preparation_completed)
         self.right_col = resources.right_col
         self.proj_bar = resources.projection_bar
-        self.proj_bar.video_output_target_changed.connect(
-            self._reconcile_native_scene_surfaces
-        )
+        self._connect_player_preview()
         self.scene_runtime.engine_ready_changed.connect(
             self._on_native_scene_engine_ready_changed
         )
@@ -1832,6 +1918,8 @@ class MainWindow(QWidget):
             self._reconcile_native_scene_surfaces
         )
         self.scene_runtime.engine_error.connect(self._on_native_scene_engine_error)
+        self.scene_runtime.window_target_failed.connect(self._on_native_window_target_failed)
+        self.scene_runtime.media_preview_unavailable.connect(self._on_media_preview_unavailable)
         self.scene_runtime.desired_scenes_changed.connect(
             self._on_scene_desired_changed_for_egress
         )

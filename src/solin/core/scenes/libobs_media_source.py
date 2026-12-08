@@ -13,6 +13,7 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING, Any
 
 from solin.core.media.media_extract import TerminalSilence, TerminalSilenceRequest
+from solin.core.media.obs_runtime import MediaTrackSelection
 from solin.core.media.terminal_silence import (
     ANALYSIS_BUDGET_S,
     TerminalSilenceAnalyzer,
@@ -110,6 +111,7 @@ class LibobsMediaSource:
         self._closing_source: Any = None
         self._failed_open = False
         self._video_readiness: Any = None
+        self._read_track_selection: Callable[[], MediaTrackSelection] | None = None
         self._startup: _StartupTransport | None = None
         # The last explicit transport target survives startup acknowledgement.
         self._requested_seek_ms = 0
@@ -262,41 +264,88 @@ class LibobsMediaSource:
         if self._audio_activity is not None:
             self._audio_activity.reset()
 
-    def wait_for_video_frame(self, *, deadline: float) -> bool:
-        """Wait for a native video texture, bounded by IPC expiry.
+    def _track_selection(self) -> MediaTrackSelection:
+        watch, read = self._video_readiness, self._read_track_selection
+        if watch is None or watch.updating or read is None:
+            return MediaTrackSelection.UNKNOWN
+        return read()
 
-        ffmpeg transport state can be PLAYING before any frame exists. For an
-        asynchronous source libobs can expose dimensions before uploading its
-        texture. Prime a native frame before accepting the first visual Take.
-        """
-        source = self.source
-        self.require_video_frame()
-        wake = threading.Event()
-        while source is not None and source is self.source:
-            self.apply_startup_transport()
-            state = source.media_state
-            if state in (STATE_ERROR, STATE_ENDED) or (
-                state == STATE_STOPPED and self._startup is None
-            ):
+    def _is_audio_only(self) -> bool:
+        return self._track_selection() is MediaTrackSelection.AUDIO_ONLY
+
+    @property
+    def audio_only(self) -> bool:
+        with self._transport_lock:
+            return self._is_audio_only()
+
+    def wait_for_video_frame(self, *, deadline: float) -> bool:
+        """Wait for an uploaded native video frame, bounded by the deadline."""
+        return self._wait_for_presentation(deadline=deadline, allow_audio_only=False)
+
+    def wait_for_presentation(self, *, deadline: float) -> bool:
+        """Wait for a frame or acknowledged transport for confirmed audio-only media."""
+        return self._wait_for_presentation(deadline=deadline, allow_audio_only=True)
+
+    def _wait_for_presentation(self, *, deadline: float, allow_audio_only: bool) -> bool:
+        with self._transport_lock:
+            source, watch = self.source, self._video_readiness
+            if source is None or watch is None:
                 return False
-            if self.video_frame_ready:
-                return True
+            self.require_video_frame()
+        wake = threading.Event()
+        while True:
+            with self._transport_lock:
+                if source is not self.source or watch is not self._video_readiness:
+                    return False
+                audio_only = self._is_audio_only()
+                if audio_only and not allow_audio_only:
+                    return False
+                self._apply_startup_transport(visual_wait=not audio_only)
+                state = source.media_state
+                if self._presentation_ready(state, audio_only=audio_only):
+                    return True
+                if state in (STATE_ERROR, STATE_ENDED) or (
+                    state == STATE_STOPPED and self._startup is None
+                ):
+                    return False
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return False
             wake.wait(min(1 / 120, remaining))
-        return False
 
     @property
     def video_frame_ready(self) -> bool:
         """Whether visual startup has completed, without waiting on the decoder."""
         with self._transport_lock:
             source = self.source
-            return (
-                source is not None and self._video_readiness is not None
-                and self._video_readiness.ready and self._startup is None
-                and source.media_state in (STATE_PLAYING, STATE_PAUSED)
+            return source is not None and self._presentation_ready(source.media_state, audio_only=False)
+
+    @property
+    def presentation_status(self) -> tuple[MediaTrackSelection, bool]:
+        """Sample decoder track selection and presentation readiness together."""
+        with self._transport_lock:
+            source = self.source
+            if source is None:
+                return MediaTrackSelection.UNKNOWN, False
+            selection = self._track_selection()
+            ready = self._presentation_ready(
+                source.media_state, audio_only=selection is MediaTrackSelection.AUDIO_ONLY,
             )
+            # An uploaded frame also proves video when there is no native track report.
+            if ready and selection is MediaTrackSelection.UNKNOWN:
+                selection = MediaTrackSelection.VIDEO
+            return selection, ready
+
+    def _presentation_ready(self, state: int, *, audio_only: bool) -> bool:
+        if self._startup is not None:
+            return False
+        if audio_only:
+            return state in (STATE_PLAYING, STATE_PAUSED, STATE_ENDED)
+        return (
+            state in (STATE_PLAYING, STATE_PAUSED)
+            and self._video_readiness is not None
+            and self._video_readiness.ready
+        )
 
     def require_video_frame(self) -> None:
         """Arm nonblocking visual preparation, including an audio-first pause."""
@@ -305,6 +354,8 @@ class LibobsMediaSource:
             if source is None or watch is None or watch.ready:
                 return
             if source.media_state in (STATE_ERROR, STATE_ENDED) and not watch.updating:
+                return
+            if self._is_audio_only():
                 return
             intent = self._startup
             if intent is None:
@@ -382,7 +433,11 @@ class LibobsMediaSource:
         try:
             if source_created is not None:
                 source_created(source)
-            self._video_readiness = self._runtime.watch_source_video(source)
+            with self._transport_lock:
+                self._video_readiness = self._runtime.watch_source_video(source)
+                bind_selection = getattr(self._runtime, "media_track_selection", None)
+                if bind_selection is not None:
+                    self._read_track_selection = bind_selection(source)
         except Exception:  # noqa: BLE001 - candidate preparation failed
             self._discard_failed_open(path)
             return False
@@ -421,39 +476,48 @@ class LibobsMediaSource:
     def apply_startup_transport(self) -> None:
         """Apply operator intent after decoder creation and native transport ack.
 
-        A visual wait requires an uploaded native frame. Other startup polling
-        can use position advancement, allowing audio-only sources to pause.
+        A visual wait requires an uploaded native frame when video is selected
+        or track selection is pending. Confirmed audio-only transport can use
+        position advancement even when a visual consumer requested a frame.
         Native transport acknowledgement does not acknowledge seek completion.
         """
         with self._transport_lock:
-            source, intent, watch = self.source, self._startup, self._video_readiness
-            if source is None or intent is None or watch is None or watch.updating:
-                return
-            state = source.media_state
-            if state in (STATE_ERROR, STATE_ENDED):
+            self._apply_startup_transport()
+
+    def _apply_startup_transport(self, *, visual_wait: bool = False) -> None:
+        source, intent, watch = self.source, self._startup, self._video_readiness
+        if source is None or intent is None or watch is None or watch.updating:
+            return
+        state = source.media_state
+        if state in (STATE_ERROR, STATE_ENDED):
+            self._startup = None
+            self._apply_source_volume()
+            return
+        if intent.phase is _StartupPhase.ACKNOWLEDGING:
+            if state == intent.state:
                 self._startup = None
                 self._apply_source_volume()
+            return
+        if not watch.ready:
+            if (visual_wait and intent.state != STATE_STOPPED) or (
+                intent.require_video and not self._is_audio_only()
+            ):
                 return
-            if intent.phase is _StartupPhase.ACKNOWLEDGING:
-                if state == intent.state:
-                    self._startup = None
-                    self._apply_source_volume()
+            if self.position_ms <= 0:
                 return
-            if not watch.ready and (intent.require_video or self.position_ms <= 0):
-                return
-            if intent.state == STATE_PLAYING:
-                if self._requested_seek_ms > 0:
-                    self._set_media_time(source, self._requested_seek_ms)
-                self._startup = None
-                self._apply_source_volume()
-                return
-            if intent.state == STATE_STOPPED:
-                source.media_stop()
-                watch.invalidate()
-            else:
-                source.media_play_pause(True)
+        if intent.state == STATE_PLAYING:
+            if self._requested_seek_ms > 0:
                 self._set_media_time(source, self._requested_seek_ms)
-            intent.phase = _StartupPhase.ACKNOWLEDGING
+            self._startup = None
+            self._apply_source_volume()
+            return
+        if intent.state == STATE_STOPPED:
+            source.media_stop()
+            watch.invalidate()
+        else:
+            source.media_play_pause(True)
+            self._set_media_time(source, self._requested_seek_ms)
+        intent.phase = _StartupPhase.ACKNOWLEDGING
 
     def _set_active(self, source: Any, active: bool) -> None:
         """Hold an activate ref while the media is open, so it can be heard.
@@ -669,18 +733,24 @@ class LibobsMediaSource:
     def _detach_source(self) -> Any | None:
         self.set_audio_activity_enabled(False)
         self._on_terminal_analysis = None
-        readiness = self._video_readiness
+        with self._transport_lock:
+            readiness, self._video_readiness = self._video_readiness, None
         if readiness is not None:
-            # Retain both owners if native unregistration fails. close() keeps
-            # failed handles alive so an explicit cleanup retry is safe.
-            readiness.close()
-        self._video_readiness = None
-        source, self._source = self._source, None
-        self._startup = None
-        self._requested_seek_ms = 0
-        self._path = ""
-        self._local = True
-        self._speed_percent = 100
+            # Native unregistration can wait for the render thread.
+            try:
+                readiness.close()
+            except Exception:
+                with self._transport_lock:
+                    self._video_readiness = readiness
+                raise
+        with self._transport_lock:
+            self._read_track_selection = None
+            source, self._source = self._source, None
+            self._startup = None
+            self._requested_seek_ms = 0
+            self._path = ""
+            self._local = True
+            self._speed_percent = 100
         if source is not None:
             self._set_active(source, False)
         return source

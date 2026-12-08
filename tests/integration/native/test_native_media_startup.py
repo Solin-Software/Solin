@@ -287,6 +287,41 @@ def _assert_visual_wait_does_not_pause_before_the_first_video(*, poll_before_wai
         assert frame["center_bgra"] == _RED_BGRA.hex(), frame
 
 
+def _assert_audio_only_pauses_with_visual_demand(*, attached_picture: bool = False) -> None:
+    from solin.core.scenes.libobs_media_source import STATE_PAUSED, STATE_PLAYING
+
+    with _native_media() as (_runtime, media, path):
+        if attached_picture:
+            audio_path = MEDIA_EXTRACT_FIXTURES / "audio-seek-cover.mp3"
+        else:
+            audio_path = path.with_suffix(".mp4")
+            shutil.copyfile(MEDIA_EXTRACT_FIXTURES / "audio-offset-silence.m4a", audio_path)
+        assert media.open(str(audio_path), autoplay=False, volume_percent=63)
+        media.require_video_frame()
+
+        def paused():
+            media.apply_startup_transport()
+            return media.source.media_state == STATE_PAUSED and media.source.volume > 0
+
+        # The reported state includes startup intent. Check the native decoder
+        # and volume to ensure that it actually acknowledged the pause.
+        assert _wait_for(paused, timeout=2), _observation(media)
+        assert media.position_ms <= 100, _observation(media)
+        assert not media.video_frame_ready
+        assert not media.wait_for_video_frame(deadline=time.monotonic() + 2)
+        assert media.source.media_state == STATE_PAUSED, _observation(media)
+
+        media.play()
+        assert _wait_for(
+            lambda: media.source.media_state == STATE_PLAYING and media.position_ms > 200,
+        ), _observation(media)
+        assert not media.video_frame_ready
+
+        if attached_picture:
+            assert media.open(str(MEDIA_EXTRACT_FIXTURES / "video-cover.mp4"), autoplay=False)
+            assert media.wait_for_video_frame(deadline=time.monotonic() + 4), _observation(media)
+
+
 def _assert_speed_before_initial_pause_acknowledgement() -> None:
     from solin.core.scenes.libobs_media_source import STATE_PAUSED
 
@@ -919,6 +954,14 @@ def test_native_speed_change_before_initial_pause_acknowledgement_recovers() -> 
     _run_native("speed")
 
 
+def test_native_audio_only_mp4_pauses_with_visual_demand() -> None:
+    _run_native("audio-only-visual-demand")
+
+
+def test_native_visual_demand_ignores_attached_cover_art() -> None:
+    _run_native("audio-cover-visual-demand")
+
+
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg fixtures required")
 def test_native_visual_wait_does_not_pause_on_audio_before_the_first_video() -> None:
     _run_native("audio-before-video")
@@ -946,6 +989,8 @@ if __name__ == "__main__":
         "monitor-only-mix": _assert_monitor_only_media_stays_out_of_the_recording_mix,
         "stop": _assert_stop_before_first_input_update,
         "speed": _assert_speed_before_initial_pause_acknowledgement,
+        "audio-only-visual-demand": _assert_audio_only_pauses_with_visual_demand,
+        "audio-cover-visual-demand": lambda: _assert_audio_only_pauses_with_visual_demand(attached_picture=True),
         "audio-before-video": _assert_visual_wait_does_not_pause_before_the_first_video,
         "audio-before-video-paused": lambda: _assert_visual_wait_does_not_pause_before_the_first_video(poll_before_wait=True),
     }[sys.argv[1]]()

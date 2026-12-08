@@ -28,6 +28,7 @@ import logging
 import sys
 import threading
 from dataclasses import dataclass
+from enum import IntEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -69,6 +70,12 @@ class ObsRuntimeError(RuntimeError):
 class MediaPresentationClock:
     read: Callable[[], int | None]
     begin_time_change: Callable[[], None]
+
+
+class MediaTrackSelection(IntEnum):
+    UNKNOWN = 0
+    AUDIO_ONLY = 1
+    VIDEO = 2
 
 
 @dataclass(slots=True)
@@ -738,8 +745,8 @@ class ObsRuntime:
         return ObsSourceVideoReadiness(self, source)
 
     @staticmethod
-    def media_presentation_clock(source: Any) -> MediaPresentationClock | None:
-        """Bind the local media clock once and reuse its native output storage."""
+    def _bind_media_proc(source: Any) -> Callable[[bytes, bytes | None], int | None] | None:
+        """Bind a source proc handler with reusable native call storage."""
         from pylibobs._ffi import ffi, get_lib
 
         lib: Any = get_lib()
@@ -757,28 +764,52 @@ class ObsRuntime:
             "fixed_size": ffi.sizeof(buffer),
             "dynamic_size": True,  # libobs' fixed storage flag
         })
-
-        def invoke(name: bytes) -> bool:
-            # Retain the allocation here; the CFFI pointer field borrows it.
-            call.stack = buffer
-            return bool(lib.proc_handler_call(handler, name, call))
-
-        if not invoke(b"get_presentation_time"):
-            return None
         result = ffi.new("int64_t *")
         result_size = ffi.sizeof("int64_t")
 
+        def invoke(name: bytes, field: bytes | None) -> int | None:
+            # The CFFI pointer borrows this allocation. Each binding owns its buffer.
+            call.stack = buffer
+            if not lib.proc_handler_call(handler, name, call) or field is None:
+                return None
+            if not lib.calldata_get_data(call, field, result, result_size):
+                return None
+            return int(result[0])
+
+        return invoke
+
+    @staticmethod
+    def media_presentation_clock(source: Any) -> MediaPresentationClock | None:
+        """Bind the local media clock once and reuse its native output storage."""
+        invoke = ObsRuntime._bind_media_proc(source)
+        if invoke is None or invoke(b"get_presentation_time", b"time_us") is None:
+            return None
+
         def read() -> int | None:
-            if not invoke(b"get_presentation_time"):
-                return None
-            if not lib.calldata_get_data(call, b"time_us", result, result_size):
-                return None
-            return int(result[0]) if result[0] >= 0 else None
+            time_us = invoke(b"get_presentation_time", b"time_us")
+            return time_us if time_us is not None and time_us >= 0 else None
 
         def begin_time_change() -> None:
-            invoke(b"begin_time_change")
+            invoke(b"begin_time_change", None)
 
         return MediaPresentationClock(read, begin_time_change)
+
+    @staticmethod
+    def media_track_selection(source: Any) -> Callable[[], MediaTrackSelection] | None:
+        """Read the track selection published by this source's decoder."""
+        invoke = ObsRuntime._bind_media_proc(source)
+        if invoke is None:
+            return None
+
+        def read() -> MediaTrackSelection:
+            selection = invoke(b"get_track_selection", b"selection")
+            if selection == MediaTrackSelection.AUDIO_ONLY:
+                return MediaTrackSelection.AUDIO_ONLY
+            if selection == MediaTrackSelection.VIDEO:
+                return MediaTrackSelection.VIDEO
+            return MediaTrackSelection.UNKNOWN
+
+        return read
 
     def ensure_started(
         self,

@@ -1,10 +1,17 @@
-from types import SimpleNamespace
-from typing import cast
+import sys
+from types import ModuleType, SimpleNamespace
+from typing import NamedTuple, cast
 from unittest.mock import Mock
+from weakref import WeakSet
 
 import pytest
+from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtGui import QWindowStateChangeEvent
+from PySide6.QtTest import QSignalSpy
+from PySide6.QtWidgets import QFrame, QWidget
 
 import solin.main_window as main_window
+from solin.core.scenes.engine import OutputWindowTarget, WindowOutputBus
 from solin.core.scenes.model import BusId
 from solin.core.scenes.output_health import OutputHealth, OutputHealthStatus
 from solin.core.scenes.recording import ProgramRecordingState, ProgramRecordingStatus
@@ -13,6 +20,8 @@ from solin.main_window import (
     _native_scene_routing_supported,
     _use_native_media_presentation,
 )
+from solin.widgets.projection.bar import ProjectionBar, _ThemedVideoPreview
+from tests._qt import wait_until
 
 
 @pytest.mark.parametrize(
@@ -42,8 +51,9 @@ def test_every_media_surface_uses_native_presentation_for_visual_content() -> No
 
 
 class _ProjectionBar:
-    def __init__(self, *, requested: bool) -> None:
+    def __init__(self, *, requested: bool, visible: bool) -> None:
         self.native_video_output_requested = requested
+        self.native_video_output_host_visible = visible
         self.native_video_output_surface = object()
         self.active_states: list[bool] = []
 
@@ -61,11 +71,23 @@ class _SceneRuntime:
         self.targets = targets
 
 
-def _native_preview_host(*, requested: bool):
-    projection_bar = _ProjectionBar(requested=requested)
+class _WindowTarget(NamedTuple):
+    surface: object
+    target_id: str
+    bus_id: BusId | WindowOutputBus
+
+    surface_endpoint = ""
+
+
+def _native_preview_host(*, requested: bool, visible: bool = True):
+    projection_bar = _ProjectionBar(requested=requested, visible=visible)
     runtime = _SceneRuntime()
     host = SimpleNamespace(
         _native_window_output_suppressed=False,
+        _native_scene_graph_ready=None,
+        _failed_operator_video_surface=None,
+        _failed_projection_surfaces=WeakSet(),
+        _operator_video_output_bus=main_window._configured_operator_video_output_bus(),
         projection_session=SimpleNamespace(
             state={"type": "video", "is_audio": False},
             projection_windows=(),
@@ -73,9 +95,7 @@ def _native_preview_host(*, requested: bool):
         ),
         proj_bar=projection_bar,
         scene_runtime=runtime,
-        _native_window_target=(
-            lambda surface, target_id, bus_id: (surface, target_id, bus_id)
-        ),
+        _native_window_target=_WindowTarget,
         _projection_targets=SimpleNamespace(
             restore_state_to_window=lambda _window: None,
         ),
@@ -83,20 +103,357 @@ def _native_preview_host(*, requested: bool):
     return host, projection_bar, runtime
 
 
+def test_exhausted_preview_binding_withdraws_only_failed_surface_and_reopens(monkeypatch):
+    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
+    host, bar, runtime = _native_preview_host(requested=True)
+    host._operator_video_output_bus = WindowOutputBus.PREVIEW
+    preview_surface = Mock(native_handle=37)
+    bar.native_video_output_surface = preview_surface
+    physical = SimpleNamespace(native_video_surface=Mock(), set_native_output_active=Mock())
+    host.projection_session.projection_windows = (physical,)
+    host.projection_session.all_windows = lambda: (physical,)
+    host.notifications = Mock()
+    host.tr = lambda text: text
+    host._reconcile_native_scene_surfaces = lambda: MainWindow._reconcile_native_scene_surfaces(host)
+    host._reconcile_native_scene_surfaces()
+
+    MainWindow._on_native_window_target_failed(host, OutputWindowTarget(
+        bus_id=WindowOutputBus.PREVIEW, target_id="media-control-video", screen_id="primary",
+        native_handle=37, x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+    ))
+
+    assert not bar.active_states[-1]
+    assert runtime.targets == ((physical.native_video_surface, "media-window-0", BusId.MEDIA_WINDOWS),)
+    host.notifications.error.assert_called_once()
+    bar.native_video_output_requested = False
+    host._reconcile_native_scene_surfaces()
+    bar.native_video_output_requested = True
+    host._reconcile_native_scene_surfaces()
+    assert bar.active_states[-1]
+    assert (preview_surface, "media-control-video", WindowOutputBus.PREVIEW) in runtime.targets
+
+
+def test_physical_surface_disconnect_goes_to_only_its_window(monkeypatch):
+    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
+    host, _, runtime = _native_preview_host(requested=False)
+    surfaces = [Mock() for _ in range(2)]
+    windows = tuple(SimpleNamespace(native_video_surface=surface, set_native_output_active=Mock())
+                    for surface in surfaces)
+    host.projection_session.projection_windows = windows
+    host.projection_session.all_windows = lambda: windows
+    host._native_window_target = lambda surface, target_id, bus_id: OutputWindowTarget(
+        bus_id=bus_id, target_id=target_id, screen_id="primary", native_handle=0,
+        x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+        surface_endpoint=f"org.pylibobs.surfaces.{surfaces.index(surface)}",
+    )
+    MainWindow._reconcile_native_scene_surfaces(host)
+
+    MainWindow._on_native_window_target_failed(host, runtime.targets[1])
+
+    surfaces[0].recover_surface_connection.assert_not_called()
+    surfaces[1].recover_surface_connection.assert_called_once_with(runtime.targets[1].surface_endpoint)
+    assert len(runtime.targets) == 2
+
+
+def test_exhausted_native_projection_binding_restores_only_its_window(monkeypatch):
+    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
+    host, _, runtime = _native_preview_host(requested=False)
+    restored = []
+
+    class Window:
+        def __init__(self, handle):
+            self.native_video_surface = Mock(native_handle=handle)
+            self.native_output_active = False
+
+        def set_native_output_active(self, active):
+            self.native_output_active = active
+
+    failed, healthy = Window(1), Window(2)
+    host.projection_session.projection_windows = (failed, healthy)
+    host.projection_session.all_windows = lambda: (failed, healthy)
+    host._projection_targets.restore_state_to_window = restored.append
+    host._reconcile_native_scene_surfaces = lambda: MainWindow._reconcile_native_scene_surfaces(host)
+    host._native_window_target = lambda surface, target_id, bus_id: OutputWindowTarget(
+        bus_id=bus_id, target_id=target_id, screen_id="primary", native_handle=surface.native_handle,
+        x=0, y=0, width=640, height=360, device_pixel_ratio=1.0,
+    )
+    host._reconcile_native_scene_surfaces()
+    failed_target, healthy_target = runtime.targets
+
+    MainWindow._on_native_window_target_failed(host, failed_target)
+    host._reconcile_native_scene_surfaces()
+
+    assert not failed.native_output_active and healthy.native_output_active
+    assert restored == [failed]
+    assert runtime.targets == (healthy_target,)
+
+
+@pytest.mark.parametrize(
+    ("bus", "register_operator"),
+    [(WindowOutputBus.PREVIEW, False), (BusId.MEDIA_WINDOWS, True)],
+)
+def test_hidden_operator_host_withdraws_only_the_preview_route(
+    monkeypatch, bus, register_operator,
+) -> None:
+    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
+    host, projection_bar, runtime = _native_preview_host(requested=True, visible=False)
+    host._operator_video_output_bus = bus
+    physical = SimpleNamespace(native_video_surface=Mock(), set_native_output_active=Mock())
+    host.projection_session.projection_windows = (physical,)
+    host.projection_session.all_windows = lambda: (physical,)
+
+    MainWindow._reconcile_native_scene_surfaces(cast(MainWindow, host))
+
+    expected = [(physical.native_video_surface, "media-window-0", BusId.MEDIA_WINDOWS)]
+    if register_operator:
+        expected.append((projection_bar.native_video_output_surface, "media-control-video", bus))
+    assert runtime.targets == tuple(expected)
+
+
+@pytest.fixture
+def qt_operator_preview(monkeypatch, request):
+    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
+    host, _, runtime = _native_preview_host(requested=False)
+    host._operator_video_output_bus = WindowOutputBus.PREVIEW
+    window = QWidget()
+    request.addfinalizer(window.deleteLater)
+    runtime_widget = QWidget(window)
+    bar = ProjectionBar.__new__(ProjectionBar)
+    QFrame.__init__(bar, runtime_widget)
+    bar._container = None
+    bar._expanded = False
+    bar._mode = "video"
+    bar._is_audio = False
+    bar._playback = Mock()
+    bar.video_preview = _ThemedVideoPreview(runtime_widget)
+    bar.video_preview.installEventFilter(bar)
+    bar._sync_preview_surface()
+    host.proj_bar = bar
+    host._window_host = window
+    host.installEventFilter = runtime_widget.installEventFilter
+    host._reconcile_native_scene_surfaces = lambda: MainWindow._reconcile_native_scene_surfaces(
+        cast(MainWindow, host)
+    )
+    MainWindow._connect_player_preview(cast(MainWindow, host))
+    request.addfinalizer(window.close)
+    return window, bar, runtime, host
+
+
+def test_preview_observes_restore_event_on_application_window(qt_operator_preview):
+    window, bar, _, _ = qt_operator_preview
+    visibility = QSignalSpy(bar.video_output_visibility_changed)
+
+    QCoreApplication.sendEvent(window, QWindowStateChangeEvent(Qt.WindowState.WindowMinimized))
+
+    assert visibility.count() == 1
+
+
+def test_expanded_preview_follows_window_visibility_edges(qt_operator_preview):
+    window, bar, runtime, _ = qt_operator_preview
+    bar._expanded = True
+    bar._sync_preview_surface()
+    assert runtime.targets == ()
+    assert bar.video_preview.native_surface is None
+
+    window.show()
+    wait_until(lambda: bool(runtime.targets), description="preview target after showing the window")
+    target = (bar.video_preview.native_surface, "media-control-video", WindowOutputBus.PREVIEW)
+    assert target[0] is not None
+    assert runtime.targets == (target,)
+
+    # A local presenter failure may hide the child while leaving the request open.
+    bar.set_native_video_output_active(False)
+    assert bar.native_video_output_requested and bar.native_video_output_host_visible
+
+    window.showMinimized()
+    wait_until(lambda: not runtime.targets, description="preview target removal after minimizing")
+
+    window.showNormal()
+    wait_until(lambda: runtime.targets == (target,), description="preview target after restoring the window")
+
+    window.hide()
+    wait_until(lambda: not runtime.targets, description="preview target removal after hiding")
+
+    window.show()
+    wait_until(
+        lambda: runtime.targets == (target,),
+        description=lambda: (
+            "preview target after showing a hidden window "
+            f"(window visible={window.isVisible()}, minimized={window.isMinimized()}, "
+            f"preview host visible={bar.native_video_output_host_visible})"
+        ),
+    )
+
+    bar._expanded = False
+    bar._sync_preview_surface()
+    assert runtime.targets == ()
+
+    bar._expanded = True
+    bar._sync_preview_surface()
+    assert runtime.targets == (target,)
+    assert window.close()
+    wait_until(lambda: not runtime.targets, description="preview target removal after closing")
+
+
+def test_deliberate_reopening_renews_exhausted_cocoa_presenter_on_same_handle(
+    qt_operator_preview, monkeypatch,
+):
+    from solin.controllers.cocoa_surface_presenter import CocoaSurfacePresenterController
+
+    window, bar, _, _ = qt_operator_preview
+    window.show()
+    bar._expanded = True
+    bar._sync_preview_surface()
+    surface = bar.video_preview.native_surface
+    assert surface is not None
+    handle = surface.native_handle
+    controller = CocoaSurfacePresenterController(surface)
+    surface._cocoa_presenter = controller
+    native = ModuleType("pylibobs.macos_surfaces")
+    native.SurfacePresenter = Mock(side_effect=RuntimeError("Cocoa unavailable"))
+    monkeypatch.setitem(sys.modules, native.__name__, native)
+    with pytest.raises(RuntimeError, match="Cocoa unavailable"):
+        _ = controller.endpoint
+    for _ in controller._RETRY_DELAYS_MS:
+        controller._retry()
+    exhausted = native.SurfacePresenter.call_count
+
+    # A fallback hide/show occurs while the operator's preview request stays open.
+    bar.set_native_video_output_active(False)
+    bar.set_native_video_output_active(True)
+    with pytest.raises(RuntimeError, match="recovery exhausted"):
+        _ = controller.endpoint
+    assert native.SurfacePresenter.call_count == exhausted
+
+    native.SurfacePresenter.side_effect = None
+    native.SurfacePresenter.return_value = Mock(endpoint="org.pylibobs.surfaces.reopened")
+    bar._expanded = False
+    bar._sync_preview_surface()
+    bar._expanded = True
+    bar._sync_preview_surface()
+
+    assert surface.native_handle == handle
+    assert controller.endpoint == "org.pylibobs.surfaces.reopened"
+    assert native.SurfacePresenter.call_count == exhausted + 1
+
+
+def test_open_player_recovers_exhausted_cocoa_presenter_after_graph_rehydration(
+    qt_operator_preview, monkeypatch,
+):
+    from solin.controllers.cocoa_surface_presenter import CocoaSurfacePresenterController
+
+    window, bar, runtime, host = qt_operator_preview
+    window.show()
+    bar._expanded = True
+    bar._sync_preview_surface()
+    surface = bar.native_video_output_surface
+    assert surface is not None
+    handle = surface.native_handle
+    presenter = CocoaSurfacePresenterController(surface)
+    surface._cocoa_presenter = presenter
+    native = ModuleType("pylibobs.macos_surfaces")
+    native.SurfacePresenter = Mock(side_effect=RuntimeError("Cocoa unavailable"))
+    monkeypatch.setitem(sys.modules, native.__name__, native)
+    with pytest.raises(RuntimeError, match="Cocoa unavailable"):
+        _ = presenter.endpoint
+    for _ in presenter._RETRY_DELAYS_MS:
+        presenter._retry()
+
+    host.notifications = Mock()
+    host.tr = lambda text: text
+
+    def make_target(candidate, target_id, bus_id):
+        assert candidate is surface
+        return presenter.endpoint, target_id, bus_id
+
+    host._native_window_target = make_target
+    endpoint = "org.pylibobs.surfaces.rehydrated"
+    native.SurfacePresenter.side_effect = None
+    native.SurfacePresenter.return_value = Mock(endpoint=endpoint)
+    exhausted_calls = native.SurfacePresenter.call_count
+
+    host._reconcile_native_scene_surfaces()
+    assert runtime.targets == ()
+    assert native.SurfacePresenter.call_count == exhausted_calls
+
+    runtime.native_window_routing_ready = False
+    MainWindow._on_native_scene_engine_ready_changed(host, False)
+    MainWindow._on_native_scene_engine_ready_changed(host, True)
+    assert runtime.targets == ()
+    assert native.SurfacePresenter.call_count == exhausted_calls
+
+    runtime.native_window_routing_ready = True
+    host._reconcile_native_scene_surfaces()
+    target = (endpoint, "media-control-video", WindowOutputBus.PREVIEW)
+    assert runtime.targets == (target,)
+    assert surface.native_handle == handle
+    assert bar.native_video_output_requested
+    host._reconcile_native_scene_surfaces()
+    assert runtime.targets == (target,)
+    assert native.SurfacePresenter.call_count == exhausted_calls + 1
+
+
+def test_fullscreen_preview_replaces_expanded_target_and_withdraws_on_minimize(
+    qt_operator_preview, request,
+):
+    window, bar, runtime, _ = qt_operator_preview
+    window.show()
+    bar._expanded = True
+    bar._sync_preview_surface()
+    expanded_targets = runtime.targets
+    assert len(expanded_targets) == 1
+
+    overlay = bar._ensure_fullscreen_overlay()
+    request.addfinalizer(overlay.close)
+    overlay.showFullScreen()
+    QCoreApplication.processEvents()
+    fullscreen_target = (overlay.native_video_surface, "media-control-video", WindowOutputBus.PREVIEW)
+    assert runtime.targets == (fullscreen_target,)
+
+    overlay.showMinimized()
+    QCoreApplication.processEvents()
+    assert runtime.targets == ()
+
+    overlay.showFullScreen()
+    QCoreApplication.processEvents()
+    assert runtime.targets == (fullscreen_target,)
+
+    assert overlay.close()
+    QCoreApplication.processEvents()
+    assert runtime.targets == expanded_targets
+
+
 @pytest.mark.parametrize("kind", ["video", "browser", "timer"])
-def test_operator_preview_uses_the_media_windows_bus(monkeypatch, kind) -> None:
+@pytest.mark.parametrize(
+    ("flag", "expected_bus"),
+    [(None, WindowOutputBus.PREVIEW), ("1", WindowOutputBus.PREVIEW), ("0", BusId.MEDIA_WINDOWS)],
+    ids=["default", "enabled", "disabled"],
+)
+def test_only_operator_preview_uses_the_configured_bus(monkeypatch, kind, flag, expected_bus) -> None:
+    if flag is None:
+        monkeypatch.delenv("SOLIN_MEDIA_PREVIEW_OUTPUT", raising=False)
+    else:
+        monkeypatch.setenv("SOLIN_MEDIA_PREVIEW_OUTPUT", flag)
     monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
     host, projection_bar, runtime = _native_preview_host(requested=True)
     host.projection_session.state["type"] = kind
+    physical, floating = (
+        SimpleNamespace(native_video_surface=Mock(), set_native_output_active=Mock())
+        for _ in range(2)
+    )
+    host.projection_session.projection_windows = (physical,)
+    host.projection_session.all_windows = lambda: (physical, floating)
 
     MainWindow._reconcile_native_scene_surfaces(cast(MainWindow, host))
 
     assert projection_bar.active_states == [True]
     assert runtime.targets == (
+        (physical.native_video_surface, "media-window-0", BusId.MEDIA_WINDOWS),
+        (floating.native_video_surface, "media-floating-preview", BusId.MEDIA_WINDOWS),
         (
             projection_bar.native_video_output_surface,
             "media-control-video",
-            BusId.MEDIA_WINDOWS,
+            expected_bus,
         ),
     )
 
@@ -121,7 +478,7 @@ def test_unavailable_native_presenter_isolated_to_its_host(monkeypatch, caplog, 
     class Window:
         def __init__(self):
             self.native_output_active = False
-            self.native_video_surface = object()
+            self.native_video_surface = Mock()
 
         def set_native_output_active(self, active):
             self.native_output_active = active
@@ -140,7 +497,7 @@ def test_unavailable_native_presenter_isolated_to_its_host(monkeypatch, caplog, 
     def target(surface, target_id, bus_id):
         if surface is failed_surface:
             raise RuntimeError("Cocoa graphics allocation failed")
-        return surface, target_id, bus_id
+        return _WindowTarget(surface, target_id, bus_id)
 
     host._native_window_target = target
 
@@ -176,7 +533,7 @@ def test_losing_native_routing_restores_the_existing_window_in_place(monkeypatch
 
     class Window:
         native_output_active = True
-        native_video_surface = object()
+        native_video_surface = Mock()
 
         def set_native_output_active(self, active: bool) -> None:
             self.native_output_active = active
@@ -205,7 +562,7 @@ def test_audio_only_projection_keeps_the_native_idle_route_stable(monkeypatch) -
 
     class Window:
         native_output_active = True
-        native_video_surface = object()
+        native_video_surface = Mock()
 
         def set_native_output_active(self, active: bool) -> None:
             self.native_output_active = active

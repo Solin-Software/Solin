@@ -45,7 +45,7 @@ def _produce(endpoints, connection):
             runtime = ObsRuntime()
             stack.callback(runtime.shutdown)
             runtime.ensure_started(width=320, height=180, fps=30)
-            outputs = LibobsSurfaceOutput(runtime, threading.RLock(), lambda _: None)
+            outputs = LibobsSurfaceOutput(runtime, threading.RLock(), lambda _route, _scene_id: None)
             stack.callback(outputs.shutdown)
             outputs.set_targets([
                 {"surface_endpoint": endpoint, "target_id": str(index), "bus_id": "media_windows"}
