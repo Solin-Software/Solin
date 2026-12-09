@@ -8875,6 +8875,14 @@ Add content, a camera, or another scene.</source>
         <source>Refresh devices</source>
         <translation>デバイスを更新</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>リモートの声のエコーを除去</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>会場のマイクが拾った注解者や割り当てのある人の声を出席者に送る音声から取り除き、本人に自分の声が遅れて聞こえないようにします。オフにすると、注解者は話している間、集会の音声が聞こえません。</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

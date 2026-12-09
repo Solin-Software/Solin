@@ -76,6 +76,14 @@ _LATE_COUNT_DELAY = timedelta(minutes=2)
 _ADMITTED_MAX_AGE_S = 4 * 3600
 
 
+def free_udp_port() -> int:
+    """A loopback UDP port nobody uses right now (the hall echo reference)."""
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
 class MeetingState(StrEnum):
     IDLE = "idle"
     STARTING = "starting"
@@ -170,6 +178,7 @@ class HostedMeetingService(QObject):
         self._runtime: MeetingRuntime | None = None
         self._tunnel: FrpTunnel | None = None
         self._receiver: SupervisedProcess | None = None
+        self._echo_port = 0  # hall echo reference: receive → publish, on 127.0.0.1 (0 = off)
         self._group_key = b""
         self._snapshot: dict[str, Any] = {}
         self._worker: threading.Thread | None = None
@@ -764,11 +773,15 @@ class HostedMeetingService(QObject):
 
         port = settings.web_port()
         self._parts_ended = self._parts_shown = 0
+        # Hall echo cancellation needs a hall feed to clean and the bridge's reference port.
+        self._echo_port = (free_udp_port() if settings.echo_cancellation()
+                           and settings.hall_feed().get("mode") != "none" else 0)
         self._runtime = MeetingRuntime(
             MeetingRuntimeConfig(slug=slug, title=title, group_key=self._group_key,
                                  galene_port=self._galene.port, web_port=port, password=self._password,
                                  starts_at=self._info.starts_at, devices=tuple(settings.devices()),
-                                 admitted=self._load_admitted(slug)),
+                                 admitted=self._load_admitted(slug),
+                                 hall_echo_cancelled=bool(self._echo_port)),
             on_snapshot=self._on_snapshot,
             on_devices=self._on_devices,
             on_admitted=lambda rows: self._save_admitted(slug, rows),
@@ -809,6 +822,8 @@ class HostedMeetingService(QObject):
                                      "--video-ports", bridge_ports_argument()]
         if device.get("id"):
             command += ["--device", device["id"]]
+        if self._echo_port:
+            command += ["--echo-ref-addr", f"127.0.0.1:{self._echo_port}"]
 
         def on_state(state: ProcessState, _detail: str) -> None:
             self._update(commenter_audio=state.value)
@@ -906,6 +921,7 @@ class HostedMeetingService(QObject):
             width=video[0] if video else 640, height=video[1] if video else 360,
             video_kbps=video[2] if video else 0, audio_only=quality is MeetingQuality.AUDIO, hall_feed=hall_feed,
             hall_feed_delay_ms=self._settings.hall_feed_delay_ms(), hall_level=self._settings.hall_level(),
+            echo_ref_port=self._echo_port,
         )
 
         def on_event(event: object) -> None:

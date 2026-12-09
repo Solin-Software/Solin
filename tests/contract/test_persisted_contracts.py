@@ -125,6 +125,7 @@ EXPECTED_SETTINGS_KEYS = {
     "HOSTED_MEETING_WEB_PORT": "hosted_meeting/web_port",
     "HOSTED_MEETING_HALL_FEED_DELAY": "hosted_meeting/hall_feed_delay_ms",
     "HOSTED_MEETING_HALL_LEVEL": "hosted_meeting/hall_level",
+    "HOSTED_MEETING_ECHO_CANCELLATION": "hosted_meeting/echo_cancellation",
     "AUTO_KEYS_ENABLED": "auto_keys/enabled",
     "AUTO_KEYS_ACTIONS": "auto_keys/actions",
     "TIMER_CLOCK_CONFIG": "clock_config",

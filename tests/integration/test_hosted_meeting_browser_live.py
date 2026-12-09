@@ -416,3 +416,40 @@ def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromi
     assert "Família Souza" in report["mod_lobby"], report
     assert report["login_after_reload"] is False, report
     assert "Família Souza" in report["attendees"] and "7" in report["attendees"], report
+
+
+def test_commenters_keep_the_meeting_sound_when_the_hall_cancels_the_echo(meeting, chromium):
+    """The page's speaker rule: muted while commenting only when the hall does not remove
+    remote voices from the program (Solin's echo cancellation, told in the hello message)."""
+
+    base = f"http://127.0.0.1:{meeting.config.web_port}"
+
+    async def scenario() -> dict:
+        async with aiohttp.ClientSession() as session:
+            async with session.put(f"http://127.0.0.1:{chromium}/json/new?{base}/{SLUG}") as response:
+                target = await response.json(content_type=None)
+            ws = await session.ws_connect(target["webSocketDebuggerUrl"], max_msg_size=0)
+            page = Page(ws)
+            await page.wait("typeof updateSpeakerSound === 'function' && !!document.getElementById('live-note')")
+            state = ("[document.getElementById('program').muted, document.getElementById('live-note').hidden,"
+                     " document.getElementById('live-note').textContent]")
+            report = {}
+            for cancelled in (False, True):
+                await page.evaluate(f"onHallEvent({{type: 'hello', hall_echo_cancelled: {json.dumps(cancelled)}}}); true")
+                await page.evaluate("live = true; onStage = false; updateSpeakerSound(); true")
+                report[f"commenter_{cancelled}"] = await page.evaluate(state)
+                await page.evaluate("onStage = true; updateSpeakerSound(); true")
+                report[f"on_stage_{cancelled}"] = await page.evaluate(state)
+                await page.evaluate("live = false; onStage = false; updateSpeakerSound(); true")
+            report["texts"] = await page.evaluate("[T.soundPaused, T.useHeadphones]")
+            await ws.close()
+            return report
+
+    report = asyncio.run(scenario())
+    paused, headphones = report["texts"]
+    # No echo cancellation: a commenter's device mutes; a part-holder on stage is asked for headphones.
+    assert report["commenter_False"] == [True, False, paused], report
+    assert report["on_stage_False"] == [False, False, headphones], report
+    # The hall removes their voices: nothing is muted and no warning is needed.
+    assert report["commenter_True"] == [False, True, ""], report
+    assert report["on_stage_True"] == [False, True, ""], report

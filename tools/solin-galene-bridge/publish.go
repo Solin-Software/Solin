@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -59,6 +60,8 @@ type publishConfig struct {
 	opusLoss    int
 	fec         bool
 	voip        bool
+	echoPort    int
+	echoDelay   time.Duration
 }
 
 func runPublish(args []string) error {
@@ -71,8 +74,14 @@ func runPublish(args []string) error {
 	fs.IntVar(&cfg.opusLoss, "opus-loss", 10, "expected packet loss % for PCM input (sizes the in-band FEC)")
 	noFEC := fs.Bool("no-fec", false, "disable Opus in-band FEC for PCM input")
 	fs.BoolVar(&cfg.voip, "opus-voip", false, "encode PCM input with OPUS_APPLICATION_VOIP instead of AUDIO")
+	fs.IntVar(&cfg.echoPort, "echo-ref-port", 0, "cancel the hall echo of the reference that receive --echo-ref-addr sends to this local UDP port (PCM input only)")
+	echoDelayMs := fs.Int("echo-delay-ms", 0, "the hall feed's sync offset in the program, ms (its sound is stamped this much late)")
 	fs.Parse(args)
 	cfg.fec = !*noFEC
+	cfg.echoDelay = time.Duration(*echoDelayMs) * time.Millisecond
+	if cfg.echoPort < 0 || cfg.echoPort > 65535 || *echoDelayMs < 0 {
+		return withCode(exitUsage, errors.New("publish: bad --echo-ref-port or --echo-delay-ms"))
+	}
 	if cfg.whip == "" {
 		return withCode(exitUsage, errors.New("publish: --whip is required"))
 	}
@@ -86,6 +95,23 @@ func runPublish(args []string) error {
 	p, err := newPublisher(cfg, newEmitter())
 	if err != nil {
 		return err
+	}
+	if cfg.echoPort != 0 && !aecAvailable {
+		// A build without the echo canceller still publishes, just without it.
+		log.Printf("--echo-ref-port ignored: this build has no echo canceller (noaec)")
+	} else if cfg.echoPort != 0 {
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: cfg.echoPort})
+		if err != nil {
+			return withCode(exitUsage, fmt.Errorf("publish: --echo-ref-port: %w", err))
+		}
+		defer conn.Close()
+		timeline := newRefTimeline(refTimelineSecs)
+		if p.echo, err = newEchoStage(timeline, cfg.echoDelay); err != nil {
+			return err
+		}
+		defer p.echo.Close()
+		go timeline.Listen(conn)
+		log.Printf("hall echo cancellation on: reference on 127.0.0.1:%d, hall feed offset %v", cfg.echoPort, cfg.echoDelay)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -198,6 +224,8 @@ type publisher struct {
 
 	vbytes, abytes atomic.Int64
 	lastKeyReq     atomic.Int64 // unix ns of the last keyframe_request event
+
+	echo *echoStage // nil without --echo-ref-port
 }
 
 func newPublisher(cfg publishConfig, events *emitter) (*publisher, error) {
@@ -288,6 +316,9 @@ func (p *publisher) readMedia(r io.Reader) error {
 			p.vbytes.Add(int64(s.video.write(au, f.PTS)))
 		case kindPCM:
 			framer.Push(decodeF32LE(f.Data), f.PTS, func(frame []float32, pts time.Duration) {
+				if p.echo != nil {
+					p.echo.Process(frame, pts)
+				}
 				n, err := enc.EncodeFloat32(frame, opusBuf)
 				if err != nil {
 					log.Printf("opus encode: %v", err)
@@ -329,11 +360,15 @@ func (p *publisher) reportStats(ctx context.Context) {
 		case <-tick.C:
 			v, a := p.vbytes.Load(), p.abytes.Load()
 			secs := statsInterval.Seconds()
-			p.events.emit(map[string]any{
+			ev := map[string]any{
 				"event":      "stats",
 				"video_kbps": int64(float64(v-lastV) * 8 / 1000 / secs),
 				"audio_kbps": int64(float64(a-lastA) * 8 / 1000 / secs),
-			})
+			}
+			if p.echo != nil {
+				ev["echo"] = p.echo.Report()
+			}
+			p.events.emit(ev)
 			lastV, lastA = v, a
 		}
 	}

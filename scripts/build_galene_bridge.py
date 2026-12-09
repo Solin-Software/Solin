@@ -31,6 +31,14 @@ macOS
     ``MACOSX_DEPLOYMENT_TARGET`` to the oldest macOS Solin supports to avoid
     "built for newer macOS" linker warnings.
 
+Hall echo cancellation links WebRTC's AudioProcessing (AEC3) statically. The script
+builds it from the pinned webrtc-audio-processing release (with its abseil-cpp meson
+subproject, downloaded by meson) into ``build/webrtc-apm/<platform>/`` and reuses that
+build afterwards. That needs meson, ninja (``python -m pip install meson ninja`` works on
+every platform) and a C++17 compiler: g++ on Linux, the MinGW g++ (part of
+``mingw-w64-x86_64-gcc``) on Windows, the Xcode clang++ on macOS. ``--aec off`` builds without it
+(``-tags noaec``): the bridge then refuses ``publish --echo-ref-port``.
+
 On every platform libopus is linked statically when ``libopus.a`` is found next to the
 pkg-config library directory (``--opus-linkage auto``, the default); ``static`` makes
 that mandatory and ``dynamic`` uses whatever pkg-config reports.
@@ -43,6 +51,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import platform
 import re
@@ -50,13 +59,20 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import urllib.request
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIRECTORY = REPOSITORY_ROOT / "tools" / "solin-galene-bridge"
 VERSION_FILE = REPOSITORY_ROOT / "src" / "solin" / "version.py"
 NAME = "solin-galene-bridge"
+
+APM_VERSION = "2.1"
+APM_URL = f"https://freedesktop.org/software/pulseaudio/webrtc-audio-processing/webrtc-audio-processing-{APM_VERSION}.tar.xz"
+APM_SHA256 = "ae9302824b2038d394f10213cab05312c564a038434269f11dbf68f511f9f9fe"
+APM_PC_NAME = "solin-webrtc-apm"  # what tools/solin-galene-bridge/aec.go asks pkg-config for
 
 
 class BridgeBuildError(RuntimeError):
@@ -135,7 +151,96 @@ def static_opus_shim(directory: Path, mode: str) -> Path | None:
     return shim
 
 
-def build(version: str, output_dir: Path, opus_linkage: str, static_runtime: bool) -> Path:
+def _download(url: str, sha256: str, destination: Path) -> None:
+    with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310 - pinned https URL
+        data = response.read()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != sha256:
+        raise BridgeBuildError(f"{url}: sha256 {digest}, expected {sha256}")
+    destination.write_bytes(data)
+
+
+def _merge_archives(archives: list[Path], output: Path) -> None:
+    """One static archive out of several, so cgo can link it without link-order trouble."""
+
+    output.unlink(missing_ok=True)
+    if sys.platform == "darwin":
+        subprocess.run(["libtool", "-static", "-o", str(output), *map(str, archives)], check=True)
+        return
+    script = "\n".join([f"CREATE {output.as_posix()}", *(f"ADDLIB {a.as_posix()}" for a in archives), "SAVE", "END", ""])
+    subprocess.run(["ar", "-M"], input=script, text=True, check=True)
+    subprocess.run(["ranlib", str(output)], check=True)
+
+
+def build_webrtc_apm(cache_root: Path) -> Path:
+    """Build webrtc-audio-processing statically (once) and return the directory of its ``.pc``.
+
+    The ``.pc`` (``solin-webrtc-apm``) links one merged archive holding the library and
+    the abseil pieces it uses, plus the C++ runtime.
+    """
+
+    root = cache_root / f"webrtc-apm-{APM_VERSION}" / platform_key()
+    pc_dir = root / "pkgconfig"
+    if (pc_dir / f"{APM_PC_NAME}.pc").is_file():
+        return pc_dir
+    require_tool("meson", "needed to build webrtc-audio-processing, see this script's docstring")
+    require_tool("ninja", "needed to build webrtc-audio-processing, see this script's docstring")
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    tarball = root / f"webrtc-audio-processing-{APM_VERSION}.tar.xz"
+    print(f"+ download {APM_URL}", flush=True)
+    _download(APM_URL, APM_SHA256, tarball)
+    with tarfile.open(tarball) as archive:
+        archive.extractall(root, filter="data")
+    source = root / f"webrtc-audio-processing-{APM_VERSION}"
+    build_dir, prefix = root / "build", root / "prefix"
+    # GCC >= 13 no longer includes <cstdint> transitively; this release relies on it.
+    cpp_args, c_args = "-include cstdint", ""
+    if sys.platform == "win32":
+        # Windows 10 API level, below the one that makes abseil's time zone code include
+        # WinRT headers, which MinGW's headers break on (redefinition of IReference<>).
+        api = "-D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000000"
+        cpp_args, c_args = f"{cpp_args} {api}", api
+    else:
+        cpp_args, c_args = f"{cpp_args} -fPIC", "-fPIC"
+    setup = [
+        "meson", "setup", str(build_dir), str(source), "--buildtype=release", "--default-library=static",
+        f"--prefix={prefix}", "--libdir=lib", "--force-fallback-for=abseil-cpp",
+        f"-Dcpp_args={cpp_args}", f"-Dc_args={c_args}",
+    ]
+    print("+", shlex.join(setup), flush=True)
+    subprocess.run(setup, check=True)
+    subprocess.run(["ninja", "-C", str(build_dir)], check=True)
+    subprocess.run(["ninja", "-C", str(build_dir), "install"], check=True, stdout=subprocess.DEVNULL)
+    archives = [prefix / "lib" / "libwebrtc-audio-processing-2.a",
+                *sorted((build_dir / "subprojects").rglob("libabsl_*.a"))]
+    merged = root / "lib" / "libsolin_webrtc_apm.a"
+    merged.parent.mkdir(parents=True, exist_ok=True)
+    _merge_archives(archives, merged)
+    installed_pc = prefix / "lib" / "pkgconfig"
+    env = dict(os.environ, PKG_CONFIG_PATH=str(installed_pc))
+    cflags = subprocess.run(["pkg-config", "--cflags", "webrtc-audio-processing-2"], env=env,
+                            check=True, capture_output=True, text=True).stdout.strip()
+    runtime = {"darwin": "-lc++ -framework CoreFoundation",  # abseil's time zones on Apple
+               "win32": "-lstdc++ -lwinmm"}.get(sys.platform, "-lstdc++ -lm -lrt -pthread")
+    pc_dir.mkdir(parents=True, exist_ok=True)
+    (pc_dir / f"{APM_PC_NAME}.pc").write_text(
+        f"Name: {APM_PC_NAME}\n"
+        f"Description: WebRTC AudioProcessing {APM_VERSION} with abseil, static (solin-galene-bridge)\n"
+        f"Version: {APM_VERSION}\n"
+        f"Cflags: {cflags} -I{(prefix / 'include').as_posix()}\n"
+        f"Libs: {merged.as_posix()} {runtime}\n",
+        encoding="utf-8",
+    )
+    shutil.rmtree(build_dir, ignore_errors=True)
+    shutil.rmtree(source, ignore_errors=True)
+    tarball.unlink(missing_ok=True)
+    return pc_dir
+
+
+def build(version: str, output_dir: Path, opus_linkage: str, static_runtime: bool, aec: bool = True,
+          apm_cache: Path = REPOSITORY_ROOT / "build") -> Path:
     require_tool("go", "install Go from https://go.dev/dl/")
     require_tool("pkg-config", "see this script's docstring for the per-OS requirements")
     if sys.platform == "win32":
@@ -148,15 +253,19 @@ def build(version: str, output_dir: Path, opus_linkage: str, static_runtime: boo
     ldflags = f"-s -w -X main.version={version}"
     if sys.platform == "win32" and static_runtime:
         ldflags += " -extldflags=-static"
+    tags = "nolibopusfile" if aec else "nolibopusfile noaec"
     with tempfile.TemporaryDirectory(prefix="bridge-pc-") as scratch:
         shim = static_opus_shim(Path(scratch), opus_linkage)
-        if shim is not None:
-            env["PKG_CONFIG_PATH"] = os.pathsep.join(filter(None, [str(shim.parent), env.get("PKG_CONFIG_PATH", "")]))
+        pc_paths = [str(shim.parent)] if shim is not None else []
+        if aec:
+            pc_paths.append(str(build_webrtc_apm(apm_cache)))
+        env["PKG_CONFIG_PATH"] = os.pathsep.join(filter(None, [*pc_paths, env.get("PKG_CONFIG_PATH", "")]))
         command = [
-            "go", "build", "-tags", "nolibopusfile", "-trimpath",
+            "go", "build", "-tags", tags, "-trimpath",
             "-ldflags", ldflags, "-o", str(output), ".",
         ]
-        print("+", shlex.join(command), f"(libopus {'static' if shim else 'dynamic'})", flush=True)
+        print("+", shlex.join(command), f"(libopus {'static' if shim else 'dynamic'},"
+              f" echo cancellation {'on' if aec else 'off'})", flush=True)
         subprocess.run(command, cwd=SOURCE_DIRECTORY, env=env, check=True)
     return output
 
@@ -176,12 +285,15 @@ def main(argv: list[str] | None = None) -> int:
         help="destination directory (default: build/hosted-meeting/<platform>)",
     )
     parser.add_argument("--opus-linkage", choices=("auto", "static", "dynamic"), default="auto")
+    parser.add_argument("--aec", choices=("on", "off"), default="on",
+                        help="link WebRTC's echo canceller for hall echo cancellation (default: on)")
     parser.add_argument("--no-static-runtime", action="store_true",
                         help="Windows: do not link the MinGW runtime statically")
     args = parser.parse_args(argv)
     version = args.version or default_version()
     try:
-        binary = build(version, args.output_dir.resolve(), args.opus_linkage, not args.no_static_runtime)
+        binary = build(version, args.output_dir.resolve(), args.opus_linkage, not args.no_static_runtime,
+                       aec=args.aec == "on")
         check(binary, version)
     except BridgeBuildError as error:
         print(f"error: {error}", file=sys.stderr)

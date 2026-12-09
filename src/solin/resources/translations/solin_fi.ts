@@ -8907,6 +8907,14 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
         <source>Refresh devices</source>
         <translation>Päivitä laitteet</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Poista etä-äänten kaiku</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Poistaa osallistujille lähetettävästä äänestä kommentoijien ja ohjelmanosan esittäjien äänet, jotka salin mikrofonit poimivat, jotta he eivät kuule itseään viiveellä. Pois päältä kommentoijat eivät kuule kokousta puhuessaan.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

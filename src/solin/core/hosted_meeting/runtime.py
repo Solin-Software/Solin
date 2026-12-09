@@ -106,6 +106,9 @@ class MeetingRuntimeConfig:
     starts_at: str = ""         # ISO start of a scheduled meeting (the attendee countdown)
     devices: tuple[dict[str, Any], ...] = ()    # approved stage/moderator devices (JSON)
     admitted: tuple[dict[str, Any], ...] = ()   # restored after Solin restarted mid-meeting
+    # The hall removes remote voices from the program (echo cancellation): commenters' devices
+    # can keep the meeting's sound on while they speak.
+    hall_echo_cancelled: bool = False
     bind_host: str = "0.0.0.0"
     assets_dir: Path = field(default_factory=default_assets_dir)
 
@@ -589,7 +592,7 @@ class MeetingRuntime:
                 await ws.close(code=4401, message=b"unauthorized")
                 return ws
             self._device_sockets.setdefault(device_id, set()).add(ws)
-            await ws.send_str(json.dumps({"type": "hello"}))
+            await ws.send_str(json.dumps({"type": "hello", "hall_echo_cancelled": self.config.hall_echo_cancelled}))
             # A page that reconnects (a reload) learns again that it holds a part.
             attendee = self.core.attendees.get(device_id)
             if attendee is not None and attendee.part_holder:

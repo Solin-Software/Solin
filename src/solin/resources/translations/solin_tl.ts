@@ -8907,6 +8907,14 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <source>Refresh devices</source>
         <translation>I-refresh ang mga device</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Alisin ang echo ng malalayong boses</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Inaalis sa tunog na ipinapadala sa mga dumadalo ang boses ng mga nagkokomento at may bahagi na nasasagap ng mga mikropono ng bulwagan, para hindi nila marinig ang sarili nang nahuhuli. Kapag naka-off, hindi naririnig ng mga nagkokomento ang pulong habang nagsasalita sila.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

@@ -182,6 +182,18 @@ class HostedMeetingSettingsStore(_ProfilePrefsSettings):
     def set_hall_level(self, value: str) -> None:
         self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_LEVEL, value if value in HALL_LEVELS else "auto")
 
+    def echo_cancellation(self) -> bool:
+        """Remove the remote voices the hall's microphones pick up from the program (on by default).
+
+        Off, commenters' devices mute the meeting while they speak instead (otherwise they
+        would hear their own voice coming back from the hall, late).
+        """
+        value = self.settings.value(SettingsKey.HOSTED_MEETING_ECHO_CANCELLATION, True)
+        return value if isinstance(value, bool) else str(value).strip().lower() in {"1", "true", "yes"}
+
+    def set_echo_cancellation(self, enabled: bool) -> None:
+        self.settings.set_value(SettingsKey.HOSTED_MEETING_ECHO_CANCELLATION, bool(enabled))
+
     def remote_audio_device(self) -> dict[str, str]:
         """The output device the commenters are played on (``{"id", "name"}``; empty = default)."""
 

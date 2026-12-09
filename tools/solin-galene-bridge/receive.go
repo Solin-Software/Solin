@@ -42,6 +42,7 @@ type receiveConfig struct {
 	jitterMs   int
 	maxDelayMs int
 	videoPorts []int
+	echoRef    string
 }
 
 func runReceive(args []string) error {
@@ -59,6 +60,7 @@ func runReceive(args []string) error {
 	fs.IntVar(&cfg.periods, "periods", 3, "audio device periods (buffer = periods x period)")
 	fs.IntVar(&cfg.jitterMs, "jitter-ms", 40, "audio buffered per stream before playback starts, ms")
 	fs.IntVar(&cfg.maxDelayMs, "max-delay-ms", 200, "per-stream buffer above which old audio is dropped, ms")
+	fs.StringVar(&cfg.echoRef, "echo-ref-addr", "", "send what is played to this local UDP address (host:port), as the echo reference for publish --echo-ref-port")
 	videoPorts := fs.String("video-ports", "", "comma-separated local UDP ports, one per video slot: part-holders' H.264 is forwarded there as RTP")
 	fs.Parse(args)
 	ports, err := parseVideoPorts(*videoPorts)
@@ -83,7 +85,14 @@ func runReceive(args []string) error {
 	framesPerMs := opusRate / 1000
 	mix := NewMixer(cfg.channels, cfg.jitterMs*framesPerMs, cfg.maxDelayMs*framesPerMs)
 	events := newEmitter()
-	pl, err := openPlayer(cfg.device, cfg.channels, cfg.periodMs, cfg.periods, mix)
+	var ref *refSender
+	if cfg.echoRef != "" {
+		if ref, err = newRefSender(cfg.echoRef, cfg.channels); err != nil {
+			return withCode(exitUsage, fmt.Errorf("receive: %w", err))
+		}
+		defer ref.Close()
+	}
+	pl, err := openPlayer(cfg.device, cfg.channels, cfg.periodMs, cfg.periods, mix, ref)
 	if err != nil {
 		events.state("failed")
 		return withCode(exitDevice, fmt.Errorf("audio: %w", err))

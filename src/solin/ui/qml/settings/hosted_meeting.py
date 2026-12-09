@@ -98,6 +98,7 @@ class HostedMeetingSettings(SettingsDomain):
                 *({"value": boost, "label": _tr("Fixed boost: +{db} dB").format(db=boost)} for boost in ("6", "12", "18", "24")),
                 {"value": "off", "label": _tr("Off (as the mixer sends it)")},
             ],
+            echoCancellation=store.echo_cancellation(),
             remoteAudioDevice=device["id"],
             remoteAudioOptions=self._device_options(device),
             webPort=str(store.web_port()),
@@ -162,6 +163,8 @@ class HostedMeetingSettings(SettingsDomain):
             store.set_hall_feed_delay_ms(delay)
         elif key == "hallLevel":
             store.set_hall_level(str(value))
+        elif key == "echoCancellation":
+            store.set_echo_cancellation(bool(value))
         elif key == "remoteAudioDevice":
             name = next((d.get("name", "") for d in self._devices if str(d["id"]) == str(value)), "")
             store.set_remote_audio_device(str(value), str(name))

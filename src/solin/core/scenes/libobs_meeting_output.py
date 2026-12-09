@@ -10,6 +10,10 @@ Clocks: video packets are stamped with ``sys_dts_usec`` (system time; the output
 rebases ``dts_usec``) and raw audio with its own system timestamp, so both share one
 clock and the bridge can drive RTP timestamps and sender reports from capture time.
 
+Hall echo cancellation: with ``echo_ref_port``, ``publish`` takes what ``receive`` plays
+into the hall (the remote voices) on that port and removes it from the hall feed's sound
+in the program, so remote speakers do not hear themselves come back late.
+
 Writes to the bridge go through a bounded queue on a writer thread, so a stalled
 bridge never blocks libobs' encoder or audio threads (excess media is dropped).
 """
@@ -66,6 +70,7 @@ class MeetingOutputRequest:
     hall_feed_device: str = ""
     hall_feed_delay_ms: int = 0
     hall_level: LevelSettings = LevelSettings()
+    echo_ref_port: int = 0  # local UDP port of the hall echo reference (0 = no echo cancellation)
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> MeetingOutputRequest:
@@ -82,7 +87,21 @@ class MeetingOutputRequest:
             hall_feed_device=text("hall_feed_device"),
             hall_feed_delay_ms=max(0, min(5000, int(payload.get("hall_feed_delay_ms") or 0))),
             hall_level=_level_settings(text("hall_level", "auto")),
+            echo_ref_port=max(0, min(65535, int(payload.get("echo_ref_port") or 0))),
         )
+
+
+def publish_command(request: MeetingOutputRequest) -> list[str]:
+    """The ``solin-galene-bridge publish`` command line for this output."""
+
+    command = [request.bridge, "publish", "--whip", request.whip_url, "--token", request.token]
+    if not request.fec:
+        command.append("--no-fec")
+    if request.echo_ref_port and request.hall_feed_mode != "none":
+        # The hall feed's sound is stamped hall_feed_delay_ms late (its sync offset).
+        command += ["--echo-ref-port", str(request.echo_ref_port),
+                    "--echo-delay-ms", str(request.hall_feed_delay_ms)]
+    return command
 
 
 def _level_settings(value: str) -> LevelSettings:
@@ -167,9 +186,7 @@ class LibobsMeetingOutput:
             self._set_state("failed", "missing bridge or WHIP URL")
             return False
         self._request = request
-        command = [request.bridge, "publish", "--whip", request.whip_url, "--token", request.token]
-        if not request.fec:
-            command.append("--no-fec")
+        command = publish_command(request)
         try:
             flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0  # type: ignore[attr-defined]
             self._process = self._popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -417,11 +434,22 @@ class LibobsMeetingOutput:
         stdout = getattr(process, "stdout", None)
         if stdout is None:
             return
+        echo_reports = 0
+        last_echo_active: bool | None = None
         for raw in stdout:
             try:
                 event = json.loads(raw)
             except (ValueError, TypeError):
                 continue
+            echo = event.get("echo") if event.get("event") == "stats" else None
+            if isinstance(echo, dict):
+                # Hall echo cancellation at work: log it when the remotes start/stop talking
+                # and once a minute meanwhile (delay found, echo removed).
+                active = bool(echo.get("active"))
+                echo_reports += 1
+                if active != last_echo_active or (active and echo_reports % 12 == 0):
+                    log.info("hall echo cancellation: %s", echo)
+                last_echo_active = active
             if event.get("event") == "state":
                 state = str(event.get("state") or "")
                 mapped = {"connected": "live", "connecting": "starting", "reconnecting": "reconnecting",

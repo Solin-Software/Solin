@@ -95,6 +95,7 @@ class SettingsKey:
     HOSTED_MEETING_WEB_PORT: Final = "hosted_meeting/web_port"
     HOSTED_MEETING_HALL_FEED_DELAY: Final = "hosted_meeting/hall_feed_delay_ms"
     HOSTED_MEETING_HALL_LEVEL: Final = "hosted_meeting/hall_level"
+    HOSTED_MEETING_ECHO_CANCELLATION: Final = "hosted_meeting/echo_cancellation"
 
     AUTO_KEYS_ENABLED: Final = "auto_keys/enabled"
     AUTO_KEYS_ACTIONS: Final = "auto_keys/actions"

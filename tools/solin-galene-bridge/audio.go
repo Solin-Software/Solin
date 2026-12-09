@@ -111,7 +111,8 @@ func (p *player) close() {
 // openPlayer opens the device with a short period (low latency) and starts
 // pulling from the mixer. Device stops not requested by close are signalled
 // on the stopped channel (unplugged device, audio server restart).
-func openPlayer(device string, channels, periodMs, periods int, mix *Mixer) (*player, error) {
+// With ref, everything played is also sent as the hall echo reference.
+func openPlayer(device string, channels, periodMs, periods int, mix *Mixer, ref *refSender) (*player, error) {
 	ctx, err := newAudioContext()
 	if err != nil {
 		return nil, err
@@ -151,6 +152,9 @@ func openPlayer(device string, channels, periodMs, periods int, mix *Mixer) (*pl
 		}
 		buf := scratch[:n]
 		mix.Read(buf)
+		if ref != nil {
+			ref.Send(buf, monoNow())
+		}
 		if len(out) >= n*4 {
 			copy(out, unsafe.Slice((*byte)(unsafe.Pointer(&buf[0])), n*4))
 		}

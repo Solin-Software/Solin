@@ -70,6 +70,10 @@ def test_meeting_output_round_trip(tmp_path, monkeypatch):
     counts = json.loads(report.read_text())
     assert counts["argv"][:3] == ["publish", "--whip", "http://127.0.0.1:9/group/x/.whip"]
     assert counts["pcm"] > 40, counts
+    # Program audio is stamped with libobs' os_gettime_ns() (CLOCK_MONOTONIC here), a little
+    # in the past: the bridge's hall echo reference uses that clock too.
+    low, high = counts["pcm_lag_ms"]
+    assert 0 <= low and high < 2000, counts
     # The program may be idle (no scene hydrated) but the encoder still produces frames.
     assert counts["video"] > 0, counts
     assert [e.state for e in events][:1] == ["starting"]

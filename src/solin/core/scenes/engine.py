@@ -803,6 +803,7 @@ class MeetingOutputSettings:
     hall_feed: AudioDeviceSelection = field(default_factory=AudioDeviceSelection)
     hall_feed_delay_ms: int = 0
     hall_level: str = "auto"  # auto | off | a fixed boost in dB
+    echo_ref_port: int = 0    # cancel the hall echo of the reference `receive` sends here; 0 = off
 
     def to_engine_record(self) -> dict[str, object]:
         feed = self.hall_feed.to_record()
@@ -814,6 +815,7 @@ class MeetingOutputSettings:
             "hall_feed_device": str(feed.get("device_id", "")),
             "hall_feed_delay_ms": max(0, min(5000, int(self.hall_feed_delay_ms))),
             "hall_level": str(self.hall_level),
+            "echo_ref_port": int(self.echo_ref_port),
         }
 
 

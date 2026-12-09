@@ -152,6 +152,8 @@ let present = false, partHolder = false, live = false, handRaised = false;
 // Next participant: the scene video slot (1 or 2) their camera feeds, already open;
 // on stage: a scene showing that slot is on air (the microphone opens too).
 let nextSlot = 0, onStage = false;
+// The hall removes remote voices from the program (echo cancellation): no need to mute.
+let hallEchoCancelled = false;
 let micStream = null, upMic = null, camStream = null, upCam = null;
 let wakeLock = null;
 
@@ -184,6 +186,7 @@ function sendEvent(msg) {
 
 function onHallEvent(m) {
   switch (m.type) {
+    case 'hello': hallEchoCancelled = !!m.hall_echo_cancelled; updateSpeakerSound(); break;
     case 'admitted': startGalene(m.token); break;
     case 'renamed': profile.name = m.name; saveDevice(); restartGalene(m.token); break;
     case 'removed': finish(T.removed); break;
@@ -458,7 +461,7 @@ function attachDown(stream, ms) {
     a = document.createElement('audio');
     a.autoplay = true;
     a.hidden = true;
-    a.muted = live && !onStage;  // see updateSpeakerSound
+    a.muted = live && !onStage && !hallEchoCancelled;  // see updateSpeakerSound
     document.body.appendChild(a);
     voices.set(stream.id, a);
   }
@@ -516,15 +519,20 @@ function setHand(raised) {
 $('hand').addEventListener('click', () => setHand(!handRaised));
 $('fs-hand').addEventListener('click', () => setHand(!handRaised));
 
-// While a commenter speaks, the meeting's sound is muted on their own device: without
-// headphones, a phone's speaker would feed their voice (which comes back in the program,
-// from the hall) into its microphone. Part-holders keep hearing the hall (they may be
-// in a conversation with someone on the platform), so they are asked for headphones.
+// A speaker's voice is played in the hall, so the hall's microphones send it back in the
+// program, about a second late. Usually the hall removes it (echo cancellation in Solin):
+// everyone keeps hearing the meeting while they speak, and the browser's own echo
+// cancellation keeps the phone's speaker out of its microphone.
+// Without it, a commenter's device mutes the meeting while they speak; part-holders keep
+// hearing the hall (they may be in a conversation with someone on the platform), so they
+// are asked for headphones.
 function updateSpeakerSound() {
-  const quiet = live && !onStage;
+  const quiet = live && !onStage && !hallEchoCancelled;
   $('program').muted = quiet;
   for (const a of voices.values()) a.muted = quiet;
-  $('live-note').textContent = onStage ? T.useHeadphones : T.soundPaused;
+  const note = $('live-note');
+  note.textContent = hallEchoCancelled ? '' : (onStage ? T.useHeadphones : T.soundPaused);
+  note.hidden = hallEchoCancelled;
 }
 function setLive(value) {
   live = value;

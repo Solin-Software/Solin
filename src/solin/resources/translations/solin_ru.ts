@@ -8938,6 +8938,14 @@ Add content, a camera, or another scene.</source>
         <source>Refresh devices</source>
         <translation>Обновить устройства</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Подавлять эхо удалённых голосов</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Убирает из звука для присутствующих голоса комментирующих и участников программы, которые улавливают микрофоны зала, чтобы они не слышали себя с задержкой. Если выключено, комментирующие не слышат встречу, пока говорят.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

@@ -139,7 +139,8 @@ def test_attendee_journey(meeting):
 
     results = asyncio.run(scenario())
     assert results["part_holder"] == {"type": "part_holder", "value": True}
-    assert results["reconnect"] == [{"type": "hello"}, {"type": "part_holder", "value": True}]
+    assert results["reconnect"] == [{"type": "hello", "hall_echo_cancelled": False},
+                                  {"type": "part_holder", "value": True}]
     assert results["page"] == 200 and "default-src 'self'" in results["csp"] and results["base"]
     assert results["info"]["valid"] is True and results["info"]["startsAt"].startswith("2026-11-18T19:30")
     assert results["wrong_password"] == (403, "password")

@@ -8906,6 +8906,14 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
         <source>Refresh devices</source>
         <translation>Uppdatera enheter</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Ta bort eko från röster på distans</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Tar bort rösterna från dem som kommenterar och dem som har en programpunkt, som salens mikrofoner fångar upp, ur ljudet till de närvarande, så att de inte hör sig själva fördröjt. Avstängt hör de som kommenterar inte mötet medan de talar.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

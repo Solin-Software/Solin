@@ -8907,6 +8907,14 @@ Aggiungere contenuto, una videocamera o un’altra scena.</translation>
         <source>Refresh devices</source>
         <translation>Aggiorna dispositivi</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Elimina l&apos;eco delle voci remote</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Rimuove dal suono inviato ai presenti le voci di chi commenta e di chi ha una parte captate dai microfoni della sala, così non si sentono in ritardo. Se disattivato, chi commenta non sente l&apos;adunanza mentre parla.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

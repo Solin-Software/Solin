@@ -8907,6 +8907,14 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
         <source>Refresh devices</source>
         <translation>Apparaten vernieuwen</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Echo van stemmen op afstand onderdrukken</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Haalt de stemmen van commentaargevers en mensen met een programmaonderdeel die de zaalmicrofoons opvangen uit het geluid voor de aanwezigen, zodat ze zichzelf niet vertraagd horen. Uitgeschakeld horen commentaargevers de vergadering niet terwijl ze spreken.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

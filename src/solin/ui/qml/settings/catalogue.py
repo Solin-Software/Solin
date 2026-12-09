@@ -150,6 +150,8 @@ SECTIONS = (
                     description=QT_TRANSLATE_NOOP("SettingsWidget", "Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.")),
             Setting("remoteAudioDevice", QT_TRANSLATE_NOOP("SettingsWidget", "Commenters' audio output"), "select", options="remoteAudioOptions", visible_when="solinHosting",
                     description=QT_TRANSLATE_NOOP("SettingsWidget", "The output connected to the mixer channel for remote audio (as with Zoom).")),
+            Setting("echoCancellation", QT_TRANSLATE_NOOP("SettingsWidget", "Cancel the echo of remote voices"), visible_when="solinHosting",
+                    description=QT_TRANSLATE_NOOP("SettingsWidget", "Removes the commenters' and part-holders' voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.")),
             Setting("webPort", QT_TRANSLATE_NOOP("SettingsWidget", "Local port"), "input", visible_when="solinHosting"),
             Setting("helpersStatus", QT_TRANSLATE_NOOP("SettingsWidget", "Refresh devices"), "action", action="refreshDevices", visible_when="solinHosting"),
         ), True, "serverStatus"),

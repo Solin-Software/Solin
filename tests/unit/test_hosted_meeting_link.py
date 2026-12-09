@@ -318,3 +318,25 @@ def test_hall_level_setting_reaches_the_meeting_output(store):
     assert parse({"hall_level": "12"}).hall_level == LevelSettings("fixed", 12.0)
     assert parse({"hall_level": "off"}).hall_level == LevelSettings("off")
     assert parse({}).hall_level == LevelSettings("auto")
+
+
+def test_echo_cancellation_is_on_by_default_and_reaches_the_publish_command(store):
+    from solin.core.scenes.engine import MeetingOutputSettings
+    from solin.core.scenes.libobs_meeting_output import MeetingOutputRequest, publish_command
+
+    assert store.echo_cancellation() is True
+    store.set_echo_cancellation(False)
+    assert store.echo_cancellation() is False
+    store.set_echo_cancellation(True)
+    assert store.echo_cancellation() is True
+
+    record = MeetingOutputSettings(bridge="bridge", whip_url="http://w", token="t", hall_feed_delay_ms=120,
+                                   echo_ref_port=47555).to_engine_record()
+    command = publish_command(MeetingOutputRequest.from_payload(record))
+    # The reference port, and the hall feed's sync offset so the reference lines up with it.
+    assert command[command.index("--echo-ref-port") + 1] == "47555"
+    assert command[command.index("--echo-delay-ms") + 1] == "120"
+    # No port, or no hall feed to clean: no echo cancellation.
+    assert "--echo-ref-port" not in publish_command(MeetingOutputRequest.from_payload({**record, "echo_ref_port": 0}))
+    assert "--echo-ref-port" not in publish_command(
+        MeetingOutputRequest.from_payload({**record, "hall_feed_mode": "none"}))

@@ -205,3 +205,38 @@ def test_a_meeting_on_the_server_uses_its_code_secret_for_tunnel_and_turn(store,
     assert ice[-1]["username"] == f"1900000000:{code}" and "credentialType" not in ice[-1]
     service.end_meeting()
     assert pump_until(lambda: service.state is MeetingState.IDLE, 30)
+
+
+def test_hall_echo_cancellation_links_receive_and_publish(store, tmp_path):
+    # With a hall feed, both bridges get the same reference port: receive sends what it
+    # plays into the hall there, publish removes it from the program.
+    store.set_hall_feed("system_default")
+    runtime = FakeRuntime()
+    service = HostedMeetingService(store, tmp_path, scene_runtime=runtime)
+    assert service.start_meeting()
+    try:
+        assert pump_until(lambda: bool(runtime.scene_engine.started))
+        port = runtime.scene_engine.started[0].echo_ref_port
+        assert port > 0
+        command = service._receiver._command
+        assert command[command.index("--echo-ref-addr") + 1] == f"127.0.0.1:{port}"
+        assert service._runtime.config.hall_echo_cancelled is True
+        assert pump_until(lambda: service.info["commenterAudio"] == "running")
+    finally:
+        service.end_meeting()
+        assert pump_until(lambda: service.state is MeetingState.IDLE)
+
+    # Turned off (or without a hall feed): commenters' devices mute instead.
+    store.set_echo_cancellation(False)
+    runtime = FakeRuntime()
+    service = HostedMeetingService(store, tmp_path, scene_runtime=runtime)
+    assert service.start_meeting()
+    try:
+        assert pump_until(lambda: bool(runtime.scene_engine.started))
+        assert runtime.scene_engine.started[0].echo_ref_port == 0
+        assert "--echo-ref-addr" not in service._receiver._command
+        assert service._runtime.config.hall_echo_cancelled is False
+        assert pump_until(lambda: service.info["commenterAudio"] == "running")
+    finally:
+        service.end_meeting()
+        assert pump_until(lambda: service.state is MeetingState.IDLE)

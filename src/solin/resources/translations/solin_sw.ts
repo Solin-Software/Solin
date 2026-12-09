@@ -8907,6 +8907,14 @@ Ongeza maudhui, kamera, au mandhari nyingine.</translation>
         <source>Refresh devices</source>
         <translation>Onyesha upya vifaa</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Ondoa mwangwi wa sauti za mbali</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Huondoa katika sauti inayotumwa kwa wahudhuriaji sauti za wanaotoa maelezo na wenye sehemu zinazonaswa na maikrofoni za ukumbi, ili wasijisikie wakichelewa. Ikizimwa, wanaotoa maelezo hawasikii mkutano wanapozungumza.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>

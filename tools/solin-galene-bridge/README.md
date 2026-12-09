@@ -14,7 +14,8 @@ per-OS requirements: cgo, libopus, pkg-config). The binary lands in
 
 ```
 solin-galene-bridge publish --whip https://HOST/group/NAME/.whip --token JWT \
-    [--token-file PATH] [--opus-bitrate 64000] [--opus-loss 10] [--no-fec] [--opus-voip]
+    [--token-file PATH] [--opus-bitrate 64000] [--opus-loss 10] [--no-fec] [--opus-voip] \
+    [--echo-ref-port PORT] [--echo-delay-ms 0]
 ```
 
 Reads framed media from stdin (below) and publishes one H.264 video track
@@ -28,6 +29,15 @@ Reads framed media from stdin (below) and publishes one H.264 video track
 - PCM input is cut into 20 ms frames by sample-count continuity (framing restarts on a
   pts discontinuity above 5 ms) and encoded with libopus: in-band FEC on (unless
   `--no-fec`), packet-loss hint `--opus-loss`.
+- Hall echo cancellation (`--echo-ref-port`, PCM input only): the remote voices that
+  `receive --echo-ref-addr` plays into the hall come back in the hall feed (picked up by
+  the microphones, or sent back by a desk without a mix-minus). `publish` listens on
+  `127.0.0.1:PORT` for what `receive` played, keeps the last 4 s of it on a timeline by
+  timestamp, and runs every 10 ms of program audio through WebRTC's AEC3 (no high-pass
+  filter, noise suppression or gain control) with the reference taken at the same
+  timestamp minus `--echo-delay-ms` (the hall feed's sync offset in Solin): AEC3 only has
+  to find the device and acoustic delay. Without reference audio it passes the program
+  through unchanged. A build with `-tags noaec` ignores the flag.
 - After each (re)connect, video is held back until the next IDR access unit; an IDR
   that arrives without SPS/PPS gets the last ones seen prepended.
 - Reconnects: a failed WHIP request, a PeerConnection that fails, or one that stays
@@ -41,6 +51,8 @@ stdout events:
 ```json
 {"event":"state","state":"connecting"}      // also connected | reconnecting | failed
 {"event":"stats","video_kbps":2480,"audio_kbps":64}   // every 5 s, payload bitrate
+// with --echo-ref-port, also "echo": {"reference":true,"active":true,"delay_ms":16,"erle_db":11.7,"erl_db":8}
+// (active: the remotes spoke in the last 5 s; delay/ERLE/ERL from AEC3 once known)
 {"event":"keyframe_request"}                // a receiver sent PLI/FIR (at most 1/s)
 ```
 
@@ -50,7 +62,7 @@ stdout events:
 solin-galene-bridge receive --ws wss://HOST/ws --group NAME --token JWT \
     [--token-file PATH] [--ignore-user hall-program] [--device ID|NAME] [--gain 1.0] \
     [--channels 2] [--period-ms 10] [--periods 3] [--jitter-ms 40] [--max-delay-ms 200] \
-    [--video-ports 47110,47112]
+    [--video-ports 47110,47112] [--echo-ref-addr 127.0.0.1:PORT]
 ```
 
 Joins the group over Galene's WebSocket protocol with the token
@@ -66,6 +78,12 @@ from Galene's `joined` message; local ICE candidates are trickled.
   (30 ms by default). Each stream has a jitter buffer that starts playing at
   `--jitter-ms`, re-buffers after an underrun and drops its oldest audio above
   `--max-delay-ms`. Concurrent streams are summed and hard-clipped.
+- `--echo-ref-addr`: everything played is also sent there as the echo reference for
+  `publish --echo-ref-port`: UDP datagrams `"SREF"`, pts int64 big endian (ns, libobs'
+  `os_gettime_ns()` clock: CLOCK_MONOTONIC on Linux, QueryPerformanceCounter on Windows,
+  CLOCK_UPTIME_RAW on macOS), sample count uint16 big endian, then mono float32 little
+  endian samples at 48 kHz (at most 960). Stamps follow the sample count and track the
+  clock's drift one sample at a time, as libobs stamps its sources.
 - `--device` takes an `id` from `devices` or an exact device name; default is the
   system default device.
 - The WebSocket is reconnected with backoff 1 s → 10 s.
@@ -145,8 +163,17 @@ Unknown kinds are ignored (logged once). Send either kind 0 or kind 2 for audio,
 
 ```
 go test -tags nolibopusfile ./...                                  # unit tests
+go test -tags "nolibopusfile noaec" ./...                          # without the echo canceller
 SOLIN_BRIDGE_SMOKE=1 go test -tags nolibopusfile -run Smoke -v ./...  # end to end
 ```
+
+The echo canceller links the `solin-webrtc-apm` pkg-config package that
+`scripts/build_galene_bridge.py` builds: run that script once, then test with
+`PKG_CONFIG_PATH=build/webrtc-apm-2.1/<platform>/pkgconfig`. `echo_test.go` checks AEC3 on
+simulated hall echo (delays, a hall-feed offset, double talk, no reference);
+`echo_loopback_test.go` plays through `receive`'s player and records it back on real
+devices when `SOLIN_AEC_PLAYBACK` and `SOLIN_AEC_CAPTURE` name a playback device and a
+capture device that hears it (e.g. a PipeWire null sink and its monitor).
 
 The smoke test (`smoke_test.go`) starts the Galene in
 `build/hosted-meeting/<platform>/galene` (or `$SOLIN_GALENE`) with a token-only group,

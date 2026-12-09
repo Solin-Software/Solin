@@ -8875,6 +8875,14 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
         <source>Refresh devices</source>
         <translation>Segarkan perangkat</translation>
     </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>Hilangkan gema suara jarak jauh</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>Menghapus suara orang yang berkomentar dan pembawa bagian yang tertangkap mikrofon aula dari suara yang dikirim ke hadirin, agar mereka tidak mendengar diri sendiri terlambat. Jika dimatikan, orang yang berkomentar tidak mendengar perhimpunan saat berbicara.</translation>
+    </message>
 </context>
 <context>
     <name>TalkThemeBridge</name>
