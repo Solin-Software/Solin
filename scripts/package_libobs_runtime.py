@@ -1040,7 +1040,7 @@ def _replace_with_retry(source: Path, destination: Path) -> None:
     _retry_windows_sharing(lambda: os.replace(source, destination))
 
 
-def _lock_windows_file(descriptor: int) -> None:
+def _lock_windows_file(descriptor: int, *, shared: bool) -> None:
     """Wait for a Windows byte-range lock on a synchronous file handle."""
     import ctypes
     import msvcrt
@@ -1061,39 +1061,60 @@ def _lock_windows_file(descriptor: int) -> None:
         wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(Overlapped),
     )
     lock.restype = wintypes.BOOL
-    exclusive_lock = 0x2
+    flags = 0 if shared else 0x2  # LOCKFILE_EXCLUSIVE_LOCK
     # Reserve a byte well past EOF so locking an existing resource never blocks its reads.
     region = Overlapped(offset_high=1 << 30)
-    if not lock(msvcrt.get_osfhandle(descriptor), exclusive_lock, 0, 1, 0, ctypes.byref(region)):
+    if not lock(msvcrt.get_osfhandle(descriptor), flags, 0, 1, 0, ctypes.byref(region)):
         raise ctypes.WinError(ctypes.get_last_error())
 
 
 @contextmanager
-def _exclusive_file_lock(lockfile: Path, *, create: bool = True) -> Iterator[None]:
+def _file_lock(lockfile: Path, *, create: bool = False, shared: bool = False) -> Iterator[None]:
     """Hold a kernel lock on a persistent file until its handle closes."""
-    with lockfile.open("a+b" if create else "rb") as stream:
+    mode = "a+b" if create else "rb"
+    if os.name != "nt" and not create and not shared:
+        # NFS requires a writable descriptor for an exclusive flock.
+        mode = "r+b"
+    try:
+        stream = lockfile.open(mode)
+    except PermissionError:
+        if mode != "r+b":
+            raise
+        # Local flock can still lock a read-only anchor in a writable runtime.
+        stream = lockfile.open("rb")
+    with stream:
         if os.name == "nt":
-            _lock_windows_file(stream.fileno())
+            _lock_windows_file(stream.fileno(), shared=shared)
         else:
             import fcntl
 
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+            fcntl.flock(stream.fileno(), fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
         yield
 
 
 @contextmanager
-def _module_runtime_lock(root: Path, target_platform: str) -> Iterator[None]:
+def _module_runtime_lock(
+    root: Path, target_platform: str, *, publishing: bool = False,
+) -> Iterator[None]:
     root = root.resolve()
     if not root.is_dir():
         raise LibobsPackagingError(f"Required libobs runtime directory is missing: {root}")
-    # This required upstream resource is stable across module publications.
-    # Both staging and publishers lock it, even when staging a read-only tree.
+    # Readers and publishers lock the same resource, which survives module publication.
     lock_anchor = root / _RUNTIME_LOCK_ANCHOR
     _require_file(lock_anchor)
-    with _exclusive_file_lock(lock_anchor, create=False):
-        _recover_module_publication(root, target_platform, MEDIA_PLAYBACK_MODULE)
-        if target_platform == "macos":
-            _recover_module_publication(root, target_platform, MACOS_RECORDING_AUDIO_MODULE)
+    modules = (MEDIA_PLAYBACK_MODULE,)
+    if target_platform == "macos":
+        modules += (MACOS_RECORDING_AUDIO_MODULE,)
+    if not publishing:
+        with _file_lock(lock_anchor, shared=True):
+            if not any(_module_journal(root, module).exists(follow_symlinks=False) for module in modules):
+                yield
+                return
+        # Release the shared lock before acquiring exclusivity. Another reader
+        # or publisher may recover the journal while we wait.
+    with _file_lock(lock_anchor):
+        for module in modules:
+            _recover_module_publication(root, target_platform, module)
         yield
 
 
@@ -1115,7 +1136,7 @@ def _module_targets(root: Path, target_platform: str, module_name: str) -> dict[
 
 def _recover_module_publication(root: Path, target_platform: str, module_name: str) -> None:
     journal = _module_journal(root, module_name)
-    if not journal.exists() and not journal.is_symlink():
+    if not journal.exists(follow_symlinks=False):
         return
     if journal.is_symlink() or journal.is_junction() or not journal.is_dir():
         raise LibobsPackagingError(f"Invalid module publication journal: {journal}")
@@ -1132,7 +1153,12 @@ def _recover_module_publication(root: Path, target_platform: str, module_name: s
                         and _native_library_digest(saved) == _native_library_digest(destination)
                     ):
                         continue
-                    if saved.is_dir() and destination.exists():
+                    # Windows cannot replace a read-only destination. Move it aside
+                    # to restore the saved copy with its original attributes.
+                    if destination.exists() and (
+                        saved.is_dir()
+                        or (os.name == "nt" and not destination.stat().st_mode & stat.S_IWRITE)
+                    ):
                         _replace_with_retry(destination, discarded / name)
                     _replace_with_retry(saved, destination)
                 elif (journal / f"{name}-absent").exists() and destination.exists():
@@ -1146,7 +1172,7 @@ def _publish_module(
     root: Path, target_platform: str, module_name: str, *,
     candidate: Path, candidate_hash: str, data: Path, manifest: Path,
 ) -> None:
-    with _module_runtime_lock(root, target_platform):
+    with _module_runtime_lock(root, target_platform, publishing=True):
         targets = _module_targets(root, target_platform, module_name)
         for name, target in targets.items():
             valid_type = target.is_dir() if name == "data" else target.is_file()

@@ -722,6 +722,90 @@ def test_staging_reads_a_prepared_runtime_without_opening_it_for_write(tmp_path,
     packaging.validate_runtime(packaged, "windows")
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="models Linux NFS flock semantics")
+def test_module_staging_publication_and_recovery_with_nfs_locking(tmp_path, monkeypatch):
+    import errno
+    import fcntl
+
+    flock = fcntl.flock
+
+    def nfs_flock(descriptor, operation):
+        access = fcntl.fcntl(descriptor, fcntl.F_GETFL) & os.O_ACCMODE
+        if operation & fcntl.LOCK_EX and access == os.O_RDONLY:
+            raise OSError(errno.EBADF, "NFS requires a writable descriptor for an exclusive lock")
+        flock(descriptor, operation)
+
+    monkeypatch.setattr(fcntl, "flock", nfs_flock)
+    monkeypatch.setattr(builder, "verify_module", lambda *_: None)
+    monkeypatch.setattr(packaging, "_relocate_linux", lambda _root, **_kwargs: None)
+    package, app = tmp_path / "installed", tmp_path / "application"
+    runtime = _runtime(package, "linux")
+    binary, sources = _playback_candidate(tmp_path)
+    notice = tmp_path / "LICENSE"
+    _touch(notice)
+    app.mkdir()
+    packaged = packaging.stage_runtime(
+        package_dir=package, application_dir=app, target_platform="linux",
+        architecture="x86_64", license_files=[notice],
+    )
+    packaging.validate_runtime(packaged, "linux")
+
+    patches = packaging.obs_sources.patch_receipts(packaging._MEDIA_PLAYBACK_PATCHES)
+    installed = builder.install_module(binary, sources, runtime, "linux", applied_patches=patches)
+    assert installed.read_bytes() == binary.read_bytes()
+    manifest = runtime / packaging.MEDIA_PLAYBACK_MANIFEST
+    previous = manifest.read_bytes()
+    journal = packaging._module_journal(runtime, packaging.MEDIA_PLAYBACK_MODULE)
+    journal.mkdir()
+    shutil.copy2(manifest, journal / "manifest")
+    manifest.write_bytes(b"incomplete publication")
+
+    packaging.validate_runtime(runtime, "linux")
+
+    assert manifest.read_bytes() == previous
+    assert not journal.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires the Windows read-only file attribute")
+@pytest.mark.parametrize("failure_step", ["data", "committed"])
+def test_failed_module_publication_recovers_windows_read_only_receipt(
+    tmp_path, monkeypatch, failure_step
+):
+    runtime = _runtime(tmp_path / "installed", "windows")
+    binary, sources = _playback_candidate(tmp_path)
+    module = packaging.MEDIA_PLAYBACK_MODULE
+    manifest = runtime / packaging.MEDIA_PLAYBACK_MANIFEST
+    previous = manifest.read_bytes()
+    patches = packaging.obs_sources.patch_receipts(packaging._MEDIA_PLAYBACK_PATCHES)
+    monkeypatch.setattr(builder, "verify_module", lambda *_: None)
+    replace = packaging._replace_with_retry
+    journal = packaging._module_journal(runtime, module)
+    data = packaging.module_data_path(runtime, "windows", module)
+    read_only_before = failure_step == "data"
+    if read_only_before:
+        manifest.chmod(stat.S_IREAD)
+
+    def fail_publication(source, destination):
+        if read_only_before and destination == data and source != journal / "data":
+            raise OSError("failed to publish module data")
+        if not read_only_before and destination.name == "committed":
+            manifest.chmod(stat.S_IREAD)
+            raise OSError("failed to commit publication")
+        return replace(source, destination)
+
+    monkeypatch.setattr(packaging, "_replace_with_retry", fail_publication)
+    try:
+        with pytest.raises(OSError, match="failed to (publish|commit)"):
+            builder.install_module(binary, sources, runtime, "windows", applied_patches=patches)
+        assert manifest.read_bytes() == previous
+        assert bool(manifest.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY) == read_only_before
+        assert not journal.exists()
+        packaging.validate_runtime(runtime, "windows")
+    finally:
+        if manifest.exists():
+            manifest.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="requires POSIX mode bits")
 def test_failed_module_publication_restores_identical_receipt_permissions(tmp_path, monkeypatch):
     runtime = _runtime(tmp_path / "installed", "windows")
@@ -785,7 +869,7 @@ def test_packaging_snapshots_validated_module_before_concurrent_install(tmp_path
     app.mkdir()
     copying, resume_copy, publish_lock_attempt, publish_lock_acquired = (threading.Event() for _ in range(4))
     copytree = shutil.copytree
-    lock = packaging._exclusive_file_lock
+    lock = packaging._file_lock
 
     @contextmanager
     def observe_lock(*args, **kwargs):
@@ -805,7 +889,7 @@ def test_packaging_snapshots_validated_module_before_concurrent_install(tmp_path
 
     monkeypatch.setattr(shutil, "copytree", pause_copytree)
     monkeypatch.setattr(builder, "verify_module", lambda *_: None)
-    monkeypatch.setattr(packaging, "_exclusive_file_lock", observe_lock)
+    monkeypatch.setattr(packaging, "_file_lock", observe_lock)
     with ThreadPoolExecutor(max_workers=2) as pool:
         stage = pool.submit(
             packaging.stage_runtime, package_dir=package, application_dir=app,

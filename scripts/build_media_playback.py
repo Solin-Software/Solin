@@ -32,7 +32,7 @@ if __package__:
         MEDIA_PLAYBACK_MODULE,
         MEDIA_PLAYBACK_SOURCE_DIRECTORY,
         MEDIA_PLAYBACK_SOURCE_ID,
-        _exclusive_file_lock,
+        _file_lock,
         _module_work_directory,
         _native_library_digest,
         _publish_module,
@@ -50,7 +50,7 @@ else:
         MEDIA_PLAYBACK_MODULE,
         MEDIA_PLAYBACK_SOURCE_DIRECTORY,
         MEDIA_PLAYBACK_SOURCE_ID,
-        _exclusive_file_lock,
+        _file_lock,
         _module_work_directory,
         _native_library_digest,
         _publish_module,
@@ -327,7 +327,7 @@ def build_media_playback(
         workspace = Path(directory)
         # Linux stages headers from the host on every build.
         sdk_cache = workspace if platform == "linux" else cache_directory
-        with _exclusive_file_lock(cache_directory / ".inputs.lock"):
+        with _file_lock(cache_directory / ".inputs.lock", create=True):
             archive = obs_sources.download_sources(cache_directory)
             sdk = prepare_playback_sdk(platform, architecture, sdk_cache / "dependencies")
         sources, applied_patches = prepare_sources(archive, workspace / "obs")

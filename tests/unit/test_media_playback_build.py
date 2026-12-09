@@ -155,7 +155,7 @@ def test_concurrent_install_keeps_qualified_module_and_receipt_together(tmp_path
     before_first_receipt, publish_first = threading.Event(), threading.Event()
     second_lock_attempt, second_lock_acquired = threading.Event(), threading.Event()
     replace = builder.os.replace
-    lock = packaging._exclusive_file_lock
+    lock = packaging._file_lock
 
     @contextmanager
     def observe_lock(*args, **kwargs):
@@ -175,7 +175,7 @@ def test_concurrent_install_keeps_qualified_module_and_receipt_together(tmp_path
 
     monkeypatch.setattr(builder, "verify_module", lambda *_: None)
     monkeypatch.setattr(builder.os, "replace", interleave)
-    monkeypatch.setattr(packaging, "_exclusive_file_lock", observe_lock)
+    monkeypatch.setattr(packaging, "_file_lock", observe_lock)
     with ThreadPoolExecutor(max_workers=2) as pool:
         install_first = pool.submit(
             builder.install_module, first, sources, runtime, "windows", applied_patches=applied_patches,
