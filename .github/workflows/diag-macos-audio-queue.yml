@@ -1,0 +1,60 @@
+name: macOS audio queue diagnosis
+
+on:
+  push:
+    branches: [diag/macos-audio-queue]
+
+permissions:
+  contents: read
+
+jobs:
+  queue:
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Compare queue wait strategies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sources=native/macos_recording_audio/tests
+          git show 0b41a669507f32456569411be5ec31b82bf9b10d:"$sources/audio_packet_queue_tests.c" \
+            > "$RUNNER_TEMP/audio_packet_queue_baseline.h"
+          cp "$RUNNER_TEMP/audio_packet_queue_baseline.h" "$RUNNER_TEMP/baseline.c"
+          flags=(-std=c17 -O3 -DNDEBUG -Wall -Wextra -Werror -pthread "-I$sources" "-I$RUNNER_TEMP")
+          clang "${flags[@]}" "$RUNNER_TEMP/baseline.c" -o "$RUNNER_TEMP/baseline"
+          clang "${flags[@]}" '-DPROBE_TEST="audio_packet_queue_baseline.h"' \
+            "$sources/diagnose_packet_queue_yield.c" -o "$RUNNER_TEMP/baseline-probe"
+          clang "${flags[@]}" "$sources/diagnose_packet_queue_yield.c" -o "$RUNNER_TEMP/candidate"
+          uname -m
+          sw_vers
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import time
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"])
+
+          def run(label, executable, *args, repetitions=1, expect_timeout=None):
+              for attempt in range(1, repetitions + 1):
+                  print(f"{label} #{attempt}", flush=True)
+                  start = time.monotonic()
+                  timed_out = False
+                  try:
+                      subprocess.run([root / executable, *args], timeout=10, check=True)
+                  except subprocess.TimeoutExpired:
+                      timed_out = True
+                  print(f"{label} #{attempt}: timeout={timed_out} seconds={time.monotonic() - start:.3f}", flush=True)
+                  if expect_timeout is not None and timed_out != expect_timeout:
+                      raise RuntimeError(f"{label}: expected timeout={expect_timeout}")
+
+          run("Original test", "baseline", repetitions=4)
+          run("Original test with real yield timing", "baseline-probe", repetitions=3)
+          run("Original test with 4 ms per yield", "baseline-probe", "delayed", expect_timeout=True)
+          run("Condition-variable test", "candidate", repetitions=20, expect_timeout=False)
+          run("Condition-variable test with 4 ms per yield", "candidate", "delayed", repetitions=3, expect_timeout=False)
+          PY
