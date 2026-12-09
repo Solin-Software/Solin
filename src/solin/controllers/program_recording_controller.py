@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Qt, Signal
 
 from solin.controllers.scene_runtime_controller import SceneRuntimeController
 from solin.core.foundation.runtime_paths import ProfilePaths
@@ -24,14 +24,17 @@ from solin.core.scenes.engine import (
     SceneEngineEvent,
     SceneEngineStatus,
 )
-from solin.core.scenes.model import BusId, new_identity
+from solin.core.scenes.model import BusId, SceneDocument, new_identity
 from solin.core.scenes.recording import (
     AudioDeviceDiscovery,
     AudioDeviceSelection,
+    AudioSelectionMode,
     ProgramRecordingRequest,
     ProgramRecordingState,
     ProgramRecordingStatus,
     SceneRecordingConfig,
+    recording_staging_directory,
+    recording_staging_path,
 )
 from solin.core.scenes.workspace import (
     SceneWorkspaceChange,
@@ -67,7 +70,7 @@ class _RecordingRenderDemand(Protocol):
     def native_window_routing_ready(self) -> bool: ...
 
     @property
-    def document(self): ...
+    def document(self) -> SceneDocument: ...
 
     def set_program_recording_required(self, required: bool) -> None: ...
 
@@ -81,6 +84,7 @@ class ProgramRecordingController(QObject):
     busy_changed = Signal(bool)
     _async_result = Signal(object)
     _async_engine_event = Signal(object)
+    _microphone_access_resolved = Signal(object)
 
     def __init__(
         self,
@@ -94,6 +98,7 @@ class ProgramRecordingController(QObject):
         now: Callable[[], datetime] = datetime.now,
         default_directory_resolver: Callable[[], Path] | None = None,
         minimum_free_bytes: int = _MINIMUM_FREE_BYTES,
+        request_microphone_access: Callable[[Callable[[], None]], bool] | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -119,9 +124,17 @@ class ProgramRecordingController(QObject):
         self._audio_request_id = ""
         self._audio_future: Future[AudioDeviceDiscovery] | None = None
         self._audio_update_generation = 0
+        self._request_microphone_access = request_microphone_access
+        self._microphone_access_token: object | None = None
+        self._pending_start: Future[SceneEngineAck] | None = None
+        self._start_future: Future[SceneEngineAck] | None = None
+        self._stop_future: Future[SceneEngineAck] | None = None
         self._closed = False
         self._async_result.connect(self._consume_async_result)
         self._async_engine_event.connect(self._consume_engine_event)
+        self._microphone_access_resolved.connect(
+            self._on_microphone_access_resolved, Qt.ConnectionType.QueuedConnection,
+        )
         self._unsubscribe_workspace = workspace.subscribe(self._on_workspace_changed)
         self._unsubscribe_guard = workspace.register_catalog_mutation_guard(
             self._catalog_mutation_blocker
@@ -157,32 +170,50 @@ class ProgramRecordingController(QObject):
         configured = self.configuration.output_directory
         return Path(configured) if configured else self._default_directory_resolver()
 
-    def toggle(self) -> Future[SceneEngineAck] | None:
+    def toggle(self) -> Future[SceneEngineAck] | Future[None] | None:
         if self._state.status in {
             ProgramRecordingStatus.IDLE,
             ProgramRecordingStatus.FAILED,
         }:
             return self.start()
-        if self._state.status is ProgramRecordingStatus.RECORDING:
-            return self.stop()
-        return None
+        return self.stop()
 
     def start(self) -> Future[SceneEngineAck] | None:
         if self._closed or self.busy:
             return None
+        engine = self._require_start_engine()
+        if engine is None:
+            return None
+        configuration = self.configuration
+        if self._await_microphone_access(configuration.microphone):
+            pending: Future[SceneEngineAck] = Future()
+            self._pending_start = pending
+            self._set_state(ProgramRecordingState(
+                status=ProgramRecordingStatus.STARTING,
+                active_config=configuration,
+                waiting_for_microphone_access=True,
+            ))
+            return pending
+        return self._start_native(engine)
+
+    def _require_start_engine(self) -> SceneEngine | None:
         engine = self._engine
         if engine is None or not self._runtime.engine_ready:
             self._fail("engine_not_ready", "The scene engine is not ready to record")
-            return None
-        if not self._runtime.native_window_routing_ready:
+        elif not (
+            self._runtime.native_window_routing_ready and self._runtime.program_output_enabled
+        ):
             self._fail("program_not_ready", "Program is not ready to record")
-            return None
-        if not self.supported:
+        elif not self.supported:
             self._fail(
                 "program_recording_unsupported",
                 "Program recording is unavailable in this scene engine",
             )
-            return None
+        else:
+            return engine
+        return None
+
+    def _start_native(self, engine: SceneEngine) -> Future[SceneEngineAck] | None:
         try:
             directory = self.effective_output_directory()
             _prepare_output_directory(
@@ -208,10 +239,13 @@ class ProgramRecordingController(QObject):
         except ValueError as exc:
             self._fail("recording_video_format_unsupported", str(exc))
             return None
+
+        request_id = self._request_id_factory()
         try:
             self._journal.begin(
                 collection_id=self._workspace.active_collection.id,
                 final_path=output_path,
+                request_id=request_id,
                 started_at=self._now(),
             )
         except OSError as exc:
@@ -239,7 +273,6 @@ class ProgramRecordingController(QObject):
                 )
             )
             return None
-        request_id = self._request_id_factory()
         try:
             future = engine.start_program_recording(
                 recording,
@@ -249,11 +282,82 @@ class ProgramRecordingController(QObject):
         except Exception as exc:  # noqa: BLE001 - engine adapter boundary
             self._fail("recording_start_failed", str(exc))
             return None
-        self._track_future(future, "start", request_id)
+        self._start_future = future
+        self._track_future(future, "start", future)
         return future
 
-    def stop(self) -> Future[SceneEngineAck] | None:
-        if self._closed or self._state.status is not ProgramRecordingStatus.RECORDING:
+    def _await_microphone_access(self, selection: AudioDeviceSelection) -> bool:
+        if selection.mode is AudioSelectionMode.NONE:
+            self._microphone_access_token = None
+            return False
+        request = self._request_microphone_access
+        if (
+            request is None
+            or self._capabilities is None
+            or not self._capabilities.audio_input_capture
+        ):
+            return False
+        if self._microphone_access_token is None:
+            token = object()
+            if not request(lambda: self._microphone_access_resolved.emit(token)):
+                return False
+            self._microphone_access_token = token
+        return True
+
+    def _on_microphone_access_resolved(self, token: object) -> None:
+        # The OS prompt can outlive the operation that requested it.
+        if self._closed or token is not self._microphone_access_token:
+            return
+        if self._pending_start is not None:
+            self._resume_pending_start()
+            return
+        self._microphone_access_token = None
+        self._apply_audio_configuration(self.configuration)
+
+    def _resume_pending_start(self) -> None:
+        assert self._pending_start is not None
+        pending = self._pending_start
+        self._pending_start = None
+        self._microphone_access_token = None
+        if not pending.set_running_or_notify_cancel():
+            self._set_state(ProgramRecordingState())
+            return
+        engine = self._require_start_engine()
+        if engine is not None:
+            native = self._start_native(engine)
+            if native is not None:
+                def complete(future: Future[SceneEngineAck]) -> None:
+                    try:
+                        acknowledgement = future.result()
+                    except Exception as exc:  # noqa: BLE001 - forward native acknowledgement failure
+                        pending.set_exception(exc)
+                    else:
+                        pending.set_result(acknowledgement)
+
+                native.add_done_callback(complete)
+                return
+        pending.set_exception(ProgramRecordingError(self._state.error_code, self._state.message))
+
+    def _cancel_pending_start(self, *, reset_state: bool = False) -> bool:
+        self._microphone_access_token = None
+        if self._pending_start is None:
+            return False
+        pending = self._pending_start
+        self._pending_start = None
+        if reset_state:
+            self._set_state(ProgramRecordingState())
+        pending.cancel()
+        return True
+
+    def stop(self) -> Future[SceneEngineAck] | Future[None] | None:
+        """Stop a recording or return a completed future after cancelling its permission wait."""
+        if self._closed:
+            return None
+        if self._pending_start is not None and self._cancel_pending_start(reset_state=True):
+            completed: Future[None] = Future()
+            completed.set_result(None)
+            return completed
+        if self._state.status is not ProgramRecordingStatus.RECORDING:
             return None
         engine = self._engine
         if engine is None:
@@ -269,7 +373,8 @@ class ProgramRecordingController(QObject):
         except Exception as exc:  # noqa: BLE001 - engine adapter boundary
             self._fail("recording_stop_failed", str(exc))
             return None
-        self._track_future(future, "stop", request_id)
+        self._stop_future = future
+        self._track_future(future, "stop", future)
         return future
 
     def refresh_audio_devices(self) -> Future[AudioDeviceDiscovery] | None:
@@ -326,8 +431,9 @@ class ProgramRecordingController(QObject):
     def close(self) -> None:
         if self._closed:
             return
-        self._finalize_for_shutdown()
         self._closed = True
+        if not self._cancel_pending_start(reset_state=True):
+            self._finalize_for_shutdown()
         self._unsubscribe_workspace()
         self._unsubscribe_guard()
         if self._unsubscribe_engine is not None:
@@ -339,12 +445,14 @@ class ProgramRecordingController(QObject):
 
         if not self.busy or self._engine is None or not self._runtime.engine_ready:
             return
-        request_id = self._request_id_factory()
         try:
-            acknowledgement = self._engine.stop_program_recording(
-                request_id=request_id,
-                deadline_ms=_STOP_DEADLINE_MS,
-            ).result(timeout=(_STOP_DEADLINE_MS / 1000) + 0.5)
+            future = self._stop_future
+            if future is None:
+                future = self._engine.stop_program_recording(
+                    request_id=self._request_id_factory(),
+                    deadline_ms=_STOP_DEADLINE_MS,
+                )
+            acknowledgement = future.result(timeout=(_STOP_DEADLINE_MS / 1000) + 0.5)
         except Exception:  # noqa: BLE001 - shutdown must preserve the journal and continue
             return
         if (
@@ -360,13 +468,24 @@ class ProgramRecordingController(QObject):
         if configuration == previous:
             return
         self._workspace.update_active_recording_config(configuration)
-        if self._state.status in {
+        if self._pending_start is not None:
+            if configuration.microphone.mode is AudioSelectionMode.NONE:
+                self._resume_pending_start()
+            return
+        if self._state.status not in {
             ProgramRecordingStatus.STARTING,
             ProgramRecordingStatus.RECORDING,
-        } and (
-            configuration.microphone != previous.microphone
-            or configuration.system_audio != previous.system_audio
+        }:
+            return
+        microphone_changed = configuration.microphone != previous.microphone
+        system_audio_changed = configuration.system_audio != previous.system_audio
+        if (
+            microphone_changed
+            and self._await_microphone_access(configuration.microphone)
+            and not system_audio_changed
         ):
+            return
+        if microphone_changed or system_audio_changed:
             self._apply_audio_configuration(configuration)
 
     def _apply_audio_configuration(self, configuration: SceneRecordingConfig) -> None:
@@ -418,16 +537,10 @@ class ProgramRecordingController(QObject):
         off leaves nothing to record, so stop and let the file finalise rather than
         writing a stalled tail the operator only discovers afterwards.
         """
-        if self._closed or self._program_output_enabled():
+        if self._closed or self._runtime.program_output_enabled:
             return
-        if self._state.status in {
-            ProgramRecordingStatus.STARTING,
-            ProgramRecordingStatus.RECORDING,
-        }:
+        if not self._cancel_pending_start(reset_state=True):
             self.stop()
-
-    def _program_output_enabled(self) -> bool:
-        return bool(getattr(self._runtime, "program_output_enabled", True))
 
     def _on_capabilities_changed(self, capabilities: object) -> None:
         if self._closed or not isinstance(capabilities, SceneEngineCapabilities):
@@ -481,7 +594,15 @@ class ProgramRecordingController(QObject):
                 )
 
     def _apply_native_state(self, event: ProgramRecordingEvent) -> None:
+        if self._pending_start is not None:
+            return
         native = event.state
+        status = self._state.status
+        if status is ProgramRecordingStatus.STOPPING and native.status in {
+            ProgramRecordingStatus.STARTING,
+            ProgramRecordingStatus.RECORDING,
+        }:
+            return
         path = Path(native.path) if native.path else self._state.output_path
         if (
             self.busy
@@ -532,14 +653,19 @@ class ProgramRecordingController(QObject):
                 frame_feed_p95_ns=native.frame_feed_p95_ns,
             )
         )
+        if (
+            status is ProgramRecordingStatus.STARTING
+            and native.status is ProgramRecordingStatus.RECORDING
+        ):
+            self._on_runtime_changed()
 
-    def _track_future(
+    def _track_future[T](
         self,
-        future: Future[object],
+        future: Future[T],
         operation: str,
         context: object,
     ) -> None:
-        def completed(done: Future[object]) -> None:
+        def completed(done: Future[T]) -> None:
             try:
                 result = done.result()
                 error: BaseException | None = None
@@ -575,7 +701,15 @@ class ProgramRecordingController(QObject):
         if operation == "audio_update":
             self._finish_audio_update(context, result, error)
             return
-        if operation not in {"start", "stop"}:
+        if operation == "start" and context is self._start_future:
+            self._start_future = None
+            if self._state.status is not ProgramRecordingStatus.STARTING:
+                return
+        elif operation == "stop" and context is self._stop_future:
+            self._stop_future = None
+            if self._state.status is not ProgramRecordingStatus.STOPPING:
+                return
+        else:
             return
         if error is not None or not isinstance(result, SceneEngineAck) or not result.applied:
             error_code = getattr(error, "error_code", "") or (
@@ -586,7 +720,7 @@ class ProgramRecordingController(QObject):
                 f"Could not {operation} Program recording",
             )
             return
-        if operation == "start" and self._state.status is ProgramRecordingStatus.STARTING:
+        if operation == "start":
             self._set_state(
                 replace(
                     self._state,
@@ -596,7 +730,8 @@ class ProgramRecordingController(QObject):
                     message="",
                 )
             )
-        elif operation == "stop" and self._state.status is ProgramRecordingStatus.STOPPING:
+            self._on_runtime_changed()
+        else:
             self._complete_stop(output_path=self._state.output_path)
 
     def _finish_audio_update(
@@ -642,6 +777,9 @@ class ProgramRecordingController(QObject):
         duplicated_frames: int | None = None,
         frame_feed_p95_ns: int | None = None,
     ) -> None:
+        self._microphone_access_token = None
+        self._start_future = None
+        self._stop_future = None
         if output_path is not None:
             self._journal.complete(output_path)
         self._release_render_demand()
@@ -681,15 +819,19 @@ class ProgramRecordingController(QObject):
         frame_feed_p95_ns: int | None = None,
     ) -> None:
         was_busy = self.busy
+        self._cancel_pending_start()
+        self._start_future = None
+        self._stop_future = None
         if was_busy:
             self._release_render_demand()
         path = output_path or self._state.output_path
         if was_busy and path is not None:
-            # A failed native session may still finalize and atomically rename a
-            # playable MP4. Recovery entries are useful only while the staging
-            # artifact exists; finalized files and empty failures must not leave
-            # stale journal state behind.
-            if path.exists() or not _staging_path(path).exists():
+            staged = self._journal.preserved_staging_path(path)
+            if staged is not None:
+                path = staged
+                if error_code == "recording_stop_failed":
+                    error_code = "recording_interrupted"
+            else:
                 self._journal.complete(path)
         self._set_state(
             ProgramRecordingState(
@@ -720,6 +862,8 @@ class ProgramRecordingController(QObject):
     def _set_state(self, state: ProgramRecordingState) -> None:
         if state == self._state:
             return
+        if state.status is ProgramRecordingStatus.STOPPING:
+            self._microphone_access_token = None
         was_busy = self._state.busy
         self._state = state
         self.state_changed.emit(state)
@@ -787,7 +931,10 @@ def next_program_recording_path(directory: Path, when: datetime) -> Path:
     for collision in range(10_000):
         suffix = "" if collision == 0 else f" ({collision + 1})"
         candidate = directory / f"{stem}{suffix}.mp4"
-        if not candidate.exists() and not _staging_path(candidate).exists():
+        if not (
+            candidate.exists(follow_symlinks=False)
+            or recording_staging_directory(candidate).exists(follow_symlinks=False)
+        ):
             return candidate
     raise OSError("Could not allocate a unique recording filename")
 
@@ -810,10 +957,6 @@ def _prepare_output_directory(
         pass
 
 
-def _staging_path(final_path: Path) -> Path:
-    return Path(f"{final_path}.part")
-
-
 def _unavailable_audio_devices(error_code: str) -> AudioDeviceDiscovery:
     return AudioDeviceDiscovery(
         supported=False,
@@ -833,6 +976,7 @@ class _ProgramRecordingJournal:
         *,
         collection_id: str,
         final_path: Path,
+        request_id: str,
         started_at: datetime,
     ) -> None:
         entries = self._read_entries()
@@ -841,11 +985,17 @@ class _ProgramRecordingJournal:
         entry = _ProgramRecordingJournalEntry(
             collection_id=collection_id,
             final_path=final_path,
-            staging_path=_staging_path(final_path),
+            staging_path=recording_staging_path(final_path, request_id),
             started_at=started_at.astimezone().isoformat(),
         )
         retained = tuple(candidate for candidate in entries if candidate.final_path != final_path)
         self._write((*retained, entry))
+
+    def preserved_staging_path(self, final_path: Path) -> Path | None:
+        for entry in self._read_entries() or ():
+            if entry.final_path == final_path and entry.staging_path.is_file():
+                return entry.staging_path
+        return None
 
     def first_interrupted(self) -> tuple[Path, Path] | None:
         entries = self._read_entries()
@@ -854,7 +1004,7 @@ class _ProgramRecordingJournal:
         retained: list[_ProgramRecordingJournalEntry] = []
         interrupted: tuple[Path, Path] | None = None
         for entry in entries:
-            if entry.final_path.exists() or not entry.staging_path.exists():
+            if not entry.staging_path.is_file():
                 continue
             retained.append(entry)
             if interrupted is None:
@@ -940,10 +1090,17 @@ class _ProgramRecordingJournalEntry:
             raise ValueError("Invalid Program recording journal value")
         final_path = Path(raw["final_path"])
         staging_path = Path(raw["staging_path"])
+        staging_directory = recording_staging_directory(final_path)
+        staged_mp4 = (
+            staging_path.parent == staging_directory
+            and staging_path.suffix == ".mp4"
+            and len(staging_path.stem) == 64
+            and all(character in "0123456789abcdef" for character in staging_path.stem)
+        )
         if (
             not raw["collection_id"]
             or not final_path.is_absolute()
-            or staging_path != _staging_path(final_path)
+            or (not staged_mp4 and staging_path != staging_directory)
             or final_path.suffix.casefold() != ".mp4"
         ):
             raise ValueError("Invalid Program recording journal path")

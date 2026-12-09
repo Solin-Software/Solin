@@ -1,10 +1,40 @@
 from __future__ import annotations
 
 import os
+import ctypes
+import errno
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from solin.core.storage import binary_files
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows publishes with an exclusive rename")
+def test_move_file_exclusive_keeps_publication_when_hard_link_cleanup_fails(tmp_path, monkeypatch):
+    source = tmp_path / "staged.mp4"
+    destination = tmp_path / "recording.mp4"
+    source.write_bytes(b"complete recording")
+    original_unlink = Path.unlink
+
+    def unsupported_rename(*args):
+        ctypes.set_errno(errno.ENOTSUP)
+        return -1
+
+    def fail_source_cleanup(path, *args, **kwargs):
+        if path == source:
+            raise PermissionError("cannot remove staging link")
+        original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(
+        ctypes, "CDLL", lambda *args, **kwargs: SimpleNamespace(renameat2=unsupported_rename, renamex_np=unsupported_rename),
+    )
+    monkeypatch.setattr(Path, "unlink", fail_source_cleanup)
+
+    assert not binary_files.move_file_exclusive(source, destination)
+    assert destination.samefile(source)
+    assert destination.read_bytes() == b"complete recording"
 
 
 def test_write_bytes_atomic_replaces_content_without_leaving_temporary_files(tmp_path) -> None:

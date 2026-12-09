@@ -4,6 +4,7 @@ import logging
 import time
 
 from PySide6.QtCore import (
+    QCoreApplication,
     QEasingCurve,
     QEvent,
     QPropertyAnimation,
@@ -51,6 +52,7 @@ from solin.ui.scene_output_status import (
 from solin.ui.scene_recording_status import (
     scene_recording_audio_warning,
     scene_recording_error_summary,
+    scene_recording_microphone_access_pending,
 )
 from solin.ui.themed_tooltip import install_themed_tooltip
 from solin.widgets.common.button_feedback import ButtonSuccessFlash
@@ -646,9 +648,9 @@ class SceneControlPopup(ToolbarPanel):
             ProgramRecordingStatus.RECORDING,
             ProgramRecordingStatus.STOPPING,
         }
-        if is_active and not self._recording_clock.isActive():
+        if is_recording and not self._recording_clock.isActive():
             self._recording_clock.start()
-        elif not is_active:
+        elif not is_recording:
             self._recording_clock.stop()
         if is_recording:
             started = state.started_at_monotonic
@@ -678,6 +680,10 @@ class SceneControlPopup(ToolbarPanel):
             )
             # Icon-only: the elapsed time lives in the tooltip now.
             tooltip = "\n".join((text, *audio_warnings))
+        elif state.waiting_for_microphone_access:
+            text = QCoreApplication.translate("ScenesEditorView", "Cancel")
+            icon = ICON_REC_STOP
+            tooltip = f"{text}\n{scene_recording_microphone_access_pending()}"
         elif status is ProgramRecordingStatus.STARTING:
             text = self.tr("Starting recording…")
             icon = ICON_REC_CIRCLE
@@ -696,7 +702,7 @@ class SceneControlPopup(ToolbarPanel):
             tooltip = self.tr("Start recording the live output")
         self._recording_button.setIcon(make_icon(_svg(icon), 15, PALETTE.danger))
         self._recording_button.setEnabled(
-            status is ProgramRecordingStatus.RECORDING
+            state.can_stop
             or (
                 self._controller.engine_ready
                 and self._recording.supported

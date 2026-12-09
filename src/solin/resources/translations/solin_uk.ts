@@ -8441,8 +8441,8 @@ Add content, a camera, or another scene.</source>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Включає звуки з усіх програм, які використовують вибраний вихід.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Містить звук із Solin та інших програм.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14414,6 +14414,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>{location} · Timer</source>
         <translation>Таймер · {location}</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Очікування дозволу на доступ до мікрофона…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15216,6 +15220,38 @@ Stop the projection and try again.</source>
     <message>
         <source>Controller D-pad right</source>
         <translation>Хрестовина геймпада: праворуч</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="18"/>
+        <source>The selected microphone is unavailable. Recording silence.</source>
+        <translation>Вибраний мікрофон недоступний. Це джерело буде записано без звуку.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="21"/>
+        <source>The selected system audio output is unavailable. Recording silence.</source>
+        <translation>Вибраний вихід системного звуку недоступний. Це джерело буде записано без звуку.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Дозвольте Solin використовувати мікрофон у Системних параметрах, а потім почніть запис знову.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Дозвольте Solin записувати системний звук у Системних параметрах, а потім почніть запис знову.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Очікування системного звуку…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Очікування дозволу на доступ до мікрофона…</translation>
     </message>
 </context>
 </TS>

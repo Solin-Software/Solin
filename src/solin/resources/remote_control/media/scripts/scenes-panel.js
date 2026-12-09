@@ -28,7 +28,7 @@ const CAMERA_STATUS = {
 };
 
 function needsStopConfirmation(recording) {
-  return recording.status === "recording" || recording.status === "starting";
+  return recording.status === "recording";
 }
 
 export function canSendSceneCommand(state, command) {
@@ -49,7 +49,7 @@ export function canSendSceneCommand(state, command) {
     case "start_recording":
       return recording.supported && recording.canStart;
     case "stop_recording":
-      return recording.supported && recording.canStop;
+      return recording.canStop;
     default:
       return false;
   }
@@ -209,15 +209,18 @@ export class ScenesPanel {
     this.#cameraToggle.setAttribute("aria-disabled", String(locked || !camera.canToggle));
     setText(this.#cameraToggle, t(camera.enabled ? "scenes.disableCamera" : "scenes.enableCamera"));
 
-    const recordingStatus = !recording.supported ? "scenes.recordingUnavailable" : RECORDING_STATUS[recording.status];
+    const waitingForMicrophone = recording.status === "starting" && recording.canStop;
+    const recordingStatus = waitingForMicrophone
+      ? "scenes.recordingAwaitingMicrophone"
+      : recording.supported ? RECORDING_STATUS[recording.status] : "scenes.recordingUnavailable";
     const recordingStatusNode = byId("scenes-recording-status");
     const recordingGroup = byId("scenes-recording");
     recordingGroup.dataset.status = recording.status;
     setText(recordingStatusNode, recordingStatus ? t(recordingStatus) : "");
-    this.#recordingToggle.hidden = !recording.supported;
+    this.#recordingToggle.hidden = !recording.supported && !recording.canStop;
     this.#recordingToggle.setAttribute("aria-disabled", String(locked || !(recording.canStart || recording.canStop)));
     const active = ["starting", "recording", "stopping"].includes(recording.status);
-    this.#recordingToggle.dataset.action = active ? "stop" : "record";
+    this.#recordingToggle.dataset.action = waitingForMicrophone ? "cancel" : active ? "stop" : "record";
 
     const status = byId("scenes-status");
     const sceneStatus = ENGINE_STATUS[scenes.engineStatus] ??

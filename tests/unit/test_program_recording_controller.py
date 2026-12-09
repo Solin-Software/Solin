@@ -5,9 +5,11 @@ from concurrent.futures import Future
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from threading import Thread
+from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QCoreApplication, QObject, Signal
 
 from solin.controllers.program_recording_controller import (
     ProgramRecordingController,
@@ -16,6 +18,7 @@ from solin.controllers.program_recording_controller import (
     select_default_recording_directory,
 )
 from solin.core.foundation.runtime_paths import ProfilePaths
+from solin.core.scenes import macos_recording_permissions
 from solin.core.scenes.engine import (
     EngineHealthEvent,
     ProgramRecordingEvent,
@@ -182,7 +185,7 @@ def _completed(value):
 
 @pytest.fixture
 def recording_controller_factory(request, scene_workspace_factory, tmp_path):
-    def create(*, minimum_free_bytes: int = 0):
+    def create(*, minimum_free_bytes: int = 0, request_microphone_access=None):
         paths = _paths(tmp_path)
         workspace = scene_workspace_factory(paths, seed_names=_names())
         runtime = _Runtime()
@@ -199,6 +202,7 @@ def recording_controller_factory(request, scene_workspace_factory, tmp_path):
             now=lambda: datetime(2026, 8, 28, 14, 30, 15),
             default_directory_resolver=lambda: recordings,
             minimum_free_bytes=minimum_free_bytes,
+            request_microphone_access=request_microphone_access,
         )
         request.addfinalizer(lambda: None if controller._closed else controller.close())
         runtime.engine_capabilities_changed.emit(
@@ -217,6 +221,206 @@ def recording_controller_factory(request, scene_workspace_factory, tmp_path):
         return controller, workspace, runtime, engine, paths
 
     return create
+
+
+def test_microphone_permission_adapter_is_inert_without_avfoundation(monkeypatch):
+    monkeypatch.setattr(macos_recording_permissions, "_avfoundation", lambda: None)
+
+    assert not macos_recording_permissions.request_microphone_access(
+        lambda: pytest.fail("An authorization request was submitted without AVFoundation"),
+    )
+
+
+@pytest.mark.parametrize("granted", [True, False])
+def test_recording_waits_for_user_to_resolve_microphone_access(
+    recording_controller_factory, monkeypatch, granted,
+):
+    callbacks = []
+    avfoundation = SimpleNamespace(
+        AVMediaTypeAudio="audio",
+        AVCaptureDevice=SimpleNamespace(
+            requestAccessForMediaType_completionHandler_=lambda _media, callback: callbacks.append(callback),
+        ),
+    )
+    monkeypatch.setattr(macos_recording_permissions, "_avfoundation", lambda: avfoundation)
+    monkeypatch.setattr(macos_recording_permissions, "microphone_access", lambda: "undetermined")
+
+    controller, _workspace, _runtime, engine, paths = recording_controller_factory(
+        request_microphone_access=macos_recording_permissions.request_microphone_access,
+    )
+    pending = controller.start()
+
+    assert pending is not None and not pending.done()
+    assert controller.state.status is ProgramRecordingStatus.STARTING
+    assert controller.start() is None
+    assert not paths.scene_recording_journal_file.exists()
+    assert not any(operation == "start" for operation, _ in engine.requests)
+    assert len(callbacks) == 1
+
+    assert callbacks[0](granted) is None  # AVFoundation requires a void completion block.
+    QCoreApplication.processEvents()
+
+    assert pending.result().applied
+    assert controller.state.status is ProgramRecordingStatus.RECORDING
+    assert paths.scene_recording_journal_file.exists()
+
+
+def test_disabling_output_cancels_a_start_waiting_for_microphone(recording_controller_factory):
+    callbacks = []
+
+    def request(completed):
+        callbacks.append(completed)
+        return True
+
+    controller, _workspace, runtime, engine, _paths = recording_controller_factory(
+        request_microphone_access=request,
+    )
+    pending = controller.start()
+    runtime.program_output_enabled = False
+    runtime.runtime_changed.emit(None)
+    callbacks[0]()
+    QCoreApplication.processEvents()
+
+    assert pending is not None and pending.cancelled()
+    assert controller.state.status is ProgramRecordingStatus.IDLE
+    assert not any(operation == "start" for operation, _ in engine.requests)
+
+
+@pytest.mark.parametrize("action", ["stop", "toggle", "close"])
+def test_recording_controls_cancel_while_waiting_for_microphone(
+    recording_controller_factory, action,
+):
+    callbacks = []
+
+    def request(completed):
+        callbacks.append(completed)
+        return True
+
+    controller, _workspace, runtime, engine, paths = recording_controller_factory(
+        request_microphone_access=request,
+    )
+    busy_changes = []
+    controller.busy_changed.connect(busy_changes.append)
+    pending = controller.start()
+
+    getattr(controller, action)()
+
+    assert pending is not None and pending.cancelled()
+    assert controller.state.status is ProgramRecordingStatus.IDLE
+    assert busy_changes == [True, False]
+    callbacks[0]()
+    QCoreApplication.processEvents()
+    assert [operation for operation, _ in engine.requests] == ["list_audio_devices"]
+    assert True not in runtime.demands
+    assert not paths.scene_recording_journal_file.exists()
+
+
+def test_native_start_cannot_be_cancelled_by_recording_controls(
+    recording_controller_factory, monkeypatch,
+):
+    controller, _workspace, _runtime, engine, _paths = recording_controller_factory()
+    native_start = Future()
+    monkeypatch.setattr(engine, "start_program_recording", lambda *_args, **_kwargs: native_start)
+
+    assert controller.start() is native_start
+    assert controller.state.status is ProgramRecordingStatus.STARTING
+    assert controller.stop() is None
+    assert controller.toggle() is None
+    assert not native_start.done()
+    assert not any(operation == "stop" for operation, _ in engine.requests)
+
+
+def test_recording_reselects_filename_after_microphone_authorization(recording_controller_factory):
+    callbacks = []
+
+    def request(completed):
+        callbacks.append(completed)
+        return True
+
+    controller, _workspace, _runtime, engine, _paths = recording_controller_factory(
+        request_microphone_access=request,
+    )
+    pending = controller.start()
+    destination = controller.effective_output_directory() / "Solin 2026-08-28 14-30-15.mp4"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(b"existing recording")
+    callbacks[0]()
+    QCoreApplication.processEvents()
+
+    assert pending is not None and pending.result().applied
+    [recording] = [value for operation, value in engine.requests if operation == "start"]
+    assert recording.path == destination.with_name(f"{destination.stem} (2).mp4")
+    assert destination.read_bytes() == b"existing recording"
+
+
+def test_disabling_microphone_resumes_the_same_start_without_authorization(
+    recording_controller_factory,
+):
+    callbacks = []
+
+    def request(completed):
+        callbacks.append(completed)
+        return True
+
+    controller, _workspace, runtime, engine, paths = recording_controller_factory(
+        request_microphone_access=request,
+    )
+    pending = controller.start()
+    assert controller.state.output_path is None
+    audio_disabled = AudioDeviceSelection(AudioSelectionMode.NONE)
+    controller.set_system_audio_selection(audio_disabled)
+    controller.set_microphone_selection(audio_disabled)
+
+    assert pending is not None and pending.done() and pending.result().applied
+    assert controller.state.status is ProgramRecordingStatus.RECORDING
+    output_path = controller.state.output_path
+    assert output_path is not None
+    assert runtime.demands == [True]
+    assert paths.scene_recording_journal_file.exists()
+    [recording] = [value for operation, value in engine.requests if operation == "start"]
+    assert recording.path == output_path
+    assert recording.microphone == recording.system_audio == audio_disabled
+
+    controller.stop()
+    later = controller.start()
+    assert later is not None and later.done() and later.result().applied
+    requests = list(engine.requests)
+    callbacks[0]()
+    QCoreApplication.processEvents()
+
+    assert engine.requests == requests
+    assert controller.state.status is ProgramRecordingStatus.RECORDING
+
+
+def test_cancelled_authorization_cannot_resume_a_later_recording(recording_controller_factory):
+    callbacks = []
+
+    def request(completed):
+        callbacks.append(completed)
+        return True
+
+    controller, _workspace, runtime, engine, _paths = recording_controller_factory(
+        request_microphone_access=request,
+    )
+    first = controller.start()
+    runtime.program_output_enabled = False
+    runtime.runtime_changed.emit(None)
+    assert first is not None and first.cancelled()
+
+    runtime.program_output_enabled = True
+    later = controller.start()
+    callbacks[0]()
+    QCoreApplication.processEvents()
+
+    assert later is not None and not later.done()
+    assert controller.state.status is ProgramRecordingStatus.STARTING
+    assert not any(operation == "start" for operation, _ in engine.requests)
+
+    callbacks[1]()
+    QCoreApplication.processEvents()
+
+    assert later.done() and later.result().applied
+    assert controller.state.status is ProgramRecordingStatus.RECORDING
 
 
 def test_controller_starts_and_stops_once_with_one_render_demand(
@@ -407,23 +611,74 @@ def test_native_audio_warning_does_not_interrupt_recording(recording_controller_
     assert controller.state.duplicated_frames == 2
 
 
+def test_late_recording_event_cannot_reopen_a_stop_in_progress(
+    recording_controller_factory, monkeypatch, request,
+) -> None:
+    controller, _workspace, runtime, engine, paths = recording_controller_factory()
+    original_stop = engine.stop_program_recording
+    pending = Future()
+    request.addfinalizer(pending.cancel)
+
+    def stop(*, request_id, deadline_ms):
+        original_stop(request_id=request_id, deadline_ms=deadline_ms)
+        return pending
+
+    monkeypatch.setattr(engine, "stop_program_recording", stop)
+    controller.start()
+    assert controller.stop() is pending
+
+    engine.emit(ProgramRecordingEvent(ProgramRecordingNativeState(
+        status=ProgramRecordingStatus.RECORDING,
+        path=str(controller.state.output_path),
+        error_code="",
+        message="",
+        microphone_warning="device_unavailable",
+        system_audio_warning="",
+        dropped_frames=0,
+        duplicated_frames=2,
+    )))
+    status_after_event = controller.state.status
+    second_stop = controller.toggle()
+    pending.set_result(_ack(engine.requests[-1][1]))
+
+    assert status_after_event is ProgramRecordingStatus.STOPPING
+    assert second_stop is None
+    assert [operation for operation, _ in engine.requests].count("stop") == 1
+    assert controller.state.status is ProgramRecordingStatus.IDLE
+    assert runtime.demands == [True, False]
+    assert not paths.scene_recording_journal_file.exists()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
 def test_engine_failure_preserves_partial_and_journal_for_next_startup(
     request,
     recording_controller_factory,
     tmp_path: Path,
+    legacy: bool,
 ) -> None:
     controller, workspace, _runtime, engine, paths = recording_controller_factory()
     controller.start()
     final_path = controller.state.output_path
     assert final_path is not None
-    staging_path = Path(f"{final_path}.part")
+    journal = paths.scene_recording_journal_file
+    data = json.loads(journal.read_text(encoding="utf-8"))
+    staging_path = Path(data["recordings"][0]["staging_path"])
+    staging_path.parent.mkdir()
+    final_path.write_bytes(b"recording from another process")
     staging_path.write_bytes(b"fragmented mp4")
 
     engine.emit(EngineHealthEvent(_health(SceneEngineStatus.FAILED)))
 
     assert controller.state.status is ProgramRecordingStatus.FAILED
+    assert controller.state.output_path == staging_path
     assert paths.scene_recording_journal_file.exists()
     controller.close()
+    if legacy:
+        temporary = staging_path.rename(tmp_path / "legacy.mp4")
+        staging_path.parent.rmdir()
+        staging_path = temporary.rename(Path(f"{final_path}.part"))
+        data["recordings"][0]["staging_path"] = str(staging_path)
+        journal.write_text(json.dumps(data), encoding="utf-8")
     replacement_runtime = _Runtime()
     replacement = ProgramRecordingController(
         workspace,
@@ -436,6 +691,7 @@ def test_engine_failure_preserves_partial_and_journal_for_next_startup(
     assert replacement.state.status is ProgramRecordingStatus.FAILED
     assert replacement.state.output_path == staging_path
     assert staging_path.exists()
+    assert final_path.read_bytes() == b"recording from another process"
 
 
 def test_default_directory_and_filename_collision_are_deterministic(tmp_path: Path) -> None:
@@ -505,6 +761,38 @@ def test_forced_shutdown_finalizes_before_releasing_the_scene_runtime(
     assert not paths.scene_recording_journal_file.exists()
 
 
+def test_shutdown_reuses_stop_with_an_acknowledgement_queued_on_the_qt_thread(
+    recording_controller_factory, monkeypatch, request,
+) -> None:
+    controller, _workspace, runtime, engine, paths = recording_controller_factory()
+    original_stop = engine.stop_program_recording
+    pending = Future()
+    request.addfinalizer(pending.cancel)
+
+    def stop(*, request_id, deadline_ms):
+        original_stop(request_id=request_id, deadline_ms=deadline_ms)
+        return pending
+
+    monkeypatch.setattr(engine, "stop_program_recording", stop)
+    controller.start()
+    output_path = controller.state.output_path
+    assert output_path is not None
+    assert controller.stop() is pending
+
+    output_path.write_bytes(b"finalized mp4")
+    worker = Thread(target=pending.set_result, args=(_ack(engine.requests[-1][1]),))
+    worker.start()
+    worker.join()
+    assert controller.state.status is ProgramRecordingStatus.STOPPING
+
+    controller.close()
+    QCoreApplication.processEvents()
+
+    assert [operation for operation, _ in engine.requests].count("stop") == 1
+    assert runtime.demands == [True, False]
+    assert not paths.scene_recording_journal_file.exists()
+
+
 def test_failed_recording_drops_recovery_journal_after_native_finalization(
     recording_controller_factory,
 ) -> None:
@@ -531,6 +819,34 @@ def test_failed_recording_drops_recovery_journal_after_native_finalization(
 
     assert controller.state.status is ProgramRecordingStatus.FAILED
     assert output_path.exists()
+    assert not paths.scene_recording_journal_file.exists()
+
+
+def test_failed_start_does_not_claim_another_recording_workspace(recording_controller_factory):
+    controller, _workspace, _runtime, engine, paths = recording_controller_factory()
+    controller.start()
+    destination = controller.state.output_path
+    assert destination is not None
+    journal = json.loads(paths.scene_recording_journal_file.read_text(encoding="utf-8"))
+    staged = Path(journal["recordings"][0]["staging_path"])
+    other = staged.with_name("another-recording.mp4")
+    other.parent.mkdir()
+    other.write_bytes(b"recording from a different session")
+
+    engine.emit(ProgramRecordingEvent(ProgramRecordingNativeState(
+        status=ProgramRecordingStatus.FAILED,
+        path=str(destination),
+        error_code="recording_start_failed",
+        message="The destination is in use",
+        microphone_warning="",
+        system_audio_warning="",
+        dropped_frames=0,
+        duplicated_frames=0,
+    )))
+
+    assert controller.state.status is ProgramRecordingStatus.FAILED
+    assert controller.state.output_path != other
+    assert other.read_bytes() == b"recording from a different session"
     assert not paths.scene_recording_journal_file.exists()
 
 
@@ -697,6 +1013,48 @@ def test_disabling_the_virtual_camera_stops_and_saves_the_recording(
     assert controller.state.status is ProgramRecordingStatus.IDLE
     assert runtime.demands == [True, False]
     # A clean stop retires the recovery journal; a stalled one would leave it.
+    assert not paths.scene_recording_journal_file.exists()
+
+
+@pytest.mark.parametrize("start_confirmed_by_event", [False, True])
+def test_output_disabled_during_native_start_finalizes_after_start_confirmation(
+    recording_controller_factory, monkeypatch, start_confirmed_by_event,
+) -> None:
+    controller, _workspace, runtime, engine, paths = recording_controller_factory()
+    original_start = engine.start_program_recording
+    pending = Future()
+    start_request_id = ""
+
+    def start(recording, *, request_id, deadline_ms):
+        nonlocal start_request_id
+        start_request_id = request_id
+        original_start(recording, request_id=request_id, deadline_ms=deadline_ms)
+        return pending
+
+    monkeypatch.setattr(engine, "start_program_recording", start)
+    assert controller.start() is pending
+    output_path = controller.state.output_path
+
+    runtime.program_output_enabled = False
+    runtime.runtime_changed.emit(None)
+    assert not any(operation == "stop" for operation, _ in engine.requests)
+    if start_confirmed_by_event:
+        engine.emit(ProgramRecordingEvent(ProgramRecordingNativeState(
+            status=ProgramRecordingStatus.RECORDING,
+            path=str(output_path),
+            error_code="",
+            message="",
+            microphone_warning="",
+            system_audio_warning="",
+            dropped_frames=0,
+            duplicated_frames=0,
+        )))
+        assert controller.state.status is ProgramRecordingStatus.IDLE
+    pending.set_result(_ack(start_request_id))
+
+    assert controller.state.status is ProgramRecordingStatus.IDLE
+    assert [operation for operation, _ in engine.requests].count("stop") == 1
+    assert runtime.demands == [True, False]
     assert not paths.scene_recording_journal_file.exists()
 
 

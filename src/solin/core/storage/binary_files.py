@@ -1,12 +1,54 @@
 from __future__ import annotations
 
+import errno
+import logging
 import os
 from pathlib import Path
+import sys
 import tempfile
+
+log = logging.getLogger(__name__)
 
 
 class ImmutablePublicationIncomplete(OSError):
     """The exact payload became visible, but publication did not finish cleanly."""
+
+
+def move_file_exclusive(source: Path, destination: Path) -> bool:
+    """Publish without replacement and return whether the source was removed."""
+    if os.name == "nt":
+        source.rename(destination)
+        return True
+
+    # Use the native rename when possible, including on filesystems without hard links.
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    source_bytes, destination_bytes = os.fsencode(source), os.fsencode(destination)
+    if sys.platform == "darwin":
+        rename = libc.renamex_np
+        rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        result = rename(source_bytes, destination_bytes, 0x04)  # RENAME_EXCL
+    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
+        rename = libc.renameat2
+        rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+        result = rename(-100, source_bytes, -100, destination_bytes, 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        result = -1
+        ctypes.set_errno(errno.ENOSYS)
+    if result == 0:
+        return True
+    error = ctypes.get_errno()
+    if error not in {errno.ENOSYS, errno.ENOTSUP, errno.EINVAL}:
+        raise OSError(error, os.strerror(error), destination)
+
+    os.link(source, destination)
+    try:
+        source.unlink()
+    except OSError:
+        log.warning("Published %s but could not remove the staging link %s", destination, source, exc_info=True)
+        return False
+    return True
 
 
 def write_bytes_atomic(

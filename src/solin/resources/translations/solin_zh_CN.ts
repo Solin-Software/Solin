@@ -8371,8 +8371,8 @@ Add content, a camera, or another scene.</source>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>包括使用所选输出的所有应用的声音。</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>包含 Solin 和其他应用的声音。</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14324,6 +14324,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>{location} · Timer</source>
         <translation>{location} · 计时器</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>正在等待麦克风使用权限…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15122,6 +15126,38 @@ Stop the projection and try again.</source>
     <message>
         <source>Controller D-pad right</source>
         <translation>手柄方向键：右</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="18"/>
+        <source>The selected microphone is unavailable. Recording silence.</source>
+        <translation>所选麦克风不可用。录制中此音源将保持静音。</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="21"/>
+        <source>The selected system audio output is unavailable. Recording silence.</source>
+        <translation>所选系统音频输出不可用。录制中此音源将保持静音。</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>请在“系统设置”中允许 Solin 使用麦克风，然后重新开始录制。</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>请在“系统设置”中允许 Solin 录制系统音频，然后重新开始录制。</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>正在等待系统音频…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>正在等待麦克风使用权限…</translation>
     </message>
 </context>
 </TS>

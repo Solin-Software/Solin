@@ -724,6 +724,25 @@ class ObsRuntime:
         lib.signal_handler_connect(handler, b"destroy", destroying, ffi.NULL)
         return destroying
 
+    def observe_recording_stop(self, output: Any, callback: Callable[[int | None], None]) -> object:
+        """Read the native stop code. The caller holds the trampoline through output release."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = lib.obs_output_get_signal_handler(output._ptr)
+        if handler == ffi.NULL:
+            raise ObsRuntimeError("OBS recording stop signal is unavailable")
+
+        @ffi.callback("void(void *, calldata_t *)")
+        def stopped(_data, calldata):
+            # libobs stores signal integers using long long, including the output stop code.
+            value = ffi.new("long long *")
+            found = lib.calldata_get_data(calldata, b"code", value, ffi.sizeof("long long"))
+            callback(int(value[0]) if found else None)
+
+        lib.signal_handler_connect(handler, b"stop", stopped, ffi.NULL)
+        return stopped
+
     def after_source_destruction(self, callback: Callable[[], None]) -> None:
         """Post from the control thread once a source emits its destroy signal."""
         tasks = self._native_tasks
@@ -743,12 +762,7 @@ class ObsRuntime:
         from pylibobs._ffi import ffi, get_lib
 
         lib: Any = get_lib()
-        # pylibobs ships this symbol with a placeholder declaration.
-        get_handler = ffi.cast(
-            "proc_handler_t *(*)(obs_source_t *)",
-            ffi.addressof(lib, "obs_source_get_proc_handler"),
-        )
-        handler = get_handler(source._ptr)
+        handler = ObsRuntime._source_proc_handler(source, ffi, lib)
         if handler == ffi.NULL:
             return None
         buffer = ffi.new("uint8_t[128]")
@@ -1058,6 +1072,37 @@ class ObsRuntime:
         lib.obs_set_output_source(channel, ptr)
 
     # ── Source helpers ────────────────────────────────────────────────────
+
+    @staticmethod
+    def _source_proc_handler(source: Any, ffi: Any, lib: Any) -> Any:
+        # pylibobs ships this symbol with a placeholder declaration.
+        get_handler = ffi.cast(
+            "proc_handler_t *(*)(obs_source_t *)",
+            ffi.addressof(lib, "obs_source_get_proc_handler"),
+        )
+        return get_handler(source._ptr)
+
+    @staticmethod
+    def recording_audio_capture_status(source: Any) -> str:
+        """Read the recording plug-in's live status from its hidden OBS property."""
+        properties = source.get_properties()
+        try:
+            status = properties.get("solin_capture_error")
+            if status is not None and isinstance(description := status.description, str):
+                return description
+            raise ObsRuntimeError("The recording audio source did not expose its capture status")
+        finally:
+            properties.release()
+
+    @staticmethod
+    def stop_recording_audio_capture(source: Any) -> None:
+        """Drain native audio submissions while the caller still owns the source."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = ObsRuntime._source_proc_handler(source, ffi, lib)
+        if not lib.proc_handler_call(handler, b"stop_capture", ffi.NULL):
+            raise RuntimeError("The recording audio source cannot stop capture explicitly")
 
     def set_source_monitoring(self, source: Any, monitoring_type: int) -> None:
         """Apply Solin's routing policy using OBS 33's monitoring switch.

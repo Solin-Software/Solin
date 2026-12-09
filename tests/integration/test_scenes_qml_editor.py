@@ -632,6 +632,35 @@ def test_program_recording_control_and_settings_share_the_injected_state(
     assert not widget.bridge.profileChangesBlocked
 
 
+def test_qml_header_and_popover_can_cancel_while_waiting_for_microphone(
+    scene_editor_factory, tmp_path,
+):
+    recording = _Recording(tmp_path)
+    _workspace, controller, widget, _close_editor = scene_editor_factory(
+        _profile_paths(tmp_path), recording=recording, engine_ready=True,
+    )
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    show_and_activate(widget, size=QSize(1280, 760))
+    assert _wait_until(lambda: widget._qml.status() is QQuickWidget.Status.Ready)
+    root = widget._qml.rootObject()
+    header = root.findChild(QQuickItem, "scenesProgramRecordingButton")
+    popover_button = root.findChild(QQuickItem, "scenesRecordingPopoverToggle")
+    assert header is not None and popover_button is not None
+    waiting = ProgramRecordingState(
+        status=ProgramRecordingStatus.STARTING,
+        active_config=recording.configuration,
+        waiting_for_microphone_access=True,
+    )
+    for cancel in (header.toggleRequested.emit, popover_button.clicked.emit):
+        recording.state = waiting
+        recording.state_changed.emit(waiting)
+        assert _wait_until(lambda: header.property("canToggle"))
+        assert popover_button.property("enabled")
+        assert header.property("actionLabel") == popover_button.property("text") == "Cancel"
+        cancel()
+        assert recording.state.status is ProgramRecordingStatus.IDLE
+
+
 def test_canvas_framing_shortcuts_overlay_and_responsive_actions(
     scene_editor_factory, tmp_path: Path
 ) -> None:

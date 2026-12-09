@@ -21,6 +21,8 @@ Popup {
     readonly property color accent: theme ? theme.accent : "#3b82f6"
     readonly property color danger: theme ? theme.danger : "#ef6a6a"
     readonly property bool recording: bridge && bridge.recordingStatus === "recording"
+    readonly property bool showElapsed: bridge && bridge.recordingActive
+        && !bridge.recordingWaitingForMicrophone
     readonly property bool folderMutable: bridge && !bridge.recordingBusy
 
     width: Math.min(382, parent ? parent.width - 24 : 382)
@@ -63,7 +65,7 @@ Popup {
     Timer {
         interval: 1000
         repeat: true
-        running: root.visible && root.bridge && root.bridge.recordingActive
+        running: root.visible && root.showElapsed
         onTriggered: root.elapsedTick += 1
     }
 
@@ -124,7 +126,7 @@ Popup {
                 }
             }
             Text {
-                visible: root.bridge && root.bridge.recordingActive
+                visible: root.showElapsed
                 text: root.elapsedText()
                 color: root.recording ? root.danger : root.textSecondary
                 font.pixelSize: 12
@@ -168,13 +170,14 @@ Popup {
             Layout.fillWidth: true
             theme: root.theme
             text: !root.bridge ? qsTr("Record")
+                : root.bridge.recordingWaitingForMicrophone ? qsTr("Cancel")
                 : root.bridge.recordingStatus === "recording" ? qsTr("Stop recording")
                 : root.bridge.recordingStatus === "failed" ? qsTr("Try again")
                 : root.bridge.recordingStatus === "starting" ? qsTr("Starting…")
                 : root.bridge.recordingStatus === "stopping" ? qsTr("Finishing…")
                 : qsTr("Start recording")
-            primary: root.bridge && root.bridge.recordingStatus !== "recording"
-            danger: root.bridge && root.bridge.recordingStatus === "recording"
+            primary: root.bridge && !danger
+            danger: root.bridge && (root.recording || root.bridge.recordingWaitingForMicrophone)
             enabled: root.bridge && root.bridge.recordingCanToggle
             onClicked: root.bridge.toggleProgramRecording()
         }
@@ -281,7 +284,7 @@ Popup {
             }
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Includes sounds from every app using the selected output.")
+                text: qsTr("Includes sound from Solin and other apps.")
                 color: root.textMuted
                 font.pixelSize: 8
                 wrapMode: Text.Wrap

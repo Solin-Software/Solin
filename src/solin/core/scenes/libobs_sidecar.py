@@ -18,6 +18,7 @@ from collections.abc import Iterator, Mapping
 from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
+from pathlib import Path
 from queue import Empty, SimpleQueue
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Protocol, cast
 
@@ -454,6 +455,8 @@ class LibobsSidecarEngine:
         self._next_output_poll_at = 0.0
         self._recorder: Any | None = None
         self._audio_mixer: Any | None = None
+        self._recording_audio_warnings: dict[str, str] = {}
+        self._next_recording_audio_poll_at = 0.0
         self._camera_generation = 0
         self._camera_health_bindings: tuple[_CameraHealthBinding, ...] = ()
         self._camera_health_request: SceneIpcEnvelope | None = None
@@ -972,9 +975,10 @@ class LibobsSidecarEngine:
             return _ack(request, applied=False, error_code="recording_busy",
                         error_message="Program is already recording")
         path = str(request.payload.get("path") or "")
-        if not path:
+        destination = Path(path)
+        if not destination.is_absolute() or destination.suffix.casefold() != ".mp4":
             return _ack(request, applied=False, error_code="invalid_path",
-                        error_message="a recording path is required")
+                        error_message="an absolute MP4 recording path is required")
         width, height = request.payload.get("width"), request.payload.get("height")
         if (
             type(width) is not int or type(height) is not int
@@ -987,7 +991,7 @@ class LibobsSidecarEngine:
         # audio-selection failure must not block the recording itself — it is
         # surfaced as a warning on the recording-state event instead.
         warnings = self._apply_recording_audio(request.payload)
-        if recorder.start(path, width=width, height=height):
+        if recorder.start(path, width=width, height=height, request_id=request.request_id):
             self._emit_recording_state("recording", path=path, warnings=warnings)
             return _ack(request, applied=True)
         # The recording never began, so drop the capture sources we just bound —
@@ -1000,21 +1004,36 @@ class LibobsSidecarEngine:
                     error_message="could not start the recording output")
 
     def _handle_stop_recording(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
-        recorder = self._recorder
-        if recorder is not None:
-            recorder.stop()
-        # Drop the capture sources so an unselected microphone is never left live
-        # once recording ends.
-        if self._audio_mixer is not None:
-            self._audio_mixer.clear()
-        self._emit_recording_state("idle")
+        error = self._finish_recording()
+        if error:
+            return _ack(request, applied=False, error_code="recording_stop_failed", error_message=error)
         return _ack(request, applied=True)
+
+    def _finish_recording(self) -> str:
+        recorder = self._recorder
+        path = recorder.path if recorder is not None else ""
+        try:
+            if recorder is not None:
+                recorder.stop()
+        except OSError:
+            log.warning("Could not complete recording %r", path, exc_info=True)
+            message = "Could not finalize the recording"
+            self._emit_recording_state("failed", path=path, error_code="recording_stop_failed", message=message)
+            return message
+        finally:
+            if self._audio_mixer is not None:
+                self._audio_mixer.clear()
+        self._emit_recording_state("idle")
+        return ""
 
     def _handle_set_recording_audio(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
         mixer = self._audio_mixer
         if not self._runtime_started or mixer is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
                         error_message="the libobs runtime is not running")
+        recorder = self._recorder
+        if recorder is None or not recorder.active:
+            return _ack(request, applied=True)
         payload = request.payload
         try:
             warnings = mixer.apply(
@@ -1026,9 +1045,7 @@ class LibobsSidecarEngine:
                         error_message="could not apply the audio device selection")
         # A live change during a recording: republish the state so the app sees any
         # device-unavailable warning from the updated libobs capture sources.
-        recorder = self._recorder
-        if recorder is not None and recorder.active:
-            self._emit_recording_state("recording", path=recorder.path, warnings=warnings)
+        self._emit_recording_state("recording", path=recorder.path, warnings=warnings)
         return _ack(request, applied=True)
 
     def _apply_recording_audio(self, payload: dict[str, object]) -> dict[str, str]:
@@ -1221,10 +1238,10 @@ class LibobsSidecarEngine:
         message: str = "",
         warnings: dict[str, str] | None = None,
     ) -> None:
+        self._recording_audio_warnings = warnings or {}
         sink = self._event_sink
         if sink is None:
             return
-        warnings = warnings or {}
         envelope = SceneIpcEnvelope(
             message_type="program_recording_state",
             request_id="event-recording",
@@ -1238,8 +1255,8 @@ class LibobsSidecarEngine:
                 "path": path,
                 "error_code": error_code,
                 "message": message,
-                "microphone_warning": str(warnings.get("microphone", "")),
-                "system_audio_warning": str(warnings.get("system_audio", "")),
+                "microphone_warning": self._recording_audio_warnings.get("microphone", ""),
+                "system_audio_warning": self._recording_audio_warnings.get("system_audio", ""),
                 "dropped_frames": 0,
                 "duplicated_frames": 0,
                 "frame_feed_p95_ns": 0,
@@ -1860,10 +1877,27 @@ class LibobsSidecarEngine:
             self._window_output.poll()
         self._poll_camera_recovery()
         self._publish_media_releases()
+        if self._recorder is not None and self._recorder.active and self._recorder.ended:
+            self._finish_recording()
         now = time.monotonic()
         self._retry_scene_window_feed_shutdowns(now)
         if now >= self._next_output_poll_at:
             self._publish_output_health(poll=True)
+        if now >= self._next_recording_audio_poll_at:
+            self._next_recording_audio_poll_at = now + _OUTPUT_POLL_INTERVAL_S
+            self._publish_recording_audio_health()
+
+    def _publish_recording_audio_health(self) -> None:
+        mixer, recorder = self._audio_mixer, self._recorder
+        if mixer is None or recorder is None or not recorder.active:
+            return
+        warning = mixer.system_audio_warning()
+        if warning is None or warning == self._recording_audio_warnings.get("system_audio", ""):
+            return
+        self._emit_recording_state(
+            "recording", path=recorder.path,
+            warnings={**self._recording_audio_warnings, "system_audio": warning},
+        )
 
     def _publish_output_health(
         self, *, poll: bool = False, state: OutputHealth | None = None,
