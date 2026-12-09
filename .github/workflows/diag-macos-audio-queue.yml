@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Compare queue wait strategies
         shell: bash
@@ -39,13 +39,13 @@ jobs:
 
           root = Path(os.environ["RUNNER_TEMP"])
 
-          def run(label, executable, *args, repetitions=1, expect_timeout=None):
+          def run(label, executable, *args, repetitions=1, expect_timeout=None, environment=None):
               for attempt in range(1, repetitions + 1):
                   print(f"{label} #{attempt}", flush=True)
                   start = time.monotonic()
                   timed_out = False
                   try:
-                      subprocess.run([root / executable, *args], timeout=10, check=True)
+                      subprocess.run([root / executable, *args], timeout=10, check=True, env=environment)
                   except subprocess.TimeoutExpired:
                       timed_out = True
                   print(f"{label} #{attempt}: timeout={timed_out} seconds={time.monotonic() - start:.3f}", flush=True)
@@ -57,4 +57,20 @@ jobs:
           run("Original test with 4 ms per yield", "baseline-probe", "delayed", expect_timeout=True)
           run("Condition-variable test", "candidate", repetitions=20, expect_timeout=False)
           run("Condition-variable test with 4 ms per yield", "candidate", "delayed", repetitions=3, expect_timeout=False)
+
+          workers = []
+          count = min(16, 2 * (os.cpu_count() or 2))
+          print(f"Starting {count} CPU competitors", flush=True)
+          try:
+              for _ in range(count):
+                  workers.append(subprocess.Popen(["/usr/bin/yes"], stdout=subprocess.DEVNULL))
+              run("Original yield under CPU pressure", "baseline-probe", repetitions=3)
+              run("Alternate Darwin yield under CPU pressure", "baseline-probe", repetitions=2,
+                  environment={**os.environ, "PTHREAD_YIELD_TO_ZERO": "0"})
+              run("Condition-variable test under CPU pressure", "candidate", repetitions=5, expect_timeout=False)
+          finally:
+              for worker in workers:
+                  worker.terminate()
+              for worker in workers:
+                  worker.wait(timeout=5)
           PY
