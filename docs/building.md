@@ -108,8 +108,26 @@ directory. It compiles a verified subset of the matching OBS sources with the
 ordered corrections in [`patches/series.json`](../native/media_playback/patches/series.json).
 See the [native module reference](../native/media_playback/README.md) for playback
 behavior, regression tests and the upstream retirement procedure. The build
-records its source checksum, patch hashes and installed binary in
-`media-playback-manifest.json`; packaging requires this module and its receipt.
+records its source checksum, the hashes of the patches Git applied and the
+installed binary in `media-playback-manifest.json`. Packaging requires the module
+and its receipt.
+Each invocation configures and compiles in a temporary tree under `--build-dir`
+(default `build/native/media-playback`). Only that invocation's binaries are
+used for qualification and publication. Subsequent builds reuse the verified
+downloads in `--cache-dir` and compile in a fresh tree.
+Builds targeting the same installed runtime serialize publication with the
+packaging snapshot. The next build or packaging run restores the previous files
+if a publisher stops before completing the update.
+On macOS the same build also installs `solin-recording-audio`. It uses a
+macOS 14.2 or newer SDK and targets macOS 13. The recording receipt binds the
+qualified binary to both CMake recipes and the target sources and headers listed
+in [`build-inputs.txt`](../native/macos_recording_audio/build-inputs.txt). Update
+that list when adding or removing target inputs and rebuild after changes. Packaging
+checks `macos-recording-audio-manifest.json` and verifies that the packaged
+sidecar registers the microphone and system audio sources. Build qualification
+uses an invalid device UID to exercise the runtime status reader and the native
+`stop_capture` procedure without opening an audio device. Use the
+[signed recording check](#signed-macos-system-audio-check) to verify capture.
 
 Windows additionally requires `python scripts/build_obs_runtime.py` with CMake
 3.28+ and MSVC x64. This builds the ABI-matched OBS core with the WASAPI monitoring
@@ -318,6 +336,58 @@ Release replacement tests resolve the previous DMG for the same architecture;
 targets without a predecessor require clean-install and startup checks. Ad-hoc
 signing does not provide a Developer ID or notarization.
 
+### Signed macOS system audio check
+
+Run this opt-in check against the final signed app on macOS 13 through 14.1
+(ScreenCaptureKit) and macOS 14.2 or later (Core Audio taps). Both delivery jobs
+run macOS 15. Use a dedicated test account in a logged-in desktop session with a
+working output device and a shareable display for ScreenCaptureKit. Grant the app
+Screen Recording access on the older system and system audio recording access on
+the tap system when prompted. The signed bundle provides `NSAudioCaptureUsageDescription` for
+the tap prompt. Relaunch and start a fresh recording after granting access. An
+app signed with a stable identity and bundle ID makes repeated consent tests
+easier. [Apple ScreenCaptureKit sample](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)
+and [Apple Core Audio taps sample](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps).
+
+Quit other Solin instances first. With FFmpeg installed for the check, set
+`bundle` to the signed `.app` and run:
+
+```bash
+codesign --verify --deep --strict "$bundle" && open "$bundle"
+work=$(mktemp -d)
+ffmpeg -nostdin -v error -f lavfi -i 'sine=frequency=1000:duration=8' "$work/tone.wav"
+```
+
+Choose `$work` under **Save recordings to**. Record a silent scene with
+Microphone set to **None** and System audio set to **System Default**. Play the tone with
+`afplay "$work/tone.wav"`, stop the recording when playback ends, and rename the
+file to `captured.mp4`. Check that the app reports no capture warning. Repeat with
+System audio set to **None** and rename that recording to `control.mp4`. Check the
+mean level near 1 kHz in both files:
+
+```bash
+tone_level() (
+    set -o pipefail
+    ffmpeg -nostdin -hide_banner -i "$1" -map 0:a:0 \
+        -af 'bandpass=f=1000:t=h:w=40,volumedetect' -f null - 2>&1 |
+        awk '/mean_volume:/ { print $(NF-1); found=1 } END { if (!found) exit 1 }'
+)
+capture=$(tone_level "$work/captured.mp4") && control=$(tone_level "$work/control.mp4") &&
+    awk -v capture="$capture" -v control="$control" 'BEGIN {
+        printf "Mean near 1 kHz (dBFS): capture %s, control %s\n", capture, control
+        exit !(capture >= -45 && control <= -55 && capture - control >= 20)
+    }'
+```
+
+Repeat with a recording in progress. On Core Audio, switch the default output,
+then repeat with a selected USB output that you unplug and reconnect. On a test
+Mac, also restart the Core Audio service during recording. On ScreenCaptureKit,
+wake the Mac from sleep and repeat after disconnecting the captured display.
+Replay the tone after each interruption and confirm it is recorded. Also let
+the ScreenCaptureKit retries expire in silence if the stream delivers no
+samples, then play the tone and confirm the capture recovers when samples
+return. Record the OS version, bundle signature and output route with the results.
+
 ## Linux development
 
 Ubuntu 26.04 x86_64 is the reference Linux platform for development, CI and
@@ -442,9 +512,12 @@ available on a particular machine.
 - Automatic screen sharing on macOS requires Accessibility
   permission; on Linux it requires `xdotool` and an X11 session. The Linux
   automation rejects Wayland sessions.
-- Recording microphone capture uses WASAPI on Windows and PulseAudio or ALSA
-  on Linux. System-audio capture uses WASAPI on Windows and PulseAudio on Linux.
-  The selector does not support macOS microphone or system-audio capture types.
+- On Windows, WASAPI captures the microphone and system audio. On Linux, the
+  microphone uses PulseAudio or ALSA, and system audio uses PulseAudio. On macOS,
+  Core Audio captures the microphone. For system audio, macOS 13 through 14.1
+  uses ScreenCaptureKit with the system default selection. macOS 14.2 or later
+  uses Core Audio taps with either the default output or a compatible selected
+  output device.
 - Scene recordings use H.264/AAC MP4 at 360p, 540p, 720p (default), or 1080p,
   independently of the virtual-camera resolution. Hardware encoders use bounded
   VBR; the x264 fallback uses CRF 23 with a resolution-dependent VBV ceiling.

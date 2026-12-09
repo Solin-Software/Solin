@@ -8406,8 +8406,8 @@ Añada contenido, una cámara u otra escena.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Incluye los sonidos de todas las aplicaciones que usan la salida seleccionada.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Incluye el sonido de Solin y de otras aplicaciones.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14370,6 +14370,10 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
         <source>{location} · Timer</source>
         <translation>{location} · Cronómetro</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Esperando permiso para usar el micrófono…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15170,6 +15174,28 @@ Detenga la proyección e inténtelo de nuevo.</translation>
     <message>
         <source>Controller D-pad right</source>
         <translation>Cruceta del mando: derecha</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Permite que Solin use el micrófono en Ajustes del Sistema y vuelve a iniciar la grabación.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Permite que Solin grabe el audio del sistema en Ajustes del Sistema y vuelve a iniciar la grabación.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Esperando el audio del sistema…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Esperando permiso para usar el micrófono…</translation>
     </message>
 </context>
 </TS>

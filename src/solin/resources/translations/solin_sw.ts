@@ -8406,8 +8406,8 @@ Ongeza maudhui, kamera, au mandhari nyingine.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Inajumuisha sauti kutoka programu zote zinazotumia kifaa cha kutoa sauti kilichochaguliwa.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Inajumuisha sauti kutoka Solin na programu nyingine.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14369,6 +14369,10 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <source>{location} · Timer</source>
         <translation>{location} · Kipima Muda</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Inasubiri ruhusa ya kutumia maikrofoni…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15169,6 +15173,28 @@ Acha kuonyesha na ujaribu tena.</translation>
     <message>
         <source>Controller D-pad right</source>
         <translation>D-pad ya kidhibiti: kulia</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Ruhusu Solin kutumia maikrofoni katika Mipangilio ya Mfumo, kisha anza kurekodi tena.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Ruhusu Solin kurekodi sauti ya mfumo katika Mipangilio ya Mfumo, kisha anza kurekodi tena.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Inasubiri sauti ya mfumo…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Inasubiri ruhusa ya kutumia maikrofoni…</translation>
     </message>
 </context>
 </TS>

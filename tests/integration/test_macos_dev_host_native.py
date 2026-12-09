@@ -28,6 +28,7 @@ print(json.dumps({'prefix':sys.prefix,'executable':sys.executable,
  'bundle':str(bundle.bundlePath()),
  'camera':bool(bundle.objectForInfoDictionaryKey_('NSCameraUsageDescription')),
  'microphone':bool(bundle.objectForInfoDictionaryKey_('NSMicrophoneUsageDescription')),
+ 'system_audio':bool(bundle.objectForInfoDictionaryKey_('NSAudioCaptureUsageDescription')),
  'qt':PySide6.__file__,'solin':solin.__file__,'user_site':site.ENABLE_USER_SITE}))
 """
     environment = dict(os.environ)
@@ -51,7 +52,7 @@ print(json.dumps({'prefix':sys.prefix,'executable':sys.executable,
         assert Path(process["prefix"]) == Path(sys.prefix)
         assert Path(process["executable"]) == host
         assert Path(process["bundle"]) == host.parents[2]
-        assert process["camera"] and process["microphone"]
+        assert process["camera"] and process["microphone"] and process["system_audio"]
         import site
 
         assert process["user_site"] == site.ENABLE_USER_SITE

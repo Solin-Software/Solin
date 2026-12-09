@@ -13,11 +13,17 @@ from __future__ import annotations
 
 import logging
 import os
+from concurrent.futures import Future, InvalidStateError
 from dataclasses import dataclass
+from pathlib import Path
+from time import monotonic
 from typing import Any
+from uuid import uuid4
 
+from solin.core.media.mp4 import require_finalized_mp4
 from solin.core.media.obs_runtime import RECORDING_MIX_INDEX
-from solin.core.scenes.recording import DEFAULT_RECORDING_RESOLUTION
+from solin.core.scenes.recording import DEFAULT_RECORDING_RESOLUTION, recording_staging_path
+from solin.core.storage.binary_files import move_file_exclusive
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +50,8 @@ _HW_VIDEO_ENCODERS = (
 _CPU_VIDEO_ENCODER = "obs_x264"
 _AUDIO_ENCODER = "ffmpeg_aac"
 _AUDIO_BITRATE = 128
+_MUXER_STOP_TIMEOUT = 10.0
+_OBS_OUTPUT_SUCCESS = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,10 +118,17 @@ class LibobsRecorder:
         self._video_encoder: Any = None
         self._audio_encoder: Any = None
         self._path = ""
+        self._staging: Path | None = None
+        self._stop_observation: tuple[Future[int | None], object] | None = None
 
     @property
     def active(self) -> bool:
         return self._output is not None
+
+    @property
+    def ended(self) -> bool:
+        observation = self._stop_observation
+        return observation is not None and observation[0].done() and not self._output.active
 
     @property
     def path(self) -> str:
@@ -123,6 +138,7 @@ class LibobsRecorder:
         self, path: str, *,
         width: int = DEFAULT_RECORDING_RESOLUTION * 16 // 9,
         height: int = DEFAULT_RECORDING_RESOLUTION,
+        request_id: str | None = None,
     ) -> bool:
         if self._output is not None:
             return False  # already recording
@@ -140,12 +156,31 @@ class LibobsRecorder:
             )
             return False
         candidates = self._video_encoder_candidates(ob.enum_encoder_types())
-        for encoder_id in candidates:
-            if self._try_start(
-                ob, output_kind, encoder_id, str(path), width, height
-            ):
-                log.info("recording started with the %s video encoder", encoder_id)
-                return True
+        destination = Path(path)
+        staging = recording_staging_path(destination, request_id or uuid4().hex)
+        try:
+            if destination.exists(follow_symlinks=False):
+                return False
+            staging.parent.mkdir(mode=0o700)
+        except OSError:
+            log.warning("Could not reserve the recording workspace for %r", path, exc_info=True)
+            return False
+        try:
+            for encoder_id in candidates:
+                if self._try_start(ob, output_kind, encoder_id, str(staging), width, height):
+                    self._path = path
+                    self._staging = staging
+                    log.info("recording started with the %s video encoder", encoder_id)
+                    return True
+        finally:
+            if not self.active:
+                try:
+                    if staging.exists() and staging.stat().st_size == 0:
+                        staging.unlink()
+                    if not staging.exists():
+                        staging.parent.rmdir()
+                except OSError:
+                    log.warning("Could not clean the recording workspace for %r", path, exc_info=True)
         log.warning("Could not start recording to %r with any encoder", path)
         return False
 
@@ -166,6 +201,14 @@ class LibobsRecorder:
         candidate — this is the hardware→software fallback.
         """
         video_encoder = audio_encoder = output = None
+        stop_result: Future[int | None] = Future()
+
+        def stopped(code: int | None) -> None:
+            try:
+                stop_result.set_result(code)
+            except InvalidStateError:
+                pass  # Keep the first terminal result for this output.
+
         try:
             video_encoder = ob.VideoEncoder.create(
                 video_encoder_id, "solin-rec-video",
@@ -179,6 +222,7 @@ class LibobsRecorder:
             output = ob.Output.create(output_kind, "solin-recording", {"path": path})
             output.set_video_encoder(video_encoder)
             output.set_audio_encoder(audio_encoder, 0)
+            stop_observer = self._runtime.observe_recording_stop(output, stopped)
             if not output.start():
                 raise RuntimeError("recording output.start() returned False")
         except Exception as exc:  # noqa: BLE001 - encoder/output/libobs boundary
@@ -198,7 +242,7 @@ class LibobsRecorder:
         self._output = output
         self._video_encoder = video_encoder
         self._audio_encoder = audio_encoder
-        self._path = path
+        self._stop_observation = (stop_result, stop_observer)
         return True
 
     @staticmethod
@@ -221,15 +265,40 @@ class LibobsRecorder:
 
     def stop(self) -> None:
         output = self._output
-        if output is not None:
-            try:
-                output.stop(wait=True)  # finalize the container (moov atom etc.)
-            except Exception:  # noqa: BLE001 - libobs boundary
-                log.debug("recording output stop errored", exc_info=True)
-        self._release()
+        if output is None:
+            return
+        destination = Path(self._path)
+        staging = self._staging
+        observation = self._stop_observation
+        assert staging is not None and observation is not None
+        result, _stop_observer = observation
+        deadline = monotonic() + _MUXER_STOP_TIMEOUT
+        try:
+            if not result.done():
+                output.stop(wait=True, timeout=_MUXER_STOP_TIMEOUT)
+            code = result.result(timeout=max(0.0, deadline - monotonic()))
+            if code != _OBS_OUTPUT_SUCCESS:
+                raise OSError(f"The recording muxer did not report success (stop code: {code})")
+            if output.active:
+                raise TimeoutError("The recording muxer did not stop")
+        except Exception as error:  # noqa: BLE001 - libobs boundary
+            raise OSError("Could not finalize the recording muxer") from error
+        finally:
+            output_released = self._release()
+        if not output_released:
+            raise OSError("Could not release the recording muxer")
+        # OBS can signal success before its buffered writer flushes the file.
+        require_finalized_mp4(staging)
+        move_file_exclusive(staging, destination)
+        try:
+            staging.parent.rmdir()
+        except OSError:
+            log.warning("Could not remove the recording workspace for %s", destination, exc_info=True)
 
-    def _release(self) -> None:
+    def _release(self) -> bool:
         self._path = ""
+        self._staging = None
+        output_released = True
         for attr in ("_output", "_video_encoder", "_audio_encoder"):
             obj = getattr(self, attr, None)
             setattr(self, attr, None)
@@ -238,3 +307,7 @@ class LibobsRecorder:
                     obj.release()
                 except Exception:  # noqa: BLE001 - libobs boundary
                     log.debug("%s release errored", attr, exc_info=True)
+                    if attr == "_output":
+                        output_released = False
+        self._stop_observation = None
+        return output_released

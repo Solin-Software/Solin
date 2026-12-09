@@ -58,7 +58,7 @@
   color: var(--text-primary);
 }
 
-.scenes-recording-toggle[data-action="stop"] {
+.scenes-recording-toggle:is([data-action="stop"], [data-action="cancel"]) {
   --recording-border: var(--danger);
   --recording-fill: var(--danger-surface);
 }
@@ -86,8 +86,9 @@
   grid-area: 1 / 1;
 }
 
+.scenes-recording-toggle:not([data-action="record"]) .scenes-record-label,
 .scenes-recording-toggle:not([data-action="stop"]) .scenes-stop-label,
-.scenes-recording-toggle[data-action="stop"] .scenes-record-label {
+.scenes-recording-toggle:not([data-action="cancel"]) .scenes-cancel-label {
   visibility: hidden;
 }
 
@@ -134,7 +135,7 @@
   background: var(--danger);
 }
 
-.scenes-recording-toggle[data-action="stop"] .scenes-record-icon {
+.scenes-recording-toggle:is([data-action="stop"], [data-action="cancel"]) .scenes-record-icon {
   border-radius: 2px;
 }
 

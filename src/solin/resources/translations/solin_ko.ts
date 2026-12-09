@@ -8371,8 +8371,8 @@ Add content, a camera, or another scene.</source>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>선택한 출력을 사용하는 모든 앱의 소리가 포함됩니다.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Solin과 다른 앱의 소리가 포함됩니다.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14324,6 +14324,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>{location} · Timer</source>
         <translation>{location} · 타이머</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>마이크 사용 권한을 기다리는 중…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15122,6 +15126,28 @@ Stop the projection and try again.</source>
     <message>
         <source>Controller D-pad right</source>
         <translation>컨트롤러 방향 패드: 오른쪽</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>시스템 설정에서 Solin의 마이크 사용을 허용한 다음 녹화를 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>시스템 설정에서 Solin의 시스템 오디오 녹음을 허용한 다음 녹화를 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>시스템 오디오를 기다리는 중…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>마이크 사용 권한을 기다리는 중…</translation>
     </message>
 </context>
 </TS>

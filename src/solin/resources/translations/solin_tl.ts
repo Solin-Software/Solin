@@ -8406,8 +8406,8 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Kasama ang mga tunog mula sa lahat ng app na gumagamit ng napiling output.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Kasama ang tunog mula sa Solin at iba pang app.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14369,6 +14369,10 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <source>{location} · Timer</source>
         <translation>Timer · {location}</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Naghihintay ng pahintulot na gamitin ang mikropono…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15169,6 +15173,28 @@ Ihinto ang projection at subukang muli.</translation>
     <message>
         <source>Controller D-pad right</source>
         <translation>D-pad ng controller: pakanan</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Payagan ang Solin na gamitin ang mikropono sa System Settings, pagkatapos ay simulan muli ang pagre-record.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Payagan ang Solin na i-record ang system audio sa System Settings, pagkatapos ay simulan muli ang pagre-record.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Hinihintay ang system audio…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Naghihintay ng pahintulot na gamitin ang mikropono…</translation>
     </message>
 </context>
 </TS>

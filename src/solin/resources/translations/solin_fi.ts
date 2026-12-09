@@ -8406,8 +8406,8 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Sisältää kaikkien valittua äänilähtöä käyttävien sovellusten äänet.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Sisältää Solinin ja muiden sovellusten äänet.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14370,6 +14370,10 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <source>{location} · Timer</source>
         <translation>{location} · Ajastin</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Odotetaan mikrofonin käyttöoikeutta…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15170,6 +15174,28 @@ Lopeta heijastaminen ja yritä uudelleen.</translation>
     <message>
         <source>Controller D-pad right</source>
         <translation>Ohjaimen suuntaristi: oikealle</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Anna Solinille lupa käyttää mikrofonia Järjestelmäasetuksissa ja aloita tallennus uudelleen.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Anna Solinille lupa tallentaa järjestelmän ääntä Järjestelmäasetuksissa ja aloita tallennus uudelleen.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Odotetaan järjestelmän ääntä…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Odotetaan mikrofonin käyttöoikeutta…</translation>
     </message>
 </context>
 </TS>

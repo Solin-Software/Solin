@@ -58,6 +58,24 @@ def test_unified_patch_applies_to_the_expected_upstream_context(patch_project):
     assert (sources / "media.c").read_text() == "corrected\n"
 
 
+def test_patch_edit_during_git_check_cannot_change_the_applied_bytes_or_receipt(patch_project, monkeypatch):
+    sources, patches = patch_project
+    patch = patches / "fix.patch"
+    expected_receipts = sources_build.patch_receipts(patches)
+    run = subprocess.run
+
+    def edit_after_check(command, **kwargs):
+        result = run(command, **kwargs)
+        if "--check" in command:
+            patch.write_text(patch.read_text().replace("+corrected", "+edited"))
+        return result
+
+    monkeypatch.setattr(sources_build.subprocess, "run", edit_after_check)
+
+    assert sources_build.apply_patches(sources, patches) == expected_receipts
+    assert (sources / "media.c").read_text() == "corrected\n"
+
+
 def test_git_format_patch_inside_checkout_cannot_silently_skip_files(patch_project):
     sources, patches = patch_project
     subprocess.run(["git", "init", "--quiet", str(sources.parent)], check=True)

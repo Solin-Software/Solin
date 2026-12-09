@@ -442,6 +442,23 @@ def test_scenes_camera_and_recording_require_current_explicit_confirmation(open_
     assert not host.errors
 
 
+def test_remote_recording_button_cancels_a_microphone_wait(open_media):
+    snapshot = scene_snapshot()
+    page, host = open_media(snapshot)
+    page.get_by_role("tab", name="Scenes").click()
+    record = page.locator("#scenes-recording-toggle")
+    idle_bounds = record.bounding_box()
+    host.update(recording={
+        **snapshot["recording"], "status": "starting", "canStart": False, "canStop": True,
+    })
+    expect(record).to_have_accessible_name("Cancel")
+    assert record.bounding_box() == idle_bounds
+    with page.expect_response(SCENE_COMMANDS_URL) as response:
+        record.click()
+    assert command_from(response)["type"] == "stop_recording"
+    assert not host.errors
+
+
 @pytest.mark.parametrize("width", [641, 854])
 def test_desktop_recording_status_keeps_the_button_next_to_outputs(open_media, width):
     snapshot = scene_snapshot()

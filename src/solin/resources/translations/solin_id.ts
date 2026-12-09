@@ -8371,8 +8371,8 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Mencakup suara dari setiap aplikasi yang menggunakan output terpilih.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Mencakup suara dari Solin dan aplikasi lain.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14325,6 +14325,10 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <source>{location} · Timer</source>
         <translation>{location} · Pengatur Waktu</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Menunggu izin akses mikrofon…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15123,6 +15127,28 @@ Hentikan proyeksi dan coba lagi.</translation>
     <message>
         <source>Controller D-pad right</source>
         <translation>D-pad pengendali: kanan</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Izinkan Solin menggunakan mikrofon di Pengaturan Sistem, lalu mulai ulang perekaman.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Izinkan Solin merekam audio sistem di Pengaturan Sistem, lalu mulai ulang perekaman.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Menunggu audio sistem…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Menunggu izin akses mikrofon…</translation>
     </message>
 </context>
 </TS>

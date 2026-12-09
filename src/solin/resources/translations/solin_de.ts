@@ -8406,8 +8406,8 @@ Inhalt, eine Kamera oder eine andere Szene hinzufügen.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Enthält Töne aus allen Apps, die den ausgewählten Ausgang verwenden.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Enthält Ton von Solin und anderen Apps.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14370,6 +14370,10 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <source>{location} · Timer</source>
         <translation>{location} · Timer</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Mikrofonfreigabe ausstehend…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15170,6 +15174,28 @@ Projektion beenden und erneut versuchen.</translation>
     <message>
         <source>Controller D-pad right</source>
         <translation>Steuerkreuz: rechts</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Erlaube Solin in den Systemeinstellungen den Mikrofonzugriff und starte die Aufnahme erneut.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Erlaube Solin in den Systemeinstellungen die Aufnahme von Systemaudio und starte die Aufnahme erneut.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Warten auf Systemaudio…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Mikrofonfreigabe ausstehend…</translation>
     </message>
 </context>
 </TS>

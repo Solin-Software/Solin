@@ -254,6 +254,29 @@ def test_scene_toolbar_popup_uses_the_shared_program_recording_state(
     QCoreApplication.processEvents()
 
 
+def test_scene_toolbar_can_cancel_while_waiting_for_microphone(
+    controller_factory, recording_factory, tmp_path,
+):
+    controller = controller_factory()
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    recording = recording_factory(tmp_path)
+    recording.state = ProgramRecordingState(
+        status=ProgramRecordingStatus.STARTING,
+        active_config=recording.configuration,
+        waiting_for_microphone_access=True,
+    )
+    popup = SceneControlPopup(controller, recording=recording)
+    try:
+        button = popup._recording_button
+        assert button.isEnabled()
+        assert button.accessibleName() == "Cancel"
+        assert not popup._recording_clock.isActive()
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        assert recording.state.status is ProgramRecordingStatus.IDLE
+    finally:
+        popup.close()
+
+
 def test_recording_controls_never_show_as_a_standalone_window_during_build(
     controller_factory, recording_factory, tmp_path: Path,
 ) -> None:

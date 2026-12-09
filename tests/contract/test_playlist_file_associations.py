@@ -161,6 +161,7 @@ def test_macos_bundle_configuration_preserves_other_document_types(tmp_path: Pat
     assert plist["LSMinimumSystemVersion"] == "13.0"
     assert plist["NSCameraUsageDescription"].strip()
     assert plist["NSMicrophoneUsageDescription"].strip()
+    assert plist["NSAudioCaptureUsageDescription"].strip()
     assert plist["CFBundleDocumentTypes"][0]["CFBundleTypeName"] == "Existing"
     playlist_document = plist["CFBundleDocumentTypes"][-1]
     assert playlist_document["LSItemContentTypes"] == ["com.solin.playlist"]

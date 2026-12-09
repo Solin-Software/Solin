@@ -13,7 +13,6 @@ from unittest.mock import Mock
 import io
 import os
 import sys
-import tempfile
 import threading
 import time
 import types
@@ -70,20 +69,18 @@ from solin.core.scenes.process_engine import (
     _media_video_ready_from_envelope,
     _program_recording_event_from_envelope,
 )
+from tests._paths import REPO_ROOT
 
 _SIDECAR_MODULE = "solin.core.scenes.libobs_sidecar"
+_RECORDING_MP4 = (REPO_ROOT / "tests/fixtures/media_extract/video.mp4").read_bytes()
 
 
-# The engine only accepts an absolute .mp4 recording path (see recording.py's
-# ProgramRecordingNativeState). A POSIX literal is not absolute on Windows —
-# Path("/tmp/x.mp4").is_absolute() is False there — so build the fixtures from the
-# platform's temp directory instead, which is absolute on every host.
-_RECORDING_DIR = Path(tempfile.gettempdir())
+@pytest.fixture
+def recording_path(tmp_path):
+    def for_name(name: str) -> str:
+        return str(tmp_path / name)
 
-
-def _recording_path(name: str) -> str:
-    """An absolute, platform-valid .mp4 path for recording fixtures."""
-    return str(_RECORDING_DIR / name)
+    return for_name
 
 
 def _request(
@@ -398,6 +395,20 @@ class _FakeColorSource:
     def update(self, settings: dict) -> None:
         self.settings = dict(settings)
 
+    def get_properties(self):
+        source = self
+
+        class Properties:
+            @staticmethod
+            def get(name):
+                value = source.settings.get(name)
+                return types.SimpleNamespace(description=value) if value is not None else None
+
+            def release(self):
+                pass
+
+        return Properties()
+
     def release(self) -> None:
         self.released += 1
 
@@ -513,6 +524,8 @@ class _FakeOutput:
         self.failing_encoders: set[str] = set()
         self.active = False
         self.total_frames = 0
+        self.stop_code = 0
+        self.on_stop = None
 
     def set_media(self, video, audio) -> None:
         self.media = (video, audio)
@@ -535,7 +548,16 @@ class _FakeOutput:
 
     def stop(self, *args, **kwargs) -> None:
         self.stopped += 1
+        if self.kind in {"mp4_output", "ffmpeg_muxer"}:
+            path = Path(self.settings["path"])
+            if not path.exists():
+                path.write_bytes(_RECORDING_MP4)
+        self.finish(self.stop_code)
+
+    def finish(self, code) -> None:
         self.active = False
+        if self.on_stop is not None:
+            self.on_stop(code)
 
     def release(self) -> None:
         self.released += 1
@@ -627,6 +649,7 @@ class _CompositingRuntime:
         ]
         # Failure-injection hooks for the audio-mixer tests.
         self.fail_source_kinds: set[str] = set()  # Source.create -> None for these
+        self.macos_capture_error = ""
         self.enum_source_types_raises = False     # enum_source_types() raises
         self.fail_set_channel_once = False         # next set_channel_source raises
         # device_id property items per capture kind: (display_name, device_id).
@@ -663,6 +686,8 @@ class _CompositingRuntime:
                     source = _FakeMediaSource(kind, name, settings)
                 else:
                     source = _FakeColorSource(kind, name, settings)
+                    if kind == "solin_macos_output_capture":
+                        source.settings["solin_capture_error"] = runtime.macos_capture_error
                 runtime.sources.append(source)
                 return source
 
@@ -815,6 +840,13 @@ class _CompositingRuntime:
     def release_channel(self, channel: int) -> None:
         self.released_channels.append(channel)
         self.channels.pop(channel, None)
+
+    def stop_recording_audio_capture(self, source) -> None:
+        pass
+
+    def observe_recording_stop(self, output, callback):
+        output.on_stop = callback
+        return callback
 
 
 _DOCUMENT = {
@@ -2820,46 +2852,177 @@ def test_hello_advertises_virtual_camera_when_booted():
 # ── program recording: libobs ffmpeg_muxer + encoders ────────────────────────
 
 
-def test_recorder_start_creates_muxer_and_encoders_then_stops():
+def test_recorder_start_creates_muxer_and_encoders_then_stops(recording_path, monkeypatch):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("solin-test.mp4")) is True
-    assert recorder.active is True and recorder.path == _recording_path("solin-test.mp4")
+    assert recorder.start(recording_path("solin-test.mp4")) is True
+    assert recorder.active is True and recorder.path == recording_path("solin-test.mp4")
     output = runtime.outputs[-1]
     assert output.kind == "mp4_output"  # the in-process muxer is preferred
-    assert output.settings["path"] == _recording_path("solin-test.mp4")
+    assert not Path(recorder.path).exists()
     assert output.video_encoder is not None and output.audio_encoder is not None
     assert output.started == 1
     # a video + an audio encoder were attached to the global mix
     assert len(runtime.encoders) == 2
 
+    staging = Path(output.settings["path"])
+    staging.touch()
+    release = output.release
+
+    def flush_on_release():
+        staging.write_bytes(_RECORDING_MP4)
+        release()
+
+    monkeypatch.setattr(output, "release", flush_on_release)
     recorder.stop()
+    assert Path(recording_path("solin-test.mp4")).read_bytes() == _RECORDING_MP4
     assert output.stopped == 1 and output.released == 1
     assert recorder.active is False and recorder.path == ""
     assert all(encoder.released == 1 for encoder in runtime.encoders)
 
 
-def test_recorder_encodes_the_recording_track_not_the_meeting_track():
+def test_recording_preserves_an_existing_destination_before_start(tmp_path):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    destination = tmp_path / "existing.mp4"
+    destination.write_bytes(b"existing recording")
+    runtime = _CompositingRuntime()
+    recorder = LibobsRecorder(runtime)
+
+    assert not recorder.start(str(destination))
+    assert not runtime.outputs
+    assert destination.read_bytes() == b"existing recording"
+
+
+def test_recording_preserves_both_files_when_destination_appears_during_capture(tmp_path):
+    destination = tmp_path / "collision.mp4"
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        response = engine.handle(_request("start_program_recording", {
+            "path": str(destination), "width": 1280, "height": 720,
+        }))
+        assert response.payload["applied"]
+        muxer_path = Path(runtime.outputs[-1].settings["path"])
+        muxer_path.write_bytes(_RECORDING_MP4)
+        destination.write_bytes(b"existing recording")
+
+        response = engine.handle(_request("stop_program_recording"))
+
+        assert not response.payload["applied"]
+        assert muxer_path != destination
+        assert destination.read_bytes() == b"existing recording"
+        assert muxer_path.read_bytes() == _RECORDING_MP4
+        assert runtime.outputs[-1].released == 1
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize(("code", "emits_stop"), [(-4, True), (None, True), (None, False)])
+def test_recording_keeps_partial_if_muxer_never_confirms_success(recording_path, code, emits_stop, monkeypatch):
+    from solin.core.scenes import libobs_recorder
+
+    monkeypatch.setattr(libobs_recorder, "_MUXER_STOP_TIMEOUT", 0.01)
+    destination = Path(recording_path("failed.mp4"))
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        response = engine.handle(_request("start_program_recording", {
+            "path": str(destination), "width": 1280, "height": 720,
+        }))
+        assert response.payload["applied"]
+        output = runtime.outputs[-1]
+        output.stop_code = code
+        if not emits_stop:
+            output.on_stop = None
+        partial = Path(output.settings["path"])
+
+        response = engine.handle(_request("stop_program_recording"))
+
+        assert not response.payload["applied"]
+        assert not destination.exists()
+        assert partial.read_bytes() == _RECORDING_MP4
+        assert output.released == 1
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize(
+    "payload", [b"", _RECORDING_MP4[:-1], _RECORDING_MP4 + b"\0\0\0\x08moof"],
+    ids=["empty", "truncated", "still-fragmented"],
+)
+def test_recording_keeps_unfinished_mp4_even_after_muxer_success(tmp_path, payload):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    destination = tmp_path / "flush-failed.mp4"
+    runtime = _CompositingRuntime()
+    recorder = LibobsRecorder(runtime)
+    assert recorder.start(str(destination))
+    output = runtime.outputs[-1]
+    partial = Path(output.settings["path"])
+    partial.write_bytes(payload)
+
+    with pytest.raises(OSError):
+        recorder.stop()
+
+    assert output.released == 1
+    assert not destination.exists()
+    assert partial.read_bytes() == payload
+
+
+def test_muxer_failure_is_reported_and_audio_released_without_a_stop_request(recording_path):
+    destination = Path(recording_path("interrupted.mp4"))
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+    try:
+        response = engine.handle(_request("start_program_recording", {
+            "path": str(destination), "width": 1280, "height": 720,
+        }))
+        assert response.payload["applied"]
+        output = runtime.outputs[-1]
+        partial = Path(output.settings["path"])
+        partial.write_bytes(b"partial frames")
+        assert len(runtime.channels) == 2
+        output.finish(-4)
+
+        engine.poll_outputs()
+
+        event = _program_recording_event_from_envelope(events[-1])
+        assert event.state.status is ProgramRecordingStatus.FAILED
+        assert not runtime.channels
+        assert output.stopped == 0 and output.released == 1
+        assert not destination.exists()
+        assert partial.read_bytes() == b"partial frames"
+    finally:
+        engine.shutdown()
+
+
+def test_recorder_encodes_the_recording_track_not_the_meeting_track(recording_path):
     from solin.core.media.obs_runtime import RECORDING_MIX_INDEX
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
-    assert LibobsRecorder(runtime).start(_recording_path("solin-test.mp4")) is True
+    assert LibobsRecorder(runtime).start(recording_path("solin-test.mp4")) is True
 
     audio = runtime.outputs[-1].audio_encoder
     assert audio.mixer_idx == RECORDING_MIX_INDEX == 0
     assert audio.mixer_idx != 5  # track 6 carries the hosted-meeting mix
 
 
-def test_recorder_uses_bounded_quality_instead_of_fixed_streaming_bitrate():
+def test_recorder_uses_bounded_quality_instead_of_fixed_streaming_bitrate(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     recorder = LibobsRecorder(runtime)
-    assert recorder.start(_recording_path("compact.mp4"))
+    assert recorder.start(recording_path("compact.mp4"))
     settings = runtime.outputs[-1].video_encoder.settings
     assert settings["rate_control"] == "CRF"
     assert 20 <= settings["crf"] <= 23
@@ -2869,13 +3032,13 @@ def test_recorder_uses_bounded_quality_instead_of_fixed_streaming_bitrate():
 
 
 @pytest.mark.parametrize("height", [360, 540, 720, 1080])
-def test_engine_applies_recording_resolution_without_changing_program_canvas(height):
+def test_engine_applies_recording_resolution_without_changing_program_canvas(recording_path, height):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
     width = height * 16 // 9
     response = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("scaled.mp4"), "width": width, "height": height,
+        "path": recording_path("scaled.mp4"), "width": width, "height": height,
         "fps_numerator": 30, "fps_denominator": 1,
         "microphone": {}, "system_audio": {},
     }))
@@ -2888,12 +3051,12 @@ def test_engine_applies_recording_resolution_without_changing_program_canvas(hei
     (None, None), (True, 360), (1280, "720"), (1280, 720.0),
     (1920, 720), (640, 0), (3840, 2160),
 ])
-def test_engine_rejects_invalid_recording_size_before_opening_audio(width, height):
+def test_engine_rejects_invalid_recording_size_before_opening_audio(recording_path, width, height):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
     response = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("invalid.mp4"), "width": width, "height": height,
+        "path": recording_path("invalid.mp4"), "width": width, "height": height,
         "microphone": {"mode": "system_default"},
         "system_audio": {"mode": "system_default"},
     }))
@@ -2907,13 +3070,13 @@ def test_engine_rejects_invalid_recording_size_before_opening_audio(width, heigh
     "obs_nvenc_h264_tex", "jim_nvenc", "obs_qsv11", "h264_texture_amf", "ffmpeg_vaapi",
 ])
 @pytest.mark.parametrize("height", [360, 540, 720, 1080])
-def test_hardware_recording_profiles_have_bounded_variable_bitrate(encoder_id, height):
+def test_hardware_recording_profiles_have_bounded_variable_bitrate(recording_path, encoder_id, height):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     runtime.encoder_types = [encoder_id, "obs_x264"]
     recorder = LibobsRecorder(runtime)
-    assert recorder.start(_recording_path("hw.mp4"), width=height * 16 // 9, height=height)
+    assert recorder.start(recording_path("hw.mp4"), width=height * 16 // 9, height=height)
     encoder = runtime.outputs[-1].video_encoder
     assert encoder.kind == encoder_id
     assert encoder.scaled_size == (height * 16 // 9, height)
@@ -2926,7 +3089,7 @@ def test_hardware_recording_profiles_have_bounded_variable_bitrate(encoder_id, h
     assert 0 < settings["bitrate"] <= maximum < 6000
 
 
-def test_recording_scaling_failure_releases_encoder_before_software_fallback():
+def test_recording_scaling_failure_releases_encoder_before_software_fallback(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
@@ -2940,13 +3103,13 @@ def test_recording_scaling_failure_releases_encoder_before_software_fallback():
 
     runtime.scale_video_encoder = scale_software_only
     recorder = LibobsRecorder(runtime)
-    assert recorder.start(_recording_path("fallback.mp4"), width=960, height=540)
+    assert recorder.start(recording_path("fallback.mp4"), width=960, height=540)
     assert runtime.encoders[0].released == 1
     assert runtime.outputs[-1].video_encoder.kind == "obs_x264"
     assert runtime.outputs[-1].video_encoder.scaled_size == (960, 540)
 
 
-def test_recording_bitrate_budget_scales_with_frame_rate():
+def test_recording_bitrate_budget_scales_with_frame_rate(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     settings = []
@@ -2955,18 +3118,18 @@ def test_recording_bitrate_budget_scales_with_frame_rate():
         runtime.video.fps = fps
         runtime.encoder_types = ["obs_nvenc_h264_tex", "obs_x264"]
         recorder = LibobsRecorder(runtime)
-        assert recorder.start(_recording_path(f"{fps}fps.mp4"))
+        assert recorder.start(recording_path(f"{fps}fps.mp4"))
         settings.append(runtime.outputs[-1].video_encoder.settings)
     assert settings[1]["bitrate"] == settings[0]["bitrate"] * 2
     assert settings[1]["max_bitrate"] == settings[0]["max_bitrate"] * 2
 
 
-def test_duplicate_recording_start_preserves_live_output_and_audio():
+def test_duplicate_recording_start_preserves_live_output_and_audio(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
     payload = {
-        "path": _recording_path("active.mp4"), "width": 1280, "height": 720,
+        "path": recording_path("active.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "system_default"}, "system_audio": {"mode": "none"},
     }
     assert _ack_from_envelope(engine.handle(_request("start_program_recording", payload))).applied
@@ -2977,54 +3140,54 @@ def test_duplicate_recording_start_preserves_live_output_and_audio():
     assert runtime.outputs[-1].active
 
 
-def test_recorder_double_start_is_rejected():
+def test_recorder_double_start_is_rejected(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     recorder = LibobsRecorder(runtime)
-    assert recorder.start(_recording_path("a.mp4")) is True
-    assert recorder.start(_recording_path("b.mp4")) is False  # already recording
+    assert recorder.start(recording_path("a.mp4")) is True
+    assert recorder.start(recording_path("b.mp4")) is False  # already recording
     assert len(runtime.outputs) == 1  # no second output created
 
 
-def test_recorder_start_failure_releases_everything():
+def test_recorder_start_failure_releases_everything(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     runtime.output_start_ok = False  # output.start() returns False
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("nope.mp4")) is False
+    assert recorder.start(recording_path("nope.mp4")) is False
     assert recorder.active is False
     # the output and both encoders were released on the failed path
     assert runtime.outputs[-1].released == 1
     assert all(encoder.released == 1 for encoder in runtime.encoders)
 
 
-def test_recorder_unavailable_when_muxer_missing():
+def test_recorder_unavailable_when_muxer_missing(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     runtime.output_types = ["virtualcam_output"]  # no ffmpeg_muxer
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("x.mp4")) is False
+    assert recorder.start(recording_path("x.mp4")) is False
     assert runtime.outputs == [] and runtime.encoders == []
 
 
-def test_recorder_prefers_a_hardware_encoder_when_available():
+def test_recorder_prefers_a_hardware_encoder_when_available(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     runtime.encoder_types = ["obs_x264", "obs_qsv11", "obs_nvenc_h264_tex"]
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("hw.mp4")) is True
+    assert recorder.start(recording_path("hw.mp4")) is True
     # NVENC outranks QSV outranks x264, so the NVENC encoder is chosen.
     assert runtime.outputs[-1].video_encoder.kind == "obs_nvenc_h264_tex"
 
 
-def test_recorder_falls_back_to_software_when_hardware_fails_to_start():
+def test_recorder_falls_back_to_software_when_hardware_fails_to_start(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
@@ -3032,7 +3195,7 @@ def test_recorder_falls_back_to_software_when_hardware_fails_to_start():
     runtime.failing_video_encoders = {"obs_nvenc_h264_tex"}  # creates, won't start
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("fallback.mp4")) is True
+    assert recorder.start(recording_path("fallback.mp4")) is True
     assert recorder.active is True
     # Two outputs were attempted: the NVENC one failed+released, x264 records.
     assert len(runtime.outputs) == 2
@@ -3042,7 +3205,7 @@ def test_recorder_falls_back_to_software_when_hardware_fails_to_start():
     assert recorder._video_encoder.kind == "obs_x264"
 
 
-def test_recorder_falls_back_when_hardware_encoder_cannot_be_created():
+def test_recorder_falls_back_when_hardware_encoder_cannot_be_created(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
@@ -3050,11 +3213,11 @@ def test_recorder_falls_back_when_hardware_encoder_cannot_be_created():
     runtime.fail_encoder_kinds = {"obs_nvenc_h264_tex"}  # create() raises
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("fallback2.mp4")) is True
+    assert recorder.start(recording_path("fallback2.mp4")) is True
     assert recorder._video_encoder.kind == "obs_x264"
 
 
-def test_recorder_hardware_encode_can_be_disabled_by_env(monkeypatch):
+def test_recorder_hardware_encode_can_be_disabled_by_env(recording_path, monkeypatch):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     monkeypatch.setenv("SOLIN_RECORD_HW_ENCODE", "0")
@@ -3062,13 +3225,13 @@ def test_recorder_hardware_encode_can_be_disabled_by_env(monkeypatch):
     runtime.encoder_types = ["obs_x264", "obs_nvenc_h264_tex"]
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("sw.mp4")) is True
+    assert recorder.start(recording_path("sw.mp4")) is True
     assert recorder._video_encoder.kind == "obs_x264"
     # the hardware encoder was never even created
     assert all(enc.kind != "obs_nvenc_h264_tex" for enc in runtime.encoders)
 
 
-def test_engine_start_and_stop_recording_acks_and_emits_state():
+def test_engine_start_and_stop_recording_acks_and_emits_state(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
@@ -3076,7 +3239,7 @@ def test_engine_start_and_stop_recording_acks_and_emits_state():
     engine.handle(_request("hello"))
 
     start = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1920, "height": 1080,
+        "path": recording_path("rec.mp4"), "width": 1920, "height": 1080,
         "fps_numerator": 30, "fps_denominator": 1,
         "microphone": {}, "system_audio": {},
     }))
@@ -3086,7 +3249,7 @@ def test_engine_start_and_stop_recording_acks_and_emits_state():
     # the sidecar emitted a "recording" state the client can parse
     recording_event = _program_recording_event_from_envelope(events[-1])
     assert recording_event.state.status is ProgramRecordingStatus.RECORDING
-    assert recording_event.state.path == _recording_path("rec.mp4")
+    assert recording_event.state.path == recording_path("rec.mp4")
 
     stop = engine.handle(_request("stop_program_recording", {}))
     assert _ack_from_envelope(stop).applied is True
@@ -3106,7 +3269,7 @@ def test_engine_start_recording_without_a_path_fails():
     assert runtime.outputs == []
 
 
-def test_engine_start_recording_failure_emits_failed_state():
+def test_engine_start_recording_failure_emits_failed_state(recording_path):
     runtime = _CompositingRuntime()
     runtime.output_start_ok = False
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
@@ -3114,17 +3277,17 @@ def test_engine_start_recording_failure_emits_failed_state():
     engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
 
-    response = engine.handle(_request("start_program_recording", {"path": _recording_path("r.mp4"), "width": 1280, "height": 720}))
+    response = engine.handle(_request("start_program_recording", {"path": recording_path("r.mp4"), "width": 1280, "height": 720}))
     assert _ack_from_envelope(response).applied is False
     failed = _program_recording_event_from_envelope(events[-1])
     assert failed.state.status is ProgramRecordingStatus.FAILED
     assert failed.state.error_code == "recording_start_failed"
 
 
-def test_engine_start_recording_without_runtime_fails():
+def test_engine_start_recording_without_runtime_fails(recording_path):
     engine = LibobsSidecarEngine()  # protocol-only, no runtime
     engine.handle(_request("hello"))
-    response = engine.handle(_request("start_program_recording", {"path": _recording_path("r.mp4"), "width": 1280, "height": 720}))
+    response = engine.handle(_request("start_program_recording", {"path": recording_path("r.mp4"), "width": 1280, "height": 720}))
     ack = _ack_from_envelope(response)
     assert ack.applied is False and ack.error_code == "runtime_unavailable"
 
@@ -3196,11 +3359,11 @@ def test_hello_advertises_program_recording_when_booted():
     assert caps.program_recording is False
 
 
-def test_shutdown_stops_an_active_recording():
+def test_shutdown_stops_an_active_recording(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
-    engine.handle(_request("start_program_recording", {"path": _recording_path("r.mp4"), "width": 1280, "height": 720}))
+    engine.handle(_request("start_program_recording", {"path": recording_path("r.mp4"), "width": 1280, "height": 720}))
     output = runtime.outputs[-1]
 
     engine.shutdown()
@@ -3212,6 +3375,136 @@ def test_shutdown_stops_an_active_recording():
 
 def _audio_sources(runtime, kind: str) -> list:
     return [s for s in runtime.sources if s.kind == kind]
+
+
+@pytest.mark.parametrize("select_output", [False, True])
+def test_macos_audio_capture_uses_registered_native_sources(monkeypatch, select_output):
+    from solin.core.scenes import libobs_audio_sources
+
+    monkeypatch.setattr(libobs_audio_sources, "microphone_access", lambda: "granted")
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["coreaudio_input_capture", "solin_macos_output_capture"]
+    runtime.audio_devices_by_kind = {
+        "coreaudio_input_capture": [("USB Microphone", "mac-mic-1")],
+        "solin_macos_output_capture": [("USB Output", "mac-output-1")] if select_output else [],
+    }
+    mixer = libobs_audio_sources.LibobsAudioMixer(runtime)
+
+    assert mixer.available() == (True, True)
+    devices = mixer.list_devices()["devices"]
+    assert {device["device_id"] for device in devices} == (
+        {"mac-mic-1", "mac-output-1"} if select_output else {"mac-mic-1"}
+    )
+    output = (
+        {"mode": "device", "device_id": "mac-output-1"} if select_output
+        else {"mode": "system_default"}
+    )
+    assert mixer.apply({"mode": "device", "device_id": "mac-mic-1"}, output) == {
+        "microphone": "", "system_audio": "",
+    }
+    assert len(runtime.channels) == 2
+    system, = _audio_sources(runtime, "solin_macos_output_capture")
+    assert system.settings["device_id"] == ("mac-output-1" if select_output else "default")
+
+
+def test_macos_audio_permission_warnings_do_not_interrupt_recording(recording_path, monkeypatch):
+    from solin.core.scenes import libobs_audio_sources
+
+    monkeypatch.setattr(libobs_audio_sources, "microphone_access", lambda: "denied")
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["coreaudio_input_capture", "solin_macos_output_capture"]
+    runtime.macos_capture_error = "permission_denied"
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events: list[SceneIpcEnvelope] = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+
+    response = engine.handle(_request("start_program_recording", {
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
+    }))
+
+    assert _ack_from_envelope(response).applied
+    state = _program_recording_event_from_envelope(events[-1]).state
+    assert (state.microphone_warning, state.system_audio_warning) == (
+        "permission_denied", "permission_denied",
+    )
+    assert not _audio_sources(runtime, "coreaudio_input_capture")
+    system, = _audio_sources(runtime, "solin_macos_output_capture")
+    assert system.released == 1 and system not in runtime.channels.values()
+
+
+@pytest.mark.parametrize("new_warning", ["", "permission_denied", "device_unavailable", "capture_stopped"])
+def test_macos_system_audio_reports_changes_while_recording(recording_path, new_warning):
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["solin_macos_output_capture"]
+    runtime.macos_capture_error = "capture_pending"
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events: list[SceneIpcEnvelope] = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+    engine.handle(_request("start_program_recording", {
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "microphone": {"mode": "none"},
+    }))
+    system, = _audio_sources(runtime, "solin_macos_output_capture")
+    assert system in runtime.channels.values()
+    assert _program_recording_event_from_envelope(events[-1]).state.system_audio_warning == (
+        "capture_pending"
+    )
+
+    system.settings["solin_capture_error"] = new_warning
+    engine.poll_outputs()
+
+    state = _program_recording_event_from_envelope(events[-1]).state
+    assert state.status is ProgramRecordingStatus.RECORDING
+    assert state.system_audio_warning == new_warning
+    engine.shutdown()
+
+
+def test_macos_system_audio_keeps_a_disconnected_output_bound_for_recovery():
+    from solin.core.scenes.libobs_audio_sources import LibobsAudioMixer
+
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["solin_macos_output_capture"]
+    runtime.macos_capture_error = "device_recovering"
+    mixer = LibobsAudioMixer(runtime)
+    microphone = {"mode": "none"}
+    output = {"mode": "device", "device_id": "usb-output"}
+
+    try:
+        assert mixer.apply(microphone, output)["system_audio"] == "device_unavailable"
+        source, = _audio_sources(runtime, "solin_macos_output_capture")
+        assert source in runtime.channels.values()
+        assert mixer.system_audio_warning() == "device_unavailable"
+
+        source.settings["solin_capture_error"] = ""
+        assert mixer.system_audio_warning() == ""
+        assert mixer.apply(microphone, output)["system_audio"] == ""
+        assert _audio_sources(runtime, "solin_macos_output_capture") == [source]
+    finally:
+        mixer.clear()
+
+
+def test_macos_system_audio_stops_submitting_before_releasing_the_source(monkeypatch):
+    from solin.core.scenes.libobs_audio_sources import LibobsAudioMixer
+
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["solin_macos_output_capture"]
+    mixer = LibobsAudioMixer(runtime)
+    mixer.apply({"mode": "none"}, {"mode": "system_default"})
+    source, = _audio_sources(runtime, "solin_macos_output_capture")
+    stopped = []
+
+    def stop(capture):
+        assert capture in runtime.channels.values()
+        assert not capture.released
+        stopped.append(capture)
+
+    monkeypatch.setattr(runtime, "stop_recording_audio_capture", stop)
+    mixer.clear()
+
+    assert stopped == [source]
+    assert source.released == 1 and source not in runtime.channels.values()
 
 
 def test_audio_mixer_lists_input_and_output_devices():
@@ -3350,7 +3643,7 @@ def test_audio_mixer_unavailable_kind_creates_nothing():
     assert mixer.available() == (False, False)
 
 
-def test_engine_set_program_recording_audio_applies_selection():
+def test_engine_set_program_recording_audio_while_idle_does_not_open_devices():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
@@ -3362,10 +3655,8 @@ def test_engine_set_program_recording_audio_applies_selection():
         "system_audio": AudioDeviceSelection().to_engine_record(),  # system default
     }))
     assert _ack_from_envelope(response).applied is True
-    mic = _audio_sources(runtime, "pulse_input_capture")[0]
-    assert mic.settings["device_id"] == "usb-mic-1"
-    system = _audio_sources(runtime, "pulse_output_capture")[0]
-    assert system.settings["device_id"] == "default"
+    assert not _audio_sources(runtime, "pulse_input_capture")
+    assert not _audio_sources(runtime, "pulse_output_capture")
 
 
 def test_engine_set_program_recording_audio_without_runtime_fails():
@@ -3379,13 +3670,13 @@ def test_engine_set_program_recording_audio_without_runtime_fails():
     assert ack.applied is False and ack.error_code == "runtime_unavailable"
 
 
-def test_engine_start_recording_applies_audio_before_start():
+def test_engine_start_recording_applies_audio_before_start(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
 
     start = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "none"},
     }))
@@ -3396,12 +3687,12 @@ def test_engine_start_recording_applies_audio_before_start():
     assert runtime.outputs[-1].started == 1  # recording actually started
 
 
-def test_engine_stop_recording_clears_audio_sources():
+def test_engine_stop_recording_clears_audio_sources(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
     engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "system_default"},
     }))
@@ -3412,14 +3703,14 @@ def test_engine_stop_recording_clears_audio_sources():
     assert not any(s.kind.startswith("pulse") for s in runtime.channels.values())
 
 
-def test_engine_failed_recording_start_clears_audio_sources():
+def test_engine_failed_recording_start_clears_audio_sources(recording_path):
     runtime = _CompositingRuntime()
     runtime.output_start_ok = False  # recorder.start() will fail
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
 
     response = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "none"},
     }))
@@ -3449,16 +3740,18 @@ def test_hello_advertises_audio_capture_when_kinds_available():
     assert caps.audio_input_capture is False  # no runtime at all
 
 
-def test_engine_shutdown_releases_audio_sources():
+def test_engine_shutdown_releases_audio_sources(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
-    engine.handle(_request("set_program_recording_audio", {
+    engine.handle(_request("start_program_recording", {
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "system_default"},
         "system_audio": {"mode": "system_default"},
     }))
     engine.shutdown()
-    assert all(s.released == 1 for s in runtime.sources if s.kind.startswith("pulse"))
+    captures = [source for source in runtime.sources if source.kind.startswith("pulse")]
+    assert len(captures) == 2 and all(source.released == 1 for source in captures)
 
 
 def test_audio_mixer_missing_device_warns_but_still_binds():
@@ -3523,7 +3816,7 @@ def test_audio_mixer_keeps_live_source_when_enumeration_transiently_fails():
     assert live in runtime.channels.values()
 
 
-def test_engine_start_recording_with_missing_device_warns_but_records():
+def test_engine_start_recording_with_missing_device_warns_but_records(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
@@ -3531,7 +3824,7 @@ def test_engine_start_recording_with_missing_device_warns_but_records():
     engine.handle(_request("hello"))
 
     start = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "ghost-mic"},
         "system_audio": {"mode": "none"},
     }))
@@ -3542,14 +3835,14 @@ def test_engine_start_recording_with_missing_device_warns_but_records():
     assert runtime.outputs[-1].started == 1
 
 
-def test_engine_live_device_switch_replaces_source_and_emits_state():
+def test_engine_live_device_switch_replaces_source_and_emits_state(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
     engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
     engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "none"},
     }))
@@ -3569,14 +3862,14 @@ def test_engine_live_device_switch_replaces_source_and_emits_state():
     assert latest.state.status is ProgramRecordingStatus.RECORDING
 
 
-def test_engine_set_recording_audio_missing_device_emits_warning():
+def test_engine_set_recording_audio_missing_device_emits_warning(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
     engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
     engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "system_default"},
         "system_audio": {"mode": "none"},
     }))
@@ -6928,7 +7221,7 @@ def test_real_sidecar_handshakes_and_exits_gracefully(monkeypatch):
     assert process.returncode == 0
 
 
-def test_recording_captures_the_same_main_mix_the_virtual_camera_outputs():
+def test_recording_captures_the_same_main_mix_the_virtual_camera_outputs(recording_path):
     # The recording must always be the virtual-camera output, not some other view.
     # Both ride libobs' global mix: the vcam output binds context.get_video()/
     # get_audio(), and the recorder's encoders attach to that same global mix
@@ -6937,7 +7230,7 @@ def test_recording_captures_the_same_main_mix_the_virtual_camera_outputs():
 
     runtime = _CompositingRuntime()
     recorder = LibobsRecorder(runtime)
-    assert recorder.start(_recording_path("solin-mix.mp4")) is True
+    assert recorder.start(recording_path("solin-mix.mp4")) is True
 
     video, audio = runtime.encoders[-2], runtime.encoders[-1]
     assert video.attach_global is True  # the program composite, not a private view

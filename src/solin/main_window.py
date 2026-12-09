@@ -60,6 +60,7 @@ from .controllers.content_frame_ingress_controller import ContentFrameIngressCon
 from .controllers.program_content_controller import ProgramContentController
 from .controllers.shared_memory_preview_egress import SharedMemoryPreviewEgressController
 from .core.media.camera_device_notifications import start_camera_device_notifications
+from .core.scenes.macos_recording_permissions import request_microphone_access
 from .controllers.projection_integration_controller import (
     ProjectionIntegrationContext,
     ProjectionIntegrationController,
@@ -417,6 +418,7 @@ class MainWindow(QWidget):
             self.scene_runtime,
             engine=scene_engine,
             profile_paths=profile_paths,
+            request_microphone_access=request_microphone_access,
             parent=self,
         )
         self._content_frame_ingress.descriptor_changed.connect(
@@ -2298,12 +2300,20 @@ class MainWindow(QWidget):
         )
 
     def confirm_close(self) -> bool:
-        if self._program_recording.busy:
-            self.notifications.warning(
-                self.tr("Stop recording before closing Solin."),
-                dedupe_key="program-recording-blocks-close",
-            )
-            return False
-        widget = getattr(self, "talk_theme_widget", None)
-        callback = getattr(widget, "confirm_close", None)
-        return bool(callback()) if callable(callback) else True
+        recording = self._program_recording
+        if not recording.busy or recording.state.waiting_for_microphone_access:
+            widget = getattr(self, "talk_theme_widget", None)
+            callback = getattr(widget, "confirm_close", None)
+            if callable(callback) and not callback():
+                return False
+            # The editor can run a nested event loop while authorization is pending.
+            if not recording.busy:
+                return True
+            if recording.state.waiting_for_microphone_access:
+                recording.stop()
+                return True
+        self.notifications.warning(
+            self.tr("Stop recording before closing Solin."),
+            dedupe_key="program-recording-blocks-close",
+        )
+        return False

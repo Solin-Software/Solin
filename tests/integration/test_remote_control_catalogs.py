@@ -61,6 +61,8 @@ def test_remote_localization_uses_active_qt_catalog_and_preserves_placeholders(
         "count.media.other",
         "login.setUpDevice",
         "session.disconnectedDevice",
+        "scenes.cancel",
+        "scenes.recordingAwaitingMicrophone",
     ):
         assert media_messages[key] == catalog_translation(
             "pt_BR", "_RemoteControlWeb", media_sources[key]

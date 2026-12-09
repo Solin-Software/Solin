@@ -503,6 +503,7 @@ REMOTE_CONTROL_TRANSLATION_SOURCES = (
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Stop recording and turn off"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Recording is unavailable"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Starting recording…"),
+    QT_TRANSLATE_NOOP("_RemoteControlWeb", "Waiting for microphone permission…"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Finishing recording…"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Recording failed"),
     QT_TRANSLATE_NOOP("_RemoteControlWeb", "Record"),

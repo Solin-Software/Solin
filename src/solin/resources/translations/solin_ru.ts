@@ -8440,8 +8440,8 @@ Add content, a camera, or another scene.</source>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Включает звуки из всех приложений, использующих выбранное устройство вывода.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Включает звук Solin и других приложений.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14413,6 +14413,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>{location} · Timer</source>
         <translation>Таймер · {location}</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Ожидание разрешения на доступ к микрофону…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15215,6 +15219,28 @@ Stop the projection and try again.</source>
     <message>
         <source>Controller D-pad right</source>
         <translation>Крестовина геймпада: вправо</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Разрешите Solin использовать микрофон в Системных настройках, затем начните запись заново.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Разрешите Solin записывать системный звук в Системных настройках, затем начните запись заново.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Ожидание системного звука…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Ожидание разрешения на доступ к микрофону…</translation>
     </message>
 </context>
 </TS>

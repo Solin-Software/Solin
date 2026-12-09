@@ -102,7 +102,7 @@ jobs:
         shell: bash
         run: python scripts/build_media_extract.py
 
-      - name: Build corrected native media playback
+      - name: Build native playback and recording audio
         shell: bash
         run: python scripts/build_media_playback.py
 
