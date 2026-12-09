@@ -107,7 +107,7 @@ def _record(directory: Path) -> None:
     (directory / "report.json").write_text(json.dumps(reports), encoding="utf-8")
 
 
-def test_native_recording_encoder_scale_does_not_resize_program():
+def _qualify_encoder_scale() -> None:
     from solin.core.media.obs_runtime import ObsRuntime
 
     runtime = ObsRuntime()
@@ -125,22 +125,40 @@ def test_native_recording_encoder_scale_does_not_resize_program():
                 encoder.release()
 
 
+def _run_recording_probe(*arguments: str, timeout: int, **environment: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-X", "faulthandler", "-m", __name__, *arguments],
+        cwd=REPO_ROOT, capture_output=True, text=True, errors="replace",
+        env=checkout_python_env(**environment), timeout=timeout, check=False,
+    )
+    assert result.returncode == 0, (
+        f"Recording probe exited with code {result.returncode}\n"
+        + (result.stdout + result.stderr)[-12000:]
+    )
+
+
+def test_native_recording_encoder_scale_does_not_resize_program() -> None:
+    # Keep the process-wide libobs shutdown out of the pytest host's Cocoa event loop.
+    _run_recording_probe("--scale-only", timeout=30)
+
+
 @pytest.mark.skipif(
     sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS") == "true",
     reason="GitHub-hosted macOS virtual GPUs cannot reliably produce encoded video frames",
 )
 @pytest.mark.parametrize("hardware", [False, True], ids=["software", "hardware-with-fallback"])
 def test_native_recording_resolutions_are_independent_and_playable(tmp_path, hardware):
-    environment = checkout_python_env(SOLIN_RECORD_HW_ENCODE="1" if hardware else "0")
-    result = subprocess.run(
-        [sys.executable, "-m", __name__, str(tmp_path)],
-        cwd=REPO_ROOT, capture_output=True, text=True, env=environment, timeout=120, check=False,
+    _run_recording_probe(
+        str(tmp_path), timeout=120, SOLIN_RECORD_HW_ENCODE="1" if hardware else "0",
     )
-    assert result.returncode == 0, (result.stdout + result.stderr)[-12000:]
     reports = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     print("NATIVE_RECORDING", json.dumps(reports))
     assert [report["height"] for report in reports] == [360, 540, 720, 1080]
 
 
 if __name__ == "__main__":
-    _record(Path(sys.argv[1]))
+    (argument,) = sys.argv[1:]
+    if argument == "--scale-only":
+        _qualify_encoder_scale()
+    else:
+        _record(Path(argument))
