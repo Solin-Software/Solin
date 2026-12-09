@@ -1,4 +1,4 @@
-name: Compare process isolation for the Intel atlas test
+name: Validate recording test isolation on Intel
 on:
   push:
     branches: [diag/macos-remote-atlas-segfault]
@@ -7,27 +7,22 @@ permissions:
   contents: read
 jobs:
   atlas:
-    name: ${{ matrix.first }} first
+    name: ${{ matrix.scenario }}
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        first: [shared, isolated]
+        scenario: [regression, native]
     env:
       QT_QPA_PLATFORM: cocoa
       PYTHONFAULTHANDLER: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: fca6186c87b4b4d0383bbfa4ff55703acc34debd
-          path: snapshot
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.13.17"
       - name: Prepare the same native runtime
-        working-directory: snapshot
         run: |
           sw_vers
           uname -m
@@ -35,16 +30,26 @@ jobs:
           python -m pip install -r requirements-dev.txt -e .
           python scripts/build_media_extract.py
           python scripts/build_media_playback.py
-      - name: Alternate shared and isolated recording tests
-        working-directory: snapshot
-        env:
-          FIRST_MODE: ${{ matrix.first }}
+      - name: Run the recording-to-atlas sequence repeatedly
+        if: matrix.scenario == 'regression'
         run: |
           ulimit -c 0
-          python ../tools/diag_macos_atlas_process_isolation.py "$FIRST_MODE" "$RUNNER_TEMP/atlas-process"
-      - name: Preserve per-trial test progress and logs
+          export SOLIN_TEST_PROGRESS_LOG="$RUNNER_TEMP/atlas-validation/progress.jsonl"
+          recording="tests/integration/native/test_native_recording.py::test_native_recording_encoder_scale_does_not_resize_program"
+          atlas="tests/integration/native/test_native_scene_content_pipeline.py::test_remote_scene_atlas_delivers_all_slices_and_detaches_independently[2]"
+          for iteration in {1..32}; do
+            echo "Recording and atlas sequence $iteration"
+            python -m pytest -q "$recording" "$atlas"
+          done
+      - name: Run the full native test suite
+        if: matrix.scenario == 'native'
+        run: |
+          ulimit -c 0
+          export SOLIN_TEST_PROGRESS_LOG="$RUNNER_TEMP/atlas-validation/progress.jsonl"
+          python -m pytest tests/integration/native --durations=20
+      - name: Preserve test progress
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: atlas-process-${{ matrix.first }}
-          path: ${{ runner.temp }}/atlas-process
+          name: atlas-validation-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/atlas-validation
