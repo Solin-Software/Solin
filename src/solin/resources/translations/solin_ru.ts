@@ -1787,6 +1787,22 @@
         <source>Library</source>
         <translation>Библиотека</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Участники теперь могут ожидать в зале ожидания. Откройте панель встречи, чтобы впустить их.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Встреча открыта автоматически</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>Человек: {people}, устройств: {devices}. Это число остаётся на панели встречи.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Число присутствующих</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2686,6 +2702,14 @@ Solin продолжит попытки восстановить соедине�
         <location line="+7"/>
         <source>Save</source>
         <translation>Сохранить</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Для этого медиафайла не известна длительность, поэтому его нельзя редактировать.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Задайте время начала и окончания</translation>
     </message>
 </context>
 <context>
@@ -4660,6 +4684,10 @@ The current organization and files will be preserved. Pending changes from the p
         <location line="+4"/>
         <source>Close</source>
         <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Открытие плейлиста…</translation>
     </message>
 </context>
 <context>
@@ -7799,6 +7827,22 @@ Add content, a camera, or another scene.</source>
         <source>Remove part</source>
         <translation>Убрать часть программы</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Имя пользователя потока</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Только если камера его запрашивает</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Пароль потока</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Удалить сохранённые учётные данные потока</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8821,6 +8865,78 @@ Add content, a camera, or another scene.</source>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Отправляет сочетания клавиш при наступлении выбранных событий приложения.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Проводимые встречи</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Проводить встречи через</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin может сам проводить гибридную встречу: участники подключаются по ссылке в браузере, без Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Название встречи</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Ссылки на встречи</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Одна ссылка и пароль для всех встреч или новые для каждой встречи, подготовленные на четыре недели вперёд по дням встреч.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Качество видео</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Звук из зала</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Вход, по которому звук зала поступает от микшера к участникам.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Задержка звука зала (мс)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Задерживает звук зала, чтобы он совпадал с видео (около 100 мс для USB-веб-камер).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Уровень звука зала</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Поднимает громкость микрофонов зала до уровня песен и видео для участников. Звук в зале не меняется.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Выход звука комментирующих</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Выход, подключённый к каналу микшера для удалённого звука (как с Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Локальный порт</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Обновить устройства</translation>
     </message>
 </context>
 <context>
@@ -12283,6 +12399,26 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Camera</source>
         <translation>Камера</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Камера по умолчанию</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Фон «Нет сигнала»</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Контент + камера</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Нет сигнала</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Фон</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12588,6 +12724,506 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Показывает:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Выкл.</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Запуск</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>В эфире</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Переподключение</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Сбой</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Подключение</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>В сети</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Остановлено</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Работает</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Перезапуск</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Встреча в будний день</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Встреча в выходной день</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Внеплановая встреча</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Особая встреча</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Модератор</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Сцена</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>уже учтены</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Пароль: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Пароль: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>ОК</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Закреплено справа от окна. Нажмите, чтобы открепить.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Закрепить эту панель справа от окна.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Скрыть сведения о встрече</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Показать сведения о встрече</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Пункт</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Встреча в эфире</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Программа</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Хаб</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Медиасервер</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Звук комментирующих</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Удалённый участник %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>без имени</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Компоненты для встреч не установлены.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Идёт встреча</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Подождите…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Не начата</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Завершить встречу</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Открыть встречу сейчас</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Присутствуют: %1 чел., устройств: %2</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копировать</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Хочет быть модератором&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Устройство сцены ожидает&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Разрешить</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Отклонить</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>У каждой встречи своя ссылка и пароль.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Приглашение</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Страница сцены</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Копировать приглашение и пароль</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Изменить пароль…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Новая ссылка</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Эта ссылка и пароль одинаковы для всех встреч, поэтому ими можно поделиться заранее.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Получение публичной ссылки от %1… До этого момента ссылка работает только в этой сети.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Без сервера встреч эта ссылка работает только в этой сети и только пока встреча открыта, а также меняется при изменении сетевого адреса этого компьютера.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Ссылки на встречи подготовлены менее чем на две недели. Откройте Solin при подключении к интернету, чтобы подготовить больше.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Публичных ссылок пока нет: %1. Solin продолжает попытки; тем временем ссылки работают только в этой сети.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Предстоящие встречи</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>пароль %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Открыть эту встречу сейчас</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Копировать ссылку с паролем</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Изменить время…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Восстановить встречу</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Отменить встречу</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Удалить встречу</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Поделиться месяцем</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Обновить все предстоящие встречи</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Добавить встречу…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Одобренные устройства</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>в сети</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>последний раз в сети: %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Не удалось начать встречу: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Комментируют</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Поднятые руки</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>В эфире</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Следующий</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Ещё</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Не следующий</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Показать пункт</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Завершить пункт</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Завершить</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Дать слово</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Опустить руку</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Опустить все руки</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Посещаемость</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Не участник программы</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Участник программы</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Следующий участник (камера вкл.)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Переименовать…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Удалить из встречи</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>новая сеть</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Зал</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Встреча</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>Смотрит 1 человек</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>Смотрят: %1</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Другие параметры</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Копировать число</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Заблокировать микрофоны</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Разблокировать микрофоны</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Зал ожидания</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Впустить</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Обновить все предстоящие ссылки?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Заменить ссылку?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Обновить</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Заменить</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Всем понадобятся новая ссылка и пароль. Модераторов и устройства сцены нужно будет одобрить заново.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Пароль встречи</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>От 4 до 32 символов, без пробелов. Ссылка не изменится, одобренные устройства сохранятся.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Изменить время встречи</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Добавить встречу</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Изменить</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Добавить</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Дата</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>ДД/ММ/ГГГГ</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Время</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Переименовать участника</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Встреча в эфире</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Закрепить в окне</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Закреплено внизу окна. Нажмите, чтобы открепить.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Закрепить эту панель внизу окна.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Перетащите, чтобы изменить размер</translation>
     </message>
 </context>
 </TS>

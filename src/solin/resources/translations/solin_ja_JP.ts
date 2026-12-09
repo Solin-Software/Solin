@@ -1759,6 +1759,22 @@
         <source>Library</source>
         <translation>ライブラリー</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>出席者がロビーで待機できるようになりました。集会パネルを開いて入室を許可してください。</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>集会が自動的に開かれました</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{devices}台のデバイスで{people}人。この数は集会パネルに表示されたままになります。</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>出席者数</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2652,6 +2668,14 @@ Solin は現在の位置から再接続を試み続けます。
         <location line="+7"/>
         <source>Save</source>
         <translation>保存</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>このメディアには編集できる長さの情報がありません。</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>開始時刻と終了時刻を設定</translation>
     </message>
 </context>
 <context>
@@ -4603,6 +4627,10 @@ The current organization and files will be preserved. Pending changes from the p
         <location line="+4"/>
         <source>Close</source>
         <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>プレイリストを開いています…</translation>
     </message>
 </context>
 <context>
@@ -7736,6 +7764,22 @@ Add content, a camera, or another scene.</source>
         <source>Remove part</source>
         <translation>割り当てを解除</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>ストリームのユーザー名</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>カメラが要求する場合のみ</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>ストリームのパスワード</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>保存されたストリームの認証情報を削除</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8758,6 +8802,78 @@ Add content, a camera, or another scene.</source>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>選択したアプリのイベントが発生したときにキーボードショートカットを送信します。</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoomミーティング</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>集会のホスティング</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>集会のホストに使用</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solinでハイブリッド集会を直接ホストできます。出席者はZoomを使わずに、ブラウザーのリンクから参加します。</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>集会名</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>集会リンク</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>すべての集会で同じリンクとパスワードを使うか、集会ごとに新しいものを使います。新しいものは集会日に基づいて4週間先まで準備されます。</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>ビデオの画質</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>会場の音声フィード</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>ミキサーから出席者へ会場の音声を送る入力。</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>会場フィードの遅延 (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>映像と合うように会場の音声を遅らせます（USBウェブカメラでは約100 ms）。</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>会場の音量レベル</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>出席者向けに、会場のマイクを歌やビデオと同じレベルまで上げます。会場内の音声は変わりません。</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>注解者の音声出力</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>リモート音声用のミキサーチャンネルに接続された出力（Zoomと同様）。</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>ローカルポート</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>デバイスを更新</translation>
     </message>
 </context>
 <context>
@@ -12200,6 +12316,26 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Camera</source>
         <translation>カメラ</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>デフォルトカメラ</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>信号なしの背景</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>コンテンツ + カメラ</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>信号なし</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>背景</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12505,6 +12641,506 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <location line="+0"/>
         <source>Shows:</source>
         <translation>表示:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>開始中</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>オンエア</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>再接続中</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失敗</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>接続中</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>オンライン</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>実行中</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>再起動中</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>週日の集会</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>週末の集会</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>予定外の集会</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>特別な集会</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>モデレーター</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>ステージ</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>カウント済み</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · パスワード: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · パスワード: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>ウィンドウの右側に固定されています。クリックすると切り離します。</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>このパネルをウィンドウの右側に固定します。</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>集会の情報を隠す</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>集会の情報を表示</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>割り当て</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>ライブ集会</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>プログラム</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>ハブ</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>メディアサーバー</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>注解者の音声</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>リモート参加者 %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>名前なし</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>集会コンポーネントがインストールされていません。</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>集会中</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>お待ちください…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>未開始</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>集会を終了</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>今すぐ集会を開く</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>出席者数: %2台のデバイスで%1人</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;モデレーターを希望&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;ステージデバイスが待機中&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>許可</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>拒否</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>集会ごとに専用のリンクとパスワードがあります。</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>招待</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>パスワード</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>ステージページ</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>招待とパスワードをコピー</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>パスワードを変更…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>新しいリンク</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>このリンクとパスワードは毎回の集会で同じなので、事前に共有できます。</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>%1 から公開リンクを取得しています… それまで、このリンクはこのネットワーク内でのみ使用できます。</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>集会サーバーがない場合、このリンクはこのネットワーク内で集会が開かれている間だけ使用でき、このコンピューターのネットワークアドレスが変わるとリンクも変わります。</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>準備済みの集会リンクが2週間分未満です。オンラインの状態でSolinを開くと、追加で準備されます。</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>現在、公開リンクはありません: %1。Solinは再試行を続けます。その間、リンクはこのネットワーク内でのみ使用できます。</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>今後の集会</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>パスワード %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>この集会を今すぐ開く</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>パスワード付きのリンクをコピー</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>時刻を変更…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>集会を復元</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>集会をキャンセル</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>集会を削除</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>1か月分を共有</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>今後のすべての集会を更新</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>集会を追加…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>承認済みのデバイス</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>オンライン</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>最終接続 %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>集会を開始できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>注解中</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>挙手</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>オンエア</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>次</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>その他</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>次から外す</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>割り当てを表示</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>割り当てを終了</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>完了</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>指名</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>手を下ろす</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>すべての手を下ろす</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>出席者</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>割り当てなし</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>割り当てあり</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>次の参加者（カメラオン）</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>名前を変更…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>集会から退出させる</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>新しいネットワーク</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>会場</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>集会</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1人が視聴中</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1人が視聴中</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>その他のオプション</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>人数をコピー</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>マイクをロック</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>マイクのロックを解除</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>ロビー</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>入室を許可</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>今後のすべてのリンクを更新しますか？</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>リンクを置き換えますか？</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>置き換え</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>全員に新しいリンクとパスワードが必要になります。モデレーターとステージデバイスは再度承認が必要です。</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>集会のパスワード</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4～32文字、スペースなし。リンクは変わらず、承認済みのデバイスも維持されます。</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>集会の時刻を変更</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>集会を追加</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>変更</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>日付</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>YYYY-MM-DD</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>時刻</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>出席者の名前を変更</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>ライブ集会</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>ウィンドウに固定</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>ウィンドウの下部に固定されています。クリックすると切り離します。</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>このパネルをウィンドウの下部に固定します。</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>ドラッグしてサイズを変更</translation>
     </message>
 </context>
 </TS>

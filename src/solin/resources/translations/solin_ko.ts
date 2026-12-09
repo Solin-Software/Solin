@@ -1759,6 +1759,22 @@
         <source>Library</source>
         <translation>보관함</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>이제 참석자가 대기실에서 기다릴 수 있습니다. 입장을 허락하려면 집회 패널을 여십시오.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>집회가 자동으로 열렸습니다</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>기기 {devices}대에서 {people}명. 이 숫자는 집회 패널에 계속 표시됩니다.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>참석자 수</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2652,6 +2668,14 @@ Solin이 현재 위치에서 계속 다시 연결을 시도합니다.
         <location line="+7"/>
         <source>Save</source>
         <translation>저장</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>이 미디어는 편집할 수 있는 길이 정보가 없습니다.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>시작 및 종료 시간 설정</translation>
     </message>
 </context>
 <context>
@@ -4603,6 +4627,10 @@ The current organization and files will be preserved. Pending changes from the p
         <location line="+4"/>
         <source>Close</source>
         <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>재생목록을 여는 중…</translation>
     </message>
 </context>
 <context>
@@ -7736,6 +7764,22 @@ Add content, a camera, or another scene.</source>
         <source>Remove part</source>
         <translation>배정 해제</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>스트림 사용자 이름</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>카메라에서 요구하는 경우에만</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>스트림 비밀번호</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>저장된 스트림 인증 정보 삭제</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8758,6 +8802,78 @@ Add content, a camera, or another scene.</source>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>선택한 앱 이벤트가 발생하면 키보드 단축키를 전송합니다.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom 회의</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>집회 호스팅</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>집회 호스팅 방식</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin에서 하이브리드 집회를 직접 호스팅할 수 있습니다. 참석자는 Zoom 없이 브라우저 링크로 참여합니다.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>집회 이름</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>집회 링크</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>모든 집회에 하나의 링크와 비밀번호를 사용하거나 집회마다 새 링크를 사용합니다. 새 링크는 집회 요일을 기준으로 4주 앞까지 준비됩니다.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>비디오 품질</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>회관 오디오 피드</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>믹서에서 참석자에게 회관 소리를 전달하는 입력입니다.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>회관 피드 지연(ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>영상과 맞도록 회관 소리를 지연시킵니다(USB 웹캠의 경우 약 100ms).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>회관 음량</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>참석자를 위해 회관 마이크를 노래와 동영상 수준으로 높입니다. 회관 안의 소리는 바뀌지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>해설자 오디오 출력</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>원격 오디오용 믹서 채널에 연결된 출력입니다(Zoom과 동일).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>로컬 포트</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>기기 새로 고침</translation>
     </message>
 </context>
 <context>
@@ -12200,6 +12316,26 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Camera</source>
         <translation>카메라</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>기본 카메라</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>신호 없음 배경</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>콘텐츠 + 카메라</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>신호 없음</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>배경</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12505,6 +12641,506 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <location line="+0"/>
         <source>Shows:</source>
         <translation>표시:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>꺼짐</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>시작 중</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>온에어</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>다시 연결 중</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>실패</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>연결 중</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>온라인</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>중지됨</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>실행 중</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>다시 시작 중</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>주중 집회</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>주말 집회</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>예정에 없던 집회</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>특별 집회</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>모더레이터</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>스테이지</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>이미 집계됨</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · 비밀번호: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · 비밀번호: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>확인</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>창 오른쪽에 고정되어 있습니다. 분리하려면 클릭하십시오.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>이 패널을 창 오른쪽에 고정합니다.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>집회 정보 숨기기</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>집회 정보 표시</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>배정</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>실시간 집회</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>프로그램</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>허브</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>미디어 서버</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>해설자 오디오</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>원격 참여자 %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>이름 없음</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>집회 구성 요소가 설치되어 있지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>집회 진행 중</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>잠시 기다려 주십시오…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>시작 전</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>집회 종료</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>지금 집회 열기</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>참석자: 기기 %2대에서 %1명</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>복사</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;모더레이터 요청&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;스테이지 기기 대기 중&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>허용</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>거부</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>집회마다 고유한 링크와 비밀번호가 있습니다.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>초대</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>비밀번호</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>스테이지 페이지</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>초대 및 비밀번호 복사</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>비밀번호 변경…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>새 링크</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>이 링크와 비밀번호는 모든 집회에서 동일하므로 미리 공유할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>%1에서 공개 링크를 가져오는 중… 그때까지 이 링크는 이 네트워크에서만 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>집회 서버가 없으면 이 링크는 집회가 열려 있는 동안 이 네트워크에서만 작동하며, 이 컴퓨터의 네트워크 주소가 바뀌면 링크도 바뀝니다.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>준비된 집회 링크가 2주 분량보다 적습니다. 더 준비하려면 온라인 상태에서 Solin을 여십시오.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>현재 공개 링크 없음: %1. Solin이 계속 시도하며, 그동안 링크는 이 네트워크에서만 작동합니다.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>예정된 집회</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>비밀번호 %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>지금 이 집회 열기</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>비밀번호 포함 링크 복사</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>시간 변경…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>집회 복원</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>집회 취소</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>집회 삭제</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>한 달 일정 공유</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>예정된 모든 집회 갱신</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>집회 추가…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>승인된 기기</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>온라인</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>마지막 접속 %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>집회를 시작할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>해설 중</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>손 든 사람</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>온에어</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>다음</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>더 보기</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>다음 순서에서 제외</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>배정 표시</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>배정 종료</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>완료</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>지명</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>손 내리기</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>모두 손 내리기</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>참석자</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>배정 없음</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>배정 있음</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>다음 참여자(카메라 켬)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>이름 바꾸기…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>집회에서 내보내기</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>새 네트워크</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>회관</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>집회</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1명 시청 중</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1명 시청 중</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>추가 옵션</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>인원수 복사</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>마이크 잠금</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>마이크 잠금 해제</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>대기실</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>입장 허락</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>예정된 모든 링크를 갱신하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>링크를 교체하시겠습니까?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>갱신</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>교체</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>모든 사람에게 새 링크와 비밀번호가 필요합니다. 모더레이터와 스테이지 기기는 다시 승인받아야 합니다.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>집회 비밀번호</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>공백 없이 4~32자. 링크는 그대로 유지되며 승인된 기기도 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>집회 시간 변경</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>집회 추가</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>변경</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>추가</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>날짜</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>YYYY-MM-DD</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>시간</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>참석자 이름 바꾸기</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>실시간 집회</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>창에 고정</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>창 아래쪽에 고정되어 있습니다. 분리하려면 클릭하십시오.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>이 패널을 창 아래쪽에 고정합니다.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>드래그하여 크기 조절</translation>
     </message>
 </context>
 </TS>

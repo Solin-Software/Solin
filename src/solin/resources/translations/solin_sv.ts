@@ -1773,6 +1773,22 @@
         <source>Library</source>
         <translation>Bibliotek</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Deltagare kan nu vänta i väntrummet. Öppna mötespanelen för att släppa in dem.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Mötet öppnades automatiskt</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{people} personer på {devices} enheter. Antalet finns kvar i mötespanelen.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Närvarosiffra</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2669,6 +2685,14 @@ Solin fortsätter att försöka återansluta från den aktuella positionen.
         <location line="+7"/>
         <source>Save</source>
         <translation>Spara</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Det här mediet har ingen känd längd att redigera.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Ange start- och sluttid</translation>
     </message>
 </context>
 <context>
@@ -4631,6 +4655,10 @@ Den nuvarande ordningen och filerna bevaras. Väntande ändringar från den tidi
         <location line="+4"/>
         <source>Close</source>
         <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Öppnar spellistan…</translation>
     </message>
 </context>
 <context>
@@ -7767,6 +7795,22 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
         <source>Remove part</source>
         <translation>Ta bort programpunkt</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Användarnamn för ström</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Bara om kameran kräver det</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Lösenord för ström</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Ta bort sparade inloggningsuppgifter för ström</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8789,6 +8833,78 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Skickar kortkommandon när valda händelser i appen inträffar.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Egna möten online</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Hålla möten med</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin kan själv stå värd för det hybrida mötet: deltagarna ansluter via en länk i webbläsaren, utan Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Mötesnamn</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Möteslänkar</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>En länk och ett lösenord för alla möten, eller en ny för varje möte, förberedda fyra veckor i förväg utifrån mötesdagarna.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Videokvalitet</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Ljudsignal från salen</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Ingången som för salens ljud från mixern till deltagarna.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Fördröjning av salens ljud (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Fördröjer salens ljud så att det stämmer med videon (cirka 100 ms med USB-webbkameror).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Ljudnivå från salen</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Höjer salens mikrofoner till samma nivå som sånger och videor för deltagarna. Ljudet i salen påverkas inte.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Ljudutgång för dem som kommenterar</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Utgången som är ansluten till mixerkanalen för fjärrljud (som med Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Lokal port</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Uppdatera enheter</translation>
     </message>
 </context>
 <context>
@@ -10404,7 +10520,7 @@ Båda enheterna måste vara anslutna till samma Wi-Fi-nätverk.</translation>
     <message>
         <location line="+6"/>
         <source>Attendance</source>
-        <translation>Hjälp</translation>
+        <translation>Närvaro</translation>
     </message>
     <message>
         <location line="+57"/>
@@ -12241,6 +12357,26 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Standardkamera</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Bakgrund vid ingen signal</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Innehåll + kamera</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Ingen signal</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Bakgrund</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12546,6 +12682,506 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Visar:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Startar</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Återansluter</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Misslyckades</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Ansluter</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Stoppad</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Pågår</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Startar om</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Veckomöte</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Helgmöte</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Oplanerat möte</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Särskilt möte</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Moderator</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Podium</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>redan räknad</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Lösenord: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Lösenord: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Fäst till höger i fönstret. Klicka för att lossa.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Fäst panelen till höger i fönstret.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Dölj mötesinformation</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Visa mötesinformation</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Programpunkt</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Livemöte</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Hub</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Mediaserver</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Ljud från dem som kommenterar</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Fjärrdeltagare %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>namnlös</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Möteskomponenterna är inte installerade.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Möte pågår</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Vänta…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Inte startad</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Avsluta mötet</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Öppna mötet nu</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Närvaro: %1 personer på %2 enheter</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopiera</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Vill bli moderator&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Podiumenhet väntar&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Tillåt</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Neka</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>Varje möte har en egen länk och ett eget lösenord.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Inbjudan</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Lösenord</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Podiumsida</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Kopiera inbjudan och lösenord</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Ändra lösenord…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Ny länk</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Länken och lösenordet är desamma för varje möte, så de kan delas i förväg.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Hämtar den offentliga länken från %1… Fram till dess fungerar länken bara i det här nätverket.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Utan mötesserver fungerar länken bara i det här nätverket och bara medan ett möte är öppet, och den ändras om datorns nätverksadress ändras.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Möteslänkar har förberetts för mindre än två veckor. Öppna Solin med internetanslutning för att förbereda fler.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Inga offentliga länkar just nu: %1. Solin fortsätter att försöka; under tiden fungerar länkar bara i det här nätverket.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Kommande möten</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>lösenord %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Öppna det här mötet nu</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Kopiera länk med lösenord</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Ändra tid…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Återställ mötet</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Ställ in mötet</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Ta bort mötet</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Dela månaden</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Förnya alla kommande möten</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Lägg till möte…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Godkända enheter</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>online</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>senast sedd %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Mötet kunde inte starta: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Kommenterar</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Uppräckta händer</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Nästa</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mer</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Inte nästa</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Visa programpunkt</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Avsluta programpunkt</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Ge ordet</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Sänk handen</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Sänk alla händer</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Närvaro</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Har ingen programpunkt</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Har programpunkt</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Nästa deltagare (kamera på)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Byt namn…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Ta bort från mötet</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>nytt nätverk</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Salen</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Möte</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1 person tittar</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1 personer tittar</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Fler alternativ</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Kopiera antal</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Lås mikrofoner</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Lås upp mikrofoner</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Väntrum</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Släpp in</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Förnya alla kommande länkar?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Ersätta länken?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Förnya</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersätt</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Alla behöver den nya länken och det nya lösenordet. Moderatorer och podiumenheter måste godkännas igen.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Möteslösenord</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4 till 32 tecken, utan mellanslag. Länken förblir densamma och godkända enheter behålls.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Ändra mötestiden</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Lägg till ett möte</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändra</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datum</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>DD/MM/ÅÅÅÅ</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tid</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Byt namn på deltagare</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Livemöte</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Fäst i fönstret</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Fäst längst ned i fönstret. Klicka för att lossa.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Fäst panelen längst ned i fönstret.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Dra för att ändra storlek</translation>
     </message>
 </context>
 </TS>

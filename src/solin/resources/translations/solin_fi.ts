@@ -1773,6 +1773,22 @@
         <source>Library</source>
         <translation>Kirjasto</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Osallistujat voivat nyt odottaa odotustilassa. Päästä heidät sisään kokouspaneelista.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Kokous avattiin automaattisesti</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{people} henkilöä {devices} laitteella. Luku pysyy näkyvissä kokouspaneelissa.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Läsnäolijamäärä</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2669,6 +2685,14 @@ Solin yrittää edelleen yhdistää uudelleen nykyisestä kohdasta.
         <location line="+7"/>
         <source>Save</source>
         <translation>Tallenna</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Tämän median kestoa ei tunneta, joten sitä ei voi muokata.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Aseta alku- ja loppuaika</translation>
     </message>
 </context>
 <context>
@@ -4632,6 +4656,10 @@ Nykyinen järjestys ja tiedostot säilytetään. Edellisen synkronoinnin odottav
         <location line="+4"/>
         <source>Close</source>
         <translation>Sulje</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Avataan soittolistaa…</translation>
     </message>
 </context>
 <context>
@@ -7768,6 +7796,22 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
         <source>Remove part</source>
         <translation>Poista ohjelmanosa</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Lähetyksen käyttäjänimi</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Vain jos kamera sitä pyytää</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Lähetyksen salasana</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Poista tallennetut lähetyksen kirjautumistiedot</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8790,6 +8834,78 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Lähettää pikanäppäinkomentoja sovelluksen valittujen tapahtumien yhteydessä.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Omat verkkokokoukset</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Kokousten järjestäminen</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin voi itse järjestää hybridikokouksen: osallistujat liittyvät selaimen linkin kautta ilman Zoomia.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Kokouksen nimi</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Kokouslinkit</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Sama linkki ja salasana kaikkiin kokouksiin tai uusi jokaiseen kokoukseen, valmisteltuna neljä viikkoa etukäteen kokouspäivien mukaan.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Videon laatu</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Salin äänisyöte</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Tulo, joka välittää salin äänen mikseristä osallistujille.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Salin syötteen viive (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Viivästää salin ääntä, jotta se vastaa videota (noin 100 ms USB-verkkokameroilla).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Salin äänitaso</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Nostaa salin mikrofonit osallistujille laulujen ja videoiden tasolle. Salin ääneen ei tehdä muutoksia.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Kommentoijien äänilähtö</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Lähtö, joka on kytketty etä-äänen mikserikanavaan (kuten Zoomin kanssa).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Paikallinen portti</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Päivitä laitteet</translation>
     </message>
 </context>
 <context>
@@ -12242,6 +12358,26 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Oletuskamera</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Tausta, kun signaalia ei ole</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Sisältö + kamera</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Ei signaalia</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Tausta</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12547,6 +12683,506 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Näyttää:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Pois päältä</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Käynnistyy</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Suora</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Yhdistetään uudelleen</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Epäonnistui</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Yhdistetään</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Verkossa</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Pysäytetty</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Käynnissä</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Käynnistetään uudelleen</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Viikkokokous</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Viikonlopun kokous</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Aikatauluton kokous</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Erityiskokous</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Moderaattori</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Lava</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>jo laskettu</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Salasana: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Salasana: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Kiinnitetty ikkunan oikeaan reunaan. Irrota napsauttamalla.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Kiinnitä tämä paneeli ikkunan oikeaan reunaan.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Piilota kokouksen tiedot</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Näytä kokouksen tiedot</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Ohjelmanosa</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Suora kokous</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Ohjelma</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Hub</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Mediapalvelin</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Kommentoijien ääni</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Etäosallistuja %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>nimetön</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Kokouskomponentteja ei ole asennettu.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Kokous käynnissä</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Odota…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Ei aloitettu</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Lopeta kokous</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Avaa kokous nyt</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Läsnä: %1 henkilöä %2 laitteella</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopioi</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Haluaa moderaattoriksi&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Lavalaite odottaa&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Salli</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Hylkää</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>Jokaisella kokouksella on oma linkki ja salasana.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Kutsu</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Salasana</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Lavasivu</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Kopioi kutsu ja salasana</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Vaihda salasana…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Uusi linkki</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Linkki ja salasana pysyvät samoina kaikissa kokouksissa, joten ne voi jakaa etukäteen.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Haetaan julkista linkkiä palvelusta %1… Siihen asti tämä linkki toimii vain tässä verkossa.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Ilman kokouspalvelinta tämä linkki toimii vain tässä verkossa ja vain kokouksen ollessa auki, ja se muuttuu, jos tämän tietokoneen verkko-osoite muuttuu.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Kokouslinkkejä on valmisteltu alle kahdeksi viikoksi. Avaa Solin verkkoyhteyden ollessa käytössä, jotta niitä valmistellaan lisää.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Julkisia linkkejä ei toistaiseksi ole: %1. Solin yrittää edelleen; sillä välin linkit toimivat vain tässä verkossa.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Tulevat kokoukset</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>salasana %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Avaa tämä kokous nyt</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Kopioi linkki ja salasana</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Muuta aikaa…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Palauta kokous</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Peru kokous</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Poista kokous</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Jaa kuukausi</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Uusi kaikki tulevat kokoukset</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Lisää kokous…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Hyväksytyt laitteet</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>verkossa</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>nähty viimeksi %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Poista</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Kokousta ei voitu aloittaa: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Kommentoi</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Nostetut kädet</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>Suorassa</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Seuraava</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Enemmän</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Ei seuraavaksi</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Näytä ohjelmanosa</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Lopeta ohjelmanosa</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Valmis</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Anna vuoro</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Laske käsi</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Laske kaikki kädet</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Läsnäolo</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Ei ohjelmanosaa</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Ohjelmanosan esittäjä</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Seuraava osallistuja (kamera päällä)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Nimeä uudelleen…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Poista kokouksesta</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>uusi verkko</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Sali</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Kokous</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1 henkilö katsoo</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1 henkilöä katsoo</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Lisää asetuksia</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Kopioi määrä</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Lukitse mikrofonit</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Avaa mikrofonien lukitus</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Odotustila</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Päästä sisään</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Uusitaanko kaikki tulevat linkit?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Korvataanko linkki?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Uusi</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Korvaa</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Kaikki tarvitsevat uuden linkin ja salasanan. Moderaattorit ja lavalaitteet on hyväksyttävä uudelleen.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Kokouksen salasana</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4–32 merkkiä, ei välilyöntejä. Linkki pysyy samana, ja hyväksytyt laitteet säilyvät.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Muuta kokouksen aikaa</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Lisää kokous</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Muuta</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lisää</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Päivämäärä</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>PP/KK/VVVV</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Aika</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Nimeä osallistuja uudelleen</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Suora kokous</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Kiinnitä ikkunaan</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Kiinnitetty ikkunan alareunaan. Irrota napsauttamalla.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Kiinnitä tämä paneeli ikkunan alareunaan.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Muuta kokoa vetämällä</translation>
     </message>
 </context>
 </TS>

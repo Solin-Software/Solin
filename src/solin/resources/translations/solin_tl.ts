@@ -1773,6 +1773,22 @@
         <source>Library</source>
         <translation>Library</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Puwede nang maghintay sa lobby ang mga dumadalo. Buksan ang panel ng pulong para papasukin sila.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Awtomatikong nabuksan ang pulong</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{people} tao sa {devices} device. Mananatili ang bilang sa panel ng pulong.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Bilang ng dumalo</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2669,6 +2685,14 @@ Patuloy na susubukan ng Solin na kumonekta muli mula sa kasalukuyang posisyon.
         <location line="+7"/>
         <source>Save</source>
         <translation>I-save</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Walang alam na haba ang media na ito na puwedeng i-edit.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Itakda ang oras ng simula at katapusan</translation>
     </message>
 </context>
 <context>
@@ -4632,6 +4656,10 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <location line="+4"/>
         <source>Close</source>
         <translation>I-close</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Binubuksan ang playlist…</translation>
     </message>
 </context>
 <context>
@@ -7768,6 +7796,22 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <source>Remove part</source>
         <translation>Alisin ang bahagi</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>User name ng stream</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Kung hihingin lang ng camera</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Password ng stream</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Alisin ang naka-save na credentials ng stream</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8790,6 +8834,78 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Nagpapadala ng mga keyboard shortcut kapag nangyari ang mga napiling event ng app.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Mga Zoom Meeting</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Mga naka-host na pulong</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>I-host ang pulong gamit ang</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Puwedeng i-host mismo ng Solin ang hybrid na pulong: sasali ang mga dumadalo mula sa link sa browser, nang walang Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Pangalan ng pulong</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Mga link ng pulong</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Iisang link at password para sa bawat pulong, o bago para sa bawat pulong, na inihahanda nang apat na linggo bago batay sa mga araw ng pulong.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Kalidad ng video</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Audio feed ng bulwagan</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Ang input na nagdadala ng tunog ng bulwagan mula sa mixer papunta sa mga dumadalo.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Delay ng feed ng bulwagan (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Inaantala ang tunog ng bulwagan para tumugma sa video (mga 100 ms sa USB webcam).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Lakas ng tunog ng bulwagan</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Itinataas ang mga mikropono ng bulwagan sa lakas ng mga awit at video para sa mga dumadalo. Hindi binabago ang tunog sa loob ng bulwagan.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Audio output ng mga nagkokomento</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Ang output na nakakonekta sa channel ng mixer para sa remote na audio (gaya ng sa Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Local port</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>I-refresh ang mga device</translation>
     </message>
 </context>
 <context>
@@ -12242,6 +12358,26 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <source>Camera</source>
         <translation>Camera</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Default na camera</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Background kapag walang signal</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Nilalaman + camera</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Walang signal</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Background</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12547,6 +12683,506 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Ipinapakita:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Naka-off</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Nagsisimula</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Muling kumokonekta</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Nabigo</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Kumokonekta</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Nakahinto</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Tumatakbo</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Nagre-restart</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Pulong sa gitnang sanlinggo</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Pulong sa weekend</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Di-nakaiskedyul na pulong</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Espesyal na pulong</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Moderator</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Stage</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>nabilang na</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Password: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Password: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Kanselahin</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Nakakabit sa kanan ng window. I-click para tanggalin.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Ikabit ang panel na ito sa kanan ng window.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Itago ang impormasyon ng pulong</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Ipakita ang impormasyon ng pulong</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Bahagi</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Live na pulong</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Hub</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Media server</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Audio ng mga nagkokomento</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Remote na kalahok %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>walang pangalan</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Hindi naka-install ang mga component ng pulong.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>May pulong na nagaganap</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Pakihintay…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Hindi pa nasisimulan</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Tapusin ang pulong</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Buksan na ang pulong</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Attendance: %1 tao sa %2 device</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopyahin</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Gustong maging moderator&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Naghihintay na stage device&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Payagan</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Tanggihan</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>May sariling link at password ang bawat pulong.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Imbitasyon</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Password</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Stage page</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Kopyahin ang imbitasyon at password</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Palitan ang password…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Bagong link</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Pareho ang link at password na ito sa bawat pulong, kaya puwede itong ibahagi nang maaga.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Kinukuha ang pampublikong link mula sa %1… Hanggang doon, gumagana lang ang link na ito sa network na ito.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Kung walang meeting server, gumagana lang ang link na ito sa network na ito habang bukas ang pulong, at nagbabago ito kapag nagbago ang network address ng computer na ito.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Kulang sa dalawang linggo ang nakahandang mga link ng pulong. Buksan ang Solin habang online para makapaghanda ng higit pa.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Wala pang pampublikong link: %1. Patuloy na sumusubok ang Solin; samantala, gumagana lang ang mga link sa network na ito.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Mga susunod na pulong</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>password %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Buksan na ang pulong na ito</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Kopyahin ang link na may password</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Palitan ang oras…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Ibalik ang pulong</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Kanselahin ang pulong</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Alisin ang pulong</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Ibahagi ang buwan</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>I-renew ang lahat ng susunod na pulong</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Magdagdag ng pulong…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Mga aprubadong device</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>online</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>huling nakita %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Alisin</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Hindi masimulan ang pulong: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Nagkokomento</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Nakataas na kamay</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Susunod</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Iba pa</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Hindi susunod</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Ipakita ang bahagi</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Tapusin ang bahagi</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Tapos na</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Tawagin</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Ibaba</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Ibaba lahat</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Attendance</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Walang bahagi</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>May bahagi</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Susunod na kalahok (naka-on ang camera)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Palitan ang pangalan…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Alisin sa pulong</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>bagong network</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Bulwagan</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Pulong</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1 taong nanonood</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1 taong nanonood</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Iba pang opsyon</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Kopyahin ang bilang</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>I-lock ang mga mikropono</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>I-unlock ang mga mikropono</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Lobby</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Papasukin</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>I-renew ang bawat susunod na link?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Palitan ang link?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>I-renew</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Palitan</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Kakailanganin ng lahat ang bagong link at password. Kailangang aprubahan ulit ang mga moderator at stage device.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Password ng pulong</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4 hanggang 32 character, walang espasyo. Hindi magbabago ang link, at mananatili ang mga aprubadong device.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Palitan ang oras ng pulong</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Magdagdag ng pulong</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Palitan</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Idagdag</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Petsa</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>DD/MM/YYYY</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Oras</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Palitan ang pangalan ng dumadalo</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Live na pulong</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Ikabit sa window</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Nakakabit sa ibaba ng window. I-click para tanggalin.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Ikabit ang panel na ito sa ibaba ng window.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>I-drag para i-resize</translation>
     </message>
 </context>
 </TS>

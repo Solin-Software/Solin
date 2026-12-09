@@ -1773,6 +1773,22 @@
         <source>Library</source>
         <translation>Bibliotheek</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Deelnemers kunnen nu in de wachtruimte wachten. Open het vergaderpaneel om ze toe te laten.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Vergadering automatisch geopend</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{people} personen op {devices} apparaten. Het aantal blijft zichtbaar in het vergaderpaneel.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Aantal aanwezigen</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2669,6 +2685,14 @@ Solin blijft proberen opnieuw verbinding te maken vanaf de huidige positie.
         <location line="+7"/>
         <source>Save</source>
         <translation>Opslaan</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Van dit medium is geen duur bekend om te bewerken.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Begin- en eindtijd instellen</translation>
     </message>
 </context>
 <context>
@@ -4632,6 +4656,10 @@ De huidige indeling en bestanden blijven behouden. Openstaande wijzigingen van d
         <location line="+4"/>
         <source>Close</source>
         <translation>Sluiten</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Afspeellijst openen…</translation>
     </message>
 </context>
 <context>
@@ -7768,6 +7796,22 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
         <source>Remove part</source>
         <translation>Programmaonderdeel verwijderen</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Gebruikersnaam stream</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Alleen als de camera erom vraagt</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Wachtwoord stream</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Opgeslagen inloggegevens van stream verwijderen</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8790,6 +8834,78 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Verstuurt sneltoetsen wanneer geselecteerde gebeurtenissen in de app plaatsvinden.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Gehoste vergaderingen</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Vergaderingen hosten met</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin kan de hybride vergadering zelf hosten: deelnemers doen mee via een browserlink, zonder Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Naam van vergadering</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Vergaderlinks</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Eén link en wachtwoord voor elke vergadering, of een nieuwe voor elke vergadering, vier weken vooruit voorbereid op basis van de vergaderdagen.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Videokwaliteit</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Audiosignaal van de zaal</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>De ingang die het geluid van de zaal van het mengpaneel naar de deelnemers brengt.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Vertraging zaalsignaal (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Vertraagt het geluid van de zaal zodat het bij de video past (ongeveer 100 ms bij USB-webcams).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Geluidsniveau van de zaal</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Brengt de zaalmicrofoons voor de deelnemers op het niveau van liederen en video&apos;s. Het geluid in de zaal verandert niet.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Audio-uitgang voor commentaargevers</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>De uitgang die is aangesloten op het mengpaneelkanaal voor externe audio (zoals bij Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Lokale poort</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Apparaten vernieuwen</translation>
     </message>
 </context>
 <context>
@@ -12242,6 +12358,26 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <source>Camera</source>
         <translation>Camera</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Standaardcamera</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Achtergrond bij geen signaal</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Inhoud + camera</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Geen signaal</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Achtergrond</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12547,6 +12683,506 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Toont:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Uit</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Starten</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Opnieuw verbinden</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Mislukt</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Gestopt</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Loopt</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Opnieuw starten</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Doordeweekse vergadering</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Weekendvergadering</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Ongeplande vergadering</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Speciale vergadering</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Moderator</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Podium</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>al geteld</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Wachtwoord: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Wachtwoord: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Rechts aan het venster vastgemaakt. Klik om los te maken.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Dit paneel rechts aan het venster vastmaken.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Vergaderinformatie verbergen</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Vergaderinformatie tonen</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Programmaonderdeel</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Live vergadering</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programma</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Hub</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Mediaserver</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Audio van commentaargevers</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Externe deelnemer %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>naamloos</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>De vergaderonderdelen zijn niet geïnstalleerd.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Vergadering bezig</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Even geduld…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Niet gestart</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Vergadering beëindigen</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Vergadering nu openen</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Aanwezig: %1 personen op %2 apparaten</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopiëren</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Wil moderator worden&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Podiumapparaat wacht&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Toestaan</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Weigeren</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>Elke vergadering heeft een eigen link en wachtwoord.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Uitnodiging</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Wachtwoord</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Podiumpagina</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Uitnodiging en wachtwoord kopiëren</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Wachtwoord wijzigen…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Nieuwe link</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Deze link en dit wachtwoord blijven voor elke vergadering hetzelfde, zodat ze vooraf gedeeld kunnen worden.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Openbare link ophalen van %1… Tot dan werkt deze link alleen op dit netwerk.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Zonder vergaderserver werkt deze link alleen op dit netwerk en alleen terwijl er een vergadering open is. Hij verandert ook als het netwerkadres van deze computer verandert.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Er zijn voor minder dan twee weken vergaderlinks voorbereid. Open Solin met een internetverbinding om er meer voor te bereiden.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Voorlopig geen openbare links: %1. Solin blijft het proberen; intussen werken links alleen op dit netwerk.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Komende vergaderingen</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>wachtwoord %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Deze vergadering nu openen</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Link met wachtwoord kopiëren</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Tijd wijzigen…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Vergadering herstellen</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Vergadering annuleren</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Vergadering verwijderen</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>De maand delen</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Alle komende vergaderingen vernieuwen</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Vergadering toevoegen…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Goedgekeurde apparaten</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>online</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>laatst gezien %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>De vergadering kon niet starten: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Geeft commentaar</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Opgestoken handen</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Volgende</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Meer</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Niet als volgende</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Programmaonderdeel tonen</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Programmaonderdeel beëindigen</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Gereed</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Beurt geven</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Hand laten zakken</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Alle handen laten zakken</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Aanwezigen</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Geen programmaonderdeel</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Heeft programmaonderdeel</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Volgende deelnemer (camera aan)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Naam wijzigen…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Uit vergadering verwijderen</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>nieuw netwerk</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Zaal</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Vergadering</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1 persoon kijkt mee</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1 personen kijken mee</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Meer opties</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Aantal kopiëren</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Microfoons vergrendelen</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Microfoons ontgrendelen</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Wachtruimte</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Toelaten</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Alle komende links vernieuwen?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>De link vervangen?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Vernieuwen</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Vervangen</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Iedereen heeft de nieuwe link en het nieuwe wachtwoord nodig. Moderators en podiumapparaten moeten opnieuw worden goedgekeurd.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Vergaderwachtwoord</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4 tot 32 tekens, zonder spaties. De link blijft hetzelfde en goedgekeurde apparaten blijven behouden.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Vergadertijd wijzigen</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Een vergadering toevoegen</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Wijzigen</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Toevoegen</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datum</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>DD/MM/JJJJ</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Tijd</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Deelnemer hernoemen</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Live vergadering</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Aan het venster vastmaken</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Onderaan het venster vastgemaakt. Klik om los te maken.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Dit paneel onderaan het venster vastmaken.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Slepen om formaat te wijzigen</translation>
     </message>
 </context>
 </TS>

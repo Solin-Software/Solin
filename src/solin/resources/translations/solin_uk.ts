@@ -1787,6 +1787,22 @@
         <source>Library</source>
         <translation>Бібліотека</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Тепер учасники можуть чекати в залі очікування. Відкрийте панель зібрання, щоб впустити їх.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Зібрання відкрито автоматично</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>Осіб: {people}, пристроїв: {devices}. Це число залишається на панелі зібрання.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Кількість присутніх</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2686,6 +2702,14 @@ Solin продовжить спроби відновити з’єднання �
         <location line="+7"/>
         <source>Save</source>
         <translation>Зберегти</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Тривалість цього медіафайлу невідома, тому його не можна редагувати.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Укажіть час початку й кінця</translation>
     </message>
 </context>
 <context>
@@ -4661,6 +4685,10 @@ The current organization and files will be preserved. Pending changes from the p
         <location line="+4"/>
         <source>Close</source>
         <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Відкриття плейліста…</translation>
     </message>
 </context>
 <context>
@@ -7800,6 +7828,22 @@ Add content, a camera, or another scene.</source>
         <source>Remove part</source>
         <translation>Прибрати частину програми</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Ім’я користувача потоку</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Лише якщо камера його вимагає</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Пароль потоку</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Видалити збережені облікові дані потоку</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8822,6 +8866,78 @@ Add content, a camera, or another scene.</source>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Надсилає клавіатурні скорочення, коли відбуваються вибрані події програми.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Зібрання через Solin</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Проводити зібрання через</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin може сам проводити гібридне зібрання: учасники приєднуються за посиланням у браузері, без Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Назва зібрання</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Посилання на зібрання</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Одне посилання й пароль для всіх зібрань або нові для кожного зібрання, підготовлені на чотири тижні наперед за днями зібрань.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Якість відео</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Звук із залу</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Вхід, яким звук залу надходить від мікшера до учасників.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Затримка звуку залу (мс)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Затримує звук залу, щоб він збігався з відео (близько 100 мс для USB-вебкамер).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Рівень звуку залу</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Підвищує гучність мікрофонів залу до рівня пісень і відео для учасників. Звук у залі не змінюється.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Вихід звуку коментарів</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Вихід, підключений до каналу мікшера для віддаленого звуку (як із Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Локальний порт</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Оновити пристрої</translation>
     </message>
 </context>
 <context>
@@ -12284,6 +12400,26 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Camera</source>
         <translation>Камера</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Камера за замовчуванням</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Тло «Немає сигналу»</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Вміст + камера</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Немає сигналу</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Тло</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12589,6 +12725,506 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Показує:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Вимк.</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Запуск</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>В ефірі</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Перепідключення</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Збій</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Підключення</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>У мережі</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Зупинено</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Працює</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Перезапуск</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Зібрання серед тижня</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Зібрання у вихідні</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Позапланове зібрання</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Особливе зібрання</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Модератор</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Сцена</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>уже враховано</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Пароль: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Пароль: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Закріплено праворуч від вікна. Натисніть, щоб відкріпити.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Закріпити цю панель праворуч від вікна.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Сховати відомості про зібрання</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Показати відомості про зібрання</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Частина</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Зібрання в ефірі</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Програма</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Хаб</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Медіасервер</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Звук коментарів</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Віддалений учасник %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>без імені</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Компоненти для зібрань не встановлено.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Триває зібрання</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Зачекайте…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Не розпочато</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Завершити зібрання</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Відкрити зібрання зараз</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Присутні: %1 ос., пристроїв: %2</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копіювати</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Хоче бути модератором&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Пристрій сцени очікує&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Дозволити</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Відхилити</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>Кожне зібрання має власне посилання й пароль.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Запрошення</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Пароль</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Сторінка сцени</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Копіювати запрошення й пароль</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Змінити пароль…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Нове посилання</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Це посилання й пароль однакові для всіх зібрань, тому ними можна поділитися заздалегідь.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Отримання публічного посилання від %1… До того часу це посилання працює лише в цій мережі.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Без сервера зібрань це посилання працює лише в цій мережі й лише тоді, коли зібрання відкрите, і змінюється, якщо змінюється мережева адреса цього комп’ютера.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Посилання на зібрання підготовлено менш ніж на два тижні. Відкрийте Solin, коли є підключення до інтернету, щоб підготувати більше.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Публічних посилань поки немає: %1. Solin продовжує спроби; тим часом посилання працюють лише в цій мережі.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Майбутні зібрання</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>пароль %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Відкрити це зібрання зараз</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Копіювати посилання з паролем</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Змінити час…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Відновити зібрання</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Скасувати зібрання</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Видалити зібрання</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Поділитися місяцем</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Оновити всі майбутні зібрання</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Додати зібрання…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Схвалені пристрої</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>у мережі</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>востаннє в мережі: %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Не вдалося розпочати зібрання: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Коментують</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Підняті руки</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>В ефірі</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Наступний</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Ще</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Не наступний</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Показати частину</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Завершити частину</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Завершити</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Надати слово</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Опустити руку</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Опустити всі руки</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Відвідуваність</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Не учасник програми</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Учасник програми</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Наступний учасник (камера ввімк.)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Перейменувати…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Видалити із зібрання</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>нова мережа</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Зал</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Зібрання</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>Дивиться 1 особа</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>Дивляться: %1</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Інші параметри</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Копіювати кількість</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Заблокувати мікрофони</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Розблокувати мікрофони</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Зал очікування</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Впустити</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Оновити всі майбутні посилання?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Замінити посилання?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Оновити</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Замінити</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Усім знадобляться нове посилання й пароль. Модераторів і пристрої сцени потрібно буде схвалити знову.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Пароль зібрання</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>Від 4 до 32 символів, без пробілів. Посилання не зміниться, схвалені пристрої збережуться.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Змінити час зібрання</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Додати зібрання</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Змінити</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Додати</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Дата</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>ДД/ММ/РРРР</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Час</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Перейменувати учасника</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Зібрання в ефірі</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Закріпити у вікні</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Закріплено внизу вікна. Натисніть, щоб відкріпити.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Закріпити цю панель внизу вікна.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Перетягніть, щоб змінити розмір</translation>
     </message>
 </context>
 </TS>

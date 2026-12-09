@@ -1773,6 +1773,22 @@
         <source>Library</source>
         <translation>Maktaba</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Wahudhuriaji sasa wanaweza kusubiri kwenye chumba cha kusubiri. Fungua paneli ya mkutano ili kuwaruhusu kuingia.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Mkutano umefunguliwa kiotomatiki</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>Watu {people} kwenye vifaa {devices}. Idadi hiyo inabaki kwenye paneli ya mkutano.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Idadi ya waliohudhuria</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2669,6 +2685,14 @@ Solin itaendelea kujaribu kuunganisha tena kutoka mahali ilipoishia.
         <location line="+7"/>
         <source>Save</source>
         <translation>Hifadhi</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Media hii haina muda unaojulikana wa kuhariri.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Weka muda wa kuanza na kumalizika</translation>
     </message>
 </context>
 <context>
@@ -4632,6 +4656,10 @@ Mpangilio wa sasa na faili zitahifadhiwa. Mabadiliko yanayosubiri kutoka kwenye 
         <location line="+4"/>
         <source>Close</source>
         <translation>Funga</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Inafungua orodha ya kucheza…</translation>
     </message>
 </context>
 <context>
@@ -7768,6 +7796,22 @@ Ongeza maudhui, kamera, au mandhari nyingine.</translation>
         <source>Remove part</source>
         <translation>Ondoa sehemu</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Jina la mtumiaji la utiririshaji</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Ikiwa tu kamera inaliomba</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Nenosiri la utiririshaji</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Ondoa vitambulisho vya utiririshaji vilivyohifadhiwa</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8790,6 +8834,78 @@ Ongeza maudhui, kamera, au mandhari nyingine.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Hutuma njia za mkato za kibodi matukio yaliyochaguliwa ya programu yanapotokea.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Mikutano inayoandaliwa na Solin</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Andaa mikutano kwa kutumia</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin inaweza kuandaa yenyewe mkutano wa mseto: wahudhuriaji wanajiunga kupitia kiungo cha kivinjari, bila Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Jina la mkutano</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Viungo vya mikutano</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Kiungo kimoja na nenosiri moja kwa kila mkutano, au kipya kwa kila mkutano, vinavyotayarishwa majuma manne mapema kulingana na siku za mikutano.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Ubora wa video</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Sauti ya ukumbi</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Kiingizo kinachobeba sauti ya ukumbi kutoka kwa mikseri hadi kwa wahudhuriaji.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Ucheleweshaji wa sauti ya ukumbi (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Huchelewesha sauti ya ukumbi ili ilingane na video (karibu ms 100 kwa kamera za USB).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Kiwango cha sauti ya ukumbi</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Huinua sauti ya maikrofoni za ukumbi hadi kiwango cha nyimbo na video kwa ajili ya wahudhuriaji. Sauti ndani ya ukumbi haibadilishwi.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Kitoa sauti cha wanaotoa maelezo</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Kitoa sauti kilichounganishwa kwenye chaneli ya mikseri ya sauti ya mbali (kama ilivyo kwa Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Mlango wa ndani</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Onyesha upya vifaa</translation>
     </message>
 </context>
 <context>
@@ -12242,6 +12358,26 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Kamera ya msingi</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Mandharinyuma ya kukosa ishara</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Maudhui + kamera</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Hakuna ishara</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Mandharinyuma</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12547,6 +12683,506 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Inaonyesha:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Imezimwa</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Inaanza</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Moja kwa moja</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Inaunganisha upya</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Imeshindwa</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Inaunganisha</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Mtandaoni</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Imesimamishwa</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Inaendelea</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Inaanza upya</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Mkutano wa katikati ya juma</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Mkutano wa mwisho wa juma</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Mkutano usiopangwa</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Mkutano wa pekee</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Msimamizi</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Jukwaa</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>tayari wamehesabiwa</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Nenosiri: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Nenosiri: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>Sawa</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Ghairi</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Imeambatishwa upande wa kulia wa dirisha. Bofya ili kuitenganisha.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Ambatisha paneli hii upande wa kulia wa dirisha.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Ficha habari za mkutano</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Onyesha habari za mkutano</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Sehemu</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Mkutano wa moja kwa moja</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programu</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Hub</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Seva ya media</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Sauti ya wanaotoa maelezo</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Mshiriki wa mbali %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>bila jina</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Vipengele vya mkutano havijasakinishwa.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Mkutano unaendelea</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Tafadhali subiri…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Haijaanza</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Maliza mkutano</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Fungua mkutano sasa</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Hudhurio: watu %1 kwenye vifaa %2</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Nakili</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Anataka kuwa msimamizi&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Kifaa cha jukwaa kinasubiri&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Ruhusu</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Kataa</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>Kila mkutano una kiungo na nenosiri lake.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Mwaliko</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Nenosiri</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Ukurasa wa jukwaa</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Nakili mwaliko na nenosiri</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Badilisha nenosiri…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Kiungo kipya</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Kiungo hiki na nenosiri hili hubaki vilevile kwa kila mkutano, kwa hiyo unaweza kuvishiriki mapema.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Inapata kiungo cha umma kutoka %1… Hadi wakati huo kiungo hiki kinafanya kazi kwenye mtandao huu tu.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Bila seva ya mkutano, kiungo hiki kinafanya kazi kwenye mtandao huu tu, wakati mkutano uko wazi, na kinabadilika anwani ya mtandao ya kompyuta hii ikibadilika.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Viungo vya mikutano vilivyotayarishwa ni vya chini ya majuma mawili. Fungua Solin ikiwa mtandaoni ili kutayarisha zaidi.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Hakuna viungo vya umma kwa sasa: %1. Solin inaendelea kujaribu; kwa sasa viungo vinafanya kazi kwenye mtandao huu tu.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Mikutano ijayo</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>nenosiri %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Fungua mkutano huu sasa</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Nakili kiungo pamoja na nenosiri</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Badilisha saa…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Rudisha mkutano</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Ghairi mkutano</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Ondoa mkutano</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Shiriki mwezi</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Fanya upya mikutano yote ijayo</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Ongeza mkutano…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Vifaa vilivyoidhinishwa</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>mtandaoni</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>alionekana mara ya mwisho %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ondoa</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Mkutano haukuweza kuanza: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Anatoa maelezo</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Mikono iliyoinuliwa</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>Moja kwa moja</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Anayefuata</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Zaidi</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Si anayefuata</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Onyesha sehemu</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Maliza sehemu</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Maliza</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Mpe nafasi</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Shusha mkono</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Shusha mikono yote</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Hudhurio</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Hana sehemu</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Ana sehemu</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Mshiriki anayefuata (kamera imewashwa)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Badilisha jina…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Ondoa kwenye mkutano</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>mtandao mpya</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Ukumbi</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Mkutano</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>Mtu 1 anatazama</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>Watu %1 wanatazama</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Chaguo zaidi</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Nakili idadi</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Funga maikrofoni</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Fungua maikrofoni</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Chumba cha kusubiri</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Ruhusu aingie</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Fanya upya viungo vyote vijavyo?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Badilisha kiungo?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Fanya upya</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Badilisha</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Kila mtu atahitaji kiungo na nenosiri jipya. Wasimamizi na vifaa vya jukwaa vitahitaji kuidhinishwa tena.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Nenosiri la mkutano</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>Herufi 4 hadi 32, bila nafasi. Kiungo kinabaki vilevile, na vifaa vilivyoidhinishwa vinabaki.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Badilisha saa ya mkutano</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Ongeza mkutano</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Badilisha</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Ongeza</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Tarehe</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>DD/MM/YYYY</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Saa</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Badilisha jina la mhudhuriaji</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Mkutano wa moja kwa moja</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Ambatisha kwenye dirisha</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Imeambatishwa chini ya dirisha. Bofya ili kuitenganisha.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Ambatisha paneli hii chini ya dirisha.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Buruta ili kubadilisha ukubwa</translation>
     </message>
 </context>
 </TS>

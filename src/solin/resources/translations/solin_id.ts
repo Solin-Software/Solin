@@ -1759,6 +1759,22 @@
         <source>Library</source>
         <translation>Pustaka</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Peserta sekarang dapat menunggu di ruang tunggu. Buka panel perhimpunan untuk mengizinkan mereka masuk.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Perhimpunan dibuka secara otomatis</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{people} orang di {devices} perangkat. Jumlah ini tetap ada di panel perhimpunan.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Jumlah hadirin</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2652,6 +2668,14 @@ Solin akan terus mencoba menyambung kembali dari posisi saat ini.
         <location line="+7"/>
         <source>Save</source>
         <translation>Simpan</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Media ini tidak memiliki durasi yang diketahui untuk diedit.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Atur waktu mulai dan selesai</translation>
     </message>
 </context>
 <context>
@@ -4603,6 +4627,10 @@ Susunan saat ini dan file akan dipertahankan. Perubahan tertunda dari sinkronisa
         <location line="+4"/>
         <source>Close</source>
         <translation>Tutup</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Membuka daftar putar…</translation>
     </message>
 </context>
 <context>
@@ -7736,6 +7764,22 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
         <source>Remove part</source>
         <translation>Hapus bagian</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Nama pengguna stream</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Hanya jika kamera memintanya</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Kata sandi stream</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Hapus kredensial stream yang tersimpan</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8758,6 +8802,78 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Mengirim pintasan papan tik saat peristiwa aplikasi yang dipilih terjadi.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Perhimpunan yang di-host</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Selenggarakan perhimpunan dengan</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin dapat menyelenggarakan sendiri perhimpunan hibrida: peserta bergabung melalui tautan di browser, tanpa Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Nama perhimpunan</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Tautan perhimpunan</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Satu tautan dan kata sandi untuk setiap perhimpunan, atau yang baru untuk tiap perhimpunan, disiapkan empat minggu sebelumnya berdasarkan hari perhimpunan.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Kualitas video</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Audio dari balai</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Input yang membawa suara balai dari mixer ke peserta.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Jeda audio balai (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Menunda suara balai agar sesuai dengan video (sekitar 100 ms untuk webcam USB).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Level suara balai</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Menaikkan level mikrofon balai setara dengan lagu dan video bagi peserta. Suara di balai tidak berubah.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Output audio pemberi komentar</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Output yang terhubung ke kanal mixer untuk audio jarak jauh (seperti dengan Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Port lokal</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Segarkan perangkat</translation>
     </message>
 </context>
 <context>
@@ -12200,6 +12316,26 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Kamera default</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Latar “Tidak ada sinyal”</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Konten + kamera</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Tidak ada sinyal</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Latar belakang</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12505,6 +12641,506 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Menampilkan:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Mati</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Memulai</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Langsung</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Menyambung ulang</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Gagal</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Menghubungkan</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Berhenti</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Berjalan</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Memulai ulang</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Perhimpunan tengah pekan</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Perhimpunan akhir pekan</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Perhimpunan tak terjadwal</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Perhimpunan khusus</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Moderator</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Panggung</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>sudah dihitung</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Kata sandi: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Kata sandi: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OKE</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Batal</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Tersemat di sisi kanan jendela. Klik untuk melepas.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Sematkan panel ini di sisi kanan jendela.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Sembunyikan informasi perhimpunan</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Tampilkan informasi perhimpunan</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Bagian</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Perhimpunan langsung</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Hub</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Server media</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Audio pemberi komentar</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Peserta jarak jauh %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>tanpa nama</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Komponen perhimpunan belum terpasang.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Perhimpunan sedang berlangsung</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Harap tunggu…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Belum dimulai</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Akhiri perhimpunan</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Buka perhimpunan sekarang</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Kehadiran: %1 orang di %2 perangkat</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Salin</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Ingin menjadi moderator&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Perangkat panggung menunggu&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Izinkan</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Tolak</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>Setiap perhimpunan memiliki tautan dan kata sandi sendiri.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Undangan</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Kata sandi</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Halaman panggung</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Salin undangan dan kata sandi</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Ubah kata sandi…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Tautan baru</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Tautan dan kata sandi ini sama untuk setiap perhimpunan, jadi dapat dibagikan lebih awal.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Mengambil tautan publik dari %1… Sampai saat itu, tautan ini hanya berfungsi di jaringan ini.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Tanpa server perhimpunan, tautan ini hanya berfungsi di jaringan ini selama perhimpunan dibuka, dan akan berubah jika alamat jaringan komputer ini berubah.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Tautan perhimpunan yang disiapkan kurang dari dua minggu. Buka Solin saat terhubung ke internet untuk menyiapkan lebih banyak.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Belum ada tautan publik: %1. Solin terus mencoba; sementara itu tautan hanya berfungsi di jaringan ini.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Perhimpunan mendatang</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>kata sandi %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Buka perhimpunan ini sekarang</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Salin tautan dengan kata sandi</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Ubah waktu…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Pulihkan perhimpunan</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Batalkan perhimpunan</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Hapus perhimpunan</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Bagikan bulan ini</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Perbarui semua perhimpunan mendatang</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Tambah perhimpunan…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Perangkat yang disetujui</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>online</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>terakhir terlihat %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Hapus</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Perhimpunan tidak dapat dimulai: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Berkomentar</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Tangan terangkat</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>Tayang</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Berikutnya</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Lainnya</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Bukan berikutnya</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Tampilkan bagian</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Akhiri bagian</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Selesai</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Beri kesempatan</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Turunkan tangan</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Turunkan semua tangan</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Kehadiran</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Bukan pembawa bagian</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Pembawa bagian</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Peserta berikutnya (kamera aktif)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Ganti nama…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Keluarkan dari perhimpunan</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>jaringan baru</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Balai</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Perhimpunan</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1 orang menonton</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1 orang menonton</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Opsi lainnya</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Salin jumlah</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Kunci mikrofon</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Buka kunci mikrofon</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Ruang tunggu</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Izinkan masuk</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Perbarui semua tautan mendatang?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Ganti tautan?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Perbarui</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ganti</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Semua orang akan memerlukan tautan dan kata sandi baru. Moderator dan perangkat panggung perlu disetujui lagi.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Kata sandi perhimpunan</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4 hingga 32 karakter, tanpa spasi. Tautan tetap sama, dan perangkat yang disetujui tetap disimpan.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Ubah waktu perhimpunan</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Tambahkan perhimpunan</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ubah</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Tambah</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Tanggal</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>HH/BB/TTTT</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Waktu</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Ganti nama peserta</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Perhimpunan langsung</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Sematkan ke jendela</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Tersemat di bagian bawah jendela. Klik untuk melepas.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Sematkan panel ini di bagian bawah jendela.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Seret untuk mengubah ukuran</translation>
     </message>
 </context>
 </TS>

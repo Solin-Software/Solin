@@ -1773,6 +1773,22 @@
         <source>Library</source>
         <translation>Mediathek</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>Teilnehmer können jetzt im Warteraum warten. Zum Einlassen den Zusammenkunftsbereich öffnen.</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>Zusammenkunft automatisch geöffnet</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{people} Personen auf {devices} Geräten. Die Zahl bleibt im Zusammenkunftsbereich sichtbar.</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>Anwesendenzahl</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -2669,6 +2685,14 @@ Solin versucht weiterhin, ab der aktuellen Position wieder zu verbinden.
         <location line="+7"/>
         <source>Save</source>
         <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>Für dieses Medium ist keine Dauer zum Bearbeiten bekannt.</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>Start- und Endzeit festlegen</translation>
     </message>
 </context>
 <context>
@@ -4632,6 +4656,10 @@ Die aktuelle Anordnung und die Dateien bleiben erhalten. Ausstehende Änderungen
         <location line="+4"/>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>Wiedergabeliste wird geöffnet…</translation>
     </message>
 </context>
 <context>
@@ -7768,6 +7796,22 @@ Inhalt, eine Kamera oder eine andere Szene hinzufügen.</translation>
         <source>Remove part</source>
         <translation>Programmpunkt entfernen</translation>
     </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>Stream-Benutzername</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>Nur falls die Kamera danach fragt</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>Stream-Passwort</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>Gespeicherte Stream-Zugangsdaten entfernen</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -8790,6 +8834,78 @@ Inhalt, eine Kamera oder eine andere Szene hinzufügen.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Sendet Tastenkombinationen bei ausgewählten Ereignissen in der Anwendung.</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom Meetings</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>Gehostete Zusammenkünfte</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>Zusammenkünfte hosten mit</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin kann die hybride Zusammenkunft selbst hosten: Teilnehmer nehmen über einen Browserlink teil, ohne Zoom.</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>Name der Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>Links für Zusammenkünfte</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>Ein Link und Passwort für alle Zusammenkünfte oder ein neuer für jede Zusammenkunft, vier Wochen im Voraus anhand der Zusammenkunftstage vorbereitet.</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>Videoqualität</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>Audiosignal des Saals</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>Der Eingang, der den Ton des Saals vom Mischpult zu den Teilnehmern überträgt.</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>Verzögerung des Saalsignals (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>Verzögert den Ton des Saals, damit er zum Video passt (etwa 100 ms bei USB-Webcams).</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>Lautstärke des Saals</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>Hebt die Saalmikrofone für die Teilnehmer auf die Lautstärke von Liedern und Videos an. Der Ton im Saal wird nicht verändert.</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>Audioausgang der Kommentierenden</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>Der Ausgang, der mit dem Mischpultkanal für Remote-Audio verbunden ist (wie bei Zoom).</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>Lokaler Port</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>Geräte aktualisieren</translation>
     </message>
 </context>
 <context>
@@ -12242,6 +12358,26 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>Standardkamera</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>Hintergrund bei fehlendem Signal</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>Inhalt + Kamera</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>Kein Signal</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Hintergrund</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -12547,6 +12683,506 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <location line="+0"/>
         <source>Shows:</source>
         <translation>Zeigt:</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>Wird gestartet</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>Verbindung wird wiederhergestellt</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>Fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>Verbindung wird hergestellt</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>Online</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Gestoppt</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Läuft</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>Wird neu gestartet</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>Zusammenkunft unter der Woche</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>Zusammenkunft am Wochenende</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>Außerplanmäßige Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>Besondere Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>Moderator</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>Bühne</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>bereits gezählt</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · Passwort: %3</translation>
+    </message>
+    <message>
+        <source>%1 · Password: %2</source>
+        <translation>%1 · Passwort: %2</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>Rechts am Fenster angedockt. Zum Lösen klicken.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>Diesen Bereich rechts am Fenster andocken.</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>Infos zur Zusammenkunft ausblenden</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>Infos zur Zusammenkunft einblenden</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>Programmpunkt</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>Live-Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Programm</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>Hub</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>Medienserver</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>Audio der Kommentierenden</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>Externer Teilnehmer %1: %2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>unbenannt</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>Die Komponenten für Zusammenkünfte sind nicht installiert.</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>Zusammenkunft läuft</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Bitte warten…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>Nicht begonnen</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>Zusammenkunft beenden</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>Zusammenkunft jetzt öffnen</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>Anwesend: %1 Personen auf %2 Geräten</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Möchte Moderator sein&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Bühnengerät wartet&lt;/b&gt;: %1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Zulassen</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Ablehnen</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>Jede Zusammenkunft hat einen eigenen Link und ein eigenes Passwort.</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>Einladung</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>Stage page</source>
+        <translation>Bühnenseite</translation>
+    </message>
+    <message>
+        <source>Copy invitation and password</source>
+        <translation>Einladung und Passwort kopieren</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>Passwort ändern…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>Neuer Link</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>Link und Passwort bleiben für jede Zusammenkunft gleich und können daher im Voraus weitergegeben werden.</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>Öffentlicher Link wird von %1 abgerufen… Bis dahin funktioniert dieser Link nur in diesem Netzwerk.</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>Ohne Zusammenkunftsserver funktioniert dieser Link nur in diesem Netzwerk und nur bei geöffneter Zusammenkunft. Außerdem ändert er sich, wenn sich die Netzwerkadresse dieses Computers ändert.</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>Es sind Links für weniger als zwei Wochen vorbereitet. Solin mit Internetverbindung öffnen, um weitere vorzubereiten.</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>Derzeit keine öffentlichen Links: %1. Solin versucht es weiter; bis dahin funktionieren Links nur in diesem Netzwerk.</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>Kommende Zusammenkünfte</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>Passwort %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>Diese Zusammenkunft jetzt öffnen</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>Link mit Passwort kopieren</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>Uhrzeit ändern…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>Zusammenkunft wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>Zusammenkunft absagen</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>Zusammenkunft entfernen</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>Monat teilen</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>Alle kommenden Zusammenkünfte erneuern</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>Zusammenkunft hinzufügen…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>Zugelassene Geräte</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>online</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>zuletzt gesehen %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>Die Zusammenkunft konnte nicht gestartet werden: %1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>Kommentiert</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>Meldungen</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>Live</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Als Nächstes</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>Nicht als Nächstes</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>Programmpunkt zeigen</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>Programmpunkt beenden</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>Drannehmen</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>Hand senken</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>Alle Hände senken</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>Anwesenheit</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>Kein Programmpunkt</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>Hat Programmpunkt</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>Nächster Teilnehmer (Kamera an)</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Umbenennen…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>Aus der Zusammenkunft entfernen</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>neues Netzwerk</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>Saal</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1 Person schaut zu</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1 Personen schauen zu</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>Mehr Optionen</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>Zahl kopieren</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>Mikrofone sperren</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>Mikrofone freigeben</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>Warteraum</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>Einlassen</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>Alle kommenden Links erneuern?</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>Link ersetzen?</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>Erneuern</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersetzen</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>Alle benötigen den neuen Link und das neue Passwort. Moderatoren und Bühnengeräte müssen erneut zugelassen werden.</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>Passwort der Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4 bis 32 Zeichen, ohne Leerzeichen. Der Link bleibt gleich, und zugelassene Geräte bleiben erhalten.</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>Uhrzeit der Zusammenkunft ändern</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>Zusammenkunft hinzufügen</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändern</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>Datum</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>TT/MM/JJJJ</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Uhrzeit</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>Teilnehmer umbenennen</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>Live-Zusammenkunft</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>Am Fenster andocken</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>Unten am Fenster angedockt. Zum Lösen klicken.</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>Diesen Bereich unten am Fenster andocken.</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>Ziehen, um die Größe zu ändern</translation>
     </message>
 </context>
 </TS>
