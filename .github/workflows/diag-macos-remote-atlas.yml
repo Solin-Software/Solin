@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         source: [merge, base]
-        scenario: [prefix, focused]
+        scenario: [prefix]
         include:
           - source: merge
             revision: da0ecb9b7e66a16b4140f20635fdceeaef49e608

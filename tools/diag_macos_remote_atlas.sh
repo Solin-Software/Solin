@@ -23,7 +23,7 @@ collect_crashes() {
 trap collect_crashes EXIT
 
 live_debugger() {
-    lldb --no-lldbinit --batch -o 'settings set target.disable-aslr false' -o run \
+    lldb --no-lldbinit --batch -o 'settings set target.disable-aslr false' -o 'settings set target.process.stop-on-exec false' -o run \
         -k 'thread backtrace -c 45' -k 'thread backtrace all -c 14' \
         -k 'register read' -- "$python_path" "$@" 2>&1 | tee -a "$diagnostics/lldb.log"
 }
