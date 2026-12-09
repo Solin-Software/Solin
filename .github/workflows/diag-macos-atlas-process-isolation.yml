@@ -1,0 +1,50 @@
+name: Compare process isolation for the Intel atlas test
+on:
+  push:
+    branches: [diag/macos-remote-atlas-segfault]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  atlas:
+    name: ${{ matrix.first }} first
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [shared, isolated]
+    env:
+      QT_QPA_PLATFORM: cocoa
+      PYTHONFAULTHANDLER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: fca6186c87b4b4d0383bbfa4ff55703acc34debd
+          path: snapshot
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+      - name: Prepare the same native runtime
+        working-directory: snapshot
+        run: |
+          sw_vers
+          uname -m
+          git rev-parse HEAD
+          python -m pip install -r requirements-dev.txt -e .
+          python scripts/build_media_extract.py
+          python scripts/build_media_playback.py
+      - name: Alternate shared and isolated recording tests
+        working-directory: snapshot
+        env:
+          FIRST_MODE: ${{ matrix.first }}
+        run: |
+          ulimit -c 0
+          python ../tools/diag_macos_atlas_process_isolation.py "$FIRST_MODE" "$RUNNER_TEMP/atlas-process"
+      - name: Preserve per-trial test progress and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: atlas-process-${{ matrix.first }}
+          path: ${{ runner.temp }}/atlas-process

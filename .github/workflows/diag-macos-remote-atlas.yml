@@ -1,7 +1,6 @@
 name: Diagnose remote atlas on Intel
 on:
-  push:
-    branches: [diag/macos-remote-atlas-segfault]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
