@@ -1,0 +1,53 @@
+name: Diagnose remote atlas on Intel
+on:
+  push:
+    branches: [diag/macos-remote-atlas-segfault]
+permissions:
+  contents: read
+jobs:
+  atlas:
+    name: ${{ matrix.source }} / ${{ matrix.scenario }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [merge, base]
+        scenario: [prefix, focused]
+        include:
+          - source: merge
+            revision: da0ecb9b7e66a16b4140f20635fdceeaef49e608
+          - source: base
+            revision: fca6186c87b4b4d0383bbfa4ff55703acc34debd
+    env:
+      QT_QPA_PLATFORM: cocoa
+      PYTHONFAULTHANDLER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.revision }}
+          path: snapshot
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+      - name: Build the same runtime as the failed CI job
+        working-directory: snapshot
+        run: |
+          sw_vers
+          uname -m
+          git rev-parse HEAD
+          python -m pip install -r requirements-dev.txt -e .
+          python scripts/build_media_extract.py
+          python scripts/build_media_playback.py
+      - name: Run the atlas probes
+        working-directory: snapshot
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: bash ../tools/diag_macos_remote_atlas.sh
+      - name: Preserve the test progress and native crash diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: atlas-${{ matrix.source }}-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/atlas-diagnostics
