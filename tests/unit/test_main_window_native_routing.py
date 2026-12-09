@@ -15,7 +15,11 @@ import solin.main_window as main_window
 from solin.core.scenes.engine import OutputWindowTarget, WindowOutputBus
 from solin.core.scenes.model import BusId
 from solin.core.scenes.output_health import OutputHealth, OutputHealthStatus
-from solin.core.scenes.recording import ProgramRecordingState, ProgramRecordingStatus
+from solin.core.scenes.recording import (
+    ProgramRecordingState,
+    ProgramRecordingStatus,
+    SceneRecordingConfig,
+)
 from solin.main_window import (
     MainWindow,
     _native_scene_routing_supported,
@@ -637,7 +641,9 @@ def test_audio_only_demand_does_not_republish_a_stale_video_frame() -> None:
 def test_active_program_recording_blocks_normal_window_close() -> None:
     warnings: list[tuple[str, str]] = []
     host = SimpleNamespace(
-        _program_recording=SimpleNamespace(busy=True),
+        _program_recording=SimpleNamespace(
+            busy=True, state=SimpleNamespace(waiting_for_microphone_access=False),
+        ),
         notifications=SimpleNamespace(
             warning=lambda message, *, dedupe_key: warnings.append(
                 (message, dedupe_key)
@@ -662,6 +668,35 @@ def test_idle_program_recording_does_not_block_normal_window_close() -> None:
     )
 
     assert MainWindow.confirm_close(cast(MainWindow, host)) is True
+
+
+@pytest.mark.parametrize("editor_result", ["approved", "vetoed", "recording_started"])
+def test_window_close_cancels_only_an_approved_microphone_wait(editor_result) -> None:
+    recording = SimpleNamespace(
+        busy=True,
+        state=ProgramRecordingState(
+            status=ProgramRecordingStatus.STARTING,
+            active_config=SceneRecordingConfig(),
+            waiting_for_microphone_access=True,
+        ),
+        stop=Mock(),
+    )
+
+    def confirm_editor():
+        if editor_result == "recording_started":
+            recording.state = SimpleNamespace(waiting_for_microphone_access=False)
+        return editor_result != "vetoed"
+
+    host = SimpleNamespace(
+        _program_recording=recording,
+        talk_theme_widget=SimpleNamespace(confirm_close=confirm_editor),
+        notifications=SimpleNamespace(warning=Mock()),
+        tr=lambda text: text,
+    )
+
+    assert MainWindow.confirm_close(cast(MainWindow, host)) is (editor_result == "approved")
+    assert recording.stop.call_count == (editor_result == "approved")
+    assert host.notifications.warning.call_count == (editor_result == "recording_started")
 
 
 def test_recording_failure_only_claims_a_partial_file_when_one_exists(

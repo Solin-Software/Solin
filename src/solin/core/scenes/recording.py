@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,16 @@ MAXIMUM_RECORDING_PIXELS = 3840 * 2160
 MAXIMUM_RECORDING_FRAMES_PER_SECOND = 60
 RECORDING_RESOLUTIONS = (360, 540, 720, 1080)
 DEFAULT_RECORDING_RESOLUTION = 720
+
+
+def recording_staging_directory(destination: Path) -> Path:
+    return destination.with_name(f"{destination.name}.part")
+
+
+def recording_staging_path(destination: Path, request_id: str) -> Path:
+    """Give the muxer a private MP4 that the recovery journal can identify."""
+    identity = sha256(request_id.encode("utf-8")).hexdigest()
+    return recording_staging_directory(destination) / f"{identity}.mp4"
 
 
 class AudioSelectionMode(StrEnum):
@@ -211,6 +222,7 @@ class ProgramRecordingState:
     dropped_frames: int = 0
     duplicated_frames: int = 0
     frame_feed_p95_ns: int = 0
+    waiting_for_microphone_access: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.status, ProgramRecordingStatus):
@@ -249,11 +261,20 @@ class ProgramRecordingState:
                 raise ValueError(f"Invalid {field_name}")
         if self.status is ProgramRecordingStatus.FAILED and not self.error_code:
             raise ValueError("A failed Program recording requires an error code")
+        if type(self.waiting_for_microphone_access) is not bool:
+            raise ValueError("Microphone authorization wait must be a boolean")
+        if self.waiting_for_microphone_access and (
+            self.status is not ProgramRecordingStatus.STARTING or self.output_path is not None
+        ):
+            raise ValueError("Microphone authorization must precede native recording startup")
         if self.status in {
             ProgramRecordingStatus.STARTING,
             ProgramRecordingStatus.RECORDING,
             ProgramRecordingStatus.STOPPING,
-        } and (self.output_path is None or self.active_config is None):
+        } and (
+            self.active_config is None
+            or (self.output_path is None and not self.waiting_for_microphone_access)
+        ):
             raise ValueError("An active Program recording requires its path and configuration")
         if self.status is ProgramRecordingStatus.RECORDING and self.started_at_monotonic is None:
             raise ValueError("A recording Program output requires its start time")
@@ -265,6 +286,10 @@ class ProgramRecordingState:
             ProgramRecordingStatus.RECORDING,
             ProgramRecordingStatus.STOPPING,
         }
+
+    @property
+    def can_stop(self) -> bool:
+        return self.waiting_for_microphone_access or self.status is ProgramRecordingStatus.RECORDING
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,10 +14,9 @@ capture of the speakers it plays on.
 Two selections are handled, each an :class:`AudioDeviceSelection` reduced to its
 wire form ``{"mode", "device_id"}`` (see ``recording.py``):
 
-* **microphone** — an audio *input* device (``pulse_input_capture`` on Linux,
-  ``wasapi_input_capture`` on Windows, ``alsa_input_capture`` as a fallback).
-* **system_audio** — an audio *output* monitor (``pulse_output_capture`` /
-  ``wasapi_output_capture``).
+* **microphone** — an audio input device via WASAPI, PulseAudio, ALSA or Core Audio.
+* **system_audio** — an audio output monitor via WASAPI, PulseAudio or the native
+  macOS source, which uses ScreenCaptureKit on macOS 13 through 14.1.
 
 Selection modes: ``system_default`` binds libobs' ``"default"`` device sentinel,
 ``device`` binds the named ``device_id``, and ``none`` removes the capture. The
@@ -38,10 +37,12 @@ entries are dropped because ``system_default`` already expresses "the default".
 from __future__ import annotations
 
 import logging
+import sys
 from dataclasses import dataclass
 from typing import Any
 
-from solin.core.media.obs_runtime import RECORDING_AUDIO_MIXERS
+from solin.core.media.obs_runtime import RECORDING_AUDIO_MIXERS, ObsRuntime
+from solin.core.scenes.macos_recording_permissions import microphone_access
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +52,11 @@ _DEFAULT_DEVICE_ID = "default"
 _SYNTHETIC_DEVICE_IDS = frozenset({"default", "__custom__"})
 # Warning surfaced when a selected device is missing or its capture won't start.
 _DEVICE_UNAVAILABLE = "device_unavailable"
+_PERMISSION_DENIED = "permission_denied"
+_CAPTURE_PENDING = "capture_pending"
+_DEVICE_RECOVERING = "device_recovering"
+_MACOS_MICROPHONE = "coreaudio_input_capture"
+_MACOS_SYSTEM_AUDIO = "solin_macos_output_capture"
 # Client-side caps mirrored so we never overflow the wire contract.
 _MAX_DEVICES = 64
 _MAX_DEVICE_ID = 1024
@@ -77,16 +83,14 @@ class _CaptureSpec:
     kinds: tuple[str, ...]
 
 
-# Kind preference is platform-ordered: the Windows kind first, then Linux, then
-# an ALSA fallback. Only registered kinds are ever used (see _resolve_kind), so
-# listing all platforms here is harmless and keeps the module platform-neutral.
+# Only registered kinds participate. On Linux, PulseAudio takes precedence over ALSA.
 _MICROPHONE = _CaptureSpec(
     direction="input",
-    kinds=("wasapi_input_capture", "pulse_input_capture", "alsa_input_capture"),
+    kinds=("wasapi_input_capture", "pulse_input_capture", "alsa_input_capture", _MACOS_MICROPHONE),
 )
 _SYSTEM_AUDIO = _CaptureSpec(
     direction="output",
-    kinds=("wasapi_output_capture", "pulse_output_capture"),
+    kinds=("wasapi_output_capture", "pulse_output_capture", _MACOS_SYSTEM_AUDIO),
 )
 
 
@@ -231,16 +235,23 @@ class LibobsAudioMixer:
             registered = set()
         kind = self._resolve_kind(spec, registered)
         if kind is None:
-            self._teardown_slot(state)  # this capture direction is unavailable here
-            return _DEVICE_UNAVAILABLE if mode == "device" else ""
+            self._teardown_slot(state)
+            return _DEVICE_UNAVAILABLE if mode == "device" or sys.platform == "darwin" else ""
+
+        if kind == _MACOS_MICROPHONE and microphone_access() != "granted":
+            self._teardown_slot(state)
+            return _PERMISSION_DENIED
 
         warning = ""
-        if mode == "device" and not self._device_exists(kind, device_id):
+        # The macOS backend resolves the UID itself on its bounded startup path.
+        if kind != _MACOS_SYSTEM_AUDIO and mode == "device" and not self._device_exists(kind, device_id):
             warning = _DEVICE_UNAVAILABLE  # selected device is gone; bind anyway (silence)
 
         signature = (kind, device_id)
         if state.source is not None and state.signature == signature:
-            return warning  # already bound to exactly this device — avoid an audio glitch
+            if kind == _MACOS_SYSTEM_AUDIO:
+                return self._macos_capture_warning(self._macos_capture_status(state.source))
+            return warning
 
         self._teardown_slot(state)
         ob = self._runtime.ob
@@ -254,35 +265,46 @@ class LibobsAudioMixer:
         if source is None:
             return _DEVICE_UNAVAILABLE
 
-        try:
-            # Recording track only: track 6 belongs to the hosted-meeting mix. libobs'
-            # monitoring deduplication silences monitored sources on every track an
-            # output capture shares, so a capture on track 6 would mute media that
-            # the meeting mix routes there.
-            source.audio_mixers = RECORDING_AUDIO_MIXERS
-        except Exception:  # noqa: BLE001 - libobs boundary
-            log.warning("could not set the %s mixer tracks", kind, exc_info=True)
+        if kind == _MACOS_SYSTEM_AUDIO:
+            status = self._macos_capture_status(source)
+            warning = self._macos_capture_warning(status)
+            if status not in ("", _CAPTURE_PENDING, _DEVICE_RECOVERING):
+                self._release_capture(source, kind)
+                return warning
 
         channel: int | None = None
         try:
+            # Keep capture off the hosted-meeting track. OBS monitoring
+            # deduplicates monitored sources on tracks shared with output capture.
+            source.audio_mixers = RECORDING_AUDIO_MIXERS
             channel = self._runtime.acquire_channel()
             self._runtime.set_channel_source(channel, source)
         except Exception:  # noqa: BLE001 - channel routing boundary
             log.warning("could not route %s onto an output channel", kind, exc_info=True)
-            if channel is not None:  # release the reservation we just took
-                try:
-                    self._runtime.release_channel(channel)
-                except Exception:  # noqa: BLE001 - best-effort cleanup
-                    log.debug("audio channel release errored", exc_info=True)
-            try:
-                source.release()
-            except Exception:  # noqa: BLE001 - best-effort cleanup
-                log.debug("audio source release errored", exc_info=True)
+            self._release_capture(source, kind, channel)
             return _DEVICE_UNAVAILABLE
         state.source = source
         state.channel = channel
         state.signature = signature
         return warning
+
+    def system_audio_warning(self) -> str | None:
+        state = self._system_audio
+        if state.source is None or state.signature is None or state.signature[0] != _MACOS_SYSTEM_AUDIO:
+            return None
+        return self._macos_capture_warning(self._macos_capture_status(state.source))
+
+    @staticmethod
+    def _macos_capture_status(source: Any) -> str:
+        try:
+            return ObsRuntime.recording_audio_capture_status(source)
+        except Exception:  # noqa: BLE001 - native source properties boundary
+            log.warning("could not read macOS capture status", exc_info=True)
+        return _DEVICE_UNAVAILABLE
+
+    @staticmethod
+    def _macos_capture_warning(status: str) -> str:
+        return _DEVICE_UNAVAILABLE if status == _DEVICE_RECOVERING else status
 
     def _device_exists(self, kind: str, device_id: str) -> bool:
         if device_id == _DEFAULT_DEVICE_ID:
@@ -294,24 +316,27 @@ class LibobsAudioMixer:
             return True
 
     def _teardown_slot(self, state: _SlotState) -> None:
-        source, channel = state.source, state.channel
+        source, channel, signature = state.source, state.channel, state.signature
         state.source = None
         state.channel = None
         state.signature = None
-        if source is None:
-            return
-        if channel is not None:
+        if source is not None:
+            self._release_capture(source, signature[0] if signature else "", channel)
+
+    def _release_capture(self, source: Any, kind: str, channel: int | None = None) -> None:
+        if kind == _MACOS_SYSTEM_AUDIO:
             try:
-                self._runtime.set_channel_source(channel, None)
-            except Exception:  # noqa: BLE001 - channel boundary
-                log.debug("audio channel clear errored", exc_info=True)
+                self._runtime.stop_recording_audio_capture(source)
+            except Exception:  # noqa: BLE001 - native source boundary
+                log.warning("could not stop macOS audio capture", exc_info=True)
+        if channel is not None:
             try:
                 self._runtime.release_channel(channel)
             except Exception:  # noqa: BLE001 - channel boundary
                 log.debug("audio channel release errored", exc_info=True)
         try:
             source.release()
-        except Exception:  # noqa: BLE001 - libobs boundary
+        except Exception:  # noqa: BLE001 - best-effort cleanup
             log.debug("audio source release errored", exc_info=True)
 
     def clear(self) -> None:

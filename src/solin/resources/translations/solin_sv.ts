@@ -8405,8 +8405,8 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Inkluderar ljud från alla appar som använder den valda utgången.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Inkluderar ljud från Solin och andra appar.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14368,6 +14368,10 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <source>{location} · Timer</source>
         <translation>{location} · Räknare</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Väntar på behörighet för mikrofonen…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15168,6 +15172,38 @@ Stoppa projiceringen och försök igen.</translation>
     <message>
         <source>Controller D-pad right</source>
         <translation>Styrkors på handkontrollen: höger</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="18"/>
+        <source>The selected microphone is unavailable. Recording silence.</source>
+        <translation>Den valda mikrofonen är inte tillgänglig. Den här källan spelas in utan ljud.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="21"/>
+        <source>The selected system audio output is unavailable. Recording silence.</source>
+        <translation>Den valda utgången för systemljud är inte tillgänglig. Den här källan spelas in utan ljud.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Tillåt Solin att använda mikrofonen i Systeminställningar och starta inspelningen igen.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Tillåt Solin att spela in systemljud i Systeminställningar och starta inspelningen igen.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Väntar på systemljud…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Väntar på behörighet för mikrofonen…</translation>
     </message>
 </context>
 </TS>

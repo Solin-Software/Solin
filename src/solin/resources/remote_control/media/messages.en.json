@@ -146,6 +146,7 @@
   "scenes.confirmStop": "Stop recording and turn off",
   "scenes.recordingUnavailable": "Recording is unavailable",
   "scenes.recordingStarting": "Starting recording…",
+  "scenes.recordingAwaitingMicrophone": "Waiting for microphone permission…",
   "scenes.recordingActive": "Recording",
   "scenes.recordingStopping": "Finishing recording…",
   "scenes.recordingFailed": "Recording failed",

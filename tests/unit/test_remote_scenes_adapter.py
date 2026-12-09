@@ -51,6 +51,11 @@ class _Recorder(QObject):
         return Future()
 
     def stop(self) -> Future:
+        if self.state.waiting_for_microphone_access:
+            self.transition(ProgramRecordingState())
+            completed = Future()
+            completed.set_result(None)
+            return completed
         self.transition(replace(self.state, status=ProgramRecordingStatus.STOPPING))
         return Future()
 
@@ -162,3 +167,35 @@ def test_recording_commands_and_camera_shutdown_respect_desktop_state(scene_remo
     )
     assert _send(operations, "set_virtual_camera", enabled=False, confirmStop=True) is None
     assert not runtime.program_output_enabled
+
+
+def test_remote_stop_cancels_only_the_current_microphone_wait(scene_remote):
+    operations, _runtime, recorder = scene_remote
+    waiting = ProgramRecordingState(
+        status=ProgramRecordingStatus.STARTING,
+        active_config=SceneRecordingConfig(),
+        waiting_for_microphone_access=True,
+    )
+    recorder.transition(waiting)
+    wait_until(
+        lambda: operations.state.snapshot().recording.status == "starting",
+        description="waiting for microphone access",
+    )
+    snapshot = operations.state.snapshot()
+    assert snapshot.recording.can_stop
+    assert not snapshot.recording.can_start
+
+    recorder.transition(
+        replace(waiting, waiting_for_microphone_access=False, output_path=Path("capture.mp4"))
+    )
+    error = _send(operations, "stop_recording", snapshot=snapshot)
+    assert error.code is CommandErrorCode.SCENES_STALE
+    assert _send(operations, "stop_recording").code is CommandErrorCode.BLOCKED
+
+    recorder.transition(waiting)
+    wait_until(
+        lambda: operations.state.snapshot().recording.can_stop,
+        description="stop is available during the microphone wait",
+    )
+    assert _send(operations, "stop_recording") is None
+    assert operations.state.snapshot().recording.status == "idle"

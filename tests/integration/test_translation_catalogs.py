@@ -7,6 +7,7 @@ from PySide6.QtCore import QCoreApplication, QTranslator
 
 from solin.core.foundation.resources import application_translation_root
 from solin.core.i18n.media_placement import translate_media_placement
+from solin.ui.scene_recording_status import scene_recording_audio_warning
 from tests._translation_catalog import catalog_translation
 
 
@@ -21,6 +22,20 @@ def test_all_declared_languages_have_loadable_catalogs(compiled_translation_cata
         translator = QTranslator()
         assert translator.load(str(catalog)), catalog.name
         assert not translator.isEmpty(), catalog.name
+
+
+def test_recording_device_warnings_are_available_in_every_runtime_catalog(
+    compiled_translation_catalogs: Path,
+) -> None:
+    warnings = (
+        scene_recording_audio_warning("microphone_device_unavailable", "microphone"),
+        scene_recording_audio_warning("system_audio_device_unavailable", "system_audio"),
+    )
+    for catalog in sorted(compiled_translation_catalogs.glob("solin_*.qm")):
+        translator = QTranslator()
+        assert translator.load(str(catalog)), catalog.name
+        for warning in warnings:
+            assert translator.translate("SceneRecordingStatus", warning), (catalog.name, warning)
 
 
 @pytest.mark.parametrize(

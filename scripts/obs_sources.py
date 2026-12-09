@@ -7,9 +7,11 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import subprocess
 import tempfile
 import urllib.request
+from collections.abc import Iterator
 
 OBS_VERSION = "33.0.0"
 SOURCE_URL = f"https://codeload.github.com/obsproject/obs-studio/tar.gz/refs/tags/{OBS_VERSION}"
@@ -53,8 +55,26 @@ def patch_series(directory: Path) -> list[dict]:
     return entries
 
 
-def apply_patches(sources: Path, directory: Path) -> None:
-    """Apply explicit unified diffs, rejecting any upstream context mismatch."""
+def _patch_inputs(directory: Path) -> Iterator[tuple[dict, bytes]]:
+    # A FIFO must not block on open while we determine the opened file's type.
+    read_flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    for entry in patch_series(directory):
+        try:
+            descriptor = os.open(directory / entry["file"], read_flags)
+            try:
+                if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                    raise ObsSourceError(f"OBS patch must be a regular file: {entry['file']}")
+                with open(descriptor, "rb", closefd=False) as patch:
+                    content = patch.read()
+            finally:
+                os.close(descriptor)
+        except OSError as error:
+            raise ObsSourceError(f"Could not read OBS patch: {entry['file']}") from error
+        yield {**entry, "sha256": hashlib.sha256(content).hexdigest()}, content
+
+
+def apply_patches(sources: Path, directory: Path) -> list[dict]:
+    """Apply ordered diffs and report the exact bytes given to Git."""
     git = shutil.which("git")
     if git is None:
         raise ObsSourceError("Git is required to apply the audited OBS patches")
@@ -64,31 +84,29 @@ def apply_patches(sources: Path, directory: Path) -> None:
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         environment.pop(name, None)
     environment["GIT_CEILING_DIRECTORIES"] = str(sources.resolve().parent)
-    for entry in patch_series(directory):
-        patch = directory / entry["file"]
-        if not patch.is_file():
-            raise ObsSourceError(f"Missing OBS patch: {entry['file']}")
+    applied = []
+    for receipt, content in _patch_inputs(directory):
         command = [git, "apply", "--no-index", "--whitespace=nowarn"]
         for flags in (["--check"], []):
             result = subprocess.run(
-                [*command, *flags, str(patch.resolve())],
+                [*command, *flags, "-"],
                 cwd=sources,
                 capture_output=True,
-                text=True,
+                input=content,
                 check=False,
                 env=environment,
             )
             if result.returncode:
                 raise ObsSourceError(
-                    f"OBS patch {entry['file']} no longer applies: {result.stderr.strip()}"
+                    f"OBS patch {receipt['file']} no longer applies: "
+                    f"{result.stderr.decode(errors='replace').strip()}"
                 )
+        applied.append(receipt)
+    return applied
 
 
 def patch_receipts(directory: Path) -> list[dict]:
-    return [
-        {**entry, "sha256": hashlib.sha256((directory / entry["file"]).read_bytes()).hexdigest()}
-        for entry in patch_series(directory)
-    ]
+    return [receipt for receipt, _ in _patch_inputs(directory)]
 
 
 def download_sources(cache: Path) -> Path:

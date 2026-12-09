@@ -205,6 +205,7 @@ Item {
                 objectName: "scenesProgramRecordingButton"
                 visible: root.bridge && root.bridge.recordingAvailable
                 status: root.bridge ? root.bridge.recordingStatus : "idle"
+                waitingForMicrophone: root.bridge && root.bridge.recordingWaitingForMicrophone
                 canToggle: root.bridge && root.bridge.recordingCanToggle
                 unavailableReason: root.bridge
                     ? root.bridge.recordingToggleUnavailableReason : ""
@@ -1546,6 +1547,7 @@ Item {
         id: button
         property string status: "idle"
         property bool canToggle: false
+        property bool waitingForMicrophone: false
         property string unavailableReason: ""
         property int clockTick: 0
         signal toggleRequested()
@@ -1555,7 +1557,9 @@ Item {
         readonly property bool active: status === "starting"
             || status === "recording" || status === "stopping"
         readonly property bool transitioning: status === "starting" || status === "stopping"
-        readonly property string actionLabel: status === "recording"
+        readonly property string actionLabel: waitingForMicrophone
+            ? qsTr("Cancel")
+            : status === "recording"
             ? qsTr("Stop recording")
             : status === "failed" ? qsTr("Try recording again")
             : status === "starting" ? qsTr("Starting recording…")
@@ -1588,7 +1592,7 @@ Item {
         Timer {
             interval: 1000
             repeat: true
-            running: button.active
+            running: button.status === "recording"
             onTriggered: button.clockTick += 1
         }
 
@@ -1606,7 +1610,8 @@ Item {
                         width: 14
                         height: 14
                         source: "image://sceneicons/"
-                            + (button.status === "recording" ? "record-stop" : "record")
+                            + (button.waitingForMicrophone || button.status === "recording"
+                                ? "record-stop" : "record")
                             + "/16/" + root.iconHex(root.danger)
                     }
                     Text {
@@ -1614,6 +1619,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: button.status === "recording"
                             ? "REC " + button.elapsedText()
+                            : button.waitingForMicrophone ? button.actionLabel
                             : button.status === "starting" ? qsTr("Starting…")
                             : button.status === "stopping" ? qsTr("Finishing…")
                             : button.status === "failed" ? qsTr("Retry")
@@ -1631,7 +1637,8 @@ Item {
                     cursorShape: button.canToggle ? Qt.PointingHandCursor : Qt.ArrowCursor
                     Accessible.role: Accessible.Button
                     Accessible.name: button.actionLabel
-                    Accessible.description: button.unavailableReason
+                    Accessible.description: button.waitingForMicrophone
+                        ? root.bridge.recordingStatusLabel : button.unavailableReason
                     onClicked: if (button.canToggle) button.toggleRequested()
                     Keys.onSpacePressed: if (button.canToggle) button.toggleRequested()
                     Keys.onReturnPressed: if (button.canToggle) button.toggleRequested()
@@ -1640,8 +1647,9 @@ Item {
                     && (!button.expanded || button.transitioning
                         || button.unavailableReason.length > 0)
                 ToolTip.text: button.actionLabel
-                    + (button.unavailableReason.length > 0
-                        ? "\n" + button.unavailableReason : "")
+                    + (button.waitingForMicrophone ? "\n" + root.bridge.recordingStatusLabel
+                        : button.unavailableReason.length > 0
+                            ? "\n" + button.unavailableReason : "")
             }
             Rectangle {
                 Layout.preferredWidth: 25

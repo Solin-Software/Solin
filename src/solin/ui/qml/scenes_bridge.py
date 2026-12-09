@@ -116,6 +116,7 @@ from solin.ui.scene_output_status import scene_output_state_label
 from solin.ui.scene_recording_status import (
     scene_recording_audio_warning,
     scene_recording_error_summary,
+    scene_recording_microphone_access_pending,
 )
 
 
@@ -548,11 +549,15 @@ class ScenesBridge(QObject):
         return bool(self._recording and self._recording.busy)
 
     @Property(bool, notify=changed)
+    def recordingWaitingForMicrophone(self) -> bool:
+        return bool(self._recording and self._recording.state.waiting_for_microphone_access)
+
+    @Property(bool, notify=changed)
     def recordingCanToggle(self) -> bool:
         if self._recording is None:
             return False
         status = self._recording.state.status
-        return status is ProgramRecordingStatus.RECORDING or (
+        return self._recording.state.can_stop or (
             self._controller.engine_ready
             and self._recording.supported
             and status in {
@@ -586,6 +591,8 @@ class ScenesBridge(QObject):
 
     @Property(str, notify=changed)
     def recordingStatusLabel(self) -> str:
+        if self.recordingWaitingForMicrophone:
+            return scene_recording_microphone_access_pending()
         if self._recording is not None and not self._recording.supported:
             return self.tr("Recording is unavailable")
         labels = {

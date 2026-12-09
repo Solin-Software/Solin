@@ -8431,8 +8431,8 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Inclui sons de todos os aplicativos que usam a saída selecionada.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Inclui o som do Solin e de outros aplicativos.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -14402,6 +14402,10 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <source>{location} · Timer</source>
         <translation>{location} · Cronômetro</translation>
     </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Aguardando permissão para usar o microfone…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -15202,6 +15206,38 @@ Pare a projeção e tente novamente.</translation>
     <message>
         <source>Preview unavailable</source>
         <translation>Prévia indisponível</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="18"/>
+        <source>The selected microphone is unavailable. Recording silence.</source>
+        <translation>O microfone selecionado está indisponível. Esta fonte será gravada sem som.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="21"/>
+        <source>The selected system audio output is unavailable. Recording silence.</source>
+        <translation>A saída de áudio do sistema selecionada está indisponível. Esta fonte será gravada sem som.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Permita que o Solin use o microfone nos Ajustes do Sistema e inicie a gravação novamente.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Permita que o Solin grave o áudio do sistema nos Ajustes do Sistema e inicie a gravação novamente.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Aguardando o áudio do sistema…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Aguardando permissão para usar o microfone…</translation>
     </message>
 </context>
 </TS>

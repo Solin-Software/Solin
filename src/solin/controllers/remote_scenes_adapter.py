@@ -172,7 +172,7 @@ class RemoteScenesAdapter(QObject):
                 can_start=(
                     routing_ready and camera_enabled and recording.supported and not state.busy
                 ),
-                can_stop=state.status is ProgramRecordingStatus.RECORDING,
+                can_stop=state.can_stop,
                 started_at_epoch_ms=(
                     None
                     if state.started_at_monotonic is None or not state.busy
@@ -258,7 +258,11 @@ class RemoteScenesAdapter(QObject):
             return CommandError(
                 CommandErrorCode.BLOCKED, "The virtual camera cannot be changed now."
             )
-        if not command.enabled and snapshot.recording.can_stop and not command.confirm_stop:
+        if (
+            not command.enabled
+            and snapshot.recording.status == ProgramRecordingStatus.RECORDING.value
+            and not command.confirm_stop
+        ):
             return CommandError(CommandErrorCode.BLOCKED, "Confirm before stopping the recording.")
         self._runtime.set_output_enabled(BusId.VIRTUAL_CAMERA, command.enabled)
         return None

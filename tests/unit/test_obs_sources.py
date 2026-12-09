@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import subprocess
+import sys
 
 import pytest
 
@@ -55,6 +57,52 @@ def patch_project(tmp_path):
 def test_unified_patch_applies_to_the_expected_upstream_context(patch_project):
     sources, _patches = patch_project
     sources_build.apply_patches(sources, _patches)
+    assert (sources / "media.c").read_text() == "corrected\n"
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="requires a POSIX FIFO")
+def test_patch_readers_reject_a_fifo_without_waiting_for_a_writer(patch_project):
+    sources, patches = patch_project
+    patch = patches / "fix.patch"
+    patch.unlink()
+    os.mkfifo(patch)
+    child = subprocess.run(
+        [sys.executable, "-c", """
+import sys
+from pathlib import Path
+from scripts import obs_sources
+
+sources, patches = map(Path, sys.argv[1:])
+for consume in (lambda: obs_sources.apply_patches(sources, patches),
+                lambda: obs_sources.patch_receipts(patches)):
+    try:
+        consume()
+    except obs_sources.ObsSourceError as error:
+        assert "fix.patch" in str(error)
+    else:
+        raise AssertionError("patch reader accepted a FIFO")
+""", str(sources), str(patches)],
+        capture_output=True, text=True, timeout=5, check=False,
+    )
+    assert child.returncode == 0, child.stderr
+    assert (sources / "media.c").read_text() == "old\n"
+
+
+def test_patch_edit_during_git_check_cannot_change_the_applied_bytes_or_receipt(patch_project, monkeypatch):
+    sources, patches = patch_project
+    patch = patches / "fix.patch"
+    expected_receipts = sources_build.patch_receipts(patches)
+    run = subprocess.run
+
+    def edit_after_check(command, **kwargs):
+        result = run(command, **kwargs)
+        if "--check" in command:
+            patch.write_text(patch.read_text().replace("+corrected", "+edited"))
+        return result
+
+    monkeypatch.setattr(sources_build.subprocess, "run", edit_after_check)
+
+    assert sources_build.apply_patches(sources, patches) == expected_receipts
     assert (sources / "media.c").read_text() == "corrected\n"
 
 
