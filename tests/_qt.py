@@ -61,20 +61,40 @@ def wait_for_geometry(widget: QWidget, *, size: QSize) -> None:
     wait_until(matches, description=diagnostic)
 
 
-def _cocoa_window_exposed(widget: QWidget) -> bool:
+def _cocoa_window(widget: QWidget):
     from ctypes import c_void_p
 
-    import AppKit
     import objc
 
     # Read the existing NSView without promoting an alien QWidget to native.
     handle = int(widget.internalWinId())
     assert handle, "Visible Cocoa widget has no native view"
     view = objc.objc_object(c_void_p=c_void_p(handle))
-    window = view.window()
+    return view.window()
+
+
+def _cocoa_window_exposed(widget: QWidget) -> bool:
+    import AppKit
+
+    window = _cocoa_window(widget)
     return window is not None and bool(
         window.isVisible() and window.occlusionState() & AppKit.NSWindowOcclusionStateVisible
     )
+
+
+def wait_for_cocoa_minimization(widget: QWidget, *, minimized: bool) -> None:
+    if QGuiApplication.platformName() != "cocoa":
+        return
+
+    def settled() -> bool:
+        window = _cocoa_window(widget)
+        return window is not None and (
+            window.isMiniaturized() if minimized else _cocoa_window_exposed(widget)
+        )
+
+    # QWidget reports its requested state before the Cocoa transition finishes.
+    transition = "miniaturization" if minimized else "window exposure"
+    wait_until(settled, description=f"native Cocoa {transition}")
 
 
 def show_and_activate(widget: QWidget, *, size: QSize | None = None) -> None:

@@ -181,6 +181,13 @@ class NativeVideoSurface(QWidget):
             self._cocoa_presenter = CocoaSurfacePresenterController(self)
         return self._cocoa_presenter.endpoint
 
+    def recover_surface_connection(self, endpoint: str) -> bool:
+        return self._cocoa_presenter is not None and self._cocoa_presenter.recover_disconnection(endpoint)
+
+    def renew_surface_recovery(self, *, exhausted_only: bool = False) -> None:
+        if self._cocoa_presenter is not None:
+            self._cocoa_presenter.renew_recovery_budget(exhausted_only=exhausted_only)
+
     def hideEvent(self, event) -> None:
         self._geometry_timer.stop()
         if self._cocoa_presenter is not None:

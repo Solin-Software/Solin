@@ -7,12 +7,8 @@ process — ``pylibobs`` ``Display.from_window`` binds to the server-global wind
 handle (X11 ``Window`` XID / Win32 ``HWND``); on X11 it opens its own connection
 to ``$DISPLAY``.
 
-Each target is routed to exactly one thing, in precedence order: a ``scene_id``
-renders that one scene directly on the GPU (the editor's preview surface); a
-target on the projection bus renders the projection transition
-(:class:`~solin.core.scenes.libobs_projection_route.LibobsProjectionRoute`), which
-is independent of the program; a program target renders the composited main texture
-(the program that also feeds the virtual camera and the recording).
+Targets render an explicit editor scene, the player preview, the projection
+transition, or the composited Program texture.
 
 Thread-safety: draw callbacks run on libobs' graphics thread while ``hydrate``
 rebuilds the scene graph on the handler thread. A per-scene callback resolves and
@@ -26,29 +22,23 @@ import logging
 import threading
 from typing import Any, Callable
 
-from solin.core.scenes.model import BusId
+from .ipc_protocol import require_non_negative_int
+from .libobs_surface_output import LibobsSurfaceOutput, SurfaceBindingIdentity
+from .libobs_window_target import (
+    PreviewWindowBinding,
+    WindowRenderRoute,
+    WindowRenderSelection,
+    WindowTargetError,
+    WindowViewport,
+    window_render_route,
+    window_target_id,
+)
 
 log = logging.getLogger(__name__)
 
 # Opaque black for the letterbox bars outside the rendered canvas.
 _BACKGROUND_COLOR = 0xFF000000
 
-# What a window shows. Precedence when routing a target: an explicit scene wins
-# (the editor's direct-GPU surface), then an explicit delivery output.
-_ROUTE_PROGRAM = "program"
-_ROUTE_PROJECTION = "projection"
-_ROUTE_SCENE = "scene"
-
-
-def _route_for(target: dict, scene_id: str) -> str:
-    if scene_id:
-        return _ROUTE_SCENE
-    bus_id = target.get("bus_id")
-    if bus_id == BusId.MEDIA_WINDOWS.value:
-        return _ROUTE_PROJECTION
-    if bus_id == BusId.VIRTUAL_CAMERA.value:
-        return _ROUTE_PROGRAM
-    raise ValueError("Window target requires an explicit delivery bus or scene")
 
 # A display factory yields a Display-like object exposing add_draw_callback /
 # resize / release. Injected so the manager is testable without pylibobs.
@@ -68,27 +58,31 @@ class LibobsWindowOutput:
         self._runtime = runtime
         self._display_factory = display_factory or _default_display_factory
         self._displays: dict[int, Any] = {}
-        self._sizes: dict[int, tuple[int, int]] = {}
-        self._scene_ids: dict[int, str] = {}  # handle → scene to render ("" = none)
-        # handle → which output this window shows. Replaced wholesale (an atomic
-        # attribute store) so the draw callback can read it without a lock.
-        self._routes: dict[int, str] = {}
+        self._viewports: dict[int, WindowViewport] = {}
+        # Replaced wholesale so the draw callback can read it without a lock.
+        self._routes: dict[int, WindowRenderSelection] = {}
+        self._preview_bindings: frozenset[PreviewWindowBinding] = frozenset()
         self._scene_resolver: Callable[[str], Any] | None = None
         self._projection_resolver: Callable[[], Any] | None = None
+        self._media_preview_resolver: Callable[[int, int], Any] | None = None
         self._lock = threading.RLock()
-        self._surfaces: Any = None
+        self._surfaces: LibobsSurfaceOutput | None = None
 
     @property
     def handles(self) -> tuple[int, ...]:
         return tuple(self._displays)
 
     @property
-    def render_targets(self) -> tuple[tuple[str, str], ...]:
+    def render_targets(self) -> tuple[WindowRenderSelection, ...]:
         """Live display routes, read without blocking the graphics thread."""
-        routes = self._routes
-        scenes = self._scene_ids
-        native = tuple((route, scenes.get(handle, "")) for handle, route in routes.items())
+        native = tuple(self._routes.values())
         return native + (self._surfaces.render_targets if self._surfaces is not None else ())
+
+    @property
+    def preview_bindings(self) -> frozenset[PreviewWindowBinding]:
+        bindings = self._preview_bindings
+        surfaces = self._surfaces
+        return bindings | surfaces.preview_bindings if surfaces is not None else bindings
 
     @property
     def hydrate_lock(self) -> "threading.RLock":
@@ -106,67 +100,103 @@ class LibobsWindowOutput:
         with self._lock:
             self._scene_resolver = resolver
 
+    def set_media_preview_resolver(self, resolver: Callable[[int, int], Any]) -> None:
+        with self._lock:
+            self._media_preview_resolver = resolver
+
     def set_targets(self, targets: list) -> None:
         """Reconcile the live displays against the requested window targets."""
-        surface_targets = [target for target in targets
-                           if isinstance(target, dict) and target.get("surface_endpoint")]
-        if surface_targets and self._surfaces is None:
-            from .libobs_surface_output import LibobsSurfaceOutput
-
-            self._surfaces = LibobsSurfaceOutput(self._runtime, self._lock, self._surface_source)
-        if self._surfaces is not None:
-            self._surfaces.set_targets(surface_targets)
         canvas = self._runtime.video
-        wanted: dict[int, tuple[int, int, str, str]] = {}
+        wanted: dict[
+            int, tuple[str | None, WindowViewport, tuple[int, int], WindowRenderSelection, int]
+        ] = {}
+        surface_targets: list[dict] = []
+        failures: list[str | None] = []
         for target in targets:
             if not isinstance(target, dict) or not target.get("visible", True):
                 continue
             if target.get("surface_endpoint"):
+                surface_targets.append(target)
                 continue
-            handle = int(target.get("native_handle") or 0)
-            if not handle:
+            target_id = window_target_id(target)
+            try:
+                handle = int(target.get("native_handle") or 0)
+                if not handle:
+                    continue
+                selection = window_render_route(target)
+                viewport = WindowViewport.from_target(target, (1, 1))
+                binding_id = (
+                    require_non_negative_int(target.get("surface_binding_id", 0), "preview binding id")
+                    if selection[0] is WindowRenderRoute.PREVIEW else 0
+                )
+                size = viewport.pixel_size
+            except (TypeError, ValueError, OverflowError):
+                failures.append(target_id)
                 continue
-            dpr = float(target.get("device_pixel_ratio", 1.0) or 1.0)
-            width = max(1, round(int(target.get("width", 1)) * dpr))
-            height = max(1, round(int(target.get("height", 1)) * dpr))
-            scene_id = str(target.get("scene_id", "") or "")
-            wanted[handle] = (width, height, scene_id, _route_for(target, scene_id))
+            wanted[handle] = target_id, viewport, size, selection, binding_id
+
+        unbound = failures.copy()
+        if surface_targets and self._surfaces is None:
+            self._surfaces = LibobsSurfaceOutput(
+                self._runtime, self._lock, self._resolve_source,
+                preview_resolver=self._resolve_media_preview,
+            )
+        if self._surfaces is not None:
+            try:
+                self._surfaces.set_targets(surface_targets)
+            except WindowTargetError as error:
+                failures.extend(error.target_ids or (None,))
+                unbound.extend(error.unbound_target_ids)
 
         with self._lock:
             for handle in list(self._displays):
                 if handle not in wanted:
                     self._release_one(handle)
 
-            routes = dict(self._routes)
-            for handle, (width, height, scene_id, route) in wanted.items():
-                self._scene_ids[handle] = scene_id  # picked up live by the draw callback
-                routes[handle] = route
+            routes: dict[int, WindowRenderSelection] = {}
+            preview_bindings: set[PreviewWindowBinding] = set()
+            for handle, (target_id, viewport, size, selection, binding_id) in wanted.items():
                 display = self._displays.get(handle)
+                width, height = size
                 if display is None:
-                    self._create(handle, width, height, canvas)
-                elif self._sizes.get(handle) != (width, height):
-                    try:
-                        display.resize(width, height)
-                        self._sizes[handle] = (width, height)
-                    except Exception:  # noqa: BLE001 - libobs boundary
-                        log.warning("libobs display resize failed for handle %d", handle, exc_info=True)
+                    if not self._create(handle, width, height, canvas):
+                        failures.append(target_id)
+                        unbound.append(target_id)
+                        continue
+                else:
+                    previous = self._viewports[handle]
+                    if previous != viewport and previous.pixel_size != size:
+                        try:
+                            display.resize(width, height)
+                        except Exception:  # noqa: BLE001 - libobs boundary
+                            failures.append(target_id)
+                            log.warning("libobs display resize failed for handle %d", handle, exc_info=True)
+                            viewport = previous
+                self._viewports[handle] = viewport
+                routes[handle] = selection
+                if selection[0] is WindowRenderRoute.PREVIEW:
+                    preview_bindings.add(viewport.preview_binding(binding_id))
             # One store, so a draw callback never sees a half-updated map.
-            self._routes = {
-                handle: routes[handle] for handle in wanted if handle in self._displays
-            }
+            self._routes = routes
+            self._preview_bindings = frozenset(preview_bindings)
+        if failures:
+            raise WindowTargetError(tuple(failures), unbound_target_ids=tuple(unbound))
 
-    def _surface_source(self, target: dict) -> Any:
-        scene_id = target.get("scene_id")
-        if scene_id:
+    def _resolve_source(self, route: WindowRenderRoute, scene_id: str) -> Any:
+        if route is WindowRenderRoute.SCENE:
             return self._scene_resolver(scene_id) if self._scene_resolver is not None else None
         return self._projection_resolver() if self._projection_resolver is not None else None
 
-    def _create(self, handle: int, width: int, height: int, canvas: Any) -> None:
+    def _resolve_media_preview(self, width: int, height: int) -> Any:
+        resolver = self._media_preview_resolver
+        return resolver(width, height) if resolver is not None else None
+
+    def _create(self, handle: int, width: int, height: int, canvas: Any) -> bool:
         try:
             display = self._display_factory(handle, width, height, _BACKGROUND_COLOR)
         except Exception:  # noqa: BLE001 - a bad handle must not crash the engine
             log.warning("Could not create a libobs display for window handle %d", handle, exc_info=True)
-            return
+            return False
         canvas_w, canvas_h = canvas.width, canvas.height
 
         def _draw(display_cx: int, display_cy: int) -> None:
@@ -182,35 +212,39 @@ class LibobsWindowOutput:
                 render_source_letterboxed,
             )
 
-            route = self._routes.get(handle)
-            if route is None:
+            selection = self._routes.get(handle)
+            if selection is None:
                 return
-            if route == _ROUTE_PROGRAM:
+            route, scene_id = selection
+            if route is WindowRenderRoute.PROGRAM:
                 # The main texture is owned by libobs and always valid: no lock.
                 render_main_texture_letterboxed(canvas_w, canvas_h, display_cx, display_cy)
                 return
-            if route == _ROUTE_PROJECTION:
+            if route is WindowRenderRoute.PROJECTION:
                 # The projection transition is created once and released only at
                 # shutdown, so its pointer can be read without the lock too.
-                resolver = self._projection_resolver
-                pointer = resolver() if resolver is not None else None
                 render_source_letterboxed(
-                    pointer, canvas_w, canvas_h, display_cx, display_cy)
+                    self._resolve_source(route, scene_id), canvas_w, canvas_h, display_cx, display_cy,
+                )
                 return
-            # A per-scene route renders a *borrowed* scene source that a concurrent
-            # rebuild may release, so it needs the lock — non-blockingly. When the
-            # lock is busy we render NOTHING rather than falling back to the main
-            # texture: that fallback would flash the program (camera and all) onto
-            # a screen that is deliberately showing something else.
+            # These routes render a borrowed scene source that a concurrent
+            # rebuild may release. Skip this frame if graph publication is in flight.
             if self._lock.acquire(blocking=False):
                 try:
-                    scene_id = self._scene_ids.get(handle, "")
-                    resolver = self._scene_resolver
-                    if scene_id and resolver is not None:
-                        source = resolver(scene_id)
-                        render_source_letterboxed(
-                            getattr(source, "_ptr", None) if source is not None else None,
-                            canvas_w, canvas_h, display_cx, display_cy)
+                    selection = self._routes.get(handle)
+                    if selection is None:
+                        return
+                    render_w, render_h = canvas_w, canvas_h
+                    if selection[0] is WindowRenderRoute.PREVIEW:
+                        render_w, render_h = display_cx, display_cy
+                        source = self._resolve_media_preview(render_w, render_h)
+                    elif selection[0] is WindowRenderRoute.SCENE:
+                        source = self._resolve_source(*selection)
+                    else:
+                        return
+                    render_source_letterboxed(
+                        getattr(source, "_ptr", None), render_w, render_h, display_cx, display_cy,
+                    )
                 finally:
                     self._lock.release()
 
@@ -222,14 +256,13 @@ class LibobsWindowOutput:
                 display.release()
             except Exception:  # noqa: BLE001 - best-effort cleanup
                 log.debug("display release after failed callback errored", exc_info=True)
-            return
+            return False
         self._displays[handle] = display
-        self._sizes[handle] = (width, height)
+        return True
 
     def _release_one(self, handle: int) -> None:
         display = self._displays.pop(handle, None)
-        self._sizes.pop(handle, None)
-        self._scene_ids.pop(handle, None)
+        self._viewports.pop(handle, None)
         self._routes = {k: v for k, v in self._routes.items() if k != handle}
         if display is None:
             return
@@ -238,10 +271,9 @@ class LibobsWindowOutput:
         except Exception:  # noqa: BLE001 - libobs boundary
             log.debug("display release errored for handle %d", handle, exc_info=True)
 
-    def poll(self) -> None:
-        """Collect disconnected surface owners outside the render callback."""
-        if self._surfaces is not None:
-            self._surfaces.poll()
+    def poll(self) -> tuple[SurfaceBindingIdentity, ...]:
+        """Collect retired surfaces and return disconnected registrations."""
+        return self._surfaces.poll() if self._surfaces is not None else ()
 
     def shutdown(self) -> None:
         if self._surfaces is not None:
@@ -250,3 +282,4 @@ class LibobsWindowOutput:
         with self._lock:
             for handle in list(self._displays):
                 self._release_one(handle)
+            self._preview_bindings = frozenset()

@@ -71,9 +71,8 @@ class CocoaSurfacePresenterController(QObject):
             self._retry_timer.stop()
             return
         if not was_visible and 0 < self._failures <= len(self._RETRY_DELAYS_MS):
-            # Resume a failed session before exhaustion. Once exhausted, only
-            # close/reopen or a new handle can reset it: fallback reconciliation
-            # itself hides/shows the surface and must not start another retry loop.
+            # Resume a failed session before exhaustion. An exhausted session
+            # survives fallback hide/show until an explicit reset or a new handle.
             self._failures = 0
             self._recovery_frames = 0
             if self._presenter is None and self._handle:
@@ -81,6 +80,24 @@ class CocoaSurfacePresenterController(QObject):
         if self._presenter is not None:
             if not self._timer.isActive():
                 self._timer.start()
+
+    def recover_disconnection(self, endpoint: str) -> bool:
+        """Enter the existing bounded recovery path for a lost producer connection."""
+        if not self._visible or endpoint != self._endpoint:
+            return False
+        if self._presenter is not None:
+            self._record_failure()
+        return self._retry_timer.isActive()
+
+    def renew_recovery_budget(self, *, exhausted_only: bool = False) -> None:
+        """Start a fresh recovery session on an explicit lifecycle edge."""
+        if exhausted_only and self._failures <= len(self._RETRY_DELAYS_MS):
+            return
+        self._failures = 0
+        self._recovery_frames = 0
+        self._retry_timer.stop()
+        if self._presenter is None:
+            self._endpoint = ""
 
     def _poll(self) -> None:
         if self._presenter is None or not self._visible:

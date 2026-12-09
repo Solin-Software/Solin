@@ -1,0 +1,208 @@
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -64,6 +64,7 @@
+ 	pthread_mutex_t presentation_mutex;
+ 	int64_t presentation_us;
+ 	unsigned pending_time_changes;
++	volatile long track_selection;
+ 
+ 	volatile long state;
+ 	obs_hotkey_pair_id play_pause_hotkey;
+@@ -332,9 +333,33 @@
+ 	pthread_mutex_unlock(&s->presentation_mutex);
+ }
+ 
++enum solin_track_selection {
++	SOLIN_TRACK_CLOSED = -1,
++	SOLIN_TRACK_UNKNOWN,
++	SOLIN_TRACK_AUDIO_ONLY,
++	SOLIN_TRACK_VIDEO,
++};
++
++static void publish_track_selection(void *opaque, bool has_video)
++{
++	struct ffmpeg_source *s = opaque;
++	os_atomic_compare_swap_long(&s->track_selection, SOLIN_TRACK_UNKNOWN,
++				    has_video ? SOLIN_TRACK_VIDEO : SOLIN_TRACK_AUDIO_ONLY);
++}
++
++static void ffmpeg_source_close_media(struct ffmpeg_source *s)
++{
++	/* A retiring decoder must not publish a selection while it is being joined. */
++	os_atomic_set_long(&s->track_selection, SOLIN_TRACK_CLOSED);
++	if (s->media)
++		media_playback_destroy(s->media);
++	s->media = NULL;
++}
++
+ static void ffmpeg_source_open(struct ffmpeg_source *s)
+ {
+ 	if (s->input && *s->input) {
++		os_atomic_set_long(&s->track_selection, SOLIN_TRACK_UNKNOWN);
+ 		struct mp_media_info info = {
+ 			.opaque = s,
+ 			.v_cb = get_frame,
+@@ -343,6 +368,7 @@
+ 			.a_cb = get_audio,
+ 			.stop_cb = media_stopped,
+ 			.buffer_cb = media_buffering,
++			.tracks_cb = publish_track_selection,
+ 			.presentation_cb = s->is_local_file ? publish_presentation_time : NULL,
+ 			.path = s->input,
+ 			.format = s->input_format,
+@@ -368,9 +394,7 @@
+ {
+ 	/* Explicit retry must not reuse a failed thread before the next tick. */
+ 	if (s->destroy_media) {
+-		if (s->media)
+-			media_playback_destroy(s->media);
+-		s->media = NULL;
++		ffmpeg_source_close_media(s);
+ 		s->destroy_media = false;
+ 	}
+ 	/* Publish intent before opening: initialization can fail asynchronously. */
+@@ -390,6 +414,13 @@
+ 		obs_source_media_started(s->source);
+ }
+ 
++static void ffmpeg_source_start_explicit(struct ffmpeg_source *s)
++{
++	/* Wait for any previous open before starting or reading the decoder. */
++	stop_reconnect_thread(s);
++	ffmpeg_source_start(s);
++}
++
+ static void *ffmpeg_source_reconnect(void *data)
+ {
+ 	struct ffmpeg_source *s = data;
+@@ -414,10 +445,7 @@
+ 
+ 	struct ffmpeg_source *s = data;
+ 	if (s->destroy_media) {
+-		if (s->media) {
+-			media_playback_destroy(s->media);
+-			s->media = NULL;
+-		}
++		ffmpeg_source_close_media(s);
+ 
+ 		s->destroy_media = false;
+ 
+@@ -547,8 +575,7 @@
+ 		s->speed_percent = 100;
+ 
+ 	if (s->media && should_restart_media) {
+-		media_playback_destroy(s->media);
+-		s->media = NULL;
++		ffmpeg_source_close_media(s);
+ 		s->destroy_media = false;
+ 	}
+ 
+@@ -611,6 +638,13 @@
+ 	calldata_set_int(cd, "duration", dur * 1000);
+ }
+ 
++static void get_track_selection(void *data, calldata_t *cd)
++{
++	struct ffmpeg_source *s = data;
++	long selection = os_atomic_load_long(&s->track_selection);
++	calldata_set_int(cd, "selection", selection == SOLIN_TRACK_CLOSED ? SOLIN_TRACK_UNKNOWN : selection);
++}
++
+ static void get_presentation_time(void *data, calldata_t *cd)
+ {
+ 	struct ffmpeg_source *s = data;
+@@ -727,6 +761,7 @@
+ 	proc_handler_add(ph, "void preload_first_frame()", preload_first_frame_proc, s);
+ 	proc_handler_add(ph, "void get_duration(out int duration)", get_duration, s);
+ 	proc_handler_add(ph, "void get_presentation_time(out int time_us)", get_presentation_time, s);
++	proc_handler_add(ph, "void get_track_selection(out int selection)", get_track_selection, s);
+ 	proc_handler_add(ph, "void begin_time_change()", begin_time_change, s);
+ 	proc_handler_add(ph, "void get_nb_frames(out int num_frames)", get_nb_frames, s);
+ 
+@@ -742,8 +777,7 @@
+ 
+ 	if (s->hotkey)
+ 		obs_hotkey_unregister(s->hotkey);
+-	if (s->media)
+-		media_playback_destroy(s->media);
++	ffmpeg_source_close_media(s);
+ 
+ 	pthread_mutex_destroy(&s->presentation_mutex);
+ 	pthread_mutex_destroy(&s->reconnect_mutex);
+@@ -783,7 +817,7 @@
+ 	if (!pause && (!s->media || s->destroy_media || get_media_state(s) == OBS_MEDIA_STATE_ERROR ||
+ 	               get_media_state(s) == OBS_MEDIA_STATE_ENDED ||
+ 	               get_media_state(s) == OBS_MEDIA_STATE_STOPPED)) {
+-		ffmpeg_source_start(s);
++		ffmpeg_source_start_explicit(s);
+ 		return;
+ 	}
+ 	if (!s->media)
+@@ -818,7 +852,7 @@
+ 
+ 	publish_presentation_time(s, -1);
+ 	if (obs_source_showing(s->source))
+-		ffmpeg_source_start(s);
++		ffmpeg_source_start_explicit(s);
+ 	else
+ 		set_media_state(s, OBS_MEDIA_STATE_PLAYING);
+ 	complete_time_change(s);
+diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/media-playback/media-playback/media-playback.h
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -25,6 +25,7 @@
+ typedef void (*mp_audio_cb)(void *opaque, struct obs_source_audio *audio);
+ typedef void (*mp_stop_cb)(void *opaque, bool error);
+ typedef void (*mp_buffer_cb)(void *opaque, bool waiting);
++typedef void (*mp_tracks_cb)(void *opaque, bool has_video);
+ typedef void (*mp_presentation_cb)(void *opaque, int64_t time_us);
+ 
+ #define MEDIA_PLAYBACK_SPEED_MIN 1
+@@ -39,6 +40,7 @@
+ 	mp_audio_cb a_cb;
+ 	mp_stop_cb stop_cb;
+ 	mp_buffer_cb buffer_cb;
++	mp_tracks_cb tracks_cb;
+ 	mp_presentation_cb presentation_cb;
+ 
+ 	const char *path;
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -1120,9 +1120,16 @@
+ 	if (!mp_media_init2(m)) {
+ 		return false;
+ 	}
++	/* The video selection is valid before reset can block on input. */
++	if (m->has_video && m->tracks_cb)
++		m->tracks_cb(m->opaque, true);
++
+ 	if (!mp_media_reset(m)) {
+ 		return false;
+ 	}
++	/* Audio-only startup still waits for the initial reset. */
++	if (!m->has_video && m->tracks_cb)
++		m->tracks_cb(m->opaque, false);
+ 
+ 	for (;;) {
+ 		bool reset, kill, is_active, seek, pause, reset_time, preload_frame, speed_changed;
+@@ -1292,6 +1299,7 @@
+ 	media->a_cb = info->a_cb;
+ 	media->stop_cb = info->stop_cb;
+ 	media->buffer_cb = info->buffer_cb;
++	media->tracks_cb = info->tracks_cb;
+ 	media->presentation_cb = info->presentation_cb;
+ 	media->ffmpeg_options = info->ffmpeg_options;
+ 	media->v_seek_cb = info->v_seek_cb;
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -48,6 +48,7 @@
+ 	mp_video_cb v_seek_cb;
+ 	mp_stop_cb stop_cb;
+ 	mp_buffer_cb buffer_cb;
++	mp_tracks_cb tracks_cb;
+ 	mp_presentation_cb presentation_cb;
+ 	mp_video_cb v_cb;
+ 	mp_audio_cb a_cb;

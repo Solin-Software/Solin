@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import BinaryIO, Final, cast
 
 
-PROTOCOL_VERSION: Final = 16
+PROTOCOL_VERSION: Final = 19
 MAXIMUM_CONTROL_FRAME_BYTES: Final = 8 * 1024 * 1024
 _FRAME_HEADER = struct.Struct(">I")
 _MESSAGE_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -187,6 +187,12 @@ def require_bool(value: object, field_name: str) -> bool:
 def require_non_negative_int(value: object, field_name: str) -> int:
     _non_negative_int(value, field_name)
     return cast(int, value)
+
+
+def require_uint64(value: object, field_name: str) -> int:
+    if type(value) is not int or not 0 <= value < 2**64:
+        raise SceneIpcMessageError(f"Invalid {field_name}")
+    return value
 
 
 def require_text(value: object, field_name: str, *, maximum: int = 1024) -> str:

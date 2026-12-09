@@ -4,17 +4,21 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <libavformat/avformat.h>
 #include <util/platform.h>
 #include <util/threading.h>
 
 static uint64_t clock_now(void);
 static int wait_for_clock(os_event_t *event, unsigned long milliseconds);
+static int seek_after_selection(AVFormatContext *format, int stream, int64_t timestamp, int flags);
 
 /* Compile the patched worker with a controlled clock and wait. FFmpeg decoding,
  * command handling, position reporting and frame output all run as shipped. */
 #define os_gettime_ns clock_now
 #define os_event_timedwait wait_for_clock
+#define av_seek_frame seek_after_selection
 #include <media-playback/media.c>
+#undef av_seek_frame
 #undef os_event_timedwait
 #undef os_gettime_ns
 
@@ -38,7 +42,7 @@ static struct {
 	struct rate_change rate;
 	uint64_t now_ns;
 	size_t count;
-	bool late, requested;
+	bool late, requested, video_selected;
 } run;
 
 #define REQUIRE(condition) do { \
@@ -49,6 +53,20 @@ static struct {
 		exit(1); \
 	} \
 } while (0)
+
+static int seek_after_selection(AVFormatContext *format, int stream, int64_t timestamp, int flags)
+{
+	/* The initial reset can block here or while reading its first frames. */
+	REQUIRE(run.video_selected);
+	return av_seek_frame(format, stream, timestamp, flags);
+}
+
+static void record_tracks(void *opaque, bool has_video)
+{
+	mp_media_t *media = opaque;
+	REQUIRE(!run.video_selected && has_video && avcodec_is_open(media->v.decoder));
+	run.video_selected = true;
+}
 
 static uint64_t clock_now(void)
 {
@@ -102,9 +120,11 @@ static void test_rate_change(const char *path, struct rate_change rate, bool lat
 	run.count = 0;
 	run.late = late;
 	run.requested = false;
+	run.video_selected = false;
 	const struct mp_media_info info = {
 		.opaque = &run.media,
 		.v_cb = record_video,
+		.tracks_cb = record_tracks,
 		.path = path,
 		.speed = rate.from,
 		.buffering = 1,

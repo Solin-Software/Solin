@@ -66,6 +66,16 @@ class _RetiredPresentation:
     layers: dict[str, list[dict[str, Any]]]
 
 
+@dataclass(slots=True)
+class _MediaPreview:
+    scene: Any
+    item: Any
+    source: Any
+    media_source: Any
+    release_showing: Callable[[], None]
+    viewport: tuple[int, int] = (0, 0)
+
+
 def _parse_color(hex_color: str) -> int:
     """Parse ``#RRGGBB`` into libobs' color_source uint32 (0xAABBGGRR)."""
     text = hex_color.lstrip("#")
@@ -126,6 +136,7 @@ class LibobsSceneGraph:
         self._scenes: dict[str, Any] = {}
         self._editor_preview_scene: Any | None = None
         self._editor_preview_layer: tuple[str, str] | None = None
+        self._media_preview: _MediaPreview | None = None
         # Private scenes showing one camera fitted to the frame, for preset stills.
         self._camera_stills: dict[str, Any] = {}
         self._document_record: dict = {}
@@ -220,19 +231,70 @@ class LibobsSceneGraph:
         return self._media_only_source
 
     @property
+    def media_preview_source(self) -> Any | None:
+        preview = self._media_preview
+        return preview.source if preview is not None else None
+
+    def media_preview_source_for_viewport(self, width: int, height: int) -> Any | None:
+        """Resolve the fixed scene in destination coordinates under the window guard.
+
+        SCALE_INNER uses the media item's effective dimensions, including changes
+        reported by libobs after the source has been published.
+        """
+        preview = self._media_preview
+        if preview is None or width <= 0 or height <= 0:
+            return None
+        if preview.viewport != (width, height):
+            ob = self._runtime.ob
+            preview.item.set_transform(ob.TransformInfo(
+                pos=(width / 2, height / 2),
+                bounds=(width, height),
+                bounds_type=int(ob.BoundsType.SCALE_INNER),
+                bounds_alignment=_CENTER_ALIGNMENT,
+                alignment=_CENTER_ALIGNMENT,
+            ))
+            preview.viewport = width, height
+        return preview.source
+
+    def set_media_preview_enabled(self, enabled: bool) -> None:
+        """Bind the fixed preview to committed Solin Content under the window guard."""
+        source = self._media_only_source if enabled else None
+        previous = self._media_preview
+        if previous is not None and previous.media_source is source:
+            return
+        replacement = None
+        if source is not None:
+            scene = self._runtime.ob.Scene.create_private("solin-media-preview")
+            try:
+                item = scene.add(source)
+                preview_source = scene.as_source()
+                release_showing = self._runtime.retain_source_showing(preview_source)
+            except Exception:  # noqa: BLE001 - release the new media preview scene before re-raising
+                scene.release()
+                raise
+            replacement = _MediaPreview(scene, item, preview_source, source, release_showing)
+        self._media_preview = replacement
+        if previous is not None:
+            try:
+                previous.release_showing()
+            finally:
+                previous.scene.release()
+
+    @property
     def content_sources(self) -> tuple[Any, ...]:
         """Borrowed content references, including partially committed replacements."""
         with self._morph_lock:
             morphing = tuple(
                 source for morph in self._morphs.values() for source in morph.content_sources
             )
+        preview = self._media_preview
         return tuple(
             record["content_source"] for record in self._content_items
             if record["content_source"] is not None
         ) + ((self._content_source,) if self._content_source is not None else ()) + tuple(
             source for presentation in self._retired_presentations
             for source in presentation.content_sources
-        ) + morphing
+        ) + ((preview.media_source,) if preview is not None else ()) + morphing
 
     @property
     def active_scene_source(self) -> Any:
@@ -359,14 +421,10 @@ class LibobsSceneGraph:
                 return SceneSourcePreview(error_code="source_unavailable")
             if self._editor_preview_scene is not None and self._editor_preview_layer == key:
                 return dimensions
-            candidate = self._runtime.ob.Scene.create_private("solin-editor-source-preview")
-            item = candidate.add(source)
-            self._apply_item_geometry(
-                item,
+            candidate = self._create_fitted_preview_scene(
+                "solin-editor-source-preview", source,
                 {"fit_mode": "contain", "mirror_x": record["layer"].get("mirror_x", False),
                  "mirror_y": record["layer"].get("mirror_y", False)},
-                self._runtime.video,
-                self._runtime.ob,
             )
             self.clear_editor_source_preview()
             self._editor_preview_scene = candidate
@@ -378,6 +436,16 @@ class LibobsSceneGraph:
             self.clear_editor_source_preview()
             log.warning("Could not build editor source preview", exc_info=True)
             return SceneSourcePreview(error_code="source_unavailable")
+
+    def _create_fitted_preview_scene(self, name: str, source: Any, geometry: dict) -> Any:
+        ob = self._runtime.ob
+        scene = ob.Scene.create_private(name)
+        try:
+            self._apply_item_geometry(scene.add(source), geometry, self._runtime.video, ob)
+        except Exception:  # noqa: BLE001 - release the scene if fitting fails, then re-raise
+            scene.release()
+            raise
+        return scene
 
     def hydrate(
         self,
@@ -1248,6 +1316,7 @@ class LibobsSceneGraph:
             for morph in stranded:
                 morph.release()
         self.clear_editor_source_preview()
+        self.set_media_preview_enabled(False)
         # Feeds rendering these are suspended before any rebuild; they rebuild
         # their stills on resume.
         for camera_source_id in tuple(self._camera_stills):

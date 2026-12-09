@@ -25,7 +25,10 @@ from uuid import uuid4
 
 import pytest
 
-from solin.core.scenes.engine import FrameEgressReadyEvent, SceneEngineStatus, SceneSourcePreview
+from solin.core.scenes.engine import (
+    FrameEgressReadyEvent, MediaPreviewUnavailableEvent, SceneEngineStatus,
+    SceneSourcePreview, WindowTargetLostEvent,
+)
 from solin.core.scenes.recording import (
     AudioDeviceSelection,
     AudioSelectionMode,
@@ -67,7 +70,7 @@ from solin.core.scenes.process_engine import (
     _heartbeat_from_envelope,
     _local_camera_discovery_from_envelope,
     _media_playback_event_from_envelope,
-    _media_video_ready_from_envelope,
+    _media_presentation_event_from_envelope,
     _program_recording_event_from_envelope,
 )
 
@@ -1066,6 +1069,28 @@ def test_window_output_draws_a_specific_scene_when_scene_id_is_set(monkeypatch):
     assert calls == [("source", "PTR-edit")]  # the selected scene, not the main mix
 
 
+def test_window_output_draws_the_player_preview_beside_projection(monkeypatch):
+    rendered: list = []
+    monkeypatch.setattr(
+        "pylibobs.display.render_source_letterboxed",
+        lambda pointer, *size: rendered.append(pointer),
+    )
+    output, displays = _window_output_with_recorder()
+    output.set_projection_resolver(lambda: "projection")
+    try:
+        output.set_targets([
+            _window_target(1, bus_id="media_windows"),
+            _window_target(2, bus_id="preview"),
+        ])
+        output.set_media_preview_resolver(lambda _width, _height: types.SimpleNamespace(_ptr="content"))
+        for display in displays:
+            display.draw_callbacks[0](640, 360)
+
+        assert rendered == ["projection", "content"]
+    finally:
+        output.shutdown()
+
+
 def test_window_output_scene_change_needs_no_new_display(monkeypatch):
     resolved: list = []
     monkeypatch.setattr("pylibobs.display.render_source_letterboxed",
@@ -1135,6 +1160,9 @@ def test_window_output_draw_never_blocks_on_the_reconcile_lock(monkeypatch):
 
 
 class _RecordingWindowOutput:
+    render_targets = ()
+    preview_bindings = frozenset()
+
     def __init__(self) -> None:
         import threading
 
@@ -1180,6 +1208,172 @@ def test_engine_failed_window_connection_is_not_acknowledged_as_applied():
     assert response is not None and response.message_type == "ack"
     assert response.payload["applied"] is False
     assert response.payload["error_code"] == "window_targets_failed"
+
+
+def test_window_target_failure_ack_identifies_the_failed_window():
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+
+    def bind(handle, width, height, background):
+        if handle == 2:
+            raise OSError("Presenter unavailable")
+        return _FakeDisplay(handle, width, height, background)
+
+    try:
+        engine.handle(_request("hello"))
+        output = engine._window_output
+        assert output is not None
+        output._display_factory = bind
+        ack = _ack_from_envelope(engine.handle(_request("set_window_targets", {"window_targets": [
+            _window_target(1, bus_id="media_windows"), _window_target(2, bus_id="preview"),
+        ]})))
+
+        assert not ack.applied and ack.failed_target_ids == ack.unbound_target_ids == ("t2",)
+        assert output.handles == (1,)
+    finally:
+        engine.shutdown()
+
+
+def test_window_resize_failure_ack_preserves_display_and_allows_retry():
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    try:
+        engine.handle(_request("hello"))
+        output = engine._window_output
+        assert output is not None
+        factory = Mock(side_effect=_FakeDisplay)
+        output._display_factory = factory
+        targets = [_window_target(1, bus_id="media_windows"), _window_target(2, bus_id="preview")]
+        engine.handle(_request("set_window_targets", {"window_targets": targets}))
+        preview = output._displays[2]
+        resize = Mock(side_effect=[OSError("resize unavailable"), None])
+        preview.resize = resize
+        targets[1]["width"] += 100
+
+        rejected = _ack_from_envelope(engine.handle(_request("set_window_targets", {"window_targets": targets})))
+        assert not rejected.applied and rejected.failed_target_ids == ("t2",)
+        assert not rejected.unbound_target_ids
+        assert engine.handle(_request("set_window_targets", {"window_targets": targets})).payload["applied"]
+        assert output._displays[2] is preview
+        assert factory.call_count == resize.call_count == 2
+    finally:
+        engine.shutdown()
+
+
+def test_surface_disconnect_reaches_the_engine_client_without_a_window_update(monkeypatch):
+    runtime = _CompositingRuntime()
+    sidecar = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    client = create_libobs_scene_engine()
+    client._session_id, client._process_generation = "sess-1", "gen-1"
+    events = []
+    unsubscribe = client.subscribe(events.append)
+    sidecar.set_event_sink(lambda envelope: client._receive(envelope, "gen-1"))
+    endpoint = "org.pylibobs.surfaces.preview"
+    try:
+        sidecar.handle(_request("hello"))
+        monkeypatch.setattr(sidecar._window_output, "poll", Mock(side_effect=[(("operator", endpoint, 7),), ()]))
+        sidecar.poll_outputs()
+        sidecar.poll_outputs()
+
+        assert events == [WindowTargetLostEvent("sess-1", "gen-1", "operator", endpoint, 7)]
+    finally:
+        unsubscribe()
+        sidecar.shutdown()
+
+
+@pytest.mark.parametrize("reconcile", ["on_control_loop", "on_same_publication", "exhausted", "exhausted_resize", "closed"])
+def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_content(monkeypatch, reconcile):
+    runtime = _CompositingRuntime()
+    monkeypatch.setattr(runtime, "retain_source_showing", Mock(return_value=Mock()), raising=False)
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    client = create_libobs_scene_engine()
+    client._session_id, client._process_generation = "sess-1", "gen-1"
+    events = []
+    target = {**_window_target(1, bus_id="preview"), "surface_binding_id": 7}
+    unsubscribe = client.subscribe(events.append)
+    engine.set_event_sink(lambda envelope: client._receive(envelope, "gen-1"))
+    try:
+        engine.handle(_request("hello"))
+        graph, output = engine._scene_graph, engine._window_output
+        assert graph is not None and output is not None
+        output._display_factory = _FakeDisplay
+        assert _ack_from_envelope(engine.handle(_request("hydrate", {
+            "document": {"scenes": [{"id": "camera", "layers": []}]},
+            "active_scenes": {"media_windows": "camera", "virtual_camera": "camera"},
+            "window_targets": [target],
+        }))).applied
+        media = {epoch: runtime.ob.Source.create("color_source_v3", str(epoch), {})
+                 for epoch in (1, 2)}
+        monkeypatch.setattr(engine, "_resolve_content_source", lambda binding, **_: media[binding[1]])
+        monkeypatch.setattr(engine, "_current_content_source", lambda binding: media[binding[1]])
+
+        def publish(epoch):
+            return _ack_from_envelope(engine.handle(_request("set_content_presentation", {
+                "content_media_epoch": epoch, "content_source_kind": "native_media",
+            })))
+
+        assert publish(1).applied
+        previous = graph.media_preview_source
+        assert previous is not None
+        now = time.monotonic()
+        with monkeypatch.context() as failing:
+            failing.setattr("solin.core.scenes.libobs_sidecar.time.monotonic", lambda: now)
+            allocation = Mock(side_effect=OSError("busy"))
+            failing.setattr(runtime.ob.Scene, "create_private", allocation)
+            assert publish(2).applied
+            if reconcile == "closed":
+                assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+                    "window_targets": [],
+                }))).applied
+                now += 10
+                engine.poll_outputs()
+                assert allocation.call_count == 1
+                assert graph.media_preview_source is None
+                assert events == []
+                return
+            if reconcile != "on_same_publication":
+                engine.poll_outputs()
+                assert allocation.call_count == 1
+                now += 2
+                engine.poll_outputs()
+                if reconcile in {"exhausted", "exhausted_resize"}:
+                    for _ in range(3):
+                        now += 2
+                        engine.poll_outputs()
+                    assert graph.media_preview_source is None
+                    attempts = allocation.call_count
+                    now += 10
+                    engine.poll_outputs()
+                    assert allocation.call_count == attempts
+                    assert events == [MediaPreviewUnavailableEvent("sess-1", "gen-1", 7)]
+        assert graph.media_only_source is media[2]
+        if reconcile not in {"exhausted", "exhausted_resize"}:
+            assert graph.media_preview_source is previous
+
+        if reconcile == "on_control_loop":
+            now += 2
+            monkeypatch.setattr("solin.core.scenes.libobs_sidecar.time.monotonic", lambda: now)
+            engine.poll_outputs()
+        elif reconcile == "exhausted_resize":
+            assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+                "window_targets": [target, _window_target(2, bus_id="media_windows")],
+            }))).applied
+            assert graph.media_preview_source is None
+            resize_request = _request("set_window_targets", {
+                "window_targets": [{**target, "width": target["width"] + 200}],
+            })
+            with monkeypatch.context() as failing:
+                failing.setattr(_FakeDisplay, "resize", Mock(side_effect=OSError("busy")))
+                ack = _ack_from_envelope(engine.handle(resize_request))
+                assert ack.failed_target_ids == (target["target_id"],)
+                assert graph.media_preview_source is None
+            assert _ack_from_envelope(engine.handle(resize_request)).applied
+        else:
+            assert publish(2).applied
+        assert graph.media_preview_source is not None and graph.media_preview_source is not previous
+    finally:
+        unsubscribe()
+        engine.shutdown()
 
 
 def test_engine_set_window_targets_without_runtime_acks_not_applied():
@@ -4010,15 +4204,64 @@ def test_engine_open_media_decodes_privately_without_changing_the_live_content()
     engine.shutdown()
 
 
-@pytest.mark.parametrize("prepare_first", [True, False])
-def test_native_readiness_notifies_once_after_upload_and_transport_ack(monkeypatch, prepare_first):
+@pytest.mark.parametrize("has_video", [False, True], ids=["audio-only", "video"])
+def test_native_track_selection_without_requested_frame(monkeypatch, has_video):
+    from solin.core.media.obs_runtime import MediaTrackSelection
+
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events = []
     engine.set_event_sink(events.append)
     monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    selection = MediaTrackSelection.UNKNOWN
+    monkeypatch.setattr(runtime, "media_track_selection", lambda _source: lambda: selection, raising=False)
     engine.handle(_request("hello"))
-    _hydrate_media_graph(engine, object())
+    try:
+        engine.handle(_request("open_media", {
+            "path": "/video.mp4", "content_media_epoch": 7, "autoplay": False,
+        }))
+        source = engine._media_source.source
+        source.readiness.ready = False
+        source.media_time = 40
+        engine._emit_media_presentation()
+        presentation_events = {"media_track_selected", "media_presentation_ready"}
+        assert not any(event.message_type in presentation_events for event in events)
+
+        selection = MediaTrackSelection.VIDEO if has_video else MediaTrackSelection.AUDIO_ONLY
+        engine._emit_media_presentation()
+        engine._emit_media_presentation()
+        selected = [event for event in events if event.message_type == "media_track_selected"]
+        assert len(selected) == 1, "A camera-only Take never hears that the video track was selected"
+        assert selected[0].payload == {"content_media_epoch": 7, "has_video": has_video}
+        assert not any(event.message_type == "media_presentation_ready" for event in events)
+        engine._sample_media()
+        engine._sample_media()
+        assert source.play_pause_calls == [True]
+        assert not source.readiness.ready
+        engine._emit_media_presentation()
+        ready = [event for event in events if event.message_type == "media_presentation_ready"]
+        assert len(ready) == (0 if has_video else 1)
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("visual_consumer", ["take_before", "take_after", "preview", None])
+def test_native_readiness_notifies_visual_consumers_after_upload_and_replay(monkeypatch, visual_consumer):
+    runtime = _CompositingRuntime()
+    if visual_consumer == "preview":
+        update = _FakeVideoReadiness.update
+
+        def update_before_first_upload(watch, settings):
+            update(watch, settings)
+            watch.ready = False
+
+        monkeypatch.setattr(_FakeVideoReadiness, "update", update_before_first_upload)
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    _hydrate_media_graph(engine, None)
 
     def prepare():
         engine.handle(_request("prepare_scene", {
@@ -4027,34 +4270,53 @@ def test_native_readiness_notifies_once_after_upload_and_transport_ack(monkeypat
         }))
 
     try:
-        if prepare_first:
+        if visual_consumer == "take_before":
             prepare()
         engine.handle(_request("open_media", {
             "path": "/video.mp4", "content_media_epoch": 7, "autoplay": False,
         }))
-        if not prepare_first:
-            prepare()
         source = engine._media_source.source
         source.readiness.ready = False
-        engine._emit_video_ready()
-        assert not any(event.message_type == "media_video_ready" for event in events)
+        if visual_consumer == "take_after":
+            prepare()
+        if visual_consumer == "preview":
+            engine._window_output._display_factory = _FakeDisplay
+            assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+                "window_targets": [_window_target(1, bus_id="preview")],
+            }))).applied
+            source.media_time = 40
+            engine._sample_media()
+            engine._sample_media()
+            assert source.play_pause_calls == []
+        engine._emit_media_presentation()
+        assert not any(event.message_type == "media_presentation_ready" for event in events)
         source.readiness.ready = True
         source._state = 1
         engine._sample_media()
-        engine._emit_video_ready()
-        assert not any(event.message_type == "media_video_ready" for event in events)
+        if visual_consumer == "preview":
+            assert source.play_pause_calls == [True]
+        engine._emit_media_presentation()
+        assert not any(event.message_type == "media_presentation_ready" for event in events)
         source._state = 4
         engine._sample_media()
-        engine._emit_video_ready()
-        engine._emit_video_ready()
-        ready = [event for event in events if event.message_type == "media_video_ready"]
+        engine._emit_media_presentation()
+        engine._emit_media_presentation()
+        ready = [event for event in events if event.message_type == "media_presentation_ready"]
         assert len(ready) == 1
-        decoded = _media_video_ready_from_envelope(ready[0])
+        decoded = _media_presentation_event_from_envelope(ready[0])
         assert decoded.content_media_epoch == 7
+        assert decoded.has_video
         assert decoded.session_id == "sess-1" and decoded.process_generation == "gen-1"
+        source._state = 6  # ended
+        engine.handle(_request("control_media", {"action": "restart"}))
+        engine._emit_media_presentation()
+        assert len([event for event in events if event.message_type == "media_presentation_ready"]) == 1
+        source.readiness.ready = True
+        engine._emit_media_presentation()
+        assert len([event for event in events if event.message_type == "media_presentation_ready"]) == 2
         engine.handle(_request("control_media", {"action": "close"}))
-        engine._emit_video_ready()
-        assert len([event for event in events if event.message_type == "media_video_ready"]) == 1
+        engine._emit_media_presentation()
+        assert len([event for event in events if event.message_type == "media_presentation_ready"]) == 2
     finally:
         engine.shutdown()
 
@@ -4062,27 +4324,36 @@ def test_native_readiness_notifies_once_after_upload_and_transport_ack(monkeypat
 @pytest.mark.parametrize("epoch", [True, -1, 2**64, "7", None])
 def test_media_video_readiness_rejects_invalid_epochs(epoch):
     with pytest.raises(ValueError):
-        _media_video_ready_from_envelope(_request("media_video_ready", {"content_media_epoch": epoch}))
+        _media_presentation_event_from_envelope(_request(
+            "media_presentation_ready", {"content_media_epoch": epoch, "has_video": True},
+        ))
 
 
-@pytest.mark.parametrize("payload", [{}, {"content_media_epoch": 7, "extra": True}])
-def test_media_video_readiness_rejects_invalid_payload_fields(payload):
+@pytest.mark.parametrize("payload", [
+    {},
+    {"content_media_epoch": 7},
+    {"content_media_epoch": 7, "has_video": 1},
+    {"content_media_epoch": 7, "has_video": False, "extra": True},
+])
+@pytest.mark.parametrize("message_type", ["media_track_selected", "media_presentation_ready"])
+def test_media_video_readiness_rejects_invalid_payload_fields(payload, message_type):
     with pytest.raises(ValueError):
-        _media_video_ready_from_envelope(_request("media_video_ready", payload))
+        _media_presentation_event_from_envelope(_request(message_type, payload))
 
 
-def test_media_video_ready_is_an_unsolicited_event_from_only_the_current_sidecar():
+@pytest.mark.parametrize("message_type", ["media_track_selected", "media_presentation_ready"])
+def test_media_presentation_is_an_unsolicited_event_from_only_the_current_sidecar(message_type):
     engine = create_libobs_scene_engine()
     engine._session_id, engine._process_generation = "sess-1", "gen-1"
     events = []
     unsubscribe = engine.subscribe(events.append)
-    event = _request("media_video_ready", {"content_media_epoch": 7})
+    event = _request(message_type, {"content_media_epoch": 7, "has_video": False})
     try:
         engine._receive(replace(event, process_generation="old-generation"), "old-generation")
         engine._receive(replace(event, session_id="another-session"), "gen-1")
         assert events == []
         engine._receive(event, "gen-1")
-        assert events == [_media_video_ready_from_envelope(event)]
+        assert events == [_media_presentation_event_from_envelope(event)]
         assert engine._pending == {}
     finally:
         unsubscribe()

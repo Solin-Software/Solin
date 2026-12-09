@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph, PreparedContentPresentation
     from solin.core.scenes.libobs_thumbnail_egress import LibobsThumbnailEgress
     from solin.core.scenes.libobs_window_output import LibobsWindowOutput
+    from solin.core.scenes.libobs_window_target import PreviewWindowBinding
 
 from solin.core.scenes.ipc_protocol import (
     SceneIpcEnvelope,
@@ -63,6 +64,7 @@ from solin.core.scenes.media_control import (
     normalize_media_slot,
 )
 from solin.core.scenes.idle import IdleScreenState
+from solin.core.scenes.libobs_window_target import WindowRenderRoute, WindowTargetError
 from solin.core.scenes.output_health import OutputHealth, OutputHealthStatus
 from solin.core.scenes.camera_recovery import LocalCameraRecovery
 
@@ -98,6 +100,7 @@ _MEDIA_AUDIO_POLL_INTERVAL_S = 0.04
 _MAXIMUM_SCENE_WINDOW_FEEDS = 12
 _SCENE_WINDOW_FEED_RETRY_INTERVAL_S = 1.0
 _OUTPUT_POLL_INTERVAL_S = 0.5
+_MEDIA_PREVIEW_RETRY_DELAYS_S = (0.25, 0.5, 1.0)
 _REMOTE_PREVIEW_RENDER_INTERVAL_S = 0.5
 
 
@@ -214,13 +217,18 @@ def _ack(
     applied: bool,
     error_code: str = "",
     error_message: str = "",
+    failed_target_ids: tuple[str, ...] = (),
+    unbound_target_ids: tuple[str, ...] = (),
 ) -> SceneIpcEnvelope:
     """Build the ``ack`` response the client expects for hydrate/window commands."""
-    return _reply(
-        request,
-        "ack",
-        {"applied": applied, "error_code": error_code, "error_message": error_message},
-    )
+    payload: dict[str, object] = {
+        "applied": applied, "error_code": error_code, "error_message": error_message,
+    }
+    if failed_target_ids:
+        payload["failed_target_ids"] = list(failed_target_ids)
+    if unbound_target_ids:
+        payload["unbound_target_ids"] = list(unbound_target_ids)
+    return _reply(request, "ack", payload)
 
 
 def _unavailable_discovery(error_code: str = "runtime_unavailable") -> dict[str, object]:
@@ -473,9 +481,15 @@ class LibobsSidecarEngine:
         self._prepared_content: dict[str, _PreparedContentBinding] = {}
         self._empty_content_source: Any | None = None
         self._content_presentation_epoch: int | None = None
+        self._media_preview_retry_at: float | None = None
+        self._media_preview_retry_count = 0
+        self._media_preview_exhausted = False
         self._media_epoch: int | None = None
         self._requested_video_epoch: int | None = None
-        self._reported_video_epoch: int | None = None
+        self._media_preview_bindings: frozenset[PreviewWindowBinding] = frozenset()
+        self._media_readiness_revision = 0
+        self._reported_media_track_selection: tuple[int, bool] | None = None
+        self._reported_media_presentation_ready: tuple[int, int] | None = None
         self._media_lock = threading.Lock()
         # The poller acquires the event lock before sampling under the media lock.
         # Release notifications must take the event lock outside the media lock.
@@ -566,6 +580,10 @@ class LibobsSidecarEngine:
         # re-resolved every frame against the current graph.
         self._window_output.set_scene_resolver(
             lambda scene_id: self._scene_graph.editor_scene_source(scene_id)
+            if self._scene_graph is not None else None
+        )
+        self._window_output.set_media_preview_resolver(
+            lambda width, height: self._scene_graph.media_preview_source_for_viewport(width, height)
             if self._scene_graph is not None else None
         )
         from solin.core.scenes.libobs_preview_egress import LibobsPreviewEgress
@@ -850,11 +868,11 @@ class LibobsSidecarEngine:
                     )
                 if output is not None:
                     for route, scene_id in output.render_targets:
-                        if route == "scene":
+                        if route == WindowRenderRoute.SCENE:
                             preview = preview or contains(
                                 graph.editor_scene_source(scene_id), idle_source
                             )
-                        elif route == "projection":
+                        elif route == WindowRenderRoute.PROJECTION:
                             projection = self._projection_route
                             live = live or (
                                 projection is not None
@@ -862,7 +880,7 @@ class LibobsSidecarEngine:
                                     projection.transition_source, idle_source, transition=True
                                 )
                             )
-                        else:
+                        elif route == WindowRenderRoute.PROGRAM:
                             live = live or contains(
                                 graph.program_source, idle_source, transition=True
                             )
@@ -1330,7 +1348,7 @@ class LibobsSidecarEngine:
                 return _ack(request, applied=False, error_code="media_open_failed",
                             error_message="could not retire the previous media source")
             if not slot:
-                self._reported_video_epoch = None
+                self._media_readiness_revision += 1
             self._media_opens[slot] = opening
             opened = media.open(
                 path,
@@ -1355,14 +1373,14 @@ class LibobsSidecarEngine:
                             self._scene_graph.discard(token)
                             self._prepared_content.pop(token, None)
                 self._media_epoch = epoch
-                # Decode privately. Only an accepted Take publishes this source;
-                # replacing a live Content item would erase the transition origin.
+                # Decode privately until the graph commits the presentation.
+                # A live Content item can still be the origin of a transition.
                 self._media_trim_start_ms = trim_start
                 self._media_trim_end_from_ms = trim_end  # from the end
                 self._media_trim_ended = False
                 if trim_start:
                     media.seek(trim_start)
-                if epoch is not None and epoch == self._requested_video_epoch:
+                if epoch is not None and (epoch == self._requested_video_epoch or self._media_preview_bindings):
                     media.require_video_frame()
         if retired_opening is not None:
             self._release_unobserved_media(retired_opening)
@@ -1383,6 +1401,8 @@ class LibobsSidecarEngine:
         return _ack(request, applied=True)
 
     def _handle_control_media(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+        from solin.core.scenes.libobs_media_source import STATE_ENDED, STATE_STOPPED
+
         payload = request.payload
         slot = self._media_slot(payload)
         media = self._media_for_slot(slot)
@@ -1406,6 +1426,8 @@ class LibobsSidecarEngine:
         retired_opening = None
         with self._media_lock:
             if action == "play":
+                if not slot and media.state in (STATE_ENDED, STATE_STOPPED):
+                    self._media_readiness_revision += 1
                 media.play()
             elif action == "pause":
                 media.pause()
@@ -1414,6 +1436,7 @@ class LibobsSidecarEngine:
             elif action == "restart":
                 media.restart()
                 if not slot:
+                    self._media_readiness_revision += 1
                     self._media_trim_ended = False
                     if trim_start:
                         media.seek(trim_start)
@@ -1771,36 +1794,47 @@ class LibobsSidecarEngine:
                         self._emit_media_state(snapshot)
             if transport_due:
                 self._emit_media_state_now(MEDIA_SLOT_BACKGROUND)
-                self._emit_video_ready()
+                self._emit_media_presentation()
                 next_transport_report = now + _MEDIA_POLL_INTERVAL_S
 
-    def _emit_video_ready(self) -> None:
-        # Loading is asynchronous. Publish readiness from the control poller,
-        # keeping IPC writes and decoder waits out of the native render callback.
+    def _emit_media_presentation(self) -> None:
+        from solin.core.media.obs_runtime import MediaTrackSelection
+
+        # The control poller reports track selection even if nobody requested a
+        # frame. Readiness also establishes the selection when both arrive at once.
         with self._media_lock:
             epoch = self._media_epoch
             media = self._media_source
-            if (
-                epoch is None or epoch != self._requested_video_epoch
-                or epoch == self._reported_video_epoch or media is None
-                or not media.video_frame_ready or self._event_sink is None
-            ):
+            if epoch is None or media is None or self._event_sink is None:
+                return
+            readiness = epoch, self._media_readiness_revision
+            if readiness == self._reported_media_presentation_ready:
+                return
+            selection, ready = media.presentation_status
+            if selection is MediaTrackSelection.UNKNOWN:
+                return
+            has_video = selection is MediaTrackSelection.VIDEO
+            track_selection = epoch, has_video
+            if not ready and track_selection == self._reported_media_track_selection:
                 return
             sink = self._event_sink
+        message_type = "media_presentation_ready" if ready else "media_track_selected"
         try:
             sink(SceneIpcEnvelope(
-                message_type="media_video_ready", request_id="event-media-video-ready",
+                message_type=message_type, request_id=f"event-{message_type.replace('_', '-')}",
                 session_id=self._session_id, process_generation=self._process_generation,
                 sequence=0, document_revision=0,
                 deadline_monotonic_ms=int(time.monotonic() * 1000) + 2000,
-                payload={"content_media_epoch": epoch},
+                payload={"content_media_epoch": epoch, "has_video": has_video},
             ))
         except Exception:  # noqa: BLE001 - an event write must not kill the media poller
-            log.debug("could not emit media video readiness", exc_info=True)
+            log.debug("could not emit media presentation readiness", exc_info=True)
             return
         with self._media_lock:
-            if self._media_epoch == epoch:
-                self._reported_video_epoch = epoch
+            if readiness == (self._media_epoch, self._media_readiness_revision):
+                self._reported_media_track_selection = track_selection
+                if ready:
+                    self._reported_media_presentation_ready = readiness
 
     def _handle_preview_layer_geometry(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
         graph = self._scene_graph
@@ -1856,8 +1890,26 @@ class LibobsSidecarEngine:
         The client suppresses heartbeats while commands are pending. Sampling
         after command dispatch keeps output recovery live in that case too.
         """
-        if self._window_output is not None:
-            self._window_output.poll()
+        lost_targets = self._window_output.poll() if self._window_output is not None else ()
+        if lost_targets and self._update_media_preview_demand():
+            self._refresh_media_preview()
+        retry_at = self._media_preview_retry_at
+        if retry_at is not None and time.monotonic() >= retry_at:
+            self._retry_media_preview_binding()
+        sink = self._event_sink
+        if sink is not None:
+            for target_id, endpoint, binding_id in lost_targets:
+                if target_id:
+                    try:
+                        sink(SceneIpcEnvelope(
+                            message_type="window_target_lost", request_id="event-window-target-lost",
+                            session_id=self._session_id, process_generation=self._process_generation,
+                            sequence=binding_id, document_revision=0,
+                            deadline_monotonic_ms=int(time.monotonic() * 1000) + 2000,
+                            payload={"target_id": target_id, "surface_endpoint": endpoint},
+                        ))
+                    except Exception:  # noqa: BLE001 - preserve supervision after an event write failure
+                        log.warning("Could not report the disconnected window target", exc_info=True)
         self._poll_camera_recovery()
         self._publish_media_releases()
         now = time.monotonic()
@@ -2019,13 +2071,10 @@ class LibobsSidecarEngine:
             # bind the projection displays here so one hydrate restores them too.
             # set_targets reconciles idempotently (a no-op when unchanged), so this
             # adds no churn on the structural-edit re-hydrate path.
-            output = self._window_output
-            if output is not None:
-                targets = payload.get("window_targets") or []
-                try:
-                    output.set_targets(targets if isinstance(targets, list) else [])
-                except Exception:  # noqa: BLE001 - a bad target must not fail the hydrate
-                    log.warning("libobs hydrate window-target rebind failed", exc_info=True)
+            try:
+                self._set_window_targets(payload.get("window_targets"), restore_preview=True)
+            except Exception:  # noqa: BLE001 - a bad target must not fail the hydrate
+                log.warning("libobs hydrate window-target rebind failed", exc_info=True)
             # Likewise restore the virtual-camera output from the snapshot's
             # desired output state, so the meeting's program output comes back on
             # its own after a restart. start()/stop() are idempotent, so this is a
@@ -2163,7 +2212,9 @@ class LibobsSidecarEngine:
             return presentation[1] if presentation is not None else None
         if kind is ContentSourceKind.NATIVE_MEDIA:
             media = self._media_source
-            return media.source if media is not None and self._media_epoch == epoch else None
+            if media is None or self._media_epoch != epoch:
+                return None
+            return self._empty_content_source if media.audio_only else media.source
         consumer = self._content_consumer
         return consumer.source_for_epoch(epoch) if consumer is not None else None
 
@@ -2208,7 +2259,11 @@ class LibobsSidecarEngine:
             return source
         if kind is ContentSourceKind.NATIVE_MEDIA:
             media = self._media_source
-            if media is None or self._media_epoch != epoch or not media.wait_for_video_frame(deadline=deadline):
+            if media is None or self._media_epoch != epoch or not media.wait_for_presentation(deadline=deadline):
+                return None
+            # An audio-only item is a new canonical presentation with no
+            # visual content. The decoder keeps its independent playback ref.
+            if media.audio_only and self._ensure_empty_content_source() is None:
                 return None
         else:
             consumer = self._content_consumer
@@ -2217,7 +2272,7 @@ class LibobsSidecarEngine:
         return self._current_content_source(binding)
 
     def _commit_content_presentation(
-        self, presentation: PreparedContentPresentation, *, preserve_editor: bool,
+        self, presentation: PreparedContentPresentation, *, epoch: int, preserve_editor: bool,
     ) -> None:
         """Publish the canonical graph and rebind its offscreen borrowers."""
         graph = self._scene_graph
@@ -2227,8 +2282,12 @@ class LibobsSidecarEngine:
                 preserve_scene=preserve_editor and not graph.has_editor_source_preview,
             ):
                 presentation.commit()
+        self._content_presentation_epoch = epoch
+        if presentation.changes_graph:
             for feed in self._scene_render_feeds():
                 feed.refresh_scene_sources()
+        if self._media_preview_bindings:
+            self._refresh_media_preview()
         self._collect_retired_presentations()
 
     def _handle_set_content_presentation(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
@@ -2272,8 +2331,7 @@ class LibobsSidecarEngine:
                     error_message="the content presentation was superseded",
                 )
             # Canonical state is prepared without modifying an outgoing scene.
-            self._commit_content_presentation(presentation, preserve_editor=False)
-        self._content_presentation_epoch = epoch
+            self._commit_content_presentation(presentation, epoch=epoch, preserve_editor=False)
         return _ack(request, applied=True)
 
     def _ensure_empty_content_source(self) -> Any | None:
@@ -2478,11 +2536,10 @@ class LibobsSidecarEngine:
             self._prepared_content.pop(token, None)
             if applied:
                 if presentation is not None:
-                    self._commit_content_presentation(
-                        presentation, preserve_editor=bus_id != "editor"
-                    )
                     assert binding is not None
-                    self._content_presentation_epoch = binding.epoch
+                    self._commit_content_presentation(
+                        presentation, epoch=binding.epoch, preserve_editor=bus_id != "editor",
+                    )
                     if presentation.changes_graph:
                         self._editor_preview_sequence = max(
                             self._editor_preview_sequence, request.sequence
@@ -2633,14 +2690,94 @@ class LibobsSidecarEngine:
             if camera_id and not feed.closing:
                 graph.prepare_camera_still(camera_id)
 
-    def _handle_set_window_targets(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+    def _update_media_preview_demand(self) -> bool:
         output = self._window_output
-        if not self._runtime_started or output is None:
+        bindings = output.preview_bindings if output is not None else frozenset()
+        previous = self._media_preview_bindings
+        if bindings == previous:
+            return False
+        with self._media_lock:
+            self._media_preview_bindings = bindings
+            if bindings and not previous and self._media_epoch is not None and self._media_source is not None:
+                try:
+                    self._media_source.require_video_frame()
+                except Exception:  # noqa: BLE001 - native transport is independent of window binding
+                    log.warning("Could not arm the first player preview frame", exc_info=True)
+        # An accepted viewport change can retry an exhausted graph binding.
+        # Healthy bindings only need a refresh when their registration changes.
+        return self._media_preview_exhausted or (
+            {binding.binding_id for binding in bindings} != {binding.binding_id for binding in previous}
+        )
+
+    def _reconcile_media_preview(self, enabled: bool) -> None:
+        graph, output = self._scene_graph, self._window_output
+        if graph is not None and output is not None:
+            with output.hydrate_lock:
+                graph.set_media_preview_enabled(enabled)
+
+    def _refresh_media_preview(self) -> None:
+        self._media_preview_retry_at = None
+        self._media_preview_retry_count = 0
+        self._media_preview_exhausted = False
+        self._retry_media_preview_binding()
+
+    def _retry_media_preview_binding(self) -> None:
+        self._media_preview_retry_at = None
+        try:
+            self._reconcile_media_preview(bool(self._media_preview_bindings))
+        except Exception:  # noqa: BLE001 - preserve the last frame during bounded recovery
+            log.warning("Could not update the player preview", exc_info=True)
+            if not self._media_preview_bindings:
+                return
+            if self._media_preview_retry_count < len(_MEDIA_PREVIEW_RETRY_DELAYS_S):
+                delay = _MEDIA_PREVIEW_RETRY_DELAYS_S[self._media_preview_retry_count]
+                self._media_preview_retry_at = time.monotonic() + delay
+                self._media_preview_retry_count += 1
+                return
+            self._media_preview_exhausted = True
+            try:
+                self._reconcile_media_preview(False)
+            except Exception:  # noqa: BLE001 - preserve supervision
+                log.warning("Could not clear the unavailable player preview", exc_info=True)
+            self._emit_media_preview_unavailable()
+
+    def _emit_media_preview_unavailable(self) -> None:
+        sink = self._event_sink
+        if sink is None:
+            return
+        for binding_id in {binding.binding_id for binding in self._media_preview_bindings}:
+            try:
+                sink(SceneIpcEnvelope(
+                    message_type="media_preview_unavailable", request_id="event-media-preview-unavailable",
+                    session_id=self._session_id, process_generation=self._process_generation,
+                    sequence=binding_id, document_revision=0,
+                    deadline_monotonic_ms=int(time.monotonic() * 1000) + 2000,
+                    payload={},
+                ))
+            except Exception:  # noqa: BLE001 - event delivery is isolated from supervision
+                log.warning("Could not report player preview failure", exc_info=True)
+
+    def _set_window_targets(self, targets: object, *, restore_preview: bool = False) -> None:
+        output = self._window_output
+        if output is None:
+            return
+        try:
+            output.set_targets(targets if isinstance(targets, list) else [])
+        finally:
+            if self._update_media_preview_demand() or restore_preview:
+                self._refresh_media_preview()
+
+    def _handle_set_window_targets(self, request: SceneIpcEnvelope) -> SceneIpcEnvelope:
+        if not self._runtime_started or self._window_output is None:
             return _ack(request, applied=False, error_code="runtime_unavailable",
                         error_message="the libobs runtime is not running")
         try:
-            targets = request.payload.get("window_targets") or []
-            output.set_targets(targets if isinstance(targets, list) else [])
+            self._set_window_targets(request.payload.get("window_targets"))
+        except WindowTargetError as error:
+            return _ack(request, applied=False, error_code="window_targets_failed",
+                        error_message="could not bind the window displays",
+                        failed_target_ids=error.target_ids,
+                        unbound_target_ids=error.unbound_target_ids)
         except Exception:  # noqa: BLE001 - a bad target must not crash the engine
             log.warning("libobs set_window_targets failed", exc_info=True)
             return _ack(request, applied=False, error_code="window_targets_failed",
@@ -2689,6 +2826,13 @@ class LibobsSidecarEngine:
         # Stop the media poller before releasing the source it samples, and release
         # our media ref before the scene graph tears down (scenes hold their own ref).
         self._stop_media_poller()
+        output = self._window_output
+        if output is not None and self._scene_graph is not None:
+            try:
+                with output.hydrate_lock:
+                    self._scene_graph.set_media_preview_enabled(False)
+            except Exception:  # noqa: BLE001 - continue native teardown
+                log.warning("Could not release the player preview", exc_info=True)
         foreground, self._media_source = self._media_source, None
         background, self._bg_media_source = self._bg_media_source, None
         for media in (foreground, background):
