@@ -37,6 +37,8 @@ jobs:
         with:
           python-version: "3.13.17"
       - run: python -m pip install -r requirements-dev.txt -e .
+      - name: Build and qualify bundled media extraction
+        run: python scripts/build_media_extract.py
       - name: Run full unit suite
         shell: pwsh
         run: python -m pytest tests/unit --durations=20
