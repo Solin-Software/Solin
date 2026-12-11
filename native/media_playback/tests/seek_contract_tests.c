@@ -39,6 +39,7 @@ typedef struct {
 #define AVSEEK_FLAG_FRAME 8
 #define AVSEEK_FLAG_BACKWARD 1
 #define AV_TIME_BASE_Q ((AVRational){1, 1000000})
+enum AVRounding { AV_ROUND_DOWN = 2, AV_ROUND_NEAR_INF = 5 };
 #define AV_ROUND_UP 3
 #define LOG_WARNING 0
 #define blog(...) ((void)0)
@@ -55,9 +56,13 @@ static int av_seek_frame(AVFormatContext *fmt, int stream, int64_t target, int f
 	selected_target = target;
 	return seek_result;
 }
-static int64_t av_rescale_q(int64_t value, AVRational from, AVRational to)
+static int64_t av_rescale_q_rnd(int64_t value, AVRational from, AVRational to, enum AVRounding rounding)
 {
-	return value * from.num * to.den / (from.den * to.num);
+	int64_t numerator = value * from.num * to.den;
+	int64_t denominator = (int64_t)from.den * to.num;
+	if (rounding == AV_ROUND_NEAR_INF)
+		numerator += numerator < 0 ? -denominator / 2 : denominator / 2;
+	return numerator / denominator - (rounding == AV_ROUND_DOWN && numerator % denominator < 0);
 }
 static int64_t av_rescale(int64_t value, int64_t numerator, int64_t denominator)
 {
@@ -197,6 +202,13 @@ int main(void)
 	REQUIRE(!media.a.frame_ready && !media.v.frame_ready && media.eof);
 	REQUIRE(media.reported_position_us == 8000000 && media.next_pts_ns == 13000000000);
 	REQUIRE(selected_target == previous_seek);
+
+	video.time_base = (AVRational){1, 2};
+	REQUIRE(seek_to(&media, 6800000));
+	REQUIRE(selected_target == 13);
+	media.start_offset_us = 0;
+	REQUIRE(seek_to(&media, 6800000));
+	REQUIRE(selected_target == 14);
 	puts("Seek contract qualified");
 	return 0;
 }

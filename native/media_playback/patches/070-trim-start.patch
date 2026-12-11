@@ -176,7 +176,7 @@ index b323ed6a..f41a43cb 100644
  	bool is_linear_alpha;
  	bool hardware_decoding;
 diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
-index af8e7b6d..50f9cf10 100644
+index af8e7b6d..267f3351 100644
 --- a/shared/media-playback/media-playback/media.c
 +++ b/shared/media-playback/media-playback/media.c
 @@ -307,15 +307,13 @@ static bool mp_media_init_scaling(mp_media_t *m)
@@ -239,7 +239,7 @@ index af8e7b6d..50f9cf10 100644
  			delta = 0;
  	}
  
-@@ -860,13 +871,63 @@ static inline int64_t mp_media_position_us(const mp_media_t *m, int64_t pts_us)
+@@ -860,27 +871,79 @@ static inline int64_t mp_media_position_us(const mp_media_t *m, int64_t pts_us)
  	return m->is_local_file ? FFMAX(0, av_sat_sub64(pts_us, mp_media_start_time(m))) : pts_us;
  }
  
@@ -297,7 +297,7 @@ index af8e7b6d..50f9cf10 100644
 +static bool seek_to(mp_media_t *m, int64_t pos)
  {
  	AVStream *stream = m->has_video ? m->v.stream : m->a.stream;
- 	int64_t seek_pos = pos;
+-	int64_t seek_pos = pos;
  	int seek_flags;
  
 -	if (m->fmt->duration == AV_NOPTS_VALUE)
@@ -305,7 +305,18 @@ index af8e7b6d..50f9cf10 100644
  		seek_flags = AVSEEK_FLAG_FRAME;
  	else
  		seek_flags = AVSEEK_FLAG_BACKWARD;
-@@ -880,7 +941,7 @@ static void seek_to(mp_media_t *m, int64_t pos)
+ 
++	/* Start decoding at or before the exact trim target, including when it
++	 * falls between ticks of a coarse stream time base. */
++	enum AVRounding rounding = m->start_offset_us ? AV_ROUND_DOWN : AV_ROUND_NEAR_INF;
+ 	int64_t seek_target = seek_flags == AVSEEK_FLAG_BACKWARD
+-				      ? av_rescale_q(seek_pos, AV_TIME_BASE_Q, stream->time_base)
+-				      : seek_pos;
++				      ? av_rescale_q_rnd(pos, AV_TIME_BASE_Q, stream->time_base, rounding)
++				      : pos;
+ 
+ 	if (m->is_local_file) {
+ 		int ret = av_seek_frame(m->fmt, stream->index, seek_target, seek_flags);
  		if (ret < 0) {
  			blog(LOG_WARNING, "MP: Failed to seek: %s", av_err2str(ret));
  			m->seek_next_ts = false;
@@ -314,7 +325,7 @@ index af8e7b6d..50f9cf10 100644
  		}
  		/* AVIO may satisfy a seek from its existing buffer without clearing
  		 * the interrupted read's sticky error. The accepted seek starts a new
-@@ -894,26 +955,80 @@ static void seek_to(mp_media_t *m, int64_t pos)
+@@ -894,26 +957,80 @@ static void seek_to(mp_media_t *m, int64_t pos)
  		m->terminal_packet_corrupt = false;
  		pthread_mutex_lock(&m->mutex);
  		m->completed = false;
@@ -407,7 +418,7 @@ index af8e7b6d..50f9cf10 100644
  }
  
  bool mp_media_reset(mp_media_t *m)
-@@ -922,20 +1037,37 @@ bool mp_media_reset(mp_media_t *m)
+@@ -922,20 +1039,37 @@ bool mp_media_reset(mp_media_t *m)
  
  	int64_t next_ts = mp_media_get_base_pts(m);
  	int64_t offset = playback_time(next_ts - m->next_pts_ns, m->speed);
@@ -448,7 +459,7 @@ index af8e7b6d..50f9cf10 100644
  
  	if (active) {
  		m->next_pts_ns = mp_media_get_next_min_pts(m);
-@@ -946,8 +1078,6 @@ bool mp_media_reset(mp_media_t *m)
+@@ -946,8 +1080,6 @@ bool mp_media_reset(mp_media_t *m)
  		m->next_ns = 0;
  	}
  
@@ -457,7 +468,7 @@ index af8e7b6d..50f9cf10 100644
  	if (!active && m->is_local_file && m->v_preload_cb)
  		mp_media_next_video(m, true);
  	/* Explicit stop is acknowledged by the source owner when requested.
-@@ -971,6 +1101,14 @@ static inline bool mp_media_sleep(mp_media_t *m)
+@@ -971,6 +1103,14 @@ static inline bool mp_media_sleep(mp_media_t *m)
  	return false;
  }
  
@@ -472,7 +483,7 @@ index af8e7b6d..50f9cf10 100644
  bool mp_media_eof(mp_media_t *m)
  {
  	bool v_ended = !m->has_video || !m->v.frame_ready;
-@@ -981,7 +1119,7 @@ bool mp_media_eof(mp_media_t *m)
+@@ -981,7 +1121,7 @@ bool mp_media_eof(mp_media_t *m)
  		return false;
  	if (m->tempo_queue.size || m->tempo_rate_pending)
  		a_ended = false;
@@ -481,7 +492,7 @@ index af8e7b6d..50f9cf10 100644
  
  	if (eof) {
  		bool looping, notify;
-@@ -996,10 +1134,16 @@ bool mp_media_eof(mp_media_t *m)
+@@ -996,10 +1136,16 @@ bool mp_media_eof(mp_media_t *m)
  		pthread_mutex_unlock(&m->mutex);
  
  		/* Drained playback is complete; optional rewind must not veto it. */
@@ -501,17 +512,23 @@ index af8e7b6d..50f9cf10 100644
  	}
  
  	return eof;
-@@ -1180,7 +1324,8 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1180,18 +1326,24 @@ static inline bool mp_media_thread(mp_media_t *m)
  		if (m->tempo_failed)
  			return false;
  		if (reset) {
 -			mp_media_reset(m);
-+			if (!mp_media_reset(m) && !mp_media_stop_requested(m))
-+				return false;
++			if (!mp_media_reset(m)) {
++				if (!mp_media_stop_requested(m))
++					return false;
++				continue;
++			}
  			/* Reactivation needs a fresh clock after the deferred rewind. */
  			if (reset_time)
  				reset_ts(m);
-@@ -1189,9 +1334,10 @@ static inline bool mp_media_thread(mp_media_t *m)
+-			continue;
++			if (!seek)
++				continue;
+ 		}
  
  		if (seek) {
  			m->seek_next_ts = true;
@@ -524,7 +541,7 @@ index af8e7b6d..50f9cf10 100644
  			continue;
  		}
  
-@@ -1219,14 +1365,11 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1219,14 +1371,11 @@ static inline bool mp_media_thread(mp_media_t *m)
  			if (m->tempo_failed || !mp_media_prepare_frames(m)) {
  				/* A cancelled read leaves transport commands for this worker.
  				 * Keep it alive to process stop/reset or destruction. */
@@ -541,7 +558,7 @@ index af8e7b6d..50f9cf10 100644
  			pthread_mutex_lock(&m->mutex);
  			m->reported_position_us = mp_media_position_us(m, reported_pts / 1000);
  			/* The transport playhead can include the end of a queued frame. */
-@@ -1308,6 +1451,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+@@ -1308,6 +1457,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
  	media->is_linear_alpha = info->is_linear_alpha;
  	media->buffering = info->buffering;
  	media->speed = info->speed;
@@ -549,19 +566,22 @@ index af8e7b6d..50f9cf10 100644
  	media->request_preload = info->request_preload;
  	media->is_local_file = info->is_local_file;
  	da_init(media->packet_pool);
-@@ -1375,9 +1519,9 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1375,9 +1525,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  {
  	pthread_mutex_lock(&m->mutex);
  
 -	if (m->active || m->completed)
-+	if (m->active || m->completed || m->stopping)
++	if (m->active || m->completed || m->stopping) {
  		m->reset = true;
 -	if (m->completed)
++		/* Restart replaces older seeks. A seek queued afterward still runs. */
++		m->seek = false;
++	}
 +	if (m->completed || m->stopping)
  		m->reset_ts = true;
  	m->completed = false;
  	if (m->presentation_cb)
-@@ -1385,6 +1529,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1385,6 +1538,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  
  	m->looping = loop;
  	m->active = true;
@@ -569,7 +589,7 @@ index af8e7b6d..50f9cf10 100644
  	m->reconnecting = reconnecting;
  
  	pthread_mutex_unlock(&m->mutex);
-@@ -1432,11 +1577,11 @@ void mp_media_preload_frame(mp_media_t *m)
+@@ -1432,11 +1586,11 @@ void mp_media_preload_frame(mp_media_t *m)
  void mp_media_stop(mp_media_t *m)
  {
  	pthread_mutex_lock(&m->mutex);

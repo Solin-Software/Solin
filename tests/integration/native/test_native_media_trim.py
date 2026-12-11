@@ -159,6 +159,43 @@ def _exercise_interframe_seek() -> None:
         assert start_ms * 1000 <= presented_us < 900_000, presented_us
 
 
+def _exercise_coarse_seek() -> None:
+    with _native_media() as (runtime, media, path):
+        _write_segmented_avi(path, duration_seconds=4, fps=2)
+        # At 1.8 s the red frame that started at 1.5 s still covers the playhead.
+        start_ms = 1800
+        assert media.open(str(path), autoplay=False, start_offset_ms=start_ms)
+        assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
+        assert _wait_for(lambda: media.state == MediaPlaybackState.PAUSED)
+        assert _wait_for(lambda: media.position_ms == start_ms), media.position_ms
+        frame = _capture_prepared_source(runtime, media)
+        assert frame["center_bgra"] == _RED_BGRA.hex(), frame
+
+        for position_ms, color in [(2500, _BLUE_BGRA), (start_ms, _RED_BGRA)]:
+            expected_color = color.hex()
+            media.seek(position_ms)
+            assert _wait_for(lambda target=position_ms: media.position_ms == target), media.position_ms
+            assert _wait_for(
+                lambda expected=expected_color: _capture_prepared_source(runtime, media)["center_bgra"] == expected
+            )
+
+
+def _exercise_seek_after_restart() -> None:
+    with _native_media() as (runtime, media, path):
+        assert media.open(str(path), start_offset_ms=_TARGET_MS)
+        assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
+        assert _wait_for(lambda: media.state == MediaPlaybackState.PLAYING)
+        # Vary the requested position across ticks so an earlier seek cannot
+        # satisfy the assertion when the decoder coalesces these commands.
+        for position_ms in (3000, 4000) * 6:
+            with _hold_tick(runtime):
+                media.restart(wait_for_presentation=True)
+                media.pause()
+                media.seek(position_ms)
+            assert _wait_for(lambda: media.state == MediaPlaybackState.PAUSED)
+            assert _wait_for(lambda target=position_ms: media.position_ms == target), media.position_ms
+
+
 def _exercise_seek_to_eof(*, paused: bool, trimmed: bool) -> None:
     with _native_media() as (runtime, media, path):
         _write_segmented_avi(path, duration_seconds=4)
@@ -190,8 +227,8 @@ def _exercise_seek_to_eof(*, paused: bool, trimmed: bool) -> None:
 
 
 @pytest.mark.parametrize("scenario", [
-    "file-end", "trim-end", "last-frame", "interframe-seek",
-    "seek-eof-paused", "seek-eof-playing", "seek-eof-untrimmed",
+    "file-end", "trim-end", "last-frame", "interframe-seek", "coarse-seek",
+    "seek-after-restart", "seek-eof-paused", "seek-eof-playing", "seek-eof-untrimmed",
 ])
 def test_native_trim_replays_from_its_start(scenario):
     result = subprocess.run(
@@ -209,6 +246,10 @@ if __name__ == "__main__":
         _exercise_last_frame()
     elif scenario == "interframe-seek":
         _exercise_interframe_seek()
+    elif scenario == "coarse-seek":
+        _exercise_coarse_seek()
+    elif scenario == "seek-after-restart":
+        _exercise_seek_after_restart()
     elif scenario.startswith("seek-eof-"):
         _exercise_seek_to_eof(
             paused=scenario != "seek-eof-playing", trimmed=scenario != "seek-eof-untrimmed",

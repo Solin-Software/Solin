@@ -257,7 +257,7 @@ class LibobsMediaSource:
         return None
 
     def _set_media_time(self, source: Any, target: int) -> None:
-        self._begin_time_change()
+        self._begin_time_change(wait_for_presentation=self._restart_clock is not None)
         source.media_time = target
 
     def _cancel_terminal_job(self) -> None:
@@ -656,7 +656,10 @@ class LibobsMediaSource:
         """Return True at confirmation, False while pending, and None otherwise."""
         with self._transport_lock:
             clock = self._restart_clock
-            if clock is None or state == STATE_ERROR:
+            # An operator seek can update the playhead while playback stays paused.
+            if clock is None or state == STATE_ERROR or (
+                state == STATE_PAUSED and self._requested_seek_ms is not None
+            ):
                 self._restart_clock = None
                 return None
             if state not in (STATE_PLAYING, STATE_ENDED) or clock.read() is None:
@@ -678,7 +681,7 @@ class LibobsMediaSource:
                 self._startup.phase = _StartupPhase.DECODING
                 self._apply_source_volume()
                 return
-        self._set_media_time(source, target)
+            self._set_media_time(source, target)
 
     @property
     def position_ms(self) -> int:

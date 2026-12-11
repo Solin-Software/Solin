@@ -1734,7 +1734,7 @@ class LibobsSidecarEngine:
                 candidate = duration - trim_from_end
                 if candidate > start:
                     effective_end = candidate
-            if resumed is None and effective_end and position >= effective_end and native_state == STATE_PLAYING:
+            if effective_end and position >= effective_end and native_state == STATE_PLAYING:
                 media.pause()
                 self._media_trim_ended = True
             if self._media_trim_ended and not slot and resumed is None and native_state not in (

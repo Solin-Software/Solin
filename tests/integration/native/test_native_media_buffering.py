@@ -80,12 +80,12 @@ def _assert_finite_starvation(*, contract: str) -> None:
             source = media.source
             abort.set()
             media.stop()
-            release.set()
             assert _wait_for(lambda: media.state == STATE_STOPPED and media.duration_ms == 0), (
                 _observation(media)
             )
             stall_after.clear()
             abort.clear()
+            release.set()
             media.play()
             assert media.source is source
             assert _wait_for(lambda: media.state == STATE_PLAYING and media.position_ms >= 500), (

@@ -6129,13 +6129,14 @@ def test_engine_trim_replay_reports_a_new_pass_before_rearming_end(monkeypatch, 
             presentation_us = end * 1000
             source._state = MediaPlaybackState.ENDED if native_eof else MediaPlaybackState.PLAYING
             assert engine._sample_media().state is MediaPlaybackState.PLAYING
-            assert engine._sample_media().state is MediaPlaybackState.ENDED
             assert len(source.play_pause_calls) == pauses + (turn + 1) * (not native_eof)
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
     finally:
         engine.shutdown()
 
 
-def test_engine_trim_replay_retains_transport_until_presentation_or_operator_pause(monkeypatch):
+@pytest.mark.parametrize("seek_mode", ["none", "paused", "playing"])
+def test_engine_trim_replay_retains_transport_until_presentation_or_operator_pause(monkeypatch, seek_mode):
     from solin.core.media.obs_runtime import MediaPresentationClock
 
     runtime = _CompositingRuntime()
@@ -6165,12 +6166,25 @@ def test_engine_trim_replay_retains_transport_until_presentation_or_operator_pau
         assert paused.state is MediaPlaybackState.PAUSED
         assert paused.position_ms == playing.position_ms
 
+        if seek_mode == "paused":
+            engine.handle(_request("control_media", {"action": "seek", "position_ms": 3000}))
+            assert source.media_time == 5000
+            sought = engine._sample_media()
+            assert sought.state is MediaPlaybackState.PAUSED
+            assert sought.position_ms == 3000
+            return
+
         engine.handle(_request("control_media", {"action": "play"}))
         assert engine._sample_media() == paused
-        presentation_us = 2_000_000
+        if seek_mode == "playing":
+            engine.handle(_request("control_media", {"action": "seek", "position_ms": 3000}))
+            assert engine._sample_media() == paused
+            presentation_us = 5_000_000
+        else:
+            presentation_us = 2_000_000
         restarted = engine._sample_media()
         assert restarted.state is MediaPlaybackState.PLAYING
-        assert restarted.position_ms == 0
+        assert restarted.position_ms == (3000 if seek_mode == "playing" else 0)
     finally:
         engine.shutdown()
 
