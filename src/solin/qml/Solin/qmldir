@@ -34,6 +34,10 @@ MediaPlacementOverlay MediaPlacementOverlay.qml
 MediaTrimDialog MediaTrimDialog.qml
 MeetingDetailView MeetingDetailView.qml
 MeetingFolderControl MeetingFolderControl.qml
+internal MeetingOverviewCard MeetingOverviewCard.qml
+internal MeetingOverviewIcon MeetingOverviewIcon.qml
+internal MeetingWeekPicker MeetingWeekPicker.qml
+MeetingsOverviewView MeetingsOverviewView.qml
 OnboardingView OnboardingView.qml
 PlaylistEditView PlaylistEditView.qml
 PlaylistTreeView PlaylistTreeView.qml
@@ -97,6 +101,7 @@ TimerSlider TimerSlider.qml
 TimerStepper TimerStepper.qml
 TimerToggle TimerToggle.qml
 TimerView TimerView.qml
+internal WeekNavigationSummary WeekNavigationSummary.qml
 
 WifiReceiveView WifiReceiveView.qml
 WifiReceiveConnection WifiReceiveConnection.qml

@@ -972,22 +972,6 @@ class MeetingPreparationService(QObject):
             is_sign_language=key.is_sign_language,
         )
 
-    def loaded_week_data(
-        self,
-        context: JWMediaLanguageContext,
-    ) -> dict[str, WeekData]:
-        loaded: dict[str, WeekData] = {}
-        for key in self._jobs:
-            if (
-                key.language_code != context.api_code
-                or key.is_sign_language != context.is_sign_language
-            ):
-                continue
-            wd = self.week_data(key)
-            if wd is not None:
-                loaded[key.monday.isoformat()] = wd
-        return loaded
-
     def state(
         self,
         key: MeetingPreparationKey,

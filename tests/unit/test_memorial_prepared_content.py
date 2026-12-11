@@ -231,6 +231,55 @@ def test_failed_memorial_fallback_update_does_not_retry_itself(recorded_service,
     assert store.snapshot(original.tree_key).nodes == original.nodes
 
 
+@pytest.mark.parametrize("previous_status", [None, "empty", "ready"])
+def test_memorial_save_failure_can_be_retried(recorded_service, monkeypatch, previous_status):
+    service, store, original, _, _ = recorded_service
+    if previous_status != "ready":
+        service.set_lang("E")
+    if previous_status == "empty":
+        service.load()
+        service._on_done(MemorialData(
+            year=2026, language_code="E", memorial_date=original.monday, status="empty",
+        ))
+        service._on_finished()
+    service.load(force=True)
+    previous = service.get_data()
+    assert (previous.status if previous is not None else None) == previous_status
+
+    prepared = MemorialData(
+        year=2026, language_code=service.get_lang(), memorial_date=original.monday,
+        source_checksum="new", cover_bytes=b"new cover", status="ready",
+    )
+    statuses = []
+    ready = []
+    service.memorial_status.connect(statuses.append)
+    service.memorial_ready.connect(ready.append)
+
+    def deny_write(*_args, **_kwargs):
+        raise PermissionError("Memorial storage is temporarily read-only")
+
+    with monkeypatch.context() as failing_storage:
+        failing_storage.setattr(store._json, "write", deny_write)
+        service._on_done(prepared)
+        service._on_finished()
+
+    assert statuses == ["error"]
+    assert not ready
+    assert service.get_data() == (previous if previous_status == "ready" else None)
+    assert MeetingTreeStore(store.path).snapshot(original.tree_key) == original
+
+    service.load(force=True)
+    service._on_done(prepared)
+    service._on_finished()
+
+    assert statuses == ["error", "ready"]
+    assert ready == [prepared]
+    snapshot = MeetingTreeStore(store.path).find_snapshot(
+        "memorial", original.monday, prepared.language_code,
+    )
+    assert snapshot.source_checksum == prepared.source_checksum
+
+
 @pytest.mark.parametrize("return_to_original_language", [False, True])
 @pytest.mark.parametrize("error_before_switch", [False, True])
 def test_memorial_discards_old_context_repair_failures_and_queued_updates(

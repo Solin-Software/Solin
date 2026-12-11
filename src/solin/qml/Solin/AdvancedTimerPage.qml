@@ -390,57 +390,18 @@ Item {
                         onClicked: timer.previousWeek()
                     }
 
-                    Rectangle {
+                    WeekNavigationSummary {
                         objectName: "timerWeekSummaryPill"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 140
-                        implicitHeight: 40
-                        radius: 8
-                        color: !timer.isCurrentWeek
-                               ? Qt.rgba(page.pal_warning.r, page.pal_warning.g, page.pal_warning.b, 0.08)
-                               : page.pal_surface
-                        border.color: !timer.isCurrentWeek
-                                      ? Qt.rgba(page.pal_warning.r, page.pal_warning.g, page.pal_warning.b, 0.45)
-                                      : page.pal_border
-                        border.width: 1
-
-                        Behavior on color { ColorAnimation { duration: 150 } }
-                        Behavior on border.color { ColorAnimation { duration: 150 } }
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            spacing: 0
-
-                            Item { Layout.fillHeight: true }
-
-                            Text {
-                                id: weekLbl
-                                objectName: "timerWeekLabel"
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                text: timer.weekLabel || ""
-                                color: page.pal_textPrimary
-                                font.pixelSize: timer.isCurrentWeek ? 13 : 12
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                objectName: "timerNotCurrentWeekNotice"
-                                Layout.fillWidth: true
-                                visible: !timer.isCurrentWeek
-                                horizontalAlignment: Text.AlignHCenter
-                                text: qsTr("Not the current week")
-                                color: page.pal_warning
-                                font.pixelSize: 10
-                                font.weight: Font.Medium
-                                elide: Text.ElideRight
-                            }
-
-                            Item { Layout.fillHeight: true }
-                        }
+                        labelObjectName: "timerWeekLabel"
+                        noticeObjectName: "timerNotCurrentWeekNotice"
+                        weekLabel: timer.weekLabel || ""
+                        currentWeek: timer.isCurrentWeek
+                        surfaceColor: page.pal_surface
+                        outlineColor: page.pal_border
+                        labelColor: page.pal_textPrimary
+                        warningColor: page.pal_warning
                     }
 
                     TimerButton {

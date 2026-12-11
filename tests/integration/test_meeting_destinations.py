@@ -144,12 +144,13 @@ def profile(tmp_path, monkeypatch, request):
 
     request.addfinalizer(cleanup)
 
-    def mount_page():
+    def mount_page(*, await_snapshots=True):
         memorial = Mock()
         memorial.is_memorial_week.return_value = False
         memorial.has_prepared_content.return_value = False
         thumbnail_factory = Mock()
         page = MeetingsWidget(
+            ui_locale=lambda: "en",
             destinations=destinations,
             controller_factory=factory,
             playback_protection=None,
@@ -165,6 +166,9 @@ def profile(tmp_path, monkeypatch, request):
         request.addfinalizer(page.cleanup)
         page.preparation_handle.start()
         _spin_until(lambda: page.preparation_handle.is_terminal)
+        if await_snapshots:
+            assert page._overview.rootObject() is not None, page.preparation_handle.failure_message
+            _spin_until(lambda: page._snapshot_preparation.is_terminal)
         return page
 
     image = QImage(4, 4, QImage.Format.Format_RGB32)
@@ -210,7 +214,6 @@ def _route(profile, drive, *, assets=None, media: MediaDestinationRequest | None
 def test_destination_week_preparation_does_not_navigate_the_page(profile):
     _seed(profile, profile.monday)
     page = profile.mount_page()
-    _spin_until(lambda: page._snapshot_preparation.is_terminal)
     profile.publications.loads.clear()
     next_monday = profile.monday + timedelta(weeks=1)
 
@@ -223,7 +226,7 @@ def test_destination_week_preparation_does_not_navigate_the_page(profile):
 
     _route(profile, drive)
 
-    assert page._monday == profile.monday
+    assert page._overview.bridge.selectedWeek == profile.monday.isoformat()
     assert page._stack.currentWidget() is page._overview
     assert not profile.controllers
     assert [load["monday"] for load in profile.publications.loads] == [next_monday]
@@ -235,14 +238,14 @@ def test_route_and_detail_share_the_persisted_meeting(profile, detail_open):
     snapshot = _seed(profile, profile.monday)
     page = profile.mount_page() if detail_open else None
     if page is not None:
-        page._overview.open_mwb.emit()
+        page._overview.bridge.activate("mwb")
 
     outcomes, events = _route(profile, _open_midweek)
 
     # Mounting while a local write is still pending uses the edited controller.
     if page is None:
         page = profile.mount_page()
-        page._overview.open_mwb.emit()
+        page._overview.bridge.activate("mwb")
     detail = page._stack.currentWidget()
     assert detail.controller.placement_playlist_ref()["items"][0]["url"] == str(profile.media)
     _spin_until(lambda: bool(outcomes))
@@ -260,7 +263,7 @@ def test_route_and_detail_share_the_persisted_meeting(profile, detail_open):
 def test_weekly_detail_subscribes_to_pointer_events_until_it_is_detached(profile, monkeypatch):
     _seed(profile, profile.monday)
     page = profile.mount_page()
-    page._overview.open_mwb.emit()
+    page._overview.bridge.activate("mwb")
     detail = page._stack.currentWidget()
     controller = detail.controller
     cursor = Mock()
@@ -286,7 +289,7 @@ def test_weekly_detail_subscribes_to_pointer_events_until_it_is_detached(profile
 def test_prepared_snapshot_waiting_on_a_local_write_keeps_the_committed_edit(profile):
     baseline = _seed(profile, profile.monday)
     page = profile.mount_page()
-    page._overview.open_mwb.emit()
+    page._overview.bridge.activate("mwb")
     detail = page._stack.currentWidget()
 
     outcomes, _events = _route(profile, _open_midweek)
@@ -312,7 +315,7 @@ def test_prepared_snapshot_waiting_on_a_local_write_keeps_the_committed_edit(pro
 def test_prepared_snapshot_keeps_an_image_framing_edit_before_the_debounce(profile):
     baseline = _seed(profile, profile.monday)
     page = profile.mount_page()
-    page._overview.open_mwb.emit()
+    page._overview.bridge.activate("mwb")
     controller = page._stack.currentWidget().controller
     outcomes, _events = _route(profile, _open_midweek)
     _spin_until(lambda: bool(outcomes))
@@ -337,7 +340,7 @@ def test_prepared_snapshot_keeps_an_image_framing_edit_before_the_debounce(profi
 def test_preparation_carries_debounced_image_framing_to_a_new_issue(profile):
     initial = _seed(profile, profile.monday)
     page = profile.mount_page()
-    page._overview.open_mwb.emit()
+    page._overview.bridge.activate("mwb")
     controller = page._stack.currentWidget().controller
     outcomes, _events = _route(profile, _open_midweek)
     _spin_until(lambda: bool(outcomes))
@@ -423,7 +426,7 @@ def test_cancelled_publication_selector_releases_the_headless_tree(profile):
 def test_returning_from_detail_keeps_an_active_destination_session(profile):
     _seed(profile, profile.monday)
     page = profile.mount_page()
-    page._overview.open_mwb.emit()
+    page._overview.bridge.activate("mwb")
     callbacks = []
     assets = SimpleNamespace(prepare_destination_assets=lambda _assets, done: callbacks.append(done))
     outcomes, _events = _route(profile, _open_midweek, assets=assets)
@@ -459,7 +462,7 @@ def test_switching_language_back_allows_a_new_session_immediately(profile):
 def test_profile_shutdown_persists_a_debounced_detail_edit(profile):
     snapshot = _seed(profile, profile.monday)
     page = profile.mount_page()
-    page._overview.open_mwb.emit()
+    page._overview.bridge.activate("mwb")
     controller = page._stack.currentWidget().controller
     outcomes, _events = _route(profile, _open_midweek)
     _spin_until(lambda: bool(outcomes))
@@ -535,7 +538,7 @@ def test_failed_insert_can_be_retried_without_a_phantom_duplicate(profile, monke
 def test_failed_coalesced_write_rolls_back_only_the_destination_insert(profile, tmp_path, monkeypatch):
     snapshot = _seed(profile, profile.monday)
     page = profile.mount_page()
-    page._overview.open_mwb.emit()
+    page._overview.bridge.activate("mwb")
     controller = page._stack.currentWidget().controller
     ordinary_media = tmp_path / "other.png"
     image = QImage(4, 4, QImage.Format.Format_RGB32)
