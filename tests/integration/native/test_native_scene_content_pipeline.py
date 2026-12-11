@@ -3380,6 +3380,40 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
         publisher = ingress._publisher
         assert isinstance(publisher, SharedMemoryContentPublisher)
         image_publications = publisher._sequence
+
+        points = ((1200, 200), (1200, 700), (1200, 900), (980, 560),
+                  (1198, 700), (1199, 700), (1201, 700), (1202, 700),
+                  (1200, 698), (1200, 699), (1200, 701), (1200, 702))
+        failures = []
+        for iteration in range(12):
+            ingress.set_image_transform(
+                ImageTransform(2.0, 0.25, 0.25),
+                media_epoch=1, canvas_width=1920, canvas_height=1080, animate=False,
+            )
+            assert _wait_for_pixel(egress, x=1200, y=700, expected=red, timeout=8.0) is not None
+            started = time.monotonic()
+            ingress.set_image_transform(
+                ImageTransform(2.0, 0.0, 0.0),
+                media_epoch=1, canvas_width=1920, canvas_height=1080, animate=True,
+            )
+            selected = False
+            trace = []
+            while time.monotonic() < started + 3.0:
+                frame = egress.read_latest()
+                if frame is None:
+                    time.sleep(1 / 240)
+                    continue
+                pixels = tuple(bgra_pixel(frame, *point).hex() for point in points)
+                if not trace or trace[-1][2] != pixels:
+                    trace.append((round(time.monotonic() - started, 3), frame.sequence, pixels))
+                if not selected and pixels[0] == green.hex():
+                    selected = True
+                    if pixels[1] != yellow.hex():
+                        failures.append((iteration, trace[-1]))
+            print(f"IMAGE_TRACE size={dimensions} iteration={iteration} {trace}", flush=True)
+        assert not failures, failures
+        return
+
         ingress.set_image_transform(
             ImageTransform(2.0, 0.0, 0.0),
             media_epoch=1,
