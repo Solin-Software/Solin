@@ -46,6 +46,7 @@ class ThemePalette:
     accent_tint: str
     accent_text: str
     accent_text_hover: str
+    meeting_weekend: str
 
     success: str
     success_surface: str
@@ -104,6 +105,7 @@ class ThemePalette:
             "accentTint": self.accent_tint,
             "accentText": self.accent_text,
             "accentTextHover": self.accent_text_hover,
+            "meetingWeekend": self.meeting_weekend,
             "success": self.success,
             "successSurface": self.success_surface,
             "successSurfaceStrong": self.success_surface_strong,

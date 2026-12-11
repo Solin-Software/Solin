@@ -1,24 +1,11 @@
-"""
-meetings_widget.py  ─  Solin
-=============================
-Weekly meeting media browser.
-
-Changes in this version:
-  1. All user-visible strings wrapped with tr()
-  2. PubCard redesigned – cover pinned top, text flows naturally (no floating gaps)
-  3. _MediaRow uses MediaInfoQueue for async video/audio thumbnails
-  4. Section header: single left accent strip only (no double-bar artefact)
-  5. CBS shown as a subsection inside "Our Christian Life", not a separate top-level block
-  6. CBS multi-story: each MepsDocumentId gets its own article-title sub-group
-  7. SVG icons in section headers (diamond=treasures, wheat=ministry, sheep=christian life)
-  8. Memorial card shown in the week the Memorial falls (MemorialService integration)
-  9. playlist/widget.py drag-drop jwpub now uses media_api_code (bug fix)
-"""
+"""Host the weekly overview and the meeting media detail pages."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from functools import partial
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -29,6 +16,7 @@ from PySide6.QtCore import (
     QTimer,
     QCoreApplication,
     QEvent,
+    Qt,
 )
 from PySide6.QtWidgets import (
     QWidget,
@@ -38,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from ...core.meetings.meeting_weeks import (
     current_monday,
+    is_selectable_meeting_week,
     selectable_meeting_weeks,
 )
 from ...core.meetings.destinations import MeetingDestinationService
@@ -76,15 +65,16 @@ from ...core.media.settings import MediaSettingsStore
 from solin.ui.qml.jw_media_catalog import JWMediaCatalogBridge
 from solin.ui.qml.jw_songs import JWSongsBridge
 from solin.ui.qml.meeting_detail import MeetingDetailQmlHost
-from ...styles.theme import MEETING_PURPLE, PALETTE
+from solin.ui.qml.load_failure import QmlPageLoadFailure
+from solin.ui.qml.meeting_overview import MeetingOverviewPage
+from solin.ui.qml.meeting_overview_presenter import memorial_card, publication_card
+from ...styles.theme import PALETTE
 from .controller_factory import MeetingTreeControllerFactory
-from .overview import Overview
-from .week_nav import WeekNavBar, WeekPicker
 from ...ui.async_load import AsyncLoadHandle
-from ...ui.incremental_load import IncrementalLoadHandle
 from ...ui.loading_placeholder import DeferredLoadingPlaceholder
 
 
+log = logging.getLogger(__name__)
 _POST_FRAME_TASK_FALLBACK_MS = 500
 
 if TYPE_CHECKING:
@@ -180,7 +170,7 @@ class StudyDetailView(QWidget):
         root.setSpacing(0)
 
         is_mwb = self._pub == "mwb"
-        self.pill_color = PALETTE.accent if is_mwb else MEETING_PURPLE
+        self.pill_color = PALETTE.accent if is_mwb else PALETTE.meeting_weekend
         self._refresh_shell_texts(update_context=False)
 
         lang_code = self._language_context.api_code
@@ -313,7 +303,7 @@ class StudyDetailView(QWidget):
             )
 
     def apply_theme(self) -> None:
-        self.pill_color = PALETTE.accent if self._pub == "mwb" else MEETING_PURPLE
+        self.pill_color = PALETTE.accent if self._pub == "mwb" else PALETTE.meeting_weekend
         if hasattr(self, "qml_widget"):
             self.qml_widget.set_pill_color(self.pill_color)
             self.qml_widget.apply_theme()
@@ -708,11 +698,7 @@ class _MemorialDetailView(QWidget):
 
 
 class MeetingsWidget(QWidget):
-    """
-    Main meetings page.
-    Stack index 0 = overview  (navbar visible)
-    Stack index 1+ = detail views (navbar hidden)
-    """
+    """Coordinate meeting services and switch between the overview and detail."""
 
     project_media = Signal(object)  # MeetingMedia
     media_destination_requested = Signal(object)
@@ -732,6 +718,7 @@ class MeetingsWidget(QWidget):
         destinations: MeetingDestinationService[MeetingTreeController],
         controller_factory: MeetingTreeControllerFactory,
         memorial_service_factory: Callable[[QObject], MemorialService],
+        ui_locale: Callable[[], str],
         parent=None,
     ):
         super().__init__(parent)
@@ -746,6 +733,8 @@ class MeetingsWidget(QWidget):
         self._notifications = notifications
         self._playback_protection = playback_protection
         self._monday = current_monday()
+        self._ui_locale = ui_locale
+        self._memorial_status = ""
         self._details: dict[str, StudyDetailView | _MemorialDetailView] = {}
         self._clear_details_pending = False
         self._shell_ready = False
@@ -786,31 +775,23 @@ class MeetingsWidget(QWidget):
         self._maintenance_timer.setInterval(6 * 60 * 60 * 1000)
         self._maintenance_timer.timeout.connect(self._maintain_prepared_meetings)
         self._maintenance_timer.start()
-
-        self.preparation_handle = IncrementalLoadHandle(
-            (
-                self._build_root,
-                self._build_navbar,
-                self._build_overview,
-                self._install_overview,
-                lambda: self._overview.install_content(),
-                lambda: self._overview.build_mwb_card(),
-                lambda: self._overview.populate_mwb_card(),
-                lambda: self._overview.build_wt_card(),
-                lambda: self._overview.populate_wt_card(),
-                lambda: self._overview.build_memorial_card(),
-                lambda: self._overview.populate_memorial_card(),
-                self._finish_initial_shell,
-            ),
-            self,
-        )
+        self._week_rollover = QTimer(self)
+        self._week_rollover.setSingleShot(True)
+        self._week_rollover.setTimerType(Qt.TimerType.PreciseTimer)
+        self._week_rollover.timeout.connect(self._refresh_week_navigation)
+        self._build_overview()
+        self.preparation_handle = self._overview.qml_load_handle
         startup.mark("meetings_preparation_ready")
 
     def _finish_initial_shell(self) -> None:
-        self._overview.finish_build()
-        self._navbar.update_week(self._monday)
+        if self._overview_failure is not None:
+            self._stack.setCurrentWidget(self._overview)
+            self._stack.removeWidget(self._overview_failure)
+            self._overview_failure.deleteLater()
+            self._overview_failure = None
         self._loading_placeholder.finish()
         self._shell_ready = True
+        self._refresh_week_navigation()
         from ...bootstrap.startup_timeline import startup_timeline
 
         startup_timeline().mark("meetings_shell_built")
@@ -823,8 +804,20 @@ class MeetingsWidget(QWidget):
             self,
             thread_name_prefix="meeting-startup",
         )
+        self._snapshot_preparation.failed.connect(
+            partial(self._initial_snapshots_failed, key, generation)
+        )
         self._snapshot_preparation.start()
-        self.update()
+
+    def _initial_snapshots_failed(
+        self, key: MeetingPreparationKey, generation: int, _message: str,
+    ) -> None:
+        if (
+            self._shell_ready
+            and key == self._preparation_key(self._monday)
+            and generation == self._destinations.snapshot_generation
+        ):
+            self._refresh_overview_cards(self._monday, snapshots={})
 
     def _apply_initial_snapshots(
         self,
@@ -919,80 +912,100 @@ class MeetingsWidget(QWidget):
         context = self._current_media_context()
         self._memorial_svc.set_lang(context.api_code)
 
-    def _build(self):
-        self._build_root()
-        self._build_navbar()
-        self._build_overview()
-        self._install_overview()
-
-    def _build_root(self) -> None:
-        self._root_layout = QVBoxLayout(self)
-        self._root_layout.setContentsMargins(0, 0, 0, 0)
-        self._root_layout.setSpacing(0)
-
-    def _build_navbar(self) -> None:
-        self._navbar = WeekNavBar()
-        self._navbar.prev_week.connect(self._go_prev)
-        self._navbar.next_week.connect(self._go_next)
-        self._navbar.home_requested.connect(self._go_home)
-        self._navbar.pick_requested.connect(self._show_picker)
-        self._root_layout.addWidget(self._navbar)
-
     def _build_overview(self) -> None:
-        self._stack = QStackedWidget()
+        self._stack = QStackedWidget(self)
         self._stack.setStyleSheet(f"background:{PALETTE.bg0};")
-        self._overview = Overview(defer_cards=True)
-        self._overview.open_mwb.connect(lambda: self._open_detail("mwb"))
-        self._overview.open_wt.connect(lambda: self._open_detail("wt"))
-        self._overview.open_memorial.connect(self._open_memorial_detail)
-        self._overview.update_mwb.connect(lambda: self._update_meeting("mwb"))
-        self._overview.update_wt.connect(lambda: self._update_meeting("wt"))
-        self._overview.repair_mwb.connect(lambda: self._repair_meeting("mwb"))
-        self._overview.repair_wt.connect(lambda: self._repair_meeting("wt"))
-        self._overview.update_memorial.connect(lambda: self._memorial_svc.load(force=True))
-        self._overview.repair_memorial.connect(self._memorial_svc.repair_saved)
-
-    def _install_overview(self) -> None:
+        self._overview = MeetingOverviewPage(self._stack)
+        self._overview_failure: QmlPageLoadFailure | None = None
+        bridge = self._overview.bridge
+        bridge.week_requested.connect(self._on_week_picked)
+        bridge.activation_requested.connect(self._activate_meeting)
+        bridge.update_requested.connect(self._update_meeting)
+        bridge.repair_requested.connect(self._repair_meeting)
+        self._publish_week_navigation()
+        bridge.set_cards(tuple(
+            publication_card(
+                kind, None, MeetingPreparationState(MeetingPreparationPhase.LOADING),
+                self._preparation.policy,
+            )
+            for kind in ("mwb", "wt")
+        ))
+        self._overview.qml_load_handle.completed.connect(self._finish_initial_shell)
+        self._overview.qml_load_handle.failed.connect(self._on_overview_load_failed)
         self._stack.addWidget(self._overview)
-        self._root_layout.addWidget(self._stack, stretch=1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._stack)
+
+    @Slot(str)
+    def _on_overview_load_failed(self, message: str) -> None:
+        log.error("Could not load meetings overview: %s", message)
+        self._loading_placeholder.finish()
+        if self._overview_failure is None:
+            self._overview_failure = QmlPageLoadFailure(self._stack)
+            self._overview_failure.retry_requested.connect(self._retry_overview_load)
+            self._stack.addWidget(self._overview_failure)
+        self._overview_failure.set_retry_enabled(True)
+        self._stack.setCurrentWidget(self._overview_failure)
+
+    @Slot()
+    def _retry_overview_load(self) -> None:
+        if self._overview_failure is None:
+            return
+        self._overview_failure.set_retry_enabled(False)
+        previous = self._overview.qml_load_handle
+        handle = self._overview.new_load_handle()
+        if previous is not self.preparation_handle:
+            previous.deleteLater()
+        handle.completed.connect(self._finish_initial_shell)
+        handle.failed.connect(self._on_overview_load_failed)
+        handle.start()
 
     def apply_theme(self) -> None:
         self.setStyleSheet(f"background:{PALETTE.bg0};")
-        if not hasattr(self, "_stack"):
-            self._loading_placeholder.refresh_theme()
-        if hasattr(self, "_stack"):
-            self._stack.setStyleSheet(f"background:{PALETTE.bg0};")
-        if hasattr(self, "_navbar"):
-            self._navbar.apply_theme()
-        if hasattr(self, "_overview"):
-            self._overview.apply_theme()
-            self._refresh_overview_cards(self._monday)
-        for detail in getattr(self, "_details", {}).values():
-            if hasattr(detail, "apply_theme"):
-                detail.apply_theme()
+        self._loading_placeholder.refresh_theme()
+        self._stack.setStyleSheet(f"background:{PALETTE.bg0};")
+        self._overview.apply_theme()
+        for detail in self._details.values():
+            detail.apply_theme()
 
     def changeEvent(self, event) -> None:
-        if event.type() == QEvent.Type.LanguageChange and not hasattr(self, "_stack"):
-            self._loading_placeholder.set_text(self.tr("Loading…"))
         super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange and hasattr(self, "_overview"):
+            self._loading_placeholder.set_text(self.tr("Loading…"))
+            self._publish_week_navigation()
+            if self._shell_ready:
+                self._refresh_overview_cards(self._monday)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._shell_ready:
+            self._refresh_week_navigation()
 
     # ── Navigation ────────────────────────────────────────────────────────────
 
-    def _go_prev(self):
-        self._go_overview()
-        self._navigate_to(self._monday - timedelta(weeks=1))
+    @Slot()
+    def _refresh_week_navigation(self) -> None:
+        now = datetime.now()
+        monday = current_monday(now.date())
+        if not is_selectable_meeting_week(self._monday, today=monday):
+            self._go_overview()
+            self._navigate_to(monday)
+        else:
+            self._publish_week_navigation(today=monday)
+        next_week = datetime.combine(monday + timedelta(weeks=1), time.min)
+        self._week_rollover.start(max(1, int((next_week.timestamp() - now.timestamp()) * 1000) + 1))
 
-    def _go_next(self):
-        self._go_overview()
-        self._navigate_to(self._monday + timedelta(weeks=1))
-
-    def _go_home(self):
-        self._go_overview()
-        self._navigate_to(current_monday())
+    def _publish_week_navigation(self, *, today: date | None = None) -> None:
+        self._overview.bridge.set_week(
+            self._monday,
+            today=today,
+            locale=self._ui_locale(),
+            memorial_week=self._memorial_svc.memorial_week(),
+        )
 
     def _go_overview(self):
-        self._stack.setCurrentIndex(0)
-        self._navbar.setVisible(True)
+        self._stack.setCurrentWidget(self._overview)
         self._schedule_clear_details()
 
     def _schedule_clear_details(self):
@@ -1006,8 +1019,7 @@ class MeetingsWidget(QWidget):
         if detail is None:
             return
         if self._stack.currentWidget() is detail:
-            self._stack.setCurrentIndex(0)
-            self._navbar.setVisible(True)
+            self._stack.setCurrentWidget(self._overview)
         self._stack.removeWidget(detail)
         if hasattr(detail, "dispose"):
             detail.dispose()
@@ -1018,25 +1030,18 @@ class MeetingsWidget(QWidget):
         for detail_key in list(self._details.keys()):
             self._discard_detail(detail_key)
 
-    def _show_picker(self):
-        popup = WeekPicker(
-            self._monday,
-            cache=self._preparation.loaded_week_data(self._current_media_context()),
-        )
-        popup.week_selected.connect(self._on_week_picked)
-        popup.show_near(self._navbar)
-
     @Slot(object)
     def _on_week_picked(self, monday: date):
+        if not self._shell_ready or not is_selectable_meeting_week(monday):
+            return
         self._go_overview()
         self._navigate_to(monday)
 
     def _navigate_to(self, monday: date, reload: bool = False):
         self._monday = monday
         snapshots = self._destinations.saved_snapshots(monday, refresh=True)
-        db_label = snapshots.get("mwb").overview.title if snapshots.get("mwb") else ""
-        self._navbar.update_week(monday, db_label)
-        self._refresh_overview_cards(monday)
+        self._publish_week_navigation()
+        self._refresh_overview_cards(monday, snapshots=snapshots)
         self._destinations.refresh_week_content(monday)
         # Load Memorial media if this is the correct week.
         # MemorialService checks the seven-day window internally.
@@ -1046,85 +1051,42 @@ class MeetingsWidget(QWidget):
         ):
             self._memorial_svc.load(force=reload)
 
-    def _refresh_overview_cards(self, monday: date):
-        snapshots = self._destinations.saved_snapshots(monday)
-        mwb_snapshot = snapshots.get("mwb")
-        wt_snapshot = snapshots.get("wt")
-        if mwb_snapshot is not None:
-            self._overview.mwb_card.set_saved(mwb_snapshot)
-        else:
-            self._apply_unavailable_card_state(self._overview.mwb_card, monday, "mwb")
-        if wt_snapshot is not None:
-            self._overview.wt_card.set_saved(wt_snapshot)
-        else:
-            self._apply_unavailable_card_state(self._overview.wt_card, monday, "wt")
-
-        for pub_type, snapshot, card in (
-            ("mwb", mwb_snapshot, self._overview.mwb_card),
-            ("wt", wt_snapshot, self._overview.wt_card),
-        ):
-            if snapshot is not None:
-                state = self._preparation.state(self._preparation_key(monday), pub_type)
-                card.set_maintenance(
-                    update_available=(
-                        (
-                            state.repair_requires_update
-                            or state.update_available
-                            or not snapshot.canonical_hash
-                        )
-                        and not self._preparation.policy.auto_update
-                        and not state.refreshing
-                    ),
-                    repair_required=(
-                        state.repair_required
-                        and not self._preparation.policy.auto_recover_images
-                        and not state.refreshing
-                    ),
-                )
-
-        # ── Memorial card ──────────────────────────────────────────────────────
-        is_memorial_week = self._memorial_svc.is_memorial_week(monday)
-        mc = self._overview.memorial_card
-        if not is_memorial_week:
-            mc.setVisible(False)
-        else:
-            mc.setVisible(True)
-            md = self._memorial_svc.get_data()
-            if md is None:
-                if self._media_settings.meetings_auto_download():
-                    mc.set_loading()
-                else:
-                    mc.set_downloadable()
-            elif md.status == "ready":
-                mc.set_ready(md)
-                self._apply_memorial_maintenance()
-            elif md.status in ("not_yet", "past"):
-                mc.setVisible(False)
-            elif md.status == "not_found":
-                mc.set_not_found()
-            elif md.status == "deleted":
-                mc.set_deleted()
-            elif md.status == "empty":
-                mc.set_empty()
-            elif md.status == "error":
-                mc.set_error()
-            else:
-                mc.set_loading()
-
-    def _apply_unavailable_card_state(self, card, monday: date, pub_type: str) -> None:
-        state = self._preparation.state(self._preparation_key(monday), pub_type)
-        if state.source_status == "empty":
-            card.set_empty()
-        elif state.source_status == "not_found" or state.error == "NOT_FOUND":
-            card.set_not_found()
-        elif state.error:
-            card.set_error()
-        elif state.phase == MeetingPreparationPhase.IDLE:
-            card.set_downloadable()
-        else:
-            card.set_loading()
+    def _refresh_overview_cards(
+        self, monday: date, *, snapshots: dict[str, MeetingTreeSnapshot] | None = None,
+    ) -> None:
+        if snapshots is None:
+            snapshots = self._destinations.saved_snapshots(monday)
+        key = self._preparation_key(monday)
+        cards = [
+            publication_card(
+                kind, snapshots.get(kind), self._preparation.state(key, kind),
+                self._preparation.policy,
+            )
+            for kind in ("mwb", "wt")
+        ]
+        service = self._memorial_svc
+        if service.is_memorial_week(monday):
+            celebration = memorial_card(
+                service.get_data(),
+                status=self._memorial_status,
+                auto_download=self._media_settings.meetings_auto_download(),
+                can_update=not service.content_policy.auto_update and (
+                    service.repair_requires_update or service.update_available
+                ),
+                can_repair=not service.content_policy.auto_recover_images and service.repair_required,
+            )
+            if celebration is not None:
+                cards.append(celebration)
+        self._overview.bridge.set_cards(tuple(cards))
 
     # ── Detail ────────────────────────────────────────────────────────────────
+
+    @Slot(str)
+    def _activate_meeting(self, kind: str) -> None:
+        if kind == "memorial":
+            self._open_memorial_detail()
+        else:
+            self._open_detail(kind)
 
     def _open_detail(self, pub_type: str):
         key = self._monday.isoformat()
@@ -1136,8 +1098,6 @@ class MeetingsWidget(QWidget):
             )
             if state.refreshing:
                 return
-            card = self._overview.mwb_card if pub_type == "mwb" else self._overview.wt_card
-            card.set_loading()
             self._preparation.prepare_meeting(
                 self._preparation_key(self._monday),
                 pub_type,
@@ -1154,17 +1114,24 @@ class MeetingsWidget(QWidget):
         detail = self._details.get(detail_key)
         if detail is None:
             return
-        self._navbar.setVisible(False)
         self._stack.setCurrentWidget(detail)
 
+    @Slot(str)
     def _update_meeting(self, pub_type: str) -> None:
+        if pub_type == "memorial":
+            self._memorial_svc.load(force=True)
+            return
         self._preparation.prepare_meeting(
             self._preparation_key(self._monday),
             pub_type,
             force=True,
         )
 
+    @Slot(str)
     def _repair_meeting(self, pub_type: str) -> None:
+        if pub_type == "memorial":
+            self._memorial_svc.repair_saved()
+            return
         self._preparation.repair_meeting(self._preparation_key(self._monday), pub_type)
 
     def _show_study_detail(
@@ -1203,9 +1170,9 @@ class MeetingsWidget(QWidget):
     def _open_memorial_detail(self):
         md = self._memorial_svc.get_data()
 
-        # Error / not-found: retry the load instead of silently ignoring the click.
         if md is None or md.status in ("error", "not_found"):
-            self._overview.memorial_card.set_loading()
+            self._memorial_status = "loading"
+            self._refresh_memorial_card()
             self._memorial_svc.load(force=True)
             return
 
@@ -1233,7 +1200,6 @@ class MeetingsWidget(QWidget):
             self._stack.addWidget(d)
             self._details[detail_key] = d
 
-        self._navbar.setVisible(False)
         self._stack.setCurrentWidget(self._details[detail_key])
 
     # ── Preparation callbacks ─────────────────────────────────────────────────
@@ -1247,8 +1213,6 @@ class MeetingsWidget(QWidget):
     @Slot(object)
     def _on_snapshots_changed(self, key: MeetingPreparationKey) -> None:
         if self._shell_ready and key == self._preparation_key(self._monday):
-            snapshot = self._saved_snapshot_for("mwb", self._monday)
-            self._navbar.update_week(self._monday, snapshot.overview.title if snapshot else "")
             self._refresh_overview_cards(self._monday)
 
     @Slot(object, str, object)
@@ -1268,12 +1232,8 @@ class MeetingsWidget(QWidget):
         pub_type: str,
         percent: int,
     ) -> None:
-        if not self._shell_ready or key != self._preparation_key(self._monday):
-            return
-        if self._saved_snapshot_for(pub_type, key.monday) is not None:
-            return
-        card = self._overview.mwb_card if pub_type == "mwb" else self._overview.wt_card
-        card.set_progress(percent)
+        if self._shell_ready and key == self._preparation_key(self._monday):
+            self._overview.bridge.set_progress(pub_type, percent)
 
     @Slot(object, str, str)
     def _on_preparation_error(
@@ -1289,72 +1249,41 @@ class MeetingsWidget(QWidget):
 
     @Slot()
     def _refresh_memorial_card(self) -> None:
-        if self._memorial_svc.is_memorial_week(self._monday):
+        if self._shell_ready and self._memorial_svc.is_memorial_week(self._monday):
             self._refresh_overview_cards(self._monday)
-
-    def _apply_memorial_maintenance(self) -> None:
-        service = self._memorial_svc
-        self._overview.memorial_card.set_maintenance(
-            update_available=(
-                (service.repair_requires_update or service.update_available)
-                and not service.content_policy.auto_update
-            ),
-            repair_required=(
-                service.repair_required and not service.content_policy.auto_recover_images
-            ),
-        )
 
     @Slot(object)
     def _on_memorial_ready(self, md: "MemorialData"):
         """Memorial data loaded; update the card if this is the correct week."""
+        self._memorial_status = md.status
+        if self._shell_ready:
+            self._publish_week_navigation()
         if self._memorial_svc.is_memorial_week(self._monday):
-            mc = self._overview.memorial_card
-            mc.setVisible(True)
-            mc.set_ready(md)
-            self._apply_memorial_maintenance()
+            self._refresh_memorial_card()
             detail = self._details.get(f"memorial:{self._monday.isoformat()}")
             if isinstance(detail, _MemorialDetailView):
                 detail.update_data(md)
 
     @Slot(str)
     def _on_memorial_status(self, status: str):
-        if not self._memorial_svc.is_memorial_week(self._monday):
-            return
-        mc = self._overview.memorial_card
-        if status in ("not_yet", "past"):
-            mc.setVisible(False)
-        elif status == "empty":
-            mc.setVisible(True)
-            mc.set_empty()
-        elif status == "not_found":
-            mc.setVisible(True)
-            mc.set_not_found()
-        elif status == "deleted":
-            mc.setVisible(True)
-            mc.set_deleted()
-        elif status == "error":
-            mc.setVisible(True)
-            mc.set_error()
-        elif status == "loading":
-            mc.setVisible(True)
-            mc.set_loading()
+        self._memorial_status = status
+        self._refresh_memorial_card()
 
     @Slot(int)
     def _on_memorial_progress(self, pct: int):
-        if self._memorial_svc.is_memorial_week(self._monday):
-            self._overview.memorial_card.set_progress(pct)
+        if self._shell_ready and self._memorial_svc.is_memorial_week(self._monday):
+            self._overview.bridge.set_progress("memorial", pct)
 
     # ── Language ──────────────────────────────────────────────────────────────
 
     @Slot()
     def _reload_language(self):
+        self._memorial_status = ""
         self._set_memorial_lang_from_mgr()
         if not self._shell_ready:
             return
         self._clear_details()
-        self._overview.mwb_card.set_loading()
-        self._overview.wt_card.set_loading()
-        self._overview.memorial_card.set_loading()
+        self._overview.bridge.clear_progress()
         self._navigate_to(self._monday, reload=True)
         self.sync_automatic_downloads()
 
@@ -1377,12 +1306,14 @@ class MeetingsWidget(QWidget):
         """Release the page's views and their visual observers."""
         self._shell_ready = False
         self.preparation_handle.cancel()
+        self._overview.cleanup()
         if self._snapshot_preparation is not None:
             self._snapshot_preparation.cancel()
         timer = getattr(self, "_auto_download_timer", None)
         if timer:
             timer.stop()
         self._maintenance_timer.stop()
+        self._week_rollover.stop()
         self._clear_details()
         try:
             self._memorial_svc.shutdown(delete_when_stopped=True)

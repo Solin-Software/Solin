@@ -46,7 +46,7 @@ from solin.core.media.destinations import (
 )
 from solin.core.media.identity import media_identity
 from solin.core.media.insertion import MediaInsertResult
-from solin.styles.theme import MEETING_PURPLE, PALETTE
+from solin.styles.theme import PALETTE
 from solin.ui.media_insertion_feedback import (
     PlaylistImportNotifications,
     notify_media_duplicate,
@@ -317,7 +317,7 @@ def _meeting_card(target: MeetingDestinationAvailability, monday: str) -> dict[s
         "subtitle": subtitle,
         "status": target.status,
         "available": target.available,
-        "color": str(PALETTE.accent if midweek else MEETING_PURPLE),
+        "color": PALETTE.accent if midweek else PALETTE.meeting_weekend,
     }
 
 

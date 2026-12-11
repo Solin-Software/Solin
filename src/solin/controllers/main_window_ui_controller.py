@@ -526,6 +526,7 @@ class MainWindowUiController:
         )
         timeline.mark("page_playlist_constructed")
         meetings_widget = MeetingsWidget(
+            ui_locale=lambda: context.lang_manager.current_code,
             notifications=context.notifications,
             playback_protection=context.playback_protection,
             document_conversion_service=context.document_conversion_service,
