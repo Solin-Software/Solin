@@ -4,13 +4,14 @@ from unittest.mock import Mock
 import uuid
 
 import pytest
-from PySide6.QtCore import QDateTime, QObject, Signal
+from PySide6.QtCore import QDateTime, QObject, QPoint, Signal
 from PySide6.QtGui import QColor, QPixmap
-from PySide6.QtTest import QSignalSpy
-from PySide6.QtWidgets import QLabel
+from PySide6.QtTest import QSignalSpy, QTest
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from solin.controllers.playback_protection_controller import PlaybackProtectionController
 from solin.controllers.projection_playback_operations import ProjectionPlaybackOperations
+from solin.core.foundation.constants import ORDER_NEXT, ORDER_OFF, ORDER_RANDOM
 from solin.core.foundation.runtime_paths import ProfilePaths
 from solin.core.foundation.settings_store import SettingsStore
 from solin.core.media.destinations import MediaDestinationRequest
@@ -20,6 +21,7 @@ from solin.core.media.settings import MediaSettingsStore, ProjectionPlaybackSett
 from solin.core.projection.image_framing import IDENTITY_IMAGE_TRANSFORM, ImageTransform
 from solin.core.timer.models import MediaCountdownPresentation
 from solin.ui.incremental_load import IncrementalLoadState
+from solin.widgets.playlist.panel import PlaylistPanel
 import solin.widgets.projection.bar as projection_bar
 from solin.widgets.projection.audio import ProjectionAudioMixin
 from solin.widgets.projection.playlist import ProjectionPlaylistMixin
@@ -347,6 +349,114 @@ def test_playlist_controls_emit_intent_without_mutating_queue(projection_control
     bar._on_panel_item_clicked(2)
     assert [intents.at(i)[0] for i in range(intents.count())] == [0, 2, 2]
     assert controls.playback.queue.index == 1
+
+
+@pytest.mark.parametrize(
+    ("start", "previous", "next_"),
+    [(0, 163, 1), (33, 32, 34), (163, 162, 0)],
+)
+def test_shuffle_batch_desktop_and_fullscreen_navigate_visual_neighbors(
+    projection_controls, monkeypatch, start, previous, next_,
+):
+    controls = projection_controls
+    bar = controls.bar
+    overlay = bar._ensure_fullscreen_overlay()
+    monkeypatch.setattr("solin.controllers.projection_playback_operations.random.randrange", lambda _: start)
+    items = [{"title": str(index + 1)} for index in range(164)]
+    controls.playback.commit_queue(controls.playback.new_queue(items, ORDER_RANDOM, index=None))
+    intents = QSignalSpy(bar.playlist_navigate)
+
+    for view in (bar, overlay):
+        assert view.prev_btn.isEnabled()
+        assert view.next_btn.isEnabled()
+        view.prev_btn.click()
+        view.next_btn.click()
+
+    assert [intents.at(i)[0] for i in range(intents.count())] == [previous, next_] * 2
+    assert controls.playback.queue.index == start
+    assert controls.playback.queue.items == tuple(items)
+
+    controls.protection.set_enabled(True)
+    controls.media.set_playing(True)
+    assert all(not view.prev_btn.isEnabled() and not view.next_btn.isEnabled() for view in (bar, overlay))
+    overlay.previous_requested.emit()
+    overlay.next_requested.emit()
+    assert intents.count() == 4
+    controls.media.set_playing(False)
+
+
+def test_explicit_shuffle_wrap_respects_current_order_without_driving_automatic_shuffle(
+    projection_controls, monkeypatch,
+):
+    playback = projection_controls.playback
+    items = [{}, {}, {}]
+    monkeypatch.setattr("solin.controllers.projection_playback_operations.random.randrange", lambda _: 2)
+    playback.commit_queue(playback.new_queue(items, ORDER_RANDOM, index=None))
+    monkeypatch.setattr("solin.controllers.projection_playback_operations.random.choice", max)
+
+    assert playback.can_navigate(1)
+    assert playback.after_media_ended().index == 1
+
+    for order in (ORDER_OFF, ORDER_NEXT):
+        playback.set_order(order)
+        assert not playback.can_navigate(1)
+        assert playback.can_navigate(-1)
+    playback.set_order(ORDER_RANDOM)
+    assert playback.can_navigate(1)
+
+    playback.commit_queue(playback.new_queue(items, ORDER_RANDOM, index=2))
+    assert not playback.can_navigate(1)
+    assert playback.can_navigate(-1)
+    for entries in ([], items[:1]):
+        playback.commit_queue(playback.new_queue(entries, ORDER_RANDOM, index=None))
+        assert not playback.can_navigate(-1)
+        assert not playback.can_navigate(1)
+
+    with pytest.raises(ValueError):
+        playback.new_queue(items, ORDER_NEXT, index=None)
+
+
+def test_playlist_panel_reveals_active_row_on_each_open(request):
+    host = QWidget()
+    request.addfinalizer(host.deleteLater)
+    host.resize(350, 420)
+    panel = PlaylistPanel()
+    layout = QHBoxLayout(host)
+    layout.addWidget(panel)
+    layout.addStretch()
+    host.show()
+    items = [{"title": str(index + 1)} for index in range(50)]
+    active_index = 40
+    panel.populate(items, active_index)
+    viewport = panel._scroll.viewport()
+    scrollbar = panel._scroll.verticalScrollBar()
+
+    def assert_active_row_visible():
+        row = panel._items[active_index]
+        top = row.mapTo(viewport, QPoint()).y()
+        assert 0 <= top and top + row.height() <= viewport.height()
+
+    panel.open_panel()
+    assert QSignalSpy(panel._anim.finished).wait(1000)
+    assert_active_row_visible()
+
+    active_index = 48
+    panel.set_active(active_index)
+    assert_active_row_visible()
+
+    # Ordinary playback updates must leave the operator's scroll position alone.
+    scrollbar.setValue(scrollbar.minimum())
+    panel.set_active(active_index)
+    active_index = 25
+    panel.set_active(active_index)
+    QTest.qWait(60)
+    assert scrollbar.value() == scrollbar.minimum()
+
+    panel.close_panel()
+    assert QSignalSpy(panel._anim.finished).wait(1000)
+    panel.open_panel()
+    assert QSignalSpy(panel._anim.finished).wait(1000)
+    assert_active_row_visible()
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,600 @@
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 3265612d..de37819e 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -42,6 +42,8 @@ struct ffmpeg_source {
+ 	char *ffmpeg_options;
+ 	int buffering_mb;
+ 	int speed_percent;
++	int64_t start_offset_us;
++	bool video_cleared; /* owned by the decoder's frame callbacks */
+ 	bool is_looping;
+ 	bool is_local_file;
+ 	bool is_hw_decoding;
+@@ -251,6 +253,7 @@ static void dump_source_info(struct ffmpeg_source *s, const char *input, const c
+ static void get_frame(void *opaque, struct obs_source_frame *f)
+ {
+ 	struct ffmpeg_source *s = opaque;
++	s->video_cleared = !f;
+ 	obs_source_output_video(s->source, f);
+ }
+ 
+@@ -270,7 +273,11 @@ static void preload_frame(void *opaque, struct obs_source_frame *f)
+ static void seek_frame(void *opaque, struct obs_source_frame *f)
+ {
+ 	struct ffmpeg_source *s = opaque;
+-	obs_source_set_video_frame(s->source, f);
++	/* After EOF cleared the output, submit a frame to activate it again. */
++	if (s->video_cleared)
++		get_frame(s, f);
++	else
++		obs_source_set_video_frame(s->source, f);
+ }
+ 
+ static void get_audio(void *opaque, struct obs_source_audio *a)
+@@ -374,6 +381,7 @@ static void ffmpeg_source_open(struct ffmpeg_source *s)
+ 			.format = s->input_format,
+ 			.buffering = s->buffering_mb * 1024 * 1024,
+ 			.speed = s->speed_percent,
++			.start_offset_us = s->start_offset_us,
+ 			.force_range = s->range,
+ 			.is_linear_alpha = s->is_linear_alpha,
+ 			.hardware_decoding = s->is_hw_decoding,
+@@ -523,6 +531,11 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	range = obs_data_get_int(settings, "color_range");
+ 	full_decode = obs_data_get_bool(settings, "full_decode");
+ 	seekable = obs_data_get_bool(settings, "seekable");
++	const int64_t start_ms = obs_data_get_int(settings, "start_offset_ms");
++	const int64_t max_start_ms = INT64_MAX / INT64_C(1000000);
++	int64_t start_offset_us = 0;
++	if ((is_local_file || seekable) && start_ms > 0)
++		start_offset_us = (start_ms < max_start_ms ? start_ms : max_start_ms) * 1000;
+ 	buffering_mb = (int)obs_data_get_int(settings, "buffering_mb");
+ 	speed_percent = (int)obs_data_get_int(settings, "speed_percent");
+ 	if (speed_percent < MEDIA_PLAYBACK_SPEED_MIN || speed_percent > MEDIA_PLAYBACK_SPEED_MAX)
+@@ -532,7 +545,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 
+ 	/* Restart media source if these properties are changed */
+ 	if (s->is_hw_decoding != is_hw_decoding || s->range != range || s->full_decode != full_decode ||
+-	    s->seekable != seekable || s->buffering_mb != buffering_mb ||
++	    s->seekable != seekable || s->buffering_mb != buffering_mb || s->start_offset_us != start_offset_us ||
+ 	    !same_string(s->ffmpeg_options, ffmpeg_options))
+ 		should_restart_media = true;
+ 
+@@ -550,6 +563,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	bfree(s->ffmpeg_options);
+ 
+ 	s->is_looping = is_looping;
++	s->start_offset_us = start_offset_us;
+ 	s->close_when_inactive = obs_data_get_bool(settings, "close_when_inactive");
+ 	s->input = input ? bstrdup(input) : NULL;
+ 	s->input_format = input_format ? bstrdup(input_format) : NULL;
+@@ -796,17 +810,26 @@ static void ffmpeg_source_activate(void *data)
+ 		obs_source_media_restart(s->source);
+ }
+ 
++static void ffmpeg_source_cancel_decoder(struct ffmpeg_source *s)
++{
++	/* A pending reconnect belongs to the old transport intent. Join it before
++	 * marking the decoder for retirement on the source owner thread. */
++	stop_reconnect_thread(s);
++	set_media_state(s, OBS_MEDIA_STATE_STOPPED);
++	if (s->media) {
++		s->destroy_media = true;
++		media_playback_stop(s->media);
++	}
++}
++
+ static void ffmpeg_source_deactivate(void *data)
+ {
+ 	struct ffmpeg_source *s = data;
+ 
+ 	if (s->restart_on_activate) {
+-		if (s->media) {
+-			media_playback_stop(s->media);
+-
+-			if (s->is_clear_on_media_end)
+-				obs_source_output_video(s->source, NULL);
+-		}
++		ffmpeg_source_cancel_decoder(s);
++		if (s->is_clear_on_media_end)
++			obs_source_output_video(s->source, NULL);
+ 	}
+ }
+ 
+@@ -834,16 +857,8 @@ static void ffmpeg_source_stop(void *data)
+ {
+ 	struct ffmpeg_source *s = data;
+ 
+-	/* Join a pending reconnect before publishing the final transport intent. */
+-	stop_reconnect_thread(s);
+-	set_media_state(s, OBS_MEDIA_STATE_STOPPED);
+-	if (s->media) {
+-		/* Stop wins over callbacks triggered by cancellation. */
+-		media_playback_stop(s->media);
+-		obs_source_output_video(s->source, NULL);
+-		if (s->close_when_inactive || !s->is_local_file)
+-			s->destroy_media = true;
+-	}
++	ffmpeg_source_cancel_decoder(s);
++	obs_source_output_video(s->source, NULL);
+ }
+ 
+ static void ffmpeg_source_restart(void *data)
+diff --git a/shared/media-playback/media-playback/decode.c b/shared/media-playback/media-playback/decode.c
+index a1bca4fe..03a835c4 100644
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -405,7 +405,7 @@ bool mp_decode_next(struct mp_decode *d)
+ 	}
+ 
+ 	if (d->frame_ready) {
+-		int64_t last_pts = d->frame_pts;
++		int64_t last_pts = d->decoded_pts;
+ 
+ 		if (d->in_frame->best_effort_timestamp == AV_NOPTS_VALUE)
+ 			d->frame_pts = d->next_pts;
+@@ -413,6 +413,8 @@ bool mp_decode_next(struct mp_decode *d)
+ 			d->frame_pts = av_rescale_q(d->in_frame->best_effort_timestamp, d->stream->time_base,
+ 						    (AVRational){1, 1000000000});
+ 
++		d->decoded_pts = d->frame_pts;
++
+ 		int64_t duration = d->in_frame->duration;
+ 		if (!duration)
+ 			duration = get_estimated_duration(d, last_pts);
+@@ -432,6 +434,7 @@ void mp_decode_flush(struct mp_decode *d)
+ 	mp_decode_clear_packets(d);
+ 	d->eof = false;
+ 	d->frame_pts = 0;
++	d->decoded_pts = 0;
+ 	d->frame_ready = false;
+ 	d->next_pts = 0;
+ }
+diff --git a/shared/media-playback/media-playback/decode.h b/shared/media-playback/media-playback/decode.h
+index 02b1acbd..6d9c2f08 100644
+--- a/shared/media-playback/media-playback/decode.h
++++ b/shared/media-playback/media-playback/decode.h
+@@ -49,6 +49,7 @@ struct mp_decode {
+ 
+ 	int64_t last_duration;
+ 	int64_t frame_pts;
++	int64_t decoded_pts;
+ 	int64_t next_pts;
+ 	AVFrame *in_frame;
+ 	AVFrame *sw_frame;
+diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/media-playback/media-playback/media-playback.h
+index b323ed6a..f41a43cb 100644
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -48,6 +48,7 @@ struct mp_media_info {
+ 	char *ffmpeg_options;
+ 	int buffering;
+ 	int speed;
++	int64_t start_offset_us;
+ 	enum video_range_type force_range;
+ 	bool is_linear_alpha;
+ 	bool hardware_decoding;
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index af8e7b6d..50f9cf10 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -307,15 +307,13 @@ static bool mp_media_init_scaling(mp_media_t *m)
+ 	return true;
+ }
+ 
+-bool mp_media_prepare_frames(mp_media_t *m)
++static bool prepare_frames(mp_media_t *m, bool stop_at_demux_eof)
+ {
+-	bool actively_seeking = m->seek_next_ts && m->pause;
+-
+ 	while (!mp_media_ready_to_start(m)) {
+ 		if (!m->eof) {
+ 			int ret = mp_media_next_packet(m);
+ 			if (ret == AVERROR_EOF) {
+-				if (!actively_seeking) {
++				if (!stop_at_demux_eof) {
+ 					m->eof = true;
+ 				} else {
+ 					break;
+@@ -351,6 +349,11 @@ bool mp_media_prepare_frames(mp_media_t *m)
+ 	return true;
+ }
+ 
++bool mp_media_prepare_frames(mp_media_t *m)
++{
++	return prepare_frames(m, m->seek_next_ts && m->pause);
++}
++
+ /* maximum timestamp variance in nanoseconds */
+ #define MAX_TS_VAR 2000000000LL
+ 
+@@ -545,11 +548,19 @@ static inline int64_t mp_media_get_next_min_pts(mp_media_t *m)
+ 	return min_next_ns;
+ }
+ 
++static bool mp_media_has_video_tail(const mp_media_t *m)
++{
++	/* A trim can start inside the final frame. Keep it on screen for the
++	 * portion in the clip instead of clearing it on the same decoder wake. */
++	return m->start_offset_us && m->has_video && m->v.eof && !m->v.frame_ready &&
++	       m->v.next_pts > m->next_pts_ns;
++}
++
+ /* Media time at which something next needs to happen: a frame being output,
+  * filtered audio being sent, or decoded audio being fed to the tempo filter. */
+ static inline int64_t mp_media_get_next_event_pts(mp_media_t *m)
+ {
+-	int64_t min_next_ns = 0x7FFFFFFFFFFFFFFFLL;
++	int64_t min_next_ns = mp_media_has_video_tail(m) ? m->v.next_pts : INT64_MAX;
+ 
+ 	if (m->has_video && m->v.frame_ready) {
+ 		if (m->v.frame_pts < min_next_ns)
+@@ -839,7 +850,7 @@ static void mp_media_calc_next_ns(mp_media_t *m)
+ #endif
+ 		if (delta < 0)
+ 			delta = 0;
+-		if (delta > 3000000000)
++		if (delta > 3000000000 && !mp_media_has_video_tail(m))
+ 			delta = 0;
+ 	}
+ 
+@@ -860,13 +871,63 @@ static inline int64_t mp_media_position_us(const mp_media_t *m, int64_t pts_us)
+ 	return m->is_local_file ? FFMAX(0, av_sat_sub64(pts_us, mp_media_start_time(m))) : pts_us;
+ }
+ 
+-static void seek_to(mp_media_t *m, int64_t pos)
++/* Decode any keyframe preroll without presenting it. If the boundary falls
++ * inside an audio frame, reuse the sample offset shared by both rate paths. */
++static bool prepare_trimmed_start(mp_media_t *m, int64_t start_us)
++{
++	const int64_t start_ns = av_rescale(start_us, 1000, 1);
++	for (;;) {
++		if (!prepare_frames(m, false))
++			return false;
++
++		bool discarded = false;
++		if (m->v.frame_ready && m->v.frame_pts < start_ns) {
++			/* A displayed frame spans an interval. Keep the overlapping
++			 * part while preserving the original PTS for duration estimation. */
++			if (m->v.next_pts > start_ns) {
++				m->v.frame_pts = start_ns;
++			} else {
++				m->v.frame_ready = false;
++				discarded = true;
++			}
++		}
++		if (m->a.frame_ready && m->a.frame_pts < start_ns) {
++			AVFrame *frame = m->a.frame;
++			int64_t offset = av_rescale_rnd(av_sat_sub64(start_ns, m->a.frame_pts), frame->sample_rate,
++						INT64_C(1000000000), AV_ROUND_UP);
++			if (offset < frame->nb_samples) {
++				m->tempo_frame_offset = (int)offset;
++			} else {
++				m->a.frame_ready = false;
++				discarded = true;
++			}
++		}
++		if (!discarded)
++			return true;
++	}
++}
++
++static void clear_decoded_packets(mp_media_t *m)
++{
++	m->read_clock = (struct solin_read_clock){0};
++	mp_media_tempo_reset(m);
++	if (m->tempo_rate_pending) {
++		apply_speed(m, m->tempo_pending_speed);
++		m->tempo_rate_pending = false;
++	}
++	if (m->has_audio)
++		mp_decode_flush(&m->a);
++	if (m->has_video)
++		mp_decode_flush(&m->v);
++}
++
++static bool seek_to(mp_media_t *m, int64_t pos)
+ {
+ 	AVStream *stream = m->has_video ? m->v.stream : m->a.stream;
+ 	int64_t seek_pos = pos;
+ 	int seek_flags;
+ 
+-	if (m->fmt->duration == AV_NOPTS_VALUE)
++	if (m->fmt->duration == AV_NOPTS_VALUE && !m->start_offset_us)
+ 		seek_flags = AVSEEK_FLAG_FRAME;
+ 	else
+ 		seek_flags = AVSEEK_FLAG_BACKWARD;
+@@ -880,7 +941,7 @@ static void seek_to(mp_media_t *m, int64_t pos)
+ 		if (ret < 0) {
+ 			blog(LOG_WARNING, "MP: Failed to seek: %s", av_err2str(ret));
+ 			m->seek_next_ts = false;
+-			return;
++			return false;
+ 		}
+ 		/* AVIO may satisfy a seek from its existing buffer without clearing
+ 		 * the interrupted read's sticky error. The accepted seek starts a new
+@@ -894,26 +955,80 @@ static void seek_to(mp_media_t *m, int64_t pos)
+ 		m->terminal_packet_corrupt = false;
+ 		pthread_mutex_lock(&m->mutex);
+ 		m->completed = false;
+-		m->reported_position_us = mp_media_position_us(m, pos);
+ 		pthread_mutex_unlock(&m->mutex);
+ 	}
+ 
+ 	if (m->is_local_file) {
+ 		/* A rejected seek returned above without disturbing queued playback. */
+-		m->read_clock = (struct solin_read_clock){0};
+-		mp_media_tempo_reset(m);
+-		if (m->tempo_rate_pending) {
+-			apply_speed(m, m->tempo_pending_speed);
+-			m->tempo_rate_pending = false;
++		clear_decoded_packets(m);
++	}
++	return true;
++}
++
++static void report_seek_position(mp_media_t *m, int64_t position_us)
++{
++	pthread_mutex_lock(&m->mutex);
++	m->reported_position_us = mp_media_position_us(m, position_us);
++	pthread_mutex_unlock(&m->mutex);
++}
++
++static void reset_ts(mp_media_t *m);
++
++static void land_at_end(mp_media_t *m, int64_t pos)
++{
++	/* There is no frame at the exclusive end of the file. Keep a finite
++	 * clock position there, with both decode tracks exhausted. */
++	int64_t end_ns = av_clip64(pos, INT64_MIN / 1000, INT64_MAX / 1000) * 1000;
++	m->eof = true;
++	m->a.eof = m->v.eof = true;
++	m->a.frame_ready = m->v.frame_ready = false;
++	m->a.next_pts = m->v.next_pts = m->next_pts_ns = end_ns;
++	m->seek_next_ts = false;
++	reset_ts(m);
++	m->obsframe.data[0] = NULL;
++	if (m->has_video && m->v_cb)
++		m->v_cb(m->opaque, NULL);
++	report_seek_position(m, pos);
++}
++
++static bool handle_seek(mp_media_t *m, int64_t pos)
++{
++	const int64_t start_us = mp_media_start_time(m);
++	if (m->start_offset_us)
++		pos = FFMAX(pos, av_sat_add64(start_us, m->start_offset_us));
++	if (m->is_local_file && m->fmt->duration > 0) {
++		int64_t end_us = av_sat_add64(start_us, m->fmt->duration);
++		if (pos >= end_us) {
++			clear_decoded_packets(m);
++			land_at_end(m, end_us);
++			return true;
+ 		}
+-		if (m->has_audio)
+-			mp_decode_flush(&m->a);
+-		if (m->has_video) {
+-			mp_decode_flush(&m->v);
+-			if (m->seek_next_ts && m->pause && m->v_preload_cb && mp_media_prepare_frames(m))
+-				mp_media_next_video(m, true);
++	}
++	/* Demuxer rejection leaves the existing decode queues in place. */
++	if (!seek_to(m, pos) || !m->is_local_file)
++		return true;
++
++	bool preload = m->has_video && m->pause && m->v_preload_cb;
++	if (m->start_offset_us) {
++		if (!prepare_trimmed_start(m, pos))
++			return false;
++	} else if (preload && !mp_media_prepare_frames(m)) {
++		return false;
++	}
++	if (m->start_offset_us) {
++		if (!m->a.frame_ready && !m->v.frame_ready) {
++			land_at_end(m, pos);
++			return true;
+ 		}
++		m->next_pts_ns = mp_media_get_next_min_pts(m);
++		reset_ts(m);
+ 	}
++	if (preload)
++		mp_media_next_video(m, true);
++	if (m->start_offset_us)
++		m->seek_next_ts = false;
++	report_seek_position(m, pos);
++	return true;
+ }
+ 
+ bool mp_media_reset(mp_media_t *m)
+@@ -922,20 +1037,37 @@ bool mp_media_reset(mp_media_t *m)
+ 
+ 	int64_t next_ts = mp_media_get_base_pts(m);
+ 	int64_t offset = playback_time(next_ts - m->next_pts_ns, m->speed);
+-	int64_t start_time = mp_media_start_time(m);
++	const int64_t start_time = av_sat_add64(mp_media_start_time(m), m->start_offset_us);
+ 
+ 	m->eof = false;
+ 	m->seek_next_ts = false;
+ 
+ 	pthread_mutex_lock(&m->mutex);
+ 	active = m->active;
++	if (m->kill || (m->stopping && !active)) {
++		pthread_mutex_unlock(&m->mutex);
++		return false;
++	}
+ 	m->stopping = false;
+ 	pthread_mutex_unlock(&m->mutex);
+ 
+-	seek_to(m, start_time);
++	if (m->start_offset_us && m->fmt->duration != AV_NOPTS_VALUE && m->start_offset_us >= m->fmt->duration) {
++		blog(LOG_WARNING, "MP: Trim starts outside the media duration");
++		return false;
++	}
++	bool positioned = seek_to(m, start_time);
++	if (!positioned && m->start_offset_us)
++		return false;
+ 
+-	if (!mp_media_prepare_frames(m))
++	if (m->start_offset_us) {
++		if (!prepare_trimmed_start(m, start_time) || (!m->a.frame_ready && !m->v.frame_ready))
++			return false;
++	} else if (!mp_media_prepare_frames(m)) {
+ 		return false;
++	}
++
++	if (positioned && m->is_local_file)
++		report_seek_position(m, start_time);
+ 
+ 	if (active) {
+ 		m->next_pts_ns = mp_media_get_next_min_pts(m);
+@@ -946,8 +1078,6 @@ bool mp_media_reset(mp_media_t *m)
+ 		m->next_ns = 0;
+ 	}
+ 
+-	m->pause = false;
+-
+ 	if (!active && m->is_local_file && m->v_preload_cb)
+ 		mp_media_next_video(m, true);
+ 	/* Explicit stop is acknowledged by the source owner when requested.
+@@ -971,6 +1101,14 @@ static inline bool mp_media_sleep(mp_media_t *m)
+ 	return false;
+ }
+ 
++static bool mp_media_stop_requested(mp_media_t *m)
++{
++	pthread_mutex_lock(&m->mutex);
++	bool cancelled = m->stopping || m->kill;
++	pthread_mutex_unlock(&m->mutex);
++	return cancelled;
++}
++
+ bool mp_media_eof(mp_media_t *m)
+ {
+ 	bool v_ended = !m->has_video || !m->v.frame_ready;
+@@ -981,7 +1119,7 @@ bool mp_media_eof(mp_media_t *m)
+ 		return false;
+ 	if (m->tempo_queue.size || m->tempo_rate_pending)
+ 		a_ended = false;
+-	bool eof = v_ended && a_ended;
++	bool eof = v_ended && a_ended && !mp_media_has_video_tail(m);
+ 
+ 	if (eof) {
+ 		bool looping, notify;
+@@ -996,10 +1134,16 @@ bool mp_media_eof(mp_media_t *m)
+ 		pthread_mutex_unlock(&m->mutex);
+ 
+ 		/* Drained playback is complete; optional rewind must not veto it. */
+-		if (looping)
+-			mp_media_reset(m);
+-		else if (notify && m->stop_cb)
++		if (looping && !mp_media_reset(m) && !mp_media_stop_requested(m)) {
++			pthread_mutex_lock(&m->mutex);
++			m->active = false;
++			m->completed = true;
++			pthread_mutex_unlock(&m->mutex);
++			if (m->stop_cb)
++				m->stop_cb(m->opaque, true);
++		} else if (notify && m->stop_cb) {
+ 			m->stop_cb(m->opaque, false);
++		}
+ 	}
+ 
+ 	return eof;
+@@ -1180,7 +1324,8 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 		if (m->tempo_failed)
+ 			return false;
+ 		if (reset) {
+-			mp_media_reset(m);
++			if (!mp_media_reset(m) && !mp_media_stop_requested(m))
++				return false;
+ 			/* Reactivation needs a fresh clock after the deferred rewind. */
+ 			if (reset_time)
+ 				reset_ts(m);
+@@ -1189,9 +1334,10 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 
+ 		if (seek) {
+ 			m->seek_next_ts = true;
+-			if (m->is_local_file && m->fmt->duration != AV_NOPTS_VALUE)
++			if (m->is_local_file && (m->fmt->duration != AV_NOPTS_VALUE || m->start_offset_us))
+ 				seek_pos = av_sat_add64(seek_pos, mp_media_start_time(m));
+-			seek_to(m, seek_pos);
++			if (!handle_seek(m, seek_pos) && !mp_media_stop_requested(m))
++				return false;
+ 			continue;
+ 		}
+ 
+@@ -1219,14 +1365,11 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 			if (m->tempo_failed || !mp_media_prepare_frames(m)) {
+ 				/* A cancelled read leaves transport commands for this worker.
+ 				 * Keep it alive to process stop/reset or destruction. */
+-				pthread_mutex_lock(&m->mutex);
+-				bool cancelled = m->stopping || m->kill;
+-				pthread_mutex_unlock(&m->mutex);
+-				if (cancelled)
++				if (mp_media_stop_requested(m))
+ 					continue;
+ 				return false;
+ 			}
+-			int64_t reported_pts = mp_media_get_base_pts(m);
++			int64_t reported_pts = mp_media_has_video_tail(m) ? m->next_pts_ns : mp_media_get_base_pts(m);
+ 			pthread_mutex_lock(&m->mutex);
+ 			m->reported_position_us = mp_media_position_us(m, reported_pts / 1000);
+ 			/* The transport playhead can include the end of a queued frame. */
+@@ -1308,6 +1451,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+ 	media->is_linear_alpha = info->is_linear_alpha;
+ 	media->buffering = info->buffering;
+ 	media->speed = info->speed;
++	media->start_offset_us = info->start_offset_us;
+ 	media->request_preload = info->request_preload;
+ 	media->is_local_file = info->is_local_file;
+ 	da_init(media->packet_pool);
+@@ -1375,9 +1519,9 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+ {
+ 	pthread_mutex_lock(&m->mutex);
+ 
+-	if (m->active || m->completed)
++	if (m->active || m->completed || m->stopping)
+ 		m->reset = true;
+-	if (m->completed)
++	if (m->completed || m->stopping)
+ 		m->reset_ts = true;
+ 	m->completed = false;
+ 	if (m->presentation_cb)
+@@ -1385,6 +1529,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+ 
+ 	m->looping = loop;
+ 	m->active = true;
++	m->pause = false;
+ 	m->reconnecting = reconnecting;
+ 
+ 	pthread_mutex_unlock(&m->mutex);
+@@ -1432,11 +1577,11 @@ void mp_media_preload_frame(mp_media_t *m)
+ void mp_media_stop(mp_media_t *m)
+ {
+ 	pthread_mutex_lock(&m->mutex);
+-	if (m->active) {
+-		m->reset = true;
+-		m->active = false;
+-		m->stopping = true;
+-	}
++	/* Stop only cancels work. A new start owns any future positioning. */
++	m->active = false;
++	m->stopping = true;
++	m->reset = false;
++	m->seek = false;
+ 	pthread_mutex_unlock(&m->mutex);
+ 
+ 	os_event_signal(m->wake_event);
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+index 6a52028b..ddf1dad5 100644
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -142,6 +142,7 @@ struct mp_media {
+ 	bool seek;
+ 	bool seek_next_ts;
+ 	int pending_speed;
++	int64_t start_offset_us;
+ 	int64_t reported_position_us;
+ 	int64_t seek_pos;
+ };

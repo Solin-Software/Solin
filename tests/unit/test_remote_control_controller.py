@@ -25,7 +25,7 @@ from solin.controllers.remote_control_controller import (
     RemoteControlDependencies,
 )
 from solin.controllers.remote_media_adapter import RemoteMediaAdapter
-from solin.core.foundation.constants import ORDER_OFF
+from solin.core.foundation.constants import ORDER_OFF, ORDER_RANDOM
 from solin.core.media.formats import MediaKind
 from solin.core.media.thumbnail_identity import thumbnail_storage_id
 from solin.core.meetings.tree_store import MeetingTreeOverview, MeetingTreeStore
@@ -45,6 +45,7 @@ from solin.core.remote_control.media.contracts import (
     PauseCommand,
     PlaybackState,
     PlayCommand,
+    PreviousCommand,
     ProjectionOrigin,
     ProjectionSource,
     RemoteMediaKind,
@@ -1607,8 +1608,47 @@ def test_remote_navigation_reports_projection_failure(tmp_path: Path) -> None:
         controller.stop()
 
 
+@pytest.mark.parametrize(("start", "command_type", "target"), [(0, PreviousCommand, 2), (2, NextCommand, 0)])
+def test_remote_manual_navigation_wraps_an_explicit_shuffle(
+    tmp_path: Path, monkeypatch, start, command_type, target,
+) -> None:
+    controller, session, playback, _media, projection = _controller(tmp_path, [])
+    adapter = controller._media_adapter
+    session.state_type = "video"
+    session.state = {"type": "video", "title": "Current"}
+    monkeypatch.setattr("solin.controllers.projection_playback_operations.random.randrange", lambda _: start)
+    items = [{"title": str(index)} for index in range(3)]
+    playback.commit_queue(playback.new_queue(items, ORDER_RANDOM, index=None))
+    navigate = Mock(return_value=ProjectionResult(ProjectionResultStatus.ACCEPTED))
+    monkeypatch.setattr(projection, "on_playlist_navigate", navigate)
+    adapter._refresh_playback()
+    snapshot = controller.media_state.playback
+    assert snapshot.playback_session_id is not None
+    command = command_type(str(uuid.uuid4()), snapshot.playback_session_id)
+
+    try:
+        assert snapshot.capabilities.can_previous and snapshot.capabilities.can_next
+        assert adapter._execute_command(command) is None
+        navigate.assert_called_once_with(target, notify=False)
+
+        playback._protection.locked = True
+        adapter._refresh_playback()
+        capabilities = controller.media_state.playback.capabilities
+        assert not capabilities.can_previous and not capabilities.can_next
+        error = adapter._execute_command(command)
+        assert error is not None and error.code is CommandErrorCode.BLOCKED
+        navigate.assert_called_once()
+    finally:
+        controller.stop()
+
+
+@pytest.mark.parametrize("error", [
+    r"Could not open C:\Users\TestUser\secret.mp4",
+    "media_playback_failed",
+])
 def test_playback_snapshot_sanitizes_private_titles_queue_and_errors(
     tmp_path: Path,
+    error: str,
 ) -> None:
     controller, session, playback_operations, media, _projection = _controller(tmp_path, [])
     adapter = controller._media_adapter
@@ -1627,7 +1667,7 @@ def test_playback_snapshot_sanitizes_private_titles_queue_and_errors(
             "type": "video",
         }
     ]))
-    adapter._on_media_error(r"Could not open C:\Users\TestUser\secret.mp4")
+    adapter._on_media_error(error)
     playback = controller.media_state.playback
     encoded = json.dumps(playback.to_dict())
 

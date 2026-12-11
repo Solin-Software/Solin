@@ -1,4 +1,6 @@
 from contextlib import contextmanager, nullcontext
+from functools import partial
+import random
 from types import SimpleNamespace
 
 import pytest
@@ -11,11 +13,16 @@ from solin.controllers.media_projection_controller import (
     MediaProjectionHandlers,
 )
 from solin.controllers.projection_playback_operations import ProjectionPlaybackOperations
+from solin.controllers.signal_connection_controller import SignalConnectionController
 from solin.core.foundation.constants import ORDER_NEXT, ORDER_OFF, ORDER_RANDOM
 from solin.core.meetings.models import MeetingMedia
 from solin.core.projection.application import ProjectionSession
 from solin.core.projection.image_framing import ImageTransform
 from solin.core.projection.result import ProjectionResultStatus
+from solin.ui.qml.media_tree.state import MediaAvailability
+from solin.widgets.library_widget import LibraryWidget
+from solin.widgets.playlist.edit_actions import PlaylistEditActionsMixin
+from solin.widgets.playlist.widget import PlaylistWidget
 
 
 class _UncomparableBytes(bytes):
@@ -261,7 +268,7 @@ class _MeetingServiceStub:
 
 
 class _WindowStub:
-    def __init__(self):
+    def __init__(self, *, playback_order=ORDER_OFF):
         self.events = []
         self.projection_session = ProjectionSession()
         self.projection_session.set_tab_projection_active(True)
@@ -276,7 +283,7 @@ class _WindowStub:
             SimpleNamespace(
                 volume=lambda: 0.8,
                 speed=lambda: 1.0,
-                playback_order=lambda: ORDER_OFF,
+                playback_order=lambda: playback_order,
                 loop_enabled=lambda: False,
                 set_loop_enabled=lambda _enabled: None,
             ),
@@ -348,6 +355,184 @@ def _png_bytes(width=64, height=36):
 
 def _write_png(path):
     path.write_bytes(_png_bytes())
+
+
+def _library_requests(controller, section, items):
+    connections = SignalConnectionController(
+        SimpleNamespace(), SimpleNamespace(media_projection=controller)
+    )
+    library = SimpleNamespace(
+        _active_section=section,
+        _catalogs={section: SimpleNamespace(items=items)},
+        _display_title=LibraryWidget._display_title,
+        project_queue_requested=SimpleNamespace(emit=connections._project_library_queue),
+    )
+    library._ordered_items = partial(LibraryWidget._ordered_items, library)
+    library._playlist_entries = partial(LibraryWidget._playlist_entries, library)
+    library._play_catalog_queue = partial(LibraryWidget._play_catalog_queue, library)
+    library._rotated_playlist = partial(LibraryWidget._rotated_playlist, library)
+    return library
+
+
+def _playlist_requests(controller, items):
+    view = SimpleNamespace(
+        _pl={"id": "saved-list", "items": items},
+        _flush_image_framing_save=lambda: None,
+        _tree_session=SimpleNamespace(owner_id="saved-list"),
+        _media_tree_runtime=SimpleNamespace(
+            registry=SimpleNamespace(
+                state=lambda _owner, item_id: SimpleNamespace(
+                    availability=(
+                        MediaAvailability.MISSING if item_id == "missing"
+                        else MediaAvailability.AVAILABLE
+                    )
+                )
+            )
+        ),
+    )
+    playlist = SimpleNamespace(
+        _edit_view=view,
+        project_queue_requested=SimpleNamespace(emit=controller.project_saved_queue),
+    )
+    view._is_playable = partial(PlaylistEditActionsMixin._is_playable, view)
+    view._project_playable_items = partial(PlaylistEditActionsMixin._project_playable_items, view)
+    view.project_items = SimpleNamespace(emit=partial(PlaylistWidget._on_project_items, playlist))
+    return view
+
+
+@pytest.mark.parametrize("source", ["songs", "playlist"])
+def test_explicit_shuffle_keeps_queue_order_and_plays_each_occurrence_once(monkeypatch, source):
+    window = _WindowStub()
+    controller = _controller(window)
+    items = [
+        {"number": number, "id": str(number), "title": f"Song {number}", "url": f"{number}.mp4"}
+        for number in range(1, 165)
+    ]
+    items[33].update(url=items[0]["url"], start_trim_ticks=2_000_000)
+    unavailable = {"number": 0, "id": "missing", "title": "Missing", "url": ""}
+    if source == "songs":
+        library = _library_requests(controller, source, [*reversed(items), unavailable])
+        shuffle = partial(LibraryWidget._play_shuffle, library)
+    else:
+        unavailable["url"] = "missing.mp4"
+        view = _playlist_requests(controller, [unavailable, *items])
+        shuffle = partial(PlaylistEditActionsMixin._do_shuffle, view)
+    monkeypatch.setattr(random, "randrange", lambda _count: 33)
+    monkeypatch.setattr(random, "choice", lambda indices: indices[0])
+
+    shuffle()
+
+    playback = window.playback
+    expected_titles = [
+        LibraryWidget._display_title(source, item) if source == "songs" else item["title"]
+        for item in items
+    ]
+    assert [item["title"] for item in playback.queue.items] == expected_titles
+    assert playback.queue.index == 33
+    assert playback.queue.order == ORDER_RANDOM
+    assert playback.queue.from_saved_playlist
+    assert window.projection_session.state["title"] == expected_titles[33]
+    request = window.media_ctrl.requests[-1]
+    assert request.source == items[33]["url"]
+    if source == "playlist":
+        assert request.occurrence_id == "34"
+        assert request.occurrence_container_id == "saved-list"
+        assert request.trim.start_trim_ticks == 2_000_000
+
+    automatically_played = [playback.queue.index]
+    for _ in items[1:]:
+        controller.on_media_ended()
+        automatically_played.append(playback.queue.index)
+    assert len(automatically_played) == len(set(automatically_played)) == len(items)
+    controller.on_media_ended()
+    assert window.auto_stops == 1
+
+    shuffle()
+    for offset, expected_index in [(-1, 32), (1, 33), (1, 34)]:
+        assert playback.can_navigate(offset)
+        assert controller.on_playlist_navigate(playback.queue.index + offset).accepted
+        assert window.projection_session.state["title"] == expected_titles[expected_index]
+
+
+@pytest.mark.parametrize("source", ["songs", "clips", "playlist"])
+def test_play_all_and_direct_selection_keep_explicit_start_in_random_mode(monkeypatch, source):
+    window = _WindowStub(playback_order=ORDER_RANDOM)
+    controller = _controller(window)
+    items = [
+        {"id": str(number), "number": number, "title": f"Song {number}", "url": f"{number}.mp4"}
+        for number in (1, 2, 3)
+    ]
+    items[1]["url"] = items[0]["url"]
+    expected_titles = [
+        item["title"] if source == "playlist" else LibraryWidget._display_title(source, item)
+        for item in items
+    ]
+    if source == "playlist":
+        view = _playlist_requests(controller, items)
+        play_all = partial(PlaylistEditActionsMixin._do_play_all, view)
+        select = partial(PlaylistEditActionsMixin._project_by_id, view, "2")
+    else:
+        library = _library_requests(controller, source, items)
+        play_all = partial(LibraryWidget._play_all, library)
+        select = partial(LibraryWidget._play_catalog_item, library, items[1])
+    monkeypatch.setattr(random, "randrange", lambda _count: 2)
+
+    play_all()
+
+    assert window.playback.queue.order == ORDER_NEXT
+    assert [item["title"] for item in window.playback.queue.items] == expected_titles
+    assert window.media_ctrl.played == ["1.mp4"]
+
+    select()
+
+    assert window.playback.queue.order == ORDER_RANDOM
+    assert [item["title"] for item in window.playback.queue.items] == [*expected_titles[1:], expected_titles[0]]
+    assert window.projection_session.state["title"] == expected_titles[1]
+    assert window.media_ctrl.played == ["1.mp4", "1.mp4"]
+
+
+@pytest.mark.parametrize("section", ["songs", "clips"])
+def test_library_shuffle_preserves_announcement_policy(monkeypatch, section):
+    window = _WindowStub()
+    window.settings_widget.sjjm_announce_mode = True
+    items = [
+        {"number": 1, "url": "first.mp4", "title": "First"},
+        {"number": 2, "url": "second.mp4", "title": "Second"},
+    ]
+    library = _library_requests(_controller(window), section, items)
+    monkeypatch.setattr(random, "randrange", lambda _count: 1)
+
+    LibraryWidget._play_shuffle(library)
+
+    assert window.media_ctrl.played == ["second.mp4"]
+    assert (("media", "audio_suppressed", True) in window.events) == (section == "songs")
+
+
+def test_playlist_shuffle_opens_the_selected_image_with_its_framing(monkeypatch, tmp_path):
+    window = _WindowStub()
+    window.proj_bar.expanded = True
+    image_path = tmp_path / "slide.png"
+    _write_png(image_path)
+    items = [
+        {"id": "first", "url": str(image_path), "title": "First", "type": "image"},
+        {
+            "id": "second",
+            "url": str(image_path),
+            "title": "Second",
+            "type": "image",
+            "image_framing": {"version": 1, "zoom": 1.5, "norm_x": 0.2, "norm_y": 0.0},
+        },
+    ]
+    view = _playlist_requests(_controller(window), items)
+    monkeypatch.setattr(random, "randrange", lambda _count: 1)
+
+    PlaylistEditActionsMixin._do_shuffle(view)
+
+    assert [item["id"] for item in window.playback.queue.items] == ["first", "second"]
+    assert window.proj_bar.images == [("Second", image_path.read_bytes(), True)]
+    assert window.projection_session.state["origin"]["item_id"] == "second"
+    assert window.projection_session.state["transform"] == (1.5, 0.2, 0.0)
+    assert not window.media_ctrl.requests
 
 
 def test_image_identity_is_committed_before_first_frame():
@@ -830,13 +1015,13 @@ def test_project_video_never_start_pauses_audio_or_enters_song_announcement():
     assert [projection_window.began_video for projection_window in window.windows] == [0, 0]
 
 
-def test_on_sjjm_project_marks_only_the_next_video_for_announcement():
+def test_saved_song_queue_marks_only_the_next_video_for_announcement():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = True
     controller = _controller(window)
     playlist = [{"url": "song.mp4", "title": "Song", "type": "video"}]
 
-    controller.on_sjjm_project("song.mp4", "Song", playlist, "")
+    controller.project_saved_queue(playlist, 0, "", announce_song=True)
 
     assert window.playback.queue.items == tuple(playlist)
     assert window.playback.queue.from_saved_playlist
@@ -850,7 +1035,7 @@ def test_on_sjjm_project_marks_only_the_next_video_for_announcement():
     assert window.media_ctrl.played == ["song.mp4", "talk.mp4"]
 
 
-def test_on_playlist_project_image_keeps_playlist_and_saved_source(tmp_path):
+def test_project_saved_queue_image_keeps_playlist_and_saved_source(tmp_path):
     window = _WindowStub()
     window.proj_bar.expanded = True
     controller = _controller(window)
@@ -858,7 +1043,7 @@ def test_on_playlist_project_image_keeps_playlist_and_saved_source(tmp_path):
     _write_png(image_path)
     playlist = [{"url": str(image_path), "title": "Slide", "type": "image"}]
 
-    controller.on_playlist_project(str(image_path), "Slide", playlist, "random")
+    controller.project_saved_queue(playlist, 0, "random")
 
     assert window.playback.queue.items == tuple(playlist)
     assert window.playback.queue.order == ORDER_RANDOM
@@ -900,7 +1085,7 @@ def test_prepared_image_framing_is_applied_instantly_and_saved_in_session(tmp_pa
         }
     ]
 
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    controller.project_saved_queue(playlist, 0, "")
 
     expected = ImageTransform(1.5, 0.2, 0.0)
     assert window.projection_session.state["transform"] == (1.5, 0.2, 0.0)
@@ -927,7 +1112,7 @@ def project_prepared_image(request):
         if request.param == "indexed":
             assert controller.project_media_at_index([record]).accepted
         else:
-            controller.on_playlist_project(item["url"], item["title"], [record], "")
+            controller.project_saved_queue([record], 0, "")
 
     return project
 
@@ -1087,10 +1272,10 @@ def test_reprojecting_same_image_without_framing_animates_back_to_identity(tmp_p
             },
         }
     ]
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    controller.project_saved_queue(playlist, 0, "")
 
     playlist[0].pop("image_framing")
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    controller.project_saved_queue(playlist, 0, "")
 
     expected = ImageTransform(1.0, 0.0, 0.0)
     assert window.projection_session.state["transform"] == (1.0, 0.0, 0.0)

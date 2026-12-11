@@ -24,6 +24,7 @@ class ProjectionQueue:
     played: frozenset[int] = frozenset()
     order: str = ORDER_OFF
     from_saved_playlist: bool = False
+    started_shuffled: bool = False
 
     @property
     def current_item(self) -> Mapping[str, Any] | None:
@@ -94,10 +95,16 @@ class ProjectionPlaybackOperations(QObject):
         items: Iterable[Mapping[str, Any]],
         order: str | None = None,
         *,
-        index: int = 0,
+        index: int | None = 0,
         from_saved_playlist: bool = False,
     ) -> ProjectionQueue:
+        """Build a queue in display order. An unspecified index starts an explicit shuffle."""
         entries = tuple(MappingProxyType(dict(item)) for item in items)
+        started_shuffled = index is None
+        if index is None:
+            if order != ORDER_RANDOM:
+                raise ValueError("An unspecified queue selection requires random playback order")
+            index = random.randrange(len(entries)) if len(entries) > 1 else 0
         if not 0 <= index < max(1, len(entries)):
             raise ValueError("Queue selection is out of range")
         return ProjectionQueue(
@@ -110,6 +117,7 @@ class ProjectionPlaybackOperations(QObject):
                 else self._settings.playback_order()
             ),
             from_saved_playlist=from_saved_playlist,
+            started_shuffled=started_shuffled,
         )
 
     def commit_queue(self, queue: ProjectionQueue) -> None:
@@ -133,8 +141,18 @@ class ProjectionPlaybackOperations(QObject):
         return self._protection.allow_manual_projection_change(notify=notify)
 
     def can_navigate(self, offset: int) -> bool:
+        return self.manual_navigation_target(offset) is not None
+
+    def manual_navigation_target(self, offset: int) -> int | None:
+        """Resolve Previous or Next against the visible queue and playback protection."""
         queue = self.queue
-        return not self.protection_locked and 0 <= queue.index + offset < len(queue.items)
+        count = len(queue.items)
+        if self.protection_locked or count < 2 or offset not in (-1, 1):
+            return None
+        target = queue.index + offset
+        if queue.started_shuffled and queue.order == ORDER_RANDOM:
+            return target % count
+        return target if 0 <= target < count else None
 
     @property
     def loop(self) -> bool:

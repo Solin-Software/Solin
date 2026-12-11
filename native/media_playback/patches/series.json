@@ -91,5 +91,14 @@
       "012-attached-pictures.patch",
       "050-presentation-clock.patch"
     ]
+  },
+  {
+    "file": "070-trim-start.patch",
+    "purpose": "Start and reset finite playback at the source's trim boundary",
+    "upstream": "private",
+    "requires": [
+      "011-seek.patch",
+      "060-track-selection.patch"
+    ]
   }
 ]

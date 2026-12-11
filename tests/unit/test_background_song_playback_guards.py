@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from solin.core.i18n.strings import tr_unknown_playback_error
 import solin.core.jw.background_song_service as service_module
 from solin.core.jw.background_song_service import BackgroundSongService
 from solin.core.jw.background_song_status import (
@@ -12,6 +13,7 @@ from solin.core.jw.background_song_status import (
     BackgroundSongStatusCode,
 )
 from solin.core.meetings.schedule import MIDWEEK, MeetingOccurrence, MeetingSlot
+from solin.core.scenes.media_control import MEDIA_PLAYBACK_FAILED
 from solin.ui.background_song_status import translate_background_song_status
 
 
@@ -347,6 +349,15 @@ def test_background_song_error_detail_renders_at_ui_boundary():
     assert translate_background_song_status(status) == (
         "Background-song playback error:\nnetwork error"
     )
+
+
+def test_background_song_decoder_error_uses_localized_detail():
+    status = BackgroundSongStatus(BackgroundSongStatusCode.PLAYBACK_ERROR, MEDIA_PLAYBACK_FAILED)
+
+    rendered = translate_background_song_status(status)
+
+    assert tr_unknown_playback_error() in rendered
+    assert MEDIA_PLAYBACK_FAILED not in rendered
 
 
 def test_background_song_load_error_detail_is_a_complete_ui_message():

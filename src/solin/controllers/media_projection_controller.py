@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,37 +107,6 @@ class MediaProjectionController:
         self._session = context.projection_session
         self._playback = context.projection_playback
 
-    def on_song_project(
-        self,
-        url: str,
-        title: str,
-        playlist: list,
-        order: str,
-    ) -> None:
-        self.project_video(
-            url,
-            title,
-            playlist or None,
-            order if order else None,
-            from_saved_playlist=True,
-        )
-
-    def on_sjjm_project(
-        self,
-        url: str,
-        title: str,
-        playlist: list,
-        order: str,
-    ) -> None:
-        self.project_video(
-            url,
-            title,
-            playlist or None,
-            order if order else None,
-            from_saved_playlist=True,
-            announce_song=True,
-        )
-
     def on_meeting_media_project(
         self,
         item: MeetingMedia | Mapping[str, Any],
@@ -179,31 +148,27 @@ class MediaProjectionController:
             reframe_active_image=True,
         )
 
-    def on_playlist_project(
+    def project_saved_queue(
         self,
-        url: str,
-        title: str,
-        playlist: list,
-        order: str,
-    ) -> None:
-        mtype = playlist[0].get("type", "video") if playlist else "video"
-        if mtype == "image":
-            selected_item = playlist[0] if playlist else {}
-            self._project_image_path(
-                title,
-                url,
-                queue=self._playback.new_queue(playlist, order, from_saved_playlist=True),
-                keep_expanded=True,
-                image_framing=selected_item.get("image_framing"),
-            )
-            return
-
-        self.project_video(
-            url,
-            title,
-            playlist or None,
-            order if order else None,
-            from_saved_playlist=True,
+        items: Sequence[Mapping[str, Any]],
+        start_index: int | None,
+        playback_order: str,
+        *,
+        announce_song: bool = False,
+    ) -> ProjectionResult:
+        if not items or (start_index is not None and not 0 <= start_index < len(items)):
+            return ProjectionResult(ProjectionResultStatus.INVALID)
+        if not self._playback.allow_manual_projection_change():
+            return ProjectionResult(ProjectionResultStatus.BLOCKED)
+        queue = self._playback.new_queue(
+            items, playback_order, index=start_index, from_saved_playlist=True
+        )
+        item = queue.current_item
+        return self._project_queue_item(
+            queue,
+            keep_expanded=item is not None and item.get("type") == "image",
+            announce_song=announce_song,
+            reframe_active_image=True,
         )
 
     def edit_view_is_temp(self) -> bool:

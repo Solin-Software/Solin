@@ -1,0 +1,217 @@
+"""Exercise trimmed replay against the private decoder and its presentation."""
+
+from __future__ import annotations
+
+from queue import SimpleQueue
+import subprocess
+import sys
+from time import monotonic
+from uuid import uuid4
+
+import pytest
+
+from solin.core.media.obs_source_render import shutdown as shutdown_readback
+from solin.core.scenes.ipc_protocol import SceneIpcEnvelope
+from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine
+from solin.core.scenes.media_control import MEDIA_PLAYBACK_FAILED, MediaPlaybackState
+from tests._paths import MEDIA_EXTRACT_FIXTURES, REPO_ROOT, checkout_python_env
+from tests.integration.native.test_native_media_startup import (
+    _BLUE_BGRA,
+    _RED_BGRA,
+    _TARGET_MS,
+    _capture_prepared_source,
+    _hold_tick,
+    _native_media,
+    _wait_for,
+    _write_segmented_avi,
+)
+
+
+def _exercise_trim_replay(end_trim_ms: int) -> None:
+    with _native_media() as (runtime, _unused, path):
+        _write_segmented_avi(path, duration_seconds=4)
+        engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+        events = SimpleQueue()
+        engine.set_event_sink(events.put)
+
+        def send(kind, **payload):
+            ack = engine.handle(SceneIpcEnvelope(
+                message_type=kind, request_id=uuid4().hex,
+                session_id="trim-replay", process_generation="native",
+                sequence=0, document_revision=0,
+                deadline_monotonic_ms=int((monotonic() + 5) * 1000), payload=payload,
+            ))
+            assert ack is not None and ack.payload.get("applied", True), ack
+
+        def watch_for(source_id, state):
+            deadline = monotonic() + 7
+            while monotonic() < deadline:
+                event = events.get(timeout=max(0, deadline - monotonic()))
+                if (event.message_type == "media_playback_state"
+                        and event.payload["source_id"] == source_id
+                        and event.payload["state"] == state):
+                    return event.payload
+            raise AssertionError(f"Playback did not reach {state.name}")
+
+        try:
+            send("hello")
+            source_id = uuid4().hex
+            send(
+                "open_media", source_id=source_id, path=str(path), autoplay=False,
+                trim_start_ms=_TARGET_MS, trim_end_ms=end_trim_ms,
+            )
+            media = engine._media_source
+            assert _wait_for(lambda: media.source.media_state == MediaPlaybackState.PAUSED)
+            assert _wait_for(lambda: media.position_ms == _TARGET_MS)
+            initial = _capture_prepared_source(runtime, media)
+            assert initial["center_bgra"] == _BLUE_BGRA.hex(), initial
+
+            send("control_media", action="seek", position_ms=500)
+            assert _wait_for(lambda: media.position_ms == _TARGET_MS + 500)
+            send("control_media", action="play")
+            expected_duration = 4000 - end_trim_ms - _TARGET_MS
+            native_source = media.source
+            for _ in range(2):
+                end = watch_for(source_id, MediaPlaybackState.ENDED)
+                assert end["duration_ms"] == expected_duration, end
+                assert abs(end["position_ms"] - expected_duration) <= 250, end
+
+                # Both OBS control actions can arrive in the same tick. Observe
+                # the native playhead directly, before relative reporting clips it.
+                positions = SimpleQueue()
+                with _hold_tick(runtime):
+                    send("control_media", action="restart")
+                    assert media.source is native_source
+                    disconnect = runtime.observe_source_video(
+                        media.source, lambda *_frame, queue=positions: queue.put(media.position_ms),
+                    )
+                try:
+                    first_position = positions.get(timeout=5)
+                    frame = _capture_prepared_source(runtime, media)
+                    assert first_position >= _TARGET_MS, first_position
+                    assert frame["center_bgra"] == _BLUE_BGRA.hex(), frame
+                    assert _TARGET_MS <= frame["position_ms"] < _TARGET_MS + 800, frame
+                finally:
+                    disconnect()
+            watch_for(source_id, MediaPlaybackState.ENDED)
+
+            # Replacing the source drops the previous session's trim.
+            next_id = uuid4().hex
+            send("open_media", source_id=next_id, path=str(path))
+            opening = watch_for(next_id, MediaPlaybackState.PLAYING)
+            assert opening["position_ms"] < _TARGET_MS, opening
+            assert _wait_for(lambda: engine._media_source.duration_ms == 4000)
+            assert _wait_for(lambda: 700 <= engine._media_source.position_ms < 2000)
+            send("control_media", action="restart")
+            assert _wait_for(lambda: engine._media_source.position_ms < 500)
+
+            bad_trim_id = uuid4().hex
+            send("open_media", source_id=bad_trim_id, path=str(path), trim_start_ms=4000)
+            assert watch_for(bad_trim_id, MediaPlaybackState.ERROR)["error_code"] == MEDIA_PLAYBACK_FAILED
+        finally:
+            shutdown_readback()
+            engine.shutdown()
+
+
+def _exercise_last_frame() -> None:
+    with _native_media() as (runtime, media, path):
+        _write_segmented_avi(path, duration_seconds=4, fps=2)
+        # The final frame covers 3.5–4.0 s. Its last 250 ms are playable.
+        start_ms = 3750
+        assert media.open(str(path), autoplay=False, start_offset_ms=start_ms)
+        assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
+        assert _wait_for(lambda: media.source.media_state == MediaPlaybackState.PAUSED)
+        assert _wait_for(lambda: media.position_ms == start_ms)
+        frame = _capture_prepared_source(runtime, media)
+        assert frame["center_bgra"] == _BLUE_BGRA.hex(), frame
+
+        media.play()
+        assert _wait_for(lambda: media.state == MediaPlaybackState.ENDED)
+        frames = SimpleQueue()
+        disconnect = runtime.observe_source_video(media.source, lambda *_: frames.put(media.position_ms))
+        try:
+            media.restart()
+            assert frames.get(timeout=5) >= start_ms
+            assert _wait_for(lambda: media.state == MediaPlaybackState.ENDED)
+        finally:
+            disconnect()
+
+
+def _exercise_interframe_seek() -> None:
+    with _native_media() as (runtime, media, _unused):
+        # The fixture has keyframes at 0 and 1.2 s. A seek to 650 ms needs preroll.
+        start_ms = 650
+        assert media.open(str(MEDIA_EXTRACT_FIXTURES / "video.mp4"), start_offset_ms=start_ms)
+        assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
+        clock = runtime.media_presentation_clock(media.source)
+        assert clock is not None
+        assert _wait_for(lambda: media.position_ms >= 1000)
+        clock.begin_time_change()
+        media.seek(start_ms)
+        presented_us = None
+
+        def has_presentation():
+            nonlocal presented_us
+            presented_us = clock.read()
+            return presented_us is not None
+
+        assert _wait_for(has_presentation)
+        assert start_ms * 1000 <= presented_us < 900_000, presented_us
+
+
+def _exercise_seek_to_eof(*, paused: bool, trimmed: bool) -> None:
+    with _native_media() as (runtime, media, path):
+        _write_segmented_avi(path, duration_seconds=4)
+        start_ms = _TARGET_MS if trimmed else 0
+        expected_frame = _BLUE_BGRA if trimmed else _RED_BGRA
+        assert media.open(str(path), autoplay=not paused, start_offset_ms=start_ms)
+        assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
+        if paused:
+            assert _wait_for(lambda: media.source.media_state == MediaPlaybackState.PAUSED)
+        frame = _capture_prepared_source(runtime, media)
+        assert frame["center_bgra"] == expected_frame.hex(), frame
+        media.seek(4000)
+        assert _wait_for(lambda: media.position_ms == 4000), media.position_ms
+        if paused:
+            frame = _capture_prepared_source(runtime, media)
+            assert frame["center_bgra"] == "00000000", frame
+            assert media.state == MediaPlaybackState.PAUSED
+            media.seek(start_ms)
+            assert _wait_for(lambda: media.position_ms == start_ms), media.position_ms
+            assert _wait_for(
+                lambda: _capture_prepared_source(runtime, media)["center_bgra"] == expected_frame.hex()
+            )
+        else:
+            assert _wait_for(lambda: media.state == MediaPlaybackState.ENDED), media.state
+            assert media.position_ms == 4000
+            media.restart()
+            assert _wait_for(lambda: media.state == MediaPlaybackState.PLAYING
+                             and _TARGET_MS <= media.position_ms < 3000)
+
+
+@pytest.mark.parametrize("scenario", [
+    "file-end", "trim-end", "last-frame", "interframe-seek",
+    "seek-eof-paused", "seek-eof-playing", "seek-eof-untrimmed",
+])
+def test_native_trim_replays_from_its_start(scenario):
+    result = subprocess.run(
+        [sys.executable, "-B", "-X", "faulthandler", "-m", __name__, scenario],
+        env=checkout_python_env(), cwd=REPO_ROOT,
+        capture_output=True, text=True, timeout=35, check=False,
+    )
+    diagnostics = "\n".join((result.stdout + result.stderr).splitlines()[-80:])
+    assert result.returncode == 0, diagnostics
+
+
+if __name__ == "__main__":
+    scenario = sys.argv[1]
+    if scenario == "last-frame":
+        _exercise_last_frame()
+    elif scenario == "interframe-seek":
+        _exercise_interframe_seek()
+    elif scenario.startswith("seek-eof-"):
+        _exercise_seek_to_eof(
+            paused=scenario != "seek-eof-playing", trimmed=scenario != "seek-eof-untrimmed",
+        )
+    else:
+        _exercise_trim_replay(1000 if scenario == "trim-end" else 0)

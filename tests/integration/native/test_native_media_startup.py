@@ -31,21 +31,23 @@ _RED_BGRA = bytes((0, 0, 255, 255))
 _BLUE_BGRA = bytes((255, 0, 0, 255))
 
 
-def _write_segmented_avi(path: Path, *, duration_seconds: float = _DURATION_SECONDS) -> None:
+def _write_segmented_avi(
+    path: Path, *, duration_seconds: float = _DURATION_SECONDS, fps: int = _FPS,
+) -> None:
     """Write a seekable uncompressed AVI; every frame is independently decodable."""
     frame_size = _SIZE * _SIZE * 3
-    frame_count = int(_FPS * duration_seconds)
+    frame_count = int(fps * duration_seconds)
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         return kind + struct.pack("<I", len(data)) + data + b"\0" * (len(data) % 2)
 
     header = struct.pack(
-        "<14I", 1_000_000 // _FPS, frame_size * _FPS, 0, 0x10, frame_count,
+        "<14I", 1_000_000 // fps, frame_size * fps, 0, 0x10, frame_count,
         0, 1, frame_size, _SIZE, _SIZE, 0, 0, 0, 0,
     )
     stream = struct.pack(
         "<4s4sIHH8I4h", b"vids", b"DIB ", 0, 0, 0,
-        0, 1, _FPS, 0, frame_count, frame_size, 0xFFFFFFFF, 0,
+        0, 1, fps, 0, frame_count, frame_size, 0xFFFFFFFF, 0,
         0, 0, _SIZE, _SIZE,
     )
     bitmap = struct.pack("<IiiHHIIiiII", 40, _SIZE, _SIZE, 1, 24, 0, frame_size, 0, 0, 0, 0)
@@ -55,7 +57,7 @@ def _write_segmented_avi(path: Path, *, duration_seconds: float = _DURATION_SECO
     index = []
     offset = 4  # idx1 offsets are relative to the movi list's data.
     for number in range(frame_count):
-        pixel = _RED_BGRA[:3] if number < _TARGET_MS * _FPS // 1000 else _BLUE_BGRA[:3]
+        pixel = _RED_BGRA[:3] if number < _TARGET_MS * fps // 1000 else _BLUE_BGRA[:3]
         frame = chunk(b"00db", pixel * (_SIZE * _SIZE))
         frames.append(frame)
         index.append(struct.pack("<4sIII", b"00db", 0x10, offset, frame_size))

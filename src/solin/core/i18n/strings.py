@@ -30,6 +30,10 @@ DOCUMENT_PAGE_TITLE_SOURCE = QT_TRANSLATE_NOOP(
     "DocumentPages",
     "{name} — page {page}",
 )
+PLAYBACK_NOTIFICATIONS_CONTEXT = "MediaPlaybackNotifications"
+UNKNOWN_PLAYBACK_ERROR_SOURCE = QT_TRANSLATE_NOOP(
+    "MediaPlaybackNotifications", "Unknown error",
+)
 
 
 class CommonCounts(QObject):
@@ -42,6 +46,12 @@ class CommonCounts(QObject):
     @staticmethod
     def media_item_count(count: int) -> str:
         return CommonCounts.tr("%n media item(s)", "", max(0, int(count)))
+
+
+def tr_unknown_playback_error() -> str:
+    return QCoreApplication.translate(
+        PLAYBACK_NOTIFICATIONS_CONTEXT, str(UNKNOWN_PLAYBACK_ERROR_SOURCE),
+    )
 
 
 def tr_offline_download() -> str:

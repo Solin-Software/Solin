@@ -32,7 +32,7 @@ class _WindowStub:
     def __init__(self):
         self.library_widget = _signal_namespace(
             "library",
-            "project_media_signal",
+            "project_queue_requested",
             "play_cached_media_signal",
         )
         self.meetings_widget = _signal_namespace(
@@ -52,7 +52,7 @@ class _WindowStub:
         )
         self.playlist_widget = _signal_namespace(
             "playlist",
-            "project_video_signal",
+            "project_queue_requested",
             "project_image_signal",
             "media_destination_requested",
             "set_as_idle_requested",
@@ -157,11 +157,9 @@ class _WindowStub:
         )
 
         self._media_projection = SimpleNamespace(
-            on_sjjm_project=_slot("on_sjjm_project"),
             on_cache_play=_slot("on_cache_play"),
             on_meeting_media_project=_slot("on_meeting_media_project"),
-            on_song_project=_slot("on_song_project"),
-            on_playlist_project=_slot("on_playlist_project"),
+            project_saved_queue=_slot("project_saved_queue"),
             project_image_bytes=_slot("project_image_bytes"),
             project_generated_image=_slot("project_generated_image"),
             distribute_frame=_slot("distribute_frame"),
@@ -240,8 +238,11 @@ def test_connect_signals_wires_expected_signal_graph():
 
     controller.connect_signals()
 
-    assert window.library_widget.project_media_signal.connected == [
-        controller._project_library_media
+    assert window.library_widget.project_queue_requested.connected == [
+        controller._project_library_queue
+    ]
+    assert window.playlist_widget.project_queue_requested.connected == [
+        window._media_projection.project_saved_queue
     ]
     assert window.library_widget.play_cached_media_signal.connected == [
         window._media_projection.on_cache_play

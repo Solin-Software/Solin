@@ -1030,17 +1030,18 @@ def test_failed_native_release_is_retried_without_stopping_the_decoder_twice(mon
 def test_nonseekable_startup_ignores_trim_without_stranding_requested_pause(url):
     runtime = _Runtime()
     media = LibobsMediaSource(runtime)
-    assert media.open(url, autoplay=False)
+    assert media.open(url, autoplay=False, start_offset_ms=1000)
     source = media.source
     try:
+        assert "start_offset_ms" not in source.settings
         media.seek(2000)
-        assert media._requested_seek_ms == 0
+        assert not source.seeks
         runtime.watches[-1].ready = True
         media.apply_startup_transport()
         assert source.play_pause == [True] and source.seeks == [0]
         source.media_state = STATE_PAUSED
         media.apply_startup_transport()
-        assert media._startup is None and media.state == STATE_PAUSED
+        assert media.state == STATE_PAUSED
         assert media.wait_for_video_frame(deadline=time.monotonic())
     finally:
         media.close()

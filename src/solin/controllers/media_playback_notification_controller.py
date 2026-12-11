@@ -8,13 +8,10 @@ from urllib.parse import unquote, urlparse
 
 from PySide6.QtCore import QCoreApplication, QObject, QT_TRANSLATE_NOOP, Slot
 
+from ..core.i18n.strings import PLAYBACK_NOTIFICATIONS_CONTEXT, tr_unknown_playback_error
+from ..core.scenes.media_control import MEDIA_PLAYBACK_FAILED
 from ..ui.notifications import NotificationCenter
 
-_TR_CONTEXT = "MediaPlaybackNotifications"
-_UNKNOWN_ERROR_SOURCE = QT_TRANSLATE_NOOP(
-    "MediaPlaybackNotifications",
-    "Unknown error",
-)
 _MEDIA_SOURCE = QT_TRANSLATE_NOOP("MediaPlaybackNotifications", "media")
 _PLAYBACK_FAILED_SOURCE = QT_TRANSLATE_NOOP(
     "MediaPlaybackNotifications",
@@ -71,7 +68,8 @@ class MediaPlaybackNotificationController(QObject):
     @Slot(str)
     def on_playback_error(self, message: str) -> None:
         media_name = self._media_name()
-        error_detail = (message or "").strip() or self._tr(_UNKNOWN_ERROR_SOURCE)
+        reason = (message or "").strip()
+        error_detail = tr_unknown_playback_error() if reason in ("", MEDIA_PLAYBACK_FAILED) else reason
         detail = self._tr(_PLAYBACK_ERROR_SOURCE).format(
             name=media_name,
             error=error_detail,
@@ -79,14 +77,14 @@ class MediaPlaybackNotificationController(QObject):
         self._notifications.error(
             detail,
             title=self._tr(_PLAYBACK_FAILED_SOURCE),
-            dedupe_key=f"media-playback:{self._media_controller.current_url}:{error_detail}",
+            dedupe_key=f"media-playback:{self._media_controller.current_url}:{reason}",
         )
         self._stop_projection()
 
     @Slot(str, str)
     def on_playback_interrupted(self, url: str, message: str) -> None:
         media_name = self._media_name(url)
-        error_detail = (message or "").strip() or self._tr(_UNKNOWN_ERROR_SOURCE)
+        error_detail = (message or "").strip() or tr_unknown_playback_error()
         detail = self._tr(_INTERRUPTED_DETAIL_SOURCE).format(
             name=media_name,
             error=error_detail,
@@ -113,5 +111,6 @@ class MediaPlaybackNotificationController(QObject):
         return filename or parsed.netloc or url or fallback
 
     @staticmethod
-    def _tr(text: str) -> str:
-        return QCoreApplication.translate(_TR_CONTEXT, text)
+    def _tr(text: object) -> str:
+        # PySide's QT_TRANSLATE_NOOP returns the source string as an object.
+        return QCoreApplication.translate(PLAYBACK_NOTIFICATIONS_CONTEXT, str(text))
