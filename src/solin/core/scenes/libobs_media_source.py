@@ -657,17 +657,15 @@ class LibobsMediaSource:
                 self._restart_clock = clock if wait_for_presentation else None
                 source.media_restart()
 
-    def sample_restart_presentation(self, state: int) -> bool | None:
+    def sample_restart_presentation(self, state: int, *, pause_requested: bool) -> bool | None:
         """Return True at confirmation, False while pending, and None otherwise."""
         with self._transport_lock:
             clock = self._restart_clock
-            # An operator seek can update the playhead while playback stays paused.
-            if clock is None or state == STATE_ERROR or (
-                state == STATE_PAUSED and self._requested_seek_ms is not None
-            ):
+            if clock is None or state == STATE_ERROR:
                 self._restart_clock = None
                 return None
-            if state not in (STATE_PLAYING, STATE_ENDED) or clock.read() is None:
+            expected_state = state == STATE_PAUSED if pause_requested else state in (STATE_PLAYING, STATE_ENDED)
+            if not expected_state or clock.read() is None:
                 return False
             self._restart_clock = None
             return True

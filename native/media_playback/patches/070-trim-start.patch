@@ -202,7 +202,7 @@ index b323ed6a..f41a43cb 100644
  	bool is_linear_alpha;
  	bool hardware_decoding;
 diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
-index af8e7b6d..18a93597 100644
+index af8e7b6d..1ebf798a 100644
 --- a/shared/media-playback/media-playback/media.c
 +++ b/shared/media-playback/media-playback/media.c
 @@ -307,15 +307,13 @@ static bool mp_media_init_scaling(mp_media_t *m)
@@ -548,7 +548,15 @@ index af8e7b6d..18a93597 100644
  	}
  
  	return eof;
-@@ -1180,18 +1331,24 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1131,6 +1282,7 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 	if (!m->has_video && m->tracks_cb)
+ 		m->tracks_cb(m->opaque, false);
+ 
++	bool reset_frame_pending = false;
+ 	for (;;) {
+ 		bool reset, kill, is_active, seek, pause, reset_time, preload_frame, speed_changed;
+ 		int pending_speed;
+@@ -1180,27 +1332,48 @@ static inline bool mp_media_thread(mp_media_t *m)
  		if (m->tempo_failed)
  			return false;
  		if (reset) {
@@ -558,26 +566,62 @@ index af8e7b6d..18a93597 100644
 +					return false;
 +				continue;
 +			}
++			reset_frame_pending = true;
  			/* Reactivation needs a fresh clock after the deferred rewind. */
  			if (reset_time)
  				reset_ts(m);
 -			continue;
-+			if (!seek)
-+				continue;
  		}
  
  		if (seek) {
++			reset_frame_pending = false;
  			m->seek_next_ts = true;
 -			if (m->is_local_file && m->fmt->duration != AV_NOPTS_VALUE)
 +			if (m->is_local_file && (m->fmt->duration != AV_NOPTS_VALUE || m->start_offset_us))
  				seek_pos = av_sat_add64(seek_pos, mp_media_start_time(m));
 -			seek_to(m, seek_pos);
-+			if (!handle_seek(m, seek_pos) && !mp_media_stop_requested(m))
-+				return false;
+-			continue;
++			if (!handle_seek(m, seek_pos)) {
++				if (!mp_media_stop_requested(m))
++					return false;
++				continue;
++			}
++		} else if (reset_time && !reset) {
++			reset_ts(m);
+ 		}
+ 
+-		if (reset_time) {
+-			reset_ts(m);
++		if (pause) {
++			/* A restart paused before the first playback tick still owns a
++			 * frame. Present it without advancing the decoder. */
++			if (reset_frame_pending && m->has_video && m->v_seek_cb) {
++				m->seek_next_ts = true;
++				mp_media_next_video(m, true);
++				m->seek_next_ts = false;
++			}
++			reset_frame_pending = false;
++			pthread_mutex_lock(&m->mutex);
++			if (m->presentation_cb && m->active && m->pause && !m->seek && !m->reset && !m->kill)
++				m->presentation_cb(m->opaque, m->reported_position_us);
++			pthread_mutex_unlock(&m->mutex);
  			continue;
  		}
  
-@@ -1219,14 +1376,11 @@ static inline bool mp_media_thread(mp_media_t *m)
+-		if (pause)
++		if (reset || seek || reset_time)
+ 			continue;
+ 
+ 		/* see note in mp_media_prepare_frames() for context on the
+@@ -1211,6 +1384,7 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 
+ 		/* frames are ready */
+ 		if (is_active && !interrupted) {
++			reset_frame_pending = false;
+ 			if (m->has_video)
+ 				mp_media_next_video(m, false);
+ 			if (m->has_audio)
+@@ -1219,14 +1393,11 @@ static inline bool mp_media_thread(mp_media_t *m)
  			if (m->tempo_failed || !mp_media_prepare_frames(m)) {
  				/* A cancelled read leaves transport commands for this worker.
  				 * Keep it alive to process stop/reset or destruction. */
@@ -594,7 +638,7 @@ index af8e7b6d..18a93597 100644
  			pthread_mutex_lock(&m->mutex);
  			m->reported_position_us = mp_media_position_us(m, reported_pts / 1000);
  			/* The transport playhead can include the end of a queued frame. */
-@@ -1308,6 +1462,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+@@ -1308,6 +1479,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
  	media->is_linear_alpha = info->is_linear_alpha;
  	media->buffering = info->buffering;
  	media->speed = info->speed;
@@ -602,7 +646,7 @@ index af8e7b6d..18a93597 100644
  	media->request_preload = info->request_preload;
  	media->is_local_file = info->is_local_file;
  	da_init(media->packet_pool);
-@@ -1375,9 +1530,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1375,9 +1547,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  {
  	pthread_mutex_lock(&m->mutex);
  
@@ -617,7 +661,7 @@ index af8e7b6d..18a93597 100644
  		m->reset_ts = true;
  	m->completed = false;
  	if (m->presentation_cb)
-@@ -1385,6 +1543,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1385,6 +1560,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  
  	m->looping = loop;
  	m->active = true;
@@ -625,7 +669,7 @@ index af8e7b6d..18a93597 100644
  	m->reconnecting = reconnecting;
  
  	pthread_mutex_unlock(&m->mutex);
-@@ -1395,6 +1554,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1395,6 +1571,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  void mp_media_play_pause(mp_media_t *m, bool pause)
  {
  	pthread_mutex_lock(&m->mutex);
@@ -638,7 +682,7 @@ index af8e7b6d..18a93597 100644
  	if (m->active) {
  		m->pause = pause;
  		m->reset_ts = !pause;
-@@ -1432,11 +1597,11 @@ void mp_media_preload_frame(mp_media_t *m)
+@@ -1432,11 +1614,11 @@ void mp_media_preload_frame(mp_media_t *m)
  void mp_media_stop(mp_media_t *m)
  {
  	pthread_mutex_lock(&m->mutex);

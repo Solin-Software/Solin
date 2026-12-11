@@ -1705,8 +1705,8 @@ class LibobsSidecarEngine:
             native_state = media.state
             state = native_state
             opening = self._media_opens[slot]
-            resumed = media.sample_restart_presentation(native_state)
-            if resumed is False:
+            restart_presented = media.sample_restart_presentation(native_state, pause_requested=opening.pause_requested)
+            if restart_presented is False:
                 # Retain the transport state and playhead until a new pass presents.
                 # Only an explicit Pause can expose PAUSED while the reset is pending.
                 previous = opening.last_sample
@@ -1717,7 +1717,7 @@ class LibobsSidecarEngine:
                     previous = replace(previous, state=MediaPlaybackState.PAUSED, audio_silent=False)
                     opening.last_sample = previous
                 return previous
-            if resumed:
+            if restart_presented and native_state != STATE_PAUSED:
                 # A short pass can already be over. Publish its confirmed start
                 # before reporting its completion on the next sample.
                 state = STATE_PLAYING
@@ -1737,7 +1737,7 @@ class LibobsSidecarEngine:
             if effective_end and position >= effective_end and native_state == STATE_PLAYING:
                 media.pause()
                 self._media_trim_ended = True
-            if self._media_trim_ended and not slot and resumed is None and native_state not in (
+            if self._media_trim_ended and not slot and restart_presented is None and native_state not in (
                 STATE_ERROR, STATE_STOPPED,
             ):
                 state = STATE_ENDED  # latched: keep reporting ENDED past the trim end

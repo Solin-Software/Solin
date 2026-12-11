@@ -6121,6 +6121,11 @@ def test_engine_trim_replay_reports_a_new_pass_before_rearming_end(monkeypatch, 
         for turn in range(2):
             engine.handle(_request("control_media", {"action": "restart"}))
             assert engine._sample_media().state is MediaPlaybackState.ENDED
+            if not native_eof:
+                # A native paused snapshot at the old boundary is not an operator Pause.
+                presentation_us = end * 1000
+                assert engine._sample_media().state is MediaPlaybackState.ENDED
+                presentation_us = None
             source._state = MediaPlaybackState.PLAYING
             assert engine._sample_media().state is MediaPlaybackState.ENDED
             assert len(source.play_pause_calls) == pauses + turn * (not native_eof)
@@ -6135,7 +6140,7 @@ def test_engine_trim_replay_reports_a_new_pass_before_rearming_end(monkeypatch, 
         engine.shutdown()
 
 
-@pytest.mark.parametrize("seek_mode", ["none", "paused", "playing"])
+@pytest.mark.parametrize("seek_mode", ["none", "paused", "playing", "pause-only"])
 def test_engine_trim_replay_retains_transport_until_presentation_or_operator_pause(monkeypatch, seek_mode):
     from solin.core.media.obs_runtime import MediaPresentationClock
 
@@ -6166,9 +6171,18 @@ def test_engine_trim_replay_retains_transport_until_presentation_or_operator_pau
         assert paused.state is MediaPlaybackState.PAUSED
         assert paused.position_ms == playing.position_ms
 
+        if seek_mode == "pause-only":
+            source.media_time = 2000
+            presentation_us = 2_000_000
+            restarted = engine._sample_media()
+            assert restarted.state is MediaPlaybackState.PAUSED
+            assert restarted.position_ms == 0
+            return
+
         if seek_mode == "paused":
             engine.handle(_request("control_media", {"action": "seek", "position_ms": 3000}))
             assert source.media_time == 5000
+            presentation_us = 5_000_000
             sought = engine._sample_media()
             assert sought.state is MediaPlaybackState.PAUSED
             assert sought.position_ms == 3000

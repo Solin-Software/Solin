@@ -203,6 +203,29 @@ def _exercise_seek_after_restart() -> None:
             assert _wait_for(lambda target=position_ms: media.position_ms == target), media.position_ms
 
 
+def _exercise_pause_after_restart() -> None:
+    with _native_media() as (runtime, media, path):
+        start_ms = 1500
+        assert media.open(str(path), start_offset_ms=start_ms)
+        assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
+        clock = runtime.media_presentation_clock(media.source)
+        assert clock is not None
+        assert _wait_for(lambda: media.position_ms >= _TARGET_MS + 200), media.position_ms
+        assert _wait_for(lambda: _capture_prepared_source(runtime, media)["center_bgra"] == _BLUE_BGRA.hex())
+
+        with _hold_tick(runtime):
+            media.restart(wait_for_presentation=True)
+            media.pause()
+            assert clock.read() is None
+
+        assert _wait_for(lambda: media.state == MediaPlaybackState.PAUSED)
+        assert _wait_for(lambda: clock.read() == start_ms * 1000), (clock.read(), media.position_ms)
+        assert media.position_ms == start_ms
+        assert _wait_for(lambda: media.video_frame_ready)
+        frame = _capture_prepared_source(runtime, media)
+        assert frame["center_bgra"] == _RED_BGRA.hex(), frame
+
+
 def _exercise_startup_pause_after_eof(*, pause_queued: bool) -> None:
     with (
         _native_media() as (runtime, media, path),
@@ -263,7 +286,7 @@ def _exercise_seek_to_eof(*, paused: bool, trimmed: bool) -> None:
 
 @pytest.mark.parametrize("scenario", [
     "file-end", "trim-end", "last-frame", "interframe-seek", "coarse-seek",
-    "seek-after-restart", "startup-pause-after-eof", "startup-pause-queued-at-eof",
+    "seek-after-restart", "pause-after-restart", "startup-pause-after-eof", "startup-pause-queued-at-eof",
     "seek-eof-paused", "seek-eof-playing", "seek-eof-untrimmed",
 ])
 def test_native_trim_replays_from_its_start(scenario):
@@ -286,6 +309,8 @@ if __name__ == "__main__":
         _exercise_coarse_seek()
     elif scenario == "seek-after-restart":
         _exercise_seek_after_restart()
+    elif scenario == "pause-after-restart":
+        _exercise_pause_after_restart()
     elif scenario in ("startup-pause-after-eof", "startup-pause-queued-at-eof"):
         _exercise_startup_pause_after_eof(pause_queued=scenario == "startup-pause-queued-at-eof")
     elif scenario.startswith("seek-eof-"):
