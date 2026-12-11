@@ -711,10 +711,14 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
                 and not controller._pending,
                 application=application,
             )
-            time.sleep(0.8)
-        assert _program_pixel_matches(samples[-1][1], bytes((0, 0, 0, 255))), (
-            f"Program did not finish its return to its selected base: {samples!r}"
-        )
+
+            def returned_to_base() -> bool:
+                return bool(samples) and _program_pixel_matches(samples[-1][1], bytes((0, 0, 0, 255)))
+
+            # The Take acknowledgement can precede publication of the final frame.
+            assert _wait_for(returned_to_base, application=application), (
+                f"Program did not finish its return to its selected base: {samples!r}"
+            )
         if transition.kind is not TransitionKind.CUT:
             # Egress may repeat an earlier GPU readback, then publish a later
             # frame after the entire animation. Only assert delivery invariants
