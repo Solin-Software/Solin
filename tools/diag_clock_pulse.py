@@ -5,10 +5,33 @@ from time import monotonic
 
 import pytest
 
+from tests import _qt
+
 
 @pytest.fixture(autouse=True)
 def observe_manual_pulse(request, monkeypatch):
+    mode = os.environ.get("SOLIN_CLOCK_PULSE_PROBE", "freeze")
+    if request.node.name == "test_named_alert_keeps_queue_order_and_clock_readout" and mode == "freeze":
+        wait = request.module.wait_until
+
+        def wait_during_stall(predicate, *, description, **kwargs):
+            if description != "named alert fade-in":
+                return wait(predicate, description=description, **kwargs)
+
+            class StalledDispatcher:
+                @staticmethod
+                def processEvents():
+                    pass
+
+            print("Withheld Qt dispatch through the named fade deadline", flush=True)
+            with monkeypatch.context() as patch:
+                patch.setattr(_qt, "QCoreApplication", StalledDispatcher)
+                patch.setattr(_qt, "monotonic", iter((0.0, 4.0)).__next__)
+                return wait(predicate, description=description, **kwargs)
+
+        monkeypatch.setattr(request.module, "wait_until", wait_during_stall)
     if request.node.name != "test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion":
+        yield
         return
     module = request.module
     clock, widget, root = request.getfixturevalue("projection")
@@ -16,8 +39,6 @@ def observe_manual_pulse(request, monkeypatch):
     start = monotonic()
     scales = []
     first_pulse = None
-    mode = os.environ.get("SOLIN_CLOCK_PULSE_PROBE", "freeze")
-
     def event(**payload):
         nonlocal first_pulse
         show(**payload)

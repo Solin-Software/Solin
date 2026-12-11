@@ -46,6 +46,18 @@ jobs:
           grep -F 'Paused autonomous Qt Quick pulse' "$RUNNER_TEMP/previous-pulse.log"
           grep -F 'AssertionError: Timed out waiting for visible hand pulse' "$RUNNER_TEMP/previous-pulse.log"
           grep -F 'Pulse scale updates: 0' "$RUNNER_TEMP/previous-pulse.log"
+      - name: Reproduce the named fade without Qt dispatch
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -s -q --tb=short -p diag_clock_pulse \
+            tests/integration/test_clock_hand_alert_qml.py::test_named_alert_keeps_queue_order_and_clock_readout \
+            | tee "$RUNNER_TEMP/previous-fade.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          test "$status" -eq 1
+          grep -F 'Withheld Qt dispatch through the named fade deadline' "$RUNNER_TEMP/previous-fade.log"
+          grep -F 'AssertionError: Timed out waiting for named alert fade-in' "$RUNNER_TEMP/previous-fade.log"
       - name: Observe the unmodified Cocoa clock with its integration prefix
         continue-on-error: true
         env:
@@ -65,7 +77,7 @@ jobs:
         run: |
           git -C ../diagnostic diff 1ef2b88a -- tests/integration/test_clock_hand_alert_qml.py | git apply
           python -m pytest -q -s -p diag_clock_pulse \
-            tests/integration/test_clock_hand_alert_qml.py::test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion \
+            tests/integration/test_clock_hand_alert_qml.py \
             | tee "$RUNNER_TEMP/controlled-pulse.log"
           grep -F '1.05' "$RUNNER_TEMP/controlled-pulse.log"
           python -m pytest -q tests/integration/test_clock_hand_alert_qml.py
