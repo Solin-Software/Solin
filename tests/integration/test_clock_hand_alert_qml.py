@@ -33,8 +33,8 @@ class _ClockProbe(QObject):
         self.face = payload
         self.model_changed.emit()
 
-    def suppress_motion(self):
-        self.reduce_motion = True
+    def set_reduced_motion(self, enabled: bool) -> None:
+        self.reduce_motion = enabled
         self.motion_changed.emit()
 
 
@@ -136,6 +136,7 @@ def test_clock_preview_with_only_a_render_model():
 
 def test_named_alert_keeps_queue_order_and_clock_readout(projection):
     clock, widget, root = projection
+    clock.set_reduced_motion(True)
     names = ["<b>Ana</b>", "Bruno", "Carla", "Daniel", "Elisa", "Felipe", "Gabriel", "Helena"]
     assert _named_item(root, "clockHandAlertCard") is None
     face_text = next(child for child in _visual_items(root) if child.property("text") == "09:26")
@@ -145,8 +146,7 @@ def test_named_alert_keeps_queue_order_and_clock_readout(projection):
     card = _named_item(root, "clockHandAlertCard")
     assert card is not None
     layer = card.parentItem().parentItem()
-    assert layer.opacity() < 1
-    wait_until(lambda: layer.opacity() == 1, description="named alert fade-in")
+    assert layer.opacity() == 1
     assert face_text.isVisible()
     assert face_text.size() == face_size
     assert [name for name in _texts(card) if name in names] == names[:7]
@@ -189,11 +189,28 @@ def test_named_alert_keeps_queue_order_and_clock_readout(projection):
     assert not any(text.startswith("+") for text in _texts(card))
 
     clock.show_alert()
+    assert _named_item(root, "clockHandAlertCard") is None
+
+
+def test_named_alert_keeps_card_mounted_during_fades(projection):
+    clock, _, root = projection
+    alert = {"kind": "automatic", "count": 1, "names": ["João"]}
+    clock.show_alert(**alert)
+    card = _named_item(root, "clockHandAlertCard")
+    assert card is not None
+    assert card.parentItem().parentItem().opacity() < 1
+
+    # Start the dismissal from a fully visible card without waiting for frames.
+    clock.set_reduced_motion(True)
+    clock.show_alert()
+    clock.show_alert(**alert)
+    card = _named_item(root, "clockHandAlertCard")
+    assert card is not None
+    assert card.parentItem().parentItem().opacity() == 1
+    clock.set_reduced_motion(False)
+    clock.show_alert()
     assert _named_item(root, "clockHandAlertCard") is card
     assert "João" in _texts(card)
-    wait_until(
-        lambda: _named_item(root, "clockHandAlertCard") is None, description="named alert fade-out"
-    )
 
 
 def test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion(projection):
@@ -212,7 +229,7 @@ def test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion(projectio
     assert pulse.property("running")
     _assert_pulse_cycle(widget, hand, pulse)
     assert hand.scale() > 1.01
-    clock.suppress_motion()
+    clock.set_reduced_motion(True)
     assert not pulse.property("running")
     assert hand.scale() == 1.0
 
