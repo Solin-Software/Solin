@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QObject, QPointF, Property, Signal
+from PySide6.QtCore import QMetaObject, QObject, QPointF, Property, QUrl, Signal
+from PySide6.QtQml import QQmlComponent, QQmlContext
 from PySide6.QtQuickWidgets import QQuickWidget
 
 from solin.ui.qml.host import configure_qml_host
 from solin.ui.qml.timer_icons import TimerIconProvider
-from tests._qt import dispose_widget, wait_until
+from tests._qt import dispose_qobject, dispose_widget, wait_until
 
 
 class _ClockProbe(QObject):
@@ -72,6 +73,42 @@ def _texts(item):
 
 def _named_item(item, name):
     return next((child for child in _visual_items(item) if child.objectName() == name), None)
+
+
+def _hand_pulse(hand):
+    return next(child for child in hand.children() if child.inherits("QQuickAbstractAnimation"))
+
+
+def _assert_pulse_cycle(widget, hand, pulse):
+    # Drive the actual QML animation without depending on the host's frame clock.
+    was_paused = pulse.property("paused")
+    pulse.setProperty("paused", True)
+    engine = widget.engine()
+    context = QQmlContext(engine.rootContext(), widget)
+    context.setContextProperty("pulseUnderTest", pulse)
+    component = QQmlComponent(engine, context)
+    component.setData(b"""
+        import QtQuick
+        AnimationController {
+            animation: pulseUnderTest
+            function releasePulse() { animation = null }
+        }
+    """, QUrl())
+    controller = component.create(context)
+    try:
+        assert controller is not None, component.errorString()
+        controller.setParent(context)
+        controller.setProperty("progress", 0.5)
+        assert hand.scale() > 1.01
+        controller.setProperty("progress", 1.0)
+        assert hand.scale() == 1.0
+        # Leave the hand scaled so reduced motion must reset its real state.
+        controller.setProperty("progress", 0.5)
+    finally:
+        if controller is not None:
+            QMetaObject.invokeMethod(controller, "releasePulse")
+        dispose_qobject(context)
+        pulse.setProperty("paused", was_paused)
 
 
 def test_clock_preview_with_only_a_render_model():
@@ -160,7 +197,7 @@ def test_named_alert_keeps_queue_order_and_clock_readout(projection):
 
 
 def test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion(projection):
-    clock, _, root = projection
+    clock, widget, root = projection
     clock.show_alert(kind="manual")
     hand = _named_item(root, "clockHandAlertManual")
     assert hand is not None
@@ -171,25 +208,18 @@ def test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion(projectio
     center = hand.mapToItem(root, QPointF(hand.width() / 2, hand.height() / 2))
     assert center.x() == pytest.approx(root.width() / 2, abs=1)
     assert center.y() == pytest.approx(root.height() / 2, abs=1)
-    pulsed = False
-
-    def record_pulse() -> None:
-        nonlocal pulsed
-        pulsed = pulsed or hand.scale() > 1.01
-
-    # One event-loop pass can advance past the peak and back below the threshold.
-    hand.scaleChanged.connect(record_pulse)
-    try:
-        wait_until(lambda: pulsed, description="visible hand pulse")
-    finally:
-        hand.scaleChanged.disconnect(record_pulse)
-
+    pulse = _hand_pulse(hand)
+    assert pulse.property("running")
+    _assert_pulse_cycle(widget, hand, pulse)
+    assert hand.scale() > 1.01
     clock.suppress_motion()
-    wait_until(lambda: hand.scale() == 1.0, description="stationary hand")
+    assert not pulse.property("running")
+    assert hand.scale() == 1.0
 
     clock.show_alert(kind="automatic", count=1, names=["Ana"])
     assert _named_item(root, "clockHandAlertManual") is None
     clock.show_alert(kind="manual")
     hand = _named_item(root, "clockHandAlertManual")
     assert hand is not None
+    assert not _hand_pulse(hand).property("running")
     assert hand.scale() == 1.0
