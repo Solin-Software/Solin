@@ -711,10 +711,14 @@ def test_closing_image_preserves_outgoing_pixels_until_return_transition(
                 and not controller._pending,
                 application=application,
             )
-            time.sleep(0.8)
-        assert _program_pixel_matches(samples[-1][1], bytes((0, 0, 0, 255))), (
-            f"Program did not finish its return to its selected base: {samples!r}"
-        )
+
+            def returned_to_base() -> bool:
+                return bool(samples) and _program_pixel_matches(samples[-1][1], bytes((0, 0, 0, 255)))
+
+            # The Take acknowledgement can precede publication of the final frame.
+            assert _wait_for(returned_to_base, application=application), (
+                f"Program did not finish its return to its selected base: {samples!r}"
+            )
         if transition.kind is not TransitionKind.CUT:
             # Egress may repeat an earlier GPU readback, then publish a later
             # frame after the entire animation. Only assert delivery invariants
@@ -3388,22 +3392,26 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
             animate=True,
         )
         probe = PixelWaitProbe()
+        # Just below and right of both quadrant boundaries, yellow identifies
+        # the centered crop more reliably than the distant upper-right sample.
         centered = _wait_for_pixel(
             egress,
-            x=1200,
-            y=200,
-            expected=green,
+            x=980,
+            y=560,
+            expected=yellow,
+            after_sequence=output.sequence,
             timeout=8.0,
             probe=probe,
         )
         assert centered is not None, pformat({
             "stage": "centered zoom",
-            "expected_green": green.hex(),
+            "expected_centered_pixel": (980, 560, yellow.hex()),
             "egress": probe.observation(),
             "ingress": _image_framing_ingress_observation(ingress),
             "engine": _engine_observation(engine),
         }, width=120)
         assert bgra_pixel(centered, 200, 200) == red
+        assert bgra_pixel(centered, 1200, 200) == green
         assert bgra_pixel(centered, 200, 900) == blue
         assert bgra_pixel(centered, 1200, 700) == yellow
         assert bgra_pixel(centered, 1200, 900) == yellow
