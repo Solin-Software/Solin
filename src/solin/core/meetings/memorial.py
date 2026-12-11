@@ -425,6 +425,9 @@ class MemorialService(QObject):
                 )
             except (OSError, UnicodeError, ValueError) as exc:
                 self._on_error(str(exc))
+                if self._data is not None and self._data.status != "ready":
+                    self._data = None
+                self.memorial_status.emit("error")
                 return
         if data.status == "ready":
             self._repair_update_required = False
