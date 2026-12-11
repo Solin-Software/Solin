@@ -2,6 +2,12 @@ name: Verify Windows unit ownership
 
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Windows unit coverage
+        type: choice
+        options: [full, timer]
+        default: full
 
 permissions:
   contents: read
@@ -40,8 +46,21 @@ jobs:
       - name: Build and qualify bundled media extraction
         run: python scripts/build_media_extract.py
       - name: Run full unit suite
+        if: inputs.suite == 'full'
         shell: pwsh
         run: python -m pytest tests/unit --durations=20
+      - name: Measure packaged-media and timer parity checks
+        if: inputs.suite == 'timer'
+        shell: pwsh
+        run: |
+          Write-Output "Node path: $((Get-Command node).Source)"
+          python -m pytest tests/unit/test_packaged_media_runtime.py tests/unit/test_remote_timer_display_parity.py --durations=10
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --version
+          for ($iteration = 1; $iteration -le 10; $iteration++) {
+            python -m pytest tests/unit/test_remote_timer_display_parity.py --durations=3
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
