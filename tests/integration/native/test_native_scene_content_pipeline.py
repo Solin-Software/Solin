@@ -3392,22 +3392,26 @@ def test_libobs_image_framing_preserves_aspect_and_normalized_pan(dimensions: tu
             animate=True,
         )
         probe = PixelWaitProbe()
+        # Just below and right of both quadrant boundaries, yellow identifies
+        # the centered crop more reliably than the distant upper-right sample.
         centered = _wait_for_pixel(
             egress,
-            x=1200,
-            y=200,
-            expected=green,
+            x=980,
+            y=560,
+            expected=yellow,
+            after_sequence=output.sequence,
             timeout=8.0,
             probe=probe,
         )
         assert centered is not None, pformat({
             "stage": "centered zoom",
-            "expected_green": green.hex(),
+            "expected_centered_pixel": (980, 560, yellow.hex()),
             "egress": probe.observation(),
             "ingress": _image_framing_ingress_observation(ingress),
             "engine": _engine_observation(engine),
         }, width=120)
         assert bgra_pixel(centered, 200, 200) == red
+        assert bgra_pixel(centered, 1200, 200) == green
         assert bgra_pixel(centered, 200, 900) == blue
         assert bgra_pixel(centered, 1200, 700) == yellow
         assert bgra_pixel(centered, 1200, 900) == yellow
