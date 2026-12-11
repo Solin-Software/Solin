@@ -16,10 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         revision:
-          - name: main
-            sha: 1ef2b88a97f9b3420b0a363007eb2b99cf45d6be
           - name: pr-249
-            sha: 03f173d581e8bafd39d23ad555dbe395f5482487
+            sha: 9277a6feab0a1dedb1826b54e3b79dcd4793daf3
     defaults:
       run:
         working-directory: target
