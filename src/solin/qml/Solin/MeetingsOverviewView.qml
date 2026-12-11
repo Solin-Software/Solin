@@ -14,6 +14,8 @@ Rectangle {
     readonly property string selectedWeek: overview ? overview.selectedWeek : ""
     readonly property bool isCurrentWeek: !overview || overview.isCurrentWeek
     readonly property int pageGutter: Math.max(12, Math.min(34, Math.round(width * 0.045)))
+    readonly property int contentLeftInset: 16
+    readonly property int contentRightInset: 20
     readonly property int topInset: width < 430 ? 17 : 23
     readonly property string chooseWeekText: qsTranslate("WeekPicker", "Jump to week")
 
@@ -187,7 +189,8 @@ Rectangle {
             id: cardsColumn
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.margins: root.pageGutter
+            anchors.leftMargin: root.contentLeftInset
+            anchors.rightMargin: root.contentRightInset
             spacing: 12
 
             Repeater {
