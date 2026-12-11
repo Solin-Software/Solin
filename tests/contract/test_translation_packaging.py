@@ -13,6 +13,8 @@ from pathlib import Path
 from threading import Event
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 from setuptools import Distribution
 from setuptools.command.bdist_wheel import bdist_wheel
 from setuptools.command.build_py import build_py
@@ -46,7 +48,17 @@ def test_nuitka_compiles_catalogs_before_packaging_generated_outputs(recipe, out
 
 def test_isolated_build_has_the_pinned_qt_compiler_and_excludes_source_catalogs():
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert "PySide6-Essentials==6.11.1" in project["build-system"]["requires"]
+    compiler, = (
+        requirement for requirement in map(Requirement, project["build-system"]["requires"])
+        if canonicalize_name(requirement.name) == "pyside6-essentials"
+    )
+    qt, = (
+        requirement for requirement in map(Requirement, project["project"]["dependencies"])
+        if canonicalize_name(requirement.name) == "pyside6"
+    )
+    pin, = compiler.specifier
+    assert pin.operator == "==" and "*" not in pin.version
+    assert compiler.specifier == qt.specifier
     excluded = project["tool"]["setuptools"]["exclude-package-data"]["solin"]
     assert "resources/translations/*.ts" in excluded
     assert "resources/translations/*.qm" in excluded

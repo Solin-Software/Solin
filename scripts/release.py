@@ -20,7 +20,8 @@ from scripts.release_contributors import (  # noqa: E402
 )
 
 from solin.core.releases.manifest import (  # noqa: E402
-    MANIFEST_FILENAME, MAX_MANIFEST_BYTES, RELEASE_REPOSITORY, REQUIRED_ASSETS,
+    MACOS_MINIMUM_VERSION, MANIFEST_FILENAME, MAX_MANIFEST_BYTES, RELEASE_REPOSITORY,
+    REQUIRED_ASSETS,
     LocalizedReleaseNotes, ReleaseAsset, ReleaseManifest, asset_filename,
 )
 from solin.core.releases.version import ReleaseVersion  # noqa: E402
@@ -82,7 +83,8 @@ def metadata() -> None:
           "windows_version": version.windows_version, "macos_version": version.macos_version,
           "macos_build": version.macos_build, "tag": version.tag})
     emit({"APP_VERSION": version.display_version, "WINDOWS_VERSION": version.windows_version,
-          "MACOS_VERSION": version.macos_version, "MACOS_BUILD": version.macos_build},
+          "MACOS_VERSION": version.macos_version, "MACOS_BUILD": version.macos_build,
+          "MACOS_MINIMUM_VERSION": MACOS_MINIMUM_VERSION},
          output=False, environment=True)
 
 

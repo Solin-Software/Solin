@@ -29,8 +29,6 @@ if not defined PYTHON (
 )
 set QML_SOURCE_DIR=%PROJECT_ROOT%src\solin\qml
 set QML_ARCHIVE=%PROJECT_ROOT%build\qml-runtime\solin-qml.rcc
-set QT_QML_STAGE_DIR=%PROJECT_ROOT%build\qml-runtime\PySide6\qml
-set QT_LIBRARY_STAGE_DIR=%PROJECT_ROOT%build\qml-runtime\qt-libs
 
 "%PYTHON%" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 13) else 1)" >nul 2>nul
 if errorlevel 1 (
@@ -98,11 +96,7 @@ if %ERRORLEVEL% NEQ 0 (
 
 "%PYTHON%" "%PROJECT_ROOT%scripts\package_qml_runtime.py" ^
     --source-dir "%QML_SOURCE_DIR%" ^
-    --archive "%QML_ARCHIVE%" ^
-    --qt-qml-output-dir "%QT_QML_STAGE_DIR%" ^
-    --qt-library-output-dir "%QT_LIBRARY_STAGE_DIR%" ^
-    --qt-qml-module "QtQuick/Controls/impl" ^
-    --qt-qml-module "QtQuick/Controls/Basic/impl"
+    --archive "%QML_ARCHIVE%"
 
 if %ERRORLEVEL% NEQ 0 (
     echo.
@@ -159,12 +153,10 @@ if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
     --include-data-dir="%PROJECT_ROOT%src\solin\resources\remote_control=solin/resources/remote_control" ^
     --include-data-dir="%PROJECT_ROOT%src\solin\resources\translations\locales=solin/resources/translations/locales" ^
     --include-data-files="%QML_ARCHIVE%=solin/qml/solin-qml.rcc" ^
-    --include-data-dir="%QT_QML_STAGE_DIR%=PySide6/qml" ^
-    --include-data-files="%QT_QML_STAGE_DIR%=PySide6/qml/=**/*.dll" ^
-    --include-data-files="%QT_LIBRARY_STAGE_DIR%\*.dll=./" ^
     --include-data-files="%TRANSLATIONS_DIR%\*.qm=solin/resources/translations/" ^
     --include-data-files="%SIDEVIEW_NATIVE_DLL%=sideview/sideview_native.dll" ^
-    --enable-plugin=pyside6 ^
+    --user-plugin="%PROJECT_ROOT%packaging\nuitka\pyside6.py" ^
+    --noinclude-qt-plugins=qml ^
     --include-qt-plugins=platforms,styles,imageformats,position ^
     "%MAIN_SCRIPT%"
 
@@ -180,6 +172,13 @@ echo.
 echo  Removendo arquivos desnecessarios...
  
 set DIST=%OUTPUT_DIR%\main.dist
+
+"%PYTHON%" "%PROJECT_ROOT%scripts\package_qml_runtime.py" ^
+    --qt-qml-output-dir "%DIST%\PySide6\qml" ^
+    --qt-library-output-dir "%DIST%" ^
+    --qt-qml-module "QtQuick/Controls/impl" ^
+    --qt-qml-module "QtQuick/Controls/Basic/impl"
+if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
 
 "%DIST%\Solin.exe" --verify-zoom-runtime
 if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%

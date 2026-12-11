@@ -12,11 +12,12 @@ RELEASE_REPOSITORY = "Solin-Software/Solin"
 MANIFEST_FILENAME = "release-manifest.json"
 SCHEMA_VERSION = 1
 MAX_MANIFEST_BYTES = 2_000_000
+MACOS_MINIMUM_VERSION = "14.4"
 # Exact distribution inventory; diagnostic output is never eligible.
 REQUIRED_ASSETS = {
     ("windows", "x86_64", "installer"): ("exe", "10.0.17763"),
-    ("macos", "x86_64", "dmg"): ("dmg", "13.0"),
-    ("macos", "arm64", "dmg"): ("dmg", "13.0"),
+    ("macos", "x86_64", "dmg"): ("dmg", MACOS_MINIMUM_VERSION),
+    ("macos", "arm64", "dmg"): ("dmg", MACOS_MINIMUM_VERSION),
     ("linux", "x86_64", "appimage"): ("AppImage", "2.43"),
 }
 _HASH = re.compile(r"^[a-f0-9]{64}$")

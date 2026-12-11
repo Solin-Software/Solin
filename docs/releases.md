@@ -211,7 +211,7 @@ The release workflow validates the identity and notes, runs the cross-platform
 quality gate, then builds and tests all required packages:
 
 - Windows x86-64 setup, which also installs and registers the virtual camera;
-- ad-hoc signed macOS 13+ DMGs for Intel and Apple Silicon;
+- ad-hoc signed macOS 14.4+ DMGs for Intel and Apple Silicon;
 - Linux x86-64 AppImage requiring glibc 2.43 or newer.
 
 The publisher runs only after every required job succeeds. It verifies the exact

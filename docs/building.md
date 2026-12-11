@@ -1,6 +1,6 @@
 # Building and platform requirements
 
-Build targets are Windows x86-64, macOS 13+ on Intel and Apple Silicon, and Linux
+Build targets are Windows x86-64, macOS 14.4+ on Intel and Apple Silicon, and Linux
 x86-64 with glibc 2.43 or newer. Each target requires native runtime and packaged
 application qualification before distribution. Generated files are written
 under `build/` or `dist/` and must not be committed.
@@ -17,7 +17,9 @@ Source runs and wheels load these files directly. Standalone builds use
 `scripts/package_qml_runtime.py` and PySide6's `pyside6-rcc` to embed the same
 modules under `qrc:/qt/qml` in `solin/qml/solin-qml.rcc`. The packaged
 `--verify-qml-runtime` smoke test opens both modules through the shared QML host
-and checks their resource URLs.
+and checks their resource URLs. The build stages the selected Qt QML modules
+after Nuitka completes. The PySide6 build plugin enforces the QML family
+exclusion before Nuitka discovers native Qt dependencies.
 
 Playback and scenes use the supervised libobs sidecar. Source runs and wheel
 installations launch its Python module; standalone builds launch the Solin
@@ -339,16 +341,13 @@ signing does not provide a Developer ID or notarization.
 
 ### Signed macOS system audio check
 
-Run this opt-in check against the final signed app on macOS 13 through 14.1
-(ScreenCaptureKit) and macOS 14.2 or later (Core Audio taps). Both delivery jobs
-run macOS 15. Use a dedicated test account in a logged-in desktop session with a
-working output device and a shareable display for ScreenCaptureKit. Grant the app
-Screen Recording access on the older system and system audio recording access on
-the tap system when prompted. The signed bundle provides `NSAudioCaptureUsageDescription` for
-the tap prompt. Relaunch and start a fresh recording after granting access. An
+Run this opt-in Core Audio tap check against the final signed app on macOS 14.4
+or later. Both delivery jobs run macOS 15. Use a dedicated test account in a
+logged-in desktop session with a working audio output device. Grant system
+audio recording access when macOS prompts, then relaunch and start a fresh
+recording. The signed bundle declares `NSAudioCaptureUsageDescription`. An
 app signed with a stable identity and bundle ID makes repeated consent tests
-easier. [Apple ScreenCaptureKit sample](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)
-and [Apple Core Audio taps sample](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps).
+easier. See the [Apple Core Audio taps sample](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps).
 
 Quit other Solin instances first. With FFmpeg installed for the check, set
 `bundle` to the signed `.app` and run:
@@ -380,16 +379,14 @@ capture=$(tone_level "$work/captured.mp4") && control=$(tone_level "$work/contro
     }'
 ```
 
-Repeat with a recording in progress. On Core Audio, switch the default output,
+Repeat with a recording in progress. Switch the default output,
 then repeat with a selected USB output that you unplug and reconnect. Before
 each measurement, including after reconnecting, confirm macOS plays the tone
 through the USB device selected in Solin. On a test Mac, also restart the Core
-Audio service during recording. On ScreenCaptureKit, wake the Mac from sleep.
-Test display recovery by disconnecting the only shareable display until Solin
-reports the output unavailable, then reconnect it while the Mac stays awake.
-Replay the tone after each interruption and confirm it is recorded. If the
-stream delivers no samples during recovery, let the retries expire, then play
-the tone and confirm the capture recovers when samples return. Record the OS
+Audio service during recording. Replay the tone after each interruption and
+confirm it is recorded. If the stream delivers no samples during recovery,
+let the retries expire, then play the tone and confirm the capture recovers
+when samples return. Record the OS
 version, bundle signature and output route with the results.
 
 ## Linux development
@@ -523,10 +520,8 @@ available on a particular machine.
   automation rejects Wayland sessions.
 - On Windows, WASAPI captures the microphone and system audio. On Linux, the
   microphone uses PulseAudio or ALSA, and system audio uses PulseAudio. On macOS,
-  Core Audio captures the microphone. For system audio, macOS 13 through 14.1
-  uses ScreenCaptureKit with the system default selection. macOS 14.2 or later
-  uses Core Audio taps with either the default output or a compatible selected
-  output device.
+  Core Audio captures the microphone. System audio uses Core Audio taps with
+  either the default output or a compatible selected output device.
 - Scene recordings use H.264/AAC MP4 at 360p, 540p, 720p (default), or 1080p,
   independently of the virtual-camera resolution. Hardware encoders use bounded
   VBR; the x264 fallback uses CRF 23 with a resolution-dependent VBV ceiling.

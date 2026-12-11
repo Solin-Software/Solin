@@ -13,10 +13,10 @@ else
 fi
 QML_STAGE_ROOT="${WORK_ROOT}/qml-runtime"
 QML_ARCHIVE="${QML_STAGE_ROOT}/solin-qml.rcc"
-QML_QT_DIR="${QML_STAGE_ROOT}/PySide6/qml"
 QT_LIBRARY_DIR="${QML_STAGE_ROOT}/qt-libs"
 TRANSLATIONS_DIR="${WORK_ROOT}/translations/linux"
 DIST_DIR="${WORK_ROOT}/main.dist"
+QML_QT_DIR="${DIST_DIR}/PySide6/qml"
 FINAL_DIST_DIR="${OUTPUT_ROOT}/main.dist"
 
 fail() {
@@ -214,18 +214,7 @@ rm -rf "${QML_STAGE_ROOT}" "${DIST_DIR}" "${WORK_ROOT}/main.build"
 
 "${PYTHON}" scripts/package_qml_runtime.py \
     --source-dir src/solin/qml \
-    --archive "${QML_ARCHIVE}" \
-    --qt-qml-output-dir "${QML_QT_DIR}" \
-    --qt-library-output-dir "${QT_LIBRARY_DIR}" \
-    --qt-qml-module QtQuick/Controls/impl \
-    --qt-qml-module QtQuick/Controls/Basic/impl
-
-qml_binary_args=()
-if find "${QML_QT_DIR}" -name '*.so' -print -quit | grep -q .; then
-    qml_binary_args+=(
-        "--include-data-files=${QML_QT_DIR}=PySide6/qml/=**/*.so"
-    )
-fi
+    --archive "${QML_ARCHIVE}"
 
 "${PYTHON}" scripts/compile_translations.py \
     --source-dir src/solin/resources/translations \
@@ -259,14 +248,21 @@ fi
     --include-data-dir=src/solin/resources/remote_control=solin/resources/remote_control \
     --include-data-dir=src/solin/resources/translations/locales=solin/resources/translations/locales \
     --include-data-files="${QML_ARCHIVE}=solin/qml/solin-qml.rcc" \
-    --include-data-dir="${QML_QT_DIR}=PySide6/qml" \
-    "${qml_binary_args[@]}" \
     --include-data-files="${TRANSLATIONS_DIR}/*.qm=solin/resources/translations/" \
-    --enable-plugin=pyside6 \
+    --user-plugin=packaging/nuitka/pyside6.py \
+    --noinclude-qt-plugins=qml \
     --include-qt-plugins=platforms,platformthemes,imageformats,position,xcbglintegrations \
     main.py
 
 [[ -x "${DIST_DIR}/Solin.bin" ]] || fail "Nuitka did not produce ${DIST_DIR}/Solin.bin."
+
+# Stage the selected QML modules before fixing their shared-library paths.
+"${PYTHON}" scripts/package_qml_runtime.py \
+    --qt-qml-output-dir "${QML_QT_DIR}" \
+    --qt-library-output-dir "${QT_LIBRARY_DIR}" \
+    --qt-qml-module QtQuick/Controls/impl \
+    --qt-qml-module QtQuick/Controls/Basic/impl
+
 [[ -f "${DIST_DIR}/sideview/libsideview_native.so" ]] || fail \
     "The SideView Linux backend was not packaged."
 [[ -f "${DIST_DIR}/solin/qml/solin-qml.rcc" ]] || fail \

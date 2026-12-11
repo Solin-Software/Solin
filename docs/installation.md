@@ -17,7 +17,7 @@ or for everyone using the computer; the latter requires administrator access.
 ## macOS
 
 Download the Apple Silicon disk image for an Apple M-series Mac, or the Intel
-disk image for an Intel Mac. Solin requires macOS 13 or newer. Open the disk
+disk image for an Intel Mac. Solin requires macOS 14.4 or newer. Open the disk
 image and drag Solin to Applications.
 
 Open Solin from Applications. If macOS blocks the first launch, follow the

@@ -118,7 +118,10 @@ def test_predecessor_preserves_historical_os_requirements(
     monkeypatch, platform, architecture, kind,
 ) -> None:
     payload = manifest_payload("26.33.0b6")
-    next(asset for asset in payload["assets"] if asset["platform"] == "linux")["minimum_os"] = "2.38"
+    previous_minimum = {"linux": "2.38", "macos": "13.0"}
+    for asset in payload["assets"]:
+        if asset["platform"] in previous_minimum:
+            asset["minimum_os"] = previous_minimum[asset["platform"]]
     manifest = ReleaseManifest.parse(payload)
     assert manifest is not None
     monkeypatch.setattr(release_script, "read_remote_manifest", lambda _tag: manifest)
@@ -132,7 +135,9 @@ def test_predecessor_preserves_historical_os_requirements(
     asset = next(asset for asset in manifest.assets if asset.kind == kind
                  and asset.platform == platform and asset.architecture == architecture)
     assert result == (asset.download_url(manifest.tag), asset.sha256)
-    assert next(asset for asset in manifest.assets if asset.platform == "linux").minimum_os == "2.38"
+    for asset in manifest.assets:
+        if asset.platform in previous_minimum:
+            assert asset.minimum_os == previous_minimum[asset.platform]
 
 
 def test_first_centralized_release_uses_pinned_transition_predecessor(

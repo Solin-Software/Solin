@@ -14,6 +14,8 @@ import sys
 import sysconfig
 import tempfile
 
+from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
+
 from .macos_bundle import capture_usage_metadata
 
 
@@ -90,7 +92,7 @@ def prepare_development_bundle(repository: Path) -> Path:
             "CFBundleDisplayName": "Solin Dev",
             "CFBundlePackageType": "APPL",
             "CFBundleVersion": "1",
-            "LSMinimumSystemVersion": "13.0",
+            "LSMinimumSystemVersion": MACOS_MINIMUM_VERSION,
             "NSHighResolutionCapable": True,
             **capture_usage_metadata(),
         }
@@ -129,7 +131,7 @@ def prepare_development_bundle(repository: Path) -> Path:
                     compiler,
                     "-arch",
                     architecture,
-                    "-mmacosx-version-min=13.0",
+                    f"-mmacosx-version-min={MACOS_MINIMUM_VERSION}",
                     str(source),
                     "-I",
                     str(include),

@@ -270,9 +270,6 @@ def stage_windows_qt_quick_libraries(output_dir: Path) -> list[Path]:
     source_root = find_pyside6_dir()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    for old_dll in output_dir.glob("*.dll"):
-        old_dll.unlink()
-
     patterns = [
         "opengl32sw.dll",
         "Qt6Multimedia.dll",
@@ -287,7 +284,8 @@ def stage_windows_qt_quick_libraries(output_dir: Path) -> list[Path]:
     for pattern in patterns:
         for dll in sorted(source_root.glob(pattern)):
             target = output_dir / dll.name
-            shutil.copy2(dll, target)
+            if not target.exists():
+                shutil.copy2(dll, target)
             staged.append(target)
 
     staged_names = {path.name for path in staged}
@@ -365,8 +363,8 @@ def stage_linux_qt_quick_libraries(output_dir: Path, qml_runtime_dir: Path) -> l
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Package the app QML archive and stage the Qt Quick runtime.")
-    parser.add_argument("--source-dir", type=Path, required=True)
-    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--source-dir", type=Path)
+    parser.add_argument("--archive", type=Path)
     parser.add_argument("--qt-qml-output-dir", type=Path)
     parser.add_argument("--qt-library-output-dir", type=Path)
     parser.add_argument("--qt-framework-output-dir", type=Path)
@@ -378,8 +376,19 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    build_qml_archive(args.source_dir, args.archive)
-    print(f"Generated Qt resource archive: {args.archive}")
+    if (args.source_dir is None) != (args.archive is None):
+        parser.error("--source-dir and --archive must be specified together.")
+    if not any((
+        args.archive,
+        args.qt_qml_output_dir,
+        args.qt_library_output_dir,
+        args.qt_framework_output_dir,
+    )):
+        parser.error("Specify an archive or a Qt runtime output directory.")
+
+    if args.archive:
+        build_qml_archive(args.source_dir, args.archive)
+        print(f"Generated Qt resource archive: {args.archive}")
 
     if args.qt_qml_output_dir:
         staged = stage_qt_qml_runtime(

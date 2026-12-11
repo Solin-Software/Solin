@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QFile, QIODevice, QResource
@@ -341,6 +343,30 @@ def test_stage_qt_qml_runtime_copies_selected_modules_without_unused_submodules(
     assert not (output_root / "QtQuick" / "Controls" / "Material").exists()
 
 
+def test_nuitka_honors_qml_exclusion_after_discovering_qt_quick():
+    pytest.importorskip("nuitka")
+    from nuitka.containers.OrderedSets import OrderedSet
+    from nuitka.utils.ModuleNames import ModuleName
+
+    plugin_type = runpy.run_path(str(REPO_ROOT / "packaging" / "nuitka" / "pyside6.py"))[
+        "SolinPySide6Plugin"
+    ]
+    plugin = plugin_type(
+        include_qt_plugins=(),
+        noinclude_qt_plugins=OrderedSet(("qml",)),
+        no_qt_translations=False,
+        qt_debug_plugins=False,
+    )
+    plugin.qt_plugins = OrderedSet(("platforms",))
+
+    module = SimpleNamespace(getFullName=lambda: ModuleName("PySide6.QtQuickWidgets"))
+    dependencies = tuple(plugin.getImplicitImports(module))
+
+    assert ModuleName("PySide6.QtGui") in dependencies
+    assert "platforms" in plugin.getQtPluginsSelected()
+    assert "qml" not in plugin.getQtPluginsSelected()
+
+
 def test_stage_macos_qt_quick_frameworks_stages_flat_runtime_libraries(tmp_path, monkeypatch):
     source_root = tmp_path / "PySide6" / "Qt" / "lib"
     output_root = tmp_path / "out"
@@ -397,8 +423,12 @@ def test_stage_windows_qt_quick_libraries_includes_required_runtime(
     ):
         (source_root / name).write_text(name, encoding="utf-8")
     monkeypatch.setattr(package_qml_runtime, "find_pyside6_dir", lambda: source_root)
+    output_root = tmp_path / "out"
+    output_root.mkdir()
+    existing_dll = output_root / "opengl32sw.dll"
+    existing_dll.write_text("packaged by Nuitka", encoding="utf-8")
 
-    staged = package_qml_runtime.stage_windows_qt_quick_libraries(tmp_path / "out")
+    staged = package_qml_runtime.stage_windows_qt_quick_libraries(output_root)
 
     assert {path.name for path in staged} == {
         "opengl32sw.dll",
@@ -407,6 +437,7 @@ def test_stage_windows_qt_quick_libraries_includes_required_runtime(
         "Qt6QuickEffects.dll",
         "Qt6QuickLayouts.dll",
     }
+    assert existing_dll.read_text(encoding="utf-8") == "packaged by Nuitka"
 
 
 def test_stage_windows_qt_quick_libraries_requires_software_opengl_fallback(

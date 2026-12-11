@@ -32,10 +32,17 @@ _WARNING_REPEAT_WINDOW_SECONDS = 60.0
 
 
 class _MessageContext(Protocol):
-    category: str | None
-    file: str | None
-    line: int
-    function: str | None
+    @property
+    def category(self) -> str | None: ...
+
+    @property
+    def file(self) -> str | None: ...
+
+    @property
+    def line(self) -> int: ...
+
+    @property
+    def function(self) -> str | None: ...
 
 
 @dataclass(frozen=True, slots=True)

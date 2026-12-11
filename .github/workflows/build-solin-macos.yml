@@ -33,7 +33,6 @@ env:
   SOLIN_E2E_STRICT: "1"
   APP_NAME: Solin
   PYTHON_VERSION: "3.13.17"
-  MACOSX_DEPLOYMENT_TARGET: "13.0"
   BUILD_DIR: build
   DIST_DIR: dist
   NUITKA_CACHE_DIR: ${{ github.workspace }}/.cache/nuitka
@@ -98,6 +97,9 @@ jobs:
           python -m pip install --no-deps -e .
           python -m pip install --retries 10 --timeout 120 --prefer-binary -r requirements-build.txt
 
+      - name: Verify PyObjC framework imports
+        run: python -c "import AVFoundation, CoreMedia, Quartz"
+
       - name: Build and qualify bundled media extraction
         shell: bash
         run: python scripts/build_media_extract.py
@@ -115,9 +117,7 @@ jobs:
         run: |
           python scripts/package_qml_runtime.py \
             --source-dir src/solin/qml \
-            --archive "${BUILD_DIR}/qml-runtime/solin-qml.rcc" \
-            --qt-qml-output-dir "${BUILD_DIR}/qml-runtime/PySide6/qml" \
-            --qt-framework-output-dir "${BUILD_DIR}/qml-runtime/qt-libs"
+            --archive "${BUILD_DIR}/qml-runtime/solin-qml.rcc"
 
       - name: Compile translation catalogs
         shell: bash
@@ -131,20 +131,14 @@ jobs:
 
       - name: Build app bundle with Nuitka
         shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ env.MACOS_MINIMUM_VERSION }}
         run: |
           SIDEVIEW_DYLIB="$(
             python -c \
               'from pathlib import Path; import sideview; print(Path(sideview.__file__).resolve().parent / "libsideview_native.dylib")'
           )"
           test -f "${SIDEVIEW_DYLIB}"
-
-          qml_binary_args=()
-          if find "${BUILD_DIR}/qml-runtime/PySide6/qml" -name "*.dylib" -print -quit | grep -q .; then
-            qml_binary_args+=("--include-data-files=${BUILD_DIR}/qml-runtime/PySide6/qml=PySide6/qml/=**/*.dylib")
-          fi
-          if find "${BUILD_DIR}/qml-runtime/PySide6/qml" -name "*.so" -print -quit | grep -q .; then
-            qml_binary_args+=("--include-data-files=${BUILD_DIR}/qml-runtime/PySide6/qml=PySide6/qml/=**/*.so")
-          fi
 
           python -m nuitka \
             --standalone \
@@ -178,11 +172,10 @@ jobs:
             --include-data-dir=src/solin/resources/remote_control=solin/resources/remote_control \
             --include-data-dir=src/solin/resources/translations/locales=solin/resources/translations/locales \
             --include-data-files="${BUILD_DIR}/qml-runtime/solin-qml.rcc=solin/qml/solin-qml.rcc" \
-            --include-data-dir="${BUILD_DIR}/qml-runtime/PySide6/qml=PySide6/qml" \
-            "${qml_binary_args[@]}" \
             --include-data-files="${BUILD_DIR}/translations/macos/*.qm=solin/resources/translations/" \
             --include-data-files="${SIDEVIEW_DYLIB}=sideview/libsideview_native.dylib" \
-            --enable-plugin=pyside6 \
+            --user-plugin=packaging/nuitka/pyside6.py \
+            --noinclude-qt-plugins=qml \
             --include-qt-plugins=platforms,styles,imageformats,position \
             main.py
 
@@ -222,20 +215,22 @@ jobs:
             --bundle "$BUNDLE" \
             --short-version "${MACOS_VERSION}" \
             --bundle-version "${MACOS_BUILD}" \
-            --minimum-system-version "13.0" \
+            --minimum-system-version "${MACOS_MINIMUM_VERSION}" \
             --icon-name "playlist.icns"
 
           plutil -lint "$BUNDLE/Contents/Info.plist"
           test -s "$RESOURCES/playlist.icns"
           rm -rf "$ICONSET"
 
-      - name: Normalize macOS Qt QML runtime links
+      - name: Stage and normalize macOS Qt QML runtime
         shell: bash
         run: |
           BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
           MACOS_DIR="$BUNDLE/Contents/MacOS"
           QT_LIB_SOURCE="${BUILD_DIR}/qml-runtime/qt-libs"
-          test -d "$QT_LIB_SOURCE"
+          python scripts/package_qml_runtime.py \
+            --qt-qml-output-dir "$MACOS_DIR/PySide6/qml" \
+            --qt-framework-output-dir "$QT_LIB_SOURCE"
 
           while IFS= read -r library; do
             name="$(basename "$library")"

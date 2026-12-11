@@ -4,7 +4,7 @@ import platform
 import re
 import sys
 import tomllib
-from importlib.metadata import version
+from importlib.metadata import distribution, version
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -14,8 +14,10 @@ import sideview
 import yaml
 from packaging.markers import default_environment
 from packaging.requirements import Requirement
+from packaging.tags import mac_platforms, parse_tag
 from packaging.utils import canonicalize_name, parse_wheel_filename
 
+from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
 from tests._paths import REPO_ROOT
 
 SIDEVIEW_REQUIREMENT = "sideview==0.4.1"
@@ -174,6 +176,36 @@ def test_scene_engine_dependency_is_selected_on_every_supported_platform(system,
                 tag.platform.startswith("macosx_") and tag.platform.endswith(f"_{architecture}")
                 for tag in tags
             )
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS wheel deployment target")
+@pytest.mark.parametrize(
+    "package",
+    [
+        "PySide6",
+        "PySide6-Essentials",
+        "PySide6-Addons",
+        "PySide6-Pdf",
+        "PySide6-WebEngine",
+        "shiboken6",
+        "pyobjc-core",
+        "pyobjc-framework-AVFoundation",
+        "pyobjc-framework-Cocoa",
+        "pyobjc-framework-CoreAudio",
+        "pyobjc-framework-CoreMedia",
+        "pyobjc-framework-Quartz",
+    ],
+)
+def test_macos_runtime_wheel_supports_the_packaged_deployment_target(package):
+    major, minor = MACOS_MINIMUM_VERSION.split(".")
+    platforms = set(mac_platforms((int(major), int(minor)), platform.machine()))
+    wheel = distribution(package).read_text("WHEEL") or ""
+    assert any(
+        tag.platform in platforms
+        for line in wheel.splitlines()
+        if line.startswith("Tag: ")
+        for tag in parse_tag(line.removeprefix("Tag: "))
+    ), f"{package} wheel must support macOS {major}.{minor} on {platform.machine()}"
 
 
 def test_macos_installation_contains_the_native_media_backend():

@@ -127,11 +127,7 @@ jobs:
         run: |
           python scripts\package_qml_runtime.py `
             --source-dir "src\solin\qml" `
-            --archive "$env:BUILD_DIR\qml-runtime\solin-qml.rcc" `
-            --qt-qml-output-dir "$env:BUILD_DIR\qml-runtime\PySide6\qml" `
-            --qt-library-output-dir "$env:BUILD_DIR\qml-runtime\qt-libs" `
-            --qt-qml-module "QtQuick/Controls/impl" `
-            --qt-qml-module "QtQuick/Controls/Basic/impl"
+            --archive "$env:BUILD_DIR\qml-runtime\solin-qml.rcc"
 
       - name: Compile translation catalogs
         shell: pwsh
@@ -190,14 +186,22 @@ jobs:
             --include-data-dir="src\solin\resources\remote_control=solin/resources/remote_control" `
             --include-data-dir="src\solin\resources\translations\locales=solin/resources/translations/locales" `
             --include-data-files="$env:BUILD_DIR\qml-runtime\solin-qml.rcc=solin/qml/solin-qml.rcc" `
-            --include-data-dir="$env:BUILD_DIR\qml-runtime\PySide6\qml=PySide6/qml" `
-            --include-data-files="$env:BUILD_DIR\qml-runtime\PySide6\qml=PySide6/qml/=**/*.dll" `
-            --include-data-files="$env:BUILD_DIR\qml-runtime\qt-libs\*.dll=./" `
             --include-data-files="$env:BUILD_DIR/translations/windows/*.qm=solin/resources/translations/" `
             --include-data-files="$sideviewDll=sideview/sideview_native.dll" `
-            --enable-plugin=pyside6 `
+            --user-plugin=packaging/nuitka/pyside6.py `
+            --noinclude-qt-plugins=qml `
             --include-qt-plugins=platforms,styles,imageformats,position `
             main.py
+
+      - name: Stage Qt QML runtime
+        shell: pwsh
+        run: |
+          $dist = Join-Path $env:BUILD_DIR "main.dist"
+          python scripts\package_qml_runtime.py `
+            --qt-qml-output-dir "$dist\PySide6\qml" `
+            --qt-library-output-dir "$dist" `
+            --qt-qml-module "QtQuick/Controls/impl" `
+            --qt-qml-module "QtQuick/Controls/Basic/impl"
 
       - name: Qualify packaged Zoom automation runtime
         shell: python

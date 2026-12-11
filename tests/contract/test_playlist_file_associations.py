@@ -9,6 +9,8 @@ from xml.etree import ElementTree
 
 from PIL import Image
 
+from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
+
 
 ROOT = Path(__file__).resolve().parents[2]
 MIME_TYPE = "application/vnd.solin.playlist+zip"
@@ -106,7 +108,7 @@ def test_macos_bundle_exports_native_playlist_uti_with_document_icon():
     assert "scripts/configure_macos_bundle.py" in workflow
     assert '--short-version "${MACOS_VERSION}"' in workflow
     assert '--bundle-version "${MACOS_BUILD}"' in workflow
-    assert '--minimum-system-version "13.0"' in workflow
+    assert '--minimum-system-version "${MACOS_MINIMUM_VERSION}"' in workflow
     assert "PlistBuddy" not in workflow
     assert 'iconutil --convert icns --output "$RESOURCES/playlist.icns"' in workflow
     assert "plutil -lint" in workflow
@@ -147,7 +149,7 @@ def test_macos_bundle_configuration_preserves_other_document_types(tmp_path: Pat
             "--bundle-version",
             "26.32.1",
             "--minimum-system-version",
-            "13.0",
+            MACOS_MINIMUM_VERSION,
         ],
         cwd=ROOT,
         check=True,
@@ -158,7 +160,7 @@ def test_macos_bundle_configuration_preserves_other_document_types(tmp_path: Pat
     assert plist["CFBundleIdentifier"] == "com.solin.Solin"
     assert plist["CFBundleShortVersionString"] == "26.32.0"
     assert plist["CFBundleVersion"] == "26.32.1"
-    assert plist["LSMinimumSystemVersion"] == "13.0"
+    assert plist["LSMinimumSystemVersion"] == MACOS_MINIMUM_VERSION
     assert plist["NSCameraUsageDescription"].strip()
     assert plist["NSMicrophoneUsageDescription"].strip()
     assert plist["NSAudioCaptureUsageDescription"].strip()

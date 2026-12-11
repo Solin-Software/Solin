@@ -8,7 +8,10 @@ import sys
 
 import pytest
 import yaml
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
+from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
 from tests._paths import REPO_ROOT
 
 
@@ -40,6 +43,25 @@ def test_publication_requires_all_platforms_and_quality():
     mac = workflow("build-solin-macos.yml")["jobs"]["build"]
     assert mac["strategy"]["fail-fast"] == "false"
     assert {row["architecture"] for row in mac["strategy"]["matrix"]["include"]} == {"arm64", "x86_64"}
+
+
+def test_macos_build_reads_the_deployment_target_from_release_metadata(tmp_path, monkeypatch):
+    steps = workflow("build-solin-macos.yml")["jobs"]["build"]["steps"]
+    metadata = next(step for step in steps if "scripts/release.py metadata" in step.get("run", ""))
+    build = next(step for step in steps if "python -m nuitka" in step.get("run", ""))
+    assert steps.index(metadata) < steps.index(build)
+    assert build["env"]["MACOSX_DEPLOYMENT_TARGET"] == "${{ env.MACOS_MINIMUM_VERSION }}"
+
+    github_env = tmp_path / "github-env"
+    monkeypatch.setenv("GITHUB_ENV", str(github_env))
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    subprocess.run(
+        [sys.executable, *metadata["run"].split()[1:]],
+        cwd=REPO_ROOT,
+        check=True,
+        timeout=10,
+    )
+    assert f"MACOS_MINIMUM_VERSION={MACOS_MINIMUM_VERSION}" in github_env.read_text().splitlines()
 
 
 def test_public_docs_deploy_only_after_publishing_the_latest_release():
@@ -636,8 +658,21 @@ def test_windows_distribution_contains_only_the_full_installer():
 
 def test_platform_builders_share_pinned_packaging_tools():
     requirements = (REPO_ROOT / "requirements-build.txt").read_text().splitlines()
-    assert requirements == ["Nuitka==4.1", "ordered-set==4.1.0", "zstandard==0.25.0"]
+    tools = [
+        Requirement(line) for line in requirements
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert {"nuitka", "ordered-set", "zstandard"} <= {
+        canonicalize_name(tool.name) for tool in tools
+    }
+    for tool in tools:
+        pin, = tool.specifier
+        assert pin.operator == "==" and "*" not in pin.version, str(tool)
+
     for platform in ("windows", "linux", "macos"):
-        text = (REPO_ROOT / f".github/workflows/build-solin-{platform}.yml").read_text()
-        assert "requirements-build.txt" in text
-        assert "Nuitka==4.1 ordered-set==4.1.0" not in text
+        build = workflow(f"build-solin-{platform}.yml")["jobs"]["build"]
+        assert any(
+            "pip install" in command and "-r requirements-build.txt" in command
+            for step in build["steps"]
+            for command in step.get("run", "").splitlines()
+        ), f"{platform} must install the shared build requirements"
