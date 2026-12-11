@@ -1,0 +1,71 @@
+name: Diagnose macOS Intel clock hand pulse
+
+on:
+  push:
+    branches: [diag/macos-intel-clock-driver]
+
+permissions:
+  contents: read
+
+jobs:
+  pulse:
+    runs-on: macos-15-intel
+    timeout-minutes: 18
+    env:
+      QT_QPA_PLATFORM: cocoa
+      PYTHONFAULTHANDLER: "1"
+      PYTHONPATH: ${{ github.workspace }}/diagnostic/tools:${{ github.workspace }}/target/src:${{ github.workspace }}/target
+    defaults:
+      run:
+        working-directory: target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: diagnostic
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: target
+          ref: 1ef2b88a97f9b3420b0a363007eb2b99cf45d6be
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+      - run: python -m pip install -r requirements-dev.txt -e .
+      - name: Reproduce the previous test without autonomous ticks
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -s -q --tb=short -p diag_clock_pulse \
+            tests/integration/test_clock_hand_alert_qml.py::test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion \
+            | tee "$RUNNER_TEMP/previous-pulse.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          test "$status" -eq 1
+          grep -F 'Paused autonomous Qt Quick pulse' "$RUNNER_TEMP/previous-pulse.log"
+          grep -F 'AssertionError: Timed out waiting for visible hand pulse' "$RUNNER_TEMP/previous-pulse.log"
+          grep -F 'Pulse scale updates: 0' "$RUNNER_TEMP/previous-pulse.log"
+      - name: Observe the unmodified Cocoa clock with its integration prefix
+        continue-on-error: true
+        env:
+          SOLIN_CLOCK_PULSE_PROBE: observe
+        run: >-
+          python -m pytest -q -s -p diag_clock_pulse
+          tests/integration/test_application_file_open.py
+          tests/integration/test_auto_key_projection_controller.py
+          tests/integration/test_background_song_ducking.py
+          tests/integration/test_browser_downloads.py
+          tests/integration/test_browser_navigation.py
+          tests/integration/test_browser_ui.py
+          tests/integration/test_browser_url_utils.py
+          tests/integration/test_clock_hand_alert_qml.py
+      - name: Verify the controlled pulse and normal alert integration
+        shell: bash
+        run: |
+          git -C ../diagnostic diff 1ef2b88a -- tests/integration/test_clock_hand_alert_qml.py | git apply
+          python -m pytest -q -s -p diag_clock_pulse \
+            tests/integration/test_clock_hand_alert_qml.py::test_manual_alert_only_pulses_the_hand_and_respects_reduced_motion \
+            | tee "$RUNNER_TEMP/controlled-pulse.log"
+          grep -F '1.05' "$RUNNER_TEMP/controlled-pulse.log"
+          python -m pytest -q tests/integration/test_clock_hand_alert_qml.py
