@@ -110,7 +110,7 @@ def _cards(widget):
     return {row["kind"]: row for row in rows}
 
 
-def _destination_service(preparation, publication):
+def _destination_service(preparation, publication, *, parent):
     return MeetingDestinationService(
         preparation,
         publication,
@@ -119,6 +119,7 @@ def _destination_service(preparation, publication):
         auto_download=lambda: False,
         watched_folder="",
         today=lambda: date(2026, 5, 25),
+        parent=parent,
     )
 
 
@@ -784,7 +785,7 @@ def test_maintenance_reassesses_images_after_controller_flushes_pending_framing(
 @pytest.mark.parametrize("pub_type", ["mwb", "wt"])
 @pytest.mark.parametrize("surface", ["overview", "destination"])
 def test_saved_image_card_and_destination_state_do_not_probe_files_on_gui(
-    monkeypatch, tmp_path, pub_type, surface, overview_widget
+    monkeypatch, tmp_path, pub_type, surface, overview_widget, qt_object_owner,
 ):
     from tests.unit.test_meeting_preparation import _service, _spin_until
 
@@ -796,7 +797,7 @@ def test_saved_image_card_and_destination_state_do_not_probe_files_on_gui(
             "media_ref": {"mime_type": "image/jpeg", "file_path": str(image)}}
     snapshot = store.save(f"{pub_type}:2026-05-25:T:20260500", [node], "baseline",
                           canonical_nodes=[node])
-    destinations = _destination_service(service, publication)
+    destinations = _destination_service(service, publication, parent=qt_object_owner)
     widget = overview_widget(destinations=destinations) if surface == "overview" else None
     main_thread = threading.get_ident()
     is_file = Path.is_file
@@ -827,7 +828,9 @@ def test_saved_image_card_and_destination_state_do_not_probe_files_on_gui(
         destinations.shutdown()
 
 
-def test_canonical_recovery_callback_keeps_enabled_sync_sources_authoritative(monkeypatch, tmp_path):
+def test_canonical_recovery_callback_keeps_enabled_sync_sources_authoritative(
+    monkeypatch, tmp_path, qt_object_owner,
+):
     from tests.unit.test_meeting_preparation import _service, _spin_until
 
     service, publication, store, _cache = _service(monkeypatch, tmp_path)
@@ -844,7 +847,7 @@ def test_canonical_recovery_callback_keeps_enabled_sync_sources_authoritative(mo
     )
     delivered = []
     service.tree_changed.connect(lambda *args: delivered.append(args))
-    destinations = _destination_service(service, publication)
+    destinations = _destination_service(service, publication, parent=qt_object_owner)
     try:
         destinations._on_canonical_media_recovery_requested(original.tree_key, "")
         service._flush_canonical_media_recoveries()
