@@ -90,18 +90,19 @@ class PlaylistCatalogModel(QAbstractListModel):
     def entry(self, key: str) -> CatalogEntry | None:
         return self._entries.get(key)
 
-    def set_entries(self, entries: list[CatalogEntry], *, retry_unresolved: bool = False) -> None:
+    def set_entries(self, entries: list[CatalogEntry], *, refresh_covers: bool = False) -> None:
         updated = {}
         for entry in entries:
             previous = self._entries.get(entry.key)
-            updated[entry.key] = self._with_cover_key(entry, previous, retry_unresolved=retry_unresolved)
+            updated[entry.key] = self._with_cover_key(entry, previous, refresh_cover=refresh_covers)
         for key in self._entries.keys() - updated.keys():
             self._covers.discard(self._entries[key].cover_key)
         self._publish(updated)
 
-    def update_entry(self, entry: CatalogEntry) -> None:
+    def update_entry(self, entry: CatalogEntry, *, refresh_cover: bool = False) -> None:
         previous = self._entries.get(entry.key)
-        self._publish({**self._entries, entry.key: self._with_cover_key(entry, previous)})
+        updated = self._with_cover_key(entry, previous, refresh_cover=refresh_cover)
+        self._publish({**self._entries, entry.key: updated})
 
     def set_enabled(self, key: str, enabled: bool) -> None:
         entry = self._entries.get(key)
@@ -129,12 +130,12 @@ class PlaylistCatalogModel(QAbstractListModel):
                 return
 
     def _with_cover_key(
-        self, entry: CatalogEntry, previous: CatalogEntry | None, *, retry_unresolved: bool = False,
+        self, entry: CatalogEntry, previous: CatalogEntry | None, *, refresh_cover: bool,
     ) -> CatalogEntry:
         if previous is not None:
-            if entry.cover == previous.cover and not (
-                retry_unresolved and self._covers.unresolved(previous.cover_key)
-            ):
+            if entry.cover == previous.cover:
+                if refresh_cover:
+                    self._covers.refresh(previous.cover_key)
                 return replace(entry, cover_key=previous.cover_key)
             self._covers.discard(previous.cover_key)
         return replace(entry, cover_key=self._covers.add(entry.cover))

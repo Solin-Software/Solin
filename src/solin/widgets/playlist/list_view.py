@@ -132,9 +132,9 @@ class PlaylistListView(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self.refresh()
         self.catalog.set_page_visible(True)
         self.qml_load_handle.start()
-        self.refresh()
         if self._watched_catalog_status in {"idle", "error"} and self._watched_folder:
             self.refresh_watched()
 
@@ -218,7 +218,7 @@ class PlaylistListView(QWidget):
             entries = [
                 CatalogEntry(
                     folder["path"], folder["id"], folder["name"], folder["item_count"],
-                    CatalogCover.from_media(folder.get("first_media"), track_source=True),
+                    CatalogCover.from_media(folder.get("first_media")),
                 )
                 for folder in folders
             ]
@@ -266,7 +266,7 @@ class PlaylistListView(QWidget):
         self.catalog.linked.set_entries([
             replace(entry, enabled=False) if self._path_key(entry.key) in self._watched_mutation_paths else entry
             for entry in entries
-        ], retry_unresolved=True)
+        ], refresh_covers=True)
 
     @staticmethod
     def _path_key(path: str) -> str:
@@ -305,12 +305,12 @@ class PlaylistListView(QWidget):
 
     def refresh(self) -> None:
         self.catalog.personal.set_entries(
-            [self._playlist_entry(playlist) for playlist in self._playlists], retry_unresolved=True,
+            [self._playlist_entry(playlist) for playlist in self._playlists], refresh_covers=True,
         )
 
     def refresh_playlist(self, playlist_id: str, playlist: dict | None) -> None:
         if playlist is not None and self.catalog.personal.entry(playlist_id) is not None:
-            self.catalog.personal.update_entry(self._playlist_entry(playlist))
+            self.catalog.personal.update_entry(self._playlist_entry(playlist), refresh_cover=True)
         elif playlist is not None or self.catalog.personal.entry(playlist_id) is not None:
             self.refresh()
 
