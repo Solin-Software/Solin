@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: diagnostic
-          fetch-depth: 3
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,5 +47,5 @@ jobs:
         run: python -u ../diagnostic/scripts/diagnose_cover_art_seek.py reproduce
       - name: Verify eventual rewind and neighboring startup cases
         run: |
-          git -C ../diagnostic diff 1ef2b88a -- tests/integration/native/test_native_media_startup.py | git apply
+          git -C ../diagnostic show e2edf37ba39d2e3c64849af7ffe7d047ab857b2a --format= -- tests/integration/native/test_native_media_startup.py | git apply
           python -m pytest -v tests/integration/native/test_native_media_startup.py -k "visual_demand or forwards_the_latest_seek_request or speed_change_before_initial_pause_acknowledgement"
