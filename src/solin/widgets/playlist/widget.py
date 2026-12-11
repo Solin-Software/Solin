@@ -2312,6 +2312,9 @@ class PlaylistWidget(QWidget):
             watched_folder_playlist_store=self._watched_folder_playlist_store,
             media_tree_runtime=self._media_tree_runtime,
             schedule_cleanup=self._schedule_cleanup,
+            playlist_thumbnail_store=self._playlist_thumbnail_store,
+            media_cache_dir=self._media_cache_manager.media_cache_dir,
+            defer_qml=self._defer_editor_qml,
             parent=self,
         )
         # Index 1 remains a stable slot; the heavyweight editor is created
@@ -2325,6 +2328,7 @@ class PlaylistWidget(QWidget):
 
         self._list_view.open_playlist.connect(self._open_playlist)
         self._list_view.open_watched_folder.connect(self._open_watched_folder)
+        self._list_view.watched_catalog_ready.connect(self._ensure_watched_root_subscription)
         self._list_view.import_requested.connect(self._on_playlist_import_requested)
         self._list_view.export_playlist_requested.connect(self._on_playlist_export_requested)
         self._list_view.export_watched_folder_requested.connect(
@@ -2410,6 +2414,11 @@ class PlaylistWidget(QWidget):
         self._wf_root_refresh_pending = False
         self._wf_pending_sub_path: str = ""
 
+    @Slot(str)
+    def _ensure_watched_root_subscription(self, path: str) -> None:
+        if self._folder_watcher is not None and path == self._watched_folder:
+            self._folder_watcher.ensure_root_watched(path)
+
     def _complete_ui_build(self) -> None:
         self._ui_ready = True
         self.update()
@@ -2450,8 +2459,7 @@ class PlaylistWidget(QWidget):
             edit_view._reset_watched_folder_refresh_retry()
             edit_view._is_watched = False
             edit_view._watched_path = ""
-        self._list_view.refresh()
-        self._list_view.refresh_watched()
+            self._list_view.refresh_watched()
         self._stack.setCurrentIndex(0)
 
     @Slot(object, str)

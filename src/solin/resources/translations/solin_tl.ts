@@ -4762,46 +4762,6 @@ Magbakante ng espasyo sa disk o suriin ang mga pahintulot, pagkatapos ay subukan
     </message>
 </context>
 <context>
-    <name>PlaylistCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+165"/>
-        <source>Rename</source>
-        <translation>Palitan ang pangalan</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Export</source>
-        <translation>I-export</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Playlist ng Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Playlist ng JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">I-export ang .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Delete</source>
-        <translation>Burahin</translation>
-    </message>
-</context>
-<context>
     <name>PlaylistEditActionsMixin</name>
     <message>
         <source>item</source>
@@ -5417,6 +5377,26 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     <message>
         <source>Create an empty folder in the linked folder</source>
         <translation>Gumawa ng walang-lamang folder sa loob ng naka-link na folder</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="179"/>
+        <source>Rename</source>
+        <translation>Palitan ang pangalan</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="183"/>
+        <source>Export</source>
+        <translation>I-export</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="200"/>
+        <source>Delete</source>
+        <translation>Burahin</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogCard.qml" line="153"/>
+        <source>More options</source>
+        <translation>Mas maraming opsyon</translation>
     </message>
 </context>
 <context>
@@ -11255,50 +11235,6 @@ I-click ang &apos;Download&apos; para i-open ang download page.</translation>
         <location filename="../../ui/dialogs/update.py" line="381"/>
         <source>Show in folder</source>
         <translation>Ipakita sa folder</translation>
-    </message>
-</context>
-<context>
-    <name>WatchedFolderCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+236"/>
-        <source>Rename</source>
-        <translation>Palitan ang pangalan</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Export</source>
-        <translation>I-export</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Playlist ng Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Playlist ng JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">I-export ang .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Delete</source>
-        <translation>Burahin</translation>
-    </message>
-    <message>
-        <source>Reset synchronization</source>
-        <translation>I-reset ang pag-sync</translation>
     </message>
 </context>
 <context>

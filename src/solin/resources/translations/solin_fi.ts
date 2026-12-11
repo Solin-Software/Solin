@@ -4762,46 +4762,6 @@ Vapauta levytilaa tai tarkista käyttöoikeudet ja yritä sitten uudelleen.
     </message>
 </context>
 <context>
-    <name>PlaylistCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">kohde</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">kohdetta</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+165"/>
-        <source>Rename</source>
-        <translation>Nimeä uudelleen</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Export</source>
-        <translation>Vie</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Solin-soittolista…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>JW Library -soittolista…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Vie .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Delete</source>
-        <translation>Poista</translation>
-    </message>
-</context>
-<context>
     <name>PlaylistEditActionsMixin</name>
     <message>
         <source>item</source>
@@ -5417,6 +5377,26 @@ Nykyinen järjestys ja tiedostot säilytetään. Edellisen synkronoinnin odottav
     <message>
         <source>Create an empty folder in the linked folder</source>
         <translation>Luo tyhjä kansio linkitettyyn kansioon</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="179"/>
+        <source>Rename</source>
+        <translation>Nimeä uudelleen</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="183"/>
+        <source>Export</source>
+        <translation>Vie</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="200"/>
+        <source>Delete</source>
+        <translation>Poista</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogCard.qml" line="153"/>
+        <source>More options</source>
+        <translation>Lisää asetuksia</translation>
     </message>
 </context>
 <context>
@@ -11255,50 +11235,6 @@ Avaa lataussivu napsauttamalla &apos;Lataa&apos;.</translation>
         <location filename="../../ui/dialogs/update.py" line="381"/>
         <source>Show in folder</source>
         <translation>Näytä kansiossa</translation>
-    </message>
-</context>
-<context>
-    <name>WatchedFolderCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">kohde</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">kohdetta</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+236"/>
-        <source>Rename</source>
-        <translation>Nimeä uudelleen</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Export</source>
-        <translation>Vie</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Solin-soittolista…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>JW Library -soittolista…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Vie .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Delete</source>
-        <translation>Poista</translation>
-    </message>
-    <message>
-        <source>Reset synchronization</source>
-        <translation>Nollaa synkronointi</translation>
     </message>
 </context>
 <context>

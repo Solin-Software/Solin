@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-import unicodedata
-
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from solin.ui.keyboard_shortcuts import SETTINGS_BACK, SETTINGS_FIND
+from solin.ui.text_search import normalize_search
 
 from .catalogue import translated_catalogue
 from .domain import SettingsDomain
-
-
-def normalize_search(text: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold())
-                   if not unicodedata.combining(c))
 
 
 class SettingsNavigation(QObject):

@@ -2,110 +2,60 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (
-    QDialog,
-    QFileDialog,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QLabel,
-    QMessageBox,
-    QMenu,
-    QPushButton,
-    QScrollArea,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtCore import QEvent, QUrl, Signal, Slot
+from PySide6.QtQuickWidgets import QQuickWidget
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QVBoxLayout, QWidget
 
+from ...core.foundation.resource_keys import folder_read_resource_claim, folder_resource_key
 from ...core.i18n.manager import LanguageManager
-from ...core.foundation.resource_keys import (
-    folder_read_resource_claim,
-    folder_resource_key,
-)
 from ...core.media.operations import (
     MediaOperationCancelled,
     MediaOperationPresentation,
     MediaOperationSpec,
 )
+from ...core.media.thumbnail_store import ThumbnailStore
 from ...core.playlists.names import (
     PlaylistNameConflictError,
     PlaylistNameError,
     ensure_unique_playlist_name,
 )
-from ...styles.icons import ICON_IMPORT, ICON_PLUS, make_icon
+from ...core.playlists.tree_editing import first_playlist_media
 from ...styles.theme import PALETTE
-from .components import (
-    CollapsibleSection,
-    PlaylistCard,
-    WatchedFolderCard,
-    playlist_card_menu_stylesheet,
-)
+from ...ui.qml.host import apply_qml_theme, configure_qml_host
+from ...ui.qml.playlist.catalog import CatalogEntry, PlaylistCatalogBridge
+from ...ui.qml.playlist.covers import CatalogCover, PlaylistCoverLoader
+from ...ui.qml.playlist.visuals import PlaylistIconProvider
 from .dialogs import LinkedFolderNameDialog, NameDialog
 
 
 @dataclass(frozen=True, slots=True)
 class _WatchedFolderCatalog:
-    folders: list[dict]
+    entries: list[CatalogEntry]
     entry_names: tuple[str, ...]
+
 
 if TYPE_CHECKING:
     from ...core.ingest.watched_folder_files import WatchedFolderFileStore
     from ...core.ingest.watched_folder_playlists import WatchedFolderPlaylistStore
 
-__all__ = (
-    "PLAYLIST_PRIMARY_BUTTON_STYLESHEET",
-    "PLAYLIST_SECONDARY_BUTTON_STYLESHEET",
-    "PlaylistListView",
-)
-
-def playlist_secondary_button_stylesheet() -> str:
-    return (
-        f"QPushButton{{border:1px solid {PALETTE.border};border-radius:6px;"
-        f"background:{PALETTE.bg2};padding:0 10px;min-height:28px;"
-        f"color:{PALETTE.text_muted};font-size:11px;}}"
-        f"QPushButton:hover{{background:{PALETTE.bg3};border-color:{PALETTE.text_dim};"
-        f"color:{PALETTE.text_secondary};}}"
-        f"QPushButton:pressed{{background:{PALETTE.bg1};}}"
-        "QPushButton:disabled{opacity:0.4;}"
-    )
-
-
-def playlist_primary_button_stylesheet() -> str:
-    return (
-        f"QPushButton{{border:1px solid {PALETTE.accent};border-radius:6px;"
-        f"background:{PALETTE.accent_muted};padding:0 10px;min-height:28px;"
-        f"color:{PALETTE.accent_text};font-size:11px;font-weight:600;}}"
-        f"QPushButton:hover{{background:{PALETTE.accent_muted_hover};"
-        f"border-color:{PALETTE.accent_hover};color:{PALETTE.accent_text_hover};}}"
-        f"QPushButton:pressed{{background:{PALETTE.accent_tint};}}"
-        "QPushButton:disabled{opacity:0.4;}"
-    )
-
-
-PLAYLIST_SECONDARY_BUTTON_STYLESHEET = playlist_secondary_button_stylesheet()
-PLAYLIST_PRIMARY_BUTTON_STYLESHEET = playlist_primary_button_stylesheet()
-
 
 class PlaylistListView(QWidget):
     open_playlist = Signal(str)
     open_watched_folder = Signal(str)
+    watched_catalog_ready = Signal(str)
     import_requested = Signal(object, str)  # paths, format
     export_playlist_requested = Signal(str, str)  # playlist_id, format
     export_watched_folder_requested = Signal(str, str)  # folder_path, format
 
-    _COLS = 3
-
     def __init__(
         self,
         playlists: list[dict],
-        lang: LanguageManager,
+        lang: LanguageManager | None,
         media_ctrl=None,
         watched_folder: str = "",
         *,
@@ -114,6 +64,9 @@ class PlaylistListView(QWidget):
         watched_folder_playlist_store: WatchedFolderPlaylistStore,
         media_tree_runtime,
         schedule_cleanup: Callable[[list[dict]], None],
+        playlist_thumbnail_store: ThumbnailStore | None = None,
+        media_cache_dir: Path = Path(),
+        defer_qml: bool = False,
         parent=None,
     ):
         super().__init__(parent)
@@ -126,208 +79,130 @@ class PlaylistListView(QWidget):
         self._watched_folder_playlist_store = watched_folder_playlist_store
         self._media_tree_runtime = media_tree_runtime
         self._schedule_cleanup = schedule_cleanup
-        self._pl_cards: list[PlaylistCard] = []
-        self._wf_cards: list[WatchedFolderCard] = []
         self._watched_scan_generation = 0
         self._watched_scan_operation_id = ""
         self._watched_entry_names: tuple[str, ...] = ()
-        self._watched_catalog_ready = False
+        self._watched_catalog_status = "idle"
         self._watched_mutation_operation_ids: set[str] = set()
         self._watched_mutation_paths: set[str] = set()
         self._cleaning_up = False
-        self._build_ui()
+        self._covers = PlaylistCoverLoader(playlist_thumbnail_store, media_cache_dir, self)
+        self.catalog = PlaylistCatalogBridge(self._covers, self)
+        self.catalog.openRequested.connect(self._open_entry)
+        self.catalog.createRequested.connect(self._create_entry)
+        self.catalog.renameRequested.connect(self._rename_entry)
+        self.catalog.deleteRequested.connect(self._delete_entry)
+        self.catalog.resetSyncRequested.connect(self._reset_watched_folder_sync)
+        self.catalog.exportRequested.connect(self._export_entry)
+        self.catalog.importRequested.connect(self._pick_import)
+        self.catalog.retryRequested.connect(self.refresh_watched)
+        self._thumbnail_updates = getattr(media_tree_runtime, "thumbnails", None)
+        if self._thumbnail_updates is not None:
+            self._thumbnail_updates.thumbnailStored.connect(self._thumbnail_stored)
+
+        self._qml = QQuickWidget(self)
+        self.qml_load_handle = configure_qml_host(
+            self._qml,
+            type_name="PlaylistCatalogView",
+            clear_color=PALETTE.bg0,
+            context_properties={
+                "playlistCatalog": self.catalog,
+                "playlistCoverLoader": self._covers,
+                "personalPlaylists": self.catalog.personal,
+                "linkedPlaylists": self.catalog.linked,
+            },
+            image_providers={"playlisticons": PlaylistIconProvider()},
+            mouse_tracking=True,
+            dismiss_text_focus_on_pointer_press=True,
+            defer_load=defer_qml,
+        )
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._qml)
+        self.refresh()
+        self._update_create_folder_enabled()
 
     def set_watched_folder(self, path: str) -> None:
+        if path == self._watched_folder:
+            return
         self._watched_folder = path
         self._watched_entry_names = ()
-        self._watched_catalog_ready = False
-        self._rebuild_watched_section()
-    def showEvent(self, e) -> None:
-        self._rebuild_app_cards()
-        self._rebuild_watched_section()
-        super().showEvent(e)
+        self.catalog.linked.set_entries([])
+        self.refresh_watched()
 
-    def _build_ui(self) -> None:
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 16)
-        root.setSpacing(12)
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.catalog.set_page_visible(True)
+        self.qml_load_handle.start()
+        self.refresh()
+        if self._watched_catalog_status in {"idle", "error"} and self._watched_folder:
+            self.refresh_watched()
 
-        hdr = QHBoxLayout()
-        self._title_lbl = QLabel(self.tr("Playlists"), self)
-        self._title_lbl.setObjectName("SectionTitle")
-        hdr.addWidget(self._title_lbl)
-        hdr.addStretch()
-
-        self._import_btn = QPushButton(self)
-        self._import_btn.setIcon(make_icon(ICON_IMPORT, 14, PALETTE.text_muted))
-        self._import_btn.setIconSize(QSize(14, 14))
-        self._import_btn.setText("  " + self.tr("Import"))
-        self._import_btn.setStyleSheet(playlist_secondary_button_stylesheet())
-        self._import_btn.setFixedHeight(30)
-        self._import_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._import_btn.setToolTip(self.tr("Import playlist"))
-        self._import_btn.clicked.connect(self._show_import_menu)
-        hdr.addWidget(self._import_btn)
-
-        self._new_btn = QPushButton(self)
-        self._new_btn.setIcon(make_icon(ICON_PLUS, 14, PALETTE.accent_text))
-        self._new_btn.setIconSize(QSize(14, 14))
-        self._new_btn.setText("  " + self.tr("New Playlist"))
-        self._new_btn.setStyleSheet(playlist_primary_button_stylesheet())
-        self._new_btn.setFixedHeight(30)
-        self._new_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._new_btn.clicked.connect(self._create_playlist)
-        hdr.addWidget(self._new_btn)
-        root.addLayout(hdr)
-
-        self._scroll = QScrollArea(self)
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._apply_scroll_style()
-        self._scroll_wrap = QWidget(self)
-        self._scroll_wrap.setStyleSheet("background:transparent;")
-
-        wrap_lay = QVBoxLayout(self._scroll_wrap)
-        wrap_lay.setContentsMargins(0, 0, 0, 0)
-        wrap_lay.setSpacing(20)
-
-        self._app_section = CollapsibleSection(self.tr("My Playlists"), parent=self._scroll_wrap)
-        self._app_grid_cont = QWidget(self._scroll_wrap)
-        self._app_grid_cont.setStyleSheet("background:transparent;")
-        self._app_grid_lay = QGridLayout(self._app_grid_cont)
-        self._app_grid_lay.setContentsMargins(0, 0, 0, 0)
-        self._app_grid_lay.setHorizontalSpacing(8)
-        self._app_grid_lay.setVerticalSpacing(8)
-        for c in range(self._COLS):
-            self._app_grid_lay.setColumnStretch(c, 1)
-        self._app_section.set_content(self._app_grid_cont)
-        wrap_lay.addWidget(self._app_section)
-
-        self._empty_lbl = QLabel(
-            self.tr("No playlists yet.\nClick '＋ New Playlist' to create one."),
-            self._scroll_wrap,
-        )
-        self._empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._empty_lbl.setStyleSheet(
-            f"color:{PALETTE.text_dim};font-size:12px;padding:24px;background:transparent;"
-        )
-        wrap_lay.addWidget(self._empty_lbl)
-
-        self._wf_section = CollapsibleSection(self.tr("Link Folder"), parent=self._scroll_wrap)
-        self._create_folder_btn = QPushButton(self)
-        self._create_folder_btn.setIcon(make_icon(ICON_PLUS, 14, PALETTE.text_muted))
-        self._create_folder_btn.setIconSize(QSize(14, 14))
-        self._create_folder_btn.setFixedHeight(30)
-        self._create_folder_btn.setText("  " + self.tr("Create folder"))
-        self._create_folder_btn.setAccessibleName(self.tr("Create folder"))
-        self._create_folder_btn.setToolTip(self.tr("Create an empty folder in the linked folder"))
-        self._create_folder_btn.setStyleSheet(playlist_secondary_button_stylesheet())
-        self._create_folder_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._create_folder_btn.setEnabled(False)
-        self._create_folder_btn.clicked.connect(self._create_watched_folder)
-        self._wf_section.add_header_action(self._create_folder_btn)
-        self._wf_grid_cont = QWidget(self._scroll_wrap)
-        self._wf_grid_cont.setStyleSheet("background:transparent;")
-        self._wf_grid_lay = QGridLayout(self._wf_grid_cont)
-        self._wf_grid_lay.setContentsMargins(0, 0, 0, 0)
-        self._wf_grid_lay.setHorizontalSpacing(8)
-        self._wf_grid_lay.setVerticalSpacing(8)
-        for c in range(self._COLS):
-            self._wf_grid_lay.setColumnStretch(c, 1)
-        self._wf_section.set_content(self._wf_grid_cont)
-        self._wf_section.setVisible(False)
-        wrap_lay.addWidget(self._wf_section)
-
-        self._wf_empty_lbl = QLabel(
-            self.tr("No subfolders found.\nCreate subfolders inside the linked folder to use as playlists."),
-            self._scroll_wrap,
-        )
-        self._wf_empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._wf_empty_lbl.setStyleSheet(
-            f"color:{PALETTE.text_dim};font-size:12px;padding:24px;background:transparent;"
-        )
-        self._wf_empty_lbl.setVisible(False)
-        wrap_lay.addWidget(self._wf_empty_lbl)
-
-        wrap_lay.addStretch(1)
-        self._scroll.setWidget(self._scroll_wrap)
-        root.addWidget(self._scroll, stretch=1)
-
-    def _apply_scroll_style(self) -> None:
-        self._scroll.setStyleSheet(
-            "QScrollArea{background:transparent;border:none;}"
-            f"QScrollBar:vertical{{background:{PALETTE.bg0};width:6px;border-radius:3px;}}"
-            f"QScrollBar::handle:vertical{{background:{PALETTE.border};border-radius:3px;}}"
-            f"QScrollBar::handle:vertical:hover{{background:{PALETTE.text_dim};}}"
-            "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}"
-        )
+    def hideEvent(self, event) -> None:
+        self.catalog.set_page_visible(False)
+        super().hideEvent(event)
 
     def apply_theme(self) -> None:
-        self._create_folder_btn.setIcon(make_icon(ICON_PLUS, 14, PALETTE.text_muted))
-        self._create_folder_btn.setStyleSheet(playlist_secondary_button_stylesheet())
-        self._import_btn.setIcon(make_icon(ICON_IMPORT, 14, PALETTE.text_muted))
-        self._import_btn.setStyleSheet(playlist_secondary_button_stylesheet())
-        self._new_btn.setIcon(make_icon(ICON_PLUS, 14, PALETTE.accent_text))
-        self._new_btn.setStyleSheet(playlist_primary_button_stylesheet())
-        self._apply_scroll_style()
-        self._empty_lbl.setStyleSheet(
-            f"color:{PALETTE.text_dim};font-size:12px;padding:24px;background:transparent;"
+        apply_qml_theme(self._qml, clear_color=PALETTE.bg0)
+
+    @Slot(bool, str)
+    def _open_entry(self, linked: bool, key: str) -> None:
+        signal = self.open_watched_folder if linked else self.open_playlist
+        signal.emit(key)
+
+    @Slot(bool)
+    def _create_entry(self, linked: bool) -> None:
+        action = self._create_watched_folder if linked else self._create_playlist
+        action()
+
+    @Slot(bool, str)
+    def _rename_entry(self, linked: bool, key: str) -> None:
+        action = self._rename_watched_folder if linked else self._rename_playlist
+        action(key)
+
+    @Slot(bool, str)
+    def _delete_entry(self, linked: bool, key: str) -> None:
+        action = self._delete_watched_folder if linked else self._delete_playlist
+        action(key)
+
+    @Slot(bool, str, str)
+    def _export_entry(self, linked: bool, key: str, file_format: str) -> None:
+        signal = self.export_watched_folder_requested if linked else self.export_playlist_requested
+        signal.emit(key, file_format)
+
+    @Slot(str, str)
+    def _thumbnail_stored(self, owner_id: str, media_id: str) -> None:
+        if owner_id.startswith("playlist:"):
+            playlist_id = owner_id.removeprefix("playlist:")
+            self.catalog.personal.invalidate_cover(playlist_id, media_id)
+            self.catalog.linked.invalidate_cover(playlist_id, media_id)
+
+    @staticmethod
+    def _playlist_entry(playlist: dict) -> CatalogEntry:
+        key = playlist["id"]
+        return CatalogEntry(
+            key, key, playlist["name"], len(playlist.get("items", [])),
+            CatalogCover.from_media(first_playlist_media(playlist)),
         )
-        self._wf_empty_lbl.setStyleSheet(
-            f"color:{PALETTE.text_dim};font-size:12px;padding:24px;background:transparent;"
-        )
-        for section in (self._app_section, self._wf_section):
-            section.apply_theme()
-        for card in (*self._pl_cards, *self._wf_cards):
-            card.apply_theme()
-
-    def _rebuild_app_cards(self) -> None:
-        while self._app_grid_lay.count():
-            it = self._app_grid_lay.takeAt(0)
-            if it and it.widget():
-                it.widget().deleteLater()
-        self._pl_cards.clear()
-
-        has = bool(self._playlists)
-        has_wf = bool(self._watched_folder)
-        self._app_section.set_header_visible(has_wf)
-        self._empty_lbl.setVisible(not has)
-        self._app_grid_cont.setVisible(has)
-        self._app_section.set_count(len(self._playlists))
-
-        for i, pl in enumerate(self._playlists):
-            card = PlaylistCard(pl["id"], pl["name"], len(pl.get("items", [])), self.lang)
-            card.clicked.connect(self.open_playlist.emit)
-            card.rename_req.connect(self._rename_playlist)
-            card.delete_req.connect(self._delete_playlist)
-            card.export_req.connect(self.export_playlist_requested.emit)
-            row, col = divmod(i, self._COLS)
-            self._app_grid_lay.addWidget(card, row, col)
-            self._pl_cards.append(card)
 
     def _rebuild_watched_section(self) -> None:
-        has_root = bool(self._watched_folder)
-        self._update_create_folder_enabled()
-        self._wf_section.setVisible(has_root)
-        self._app_section.set_header_visible(has_root)
-        self._app_grid_cont.setVisible(bool(self._playlists))
-        if not has_root:
-            self._watched_scan_generation += 1
-            if self._watched_scan_operation_id:
-                self._media_tree_runtime.operations.cancel(
-                    self._watched_scan_operation_id
-                )
-                self._watched_scan_operation_id = ""
-            self._render_watched_section([])
-            self._empty_lbl.setVisible(not bool(self._playlists))
+        if self._watching_root():
+            self._request_watched_section_snapshot()
             return
-        self._request_watched_section_snapshot()
+        self._watched_scan_generation += 1
+        if self._watched_scan_operation_id:
+            self._media_tree_runtime.operations.cancel(self._watched_scan_operation_id)
+            self._watched_scan_operation_id = ""
+        self._watched_catalog_status = "idle"
+        self._update_create_folder_enabled()
+
+    def _watching_root(self) -> bool:
+        return bool(self._watched_folder) and not self._cleaning_up
 
     def _request_watched_section_snapshot(self) -> None:
         if self._cleaning_up:
             return
-        self._watched_catalog_ready = False
+        self._watched_catalog_status = "loading"
         self._update_create_folder_enabled()
         self._watched_scan_generation += 1
         generation = self._watched_scan_generation
@@ -340,7 +215,14 @@ class PlaylistListView(QWidget):
         def run(_progress, _cancellation):
             folders = self._watched_folder_playlist_store.scan_root(folder_path)
             names = self._watched_folder_file_store.folder_entry_names(folder_path)
-            return _WatchedFolderCatalog(folders, names)
+            entries = [
+                CatalogEntry(
+                    folder["path"], folder["id"], folder["name"], folder["item_count"],
+                    CatalogCover.from_media(folder.get("first_media"), track_source=True),
+                )
+                for folder in folders
+            ]
+            return _WatchedFolderCatalog(entries, names)
 
         def commit(value: object) -> None:
             if (
@@ -352,13 +234,16 @@ class PlaylistListView(QWidget):
             if not isinstance(value, _WatchedFolderCatalog):
                 raise TypeError("Linked-folder catalog returned an invalid result")
             self._watched_entry_names = value.entry_names
-            self._watched_catalog_ready = True
+            self._watched_catalog_status = "ready"
+            self._render_watched_section(value.entries)
             self._update_create_folder_enabled()
-            self._render_watched_section(value.folders)
+            self.watched_catalog_ready.emit(folder_path)
 
         def finished_without_result(*_args) -> None:
             if generation == self._watched_scan_generation:
                 self._watched_scan_operation_id = ""
+                self._watched_catalog_status = "error"
+                self._update_create_folder_enabled()
 
         submitted = self._media_tree_runtime.operations.submit(
             MediaOperationSpec(
@@ -377,35 +262,19 @@ class PlaylistListView(QWidget):
         if not submitted:
             finished_without_result()
 
-    def _render_watched_section(self, subfolders: list[dict]) -> None:
-        while self._wf_grid_lay.count():
-            it = self._wf_grid_lay.takeAt(0)
-            if it and it.widget():
-                it.widget().deleteLater()
-        self._wf_cards.clear()
-        has_subs = bool(subfolders)
-        self._wf_empty_lbl.setVisible(bool(self._watched_folder) and not has_subs)
-        self._wf_grid_cont.setVisible(has_subs and not self._wf_section.is_collapsed())
-        self._wf_section.set_count(len(subfolders))
+    def _render_watched_section(self, entries: list[CatalogEntry]) -> None:
+        self.catalog.linked.set_entries([
+            replace(entry, enabled=False) if self._path_key(entry.key) in self._watched_mutation_paths else entry
+            for entry in entries
+        ], retry_unresolved=True)
 
-        for i, sf in enumerate(subfolders):
-            card = WatchedFolderCard(
-                sf["path"], sf["name"], sf["item_count"], self.lang
-            )
-            card.clicked.connect(self.open_watched_folder.emit)
-            card.rename_req.connect(self._rename_watched_folder)
-            card.delete_req.connect(self._delete_watched_folder)
-            card.reset_sync_req.connect(self._reset_watched_folder_sync)
-            card.export_req.connect(self.export_watched_folder_requested.emit)
-            card.setEnabled(
-                os.path.normcase(os.path.abspath(sf["path"]))
-                not in self._watched_mutation_paths
-            )
-            row, col = divmod(i, self._COLS)
-            self._wf_grid_lay.addWidget(card, row, col)
-            self._wf_cards.append(card)
+    @staticmethod
+    def _path_key(path: str) -> str:
+        return os.path.normcase(os.path.abspath(path))
 
     def cleanup(self) -> None:
+        if self._cleaning_up:
+            return
         self._cleaning_up = True
         self._watched_scan_generation += 1
         if self._watched_scan_operation_id:
@@ -415,6 +284,13 @@ class PlaylistListView(QWidget):
             self._media_tree_runtime.operations.cancel(operation_id)
         self._watched_mutation_operation_ids.clear()
         self._watched_mutation_paths.clear()
+        if self._thumbnail_updates is not None:
+            self._thumbnail_updates.thumbnailStored.disconnect(self._thumbnail_stored)
+        self.qml_load_handle.cancel()
+        self._qml.setSource(QUrl())
+        self.catalog.personal.set_entries([])
+        self.catalog.linked.set_entries([])
+        self._covers.cleanup()
         self._update_create_folder_enabled()
 
     def changeEvent(self, event: QEvent) -> None:
@@ -423,32 +299,19 @@ class PlaylistListView(QWidget):
         super().changeEvent(event)
 
     def retranslateUi(self) -> None:
-        self._create_folder_btn.setText("  " + self.tr("Create folder"))
-        self._create_folder_btn.setAccessibleName(self.tr("Create folder"))
-        self._create_folder_btn.setToolTip(self.tr("Create an empty folder in the linked folder"))
-        self._title_lbl.setText(self.tr("Playlists"))
-        self._import_btn.setText("  " + self.tr("Import"))
-        self._import_btn.setToolTip(self.tr("Import playlist"))
-        self._new_btn.setText("  " + self.tr("New Playlist"))
-        self._empty_lbl.setText(
-            self.tr("No playlists yet.\nClick '＋ New Playlist' to create one.")
-        )
-        self._app_section.set_title(self.tr("My Playlists"))
-        self._wf_section.set_title(self.tr("Link Folder"))
-        self._wf_empty_lbl.setText(
-            self.tr("No subfolders found.\nCreate subfolders inside the linked folder to use as playlists.")
-        )
-        self._rebuild_app_cards()
-        self._rebuild_watched_section()
+        self._qml.engine().retranslate()
+        self.catalog.personal.refresh_language()
+        self.catalog.linked.refresh_language()
 
     def refresh(self) -> None:
-        self._rebuild_app_cards()
+        self.catalog.personal.set_entries(
+            [self._playlist_entry(playlist) for playlist in self._playlists], retry_unresolved=True,
+        )
 
     def refresh_playlist(self, playlist_id: str, playlist: dict | None) -> None:
-        card = next((card for card in self._pl_cards if card.playlist_id == playlist_id), None)
-        if playlist is not None and card is not None:
-            card.update_info(playlist["name"], len(playlist.get("items", [])))
-        elif playlist is not None or card is not None:
+        if playlist is not None and self.catalog.personal.entry(playlist_id) is not None:
+            self.catalog.personal.update_entry(self._playlist_entry(playlist))
+        elif playlist is not None or self.catalog.personal.entry(playlist_id) is not None:
             self.refresh()
 
     def refresh_watched(self) -> None:
@@ -468,7 +331,7 @@ class PlaylistListView(QWidget):
         pl = {"id": str(uuid.uuid4()), "name": name, "items": []}
         self._playlists.append(pl)
         self._persist_playlists()
-        self._rebuild_app_cards()
+        self.refresh()
         self.open_playlist.emit(pl["id"])
 
     def _rename_playlist(self, pl_id: str) -> None:
@@ -492,7 +355,7 @@ class PlaylistListView(QWidget):
             return
         pl["name"] = name
         self._persist_playlists()
-        self._rebuild_app_cards()
+        self.refresh()
 
     def _show_duplicate_name_warning(self, name: str) -> None:
         QMessageBox.warning(
@@ -537,20 +400,9 @@ class PlaylistListView(QWidget):
         self._playlists.remove(pl)
         self._persist_playlists()
         self._schedule_cleanup(list(pl.get("items", [])))
-        self._rebuild_app_cards()
+        self.refresh()
 
-    def _show_import_menu(self) -> None:
-        menu = QMenu(self)
-        menu.setStyleSheet(playlist_card_menu_stylesheet())
-
-        native_import = QAction(self.tr("Solin Playlist…"), menu)
-        native_import.triggered.connect(lambda: self._pick_import("solin"))
-        jwl_import = QAction(self.tr("JW Library Playlist…"), menu)
-        jwl_import.triggered.connect(lambda: self._pick_import("jwl"))
-        menu.addAction(native_import)
-        menu.addAction(jwl_import)
-        menu.exec(self._import_btn.mapToGlobal(self._import_btn.rect().bottomLeft()))
-
+    @Slot(str)
     def _pick_import(self, playlist_format: str) -> None:
         if playlist_format == "solin":
             title = self.tr("Import Solin Playlist")
@@ -596,7 +448,7 @@ class PlaylistListView(QWidget):
         )
 
     def _create_watched_folder(self) -> None:
-        if not self._create_folder_btn.isEnabled():
+        if not self.catalog.canCreateFolder:
             return
         root_path = self._watched_folder
         dlg = LinkedFolderNameDialog(
@@ -614,12 +466,14 @@ class PlaylistListView(QWidget):
         )
 
     def _update_create_folder_enabled(self) -> None:
-        self._create_folder_btn.setEnabled(
-            bool(self._watched_folder)
-            and self._watched_catalog_ready
+        configured = bool(self._watched_folder)
+        can_create = (
+            configured
+            and self._watched_catalog_status == "ready"
             and not self._watched_mutation_operation_ids
             and not self._cleaning_up
         )
+        self.catalog.set_status(configured, self._watched_catalog_status, can_create)
 
     def _delete_watched_folder(self, folder_path: str) -> None:
         name = Path(folder_path).name
@@ -670,14 +524,14 @@ class PlaylistListView(QWidget):
     ) -> None:
         if self._cleaning_up:
             return
-        path_key = os.path.normcase(os.path.abspath(folder_path))
+        path_key = self._path_key(folder_path)
         if path_key in self._watched_mutation_paths:
             return
         operation_id = f"{operation_type}:{uuid.uuid4().hex}"
         self._watched_mutation_paths.add(path_key)
         self._watched_mutation_operation_ids.add(operation_id)
         self._update_create_folder_enabled()
-        self._set_watched_card_enabled(path_key, False)
+        self.catalog.linked.set_enabled(folder_path, False)
 
         def run(_progress, cancellation):
             if cancellation.is_set():
@@ -714,9 +568,3 @@ class PlaylistListView(QWidget):
         )
         if not submitted:
             finish()
-
-    def _set_watched_card_enabled(self, path_key: str, enabled: bool) -> None:
-        for card in self._wf_cards:
-            if os.path.normcase(os.path.abspath(card.path)) == path_key:
-                card.setEnabled(enabled)
-                return

@@ -61,14 +61,12 @@ Item {
         Keys.onReturnPressed: function(event) { if (!event.isAutoRepeat) preview.clicked() }
         Keys.onEnterPressed: function(event) { if (!event.isAutoRepeat) preview.clicked() }
 
-        background: Rectangle {
-            radius: 6
+        background: AppMediaPlaceholder {
             bottomLeftRadius: 0
             bottomRightRadius: 0
-            gradient: Gradient {
-                GradientStop { position: 0; color: appTheme.accentTint }
-                GradientStop { position: 1; color: appTheme.mediaPlaceholder }
-            }
+            showBadge: thumbnail.status !== Image.Ready
+            highlighted: preview.hovered
+            iconSource: card.iconSource(card.kindIcon, appTheme.textSecondary)
         }
         contentItem: Image {
             id: thumbnail
@@ -76,27 +74,6 @@ Item {
             cache: false
             fillMode: Image.PreserveAspectCrop
             clip: true
-        }
-
-        Rectangle {
-            anchors.centerIn: parent
-            visible: thumbnail.status !== Image.Ready
-            width: 40
-            height: 40
-            radius: 11
-            color: preview.hovered ? appTheme.hoverStrong : appTheme.surface2
-            border.color: appTheme.border
-            border.width: 1
-            Behavior on color {
-                ColorAnimation { duration: card.hoverDuration; easing.type: Easing.OutCubic }
-            }
-
-            Image {
-                anchors.centerIn: parent
-                width: 20
-                height: 20
-                source: card.iconSource(card.kindIcon, appTheme.textSecondary)
-            }
         }
 
         Rectangle {

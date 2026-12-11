@@ -102,6 +102,23 @@ def build_playlist_tree(playlist: dict[str, Any]) -> list[PlaylistNode]:
     return [node for _order, node in root_nodes]
 
 
+def first_playlist_media(playlist: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the first media in presentation order, skipping structural nodes."""
+    if not playlist.get("sections"):
+        return next(iter(playlist.get("items", [])), None)
+
+    def first_media(nodes: list[PlaylistNode]) -> dict[str, Any] | None:
+        for node in nodes:
+            if node["type"] == "media":
+                return node["ref"]
+            media = first_media(node["children"])
+            if media is not None:
+                return media
+        return None
+
+    return first_media(build_playlist_tree(playlist))
+
+
 def flatten_playlist_tree(
     playlist: dict[str, Any],
     nodes: list[PlaylistNode],
