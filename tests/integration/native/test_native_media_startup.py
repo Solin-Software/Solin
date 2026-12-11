@@ -308,7 +308,8 @@ def _assert_audio_only_pauses_with_visual_demand(*, attached_picture: bool = Fal
         # The reported state includes startup intent. Check the native decoder
         # and volume to ensure that it actually acknowledged the pause.
         assert _wait_for(paused, timeout=2), _observation(media)
-        assert media.position_ms <= 100, _observation(media)
+        # The decoder completes the startup rewind separately from the pause.
+        assert _wait_for(lambda: media.position_ms == 0, timeout=2), _observation(media)
         assert not media.video_frame_ready
         assert not media.wait_for_video_frame(deadline=time.monotonic() + 2)
         assert media.source.media_state == STATE_PAUSED, _observation(media)
