@@ -56,4 +56,3 @@ jobs:
         run: >-
           python -m pytest -q tests/integration/native/test_native_scene_content_pipeline.py
           -k 'closing_image_preserves_outgoing_pixels_until_return_transition or native_prepared_transition_composes_both_phases'
-
