@@ -20,6 +20,7 @@ from tests.integration.native.test_native_media_startup import (
     _RED_BGRA,
     _TARGET_MS,
     _capture_prepared_source,
+    _defer_video_preparation,
     _hold_tick,
     _native_media,
     _wait_for,
@@ -161,10 +162,16 @@ def _exercise_interframe_seek() -> None:
 
 def _exercise_coarse_seek() -> None:
     with _native_media() as (runtime, media, path):
-        _write_segmented_avi(path, duration_seconds=4, fps=2)
+        _write_segmented_avi(path, duration_seconds=6, fps=2)
         # At 1.8 s the red frame that started at 1.5 s still covers the playhead.
         start_ms = 1800
         assert media.open(str(path), autoplay=False, start_offset_ms=start_ms)
+        assert _wait_for(lambda: media._video_readiness.ready), media.state
+        # Let decoded blue frames queue while the OBS video thread is held.
+        # Startup then pauses and seeks back before those frames can be rendered.
+        with _hold_tick(runtime):
+            assert _wait_for(lambda: media.position_ms >= 3700, timeout=3), media.position_ms
+            media.apply_startup_transport()
         assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
         assert _wait_for(lambda: media.state == MediaPlaybackState.PAUSED)
         assert _wait_for(lambda: media.position_ms == start_ms), media.position_ms
@@ -194,6 +201,34 @@ def _exercise_seek_after_restart() -> None:
                 media.seek(position_ms)
             assert _wait_for(lambda: media.state == MediaPlaybackState.PAUSED)
             assert _wait_for(lambda target=position_ms: media.position_ms == target), media.position_ms
+
+
+def _exercise_startup_pause_after_eof(*, pause_queued: bool) -> None:
+    with (
+        _native_media() as (runtime, media, path),
+        _defer_video_preparation(runtime, media) as allow_video,
+    ):
+        _write_segmented_avi(path, duration_seconds=4, fps=2)
+        if pause_queued:
+            allow_video.set()
+        assert media.open(str(path), autoplay=False, start_offset_ms=_TARGET_MS)
+        assert _wait_for(lambda: media.position_ms >= _TARGET_MS), media.position_ms
+        if pause_queued:
+            assert _wait_for(lambda: media._video_readiness.ready), media.state
+        with _hold_tick(runtime):
+            assert media.source.media_state == MediaPlaybackState.PLAYING
+            if pause_queued:
+                media.apply_startup_transport()
+            # Complete playback before the owner thread can deliver Pause and Seek.
+            assert _wait_for(lambda: media.source.media_state == MediaPlaybackState.ENDED, timeout=3)
+            assert media.state == MediaPlaybackState.PAUSED
+
+        allow_video.set()
+        assert media.wait_for_video_frame(deadline=monotonic() + 5), media.state
+        assert media.state == MediaPlaybackState.PAUSED
+        assert _wait_for(lambda: media.position_ms == _TARGET_MS), media.position_ms
+        frame = _capture_prepared_source(runtime, media)
+        assert frame["center_bgra"] == _BLUE_BGRA.hex(), frame
 
 
 def _exercise_seek_to_eof(*, paused: bool, trimmed: bool) -> None:
@@ -228,7 +263,8 @@ def _exercise_seek_to_eof(*, paused: bool, trimmed: bool) -> None:
 
 @pytest.mark.parametrize("scenario", [
     "file-end", "trim-end", "last-frame", "interframe-seek", "coarse-seek",
-    "seek-after-restart", "seek-eof-paused", "seek-eof-playing", "seek-eof-untrimmed",
+    "seek-after-restart", "startup-pause-after-eof", "startup-pause-queued-at-eof",
+    "seek-eof-paused", "seek-eof-playing", "seek-eof-untrimmed",
 ])
 def test_native_trim_replays_from_its_start(scenario):
     result = subprocess.run(
@@ -250,6 +286,8 @@ if __name__ == "__main__":
         _exercise_coarse_seek()
     elif scenario == "seek-after-restart":
         _exercise_seek_after_restart()
+    elif scenario in ("startup-pause-after-eof", "startup-pause-queued-at-eof"):
+        _exercise_startup_pause_after_eof(pause_queued=scenario == "startup-pause-queued-at-eof")
     elif scenario.startswith("seek-eof-"):
         _exercise_seek_to_eof(
             paused=scenario != "seek-eof-playing", trimmed=scenario != "seek-eof-untrimmed",

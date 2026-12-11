@@ -476,6 +476,10 @@ int main(int argc, char **argv)
 	interleaved_state = OBS_MEDIA_STATE_STOPPED;
 	media_stopped(&completing, false);
 	REQUIRE(completing.state == OBS_MEDIA_STATE_STOPPED && ended == 0);
+	completing = fresh_source();
+	interleaved_state = OBS_MEDIA_STATE_PAUSED;
+	media_stopped(&completing, false);
+	REQUIRE(completing.state == OBS_MEDIA_STATE_PAUSED && ended == 0);
 	AVIOContext io = {0};
 	AVFormatContext format = {&io};
 	mp_media_t media = {.fmt = &format};

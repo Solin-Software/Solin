@@ -309,8 +309,8 @@ class LibobsMediaSource:
                 state = source.media_state
                 if self._presentation_ready(state, audio_only=audio_only):
                     return True
-                if state in (STATE_ERROR, STATE_ENDED) or (
-                    state == STATE_STOPPED and self._startup is None
+                if state == STATE_ERROR or (
+                    state in (STATE_ENDED, STATE_STOPPED) and self._startup is None
                 ):
                     return False
             remaining = deadline - time.monotonic()
@@ -493,12 +493,17 @@ class LibobsMediaSource:
         with self._transport_lock:
             self._apply_startup_transport()
 
+    def _startup_holds_eof(self, intent: _StartupTransport) -> bool:
+        # A short trimmed tail may end while decoding the initial paused picture.
+        return intent.state == STATE_PAUSED and self._start_offset_ms > 0
+
     def _apply_startup_transport(self, *, visual_wait: bool = False) -> None:
         source, intent, watch = self.source, self._startup, self._video_readiness
         if source is None or intent is None or watch is None or watch.updating:
             return
         state = source.media_state
-        if state in (STATE_ERROR, STATE_ENDED):
+        ended = state == STATE_ENDED
+        if state == STATE_ERROR or (ended and not self._startup_holds_eof(intent)):
             self._startup = None
             self._apply_source_volume()
             return
@@ -507,7 +512,7 @@ class LibobsMediaSource:
                 self._startup = None
                 self._apply_source_volume()
             return
-        if not watch.ready:
+        if not watch.ready and not ended:
             if (visual_wait and intent.state != STATE_STOPPED) or (
                 intent.require_video and not self._is_audio_only()
             ):
@@ -698,11 +703,11 @@ class LibobsMediaSource:
             return STATE_NONE
         try:
             state = int(source.media_state)
-            if (
-                self._startup is not None
-                and state not in (STATE_ERROR, STATE_ENDED)
+            intent = self._startup
+            if intent is not None and state != STATE_ERROR and (
+                state != STATE_ENDED or self._startup_holds_eof(intent)
             ):
-                return self._startup.state
+                return intent.state
             return state
         except Exception:  # noqa: BLE001 - libobs boundary
             return STATE_ERROR

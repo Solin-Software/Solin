@@ -1,38 +1,55 @@
 diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
-index 3265612d..de37819e 100644
+index 3265612d..d1458ca5 100644
 --- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
 +++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
-@@ -42,6 +42,8 @@ struct ffmpeg_source {
+@@ -42,6 +42,7 @@ struct ffmpeg_source {
  	char *ffmpeg_options;
  	int buffering_mb;
  	int speed_percent;
 +	int64_t start_offset_us;
-+	bool video_cleared; /* owned by the decoder's frame callbacks */
  	bool is_looping;
  	bool is_local_file;
  	bool is_hw_decoding;
-@@ -251,6 +253,7 @@ static void dump_source_info(struct ffmpeg_source *s, const char *input, const c
- static void get_frame(void *opaque, struct obs_source_frame *f)
- {
- 	struct ffmpeg_source *s = opaque;
-+	s->video_cleared = !f;
- 	obs_source_output_video(s->source, f);
- }
- 
-@@ -270,7 +273,11 @@ static void preload_frame(void *opaque, struct obs_source_frame *f)
+@@ -270,6 +271,10 @@ static void preload_frame(void *opaque, struct obs_source_frame *f)
  static void seek_frame(void *opaque, struct obs_source_frame *f)
  {
  	struct ffmpeg_source *s = opaque;
--	obs_source_set_video_frame(s->source, f);
-+	/* After EOF cleared the output, submit a frame to activate it again. */
-+	if (s->video_cleared)
-+		get_frame(s, f);
-+	else
-+		obs_source_set_video_frame(s->source, f);
++	/* Clear the selected and queued frames before publishing the seek result.
++	 * Queue the replacement to reactivate video before the synchronous upload. */
++	obs_source_output_video(s->source, NULL);
++	obs_source_output_video(s->source, f);
+ 	obs_source_set_video_frame(s->source, f);
  }
  
- static void get_audio(void *opaque, struct obs_source_audio *a)
-@@ -374,6 +381,7 @@ static void ffmpeg_source_open(struct ffmpeg_source *s)
+@@ -294,9 +299,6 @@ static void media_buffering(void *opaque, bool waiting)
+ static void media_stopped(void *opaque, bool error)
+ {
+ 	struct ffmpeg_source *s = opaque;
+-	if (s->is_clear_on_media_end && !s->is_track_matte) {
+-		obs_source_output_video(s->source, NULL);
+-	}
+ 
+ 	/* Destruction belongs to the source owner, never the decoder thread. */
+ 	if (error || ((s->close_when_inactive || !s->is_local_file) && s->media))
+@@ -304,13 +306,16 @@ static void media_stopped(void *opaque, bool error)
+ 
+ 	long state = os_atomic_load_long(&s->state);
+ 	do {
+-		if (state == OBS_MEDIA_STATE_STOPPED)
++		if (state == OBS_MEDIA_STATE_STOPPED ||
++		    (!error && s->is_local_file && state == OBS_MEDIA_STATE_PAUSED))
+ 			return;
+ 		if (os_atomic_compare_swap_long(&s->state, state,
+ 					 error ? OBS_MEDIA_STATE_ERROR : OBS_MEDIA_STATE_ENDED))
+ 			break;
+ 		state = os_atomic_load_long(&s->state);
+ 	} while (true);
++	if (s->is_clear_on_media_end && !s->is_track_matte)
++		obs_source_output_video(s->source, NULL);
+ 	if (!error)
+ 		obs_source_media_ended(s->source);
+ }
+@@ -374,6 +379,7 @@ static void ffmpeg_source_open(struct ffmpeg_source *s)
  			.format = s->input_format,
  			.buffering = s->buffering_mb * 1024 * 1024,
  			.speed = s->speed_percent,
@@ -40,7 +57,7 @@ index 3265612d..de37819e 100644
  			.force_range = s->range,
  			.is_linear_alpha = s->is_linear_alpha,
  			.hardware_decoding = s->is_hw_decoding,
-@@ -523,6 +531,11 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+@@ -523,6 +529,11 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
  	range = obs_data_get_int(settings, "color_range");
  	full_decode = obs_data_get_bool(settings, "full_decode");
  	seekable = obs_data_get_bool(settings, "seekable");
@@ -52,7 +69,7 @@ index 3265612d..de37819e 100644
  	buffering_mb = (int)obs_data_get_int(settings, "buffering_mb");
  	speed_percent = (int)obs_data_get_int(settings, "speed_percent");
  	if (speed_percent < MEDIA_PLAYBACK_SPEED_MIN || speed_percent > MEDIA_PLAYBACK_SPEED_MAX)
-@@ -532,7 +545,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+@@ -532,7 +543,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
  
  	/* Restart media source if these properties are changed */
  	if (s->is_hw_decoding != is_hw_decoding || s->range != range || s->full_decode != full_decode ||
@@ -61,7 +78,7 @@ index 3265612d..de37819e 100644
  	    !same_string(s->ffmpeg_options, ffmpeg_options))
  		should_restart_media = true;
  
-@@ -550,6 +563,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+@@ -550,6 +561,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
  	bfree(s->ffmpeg_options);
  
  	s->is_looping = is_looping;
@@ -69,7 +86,7 @@ index 3265612d..de37819e 100644
  	s->close_when_inactive = obs_data_get_bool(settings, "close_when_inactive");
  	s->input = input ? bstrdup(input) : NULL;
  	s->input_format = input_format ? bstrdup(input_format) : NULL;
-@@ -796,17 +810,26 @@ static void ffmpeg_source_activate(void *data)
+@@ -796,17 +808,26 @@ static void ffmpeg_source_activate(void *data)
  		obs_source_media_restart(s->source);
  }
  
@@ -102,7 +119,16 @@ index 3265612d..de37819e 100644
  	}
  }
  
-@@ -834,16 +857,8 @@ static void ffmpeg_source_stop(void *data)
+@@ -820,7 +841,7 @@ static void ffmpeg_source_play_pause(void *data, bool pause)
+ 		ffmpeg_source_start_explicit(s);
+ 		return;
+ 	}
+-	if (!s->media)
++	if (!s->media || s->destroy_media)
+ 		return;
+ 
+ 	publish_presentation_time(s, -1);
+@@ -834,16 +855,8 @@ static void ffmpeg_source_stop(void *data)
  {
  	struct ffmpeg_source *s = data;
  
@@ -176,7 +202,7 @@ index b323ed6a..f41a43cb 100644
  	bool is_linear_alpha;
  	bool hardware_decoding;
 diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
-index af8e7b6d..267f3351 100644
+index af8e7b6d..18a93597 100644
 --- a/shared/media-playback/media-playback/media.c
 +++ b/shared/media-playback/media-playback/media.c
 @@ -307,15 +307,13 @@ static bool mp_media_init_scaling(mp_media_t *m)
@@ -483,7 +509,7 @@ index af8e7b6d..267f3351 100644
  bool mp_media_eof(mp_media_t *m)
  {
  	bool v_ended = !m->has_video || !m->v.frame_ready;
-@@ -981,7 +1121,7 @@ bool mp_media_eof(mp_media_t *m)
+@@ -981,12 +1121,17 @@ bool mp_media_eof(mp_media_t *m)
  		return false;
  	if (m->tempo_queue.size || m->tempo_rate_pending)
  		a_ended = false;
@@ -492,7 +518,17 @@ index af8e7b6d..267f3351 100644
  
  	if (eof) {
  		bool looping, notify;
-@@ -996,10 +1136,16 @@ bool mp_media_eof(mp_media_t *m)
+ 
+ 		pthread_mutex_lock(&m->mutex);
++		/* A transport command can arrive while the last frame is decoded. */
++		if (m->is_local_file && (m->pause || m->seek || m->reset)) {
++			pthread_mutex_unlock(&m->mutex);
++			return true;
++		}
+ 		looping = m->looping;
+ 		notify = !looping && !m->completed;
+ 		if (!looping) {
+@@ -996,10 +1141,16 @@ bool mp_media_eof(mp_media_t *m)
  		pthread_mutex_unlock(&m->mutex);
  
  		/* Drained playback is complete; optional rewind must not veto it. */
@@ -512,7 +548,7 @@ index af8e7b6d..267f3351 100644
  	}
  
  	return eof;
-@@ -1180,18 +1326,24 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1180,18 +1331,24 @@ static inline bool mp_media_thread(mp_media_t *m)
  		if (m->tempo_failed)
  			return false;
  		if (reset) {
@@ -541,7 +577,7 @@ index af8e7b6d..267f3351 100644
  			continue;
  		}
  
-@@ -1219,14 +1371,11 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1219,14 +1376,11 @@ static inline bool mp_media_thread(mp_media_t *m)
  			if (m->tempo_failed || !mp_media_prepare_frames(m)) {
  				/* A cancelled read leaves transport commands for this worker.
  				 * Keep it alive to process stop/reset or destruction. */
@@ -558,7 +594,7 @@ index af8e7b6d..267f3351 100644
  			pthread_mutex_lock(&m->mutex);
  			m->reported_position_us = mp_media_position_us(m, reported_pts / 1000);
  			/* The transport playhead can include the end of a queued frame. */
-@@ -1308,6 +1457,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+@@ -1308,6 +1462,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
  	media->is_linear_alpha = info->is_linear_alpha;
  	media->buffering = info->buffering;
  	media->speed = info->speed;
@@ -566,7 +602,7 @@ index af8e7b6d..267f3351 100644
  	media->request_preload = info->request_preload;
  	media->is_local_file = info->is_local_file;
  	da_init(media->packet_pool);
-@@ -1375,9 +1525,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1375,9 +1530,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  {
  	pthread_mutex_lock(&m->mutex);
  
@@ -581,7 +617,7 @@ index af8e7b6d..267f3351 100644
  		m->reset_ts = true;
  	m->completed = false;
  	if (m->presentation_cb)
-@@ -1385,6 +1538,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1385,6 +1543,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  
  	m->looping = loop;
  	m->active = true;
@@ -589,7 +625,20 @@ index af8e7b6d..267f3351 100644
  	m->reconnecting = reconnecting;
  
  	pthread_mutex_unlock(&m->mutex);
-@@ -1432,11 +1586,11 @@ void mp_media_preload_frame(mp_media_t *m)
+@@ -1395,6 +1554,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+ void mp_media_play_pause(mp_media_t *m, bool pause)
+ {
+ 	pthread_mutex_lock(&m->mutex);
++	/* The source owner can deliver an already queued Pause after EOF. Keep
++	 * the finite decoder paused and eligible for the seek that follows it. */
++	if (pause && m->is_local_file && m->completed && !m->stopping) {
++		m->completed = false;
++		m->active = true;
++	}
+ 	if (m->active) {
+ 		m->pause = pause;
+ 		m->reset_ts = !pause;
+@@ -1432,11 +1597,11 @@ void mp_media_preload_frame(mp_media_t *m)
  void mp_media_stop(mp_media_t *m)
  {
  	pthread_mutex_lock(&m->mutex);
