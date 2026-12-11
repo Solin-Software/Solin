@@ -1,0 +1,53 @@
+name: Diagnose macOS Intel cover-art startup
+
+on:
+  push:
+    branches: [diag/macos-intel-cover-art]
+
+permissions:
+  contents: read
+
+jobs:
+  cover-art:
+    name: Cover-art seek (${{ matrix.revision.name }})
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        revision:
+          - name: main
+            sha: 1ef2b88a97f9b3420b0a363007eb2b99cf45d6be
+          - name: pr-249
+            sha: 03f173d581e8bafd39d23ad555dbe395f5482487
+    defaults:
+      run:
+        working-directory: target
+    env:
+      QT_QPA_PLATFORM: cocoa
+      PYTHONPATH: ${{ github.workspace }}/target/src:${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: diagnostic
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: target
+          ref: ${{ matrix.revision.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13.17"
+      - run: python -m pip install -r requirements-dev.txt -e .
+      - run: python scripts/build_media_extract.py
+      - name: Install test-only decoder gate
+        run: python ../diagnostic/scripts/diagnose_cover_art_seek.py install-gate
+      - run: python scripts/build_media_playback.py
+      - name: Reproduce pause before seek completion
+        run: python -u ../diagnostic/scripts/diagnose_cover_art_seek.py reproduce
+      - name: Verify eventual rewind and neighboring startup cases
+        run: |
+          git -C ../diagnostic diff 1ef2b88a -- tests/integration/native/test_native_media_startup.py | git apply
+          python -m pytest -v tests/integration/native/test_native_media_startup.py -k "visual_demand or forwards_the_latest_seek_request or speed_change_before_initial_pause_acknowledgement"
