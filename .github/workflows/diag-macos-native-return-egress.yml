@@ -1,4 +1,4 @@
-name: Diagnose Apple Silicon Program return
+name: Diagnose Apple Silicon frame readiness
 on:
   push:
     branches: [diag/macos-native-return-egress]
@@ -46,13 +46,29 @@ jobs:
           test "$status" -eq 1
           grep -F 'Terminal Program frame was withheld through the legacy assertion' "$RUNNER_TEMP/fade-before.log"
           grep -F 'AssertionError: Program did not finish its return to its selected base' "$RUNNER_TEMP/fade-before.log"
+      - name: Reproduce image framing against a partial readback on main
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -p diag_image_framing_readback -s -q --tb=short \
+            'tests/integration/native/test_native_scene_content_pipeline.py::test_libobs_image_framing_preserves_aspect_and_normalized_pan[oversized]' \
+            | tee "$RUNNER_TEMP/framing-before.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          test "$status" -eq 1
+          grep -F 'Replayed green probe with a black lower-right quadrant' "$RUNNER_TEMP/framing-before.log"
+          grep -F 'bgra_pixel(centered, 1200, 700) == yellow' "$RUNNER_TEMP/framing-before.log"
       - name: Observe the final frame after the gate is released
         shell: bash
         run: |
           git -C ../diagnostic diff 1ef2b88a -- tests/integration/native/test_native_scene_content_pipeline.py | git apply
           python -m pytest -p diag_return_egress -s -q --tb=short \
             'tests/integration/native/test_native_scene_content_pipeline.py::test_closing_image_preserves_outgoing_pixels_until_return_transition[thumbnail-only-dissolve]'
-      - name: Verify return modes and controlled shader phases
+      - name: Ignore a partial readback while awaiting the centered crop
+        run: >-
+          python -m pytest -p diag_image_framing_readback -s -q --tb=short
+          'tests/integration/native/test_native_scene_content_pipeline.py::test_libobs_image_framing_preserves_aspect_and_normalized_pan[oversized]'
+      - name: Verify return modes, controlled shader phases and image framing
         run: >-
           python -m pytest -q tests/integration/native/test_native_scene_content_pipeline.py
-          -k 'closing_image_preserves_outgoing_pixels_until_return_transition or native_prepared_transition_composes_both_phases'
+          -k 'closing_image_preserves_outgoing_pixels_until_return_transition or native_prepared_transition_composes_both_phases or libobs_image_framing_preserves_aspect_and_normalized_pan'
