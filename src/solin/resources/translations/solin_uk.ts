@@ -4781,46 +4781,6 @@ Free up disk space or check permissions, then try again.
     </message>
 </context>
 <context>
-    <name>PlaylistCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">файл</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">файли</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+165"/>
-        <source>Rename</source>
-        <translation>Перейменувати</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Export</source>
-        <translation>Експорт</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Плейліст Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Плейліст JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Експортувати .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Delete</source>
-        <translation>Видалити</translation>
-    </message>
-</context>
-<context>
     <name>PlaylistEditActionsMixin</name>
     <message>
         <source>item</source>
@@ -5445,6 +5405,26 @@ The current organization and files will be preserved. Pending changes from the p
     <message>
         <source>Create an empty folder in the linked folder</source>
         <translation>Створити порожню папку в пов’язаній папці</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="179"/>
+        <source>Rename</source>
+        <translation>Перейменувати</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="183"/>
+        <source>Export</source>
+        <translation>Експорт</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="200"/>
+        <source>Delete</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogCard.qml" line="153"/>
+        <source>More options</source>
+        <translation>Більше параметрів</translation>
     </message>
 </context>
 <context>
@@ -11290,50 +11270,6 @@ Click &apos;Download&apos; to open the download page.</source>
         <location filename="../../ui/dialogs/update.py" line="381"/>
         <source>Show in folder</source>
         <translation>Показати в теці</translation>
-    </message>
-</context>
-<context>
-    <name>WatchedFolderCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">файл</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">файли</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+236"/>
-        <source>Rename</source>
-        <translation>Перейменувати</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Export</source>
-        <translation>Експорт</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Плейліст Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Плейліст JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Експортувати .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Delete</source>
-        <translation>Видалити</translation>
-    </message>
-    <message>
-        <source>Reset synchronization</source>
-        <translation>Скинути синхронізацію</translation>
     </message>
 </context>
 <context>

@@ -175,9 +175,10 @@ def scan_root(folder_path: str) -> list[dict]:
     Scan the root folder and return immediate subfolders as virtual playlists.
     Exclude subfolders matching the meeting pattern (YYYY-MM-DD MW|WE);
     meeting auto-assignment handles them.
-    Returns a list of dicts: {id, name, path, item_count}.
+    Include the first media in presentation order for catalog covers.
     """
     from solin.core.meetings.folder_matcher import is_meeting_folder
+    from solin.core.playlists.tree_editing import first_playlist_media
 
     root = Path(folder_path)
     if not root.is_dir():
@@ -194,6 +195,7 @@ def scan_root(folder_path: str) -> list[dict]:
             "name":       sub.name,
             "path":       str(sub),
             "item_count": len(playlist["items"]),
+            "first_media": first_playlist_media(playlist),
         })
     return result
 
@@ -1124,6 +1126,11 @@ class WatchedFolderWatcher(QObject):
             if sub.is_dir() and not sub.name.startswith("."):
                 paths_to_watch.extend(self._document_watch_paths(sub))
         self._watcher.addPaths(paths_to_watch)
+
+    def ensure_root_watched(self, path: str) -> None:
+        """Restore subscriptions when the configured folder becomes available again."""
+        if path == self._root_path and path not in self._watcher.directories():
+            self.set_root(path)
 
     @staticmethod
     def _document_watch_paths(folder: Path) -> list[str]:

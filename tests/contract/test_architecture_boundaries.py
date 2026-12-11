@@ -384,19 +384,27 @@ def test_widgets_do_not_import_clip_http_fetcher():
 
 def test_concrete_http_clients_stay_in_network_adapter():
     source_root = PROJECT_ROOT / "src" / "solin"
-    allowed = {
-        (source_root / "core" / "network" / "http.py").resolve(),
-    }
-    fragments = ("requests.get(", "urlopen(", "curl_cffi")
+    adapter = (source_root / "core" / "network" / "http.py").resolve()
+    http_client_packages = {"requests", "curl_cffi"}
     violations: list[str] = []
 
     for path in sorted(source_root.rglob("*.py")):
-        if path.resolve() in allowed:
+        if path.resolve() == adapter:
             continue
-        source = path.read_text(encoding="utf-8")
-        for fragment in fragments:
-            if fragment in source:
-                violations.append(f"{path.relative_to(PROJECT_ROOT)} contains {fragment}")
+        for node in ast.walk(_tree(path)):
+            match node:
+                case ast.Import(names=names):
+                    blocked = any(alias.name.split(".")[0] in http_client_packages for alias in names)
+                case ast.ImportFrom(module=module, level=0, names=names) if module:
+                    blocked = module.split(".")[0] in http_client_packages or (
+                        module == "urllib.request" and any(alias.name == "urlopen" for alias in names)
+                    )
+                case ast.Call(func=ast.Attribute(attr="urlopen") | ast.Name(id="urlopen")):
+                    blocked = True
+                case _:
+                    continue
+            if blocked:
+                violations.append(_display(path, node))
 
     assert violations == [], (
         "Concrete HTTP clients must stay behind solin.core.network.http adapters:\n"

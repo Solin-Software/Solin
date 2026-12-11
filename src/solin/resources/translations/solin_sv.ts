@@ -4762,46 +4762,6 @@ Frigör diskutrymme eller kontrollera behörigheterna och försök sedan igen.
     </message>
 </context>
 <context>
-    <name>PlaylistCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">objekt</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">objekt</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+165"/>
-        <source>Rename</source>
-        <translation>Byt namn</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Export</source>
-        <translation>Exportera</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Solin-spellista…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>JW Library-spellista…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Exportera .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Delete</source>
-        <translation>Ta bort</translation>
-    </message>
-</context>
-<context>
     <name>PlaylistEditActionsMixin</name>
     <message>
         <source>item</source>
@@ -5416,6 +5376,26 @@ Den nuvarande ordningen och filerna bevaras. Väntande ändringar från den tidi
     <message>
         <source>Create an empty folder in the linked folder</source>
         <translation>Skapa en tom mapp i den länkade mappen</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="179"/>
+        <source>Rename</source>
+        <translation>Byt namn</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="183"/>
+        <source>Export</source>
+        <translation>Exportera</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="200"/>
+        <source>Delete</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogCard.qml" line="153"/>
+        <source>More options</source>
+        <translation>Fler alternativ</translation>
     </message>
 </context>
 <context>
@@ -11254,50 +11234,6 @@ Klicka på ”Ladda ner” för att öppna nedladdningssidan.</translation>
         <location filename="../../ui/dialogs/update.py" line="381"/>
         <source>Show in folder</source>
         <translation>Visa i mapp</translation>
-    </message>
-</context>
-<context>
-    <name>WatchedFolderCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">objekt</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">objekt</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+236"/>
-        <source>Rename</source>
-        <translation>Byt namn</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Export</source>
-        <translation>Exportera</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Solin-spellista…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>JW Library-spellista…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Exportera .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Delete</source>
-        <translation>Ta bort</translation>
-    </message>
-    <message>
-        <source>Reset synchronization</source>
-        <translation>Återställ synkronisering</translation>
     </message>
 </context>
 <context>

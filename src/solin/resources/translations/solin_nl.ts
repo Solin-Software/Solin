@@ -4762,46 +4762,6 @@ Maak schijfruimte vrij of controleer de toegangsrechten en probeer het opnieuw.
     </message>
 </context>
 <context>
-    <name>PlaylistCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">items</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+165"/>
-        <source>Rename</source>
-        <translation>Naam wijzigen</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Export</source>
-        <translation>Exporteren</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Solin-afspeellijst…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>JW Library-afspeellijst…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">.jwlplaylist exporteren</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Delete</source>
-        <translation>Verwijderen</translation>
-    </message>
-</context>
-<context>
     <name>PlaylistEditActionsMixin</name>
     <message>
         <source>item</source>
@@ -5417,6 +5377,26 @@ De huidige indeling en bestanden blijven behouden. Openstaande wijzigingen van d
     <message>
         <source>Create an empty folder in the linked folder</source>
         <translation>Een lege map aanmaken in de gekoppelde map</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="179"/>
+        <source>Rename</source>
+        <translation>Naam wijzigen</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="183"/>
+        <source>Export</source>
+        <translation>Exporteren</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="200"/>
+        <source>Delete</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogCard.qml" line="153"/>
+        <source>More options</source>
+        <translation>Meer opties</translation>
     </message>
 </context>
 <context>
@@ -11255,50 +11235,6 @@ Klik op &apos;Downloaden&apos; om de downloadpagina te openen.</translation>
         <location filename="../../ui/dialogs/update.py" line="381"/>
         <source>Show in folder</source>
         <translation>Tonen in map</translation>
-    </message>
-</context>
-<context>
-    <name>WatchedFolderCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">items</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+236"/>
-        <source>Rename</source>
-        <translation>Naam wijzigen</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Export</source>
-        <translation>Exporteren</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Solin-afspeellijst…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>JW Library-afspeellijst…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">.jwlplaylist exporteren</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Delete</source>
-        <translation>Verwijderen</translation>
-    </message>
-    <message>
-        <source>Reset synchronization</source>
-        <translation>Synchronisatie opnieuw instellen</translation>
     </message>
 </context>
 <context>

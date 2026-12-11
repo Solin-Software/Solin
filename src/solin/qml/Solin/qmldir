@@ -8,6 +8,7 @@ AnalogClockSignature AnalogClockSignature.qml
 AnalogDigitalClockFace AnalogDigitalClockFace.qml
 AppActionButton AppActionButton.qml
 AppConfirmationPopup AppConfirmationPopup.qml
+AppMediaPlaceholder AppMediaPlaceholder.qml
 AppPageHeader AppPageHeader.qml
 AppPointerCursor AppPointerCursor.qml
 AppScrollBar AppScrollBar.qml
@@ -39,6 +40,8 @@ internal MeetingOverviewIcon MeetingOverviewIcon.qml
 internal MeetingWeekPicker MeetingWeekPicker.qml
 MeetingsOverviewView MeetingsOverviewView.qml
 OnboardingView OnboardingView.qml
+PlaylistCatalogCard PlaylistCatalogCard.qml
+PlaylistCatalogView PlaylistCatalogView.qml
 PlaylistEditView PlaylistEditView.qml
 PlaylistTreeView PlaylistTreeView.qml
 ScenesCameraDialog ScenesCameraDialog.qml

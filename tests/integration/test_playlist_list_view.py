@@ -1,6 +1,5 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -10,21 +9,14 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from solin.controllers.media_operation_coordinator import MediaOperationCoordinator
 from solin.core.foundation.resource_lanes import ResourceLaneRegistry
+from solin.core.ingest.watched_folder import WatchedFolderWatcher
 from solin.core.ingest.watched_folder_files import WatchedFolderFileStore
 from solin.core.ingest.watched_folder_playlists import WatchedFolderPlaylistStore
 from solin.core.media.operations import MediaOperationRecord, MediaOperationState
 from solin.widgets.playlist import list_view
 from solin.widgets.playlist.dialogs import LinkedFolderNameDialog, NameDialog
-from solin.widgets.playlist.list_view import (
-    PLAYLIST_PRIMARY_BUTTON_STYLESHEET,
-    PLAYLIST_SECONDARY_BUTTON_STYLESHEET,
-    PlaylistListView,
-)
-
-
-def test_playlist_list_view_styles_define_primary_and_secondary_buttons():
-    assert "QPushButton" in PLAYLIST_SECONDARY_BUTTON_STYLESHEET
-    assert "#388bfd" in PLAYLIST_PRIMARY_BUTTON_STYLESHEET
+from solin.widgets.playlist.list_view import PlaylistListView
+from tests._qt import wait_until
 
 
 @pytest.mark.parametrize("confirmed", [False, True])
@@ -201,25 +193,25 @@ def test_create_linked_folder_uses_worker_and_refreshes_empty_card(linked_folder
     monkeypatch.setattr(files, "create_folder", create_in_worker)
     monkeypatch.setattr(files, "folder_entry_names", enumerate_in_worker)
     _answer_folder_dialog(monkeypatch, "Reunia\u0303o")
-    assert not view._create_folder_btn.isEnabled()
+    assert not view.catalog.canCreateFolder
     with _expect_folder_operations(operations, linked_folder_catalog_scan=MediaOperationState.READY):
         view.refresh_watched()
-    assert view._create_folder_btn.isEnabled()
-    assert not view._wf_section.isHidden()
-    assert not view._wf_cards
+    assert view.catalog.canCreateFolder
+    assert view.catalog.hasLinkedFolder
+    assert view.catalog.linked.rowCount() == 0
     with _expect_folder_operations(
         operations,
         create_linked_playlist_folder=MediaOperationState.READY,
         linked_folder_catalog_scan=MediaOperationState.READY,
     ):
-        view._create_folder_btn.click()
-        assert not view._create_folder_btn.isEnabled()
-    assert view._create_folder_btn.isEnabled()
-    assert len(view._wf_cards) == 1
+        view.catalog.create(True)
+        assert not view.catalog.canCreateFolder
+    assert view.catalog.canCreateFolder
+    assert view.catalog.linked.rowCount() == 1
 
     folder = root / "Reunião"
     assert worker_calls == [True]
-    assert Path(view._wf_cards[0].path) == folder
+    assert view.catalog.linked.entry(str(folder)) is not None
     assert list(folder.iterdir()) == []
     assert not view._playlists
     view._persist_playlists.assert_not_called()
@@ -229,9 +221,9 @@ def test_create_linked_folder_cancel_does_not_submit_mutation(linked_folder_view
     view, root, operations = linked_folder_view
     with _expect_folder_operations(operations, linked_folder_catalog_scan=MediaOperationState.READY):
         view.refresh_watched()
-    assert view._create_folder_btn.isEnabled()
+    assert view.catalog.canCreateFolder
     _answer_folder_dialog(monkeypatch, "Cancelled", accepted=False)
-    view._create_folder_btn.click()
+    view.catalog.create(True)
     assert not view._watched_mutation_operation_ids
     assert list(root.iterdir()) == []
 
@@ -242,7 +234,7 @@ def test_create_linked_folder_revalidates_a_late_collision(
     view, root, operations = linked_folder_view
     with _expect_folder_operations(operations, linked_folder_catalog_scan=MediaOperationState.READY):
         view.refresh_watched()
-    assert view._create_folder_btn.isEnabled()
+    assert view.catalog.canCreateFolder
     (root / "PLAYLIST").mkdir()
     (root / "PLAYLIST" / "keep.txt").write_text("keep")
     _answer_folder_dialog(monkeypatch, "Playlist")
@@ -251,25 +243,43 @@ def test_create_linked_folder_revalidates_a_late_collision(
         create_linked_playlist_folder=MediaOperationState.FAILED,
         linked_folder_catalog_scan=MediaOperationState.READY,
     ):
-        view._create_folder_btn.click()
+        view.catalog.create(True)
     linked_folder_errors.assert_called_once()
-    assert view._create_folder_btn.isEnabled()
+    assert view.catalog.canCreateFolder
 
     assert len(list(root.iterdir())) == 1
     assert (root / "PLAYLIST" / "keep.txt").read_text() == "keep"
-    assert len(view._wf_cards) == 1
+    assert view.catalog.linked.rowCount() == 1
 
 
 def test_linked_folder_creation_disabled_for_missing_or_unconfigured_root(linked_folder_view):
     view, root, operations = linked_folder_view
     with _expect_folder_operations(operations, linked_folder_catalog_scan=None):
         view.set_watched_folder(str(root / "missing"))
-    assert not view._create_folder_btn.isEnabled()
+    assert not view.catalog.canCreateFolder
+    assert view.catalog.linkedStatus == "error"
     assert not (root / "missing").exists()
     view.set_watched_folder("")
-    assert view._wf_section.isHidden()
-    assert view._wf_empty_lbl.isHidden()
-    assert not view._create_folder_btn.isEnabled()
+    assert not view.catalog.hasLinkedFolder
+    assert view.catalog.linked.rowCount() == 0
+    assert not view.catalog.canCreateFolder
+
+
+def test_retry_restores_watching_after_linked_root_returns(linked_folder_view):
+    view, parent, operations = linked_folder_view
+    root = parent / "temporarily-missing"
+    watcher = WatchedFolderWatcher(view)
+    watcher.set_root(str(root))
+    view.watched_catalog_ready.connect(watcher.ensure_root_watched)
+    changed = Mock()
+    watcher.changed.connect(changed)
+    with _expect_folder_operations(operations, linked_folder_catalog_scan=MediaOperationState.FAILED):
+        view.set_watched_folder(str(root))
+    root.mkdir()
+    with _expect_folder_operations(operations, linked_folder_catalog_scan=MediaOperationState.READY):
+        view.catalog.retry()
+    (root / "New playlist").mkdir()
+    wait_until(lambda: changed.called, description="restored linked folder watch")
 
 
 def test_linked_folder_rename_uses_same_dialog_and_policy(linked_folder_view, monkeypatch):
@@ -279,7 +289,7 @@ def test_linked_folder_rename_uses_same_dialog_and_policy(linked_folder_view, mo
     (source / "keep.txt").write_text("keep")
     with _expect_folder_operations(operations, linked_folder_catalog_scan=MediaOperationState.READY):
         view.refresh_watched()
-    assert view._create_folder_btn.isEnabled()
+    assert view.catalog.canCreateFolder
     _answer_folder_dialog(monkeypatch, "Renamed")
     with _expect_folder_operations(
         operations,
@@ -288,11 +298,11 @@ def test_linked_folder_rename_uses_same_dialog_and_policy(linked_folder_view, mo
     ):
         view._rename_watched_folder(str(source))
 
-    assert view._create_folder_btn.isEnabled()
+    assert view.catalog.canCreateFolder
     assert not source.exists()
     assert (root / "Renamed").is_dir()
     assert (root / "Renamed" / "keep.txt").read_text() == "keep"
-    assert Path(view._wf_cards[0].path).name == "Renamed"
+    assert view.catalog.linked.entry(str(root / "Renamed")) is not None
 
 
 @pytest.mark.parametrize("outcome", ["commit", "failed", "cancelled"])

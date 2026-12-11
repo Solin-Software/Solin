@@ -168,13 +168,8 @@ class MediaProbeController(QObject):
                 return
             self._operation_ids.pop(identity, None)
             result = value.result
-            thumbnail_matches_source = bool(
-                (result.thumbnail_source_signature == intent.thumbnail_expected_signature)
-                if intent.thumbnail_expected_signature
-                else (
-                    not result.source_signature
-                    or result.thumbnail_source_signature == result.source_signature
-                )
+            thumbnail_matches_source = result.thumbnail_matches_source(
+                intent.thumbnail_expected_signature,
             )
             thumbnail_decoded = value.thumbnail is not None
             thumbnail_usable = (

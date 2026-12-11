@@ -25,6 +25,7 @@ from solin.core.playlists.destinations import SavedPlaylistDestinations
 from solin.core.playlists.saved import SavedPlaylists
 from solin.core.playlists.storage import PlaylistRepository
 from solin.core.storage.json_files import JsonDirectorySyncError
+from solin.ui.qml.playlist.catalog import CatalogRole
 from solin.widgets.playlist.list_view import PlaylistListView
 from solin.widgets.playlist.widget import PlaylistEditView, PlaylistWidget
 from tests._qt import dispose_widget, wait_until
@@ -400,7 +401,7 @@ def build_playlist_widget(request, tmp_path):
             watched_folder_playlist_store=Mock(),
             watched_folder_watcher_factory=Mock(),
             playlist_cleanup_queue_factory=Mock(),
-            media_cache_manager=Mock(),
+            media_cache_manager=Mock(media_cache_dir=tmp_path / 'media'),
             media_tree_runtime=Mock(),
             jw_catalog_service_factory=Mock(),
             jw_catalog_thumbnail_session_factory=Mock(),
@@ -684,7 +685,10 @@ def test_playlist_view_refreshes_only_the_visible_saved_editor_after_confirmatio
     )
     request.addfinalizer(lambda: dispose_widget(list_view))
     list_view.refresh()
-    card = list_view._pl_cards[0]
+    catalog = list_view.catalog.personal
+    card = catalog.index(0)
+    model_reset = Mock()
+    catalog.modelReset.connect(model_reset)
     reconcile = Mock()
     edit_view = SimpleNamespace(_pl=env.saved.find("saved"), _reconcile_playlist=reconcile)
     widget = SimpleNamespace(
@@ -695,26 +699,26 @@ def test_playlist_view_refreshes_only_the_visible_saved_editor_after_confirmatio
         widget, playlist_id,
     ))
     _open(env).add_items([_item("new")], Mock())
-    assert card.count_lbl.text() == tr_item_count(1)
+    assert card.data(CatalogRole.COUNT_LABEL) == tr_item_count(1)
     reconcile.assert_not_called()
     env.snapshots.complete_latest()
-    assert list_view._pl_cards[0] is card
-    assert card.count_lbl.text() == tr_item_count(2)
+    model_reset.assert_not_called()
+    assert card.data(CatalogRole.COUNT_LABEL) == tr_item_count(2)
     reconcile.assert_called_once()
     assert edit_view._pl is env.saved.find("saved")
 
     edit_view._pl = _playlist()  # Even the same ID cannot match a separate editor collection.
     _add(env, [_item("another")])
-    assert card.count_lbl.text() == tr_item_count(3)
+    assert card.data(CatalogRole.COUNT_LABEL) == tr_item_count(3)
     reconcile.assert_called_once()
 
     _open(env).add_items([_item("unsaved")], Mock())
     reconciling_playlist = env.saved.find("saved")
     list_view.refresh_playlist("saved", reconciling_playlist)
-    assert card.count_lbl.text() == tr_item_count(4)
+    assert card.data(CatalogRole.COUNT_LABEL) == tr_item_count(4)
     monkeypatch.setattr(env.repository, "save_strict", Mock(side_effect=OSError("disk full")))
     env.snapshots.complete_latest()
-    assert card.count_lbl.text() == tr_item_count(3)
+    assert card.data(CatalogRole.COUNT_LABEL) == tr_item_count(3)
 
 
 @pytest.mark.parametrize("duplicate", [False, True])
