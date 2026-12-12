@@ -29,11 +29,11 @@ import json
 import threading
 import weakref
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QThread, Qt, Signal
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QGuiApplication
 from solin.controllers.program_content_controller import ProgramContentController
 from solin.core.projection.application import ProjectionSession
 
-app = QApplication([])
+app = QGuiApplication([])
 destroyed, finalized = [], []
 
 class Fonts(QObject):
@@ -42,38 +42,39 @@ class Fonts(QObject):
     def family(self, _name): return "Arial"
 
 def prepare():
+    session = ProjectionSession()
+    frames = []
     controller = ProgramContentController(
-        ProjectionSession(), Fonts(), lambda _frame: None, lambda: ("", "", ""),
-        media_epoch_sink=lambda _epoch: None, width=64, height=36, parent=None,
+        session, Fonts(), frames.append, lambda: ("", "", ""),
+        media_epoch_sink=lambda _epoch: None, width=320, height=180, parent=None,
     )
-    refs = []
-    for label, obj in (("timer", controller._timer_widget), ("controller", controller)):
-        obj.destroyed.connect(
-            lambda _obj=None, label=label: destroyed.append((label, QThread.isMainThread())),
-            Qt.ConnectionType.DirectConnection,
-        )
-        # Neither observation keeps the QObject wrapper alive.
-        refs.append(weakref.ref(obj))
-        weakref.finalize(obj, lambda label=label: finalized.append((label, QThread.isMainThread())))
+    controller.destroyed.connect(
+        lambda: destroyed.append(QThread.isMainThread()),
+        Qt.ConnectionType.DirectConnection,
+    )
+    ref = weakref.ref(controller)
+    weakref.finalize(controller, lambda: finalized.append(QThread.isMainThread()))
     try:
         app.processEvents()
+        session.set_state({"type": "timer", "remaining": 42, "total": 60})
+        assert frames[-1].pixelColor(0, 0) == Qt.GlobalColor.white
     finally:
         controller.close()
-    return refs
+    return ref
 
-refs = prepare()
+ref = prepare()
 worker = threading.Thread(target=gc.collect)
 worker.start()
 worker.join(timeout=5)
 assert not worker.is_alive(), "worker GC did not finish"
 print(json.dumps({"phase": "worker_gc", "destroyed": destroyed,
-                  "finalized": finalized, "alive": [ref() is not None for ref in refs]}), flush=True)
-assert not destroyed, "native GUI objects were destroyed before GUI deferred destruction"
+                  "finalized": finalized, "alive": ref() is not None}), flush=True)
+assert not destroyed, "controller was destroyed before GUI deferred destruction"
 QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 print(json.dumps({"phase": "gui_drain", "destroyed": destroyed,
-                  "finalized": finalized, "alive": [ref() is not None for ref in refs]}), flush=True)
-assert destroyed == [("timer", True), ("controller", True)], destroyed
-assert all(ref() is None for ref in refs), "closed wrappers remained retained"
+                  "finalized": finalized, "alive": ref() is not None}), flush=True)
+assert destroyed == [True], destroyed
+assert ref() is None, "closed controller wrapper remained retained"
 '''
 
 
@@ -107,16 +108,14 @@ def _idle_controller(content_factory, session=None, **kwargs):
     )
 
 
-def test_close_consumes_subscription_once_and_destroys_native_objects_on_gui(content_factory):
+def test_close_consumes_subscription_once_and_destroys_controller_on_gui(content_factory):
     session = ProjectionSession()
     controller = _idle_controller(content_factory, session)
-    objects = (controller._timer_widget, controller)
     destroyed = []
-    for index, obj in enumerate(objects):
-        obj.destroyed.connect(
-            lambda _obj=None, index=index: destroyed.append((index, QThread.isMainThread())),
-            Qt.ConnectionType.DirectConnection,
-        )
+    controller.destroyed.connect(
+        lambda: destroyed.append(QThread.isMainThread()),
+        Qt.ConnectionType.DirectConnection,
+    )
 
     controller.close()
     controller.close()
@@ -124,8 +123,8 @@ def test_close_consumes_subscription_once_and_destroys_native_objects_on_gui(con
     assert controller._unsubscribe is None
     assert not session._listeners
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert destroyed == [(0, True), (1, True)]
-    assert all(not shiboken6.isValid(obj) for obj in objects)
+    assert destroyed == [True]
+    assert not shiboken6.isValid(controller)
     controller.close()
     controller.submit_frame(object())
     controller.refresh()
@@ -157,7 +156,6 @@ def test_close_schedules_destruction_even_when_unsubscribe_raises(content_factor
     session = ProjectionSession()
     controller = _idle_controller(content_factory, session)
     unsubscribe = controller._unsubscribe
-    objects = (controller._timer_widget, controller)
 
     def fail_unsubscribe():
         unsubscribe()
@@ -171,7 +169,7 @@ def test_close_schedules_destruction_even_when_unsubscribe_raises(content_factor
     assert controller._unsubscribe is None
     assert not session._listeners
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert all(not shiboken6.isValid(obj) for obj in objects)
+    assert not shiboken6.isValid(controller)
 
 
 def test_closed_parentless_content_is_destroyed_on_gui_after_worker_gc(tmp_path):
@@ -181,27 +179,6 @@ def test_closed_parentless_content_is_destroyed_on_gui_after_worker_gc(tmp_path)
         capture_output=True, text=True, timeout=15, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_close_continues_native_cleanup_when_widget_close_raises(
-    content_factory, monkeypatch, request,
-):
-    controller = _idle_controller(content_factory)
-    objects = (controller._timer_widget, controller)
-    for obj in objects:
-        # Keep the failing implementation's orphaned widgets safe after assertion failure.
-        request.addfinalizer(lambda obj=obj: obj.deleteLater() if shiboken6.isValid(obj) else None)
-
-    def fail_close():
-        raise RuntimeError("widget close failed")
-
-    monkeypatch.setattr(controller._timer_widget, "close", fail_close)
-    with pytest.raises(RuntimeError, match="widget close failed"):
-        controller.close()
-
-    controller.close()
-    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert all(not shiboken6.isValid(obj) for obj in objects)
 
 
 @pytest.mark.parametrize("presentation", list(MediaCountdownPresentation))
@@ -256,6 +233,56 @@ def test_program_content_publishes_idle_and_timer_surfaces(content_factory) -> N
         }
     )
     assert len(frames) >= 2
+
+
+def test_circular_timer_progress_recedes_between_positive_ticks(content_factory) -> None:
+    session = ProjectionSession()
+    frames: list[QImage] = []
+    content_factory(
+        session, _FontManager(), frames.append, lambda: ("", "", ""),
+        media_epoch_sink=lambda _epoch: None, width=320, height=180,
+    )
+
+    session.set_state({"type": "timer", "remaining": 90, "total": 120})
+    early = frames[-1]
+    session.update_state(remaining=40)
+    late = frames[-1]
+
+    def has_blue_arc(frame: QImage, rows: range) -> bool:
+        colors = (frame.pixelColor(frame.width() // 2, y) for y in rows)
+        return any(color.blue() - color.red() > 100 for color in colors)
+
+    upper_edge = range(0, early.height() // 4)
+    lower_edge = range(early.height() * 3 // 4, early.height())
+    assert has_blue_arc(early, upper_edge)
+    assert has_blue_arc(late, upper_edge)
+    assert has_blue_arc(early, lower_edge)
+    assert not has_blue_arc(late, lower_edge)
+
+
+@pytest.mark.parametrize("presentation", list(MediaCountdownPresentation))
+def test_idle_media_change_does_not_refresh_active_timer(content_factory, presentation):
+    session = ProjectionSession()
+    frames: list[QImage] = []
+    controller = content_factory(
+        session, _FontManager(), frames.append, lambda: ("", "", ""),
+        media_epoch_sink=lambda _epoch: None, width=320, height=180,
+    )
+    session.set_state({
+        "type": "timer", "remaining": 90, "total": 120, "presentation": presentation.value,
+    })
+    initial = frames[-1]
+    count = len(frames)
+
+    session.set_idle_media_path("idle.mp4")
+
+    assert len(frames) == count
+    controller.refresh()
+    assert len(frames) == count + 1
+    assert frames[-1] == initial
+    session.update_state(remaining=60)
+    assert len(frames) == count + 2
+    assert frames[-1] != initial
 
 
 def test_program_content_unsubscribes_on_close(content_factory) -> None:

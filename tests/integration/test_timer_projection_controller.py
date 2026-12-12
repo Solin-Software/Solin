@@ -2,11 +2,13 @@ from unittest.mock import Mock
 
 from PySide6.QtCore import QDateTime
 
+from solin.controllers import timer_projection_controller
 from solin.controllers.timer_projection_controller import (
     TimerProjectionContext,
     TimerProjectionController,
     TimerProjectionHandlers,
 )
+from solin.core.foundation.time_utils import ceil_remaining_seconds
 from solin.core.projection.application import ProjectionSession
 from solin.core.timer.models import MediaCountdownPresentation
 
@@ -31,8 +33,8 @@ class _ProjectionBarStub:
     def __init__(self):
         self.timers = []
 
-    def activate_timer(self, target_dt, presentation):
-        self.timers.append((target_dt, presentation))
+    def activate_timer(self, target_dt, presentation, *, remaining, total):
+        self.timers.append((target_dt, presentation, remaining, total))
 
 class _ProjectionIntegrationsStub:
     def __init__(self):
@@ -120,11 +122,15 @@ def _controller(window):
     )
 
 
-def test_start_timer_stops_active_sources_and_broadcasts_timer():
+def test_start_timer_stops_active_sources_and_broadcasts_timer(monkeypatch):
     window = _WindowStub()
     controller = _controller(window)
-    controller._remaining_seconds = lambda _target_dt: 42
-    target_dt = QDateTime.currentDateTime().addSecs(60)
+    now = QDateTime.currentDateTime()
+    target_dt = now.addMSecs(15_500)
+    monkeypatch.setattr(
+        timer_projection_controller, "ceil_remaining_seconds",
+        lambda target: ceil_remaining_seconds(target, now),
+    )
 
     controller.start_timer(target_dt, MediaCountdownPresentation.YEARLY_TEXT.value)
 
@@ -134,17 +140,18 @@ def test_start_timer_stops_active_sources_and_broadcasts_timer():
     assert window._ndi_service.stopped == 1
     window.projection_playback.reset_projection.assert_called_once_with()
     assert window.proj_bar.timers == [
-        (target_dt, MediaCountdownPresentation.YEARLY_TEXT)
+        (target_dt, MediaCountdownPresentation.YEARLY_TEXT, 16, 16)
     ]
     assert [projection_window.timers for projection_window in window.windows] == [
-        [(42, 42, MediaCountdownPresentation.YEARLY_TEXT)],
-        [(42, 42, MediaCountdownPresentation.YEARLY_TEXT)],
+        [(16, 16, MediaCountdownPresentation.YEARLY_TEXT)],
+        [(16, 16, MediaCountdownPresentation.YEARLY_TEXT)],
     ]
     assert window.projection_session.state == {
         "type": "timer",
         "title": "Timer",
         "target_dt": target_dt,
-        "total": 42,
+        "remaining": 16,
+        "total": 16,
         "presentation": MediaCountdownPresentation.YEARLY_TEXT.value,
         "origin": "manual",
     }
@@ -170,12 +177,12 @@ def test_timer_projection_is_rejected_without_side_effects_when_locked():
     window.projection_playback.reset_projection.assert_not_called()
 
 
-def test_automatic_timer_revalidates_policy_and_records_occurrence_origin():
+def test_automatic_timer_revalidates_policy_and_records_occurrence_origin(monkeypatch):
     window = _WindowStub()
     window.projection_session.set_tab_projection_active(False)
     window.projection_session.reset_state()
     controller = _controller(window)
-    controller._remaining_seconds = lambda _target_dt: 300
+    monkeypatch.setattr(timer_projection_controller, "ceil_remaining_seconds", lambda _target: 300)
     target_dt = QDateTime.currentDateTime().addSecs(300)
 
     started = controller.start_automatic_timer(
@@ -190,6 +197,7 @@ def test_automatic_timer_revalidates_policy_and_records_occurrence_origin():
         "type": "timer",
         "title": "Timer",
         "target_dt": target_dt,
+        "remaining": 300,
         "total": 300,
         "presentation": MediaCountdownPresentation.CIRCULAR.value,
         "origin": "automatic_countdown",

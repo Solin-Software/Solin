@@ -1040,6 +1040,16 @@ def test_fixed_media_countdown_keeps_its_initial_field_shape(
     assert format_fixed_countdown(remaining, total) == expected
 
 
+@pytest.mark.parametrize(
+    ("remaining", "expected"),
+    [(-1, "00:00"), (3599, "59:59"), (3600, "01:00:00"), (360_001, "100:00:01")],
+)
+def test_circular_countdown_drops_the_hour_field_below_one_hour(remaining, expected):
+    from solin.core.timer.render import format_circular_countdown
+
+    assert format_circular_countdown(remaining) == expected
+
+
 def test_media_countdown_presentation_order_matches_the_qml_selector():
     from solin.core.timer.models import (
         MEDIA_COUNTDOWN_PRESENTATION_OPTIONS,

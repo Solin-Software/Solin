@@ -303,6 +303,7 @@ def test_restore_state_to_window_applies_visual_states():
         {
             "type": "timer",
             "target_dt": QDateTime.currentDateTime().addSecs(60),
+            "remaining": 42,
             "total": 120,
             "presentation": MediaCountdownPresentation.YEARLY_TEXT.value,
         }
@@ -311,10 +312,7 @@ def test_restore_state_to_window_applies_visual_states():
 
     assert win.video_started is True
     assert win.images == [b"image"]
-    assert win.timers and win.timers[0][1:] == (
-        120,
-        MediaCountdownPresentation.YEARLY_TEXT,
-    )
+    assert win.timers == [(42, 120, MediaCountdownPresentation.YEARLY_TEXT)]
 
 
 def test_on_monitor_manager_requested_populates_active_screens(monkeypatch):
@@ -414,11 +412,14 @@ def test_normalize_expired_state_collapses_dead_timer():
     assert window._projection_integrations.obs_syncs == [False]
 
 
-def test_normalize_expired_state_keeps_live_timer():
+def test_normalize_expired_state_keeps_live_timer_in_its_final_second(monkeypatch):
     window = _WindowStub()
+    now = QDateTime.fromString("2026-06-08T19:30:00", "yyyy-MM-ddTHH:mm:ss")
+    monkeypatch.setattr(projection_controller.QDateTime, "currentDateTime", lambda: now)
     state = {
         "type": "timer",
-        "target_dt": QDateTime.currentDateTime().addSecs(120),
+        "target_dt": now.addMSecs(500),
+        "remaining": 1,
         "total": 120,
     }
     window.projection_session.set_state(state)

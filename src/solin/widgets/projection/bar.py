@@ -45,7 +45,7 @@ from solin.core.projection.aspect_ratio import (
 )
 from solin.core.projection.image_framing import ImageTransform
 from solin.core.timer.models import MediaCountdownPresentation
-from solin.core.timer.render import format_fixed_countdown
+from solin.core.timer.render import format_circular_countdown, format_fixed_countdown
 from solin.styles.icons import (
     ICON_ADD_TO_PLAYLIST,
     ICON_CAST,
@@ -1325,6 +1325,9 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self,
         target_dt: QDateTime,
         presentation: MediaCountdownPresentation,
+        *,
+        remaining: int,
+        total: int,
     ) -> None:
         self._ensure_overlay_ready()
         self._collapse()
@@ -1334,10 +1337,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._playback_recovering = False
         self._sync_app_fullscreen_availability()
         self._timer_target = target_dt
-        remaining = ceil_remaining_seconds(target_dt)
-        self._timer_total_secs = max(1, remaining)
-
-        self.timer_updated.emit(remaining, self._timer_total_secs)
+        self._timer_total_secs = total
 
         self.thumb_label.setPixmap(make_icon(ICON_NAV_TIMER, 18, PALETTE.accent).pixmap(18, 18))
         target_str = target_dt.time().toString("HH:mm")
@@ -1664,14 +1664,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         if self._timer_presentation is MediaCountdownPresentation.YEARLY_TEXT:
             text = format_fixed_countdown(remaining, self._timer_total_secs)
         else:
-            remaining = max(0, remaining)
-            hours, remainder = divmod(remaining, 3600)
-            minutes, seconds = divmod(remainder, 60)
-            text = (
-                f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-                if hours
-                else f"{minutes:02d}:{seconds:02d}"
-            )
+            text = format_circular_countdown(remaining)
         self.timer_countdown_label.setText(text)
 
     def _on_timer_tick(self):

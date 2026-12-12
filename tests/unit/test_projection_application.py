@@ -68,13 +68,17 @@ def test_projection_session_notifies_observers_in_subscription_order() -> None:
     session = ProjectionSession()
     notifications: list[str] = []
 
-    session.subscribe(lambda: notifications.append("content"))
+    session.subscribe(lambda: notifications.append("content"), state_only=True)
     session.subscribe(lambda: notifications.append("scenes"))
     session.subscribe(lambda: notifications.append("surfaces"))
 
     session.set_state({"type": "image"})
 
     assert notifications == ["content", "scenes", "surfaces"]
+
+    notifications.clear()
+    session.set_idle_media_path("idle.png")
+    assert notifications == ["scenes", "surfaces"]
 
 
 def test_projection_session_identity_excludes_incremental_state_updates() -> None:
