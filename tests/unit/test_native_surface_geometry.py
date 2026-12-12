@@ -120,3 +120,34 @@ def test_the_input_overlay_still_tracks_the_surface(shown_surface) -> None:
     overlay = surface.input_overlay
     assert overlay is not None
     assert overlay.size() == surface.size()
+
+
+def test_disposing_surface_cancels_deferred_input_setup(monkeypatch):
+    from unittest.mock import Mock
+
+    host = QWidget()
+    surface = NativeVideoSurface(host)
+    surface.set_input_target(host)
+    setup = Mock()
+    monkeypatch.setattr(surface.input_overlay, "_enable_native_hit_testing", setup)
+    surface.show()
+    host.show()
+    host.deleteLater()
+    QCoreApplication.sendPostedEvents(host, QEvent.Type.DeferredDelete)
+    QCoreApplication.processEvents()
+    setup.assert_not_called()
+
+
+def test_scale_change_without_move_refreshes_the_target(shown_surface, monkeypatch):
+    from solin.core.scenes.model import BusId
+
+    _host, surface = shown_surface
+    targets = []
+    surface.geometry_changed.connect(
+        lambda: targets.append(surface.window_target("media-window-0", BusId.MEDIA_WINDOWS))
+    )
+    monkeypatch.setattr(surface, "devicePixelRatioF", lambda: 1.5)
+    QCoreApplication.sendEvent(surface, QEvent(QEvent.Type.DevicePixelRatioChange))
+    QTest.qWait(_SETTLE_MS)
+    assert len(targets) == 1
+    assert targets[0].device_pixel_ratio == 1.5

@@ -6,7 +6,6 @@ import sys
 from itertools import pairwise
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
-from weakref import WeakSet
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QThread, Signal
 from PySide6.QtTest import QSignalSpy, QTest
@@ -15,6 +14,8 @@ import pytest
 import shiboken6
 
 from solin.controllers.cocoa_surface_presenter import CocoaSurfacePresenterController
+from solin.core.projection.application import ProjectionSession
+from tests.fixtures.output_surfaces import SurfaceRuntime, start_routing
 
 
 def test_offscreen_window_id_is_never_passed_as_a_cocoa_view(monkeypatch, native):
@@ -249,6 +250,25 @@ def test_remote_disconnection_replaces_the_endpoint_once_and_ignores_late_report
     assert not controller.recover_disconnection(previous)
     assert len(native.created) == 2
     native.created[1].close.assert_not_called()
+
+
+def test_disconnect_while_hidden_replaces_the_lost_endpoint_only_after_show(surface, native, clock):
+    surface.show()
+    controller = CocoaSurfacePresenterController(surface)
+    previous = controller.endpoint
+    changed = QSignalSpy(surface.geometry_changed)
+    surface.hide()
+    controller.set_visible(False)
+    controller.recover_disconnection(previous)
+    clock.advance(10)
+    assert len(native.created) == 1
+    assert not any(timer.isActive() for timer in clock.timers)
+    surface.show()
+    controller.set_visible(True)
+    clock.advance(0)
+    assert len(native.created) == 2 and changed.count() == 1
+    assert controller.endpoint != previous
+    assert not controller.recover_disconnection(previous)
 
 
 def test_delivered_frames_renew_the_budget_after_temporary_failure(surface, native, clock):
@@ -633,7 +653,6 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
     native,
     exhausted,
 ):
-    import solin.main_window as main_window
     from solin.widgets.projection.native_surface import NativeVideoSurface
 
     surface = NativeVideoSurface()
@@ -646,7 +665,6 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
         "surface_endpoint",
         property(lambda self: self._cocoa_presenter.endpoint),
     )
-    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
     native.factory.side_effect = RuntimeError("native allocation failed")
     if exhausted:
         monkeypatch.setattr(controller, "_RETRY_DELAYS_MS", (1, 1, 1))
@@ -666,38 +684,16 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
             surface.setVisible(active)
 
     window.set_native_output_active = set_native_active
-    host = SimpleNamespace(
-        _native_window_output_suppressed=False,
-        _native_scene_graph_ready=None,
-        _failed_projection_surfaces=WeakSet(),
-        _geometry_watched_surfaces=[],
-        projection_session=SimpleNamespace(
-            state={"type": "video", "is_audio": False},
-            projection_windows=(window,),
-            all_windows=lambda: (window,),
-        ),
-        scene_runtime=SimpleNamespace(native_window_routing_ready=True, set_window_targets=Mock()),
-        _projection_targets=SimpleNamespace(restore_state_to_window=Mock()),
-        notifications=Mock(),
-        tr=lambda value: value,
-    )
-    host._reconcile_native_scene_surfaces = Mock(
-        side_effect=lambda: main_window.MainWindow._reconcile_native_scene_surfaces(host),
-    )
-    host._watch_surface_geometry = lambda surface: main_window.MainWindow._watch_surface_geometry(
-        host,
-        surface,
-    )
-    host._native_window_target = lambda surface, target_id, bus_id: (
-        main_window.MainWindow._native_window_target(host, surface, target_id, bus_id)
-    )
-    host._reconcile_native_scene_surfaces()
+    session = ProjectionSession()
+    session.projection_windows.append(window)
+    runtime = SurfaceRuntime()
+    notifications, restore = Mock(), Mock()
+    start_routing(request, runtime, session, notifications=notifications, restore=restore)
     QTest.qWait(250)
 
-    host._reconcile_native_scene_surfaces.assert_called_once()
-    host.notifications.error.assert_called_once()
-    host._projection_targets.restore_state_to_window.assert_called_once_with(window)
-    host.scene_runtime.set_window_targets.assert_called_once_with(())
+    notifications.error.assert_called_once()
+    restore.assert_called_once_with(window)
+    assert runtime.updates == [()]
     assert not surface.isVisible()
     assert not surface._geometry_timer.isActive()
     assert not controller._timer.isActive()
@@ -708,11 +704,9 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
 def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
     monkeypatch, request, native, clock,
 ):
-    import solin.main_window as main_window
     from solin.core.scenes.model import BusId
     from solin.widgets.projection.native_surface import NativeVideoSurface
 
-    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
     monkeypatch.setattr(
         NativeVideoSurface, "surface_endpoint", property(lambda self: self._cocoa_presenter.endpoint),
     )
@@ -730,35 +724,12 @@ def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
             self.native_output_active = active
             self.native_video_surface.setVisible(active)
 
-    class Runtime:
-        native_window_routing_ready = True
-
-        def set_window_targets(self, targets):
-            self.targets = targets
-
-    class Host(SimpleNamespace):
-        _reconcile_native_scene_surfaces = main_window.MainWindow._reconcile_native_scene_surfaces
-        _watch_surface_geometry = main_window.MainWindow._watch_surface_geometry
-        _native_window_target = main_window.MainWindow._native_window_target
-
     physical, healthy, floating = (Projection() for _ in range(3))
-    runtime = Runtime()
-    host = Host(
-        _native_window_output_suppressed=False,
-        _native_scene_graph_ready=None,
-        _failed_projection_surfaces=WeakSet(),
-        _geometry_watched_surfaces=[],
-        projection_session=SimpleNamespace(
-            state={"type": "video", "is_audio": False},
-            projection_windows=(physical, healthy),
-            all_windows=lambda: (physical, healthy, floating),
-        ),
-        scene_runtime=runtime,
-        _projection_targets=SimpleNamespace(restore_state_to_window=Mock()),
-        notifications=Mock(),
-        tr=lambda value: value,
-    )
-    host._reconcile_native_scene_surfaces()
+    session = ProjectionSession()
+    session.projection_windows.extend((physical, healthy))
+    session.floating_preview_window = floating
+    runtime = SurfaceRuntime()
+    coordinator = start_routing(request, runtime, session)
     physical_target, healthy_target, floating_target = runtime.targets
     healthy_presenter = native.created[1]
     failed_handles = tuple(window.native_video_surface.native_handle for window in (physical, floating))
@@ -771,7 +742,7 @@ def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
 
     native.factory.side_effect = create_while_unavailable
     for target in (physical_target, floating_target):
-        main_window.MainWindow._on_native_window_target_failed(host, target)
+        runtime.window_target_failed.emit(target)
     clock.advance(5.25)
     assert runtime.targets == (healthy_target,)
     assert not physical.native_output_active and not floating.native_output_active
@@ -779,16 +750,16 @@ def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
 
     native.factory.side_effect = create
     exhausted_calls = native.factory.call_count
-    host._reconcile_native_scene_surfaces()
+    coordinator.reconcile()
     assert runtime.targets == (healthy_target,)
     runtime.native_window_routing_ready = False
-    main_window.MainWindow._on_native_scene_engine_ready_changed(host, False)
-    main_window.MainWindow._on_native_scene_engine_ready_changed(host, True)
+    runtime.engine_ready_changed.emit(False)
+    runtime.engine_ready_changed.emit(True)
     assert runtime.targets == ()
     assert native.factory.call_count == exhausted_calls
 
     runtime.native_window_routing_ready = True
-    host._reconcile_native_scene_surfaces()
+    coordinator.reconcile()
 
     new_physical, retained, new_floating = runtime.targets
     assert retained.surface_endpoint == healthy_target.surface_endpoint

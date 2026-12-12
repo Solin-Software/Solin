@@ -693,3 +693,15 @@ def test_audio_cover_feeds_queue_even_after_previous_attempt():
     ProjectionAudioMixin.set_cover_art(host, cover)
 
     assert host._thumb_queue.covers == [(0, cover)]
+
+
+def test_canvas_change_before_player_preparation_preserves_lazy_surface(projection_controls):
+    bar = projection_controls.bar
+    bar.set_video_canvas_aspect(4 / 3)
+    assert bar.overlay is None
+    bar._ensure_overlay_ready()
+    preview = bar.video_preview
+    assert preview.native_surface is None
+    preview.resize(1200, 600)
+    preview.set_native_output_active(True)
+    assert preview.native_surface.size().width() == 800

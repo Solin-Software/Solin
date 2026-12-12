@@ -7,11 +7,10 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QUrl, Slot
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QUrl, Slot
 from PySide6.QtGui import (
     QCursor,
     QDesktopServices,
-    QGuiApplication,
     QHideEvent,
     QImage,
     QShowEvent,
@@ -24,6 +23,7 @@ from solin.controllers.program_recording_controller import ProgramRecordingContr
 from solin.core.foundation.exception_logging import log_ignored_exception
 from solin.core.scenes.engine import OutputWindowTarget
 from solin.core.scenes.model import BusId
+from solin.widgets.projection.native_surface import NativeVideoSurface, native_routing_supported
 from solin.styles import icons
 from solin.styles.theme import PALETTE
 from solin.ui.helpers import QmlPointerCursorState
@@ -75,7 +75,7 @@ def native_editor_preview_enabled() -> bool:
     flag = os.environ.get(_NATIVE_EDITOR_PREVIEW_ENV, "").strip().lower()
     if flag not in ("1", "true", "on", "yes"):
         return False
-    return QGuiApplication.platformName() in ("xcb", "windows", "cocoa")
+    return native_routing_supported()
 
 
 class ScenesEditorWidget(QWidget):
@@ -163,16 +163,14 @@ class ScenesEditorWidget(QWidget):
         # Experimental direct-GPU preview: a native surface pinned over the QML
         # canvas frame, into which the sidecar renders the selected scene directly.
         self._controller = controller
-        self._preview_surface: Any | None = None
+        self._preview_surface: NativeVideoSurface | None = None
         self._native_preview_graph_ready = False
         self._native_preview_failed = False
         self._preview_canvas_rect = QRect()
         self._preview_scene_id = str(getattr(controller, "preview_scene_id", "") or "")
         if native_editor_preview_enabled() and hasattr(controller, "set_editor_preview_target"):
-            from solin.widgets.projection.native_surface import NativeVideoSurface
-
             self._preview_surface = NativeVideoSurface(self)
-            self._preview_surface.geometry_changed.connect(self._update_preview_target)
+            self._preview_surface.geometry_changed.connect(self._reconcile_preview_surface)
             self.bridge.canvasRectChanged.connect(self._on_preview_canvas_rect)
             controller.window_target_failed.connect(self._on_preview_target_failed)
             controller.operational_state_changed.connect(self._on_preview_runtime_changed)
@@ -257,38 +255,20 @@ class ScenesEditorWidget(QWidget):
             surface.raise_()  # above the QML content
         else:
             surface.hide()
-        self._update_preview_target()
-
-    def _update_preview_target(self) -> None:
-        surface = self._preview_surface
-        if surface is None:
-            return
         if not surface.isVisible():
             self._controller.set_editor_preview_target(None)
             return
-        rect = self._preview_canvas_rect
-        origin = surface.mapToGlobal(QPoint(0, 0))
-        screen = surface.screen() or QApplication.primaryScreen()
         try:
-            endpoint = surface.surface_endpoint
-        except (OSError, RuntimeError):
+            target = surface.window_target(
+                _NATIVE_EDITOR_PREVIEW_TARGET_ID, BusId.MEDIA_WINDOWS,
+                scene_id=self._preview_scene_id, size=self._preview_canvas_rect.size(),
+            )
+        except (OSError, RuntimeError, ValueError):
             log_ignored_exception(__name__, "Could not create native editor preview presenter")
             surface.hide()
             self._controller.set_editor_preview_target(None)
             return
-        self._controller.set_editor_preview_target(OutputWindowTarget(
-            bus_id=BusId.MEDIA_WINDOWS,
-            target_id=_NATIVE_EDITOR_PREVIEW_TARGET_ID,
-            screen_id=(screen.name() or "primary") if screen is not None else "primary",
-            native_handle=0 if endpoint else surface.native_handle,
-            surface_endpoint=endpoint,
-            x=origin.x(),
-            y=origin.y(),
-            width=max(1, rect.width()),
-            height=max(1, rect.height()),
-            device_pixel_ratio=surface.devicePixelRatioF(),
-            scene_id=self._preview_scene_id,
-        ))
+        self._controller.set_editor_preview_target(target)
 
     @Slot(object)
     def _on_preview_target_failed(self, target: OutputWindowTarget) -> None:

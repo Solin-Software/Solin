@@ -83,11 +83,15 @@ class CocoaSurfacePresenterController(QObject):
 
     def recover_disconnection(self, endpoint: str) -> bool:
         """Enter the existing bounded recovery path for a lost producer connection."""
-        if not self._visible or endpoint != self._endpoint:
+        if not endpoint or endpoint != self._endpoint:
             return False
+        # Retire a disconnected presenter even while hidden. set_visible resumes
+        # the existing recovery path without polling or retrying a hidden view.
         if self._presenter is not None:
             self._record_failure()
-        return self._retry_timer.isActive()
+        return self._retry_timer.isActive() or (
+            not self._visible and 0 < self._failures <= len(self._RETRY_DELAYS_MS)
+        )
 
     def renew_recovery_budget(self, *, exhausted_only: bool = False) -> None:
         """Start a fresh recovery session on an explicit lifecycle edge."""

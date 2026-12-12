@@ -335,6 +335,28 @@ def test_native_editor_allocation_failure_keeps_image_preview_and_allows_recover
     assert target is not None and target.surface_endpoint.endswith("editor-recovered")
 
 
+def test_native_editor_recovers_from_invalid_handle(native_editor_factory, tmp_path, monkeypatch):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    handle = 0
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda _: ""))
+    monkeypatch.setattr(NativeVideoSurface, "native_handle", property(lambda _: handle))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
+    widget.resize(1280, 760)
+    widget.show()
+    widget._on_preview_canvas_rect(30, 40, 640, 360)
+    widget._on_preview_scene(CAMERA_SCENE_ID)
+    QTest.qWait(180)
+    surface = widget._preview_surface
+    assert controller._editor_preview_target is None and surface.isHidden()
+
+    handle = 42
+    QApplication.sendEvent(surface, QEvent(QEvent.Type.WinIdChange))
+    assert _wait_until(lambda: controller._editor_preview_target is not None)
+    assert controller._editor_preview_target.native_handle == handle
+    assert surface.isVisible()
+
+
 def test_native_editor_recovers_when_reopened(native_editor_factory, tmp_path, monkeypatch):
     from solin.widgets.projection.native_surface import NativeVideoSurface
 
