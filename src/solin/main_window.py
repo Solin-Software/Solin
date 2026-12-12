@@ -982,7 +982,7 @@ class MainWindow(QWidget):
             ProjectionStopHandlers(
                 has_browser_tab_projection=self._navigation.has_browser_tab_projection,
                 stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
-                update_projection_status=(self._projection_integrations.update_status),
+                integrations=self._projection_integrations,
                 set_obs_stream_active=lambda active: self._live_integrations.set_obs_stream_active(
                     active
                 ),

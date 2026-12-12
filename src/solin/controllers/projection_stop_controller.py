@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from ..core.projection.application import ProjectionSession
 from .projection_playback_operations import ProjectionPlaybackOperations
@@ -23,13 +23,22 @@ class ProjectionStopContext:
     projection_windows: Callable[[], list[Any]]
 
 
+class ProjectionStopIntegrations(Protocol):
+    @property
+    def share_stop_pending(self) -> bool: ...
+
+    def retry_pending_share_stop(self) -> None: ...
+
+    def update_status(self, active: bool, *, sync_obs: bool) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ProjectionStopHandlers:
     """Shell actions affected by stopping projection."""
 
     has_browser_tab_projection: Callable[[], bool]
     stop_browser_tab_projection: Callable[[], None]
-    update_projection_status: Callable[..., None]
+    integrations: ProjectionStopIntegrations
     set_obs_stream_active: Callable[[bool], None]
 
 
@@ -55,19 +64,25 @@ class ProjectionStopController:
             stop_ndi_later_for_obs=False,
         )
 
+    def stop_published_projection(self) -> bool:
+        """Stop published media or retry only an unsubmitted share stop while idle."""
+        if self._session.state_type != "idle":
+            return self._stop()
+        integrations = self._handlers.integrations
+        if integrations.share_stop_pending and not self.can_stop_projection():
+            integrations.retry_pending_share_stop()
+        return not integrations.share_stop_pending
+
     def stop_projection(self) -> None:
-        self._stop(
-            tolerate_navigation_errors=True,
-            stop_ndi_later_for_obs=True,
-        )
+        self._stop()
 
     def _stop(
         self,
         *,
-        tolerate_navigation_errors: bool,
-        stop_ndi_later_for_obs: bool,
-    ) -> None:
-        """Retire only the session that owned the outputs when stop began."""
+        tolerate_navigation_errors: bool = True,
+        stop_ndi_later_for_obs: bool = True,
+    ) -> bool:
+        """Retire the original session. Only an unsubmitted share stop returns False."""
         context = self._context
         session_id = self._session.session_id
         was_obs_stream = self._session.state_type == "obs_stream"
@@ -82,7 +97,7 @@ class ProjectionStopController:
 
         self._session.set_tab_projection_active(False)
         if self._session.session_id != session_id:
-            return
+            return True
         if tolerate_navigation_errors:
             cleanup("browser projection", self._handlers.stop_browser_tab_projection)
         else:
@@ -96,14 +111,17 @@ class ProjectionStopController:
             cleanup("NDI", context.ndi_service.stop)
 
         if self._session.session_id != session_id:
-            return
+            return True
         for window in context.projection_windows():
             cleanup("projection window", window.clear)
         cleanup("projection bar", context.projection_bar.deactivate)
         cleanup(
             "projection integrations",
-            lambda: self._handlers.update_projection_status(False, sync_obs=not was_obs_stream),
+            lambda: self._handlers.integrations.update_status(False, sync_obs=not was_obs_stream),
         )
+        # Publishing idle can start another share synchronously.
+        submitted = not self._handlers.integrations.share_stop_pending
         cleanup("OBS indicator", lambda: self._handlers.set_obs_stream_active(False))
         if self._session.session_id == session_id:
             self._session.reset_state()
+        return submitted

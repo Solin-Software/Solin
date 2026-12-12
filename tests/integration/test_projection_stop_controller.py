@@ -49,6 +49,7 @@ class _ProjectionBarStub:
 class _ProjectionIntegrationsStub:
     def __init__(self):
         self.statuses = []
+        self.share_stop_pending = False
 
     def update_status(self, *args, **kwargs):
         self.statuses.append((args, kwargs))
@@ -122,9 +123,7 @@ def _controller(window):
             stop_browser_tab_projection=(
                 window._navigation.stop_browser_tab_projection
             ),
-            update_projection_status=(
-                window._projection_integrations.update_status
-            ),
+            integrations=window._projection_integrations,
             set_obs_stream_active=window._live_integrations.set_obs_stream_active,
         ),
     )
