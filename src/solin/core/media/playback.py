@@ -334,14 +334,11 @@ class MediaController(QObject):
             return
         # Publish a coherent sample to duration and position listeners.
         engine_state = state.state
-        if (
-            engine_state is MediaPlaybackState.ERROR
-            and self._engine_state is not MediaPlaybackState.ERROR
-            and self._engine_source_leased
-        ):
-            self._close_engine_source(state.source_id)
         state_changed = engine_state != self._engine_state
+        entered_error = state_changed and engine_state is MediaPlaybackState.ERROR
         self._engine_state = engine_state
+        if entered_error and self._engine_source_leased:
+            self._close_engine_source(state.source_id)
         self._engine_audio_silent = state.audio_silent
         self._engine_position_ms = max(0, int(state.position_ms))
         if engine_state == MediaPlaybackState.PLAYING:
@@ -367,7 +364,7 @@ class MediaController(QObject):
             self._engine_media_ended_emitted = True
             self._session.mark_media_ended()
             self.media_ended.emit()
-        if state.error_code:
+        if entered_error and state.error_code and state.source_id == self._engine_source_id:
             self.error_occurred.emit(state.error_code)
 
     def _apply_engine_open_result(self, source_id: str, completion: Future[SceneEngineAck]) -> None:

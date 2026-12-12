@@ -26,8 +26,10 @@ def _assert_finite_starvation(*, contract: str) -> None:
 
     with _native_media() as (_runtime, media, path), ExitStack() as resources:
         stall_after, stalled, release = Event(), Event(), Event()
+        abort = Event()
         url = resources.enter_context(serve_clip(
             path, stall_after=stall_after, stalled=stalled, release_read=release,
+            abort_requests=abort,
         ))
         resources.callback(media.close)
         resources.callback(release.set)
@@ -74,6 +76,22 @@ def _assert_finite_starvation(*, contract: str) -> None:
             "max_poll_interval_s": max_poll_interval,
         }
         frozen_at = media.position_ms
+        if contract == "stop_offline_then_play":
+            source = media.source
+            abort.set()
+            media.stop()
+            assert _wait_for(lambda: media.state == STATE_STOPPED and media.duration_ms == 0), (
+                _observation(media)
+            )
+            stall_after.clear()
+            abort.clear()
+            release.set()
+            media.play()
+            assert media.source is source
+            assert _wait_for(lambda: media.state == STATE_PLAYING and media.position_ms >= 500), (
+                _observation(media)
+            )
+            return
         if contract in {"stop", "stop_restart", "stop_replay"}:
             media.stop()
             assert _wait_for(lambda: media.state == STATE_STOPPED), _observation(media)
@@ -115,7 +133,9 @@ def _assert_finite_starvation(*, contract: str) -> None:
         assert media.state == STATE_PLAYING, _observation(media)
 
 
-@pytest.mark.parametrize("contract", ["state", "clock", "pause", "stop", "stop_restart", "stop_replay"])
+@pytest.mark.parametrize("contract", [
+    "state", "clock", "pause", "stop", "stop_restart", "stop_replay", "stop_offline_then_play",
+])
 def test_finite_http_starvation_reports_buffering_and_preserves_media_time(contract):
     result = subprocess.run(
         [sys.executable, "-B", "-X", "faulthandler", "-m",

@@ -17,7 +17,7 @@ import time
 from collections.abc import Iterator, Mapping
 from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Protocol, cast
@@ -58,6 +58,7 @@ from solin.core.scenes.engine import (
     remote_scene_preview_atlas_height,
 )
 from solin.core.scenes.media_control import (
+    MEDIA_PLAYBACK_FAILED,
     MEDIA_SLOT_BACKGROUND,
     ContentSourceKind,
     MediaPlaybackNativeState,
@@ -421,6 +422,8 @@ class _MediaOpen:
     source_id: str
     slot: int
     analysis: set[Future[TerminalSilence | None]] = field(default_factory=set)
+    last_sample: MediaPlaybackNativeState | None = None
+    pause_requested: bool = False
 
     def register_analysis(self, future: Future[TerminalSilence | None]) -> None:
         self.analysis = {pending for pending in self.analysis if not pending.done()}
@@ -1373,6 +1376,7 @@ class LibobsSidecarEngine:
                 is_local_file=is_local,
                 volume_percent=volume,
                 speed_percent=speed,
+                start_offset_ms=trim_start if not slot else 0,
                 monitor_audio_activity=not slot and monitor_audio_activity,
                 source_created=lambda source: self._observe_media_destruction(source, opening),
                 on_terminal_analysis=opening.register_analysis if not slot else None,
@@ -1395,8 +1399,6 @@ class LibobsSidecarEngine:
                 self._media_trim_start_ms = trim_start
                 self._media_trim_end_from_ms = trim_end  # from the end
                 self._media_trim_ended = False
-                if trim_start:
-                    media.seek(trim_start)
                 if epoch is not None and (epoch == self._requested_video_epoch or self._media_preview_bindings):
                     media.require_video_frame()
         if retired_opening is not None:
@@ -1439,24 +1441,31 @@ class LibobsSidecarEngine:
                     return _ack(request, applied=False, error_code="invalid_media_source_id",
                                 error_message=str(exc))
         position_ms = max(0, _payload_int(payload, "position_ms"))
-        trim_start = self._media_trim_start_ms if not slot else 0
         retired_opening = None
         with self._media_lock:
+            trim_start = self._media_trim_start_ms if not slot else 0
+            opening = self._media_opens.get(slot)
+            if opening is not None and action in ("play", "pause", "stop", "restart"):
+                opening.pause_requested = action == "pause"
             if action == "play":
                 if not slot and media.state in (STATE_ENDED, STATE_STOPPED):
                     self._media_readiness_revision += 1
                 media.play()
             elif action == "pause":
                 media.pause()
+                if not slot:
+                    self._media_trim_ended = False
             elif action == "stop":
                 media.stop()
+                if not slot:
+                    self._media_trim_ended = False
             elif action == "restart":
-                media.restart()
+                media.restart(wait_for_presentation=not slot and bool(
+                    trim_start or self._media_trim_end_from_ms
+                ))
                 if not slot:
                     self._media_readiness_revision += 1
                     self._media_trim_ended = False
-                    if trim_start:
-                        media.seek(trim_start)
             elif action == "seek":
                 media.seek(position_ms + trim_start)  # trim-relative → absolute
                 if not slot:
@@ -1684,15 +1693,35 @@ class LibobsSidecarEngine:
         relative to the trim window and the trim end is enforced by pausing and
         reporting ENDED. The background slot (1) has no trim and is reported raw.
         """
-        from solin.core.scenes.libobs_media_source import STATE_ENDED, STATE_PLAYING
+        from solin.core.scenes.libobs_media_source import (
+            STATE_ENDED, STATE_ERROR, STATE_PAUSED, STATE_PLAYING, STATE_STOPPED,
+        )
 
         with self._media_lock:
             media = self._media_for_slot(slot)
             if media is None or media.source is None:
                 return None
             media.apply_startup_transport()
+            native_state = media.state
+            state = native_state
+            opening = self._media_opens[slot]
+            restart_presented = media.sample_restart_presentation(native_state, pause_requested=opening.pause_requested)
+            if restart_presented is False:
+                # Retain the transport state and playhead until a new pass presents.
+                # Only an explicit Pause can expose PAUSED while the reset is pending.
+                previous = opening.last_sample
+                if (
+                    previous is not None and native_state == STATE_PAUSED
+                    and opening.pause_requested and previous.state is not MediaPlaybackState.PAUSED
+                ):
+                    previous = replace(previous, state=MediaPlaybackState.PAUSED, audio_silent=False)
+                    opening.last_sample = previous
+                return previous
+            if restart_presented and native_state != STATE_PAUSED:
+                # A short pass can already be over. Publish its confirmed start
+                # before reporting its completion on the next sample.
+                state = STATE_PLAYING
             position = media.position_ms
-            state = media.state
             duration = media.duration_ms
             start = self._media_trim_start_ms if not slot else 0
             trim_from_end = self._media_trim_end_from_ms if not slot else 0
@@ -1705,29 +1734,36 @@ class LibobsSidecarEngine:
                 candidate = duration - trim_from_end
                 if candidate > start:
                     effective_end = candidate
-            if effective_end and position >= effective_end and state == STATE_PLAYING:
+            if effective_end and position >= effective_end and native_state == STATE_PLAYING:
                 media.pause()
                 self._media_trim_ended = True
-            if not slot and self._media_trim_ended:
+            if self._media_trim_ended and not slot and restart_presented is None and native_state not in (
+                STATE_ERROR, STATE_STOPPED,
+            ):
                 state = STATE_ENDED  # latched: keep reporting ENDED past the trim end
             window_end = effective_end or duration
-            opening = self._media_opens[slot]
+            # The decoder can advance past the cutoff before the sidecar samples it.
+            # Keep the published playhead inside the logical trim window.
+            window_position = min(position, effective_end) if effective_end else position
             audio_silent = False
             if not slot:
                 audio_silent = media.audio_is_silent(
                     state, position, window_start_ms=start, window_end_ms=window_end,
                     to_eof=not effective_end,
                 )
-            return MediaPlaybackNativeState(
+            snapshot = MediaPlaybackNativeState(
                 MediaPlaybackState(state),
-                max(0, position - start),
+                max(0, window_position - start),
                 max(0, window_end - start),
                 media.path,
+                error_code=MEDIA_PLAYBACK_FAILED if state == STATE_ERROR else "",
                 slot=slot,
                 audio_silent=audio_silent,
                 source_request_id=opening.request_id,
                 source_id=opening.source_id,
             )
+            opening.last_sample = snapshot
+            return snapshot
 
     def _emit_media_state_now(self, slot: int = 0) -> None:
         with self._media_event_lock:

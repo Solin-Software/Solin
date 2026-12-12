@@ -120,10 +120,10 @@ class ControlActionExecutor:
             return True
         if ref.kind in (ACTION_MEDIA_NEXT, ACTION_MEDIA_PREVIOUS):
             offset = 1 if ref.kind == ACTION_MEDIA_NEXT else -1
-            playback = targets.projection_playback
-            if not playback.can_navigate(offset):
+            target = targets.projection_playback.manual_navigation_target(offset)
+            if target is None:
                 return False
-            result = targets.media_projection.on_playlist_navigate(playback.queue.index + offset)
+            result = targets.media_projection.on_playlist_navigate(target)
             return bool(result.accepted)
         if ref.kind == ACTION_MEDIA_STOP:
             if not targets.projection_stop.can_stop_projection():

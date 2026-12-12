@@ -446,7 +446,7 @@ class _FakeMediaSource:
 
     def media_restart(self) -> None:
         self.restarts += 1
-        self.media_time = 0
+        self.media_time = self.settings.get("start_offset_ms", 0)
         self._state = 1
 
     @property
@@ -461,6 +461,7 @@ class _FakeMediaSource:
         self.settings.update(settings)
         if self.readiness is not None and (settings.get("local_file") or settings.get("input")):
             # Model the decoder's successful first native upload explicitly.
+            self.media_time = self.settings.get("start_offset_ms", 0)
             self.readiness.ready = True
             self._state = 1  # The native input update starts playback.
 
@@ -4904,8 +4905,7 @@ def test_engine_control_media_drives_transport_with_trim_offset():
     engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True,
                                           "trim_start_ms": 2000}))
     media = _media_sources(runtime)[-1]
-    assert media.media_time == 2000  # opened → seeked to trim start
-    # Model the requested trim frame arriving after the queued seek.
+    assert media.media_time == 2000  # the native decoder opens at the trim start
     media.readiness.ready = True
     engine._media_source.apply_startup_transport()
 
@@ -4916,7 +4916,7 @@ def test_engine_control_media_drives_transport_with_trim_offset():
     engine.handle(_request("control_media", {"action": "seek", "position_ms": 5000}))
     assert media.media_time == 7000  # trim-relative 5000 → absolute 5000+2000
     engine.handle(_request("control_media", {"action": "restart"}))
-    assert media.restarts == 1 and media.media_time == 2000  # restart re-seeks trim start
+    assert media.restarts == 1 and media.media_time == 2000
     engine.shutdown()
 
 
@@ -6066,12 +6066,14 @@ def test_engine_media_trim_end_latches_ended_state():
     engine.set_event_sink(lambda _e: None)
     engine.handle(_request("hello"))
     engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True,
-                                          "trim_end_ms": 20000}))
+                                          "trim_start_ms": 2000, "trim_end_ms": 57000}))
     media = _media_sources(runtime)[-1]
-    media.media_time = 40000  # at the trim end (duration 60000 - 20000)
+    media.media_time = 3300  # A late sample has already crossed the 3000 ms trim end.
     media._state = 1  # PLAYING
 
-    assert engine._sample_media().state is MediaPlaybackState.ENDED
+    ended = engine._sample_media()
+    assert ended.state is MediaPlaybackState.ENDED
+    assert ended.position_ms == ended.duration_ms == 1000
     assert media.play_pause_calls[-1] is True  # paused at the trim end
     # the source now reads PAUSED, but ENDED stays latched across ticks
     assert engine._sample_media().state is MediaPlaybackState.ENDED
@@ -6081,6 +6083,161 @@ def test_engine_media_trim_end_latches_ended_state():
     media.media_time = 0
     assert engine._sample_media().state is not MediaPlaybackState.ENDED  # latch cleared
     engine.shutdown()
+
+
+@pytest.mark.parametrize("native_eof", [False, True], ids=["trim-end", "file-end"])
+def test_engine_trim_replay_reports_a_new_pass_before_rearming_end(monkeypatch, native_eof):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+
+    runtime = _CompositingRuntime()
+    presentation_us = None
+
+    def begin_time_change():
+        nonlocal presentation_us
+        presentation_us = None
+
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: presentation_us, begin_time_change),
+        raising=False,
+    )
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    try:
+        engine.handle(_request("open_media", {
+            "path": "/c.mp4", "is_local_file": True, "trim_start_ms": 2000,
+            "trim_end_ms": 0 if native_eof else 20000,
+        }))
+        source = _media_sources(runtime)[-1]
+        end = 60000 if native_eof else 40000
+        presentation_us = end * 1000
+        source.media_time = end
+        source._state = MediaPlaybackState.ENDED if native_eof else MediaPlaybackState.PLAYING
+        assert engine._sample_media().state is MediaPlaybackState.ENDED
+
+        # The trim end's internal pause can still be visible before OBS applies
+        # the restart, and PLAYING can be acknowledged before the decoder moves.
+        monkeypatch.setattr(source, "media_restart", lambda: None)
+        pauses = len(source.play_pause_calls)
+        for turn in range(2):
+            engine.handle(_request("control_media", {"action": "restart"}))
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+            if not native_eof:
+                # A native paused snapshot at the old boundary is not an operator Pause.
+                presentation_us = end * 1000
+                assert engine._sample_media().state is MediaPlaybackState.ENDED
+                presentation_us = None
+            source._state = MediaPlaybackState.PLAYING
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+            assert len(source.play_pause_calls) == pauses + turn * (not native_eof)
+
+            # A short pass may already be over when we next sample the decoder.
+            presentation_us = end * 1000
+            source._state = MediaPlaybackState.ENDED if native_eof else MediaPlaybackState.PLAYING
+            assert engine._sample_media().state is MediaPlaybackState.PLAYING
+            assert len(source.play_pause_calls) == pauses + (turn + 1) * (not native_eof)
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("seek_mode", ["none", "paused", "playing", "pause-only"])
+def test_engine_trim_replay_retains_transport_until_presentation_or_operator_pause(monkeypatch, seek_mode):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+
+    runtime = _CompositingRuntime()
+    presentation_us = None
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: presentation_us, lambda: None),
+        raising=False,
+    )
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    try:
+        engine.handle(_request("open_media", {"path": "/c.mp4", "trim_start_ms": 2000}))
+        source = _media_sources(runtime)[-1]
+        source.media_time = 10000
+        playing = engine._sample_media()
+        assert playing.state is MediaPlaybackState.PLAYING
+
+        engine.handle(_request("control_media", {"action": "restart"}))
+        assert engine._sample_media() == playing
+        source._state = MediaPlaybackState.BUFFERING
+        assert engine._sample_media() == playing
+
+        engine.handle(_request("control_media", {"action": "pause"}))
+        paused = engine._sample_media()
+        assert paused.state is MediaPlaybackState.PAUSED
+        assert paused.position_ms == playing.position_ms
+
+        if seek_mode == "pause-only":
+            source.media_time = 2000
+            presentation_us = 2_000_000
+            restarted = engine._sample_media()
+            assert restarted.state is MediaPlaybackState.PAUSED
+            assert restarted.position_ms == 0
+            return
+
+        if seek_mode == "paused":
+            engine.handle(_request("control_media", {"action": "seek", "position_ms": 3000}))
+            assert source.media_time == 5000
+            presentation_us = 5_000_000
+            sought = engine._sample_media()
+            assert sought.state is MediaPlaybackState.PAUSED
+            assert sought.position_ms == 3000
+            return
+
+        engine.handle(_request("control_media", {"action": "play"}))
+        assert engine._sample_media() == paused
+        if seek_mode == "playing":
+            engine.handle(_request("control_media", {"action": "seek", "position_ms": 3000}))
+            assert engine._sample_media() == paused
+            presentation_us = 5_000_000
+        else:
+            presentation_us = 2_000_000
+        restarted = engine._sample_media()
+        assert restarted.state is MediaPlaybackState.PLAYING
+        assert restarted.position_ms == (3000 if seek_mode == "playing" else 0)
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("phase", ["opening", "trim-end", "replay"])
+def test_engine_reports_native_media_error_with_a_reason(monkeypatch, phase):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+
+    runtime = _CompositingRuntime()
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: None, lambda: None),
+        raising=False,
+    )
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+    try:
+        ack = _ack_from_envelope(engine.handle(_request("open_media", {
+            "path": "/c.mp4", "trim_start_ms": 2000, "trim_end_ms": 20000,
+        })))
+        assert ack.applied  # Allocation and asynchronous decode have separate outcomes.
+        source = _media_sources(runtime)[-1]
+        if phase != "opening":
+            source.media_time = 40000
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+        if phase == "replay":
+            engine.handle(_request("control_media", {"action": "restart"}))
+        source._state = MediaPlaybackState.ERROR
+        engine._emit_media_state_now()
+        event = _media_playback_event_from_envelope(events[-1]).state
+        assert event.state is MediaPlaybackState.ERROR
+        assert event.error_code == "media_playback_failed"
+    finally:
+        engine.shutdown()
 
 
 def test_engine_media_oversized_trim_end_does_not_end_early():

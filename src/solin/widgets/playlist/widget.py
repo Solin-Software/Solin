@@ -173,7 +173,7 @@ class PlaylistEditView(
     QWidget,
 ):
     back_requested = Signal()
-    project_items = Signal(list, int, str)
+    project_items = Signal(list, object, str)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
     save_temp_as_permanent = Signal(str, dict)  # name, playlist data
@@ -2199,7 +2199,7 @@ class PlaylistEditView(
 
 
 class PlaylistWidget(QWidget):
-    project_video_signal = Signal(str, str, object, str)
+    project_queue_requested = Signal(list, object, str)
     project_image_signal = Signal(bytes)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
@@ -2632,12 +2632,9 @@ class PlaylistWidget(QWidget):
         if edit_view is not None:
             edit_view.load_playlist(pl)
 
-    def _on_project_items(self, items: list, start_idx: int, order: str):
+    def _on_project_items(self, items: list, start_idx: int | None, order: str) -> None:
         if not items:
             return
-        item = items[start_idx]
-        url = item.get("url", "")
-        title = item.get("title", "")
         pl = [dict(playlist_item) for playlist_item in items]
         edit_view = self._edit_view
         source = getattr(edit_view, "_pl", None) or {}
@@ -2649,7 +2646,7 @@ class PlaylistWidget(QWidget):
             playlist_item["origin_kind"] = origin_kind
             playlist_item["origin_container_id"] = container_id
             playlist_item["origin_item_id"] = str(playlist_item.get("id") or "")
-        self.project_video_signal.emit(url, title, pl, order)
+        self.project_queue_requested.emit(pl, start_idx, order)
 
     # Public API
 

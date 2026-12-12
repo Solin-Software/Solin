@@ -279,13 +279,12 @@ def test_foreground_mode_duplicates_invalid_and_disabled_bindings(qt_object_owne
 class _Playback:
     def __init__(self):
         self.calls = []
-        self.queue = SimpleNamespace(index=2)
 
     def toggle(self):
         self.calls.append("toggle")
 
-    def can_navigate(self, offset):
-        return offset > 0
+    def manual_navigation_target(self, offset):
+        return 0 if offset > 0 else None
 
 
 class _Timer:
@@ -355,8 +354,9 @@ def test_executor_media_projection_and_timer_actions():
     assert ctx.executor.execute(ACTION_MEDIA_TOGGLE)
     assert ctx.playback.calls == ["toggle"]
     assert ctx.executor.execute(ACTION_MEDIA_NEXT)
-    assert ctx.navigated == [3]
+    assert ctx.navigated == [0]
     assert not ctx.executor.execute("media.previous")
+    assert ctx.navigated == [0]
     assert ctx.executor.execute(ACTION_MEDIA_STOP)
     assert ctx.stops == [True]
     assert ctx.executor.execute(ACTION_PROJECTION_SCREENS_TOGGLE)

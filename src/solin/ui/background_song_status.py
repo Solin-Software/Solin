@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP
 
+from solin.core.i18n.strings import tr_unknown_playback_error
 from solin.core.jw.background_song_status import (
     BackgroundSongStatus,
     BackgroundSongStatusCode,
 )
+from solin.core.scenes.media_control import MEDIA_PLAYBACK_FAILED
 
 _TR_CONTEXT = "BackgroundSongStatus"
 _STATUS_SOURCES = {
@@ -86,7 +88,8 @@ def translate_background_song_status(status: BackgroundSongStatus | None) -> str
     source = _STATUS_SOURCES[status.code]
     translated = QCoreApplication.translate(_TR_CONTEXT, source)
     if status.code is BackgroundSongStatusCode.PLAYBACK_ERROR:
-        return translated.format(error=status.detail)
+        detail = tr_unknown_playback_error() if status.detail == MEDIA_PLAYBACK_FAILED else status.detail
+        return translated.format(error=detail)
     if status.code is BackgroundSongStatusCode.LOAD_FAILED and status.detail:
         return QCoreApplication.translate(
             _TR_CONTEXT,

@@ -68,6 +68,7 @@ from ..core.remote_control.security import (
     RemoteControlCredentialsStore,
 )
 from ..core.remote_control.server import LocalizationProvider
+from ..core.scenes.media_control import MEDIA_PLAYBACK_FAILED
 from ..styles.theme import current_theme_scheme
 from .projection_playback_operations import ProjectionPlaybackOperations
 from .qt_command_bridge import QtCommandBridge
@@ -411,9 +412,10 @@ class RemoteMediaAdapter(QObject):
         if raw_message:
             log.warning("Local media playback error: %s", raw_message)
         fallback = "The media could not be played."
+        reason = None if raw_message == MEDIA_PLAYBACK_FAILED else public_reason(raw_message, fallback=fallback)
         self._last_media_error = (
             self._dependencies.media_controller.session_id,
-            public_reason(raw_message, fallback=fallback) or fallback,
+            reason or fallback,
         )
         if self._active:
             self._refresh_playback()
@@ -656,10 +658,11 @@ class RemoteMediaAdapter(QObject):
             playback.set_volume(command.volume / 100)
         elif isinstance(command, (PreviousCommand, NextCommand)):
             offset = -1 if isinstance(command, PreviousCommand) else 1
-            if not playback.can_navigate(offset):
+            target = playback.manual_navigation_target(offset)
+            if target is None:
                 return CommandError(CommandErrorCode.BLOCKED, "Navigation is unavailable now.")
             result = self._dependencies.media_projection.on_playlist_navigate(
-                playback.queue.index + offset, notify=False
+                target, notify=False
             )
             if error := self._projection_error(result):
                 return error

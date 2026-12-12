@@ -38,13 +38,14 @@ def test_projected_playlist_items_use_public_origin_ids(
             _is_watched=is_linked,
             _watched_path=r"C:\Private\Linked folder",
         ),
-        project_video_signal=signal,
+        project_queue_requested=signal,
     )
     items = [{"id": "media-1", "title": "Opening", "url": "opening.mp4"}]
 
     PlaylistWidget._on_project_items(widget, items, 0, "sequential")
 
-    _url, _title, projected, _order = signal.emitted[0]
+    projected, index, order = signal.emitted[0]
+    assert (index, order) == (0, "sequential")
     assert projected[0]["origin_kind"] == expected_kind
     assert projected[0]["origin_container_id"] == expected_container
     assert projected[0]["origin_item_id"] == "media-1"

@@ -45,6 +45,9 @@ class MediaPlaybackState(IntEnum):
     ERROR = 7
 
 
+MEDIA_PLAYBACK_FAILED = "media_playback_failed"
+
+
 class MediaControlAction(StrEnum):
     """Transport verbs carried by a ``control_media`` request."""
 

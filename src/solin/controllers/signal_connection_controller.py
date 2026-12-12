@@ -76,7 +76,7 @@ class SignalConnectionController:
         media_controller = sources.media_controller
         live_integrations = handlers.live_integrations
 
-        sources.library_widget.project_media_signal.connect(self._project_library_media)
+        sources.library_widget.project_queue_requested.connect(self._project_library_queue)
         sources.library_widget.play_cached_media_signal.connect(media_projection.on_cache_play)
         sources.meetings_widget.project_media.connect(media_projection.on_meeting_media_project)
         sources.meetings_widget.media_destination_requested.connect(
@@ -97,7 +97,7 @@ class SignalConnectionController:
         )
         sources.talk_theme_widget.set_projection_handler(media_projection.project_generated_image)
 
-        sources.playlist_widget.project_video_signal.connect(media_projection.on_playlist_project)
+        sources.playlist_widget.project_queue_requested.connect(media_projection.project_saved_queue)
         sources.playlist_widget.media_destination_requested.connect(
             handlers.route_media_destination
         )
@@ -184,16 +184,14 @@ class SignalConnectionController:
         )
         sources.auto_share_finished.connect(handlers.projection_integrations.on_auto_share_finished)
 
-    def _project_library_media(
+    def _project_library_queue(
         self,
         section: str,
-        url: str,
-        title: str,
-        playlist: object,
+        items: list,
+        start_index: int | None,
         playback_order: str,
     ) -> None:
-        media_projection = self._handlers.media_projection
-        if section == "songs":
-            media_projection.on_sjjm_project(url, title, playlist, playback_order)
-        elif section == "clips":
-            media_projection.on_song_project(url, title, playlist, playback_order)
+        if section in ("songs", "clips"):
+            self._handlers.media_projection.project_saved_queue(
+                items, start_index, playback_order, announce_song=section == "songs"
+            )

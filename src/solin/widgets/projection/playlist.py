@@ -68,10 +68,15 @@ class ProjectionPlaylistMixin:
         self._refresh_playback_options_indicator()
 
     def _on_prev_clicked(self) -> None:
-        self.playlist_navigate.emit(self._playback.queue.index - 1)
+        self._navigate_relative(-1)
 
     def _on_next_clicked(self) -> None:
-        self.playlist_navigate.emit(self._playback.queue.index + 1)
+        self._navigate_relative(1)
+
+    def _navigate_relative(self, offset: int) -> None:
+        target = self._playback.manual_navigation_target(offset)
+        if target is not None:
+            self.playlist_navigate.emit(target)
 
     def _toggle_playlist_panel(self):
         if self.playlist_panel.is_open():
@@ -84,8 +89,7 @@ class ProjectionPlaylistMixin:
             QTimer.singleShot(_ANIM_MS + 30, self._redraw_current_preview)
 
     def _ensure_panel_populated(self):
-        if self._panel_populated and len(self.playlist_panel._items) == len(self._playback.queue.items):
-            self.playlist_panel.set_active(self._playback.queue.index)
+        if self._panel_populated:
             return
 
         self.playlist_panel.populate(self._playback.queue.items, self._playback.queue.index)

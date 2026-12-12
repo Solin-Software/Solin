@@ -113,8 +113,10 @@ class LibobsMediaSource:
         self._video_readiness: Any = None
         self._read_track_selection: Callable[[], MediaTrackSelection] | None = None
         self._startup: _StartupTransport | None = None
+        self._start_offset_ms = 0
+        self._restart_clock: MediaPresentationClock | None = None
         # The last explicit transport target survives startup acknowledgement.
-        self._requested_seek_ms = 0
+        self._requested_seek_ms: int | None = None
         self._transport_lock = threading.RLock()
         self._path = ""
         self._local = True
@@ -234,7 +236,7 @@ class LibobsMediaSource:
         return False
 
     def _bind_presentation_clock(self) -> None:
-        if self._presentation_clock is not None or self._terminal_failed:
+        if self._presentation_clock is not None:
             return
         bind_clock = getattr(self._runtime, "media_presentation_clock", None)
         if bind_clock is not None:
@@ -242,17 +244,20 @@ class LibobsMediaSource:
                 self._presentation_clock = bind_clock(self.source)
             except Exception:  # noqa: BLE001 - a missing native clock selects live analysis
                 log.debug("Could not bind the media presentation clock", exc_info=True)
-        self._terminal_failed = self._presentation_clock is None
+        if self._presentation_clock is None:
+            self._terminal_failed = True
 
-    def _begin_time_change(self) -> None:
-        if self._uses_terminal_silence and not self._terminal_failed:
+    def _begin_time_change(self, *, wait_for_presentation: bool = False) -> MediaPresentationClock | None:
+        if wait_for_presentation or (self._uses_terminal_silence and not self._terminal_failed):
             self._bind_presentation_clock()
             if self._presentation_clock is not None:
                 # OBS enqueues the action for its next video tick.
                 self._presentation_clock.begin_time_change()
+                return self._presentation_clock
+        return None
 
     def _set_media_time(self, source: Any, target: int) -> None:
-        self._begin_time_change()
+        self._begin_time_change(wait_for_presentation=self._restart_clock is not None)
         source.media_time = target
 
     def _cancel_terminal_job(self) -> None:
@@ -304,8 +309,8 @@ class LibobsMediaSource:
                 state = source.media_state
                 if self._presentation_ready(state, audio_only=audio_only):
                     return True
-                if state in (STATE_ERROR, STATE_ENDED) or (
-                    state == STATE_STOPPED and self._startup is None
+                if state == STATE_ERROR or (
+                    state in (STATE_ENDED, STATE_STOPPED) and self._startup is None
                 ):
                     return False
             remaining = deadline - time.monotonic()
@@ -380,6 +385,7 @@ class LibobsMediaSource:
         is_local_file: bool | None = None,
         volume_percent: int = 100,
         speed_percent: int = 100,
+        start_offset_ms: int = 0,
         monitor_audio_activity: bool = False,
         source_created: Callable[[Any], None] | None = None,
         on_terminal_analysis: Callable[[Future[TerminalSilence | None]], None] | None = None,
@@ -398,8 +404,11 @@ class LibobsMediaSource:
         local = (not _is_remote(path)) if is_local_file is None else bool(is_local_file)
         progressive = not local and _is_seekable_remote(path)
         finite = local or progressive
+        self._start_offset_ms = start_offset_ms if finite else 0
         input_key = "local_file" if finite else "input"
         settings: dict[str, object] = {"is_local_file": finite, input_key: path}
+        if self._start_offset_ms:
+            settings["start_offset_ms"] = self._start_offset_ms
         if progressive:
             settings["ffmpeg_options"] = _PROGRESSIVE_FFMPEG_OPTIONS
         # Ask libobs to decode on the GPU when hardware is available; it falls
@@ -484,12 +493,17 @@ class LibobsMediaSource:
         with self._transport_lock:
             self._apply_startup_transport()
 
+    def _startup_holds_eof(self, intent: _StartupTransport) -> bool:
+        # A short trimmed tail may end while decoding the initial paused picture.
+        return intent.state == STATE_PAUSED and self._start_offset_ms > 0
+
     def _apply_startup_transport(self, *, visual_wait: bool = False) -> None:
         source, intent, watch = self.source, self._startup, self._video_readiness
         if source is None or intent is None or watch is None or watch.updating:
             return
         state = source.media_state
-        if state in (STATE_ERROR, STATE_ENDED):
+        ended = state == STATE_ENDED
+        if state == STATE_ERROR or (ended and not self._startup_holds_eof(intent)):
             self._startup = None
             self._apply_source_volume()
             return
@@ -498,16 +512,17 @@ class LibobsMediaSource:
                 self._startup = None
                 self._apply_source_volume()
             return
-        if not watch.ready:
+        if not watch.ready and not ended:
             if (visual_wait and intent.state != STATE_STOPPED) or (
                 intent.require_video and not self._is_audio_only()
             ):
                 return
             if self.position_ms <= 0:
                 return
+        target = self._requested_seek_ms
         if intent.state == STATE_PLAYING:
-            if self._requested_seek_ms > 0:
-                self._set_media_time(source, self._requested_seek_ms)
+            if target is not None:
+                self._set_media_time(source, target)
             self._startup = None
             self._apply_source_volume()
             return
@@ -516,7 +531,7 @@ class LibobsMediaSource:
             watch.invalidate()
         else:
             source.media_play_pause(True)
-            self._set_media_time(source, self._requested_seek_ms)
+            self._set_media_time(source, self._start_offset_ms if target is None else target)
         intent.phase = _StartupPhase.ACKNOWLEDGING
 
     def _set_active(self, source: Any, active: bool) -> None:
@@ -576,7 +591,7 @@ class LibobsMediaSource:
         if source is None:
             return
         muted = self._startup is not None and (
-            self._startup.state != STATE_PLAYING or self._requested_seek_ms > 0
+            self._startup.state != STATE_PLAYING or self._requested_seek_ms is not None
         )
         percent = 0 if muted else self._volume_percent
         try:
@@ -611,7 +626,8 @@ class LibobsMediaSource:
     def stop(self) -> None:
         with self._transport_lock:
             self._reset_audio_activity()
-            self._requested_seek_ms = 0
+            self._requested_seek_ms = None
+            self._restart_clock = None
             if self._startup is not None:
                 self._startup = _StartupTransport(STATE_STOPPED)
                 self._apply_source_volume()
@@ -624,18 +640,35 @@ class LibobsMediaSource:
             except Exception:  # noqa: BLE001 - libobs boundary
                 log.debug("media_stop errored", exc_info=True)
 
-    def restart(self) -> None:
+    def restart(self, *, wait_for_presentation: bool = False) -> None:
         with self._transport_lock:
             self._reset_audio_activity()
-            self._requested_seek_ms = 0
+            self._requested_seek_ms = None
             if self._startup is not None:
                 self._startup = _StartupTransport(STATE_PLAYING)
             self._apply_source_volume()
-        self._invalidate_video_readiness()
-        source = self.source
-        if source is not None:
-            self._begin_time_change()
-            source.media_restart()
+            self._invalidate_video_readiness()
+            source = self.source
+            if source is not None:
+                wait_for_presentation = wait_for_presentation and (
+                    self._local or _is_seekable_remote(self._path)
+                )
+                clock = self._begin_time_change(wait_for_presentation=wait_for_presentation)
+                self._restart_clock = clock if wait_for_presentation else None
+                source.media_restart()
+
+    def sample_restart_presentation(self, state: int, *, pause_requested: bool) -> bool | None:
+        """Return True at confirmation, False while pending, and None otherwise."""
+        with self._transport_lock:
+            clock = self._restart_clock
+            if clock is None or state == STATE_ERROR:
+                self._restart_clock = None
+                return None
+            expected_state = state == STATE_PAUSED if pause_requested else state in (STATE_PLAYING, STATE_ENDED)
+            if not expected_state or clock.read() is None:
+                return False
+            self._restart_clock = None
+            return True
 
     def seek(self, milliseconds: int) -> None:
         source = self.source
@@ -651,7 +684,7 @@ class LibobsMediaSource:
                 self._startup.phase = _StartupPhase.DECODING
                 self._apply_source_volume()
                 return
-        self._set_media_time(source, target)
+            self._set_media_time(source, target)
 
     @property
     def position_ms(self) -> int:
@@ -668,11 +701,11 @@ class LibobsMediaSource:
             return STATE_NONE
         try:
             state = int(source.media_state)
-            if (
-                self._startup is not None
-                and state not in (STATE_ERROR, STATE_ENDED)
+            intent = self._startup
+            if intent is not None and state != STATE_ERROR and (
+                state != STATE_ENDED or self._startup_holds_eof(intent)
             ):
-                return self._startup.state
+                return intent.state
             return state
         except Exception:  # noqa: BLE001 - libobs boundary
             return STATE_ERROR
@@ -747,7 +780,9 @@ class LibobsMediaSource:
             self._read_track_selection = None
             source, self._source = self._source, None
             self._startup = None
-            self._requested_seek_ms = 0
+            self._requested_seek_ms = None
+            self._start_offset_ms = 0
+            self._restart_clock = None
             self._path = ""
             self._local = True
             self._speed_percent = 100

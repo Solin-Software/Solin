@@ -11,7 +11,13 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QObject, Signal
 from PySide6.QtGui import QImage, QPixmap
 
+from solin.controllers.auto_key_projection_controller import AutoKeyProjectionController
 from solin.controllers.media_engine_route import SceneEngineMediaRoute
+from solin.core.integrations.automation.auto_key_actions import (
+    EVENT_MEDIA_PAUSED,
+    EVENT_MEDIA_RESUMED,
+    EVENT_MEDIA_STARTED,
+)
 from solin.core.media.cache import MediaCacheManager
 from solin.core.media.playback import MediaController
 from solin.core.media.playback_request import MediaPlaybackRequest, MediaTrim
@@ -288,20 +294,32 @@ def test_engine_state_drives_signals_and_properties(tmp_path):
 
 def test_replay_ignores_queued_end_until_the_decoder_restarts(tmp_path):
     controller, _played = _controller(tmp_path)
-    controller.set_engine_media_route(_FakeRoute())
+    route = _FakeRoute()
+    controller.set_engine_media_route(route)
     controller.start_playback(MediaPlaybackRequest("/clip.mp4"))
-    ended = []
-    controller.media_ended.connect(lambda: ended.append(True))
+    controller.media_ended.connect(controller.replay)
+    events = []
+    automation = AutoKeyProjectionController(
+        SimpleNamespace(dispatch=events.append),
+        SimpleNamespace(is_video_mode=lambda: True, is_audio_mode=lambda: False),
+    )
+    automation.set_visual_active(True)
+    controller.state_changed.connect(automation.on_media_state)
+    playing = MediaPlaybackNativeState(MediaPlaybackState.PLAYING, 0, 2000)
     eof = MediaPlaybackNativeState(MediaPlaybackState.ENDED, 0, 2000)
 
-    controller.on_engine_media_state(eof)
-    controller.replay()
-    controller.on_engine_media_state(eof)
-    assert ended == [True]
+    for expected_restarts in (1, 2):
+        controller.on_engine_media_state(playing)
+        controller.on_engine_media_state(eof)
+        controller.on_engine_media_state(eof)
+        assert _tags(route).count("restart") == expected_restarts
+    assert events == [EVENT_MEDIA_STARTED]
 
-    controller.on_engine_media_state(MediaPlaybackNativeState(MediaPlaybackState.PLAYING, 0, 2000))
-    controller.on_engine_media_state(eof)
-    assert ended == [True, True]
+    controller.pause()
+    controller.on_engine_media_state(MediaPlaybackNativeState(MediaPlaybackState.PAUSED, 0, 2000))
+    controller.play()
+    controller.on_engine_media_state(playing)
+    assert events == [EVENT_MEDIA_STARTED, EVENT_MEDIA_PAUSED, EVENT_MEDIA_RESUMED]
 
 
 def test_first_duration_observer_sees_the_same_decoders_end_state(tmp_path):
@@ -750,7 +768,10 @@ def test_playback_keeps_old_source_leased_until_native_retirement(tmp_path, fail
 
 @pytest.mark.parametrize("leased", [False, True])
 @pytest.mark.parametrize("error_code, stop_on_error", [
-    ("", False), ("media_open_failed", False), ("media_open_failed", True),
+    ("", False),
+    ("media_open_failed", False),
+    ("media_playback_failed", False),
+    ("media_playback_failed", True),
 ])
 def test_terminal_error_closes_the_route_once(tmp_path, leased, error_code, stop_on_error):
     controller, _extractor = _controller_with_extractor(tmp_path)
@@ -768,6 +789,10 @@ def test_terminal_error_closes_the_route_once(tmp_path, leased, error_code, stop
         MediaPlaybackRequest("clip.mp4"),
         source_lease=(lambda: lambda: None) if leased else None,
     )
+    controller.on_engine_media_state(MediaPlaybackNativeState(
+        MediaPlaybackState.ERROR, 0, 0, "clip.mp4",
+        error_code=error_code,
+    ))
     controller.on_engine_media_state(MediaPlaybackNativeState(
         MediaPlaybackState.ERROR, 0, 0, "clip.mp4",
         error_code=error_code,

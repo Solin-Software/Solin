@@ -42,7 +42,7 @@ typedef struct {
 	AVFormatContext *fmt;
 	struct { AVPacket **array; unsigned num; } packet_pool;
 	bool kill, stopping, terminal_packet_corrupt;
-	bool has_audio, has_video, looping, active, completed, reset, reset_ts, reconnecting;
+	bool has_audio, has_video, looping, active, completed, reset, reset_ts, reconnecting, seek;
 	bool is_local_file, full_decode, pause;
 	bool tempo_failed, tempo_rate_pending;
 	struct { unsigned size; } tempo_queue;
@@ -83,7 +83,7 @@ static bool reconnect_cancelled, reconnect_entered;
 static void *(*reconnect_worker)(void *);
 static void *reconnect_data;
 static uint64_t os_gettime_ns(void) { return 0; }
-static bool thread_result, stop_callback;
+static bool thread_result, stop_callback, reset_succeeds = true;
 static media_playback_t initial_media = {1}, replacement_media = {2};
 static AVPacket packet;
 
@@ -108,7 +108,8 @@ static void mp_decode_push_packet(decoder *d, AVPacket *pkt) { (void)d; (void)pk
 static void mp_media_free_packet(mp_media_t *m, AVPacket *pkt) { (void)m; (void)pkt; }
 static bool mp_media_thread(mp_media_t *m) { (void)m; return thread_result; }
 static bool mp_cache_thread(mp_cache_t *c) { (void)c; return thread_result; }
-static bool mp_media_reset(mp_media_t *m) { (void)m; resets++; return false; }
+static bool mp_media_reset(mp_media_t *m) { (void)m; resets++; return reset_succeeds; }
+static bool mp_media_has_video_tail(const mp_media_t *m) { (void)m; return false; }
 static void os_sem_post(void *sem) { (void)sem; wakes++; }
 static void os_event_signal(void *event)
 {
@@ -227,7 +228,7 @@ static void failed(void *opaque, bool error)
 }
 static void completed(void *opaque, bool error)
 {
-	REQUIRE(locked == 0 && !error);
+	REQUIRE(locked == 0);
 	callbacks++;
 	media_stopped(opaque, error);
 }
@@ -264,12 +265,11 @@ static void test_stop_resources(void)
 			stopping_source = &source;
 			ffmpeg_source_stop(&source);
 			REQUIRE(source.state == OBS_MEDIA_STATE_STOPPED);
-			REQUIRE(source.destroy_media == (!local || close_inactive));
+			REQUIRE(source.destroy_media);
 			/* Stop defers destruction to the source owner tick. */
 			REQUIRE(destroyed == 0);
 			ffmpeg_source_tick(&source, 0);
-			REQUIRE(destroyed == (!local || close_inactive));
-			REQUIRE(source.media == ((!local || close_inactive) ? NULL : &initial_media));
+			REQUIRE(destroyed == 1 && source.media == NULL);
 			REQUIRE(reconnect_created == 0 && source.state == OBS_MEDIA_STATE_STOPPED);
 		}
 	}
@@ -327,7 +327,7 @@ static void test_stopped_tick(void)
 static void test_stop_then_play_before_tick(void)
 {
 	for (int local = 0; local <= 1; local++) {
-		struct ffmpeg_source source = transport_source(local != 0, true);
+		struct ffmpeg_source source = transport_source(local != 0, false);
 		stopping_source = &source;
 		ffmpeg_source_stop(&source);
 		ffmpeg_source_play_pause(&source, false);
@@ -476,6 +476,10 @@ int main(int argc, char **argv)
 	interleaved_state = OBS_MEDIA_STATE_STOPPED;
 	media_stopped(&completing, false);
 	REQUIRE(completing.state == OBS_MEDIA_STATE_STOPPED && ended == 0);
+	completing = fresh_source();
+	interleaved_state = OBS_MEDIA_STATE_PAUSED;
+	media_stopped(&completing, false);
+	REQUIRE(completing.state == OBS_MEDIA_STATE_PAUSED && ended == 0);
 	AVIOContext io = {0};
 	AVFormatContext format = {&io};
 	mp_media_t media = {.fmt = &format};
@@ -554,6 +558,13 @@ int main(int argc, char **argv)
 	media = (mp_media_t){0};
 	mp_media_play(&media, false, false);
 	REQUIRE(media.active && !media.reset && !media.reset_ts);
+	media.pause = true;
+	mp_media_play(&media, false, false);
+	REQUIRE(media.reset && !media.pause);
+	mp_media_stop(&media);
+	REQUIRE(!media.active && media.stopping && !media.reset);
+	mp_media_play(&media, false, false);
+	REQUIRE(media.active && media.reset && media.reset_ts);
 
 	/* Natural completion must not read or rewind an unavailable origin. */
 	source = fresh_source();
@@ -567,10 +578,16 @@ int main(int argc, char **argv)
 	mp_media_play(&media, false, false);
 	REQUIRE(media.active && media.reset && media.reset_ts && !media.completed && wakes == 1);
 	REQUIRE(resets == 0); /* Reset is deferred to the decoder's next iteration. */
+	source = fresh_source();
 	media = (mp_media_t){.stop_cb = completed, .opaque = &source, .active = true, .looping = true};
-	callbacks = resets = 0;
+	callbacks = ended = resets = 0;
 	REQUIRE(mp_media_eof(&media));
 	REQUIRE(resets == 1 && callbacks == 0 && media.active && !media.completed);
+	reset_succeeds = false;
+	REQUIRE(mp_media_eof(&media));
+	REQUIRE(resets == 2 && callbacks == 1 && !media.active);
+	REQUIRE(ended == 0 && source.state == OBS_MEDIA_STATE_ERROR);
+	reset_succeeds = true;
 	/* A completed decoder accepts Play through the same start path as Restart. */
 	source = fresh_source();
 	source.state = OBS_MEDIA_STATE_ENDED;
