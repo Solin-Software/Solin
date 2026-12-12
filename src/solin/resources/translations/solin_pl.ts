@@ -12778,6 +12778,10 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Ponowne uruchamianie</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Odrzucono</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Zebranie w tygodniu</translation>
     </message>

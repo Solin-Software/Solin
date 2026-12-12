@@ -12736,6 +12736,10 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <translation>Inaanza upya</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Imekataliwa</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Mkutano wa katikati ya juma</translation>
     </message>

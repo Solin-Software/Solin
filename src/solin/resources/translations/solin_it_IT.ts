@@ -12736,6 +12736,10 @@ Usa il pulsante di riproduzione per proiettare · Trascina la maniglia ⠿ per r
         <translation>Riavvio</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Rifiutato</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Adunanza infrasettimanale</translation>
     </message>

@@ -27,7 +27,8 @@ Rectangle {
         const labels = {
             idle: qsTr("Off"), starting: qsTr("Starting"), live: qsTr("Live"), reconnecting: qsTr("Reconnecting"),
             failed: qsTr("Failed"), off: qsTr("Off"), connecting: qsTr("Connecting"), online: qsTr("Online"),
-            stopped: qsTr("Stopped"), running: qsTr("Running"), restarting: qsTr("Restarting")
+            stopped: qsTr("Stopped"), running: qsTr("Running"), restarting: qsTr("Restarting"),
+            refused: qsTr("Refused")
         }
         return labels[value] || value || "—"
     }
@@ -35,14 +36,14 @@ Rectangle {
     // starting or there is a warning, green when all run.
     function overallStatus() {
         const values = [info.output || "idle", info.tunnel || "off", info.galene || "stopped", info.commenterAudio || "stopped"]
-        if (values.indexOf("failed") >= 0 || root.state_ === "failed") return appTheme.danger
+        if (values.indexOf("failed") >= 0 || values.indexOf("refused") >= 0 || root.state_ === "failed") return appTheme.danger
         const amber = ["starting", "connecting", "reconnecting", "restarting"]
         if (values.some(function(v) { return amber.indexOf(v) >= 0 }) || (info.warnings || []).length > 0) return "#c9a227"
         return root.live ? "#2e9e5b" : appTheme.textMuted
     }
     function statusColor(value) {
         if (value === "live" || value === "online" || value === "running") return "#2e9e5b"
-        if (value === "failed") return appTheme.danger
+        if (value === "failed" || value === "refused") return appTheme.danger
         if (value === "starting" || value === "connecting" || value === "reconnecting" || value === "restarting") return "#c9a227"
         return appTheme.textMuted
     }

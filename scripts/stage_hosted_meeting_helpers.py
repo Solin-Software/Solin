@@ -1,10 +1,10 @@
 """Stage the hosted-meeting helpers into a packaged Solin application.
 
-Copies ``galene``, ``frpc`` and ``solin-galene-bridge`` (plus their licence texts) from
+Copies ``galene`` and ``solin-galene-bridge`` (the bridge is also the meeting's tunnel to the hub) (plus their licence texts) from
 ``build/hosted-meeting/<platform>/`` into ``<application-dir>/bin`` and
 ``<application-dir>/licenses/hosted-meeting``, where
 ``solin.core.hosted_meeting.binaries`` finds them in compiled builds. Missing helpers are
-produced first with ``scripts/fetch_hosted_meeting_helpers.py`` (Galene, frpc) and
+produced first with ``scripts/fetch_hosted_meeting_helpers.py`` (Galene) and
 ``scripts/build_galene_bridge.py`` (the bridge; needs cgo + libopus for the platform).
 
 Usage::
@@ -25,7 +25,7 @@ sys.path.insert(0, str(REPOSITORY_ROOT / "scripts"))
 
 from fetch_hosted_meeting_helpers import host_platform_key  # noqa: E402
 
-HELPERS = ("galene", "frpc", "solin-galene-bridge")
+HELPERS = ("galene", "solin-galene-bridge")
 
 
 def main() -> int:
@@ -39,7 +39,7 @@ def main() -> int:
     source = REPOSITORY_ROOT / "build" / "hosted-meeting" / args.platform
     names = {helper: f"{helper}{suffix}" for helper in HELPERS}
     if not args.no_build:
-        if not (source / names["galene"]).is_file() or not (source / names["frpc"]).is_file():
+        if not (source / names["galene"]).is_file():
             subprocess.run([sys.executable, str(REPOSITORY_ROOT / "scripts" / "fetch_hosted_meeting_helpers.py"),
                             "--platform", args.platform, "--output-dir", str(source)], check=True)
         if not (source / names["solin-galene-bridge"]).is_file():

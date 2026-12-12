@@ -12694,6 +12694,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>다시 시작 중</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>거부됨</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>주중 집회</translation>
     </message>

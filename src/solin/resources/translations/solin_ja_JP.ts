@@ -12694,6 +12694,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>再起動中</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>拒否</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>週日の集会</translation>
     </message>

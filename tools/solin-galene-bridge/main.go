@@ -4,6 +4,7 @@
 //	receive   joins a group over Galene's WebSocket protocol, plays the
 //	          remote participants' audio on an output device and forwards
 //	          part-holders' video to local RTP slots
+//	tunnel    the meeting's link to the hub (replaces frpc; see tunnel.go)
 //	devices   lists playback devices as JSON
 //	version   prints the version
 //
@@ -98,6 +99,7 @@ func usage() {
 commands:
   publish   --whip URL --token T     publish framed media from stdin over WHIP
   receive   --ws URL --group G --token T   play remote audio from a Galene group
+  tunnel    --url wss://HUB/api/tunnel --code C --target HOST:PORT   link the meeting to the hub
   devices                            list playback devices (JSON)
   version                            print the version
 
@@ -118,6 +120,8 @@ func main() {
 		err = runPublish(args)
 	case "receive":
 		err = runReceive(args)
+	case "tunnel":
+		err = runTunnel(args)
 	case "devices":
 		err = runDevices(args)
 	case "version", "--version", "-version":

@@ -12736,6 +12736,10 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Nagre-restart</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Tinanggihan</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Pulong sa gitnang sanlinggo</translation>
     </message>

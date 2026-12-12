@@ -185,9 +185,8 @@ New link is for a link or password that has leaked.
 
 - `POST /api/codes {owner, startsAt}` → a new code (rate-limited per address).
 - `POST /api/codes/sync {codes: [{code, secret, startsAt, active}]}`: start times and states, sent whenever they change; codes the hub does not know as ours come back as `rejected` and get new ones.
-- `GET /api/hub`: the tunnel server's port and token.
 - `POST /api/turn {code, secret}`: time-limited TURN credentials for that meeting.
-- Tunnel (frp): one proxy named after the code, with the code and secret in its metadata.
+- Tunnel: a WebSocket to `wss://<hub>/api/tunnel` (port 443) whose first message is `{code, secret, version}`; the hub answers `{ok}` or `{error, retryAfter}` and then opens one yamux stream per visitor connection.
 
 ### From the hub's entry page to the hall
 
@@ -240,7 +239,7 @@ New link is for a link or password that has leaked.
 | Console: links and password, upcoming meetings, Share the month, renewals, approvals, approved devices, live total, official count | `qml/MeetingConsoleView.qml`, `ui/qml/meeting_console_bridge.py` |
 | Setting "Meeting links"; notifications for the automatic opening and the official count | `ui/qml/settings/`, `main_window.py` |
 | Codes from the server: a new link starts with a local code (works on this network at once), exchanged for the server's code and its owner secret; start times and retired codes sent on every change; the meeting's tunnel and TURN credentials authorized by the code's secret; "Meeting server" setting (an old connection code keeps its domain) | `core/hosted_meeting/hub_client.py`, `service.py`, `links.py` (`secrets`), `tunnel.py`, `settings.py` |
-| Hub: creates codes owned by a secret, sync, tunnels per code (frps plugin picks the port), routing `/<code>/…`, landing page, waiting page with countdown, "no longer valid", TURN credentials per code | solin-hub: `ask/ask.py`, `ask/landing.html`, `sites.caddy`, `frps.toml` |
+| Hub: creates codes owned by a secret, sync, tunnels per code (through the relay), routing `/<code>/…`, landing page, waiting page with countdown, "no longer valid", TURN credentials per code | solin-hub: `ask/ask.py`, `ask/landing.html`, `sites.caddy`, `frps.toml` |
 
 **Differences from the target:**
 - **Codes:** the hub issues one code at a time on Solin's request instead of `reserve`-ing batches; a link created while the server is unreachable works on this network until the server answers.
@@ -252,7 +251,7 @@ New link is for a link or password that has leaked.
 
 **Tests:**
 - unit: `test_hosted_meeting_links.py`, `test_hosted_meeting_access.py`, `test_hosted_meeting_link.py`, `test_hosted_meeting_core.py`, `test_hosted_meeting_hub_client.py`;
-- hub (solin-hub): `tests/test_ask.py`, and `scripts/smoke_local.sh` end to end with Caddy, frps, real frpc and coturn;
+- hub (solin-hub): `tests/test_ask.py`, and `scripts/smoke_local.sh` end to end with Caddy, the relay and its client, and coturn;
 - live, against Galene: `test_hosted_meeting_runtime_live.py` (password, rate limit, stage and moderator approval, moderator commands, remembered devices, old codes) and `test_hosted_meeting_service_live.py`;
 - real Chromium: `test_hosted_meeting_browser_live.py` (the first screen, a moderator with a WebCrypto device key approved once and recognised after a reload, a moderator admitting an attendee);
 - console render: `test_meeting_console_qml.py`.

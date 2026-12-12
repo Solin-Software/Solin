@@ -12736,6 +12736,10 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>Käynnistetään uudelleen</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Hylätty</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Viikkokokous</translation>
     </message>

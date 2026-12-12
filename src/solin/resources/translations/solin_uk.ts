@@ -12778,6 +12778,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Перезапуск</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Відхилено</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Зібрання серед тижня</translation>
     </message>

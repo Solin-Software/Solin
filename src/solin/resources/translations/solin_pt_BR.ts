@@ -12769,6 +12769,10 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation>Reiniciando</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Recusado</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Reunião do meio de semana</translation>
     </message>

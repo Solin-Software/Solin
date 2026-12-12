@@ -10,11 +10,10 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import pytest
-from cryptography import x509
 
 from solin.core.foundation.settings_store import SettingsStore
 from solin.core.hosted_meeting.galene_config import GaleneLayout, TurnServer
-from solin.core.hosted_meeting.hub_client import CodeState, HubClient, HubError, TunnelInfo, owner_of
+from solin.core.hosted_meeting.hub_client import CodeState, HubClient, HubError, owner_of
 from solin.core.hosted_meeting.links import LinksState
 from solin.core.hosted_meeting.settings import (
     DEFAULT_SERVER,
@@ -23,7 +22,8 @@ from solin.core.hosted_meeting.settings import (
     HubServer,
     clean_server,
 )
-from solin.core.hosted_meeting.tunnel import CERT_OVERRIDE, OFFICIAL_TUNNEL_CERT, frpc_config, tunnel_certificate
+from solin.core.hosted_meeting.processes import ProcessState
+from solin.core.hosted_meeting.tunnel import CERT_OVERRIDE, HubTunnel, TunnelState, development_ca, tunnel_command
 from solin.core.meetings.schedule import MIDWEEK, WEEKEND, MeetingSchedule, MeetingSlot
 from tests._http import ThreadingLoopbackHTTPServer
 
@@ -94,11 +94,9 @@ def test_sync_codes_and_rejections(client):
         {"code": "b2c3d4", "secret": "s2", "startsAt": "", "active": False, "title": "", "kind": ""}]}
 
 
-def test_tunnel_and_turn(client):
-    _Server.answers["/api/hub"] = (200, {"frpPort": 7000, "frpToken": "tok"})
+def test_turn(client):
     _Server.answers["/api/turn"] = (200, {"urls": ["turn:meet.example.test:3478?transport=udp"],
                                           "username": "1800000000:k7m4p2", "credential": "c", "ttl": 43200})
-    assert client.tunnel_info() == TunnelInfo(7000, "tok")
     turn = client.turn_credentials("k7m4p2", "s1")
     assert turn is not None and turn.username == "1800000000:k7m4p2"
     assert _Server.received[-1][2] == {"code": "k7m4p2", "secret": "s1"}
@@ -152,30 +150,41 @@ def test_issued_codes_keep_their_secret_and_passwords():
     assert not later.issued("q2q2q2")
 
 
-def test_frpc_config_names_the_tunnel_after_the_code():
-    config = frpc_config(HubServer("meet.example.test:8443"), TunnelInfo(7000, 'to"k'), "k7m4p2", "sec", 8780,
-                         Path("/run/hub-tunnel.crt"))
-    assert 'serverAddr = "meet.example.test"' in config and "serverPort = 7000" in config
-    assert "transport.tls.enable = true" in config and 'transport.tls.serverName = "meet.example.test"' in config
-    assert 'transport.tls.trustedCaFile = "/run/hub-tunnel.crt"' in config
-    assert 'auth.token = "to\\"k"' in config
-    assert 'metadatas.code = "k7m4p2"' in config and 'metadatas.secret = "sec"' in config
-    assert 'name = "k7m4p2"' in config and "localPort = 8780" in config
+def test_the_tunnel_runs_the_bridge_toward_the_hubs_web_address():
+    command = tunnel_command(Path("/bin/bridge"), HubServer("meet.example.test:8443"), "k7m4p2", 8780)
+    assert command == [Path("/bin/bridge"), "tunnel", "--url", "wss://meet.example.test:8443/api/tunnel",
+                       "--code", "k7m4p2", "--target", "127.0.0.1:8780"]
+    assert tunnel_command(Path("b"), HubServer(DEFAULT_SERVER), "k7m4p2", 1, Path("/ca.pem"))[-2:] == [
+        "--ca-file", Path("/ca.pem")]
 
 
-def test_the_official_server_certificate_is_pinned(monkeypatch, tmp_path):
-    official = x509.load_pem_x509_certificate(tunnel_certificate(HubServer(DEFAULT_SERVER)).encode())
-    names = official.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    assert names.get_values_for_type(x509.DNSName) == [DEFAULT_SERVER]
-    assert official.not_valid_after_utc.year >= 2045
-    # Another server (development only) is checked only against a certificate it is given.
+def test_a_development_hub_may_name_its_certificate_authority(monkeypatch, tmp_path):
     monkeypatch.delenv(CERT_OVERRIDE, raising=False)
-    assert tunnel_certificate(HubServer("hub.local:8443")) is None
-    pem = tmp_path / "hub.crt"
+    assert development_ca() is None
+    monkeypatch.setenv(CERT_OVERRIDE, str(tmp_path / "missing.pem"))
+    assert development_ca() is None
+    pem = tmp_path / "hub.pem"
     pem.write_text("PEM", encoding="utf-8")
     monkeypatch.setenv(CERT_OVERRIDE, str(pem))
-    assert tunnel_certificate(HubServer("hub.local:8443")) == "PEM"
-    assert tunnel_certificate(HubServer(DEFAULT_SERVER)) == OFFICIAL_TUNNEL_CERT    # never overridden
+    assert development_ca() == pem
+
+
+def test_the_tunnel_state_follows_the_bridge():
+    seen = []
+    tunnel = HubTunnel(Path("bridge"), HubServer(DEFAULT_SERVER), code="k7m4p2", secret="s", local_port=8780,
+                       on_state=lambda state, detail: seen.append((state, detail)))
+    tunnel._on_line("solin-galene-bridge: 2026/12/11 tunnel: connecting")   # a log line: ignored
+    tunnel._on_line('{"event": "state", "state": "online", "detail": ""}')
+    tunnel._on_line('{"event": "state", "state": "connecting", "detail": "the connection to the hub dropped"}')
+    tunnel._on_line('{"event": "state", "state": "refused", "detail": "its daily limit"}')
+    # Retrying after a refusal does not hide it; only the hub accepting the tunnel does.
+    tunnel._on_line('{"event": "state", "state": "connecting", "detail": ""}')
+    assert tunnel.state is TunnelState.REFUSED
+    tunnel._on_line('{"event": "state", "state": "online", "detail": ""}')
+    tunnel._on_process(ProcessState.FAILED, "exited 1")
+    assert seen == [(TunnelState.ONLINE, ""), (TunnelState.CONNECTING, "the connection to the hub dropped"),
+                    (TunnelState.REFUSED, "its daily limit"), (TunnelState.ONLINE, ""),
+                    (TunnelState.FAILED, "exited 1")]
 
 
 def test_turn_credentials_from_the_server_are_handed_out_as_they_are(tmp_path):

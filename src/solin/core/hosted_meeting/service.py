@@ -17,7 +17,7 @@ Start (on a worker thread, so the UI never blocks):
 2. the meeting runtime: web server + operator client + rules (password, approved
    stage/moderator devices, and the people admitted before Solin restarted, if this
    meeting was already running);
-3. the tunnel to the server (frpc), named after the code and authorized by its secret,
+3. the tunnel to the server (``solin-galene-bridge tunnel``, over wss:443), for the code and authorized by its secret,
    giving the meeting its public HTTPS address — without a server (or a server code) the
    meeting is reachable on the LAN only;
 4. the commenter-audio player (``solin-galene-bridge receive`` → remote-audio device),
@@ -53,7 +53,7 @@ from solin.core.meetings.schedule_settings import MeetingScheduleSettingsStore
 from .binaries import Helper, find_helper
 from .galene_config import TurnServer
 from .galene_server import GaleneServer, GaleneUnavailable
-from .hub_client import CodeState, HubClient, HubError, TunnelInfo, new_secret
+from .hub_client import CodeState, HubClient, HubError, new_secret
 from .devices import DeviceRegistry
 from .links import UNSCHEDULED, LinkMode, LinksState, ScheduledMeeting, clean_password
 from .participant_video import bridge_ports_argument, part_scene, slots_on_air, valid_slot
@@ -61,7 +61,7 @@ from .processes import ProcessState, SupervisedProcess
 from .runtime import MeetingRuntime, MeetingRuntimeConfig
 from .settings import HostedMeetingSettingsStore, HubServer, MeetingProvider, MeetingQuality
 from .tokens import OBSERVE, PRESENT, new_group_key, sign_token
-from .tunnel import FrpTunnel, TunnelState
+from .tunnel import HubTunnel, TunnelState
 
 log = logging.getLogger(__name__)
 
@@ -114,7 +114,7 @@ class MeetingInfo:
     devices: list[dict[str, Any]] = field(default_factory=list)
     hub_error: str = ""            # why the server has not answered ("" = it has)
     output: str = "idle"           # program output: idle/starting/live/reconnecting/failed
-    tunnel: str = "off"            # off/connecting/online/failed
+    tunnel: str = "off"            # off/connecting/online/refused/failed
     galene: str = "stopped"
     commenter_audio: str = "stopped"
     participant_video: dict[int, str] = field(default_factory=dict)  # slot → part-holder name
@@ -176,7 +176,7 @@ class HostedMeetingService(QObject):
         self._lock = threading.RLock()
         self._galene: GaleneServer | None = None
         self._runtime: MeetingRuntime | None = None
-        self._tunnel: FrpTunnel | None = None
+        self._tunnel: HubTunnel | None = None
         self._receiver: SupervisedProcess | None = None
         self._echo_port = 0  # hall echo reference: receive → publish, on 127.0.0.1 (0 = off)
         self._group_key = b""
@@ -748,18 +748,16 @@ class HostedMeetingService(QObject):
         hub = settings.hub()
         secret = self._issue_for_start(hub) if hub is not None else ""
         turn: TurnServer | None = None
-        tunnel: TunnelInfo | None = None
         if hub is not None and secret:
-            client = self._hub_client(hub)
             try:
-                tunnel = client.tunnel_info()
-                credentials = client.turn_credentials(self._code, secret)
+                credentials = self._hub_client(hub).turn_credentials(self._code, secret)
                 if credentials is not None:
                     turn = TurnServer(urls=credentials.urls, secret=credentials.credential,
                                       username=credentials.username, credential_type="")
             except HubError as error:
-                self._warn(f"No public link: {error}. The meeting is reachable on this network only.")
-                tunnel = None
+                # The public link does not depend on it: attendees whose network allows a direct
+                # connection still join; the others need the relay.
+                self._warn(f"No TURN relay: {error}. Some attendees' networks may not connect.")
         self._galene = GaleneServer(self._data_dir / "galene", on_state=self._on_galene_state)
         try:
             self._galene.start(turn=turn)
@@ -788,24 +786,27 @@ class HostedMeetingService(QObject):
         )
         self._runtime.start()
 
-        if hub is not None and tunnel is not None:
-            self._start_tunnel(hub, tunnel, secret, port)
+        if hub is not None and secret:
+            self._start_tunnel(hub, secret, port)
         self._start_receiver(slug)
         self._main(lambda: self._start_output(slug))
         self._update(state=MeetingState.LIVE)
 
-    def _start_tunnel(self, hub: HubServer, tunnel: TunnelInfo, secret: str, port: int) -> None:
-        binary = find_helper(Helper.FRPC)
+    def _start_tunnel(self, hub: HubServer, secret: str, port: int) -> None:
+        binary = find_helper(Helper.BRIDGE)
         if binary is None:
-            self._warn("The hub tunnel (frpc) is not installed; the meeting is reachable on this network only.")
+            self._warn("The meeting bridge is not installed; the meeting is reachable on this network only.")
             self._update(tunnel="failed", **self._link_fields(self._code, self._password, use_hub=False))
             return
+        refusals: set[str] = set()
 
         def on_state(state: TunnelState, detail: str) -> None:
             self._update(tunnel=state.value)
+            if state is TunnelState.REFUSED and detail and detail not in refusals:
+                refusals.add(detail)
+                self._warn(f"The meeting server refused the public link: {detail}.")
 
-        self._tunnel = FrpTunnel(binary, self._data_dir / "frpc", hub, tunnel, code=self._code, secret=secret,
-                                 local_port=port, on_state=on_state)
+        self._tunnel = HubTunnel(binary, hub, code=self._code, secret=secret, local_port=port, on_state=on_state)
         self._update(tunnel="connecting")
         self._tunnel.start()
 

@@ -364,8 +364,8 @@ for library_name in "${xdotool_libraries[@]}"; do
         || fail "Bundled xdotool resolved ${library_name} outside the private payload."
 done
 
-# Hosted meetings: Galene (media server), frpc (hub tunnel) and solin-galene-bridge
-# (program publisher / commenter audio), found in "$APP_DIR/bin" by binaries.py.
+# Hosted meetings: Galene (media server) and solin-galene-bridge (program publisher,
+# commenter audio and the hub tunnel), found in "$APP_DIR/bin" by binaries.py.
 "${PYTHON}" scripts/stage_hosted_meeting_helpers.py --application-dir "${DIST_DIR}"
 
 cat > "${DIST_DIR}/run-solin" <<'LAUNCHER'

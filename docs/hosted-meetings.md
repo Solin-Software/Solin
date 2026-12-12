@@ -20,10 +20,10 @@ The spike behind every number here is on this branch: `spikes/galene/` (G1–G6)
 
 ```
                       ┌──────────────── hub (VPS, self-hostable) ────────────────┐
- attendee browser ──► │ Caddy: <hub-domain>/<code> → hall   ──►  frps (tunnel)    │
+ attendee browser ──► │ Caddy: <hub-domain>/<code> → hall   ──►  relay (tunnel)   │
    (HTTPS + WSS)      │ coturn: TURN UDP/TCP, time-limited credentials           │
         │             └───────────────────────────────▲──────────────────────────┘
-        │ media (UDP; direct via IPv6/srflx,          │ hall dials out (frpc)
+        │ media (UDP; direct via IPv6/srflx,          │ hall dials out (wss:443)
         │ else relayed through the hub's TURN)        │
         ▼                                             │
  ┌──────────────────────────────── hall PC (Solin) ───┴──────────────────────────┐
@@ -110,13 +110,13 @@ Every meeting is reached at `<origin>/<code>`, a 6-character code plus a passwor
 
 Adapted from the S5 bundle (`spikes/hosted-meetings/s5_hub/`):
 - **Caddy:** one address, `https://<hub-domain>/<code>`. An `ask` service creates the codes (each owned by a secret the requesting Solin keeps) and tells Caddy which tunnel serves a code; it answers unknown, retired and not-yet-open codes itself.
-- **frps:** each hall's `frpc` dials out and forwards one TCP port, the meeting web server. Raw TCP forwarding, not frp's HTTP vhost, which closed long WebSockets after ~60 s in S5. No `heartbeatTimeout` with `tcpMux`, which dropped tunnels every 90 s in S5.
+- **Relay (tunnel):** each hall's bridge (`solin-galene-bridge tunnel`) dials out to `wss://<hub-domain>/api/tunnel` on port 443 and authenticates with the code and its secret; the hub's `relay` service carries every visitor connection to the hall's meeting web server over that WebSocket (yamux streams). It replaced frp (frps/frpc) in December 2026: frpc was a separate download that antivirus software blocked, on a port that some networks close.
 - **coturn:** dual-stack UDP + TCP 3478 with `use-auth-secret`; the hub mints time-limited credentials per meeting code (`TURN_SECRET` never leaves it); Solin hands them to Galene, which hands them to attendees.
-- **Auth:** none to use the hub (it is open); each meeting's tunnel, start time and TURN credentials need its code's owner secret. frps' token is handed to every Solin.
+- **Auth:** none to use the hub (it is open); each meeting's tunnel, start time and TURN credentials need its code's owner secret.
 - **State:** only the code registry; meetings, passwords and attendance live on the hall PC.
 - **Deployment:** a `docker compose up` bundle with an IP-only test variant (no DNS).
 
-Solin supervises `frpc` next to Galene and shows the hall's public URL once the tunnel is up.
+Solin supervises the tunnel next to Galene and shows the hall's public URL once the tunnel is up; a refusal by the hub (a daily limit, a wrong secret) shows as "Refused" with the hub's reason.
 
 ## Build phases
 
@@ -150,8 +150,8 @@ All four phases are built on `spike/galene`.
 | Phase | What exists | Verified by |
 |---|---|---|
 | 1. Hall core | `core/hosted_meeting/`: tokens, Galene config + supervisor, operator client, `MeetingCore` rules, meeting runtime (web server, lobby, `/ws` proxy, stage feed), `HostedMeetingService`, frpc tunnel, settings + hub code. libobs sidecar: `libobs_meeting_output.py` + `start/stop_meeting_output` IPC. UI: "Hosted meetings" settings group, Live meeting console window opened from the quick-toolbar meeting button. Attendee and stage pages in `resources/hosted_meeting_web/` (en / pt / es). Bridge: `tools/solin-galene-bridge/`. | Unit tests (tokens, config, core). Live tests against real Galene: runtime journey, service lifecycle. Native libobs test of the meeting output. Sidecar IPC round trip. Console QML render test. |
-| 2. Hub | The [solin-hub](https://github.com/Solin-Software/solin-hub) repository, formerly `deploy/hub/` (Caddy + frps + coturn + ask; since 2026-11-18 open to every Solin, with server-issued codes). | Local smoke test (solin-hub's `scripts/smoke_local.sh`). A real GCP VM (below). An end-to-end meeting through the internet: headless Chromium joined through `https://hall-teste.<hub>/j/…`, was admitted, played the program, was called on (mic opened), was released, and saw "meeting ended". Galene's relay self-test against the hub's TURN. |
-| 3. Packaging | `scripts/fetch_hosted_meeting_helpers.py` (Galene from source, frpc release with checksum), `scripts/build_galene_bridge.py`, `scripts/stage_hosted_meeting_helpers.py` (into `<app>/bin` + licences), Nuitka data dir for the web pages in Linux/Windows/macOS, CI: Go + libopus (apt / MSYS2 / Homebrew). | Staging run locally on Linux. CI and the Windows/macOS builds have not run yet (the branch must be pushed). |
+| 2. Hub | The [solin-hub](https://github.com/Solin-Software/solin-hub) repository, formerly `deploy/hub/` (Caddy + relay (frps until December 2026) + coturn + ask; since 2026-11-18 open to every Solin, with server-issued codes). | Local smoke test (solin-hub's `scripts/smoke_local.sh`). A real GCP VM (below). An end-to-end meeting through the internet: headless Chromium joined through `https://hall-teste.<hub>/j/…`, was admitted, played the program, was called on (mic opened), was released, and saw "meeting ended". Galene's relay self-test against the hub's TURN. |
+| 3. Packaging | `scripts/fetch_hosted_meeting_helpers.py` (Galene from source; frpc until December 2026), `scripts/build_galene_bridge.py`, `scripts/stage_hosted_meeting_helpers.py` (into `<app>/bin` + licences), Nuitka data dir for the web pages in Linux/Windows/macOS, CI: Go + libopus (apt / MSYS2 / Homebrew). | Staging run locally on Linux. CI and the Windows/macOS builds have not run yet (the branch must be pushed). |
 | 4. Polish | Hall-feed delay setting (camera latency, `obs_source_set_sync_offset`), copy the attendance count, optional screen wake lock and auto-reconnect in the attendee app. | Unit and live tests. |
 
 ### Running it (development)
@@ -177,8 +177,7 @@ The hub has its own repository, [solin-hub](https://github.com/Solin-Software/so
 
 Keep the two sides compatible:
 - the connection code format (`HubConnection` here, `scripts/add_hall.py` there);
-- the frpc configuration (`tunnel.py` here, `hall/frpc.toml.template` there);
-- the frp version.
+- the tunnel protocol (`tools/solin-galene-bridge/tunnel.go` here, `relay/main.go` there).
 
 ### Known limits and next steps
 

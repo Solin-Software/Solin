@@ -29,12 +29,6 @@ class HubError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class TunnelInfo:
-    frp_port: int
-    frp_token: str
-
-
-@dataclass(frozen=True, slots=True)
 class TurnCredentials:
     urls: tuple[str, ...]
     username: str
@@ -100,13 +94,6 @@ class HubClient:
                  "title": c.title, "kind": c.kind} for c in batch]})
             rejected |= {str(code) for code in (data.get("rejected") or [])} if isinstance(data, dict) else set()
         return rejected
-
-    def tunnel_info(self) -> TunnelInfo:
-        data = self._call("GET", "/api/hub")
-        try:
-            return TunnelInfo(frp_port=int(data["frpPort"]), frp_token=str(data["frpToken"]))
-        except (KeyError, TypeError, ValueError) as error:
-            raise HubError(f"{self.server.domain} gave no tunnel settings") from error
 
     def turn_credentials(self, code: str, secret: str) -> TurnCredentials | None:
         """TURN credentials for this meeting, or None when the server has no TURN relay."""

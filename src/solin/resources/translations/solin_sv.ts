@@ -12735,6 +12735,10 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <translation>Startar om</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Nekad</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Veckomöte</translation>
     </message>

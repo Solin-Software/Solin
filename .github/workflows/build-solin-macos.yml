@@ -229,7 +229,7 @@ jobs:
           fi
           test -d "${BUILD_DIR}/${APP_NAME}.app"
 
-      - name: Stage hosted-meeting helpers (Galene, frpc, bridge)
+      - name: Stage hosted-meeting helpers (Galene, bridge)
         shell: bash
         run: |
           set -euo pipefail

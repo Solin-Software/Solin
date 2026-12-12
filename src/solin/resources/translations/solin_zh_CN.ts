@@ -12694,6 +12694,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>正在重启</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>已拒绝</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>周中聚会</translation>
     </message>

@@ -12736,6 +12736,10 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <translation>Wird neu gestartet</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Abgelehnt</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Zusammenkunft unter der Woche</translation>
     </message>

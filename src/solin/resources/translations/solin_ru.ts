@@ -12777,6 +12777,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>Перезапуск</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Отклонено</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Встреча в будний день</translation>
     </message>

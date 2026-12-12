@@ -15,7 +15,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 
 from solin.core.foundation.settings_store import SettingsStore
 from solin.core.hosted_meeting.binaries import Helper, find_helper
-from solin.core.hosted_meeting.hub_client import TunnelInfo, TurnCredentials
+from solin.core.hosted_meeting.hub_client import TurnCredentials
 from solin.core.hosted_meeting.processes import free_tcp_port
 from solin.core.hosted_meeting.service import HostedMeetingService, MeetingState
 from solin.core.hosted_meeting.settings import SERVER_OVERRIDE, HostedMeetingSettingsStore, MeetingQuality
@@ -179,15 +179,12 @@ class FakeMeetingServer:
     def sync_codes(self, codes):
         return set()
 
-    def tunnel_info(self):
-        return TunnelInfo(frp_port=7000, frp_token="frp-token")
-
     def turn_credentials(self, code, secret):
         return TurnCredentials(urls=("turn:hub.invalid:3478?transport=udp",), username=f"1900000000:{code}",
                                credential="cred")
 
 
-@pytest.mark.skipif(find_helper(Helper.FRPC) is None, reason="frpc not available")
+@pytest.mark.skipif(find_helper(Helper.BRIDGE) is None, reason="solin-galene-bridge not available")
 def test_a_meeting_on_the_server_uses_its_code_secret_for_tunnel_and_turn(store, tmp_path, monkeypatch):
     server = FakeMeetingServer()
     monkeypatch.setenv(SERVER_OVERRIDE, "hub.invalid")
@@ -198,9 +195,9 @@ def test_a_meeting_on_the_server_uses_its_code_secret_for_tunnel_and_turn(store,
     code, secret = server.created[0]
     info = service.info
     assert info["slug"] == code and info["invitationUrl"] == f"https://hub.invalid/{code}"
-    frpc = (tmp_path / "hosted_meeting" / "frpc" / "frpc.toml").read_text()
-    assert f'metadatas.code = "{code}"' in frpc and f'metadatas.secret = "{secret}"' in frpc
-    assert f'name = "{code}"' in frpc and 'serverAddr = "hub.invalid"' in frpc
+    tunnel = service._tunnel._process
+    assert tunnel._command[1:6] == ["tunnel", "--url", "wss://hub.invalid/api/tunnel", "--code", code]
+    assert tunnel._env["SOLIN_TUNNEL_SECRET"] == secret and secret not in tunnel._command
     ice = json.loads((tmp_path / "hosted_meeting" / "galene" / "data" / "ice-servers.json").read_text())
     assert ice[-1]["username"] == f"1900000000:{code}" and "credentialType" not in ice[-1]
     service.end_meeting()

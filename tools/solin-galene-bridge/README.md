@@ -106,6 +106,28 @@ stdout events:
 {"event":"video","slot":1,"id":"…","user":"Ana Souza","state":"started"}   // or "stopped"
 ```
 
+### `tunnel` — the meeting's link to the hub (replaces frpc)
+
+```
+SOLIN_TUNNEL_SECRET=<the code's secret> solin-galene-bridge tunnel \
+    --url wss://meet.solin.run/api/tunnel --code k7m4p2 --target 127.0.0.1:8780
+```
+
+Connects out to the hub over HTTPS (port 443), proves it owns the meeting code with its secret
+(taken from the environment, never the command line), and serves every visitor connection the
+hub sends from the meeting web server at `--target`. Reconnects by itself after a drop (1 s,
+doubling to 30 s); after a refusal it waits as long as the hub says (at least 10 s). The hub
+is verified against the system's trusted authorities, or only `--ca-file` (a development hub).
+`--connect HOST:PORT` dials that address instead of the URL's host (development).
+
+On the wire: a WebSocket whose first text message is `{"code", "secret", "version"}`; the hub
+answers `{"ok": true}` or `{"error", "retryAfter"}`, then binary messages carry a
+[yamux](https://github.com/hashicorp/yamux) session in which the hub opens one stream per
+visitor connection. The hub's end is `relay/` in the solin-hub repository.
+
+stdout: `{"event": "state", "state": "connecting" | "online" | "refused", "detail": "..."}` on
+every change (`refused` carries the hub's reason, such as a daily limit).
+
 ### `devices`
 
 Prints the playback devices and exits 0:

@@ -12736,6 +12736,10 @@ Utilisez le bouton de lecture pour projeter · Faites glisser la poignée ⠿ po
         <translation>Redémarrage</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Refusé</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Réunion de semaine</translation>
     </message>

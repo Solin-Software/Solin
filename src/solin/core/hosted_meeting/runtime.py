@@ -510,7 +510,7 @@ class MeetingRuntime:
 
     @staticmethod
     def client_address(request: web.Request) -> str:
-        """The visitor's address: behind the hub (frpc on loopback), the one Caddy forwards."""
+        """The visitor's address: behind the hub (the tunnel on loopback), the one Caddy forwards."""
 
         remote = request.remote or ""
         try:

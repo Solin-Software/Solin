@@ -1,4 +1,4 @@
-"""Supervised helper processes (Galene, the bridge, frpc).
+"""Supervised helper processes (Galene, the bridge and its tunnel).
 
 ``SupervisedProcess`` starts a command, forwards its output to the log, waits for it
 to become ready, and restarts it with backoff if it exits while it should be running.
@@ -23,7 +23,7 @@ from solin.core.network import http
 log = logging.getLogger(__name__)
 
 
-# Helpers never outlive Solin: a frpc left behind by a crashed (or killed) Solin keeps
+# Helpers never outlive Solin: a tunnel left behind by a crashed (or killed) Solin keeps
 # the meeting's tunnel name on the hub, so the next Solin's tunnel stays "connecting".
 def _die_with_parent() -> None:
     """Linux, in the child before exec: the kernel sends SIGTERM when the launching thread

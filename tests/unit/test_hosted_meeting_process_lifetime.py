@@ -1,6 +1,6 @@
 """Helpers never outlive Solin, even when Solin is killed outright.
 
-A frpc left behind by a killed Solin kept the meeting's tunnel name on the hub, so the
+A tunnel (then frpc) left behind by a killed Solin kept the meeting's tunnel name on the hub, so the
 next Solin's tunnel stayed "connecting". A stand-in Solin starts a helper through
 ``SupervisedProcess`` and is then killed with SIGKILL (no cleanup runs); the helper must go too.
 """

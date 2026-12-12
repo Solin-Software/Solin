@@ -231,7 +231,7 @@ jobs:
             --executable "$env:BUILD_DIR\main.dist\Solin.exe"
           if ($LASTEXITCODE -ne 0) { throw "Packaged libobs qualification failed." }
 
-      - name: Stage hosted-meeting helpers (Galene, frpc, bridge)
+      - name: Stage hosted-meeting helpers (Galene, bridge)
         shell: pwsh
         run: |
           $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;$env:PATH"

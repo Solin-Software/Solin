@@ -12736,6 +12736,10 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
         <translation>Reiniciando</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Rechazado</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Reunión de entre semana</translation>
     </message>

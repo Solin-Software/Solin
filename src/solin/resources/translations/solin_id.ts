@@ -12694,6 +12694,10 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <translation>Memulai ulang</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Ditolak</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Perhimpunan tengah pekan</translation>
     </message>

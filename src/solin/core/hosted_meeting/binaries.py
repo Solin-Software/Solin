@@ -1,10 +1,10 @@
 """Locate the hosted-meeting helper executables.
 
-Three helpers ship with Solin: ``galene`` (the media server), ``solin-galene-bridge``
-(program publisher and commenter-audio player) and ``frpc`` (the hub tunnel). Lookup
+Two helpers ship with Solin: ``galene`` (the media server) and ``solin-galene-bridge``
+(program publisher, commenter-audio player and the meeting's tunnel to the hub). Lookup
 order, never ``PATH``:
 
-1. an environment override (``SOLIN_GALENE``, ``SOLIN_GALENE_BRIDGE``, ``SOLIN_FRPC``);
+1. an environment override (``SOLIN_GALENE``, ``SOLIN_GALENE_BRIDGE``);
 2. ``<app>/bin/<name>`` next to a compiled build;
 3. ``build/hosted-meeting/<platform>/<name>`` in a development checkout, where
    ``scripts/build_galene_bridge.py`` and ``scripts/fetch_hosted_meeting_helpers.py`` put them.
@@ -22,13 +22,11 @@ from pathlib import Path
 class Helper(StrEnum):
     GALENE = "galene"
     BRIDGE = "solin-galene-bridge"
-    FRPC = "frpc"
 
 
 _ENV = {
     Helper.GALENE: "SOLIN_GALENE",
     Helper.BRIDGE: "SOLIN_GALENE_BRIDGE",
-    Helper.FRPC: "SOLIN_FRPC",
 }
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]

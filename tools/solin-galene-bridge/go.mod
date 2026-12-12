@@ -5,6 +5,7 @@ go 1.27.3
 require (
 	github.com/gen2brain/malgo v0.11.26
 	github.com/gorilla/websocket v1.5.0
+	github.com/hashicorp/yamux v0.1.2
 	github.com/pion/interceptor v0.1.48
 	github.com/pion/rtcp v1.2.17
 	github.com/pion/rtp v1.10.5

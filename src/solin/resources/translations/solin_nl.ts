@@ -12736,6 +12736,10 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>Opnieuw starten</translation>
     </message>
     <message>
+        <source>Refused</source>
+        <translation>Geweigerd</translation>
+    </message>
+    <message>
         <source>Midweek meeting</source>
         <translation>Doordeweekse vergadering</translation>
     </message>
