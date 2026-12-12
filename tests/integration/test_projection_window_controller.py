@@ -76,6 +76,7 @@ class _ScreenStub:
 class _ProjectionWindowStub:
     def __init__(self, screen=None, index=None):
         self._screen = screen
+        self.native_output_active = False
         self.index = index
         self.cleared = 0
         self.transforms = []
@@ -183,6 +184,20 @@ def test_all_windows_includes_floating_preview_when_present():
     controller = ProjectionWindowController(_projection_context(window))
 
     assert controller.all_windows() == [secondary, floating]
+
+
+def test_qt_windows_follow_presentation_changes_without_changing_the_registry():
+    window = _WindowStub()
+    physical, floating = _ProjectionWindowStub(), _ProjectionWindowStub()
+    window.projection_session.projection_windows = [physical]
+    window.projection_session.floating_preview_window = floating
+    controller = ProjectionWindowController(_projection_context(window))
+    physical.native_output_active = True
+    assert controller.qt_windows() == [floating]
+    physical.native_output_active = False
+    floating.native_output_active = True
+    assert controller.qt_windows() == [physical]
+    assert controller.all_windows() == [physical, floating]
 
 
 def test_tree_idle_request_uses_shared_confirmation_before_applying(

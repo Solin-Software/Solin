@@ -129,6 +129,7 @@ pythonVersion = "3.13"
 typeCheckingMode = "basic"
 include = [
     "src/solin/bootstrap",
+    "src/solin/controllers/output_surface_coordinator.py",
     "src/solin/controllers/scene_runtime_controller.py",
     "src/solin/controllers/content_frame_ingress_controller.py",
     "src/solin/controllers/qt_command_bridge.py",

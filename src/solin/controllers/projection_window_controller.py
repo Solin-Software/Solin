@@ -200,6 +200,10 @@ class ProjectionWindowController:
         self._set_screen_count(len(self._session.projection_windows))
         self._context.sync_projection_integrations()
 
+    def qt_windows(self) -> list:
+        """Windows that still receive application-rendered projection updates."""
+        return [window for window in self.all_windows() if not window.native_output_active]
+
     def all_windows(self) -> list:
         return self._session.all_windows()
 

@@ -32,6 +32,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from shiboken6 import isValid
+
 from solin.controllers.projection_playback_operations import ProjectionPlaybackOperations
 from solin.core.foundation.constants import ORDER_OFF, ORDER_NEXT, ORDER_RANDOM
 from solin.core.foundation.runtime_paths import ProfilePaths
@@ -84,7 +86,7 @@ from .controls import (
     projection_menu_style,
 )
 from .fullscreen import FullscreenVideoOverlay
-from .native_surface import NativeVideoSurface
+from .native_surface import NativeSurfaceOwner, NativeVideoSurface
 from .playlist import ProjectionPlaylistMixin
 from .preview import ImagePreviewWidget
 from solin.widgets.common.buffered_slider import BufferedSlider
@@ -112,8 +114,7 @@ class _ThemedVideoPreview(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self._native_output_active = False
-        self._native_surface: NativeVideoSurface | None = None
+        self._output = NativeSurfaceOwner(self)
         self._canvas_aspect = 16.0 / 9.0
         self._unavailable_label = QLabel(self.tr("Preview unavailable"), self)
         self._unavailable_label.setObjectName("NativePreviewUnavailable")
@@ -125,33 +126,24 @@ class _ThemedVideoPreview(QWidget):
         self.apply_theme()
 
     def set_native_output_active(self, active: bool) -> bool:
-        active = bool(active)
-        if active == self._native_output_active:
+        if not self._output.set_active(active, self._create_native_surface):
             return False
-        self._native_output_active = active
-        if active:
-            surface = self._ensure_native_surface()
-            surface.show()
-            surface.raise_()
-        elif self._native_surface is not None:
-            self._native_surface.hide()
         self._unavailable_label.setVisible(not active)
         return True
 
     @property
     def native_output_active(self) -> bool:
-        return self._native_output_active
+        return self._output.active
 
     @property
     def native_surface(self) -> NativeVideoSurface | None:
-        return self._native_surface
+        return self._output.current
 
-    def _ensure_native_surface(self) -> NativeVideoSurface:
-        if self._native_surface is None:
-            self._native_surface = NativeVideoSurface(self)
-            self._native_surface.set_input_target(self)
-            self._apply_video_geometry()
-        return self._native_surface
+    def _create_native_surface(self) -> NativeVideoSurface:
+        surface = NativeVideoSurface(self)
+        surface.set_input_target(self)
+        self._apply_video_geometry(surface)
+        return surface
 
     def apply_theme(self) -> None:
         self.setStyleSheet(f"background: {PALETTE.bg0};")
@@ -179,13 +171,15 @@ class _ThemedVideoPreview(QWidget):
         self._canvas_aspect = aspect
         self._apply_video_geometry()
 
-    def _apply_video_geometry(self) -> None:
-        if self._native_surface is None:
+    def _apply_video_geometry(self, surface: NativeVideoSurface | None = None) -> None:
+        if surface is None:
+            surface = self.native_surface
+        if surface is None:
             return
         width = max(0, self.width())
         height = max(0, self.height())
         if width == 0 or height == 0:
-            self._native_surface.setGeometry(0, 0, width, height)
+            surface.setGeometry(0, 0, width, height)
             return
         # Largest centered rectangle of the canvas aspect that fits this widget.
         if width / height > self._canvas_aspect:
@@ -196,7 +190,7 @@ class _ThemedVideoPreview(QWidget):
             inner_height = round(inner_width / self._canvas_aspect)
         inner_width = max(1, min(width, inner_width))
         inner_height = max(1, min(height, inner_height))
-        self._native_surface.setGeometry(
+        surface.setGeometry(
             (width - inner_width) // 2,
             (height - inner_height) // 2,
             inner_width,
@@ -265,6 +259,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._image_file_path: str = ""   # saved file path for images without a URL
         self._is_audio: bool = False
         self._video_preview_route_requested = False
+        self._pending_canvas_aspect: float | None = None
         self._audio_cover_pixmap: QPixmap | None = None
         self._fullscreen_overlay: FullscreenVideoOverlay | None = None
         self._fullscreen_preparation_scheduled = False
@@ -685,6 +680,9 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         )
         self.preview_content.installEventFilter(self)
         self.video_preview = _ThemedVideoPreview()
+        if self._pending_canvas_aspect is not None:
+            self.video_preview.set_canvas_aspect(self._pending_canvas_aspect)
+            self._pending_canvas_aspect = None
         self.video_preview.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
@@ -816,6 +814,33 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             if video_visible and video_preview is not None and video_preview.native_surface is not None:
                 video_preview.native_surface.renew_surface_recovery()
             self.video_output_target_changed.emit()
+
+    def set_video_canvas_aspect(self, aspect: float) -> None:
+        preview = getattr(self, "video_preview", None)
+        if preview is None:
+            self._pending_canvas_aspect = aspect
+        else:
+            preview.set_canvas_aspect(aspect)
+
+    def observe_video_output(
+        self, callback: Callable[[], None], *, visibility: bool,
+    ) -> Callable[[], None]:
+        """Observe the application window, sampling visibility after Qt propagates changes."""
+        host = self.window()
+        connections = [self.video_output_target_changed.connect(callback)]
+        if visibility:
+            host.installEventFilter(self)
+            connections.append(
+                self.video_output_visibility_changed.connect(callback, Qt.ConnectionType.QueuedConnection)
+            )
+
+        def unsubscribe() -> None:
+            for connection in connections:
+                QObject.disconnect(connection)
+            if visibility and isValid(host) and isValid(self):
+                host.removeEventFilter(self)
+
+        return unsubscribe
 
     @property
     def native_video_output_requested(self) -> bool:
