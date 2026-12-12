@@ -243,10 +243,23 @@ class NativeVideoSurface(QWidget):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if self._awaiting_geometry and event.type() in (
-            QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.DevicePixelRatioChange,
+            QEvent.Type.Show, QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.DevicePixelRatioChange,
         ):
             self._geometry_timer.start()
         return super().eventFilter(watched, event)
+
+    @property
+    def surface_recovery_pending(self) -> bool:
+        return self._cocoa_presenter is not None and self._cocoa_presenter.allocation_pending
+
+    def request_reactivation(self) -> None:
+        # The child is explicitly hidden in fallback, so only its host will
+        # receive Show if the retry became due while the window was hidden.
+        host = self.window()
+        if host is not self and not host.isVisible():
+            self._watch_fallback_geometry(True)
+            return
+        self.geometry_changed.emit()
 
     def recover_surface_connection(self, endpoint: str) -> bool:
         return self._cocoa_presenter is not None and self._cocoa_presenter.recover_disconnection(endpoint)
@@ -258,7 +271,7 @@ class NativeVideoSurface(QWidget):
     def hideEvent(self, event) -> None:
         self._geometry_timer.stop()
         if self._cocoa_presenter is not None:
-            self._cocoa_presenter.set_visible(False)
+            self._cocoa_presenter.set_visible(False, allow_initial_retry=self.isHidden())
         super().hideEvent(event)
 
     def closeEvent(self, event) -> None:

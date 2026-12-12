@@ -34,6 +34,8 @@ class OutputSurface(Protocol):
     def geometry_changed(self) -> SignalInstance: ...
     @property
     def destroyed(self) -> SignalInstance: ...
+    @property
+    def surface_recovery_pending(self) -> bool: ...
     def matches_window_target(self, target: OutputWindowTarget) -> bool: ...
     def window_target(self, target_id: str, bus_id: BusId | WindowOutputBus) -> OutputWindowTarget: ...
     def recover_surface_connection(self, endpoint: str) -> bool: ...
@@ -204,12 +206,21 @@ class OutputSurfaceCoordinator(QObject):
         fallback: list[ProjectionHost] = []
         candidates: list[tuple[str, OutputSurface, ProjectionHost | None]] = []
 
+        def has_capacity() -> bool:
+            # A later target may have destroyed an earlier surface before the
+            # first watch was installed. Reclaim its slot before denying a route.
+            if len(targets) == MAXIMUM_OUTPUT_WINDOW_TARGETS:
+                for key, surface, _ in candidates:
+                    if not isValid(surface):
+                        targets.pop(key, None)
+            return len(targets) < MAXIMUM_OUTPUT_WINDOW_TARGETS
+
         def attach(
             surface: OutputSurface, target_id: str, bus: BusId | WindowOutputBus,
             window: ProjectionHost | None = None,
         ) -> None:
             candidates.append((target_id, surface, window))
-            if not isValid(surface):
+            if not isValid(surface) or surface.surface_recovery_pending:
                 return
             try:
                 targets[target_id] = surface.window_target(target_id, bus)
@@ -225,11 +236,11 @@ class OutputSurfaceCoordinator(QObject):
             if restored and available:
                 surface.renew_surface_recovery(exhausted_only=True)
             use_native = (
-                enabled and available and len(targets) < MAXIMUM_OUTPUT_WINDOW_TARGETS
+                enabled and available and has_capacity()
                 and surface not in self._failed_windows
             )
             was_native = window.native_output_active
-            window.set_native_output_active(use_native)
+            window.set_native_output_active(use_native and not surface.surface_recovery_pending)
             if use_native:
                 attach(surface, target_id, BusId.MEDIA_WINDOWS, window)
             elif was_native:
@@ -243,9 +254,7 @@ class OutputSurfaceCoordinator(QObject):
 
         player = self._player
         if player is not None and isValid(player):
-            surface = self._activate_player(
-                player, enabled and len(targets) < MAXIMUM_OUTPUT_WINDOW_TARGETS, restored,
-            )
+            surface = self._activate_player(player, enabled and has_capacity(), restored)
             if surface is not None:
                 attach(surface, _PLAYER_ID, self._player_bus)
 
@@ -257,10 +266,10 @@ class OutputSurfaceCoordinator(QObject):
         for key, surface, host in candidates:
             if isValid(surface):
                 owners[key] = surface
+                if key in targets or surface.surface_recovery_pending:
+                    continue
             else:
                 targets.pop(key, None)
-            if key in targets:
-                continue
             if host is not None:
                 if isValid(host):
                     host.set_native_output_active(False)
@@ -289,6 +298,8 @@ class OutputSurfaceCoordinator(QObject):
         if not requested or failed is None or failed is not surface:
             self._failed_player = None
         active = enabled and requested and self._failed_player is None
+        if active and surface is not None and isValid(surface) and surface.surface_recovery_pending:
+            return surface
         player.set_native_video_output_active(active)
         # The expanded player creates the surface lazily during activation.
         surface = player.native_video_output_surface if active else None

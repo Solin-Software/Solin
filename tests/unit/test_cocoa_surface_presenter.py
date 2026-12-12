@@ -15,6 +15,7 @@ import shiboken6
 
 from solin.controllers.cocoa_surface_presenter import CocoaSurfacePresenterController
 from solin.core.projection.application import ProjectionSession
+from tests._qt import wait_until
 from tests.fixtures.output_surfaces import SurfaceRuntime, start_routing
 
 
@@ -259,7 +260,7 @@ def test_disconnect_while_hidden_replaces_the_lost_endpoint_only_after_show(surf
     changed = QSignalSpy(surface.geometry_changed)
     surface.hide()
     controller.set_visible(False)
-    controller.recover_disconnection(previous)
+    assert controller.recover_disconnection(previous)
     clock.advance(10)
     assert len(native.created) == 1
     assert not any(timer.isActive() for timer in clock.timers)
@@ -321,7 +322,7 @@ def test_pending_recovery_is_cancelled_by_lifetime_changes(surface, native, cloc
     assert not any(timer.isActive() for timer in clock.timers)
 
 
-def test_initial_constructor_failure_falls_back_until_explicit_visibility_recovery(
+def test_hiding_a_host_pauses_initial_allocation_until_it_is_shown(
     surface,
     native,
     clock,
@@ -333,8 +334,6 @@ def test_initial_constructor_failure_falls_back_until_explicit_visibility_recove
     with pytest.raises(RuntimeError):
         _ = controller.endpoint
     changed = QSignalSpy(surface.geometry_changed)
-    # Match the existing caller: construction errors immediately hide the native
-    # surface and cancel automatic retries while its fallback remains visible.
     surface.hide()
     controller.set_visible(False)
     native.factory.side_effect = factory
@@ -648,26 +647,15 @@ def test_explicit_close_is_idempotent_and_allows_new_endpoint(surface, native):
 
 @pytest.mark.parametrize("exhausted", [False, True])
 def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
-    monkeypatch,
-    request,
-    native,
-    exhausted,
+    monkeypatch, request, native, exhausted, cocoa_projection,
 ):
-    from solin.widgets.projection.native_surface import NativeVideoSurface
-
-    surface = NativeVideoSurface()
-    request.addfinalizer(surface.deleteLater)
-    controller = CocoaSurfacePresenterController(surface)
-    surface._cocoa_presenter = controller
-    # Exercise the Cocoa route with real Qt widgets/timers on an offscreen host.
-    monkeypatch.setattr(
-        NativeVideoSurface,
-        "surface_endpoint",
-        property(lambda self: self._cocoa_presenter.endpoint),
-    )
+    window = cocoa_projection()
+    surface = window.native_video_surface
+    controller = surface._cocoa_presenter
     native.factory.side_effect = RuntimeError("native allocation failed")
+    # Keep the geometry settle interval separate from the allocation backoff.
+    monkeypatch.setattr(controller, "_RETRY_DELAYS_MS", (1, 1, 1) if exhausted else (2000,))
     if exhausted:
-        monkeypatch.setattr(controller, "_RETRY_DELAYS_MS", (1, 1, 1))
         surface.show()
         with pytest.raises(RuntimeError):
             _ = surface.surface_endpoint
@@ -676,14 +664,6 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
             assert retried.wait(1000), "Recovery did not reach its terminal state"
         surface.hide()
 
-    window = SimpleNamespace(native_output_active=False, native_video_surface=surface)
-
-    def set_native_active(active):
-        if window.native_output_active != active:
-            window.native_output_active = active
-            surface.setVisible(active)
-
-    window.set_native_output_active = set_native_active
     session = ProjectionSession()
     session.projection_windows.append(window)
     runtime = SurfaceRuntime()
@@ -697,14 +677,12 @@ def test_real_surface_fallback_does_not_schedule_reconciliation_loop(
     assert not surface.isVisible()
     assert not surface._geometry_timer.isActive()
     assert not controller._timer.isActive()
-    assert not controller._retry_timer.isActive()
+    assert controller._retry_timer.isActive() == (not exhausted)
     assert native.factory.call_count == (4 if exhausted else 1)
 
 
-def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
-    monkeypatch, request, native, clock,
-):
-    from solin.core.scenes.model import BusId
+@pytest.fixture
+def cocoa_projection(monkeypatch, request):
     from solin.widgets.projection.native_surface import NativeVideoSurface
 
     monkeypatch.setattr(
@@ -715,8 +693,12 @@ def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
         native_output_active = False
 
         def __init__(self):
-            surface = NativeVideoSurface()
-            request.addfinalizer(surface.deleteLater)
+            host = QWidget()
+            request.addfinalizer(host.deleteLater)
+            request.addfinalizer(host.close)
+            host.show()
+            self.host = host
+            surface = NativeVideoSurface(host)
             surface._cocoa_presenter = CocoaSurfacePresenterController(surface)
             self.native_video_surface = surface
 
@@ -724,7 +706,92 @@ def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
             self.native_output_active = active
             self.native_video_surface.setVisible(active)
 
-    physical, healthy, floating = (Projection() for _ in range(3))
+    return Projection
+
+
+@pytest.mark.parametrize("permanent", [False, True])
+def test_initial_allocation_retries_in_fallback_without_runtime_changes(
+    cocoa_projection, request, native, clock, permanent,
+):
+    session, runtime = ProjectionSession(), SurfaceRuntime()
+    failed, healthy = cocoa_projection(), cocoa_projection()
+    session.projection_windows.extend((failed, healthy))
+    create = native.factory.side_effect
+    attempts = []
+
+    def allocate(handle):
+        if handle == failed.native_video_surface.native_handle:
+            attempts.append(clock.now)
+            if permanent or len(attempts) == 1:
+                raise RuntimeError("initial allocation failed")
+        return create(handle)
+
+    native.factory.side_effect = allocate
+    restore = Mock()
+    start_routing(request, runtime, session, restore=restore)
+    retained, = runtime.targets
+    assert not failed.native_output_active and healthy.native_output_active
+    runtime.operational_state_changed.emit()
+    if permanent:
+        # A lookup and an unrelated resize must not bypass the delay or renew the budget.
+        with pytest.raises(RuntimeError):
+            _ = failed.native_video_surface.surface_endpoint
+        healthy.native_video_surface.geometry_changed.emit()
+    clock.advance(0.249)
+    assert attempts == [0]
+    restore.assert_called_once_with(failed)
+    clock.advance(0.001)
+    if permanent:
+        clock.advance(10)
+        assert attempts == [0, 0.25, 1.25, 5.25]
+        assert restore.call_count == len(attempts)
+        assert runtime.targets == (retained,) and not failed.native_output_active
+    else:
+        recovered, unchanged = runtime.targets
+        assert recovered.surface_endpoint == native.created[-1].endpoint
+        assert failed.native_output_active and unchanged == retained
+    native.created[0].close.assert_not_called()
+
+
+def test_showing_host_resumes_initial_allocation_after_backoff(cocoa_projection, request, native, clock):
+    session, runtime = ProjectionSession(), SurfaceRuntime()
+    window = cocoa_projection()
+    session.projection_windows.append(window)
+    create = native.factory.side_effect
+    native.factory.side_effect = RuntimeError("initial allocation failed")
+    start_routing(request, runtime, session)
+    window.host.hide()
+    native.factory.side_effect = create
+    clock.advance(10)
+    native.factory.assert_called_once()
+    assert not runtime.targets
+    window.host.show()
+    wait_until(lambda: bool(runtime.targets), timeout_ms=1000, description="recovery on host show")
+    assert window.native_output_active and native.factory.call_count == 2
+
+
+def test_withdrawing_a_route_during_initial_backoff_prevents_allocation(
+    cocoa_projection, request, native, clock,
+):
+    session, runtime = ProjectionSession(), SurfaceRuntime()
+    failed = cocoa_projection()
+    session.projection_windows.append(failed)
+    native.factory.side_effect = RuntimeError("initial allocation failed")
+    coordinator = start_routing(request, runtime, session)
+    session.projection_windows.clear()
+    coordinator.reconcile()
+    published = len(runtime.updates)
+    clock.advance(10)
+    native.factory.assert_called_once()
+    assert not runtime.targets and len(runtime.updates) == published
+
+
+def test_graph_rehydration_renews_exhausted_physical_and_floating_presenters(
+    cocoa_projection, request, native, clock,
+):
+    from solin.core.scenes.model import BusId
+
+    physical, healthy, floating = (cocoa_projection() for _ in range(3))
     session = ProjectionSession()
     session.projection_windows.extend((physical, healthy))
     session.floating_preview_window = floating

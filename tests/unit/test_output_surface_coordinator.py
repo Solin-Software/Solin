@@ -263,6 +263,7 @@ def test_fullscreen_preview_replaces_expanded_target_and_withdraws_on_minimize(
 
 class Surface(QObject):
     geometry_changed = Signal()
+    surface_recovery_pending = False
     surface_endpoint = ""
     unavailable = False
 
@@ -608,6 +609,19 @@ def test_disposed_fullscreen_surface_recovers_and_returns_to_expanded_player(
     assert _routes_player_to(runtime, expanded)
 
 
+def _destroy_during_build(monkeypatch, source, surface):
+    build = source.window_target
+
+    def destroy_during_build(*args):
+        target = build(*args)
+        monkeypatch.setattr(source, "window_target", build)
+        surface.deleteLater()
+        QCoreApplication.sendPostedEvents(surface, QEvent.Type.DeferredDelete)
+        return target
+
+    monkeypatch.setattr(source, "window_target", destroy_during_build)
+
+
 @pytest.mark.parametrize("destroy_first", [True, False])
 def test_destruction_during_target_build_does_not_interrupt_other_routes(
     request, monkeypatch, destroy_first,
@@ -619,20 +633,31 @@ def test_destruction_during_target_build_does_not_interrupt_other_routes(
     source = surface if destroy_first else healthy.native_video_surface
     healthy_build = Mock(wraps=healthy.native_video_surface.window_target)
     monkeypatch.setattr(healthy.native_video_surface, "window_target", healthy_build)
-    build = source.window_target
-
-    def destroy_during_build(*args):
-        target = build(*args)
-        monkeypatch.setattr(source, "window_target", build)
-        surface.deleteLater()
-        QCoreApplication.sendPostedEvents(surface, QEvent.Type.DeferredDelete)
-        return target
-
-    monkeypatch.setattr(source, "window_target", destroy_during_build)
+    _destroy_during_build(monkeypatch, source, surface)
     start_routing(request, runtime, session)
     assert [t.native_handle for t in runtime.targets] == [2]
     assert healthy.native_output_active and not gone.native_output_active
     healthy_build.assert_called_once()
+
+
+@pytest.mark.parametrize("with_floating", [False, True])
+def test_destruction_at_capacity_frees_the_slot_for_the_next_live_route(
+    request, monkeypatch, with_floating,
+):
+    session, runtime, player = ProjectionSession(), SurfaceRuntime(), Player()
+    limit = MAXIMUM_OUTPUT_WINDOW_TARGETS
+    windows = [Projection(i + 1) for i in range(limit)]
+    session.projection_windows.extend(windows)
+    if with_floating:
+        session.floating_preview_window = Projection(90)
+    _destroy_during_build(
+        monkeypatch, windows[-1].native_video_surface, windows[0].native_video_surface,
+    )
+    start_routing(request, runtime, session, player=player)
+
+    expected = [*range(2, limit + 1), 90 if with_floating else player.native_video_output_surface.native_handle]
+    assert [target.native_handle for target in runtime.targets] == expected
+    assert player.active == (not with_floating)
 
 
 def test_operational_chatter_does_not_rebuild_unchanged_targets(request):

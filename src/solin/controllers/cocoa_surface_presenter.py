@@ -20,6 +20,7 @@ class CocoaSurfacePresenterController(QObject):
         self._handle = 0
         self._endpoint = ""
         self._visible = surface.isVisible()
+        self._retry_in_fallback = False
         self._failures = 0
         self._recovery_frames = 0
         self._timer = QTimer(self)
@@ -31,16 +32,23 @@ class CocoaSurfacePresenterController(QObject):
         surface.destroyed.connect(self.close)
 
     @property
+    def allocation_pending(self) -> bool:
+        return self._retry_in_fallback and self._retry_timer.isActive()
+
+    @property
     def endpoint(self) -> str:
         handle = self._surface.native_handle
         if self._handle != handle:
             self._release_presenter()
             self._failures = 0
             self._handle = handle
-        self.set_visible(self._surface.isVisible())
+        visible = self._surface.isVisible()
+        if visible != self._visible:
+            self.set_visible(visible)
         if self._failures > len(self._RETRY_DELAYS_MS):
             raise RuntimeError("Cocoa surface presenter recovery exhausted")
-        if self._presenter is None and not self._failures:
+        retry_due = self._retry_in_fallback and self._visible and not self._retry_timer.isActive()
+        if self._presenter is None and (not self._failures or retry_due):
             self._create_presenter()
         if not self._endpoint:
             raise RuntimeError("Cocoa surface presenter recovery is unavailable")
@@ -55,20 +63,29 @@ class CocoaSurfacePresenterController(QObject):
 
             self._presenter = SurfacePresenter(self._handle)
         except Exception:  # noqa: BLE001 - native Cocoa/Mach construction boundary
-            self._record_failure()
+            self._record_failure(notify=notify)
             raise
         previous, self._endpoint = self._endpoint, self._presenter.endpoint
+        self._retry_in_fallback = False
         self._retry_timer.stop()
         if self._visible:
             self._timer.start()
         if notify or (previous and previous != self._endpoint):
             self._surface.geometry_changed.emit()
 
-    def set_visible(self, visible: bool) -> None:
+    def set_visible(self, visible: bool, *, allow_initial_retry: bool = False) -> None:
         was_visible, self._visible = self._visible, visible
         if not visible:
             self._timer.stop()
-            self._retry_timer.stop()
+            # A failed first allocation has no endpoint to keep on screen.
+            # Preserve its backoff while Qt presents the fallback instead.
+            self._retry_in_fallback = (
+                allow_initial_retry and not self._endpoint and self._retry_timer.isActive()
+            )
+            if not self._retry_in_fallback:
+                self._retry_timer.stop()
+            return
+        if self._retry_in_fallback:
             return
         if not was_visible and 0 < self._failures <= len(self._RETRY_DELAYS_MS):
             # Resume a failed session before exhaustion. An exhausted session
@@ -98,6 +115,7 @@ class CocoaSurfacePresenterController(QObject):
         if exhausted_only and self._failures <= len(self._RETRY_DELAYS_MS):
             return
         self._failures = 0
+        self._retry_in_fallback = False
         self._recovery_frames = 0
         self._retry_timer.stop()
         if self._presenter is None:
@@ -120,17 +138,22 @@ class CocoaSurfacePresenterController(QObject):
                 self._failures = 0
                 self._recovery_frames = 0
 
-    def _record_failure(self) -> None:
+    def _record_failure(self, *, notify: bool = True) -> None:
         self._release_presenter()
         self._failures += 1
         if self._visible and self._failures <= len(self._RETRY_DELAYS_MS):
             self._retry_timer.start(self._RETRY_DELAYS_MS[self._failures - 1])
-        elif self._failures == len(self._RETRY_DELAYS_MS) + 1:
-            # Publish the terminal state before asking targets to use their
-            # existing error/fallback path. Never re-emit on endpoint reads.
+        elif notify and self._failures == len(self._RETRY_DELAYS_MS) + 1:
+            # Only asynchronous failures need a signal. Synchronous allocation
+            # errors already reach the caller that restores the Qt fallback.
             self._surface.geometry_changed.emit()
 
     def _retry(self) -> None:
+        if self._retry_in_fallback and not self._visible:
+            # Ask the route owner to recheck demand. Never allocate or poll a
+            # hidden view. A withdrawn route has already detached its observer.
+            self._surface.request_reactivation()
+            return
         if (
             not self._visible
             or not self._handle
@@ -148,6 +171,7 @@ class CocoaSurfacePresenterController(QObject):
             log.exception("Could not recover native projection surface presenter")
 
     def _release_presenter(self) -> None:
+        self._retry_in_fallback = False
         self._timer.stop()
         self._retry_timer.stop()
         self._recovery_frames = 0
