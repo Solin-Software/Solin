@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 import logging
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from solin.core.projection.monitor_allocation import (
     OWNER_MEDIA,
@@ -105,6 +105,11 @@ class ProjectionSession:
         return self._session_id
 
     @property
+    def next_session_id(self) -> int:
+        """Identity to bind immediately before a synchronous state publication."""
+        return self._session_id + 1
+
+    @property
     def presentation_session_id(self) -> int:
         """Identity of the content currently shown on visual outputs.
 
@@ -118,20 +123,21 @@ class ProjectionSession:
         previous_presentation = projection_presentation_type(self._state)
         self._state = dict(state)
         self._image_transform_animate = False
-        self._session_id += 1
+        self._session_id = self.next_session_id
         current_presentation = projection_presentation_type(self._state)
         if previous_presentation != "idle" or current_presentation != "idle":
             self._presentation_session_id += 1
-        self._publish_changed(state_changed=True)
+        self._publish_changed("state")
 
     def update_state(self, **changes: Any) -> None:
         if not changes or all(self._state.get(key) == value for key, value in changes.items()):
             return
         previous_presentation = projection_presentation_type(self._state)
+        frame_only = self.state_type == "timer" and changes.keys() <= {"remaining", "blink_on"}
         self._state.update(changes)
         if projection_presentation_type(self._state) != previous_presentation:
             self._presentation_session_id += 1
-        self._publish_changed(state_changed=True)
+        self._publish_changed("frame" if frame_only else "state")
 
     @property
     def image_transform_animate(self) -> bool:
@@ -154,15 +160,19 @@ class ProjectionSession:
         previous_presentation = projection_presentation_type(self._state)
         self._state = idle_projection_state()
         self._image_transform_animate = False
-        self._session_id += 1
+        self._session_id = self.next_session_id
         if previous_presentation != "idle":
             self._presentation_session_id += 1
-        self._publish_changed(state_changed=True)
+        self._publish_changed("state")
 
     def subscribe(
         self, listener: Callable[[], None], *, state_only: bool = False,
     ) -> Callable[[], None]:
-        """Listen to all projection changes or only updates to the active state."""
+        """Observe projection activity or the active content being rendered.
+
+        Only state observers receive countdown frames. Activity observers also
+        receive changes to the idle source and tab capture outside active state.
+        """
         self._listeners[listener] = state_only
 
         def unsubscribe() -> None:
@@ -170,10 +180,10 @@ class ProjectionSession:
 
         return unsubscribe
 
-    def _publish_changed(self, *, state_changed: bool) -> None:
+    def _publish_changed(self, kind: Literal["activity", "state", "frame"]) -> None:
         self._revision += 1
         for listener, state_only in tuple(self._listeners.items()):
-            if state_only and not state_changed:
+            if (state_only and kind == "activity") or (not state_only and kind == "frame"):
                 continue
             try:
                 listener()
@@ -195,7 +205,7 @@ class ProjectionSession:
             return
         self._idle_media_path = path
         self._idle_media_revision += 1
-        self._publish_changed(state_changed=False)
+        self._publish_changed("activity")
 
     @property
     def tab_projection_active(self) -> bool:
@@ -206,7 +216,7 @@ class ProjectionSession:
         if normalized == self._tab_projection_active:
             return
         self._tab_projection_active = normalized
-        self._publish_changed(state_changed=False)
+        self._publish_changed("activity")
 
     def all_windows(self) -> list[Any]:
         windows = list(self.projection_windows)

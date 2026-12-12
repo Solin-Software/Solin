@@ -25,6 +25,7 @@ from solin.widgets.playlist.panel import PlaylistPanel
 import solin.widgets.projection.bar as projection_bar
 from solin.widgets.projection.audio import ProjectionAudioMixin
 from solin.widgets.projection.playlist import ProjectionPlaylistMixin
+from tests._qt import wait_for_cocoa_minimization, wait_until
 
 
 class _Signal:
@@ -113,6 +114,89 @@ def projection_controls(tmp_path, monkeypatch):
         protection.deleteLater()
         media.deleteLater()
         settings.clear()
+
+
+@pytest.fixture(params=["standalone", "child"])
+def countdown_window(projection_controls, request):
+    bar = projection_controls.bar
+    window = bar
+    if request.param == "child":
+        window = QWidget()
+        request.addfinalizer(window.deleteLater)
+        request.addfinalizer(window.close)
+        container = QWidget(window)
+        QHBoxLayout(container).addWidget(bar)
+        QHBoxLayout(window).addWidget(container)
+    window.show()
+    wait_for_cocoa_minimization(window, minimized=False)
+    return window
+
+
+def _set_minimized(window: QWidget, *, minimized: bool) -> None:
+    if minimized:
+        window.showMinimized()
+    else:
+        window.showNormal()
+    # Process spontaneous show/hide events even when Qt reports the requested state immediately.
+    wait_until(
+        lambda: window.isMinimized() == minimized,
+        description=f"countdown window minimized={minimized}",
+    )
+    wait_for_cocoa_minimization(window, minimized=minimized)
+
+
+def test_countdown_restores_latest_value_and_color_without_another_tick(
+    projection_controls, countdown_window,
+):
+    bar = projection_controls.bar
+    target = QDateTime.currentDateTime().addSecs(30)
+    bar.activate_timer(target, MediaCountdownPresentation.CIRCULAR, remaining=30, total=30)
+    label = bar.timer_countdown_label
+    normal = label.styleSheet()
+    _set_minimized(countdown_window, minimized=True)
+    bar.update_timer(1, 30)
+    bar.update_timer(0, 30)
+    bar.set_timer_blink(True)
+    assert label.text() == "00:30"
+    assert label.styleSheet() == normal
+
+    _set_minimized(countdown_window, minimized=False)
+    assert label.text() == "00:00"
+    assert label.styleSheet() != normal
+
+    bar.activate_timer(target, MediaCountdownPresentation.YEARLY_TEXT, remaining=30, total=30)
+    assert label.styleSheet() == normal
+    assert label.isVisible()
+    assert bar.close_btn.isVisible()
+    assert not bar.play_btn.isVisible()
+    stopped = QSignalSpy(bar.stop_requested)
+    bar.close_btn.click()
+    assert stopped.count() == 1
+    assert not projection_controls.errors
+
+
+def test_preview_unsubscribe_preserves_pending_countdown_color(
+    projection_controls, countdown_window, request,
+):
+    bar = projection_controls.bar
+    unsubscribe = bar.observe_video_output(Mock(), visibility=True)
+    request.addfinalizer(unsubscribe)
+    bar.activate_timer(
+        QDateTime.currentDateTime(), MediaCountdownPresentation.CIRCULAR, remaining=0, total=30,
+    )
+    label = bar.timer_countdown_label
+    normal = label.styleSheet()
+    bar.set_timer_blink(True)
+    assert label.styleSheet() != normal
+
+    _set_minimized(countdown_window, minimized=True)
+    unsubscribe()
+    bar.set_timer_blink(False)
+    assert label.styleSheet() != normal
+
+    _set_minimized(countdown_window, minimized=False)
+    assert label.styleSheet() == normal
+    assert not projection_controls.errors
 
 
 @pytest.mark.parametrize("kind", ["browser", *MediaCountdownPresentation])

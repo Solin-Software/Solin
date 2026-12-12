@@ -66,8 +66,6 @@ class _WindowStub:
             "send_to_temp_playlist_requested",
             "source_duration_discovered",
             "stop_requested",
-            "timer_updated",
-            "timer_blink",
             "playlist_navigate",
             "image_apply_transform",
             "image_apply_transform_instant",
@@ -173,8 +171,6 @@ class _WindowStub:
         self._timer_projection = SimpleNamespace(
             start_timer=_slot("start_timer"),
             start_automatic_timer=_slot("start_automatic_timer"),
-            on_timer_update_proj=_slot("timer_update"),
-            on_timer_blink_proj=_slot("timer_blink"),
         )
         self._projection_stop = SimpleNamespace(stop_any=_slot("stop_any"))
 

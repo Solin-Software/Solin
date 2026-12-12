@@ -11099,11 +11099,6 @@ Dodaj warstwę, gdy zechcesz.</translation>
         <source>Timer</source>
         <translation>Minutnik</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Minutnik → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

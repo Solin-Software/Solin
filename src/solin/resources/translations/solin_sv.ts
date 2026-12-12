@@ -11063,11 +11063,6 @@ Lägg till ett när du är redo.</translation>
         <source>Timer</source>
         <translation>Räknare</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Räknare → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

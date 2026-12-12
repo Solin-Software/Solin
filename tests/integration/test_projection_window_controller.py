@@ -85,6 +85,7 @@ class _ProjectionWindowStub:
         self.images = []
         self.image_initial_transforms = []
         self.timers = []
+        self.blinks = []
         self.yearly = []
         self.refit_to = []
 
@@ -113,8 +114,13 @@ class _ProjectionWindowStub:
         self.images.append(data)
         self.image_initial_transforms.append(initial_transform)
 
-    def show_timer(self, remaining, total, presentation):
+    def set_timer_blink(self, on):
+        self.blinks.append(on)
+
+    def show_timer(self, remaining, total, presentation, *, session_id, blink_on):
         self.timers.append((remaining, total, presentation))
+        if blink_on:
+            self.blinks.append(True)
 
 
 def _patch_projection_window(monkeypatch):
@@ -144,6 +150,7 @@ def _patch_secondary_screens(monkeypatch, screens):
 class _WindowStub:
     def __init__(self):
         self.projection_session = ProjectionSession()
+        self.countdown_id = None
         self._projection_integrations = _ProjectionIntegrationsStub()
         self.settings_widget = _SettingsWidgetStub()
         self.proj_bar = _CountTargetStub()
@@ -159,6 +166,7 @@ class _WindowStub:
 def _projection_context(window: _WindowStub) -> ProjectionWindowContext:
     return ProjectionWindowContext(
         session=window.projection_session,
+        countdown_session_id=lambda: window.countdown_id,
         font_manager=window.font_manager,
         secondary_screens=lambda: projection_controller.ScreenManager.secondary_screens(),
         sync_projection_integrations=(window._projection_integrations.sync_projection_integrations),
@@ -410,6 +418,41 @@ def test_restore_audio_projection_keeps_visual_surface_on_idle():
     assert not win.video_started
 
 
+def test_fallback_restores_zero_and_the_current_blink():
+    window = _WindowStub()
+    controller = ProjectionWindowController(_projection_context(window))
+    window.projection_session.set_state({
+        "type": "timer", "remaining": 0, "total": 60,
+        "presentation": MediaCountdownPresentation.YEARLY_TEXT.value, "blink_on": True,
+    })
+    view = _ProjectionWindowStub()
+
+    controller.restore_state_to_window(view)
+
+    assert view.timers == [(0, 60, MediaCountdownPresentation.YEARLY_TEXT)]
+    assert view.blinks == [True]
+
+
+@pytest.mark.parametrize("remaining", [1, 0])
+def test_reconcile_keeps_the_running_countdown_past_its_deadline(monkeypatch, remaining):
+    window = _WindowStub()
+    session = window.projection_session
+    session.set_state({
+        "type": "timer", "target_dt": QDateTime.currentDateTime().addSecs(-1),
+        "remaining": remaining, "total": 60, "presentation": "circular",
+    })
+    _patch_secondary_screens(monkeypatch, [_ScreenStub("A")])
+    created = _patch_projection_window(monkeypatch)
+    window.countdown_id = session.session_id
+    controller = ProjectionWindowController(_projection_context(window))
+
+    controller.reconcile_projection_windows()
+
+    assert session.state_type == "timer"
+    assert created[0].timers == [(remaining, 60, MediaCountdownPresentation.CIRCULAR)]
+    assert not window._projection_integrations.obs_syncs
+
+
 def test_normalize_expired_state_collapses_dead_timer():
     window = _WindowStub()
     window.projection_session.set_state(
@@ -425,6 +468,24 @@ def test_normalize_expired_state_collapses_dead_timer():
 
     assert window.projection_session.state == {"type": "idle"}
     assert window._projection_integrations.obs_syncs == [False]
+
+
+def test_expired_timer_recovery_does_not_override_a_synchronous_replacement(monkeypatch):
+    window = _WindowStub()
+    session = window.projection_session
+    session.set_state({"type": "timer", "target_dt": QDateTime.currentDateTime().addSecs(-1)})
+    controller = ProjectionWindowController(_projection_context(window))
+    _patch_secondary_screens(monkeypatch, [])
+
+    def start_replacement():
+        if session.state_type == "idle":
+            session.set_state({"type": "image"})
+
+    session.subscribe(start_replacement)
+    controller.open_projection_windows()
+
+    assert session.state_type == "image"
+    assert not window._projection_integrations.obs_syncs
 
 
 def test_normalize_expired_state_keeps_live_timer_in_its_final_second(monkeypatch):

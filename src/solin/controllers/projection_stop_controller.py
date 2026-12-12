@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from ..core.projection.application import ProjectionSession
 from .projection_playback_operations import ProjectionPlaybackOperations
 
 log = logging.getLogger(__name__)
@@ -14,13 +15,12 @@ log = logging.getLogger(__name__)
 class ProjectionStopContext:
     """Dependencies required to stop projection output cleanly."""
 
-    projection_session: Any
+    projection_session: ProjectionSession
     projection_bar: Any
     projection_playback: ProjectionPlaybackOperations
     media_controller: Any
     ndi_service: Any
     projection_windows: Callable[[], list[Any]]
-    auto_share_configured: Callable[[], bool]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,12 +35,6 @@ class ProjectionStopHandlers:
 
 class ProjectionStopController:
     """Stops active projection sessions while preserving OBS stream edge cases."""
-
-    _VISUAL_PROJECTION_TYPES = {
-        "image",
-        "timer",
-        "obs_stream",
-    }
 
     def __init__(
         self,
@@ -73,62 +67,43 @@ class ProjectionStopController:
         tolerate_navigation_errors: bool,
         stop_ndi_later_for_obs: bool,
     ) -> None:
-        """Stop projection output without replacing the floating media window.
-
-        The legacy Zoom-break block below destroyed and respawned the floating
-        window so meeting software would release its native capture handle.
-        Automatic sharing now owns that lifecycle, making the replacement both
-        redundant and disruptive to the operator.  The workaround remains
-        commented at its original call site for historical context.
-        """
+        """Retire only the session that owned the outputs when stop began."""
         context = self._context
+        session_id = self._session.session_id
         was_obs_stream = self._session.state_type == "obs_stream"
-        # was_visual = self._was_visual_projection()
+
+        def cleanup(name: str, action: Callable[[], None]) -> None:
+            if self._session.session_id != session_id:
+                return
+            try:
+                action()
+            except Exception:  # noqa: BLE001 - independent outputs may have already closed
+                log.exception("Could not retire %s during projection stop", name)
 
         self._session.set_tab_projection_active(False)
+        if self._session.session_id != session_id:
+            return
         if tolerate_navigation_errors:
-            try:
-                self._handlers.stop_browser_tab_projection()
-            except Exception:  # noqa: BLE001 - native browser projection cleanup boundary
-                log.debug("Failed to stop browser tab projection during projection stop", exc_info=True)
+            cleanup("browser projection", self._handlers.stop_browser_tab_projection)
         else:
             self._handlers.stop_browser_tab_projection()
 
-        context.media_controller.stop()
-        context.projection_playback.reset_projection()
+        cleanup("media", context.media_controller.stop)
+        cleanup("playback", context.projection_playback.reset_projection)
         if was_obs_stream and stop_ndi_later_for_obs:
-            context.ndi_service.stop_later()
+            cleanup("NDI", context.ndi_service.stop_later)
         else:
-            context.ndi_service.stop()
+            cleanup("NDI", context.ndi_service.stop)
 
-        for projection_window in context.projection_windows():
-            projection_window.clear()
-
-        context.projection_bar.deactivate()
-        self._handlers.update_projection_status(
-            False,
-            sync_obs=not was_obs_stream,
+        if self._session.session_id != session_id:
+            return
+        for window in context.projection_windows():
+            cleanup("projection window", window.clear)
+        cleanup("projection bar", context.projection_bar.deactivate)
+        cleanup(
+            "projection integrations",
+            lambda: self._handlers.update_projection_status(False, sync_obs=not was_obs_stream),
         )
-        self._session.reset_state()
-        self._handlers.set_obs_stream_active(False)
-
-        # share_handling = context.auto_share_configured()
-        # floating_preview = self._session.floating_preview_window
-        # if (
-        #     was_visual
-        #     and floating_preview is not None
-        #     and not share_handling
-        # ):
-        #     floating_preview.trigger_zoom_break()
-
-    def _was_visual_projection(self) -> bool:
-        is_visual_media_active = getattr(
-            self._context.projection_bar,
-            "is_visual_media_active",
-            lambda: False,
-        )
-        return (
-            self._session.tab_projection_active
-            or is_visual_media_active()
-            or self._session.state_type in self._VISUAL_PROJECTION_TYPES
-        )
+        cleanup("OBS indicator", lambda: self._handlers.set_obs_stream_active(False))
+        if self._session.session_id == session_id:
+            self._session.reset_state()

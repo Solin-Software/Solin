@@ -101,6 +101,21 @@ def test_media_countdown_read_model_separates_shared_and_contextual_state() -> N
     assert model["schedule"]["next"]["startTime"] == "19:30"
 
 
+def test_manual_clock_time_rolls_over_to_tomorrow_after_midnight(monkeypatch) -> None:
+    recorder = _SignalRecorder()
+    bridge = SimpleNamespace(
+        mediaCountdownRequested=recorder,
+        _selected_media_countdown_presentation=lambda: "yearly_text",
+    )
+    today = QDate(2026, 12, 31)
+    monkeypatch.setattr(QDate, "currentDate", lambda: today)
+    monkeypatch.setattr(QTime, "currentTime", lambda: QTime(23, 59, 59))
+
+    TimerBridge.startCountdownToTime(bridge, 0, 1)
+
+    assert recorder.emissions == [(QDateTime(today.addDays(1), QTime(0, 1)), "yearly_text")]
+
+
 def test_manual_duration_slot_clamps_the_supported_range_in_seconds() -> None:
     recorder = _SignalRecorder()
     bridge = SimpleNamespace(

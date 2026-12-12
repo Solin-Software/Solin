@@ -11064,11 +11064,6 @@ Lisää taso, kun olet valmis.</translation>
         <source>Timer</source>
         <translation>Ajastin</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Ajastin → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

@@ -11064,11 +11064,6 @@ Añada una cuando quiera.</translation>
         <source>Timer</source>
         <translation>Cronómetro</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Cronómetro → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

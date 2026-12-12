@@ -122,8 +122,6 @@ class SignalConnectionController:
         media_controller.title_from_metadata.connect(media_projection.on_title_from_metadata)
 
         projection_bar.stop_requested.connect(handlers.projection_stop.stop_any)
-        projection_bar.timer_updated.connect(timer_projection.on_timer_update_proj)
-        projection_bar.timer_blink.connect(timer_projection.on_timer_blink_proj)
         media_controller.media_ended.connect(media_projection.on_media_ended)
         projection_bar.playlist_navigate.connect(media_projection.on_playlist_navigate)
         projection_bar.image_apply_transform.connect(media_projection.on_image_apply_transform)

@@ -344,6 +344,7 @@ class BaseProjectionView(QWidget):
         # Explicit state flag — never rely on currentIndex for logic
         self._is_showing_media: bool = False
         self._timer_presentation: MediaCountdownPresentation | None = None
+        self._timer_session_id: int | None = None
 
         # Guard: only True while a *video* (not audio) is expected.
         # Set to True only by begin_video() / update_frame() explicitly called
@@ -369,27 +370,31 @@ class BaseProjectionView(QWidget):
         remaining: int,
         total: int,
         presentation: MediaCountdownPresentation,
+        *,
+        session_id: int,
+        blink_on: bool,
     ) -> None:
-        """Display the countdown using the selected media-window presentation."""
-        self._cancel_pending_timer_exit()
-        self._stop_all_anims()
-        self._clear_timer_presentation()
-        self._timer_presentation = presentation
-        self._accept_video_frames = False
+        """Start the entry fade once per countdown, including native retries."""
         if self._native_output.active:
-            # The native route is presentation infrastructure, not state owned
-            # by an individual media item.  Keep its HWND and swap chain stable;
-            # ProgramContentController publishes the timer into the canonical
-            # Raw source and the engine performs the transition there.
-            self._stop_all_anims()
-            self._fallback_media_entry_pending = False
-            self._is_showing_media = True
-            self._stack.setCurrentIndex(self._PAGE_MEDIA)
-            self.native_video_surface.raise_()
             return
-        self.set_native_output_active(False)
+        self._cancel_pending_timer_exit()
         self._fallback_media_entry_pending = False
         self._is_showing_media = False
+        if self._timer_session_id == session_id:
+            page = (
+                self._PAGE_YEARLY
+                if presentation is MediaCountdownPresentation.YEARLY_TEXT
+                else self._PAGE_TIMER
+            )
+            self._stack.setCurrentIndex(page)
+            self.update_timer(remaining, total)
+            self.set_timer_blink(blink_on)
+            return
+        self._stop_all_anims()
+        self._clear_timer_presentation()
+        self._timer_session_id = session_id
+        self._timer_presentation = presentation
+        self._accept_video_frames = False
 
         if presentation is MediaCountdownPresentation.YEARLY_TEXT:
             self._yearly_widget.set_countdown(remaining, total)
@@ -407,6 +412,7 @@ class BaseProjectionView(QWidget):
             self._timer_anim.setStartValue(0.0)
             self._timer_anim.setEndValue(1.0)
             self._timer_anim.start()
+        self.set_timer_blink(blink_on)
 
     def update_timer(self, remaining: int, total: int) -> None:
         """Update countdown (called every second while timer mode is active)."""
@@ -437,6 +443,7 @@ class BaseProjectionView(QWidget):
         if self._timer_presentation is None:
             return
         self._timer_presentation = None
+        self._timer_session_id = None
         self._yearly_widget.clear_countdown()
         self._proj_timer.set_blink(False)
 
@@ -468,9 +475,13 @@ class BaseProjectionView(QWidget):
         if not self._native_output.set_active(active, self._create_native_surface):
             return
         if active:
+            self._cancel_pending_timer_exit()
             self._fallback_media_entry_pending = False
             self.display_label.clear()
-            self._stop_all_anims()
+            # A native allocation needs a visible host before it can succeed.
+            # Keep a running timer entry fade intact across a failed attempt.
+            if self._timer_session_id is None:
+                self._stop_all_anims()
             self._media_opacity.setOpacity(1.0)
             self._is_showing_media = True
             self._stack.setCurrentIndex(self._PAGE_MEDIA)

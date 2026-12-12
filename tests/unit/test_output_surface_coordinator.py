@@ -392,6 +392,34 @@ def test_presenter_allocation_failure_is_local_and_retryable(request, caplog, fa
     assert len(runtime.targets) == 4 and player.active
 
 
+def test_persistent_failure_retries_on_geometry_changes_instead_of_timer_frames(request):
+    session, runtime = ProjectionSession(), SurfaceRuntime()
+    session.set_state({"type": "timer", "presentation": "circular", "remaining": 1})
+    window = Projection(1)
+    surface = window.native_video_surface
+    session.projection_windows.append(window)
+    restore = Mock()
+    start_routing(request, runtime, session, restore=restore)
+    surface.unavailable = True
+    surface.geometry_changed.emit()
+    assert not window.native_output_active
+    restore.assert_called_once_with(window)
+    attempts = len(runtime.updates)
+
+    session.update_state(remaining=0)
+    session.update_state(blink_on=True)
+    session.update_state(blink_on=False)
+    assert len(runtime.updates) == attempts
+    restore.assert_called_once_with(window)
+
+    surface.unavailable = False
+    surface.geometry_changed.emit()
+    assert window.native_output_active
+    surface.unavailable = True
+    surface.geometry_changed.emit()
+    assert restore.call_count == 2
+
+
 def test_replacement_ignores_previous_failures_and_detaches_geometry(request):
     runtime, session = SurfaceRuntime(), ProjectionSession()
     old, healthy = Projection(1), Projection(2)
@@ -446,6 +474,34 @@ def test_global_failure_restores_existing_windows_without_resetting_the_session(
     assert session.state_type == "image"
     runtime.engine_ready_changed.emit(True)
     assert window.native_output_active
+
+
+def test_countdown_keeps_native_route_until_failure_and_recovers_in_final_phase(request):
+    runtime, session = SurfaceRuntime(), ProjectionSession()
+    window = Projection(1)
+    session.projection_windows.append(window)
+    session.set_state({"type": "timer", "remaining": 1, "total": 60})
+    fallback = []
+    start_routing(
+        request, runtime, session,
+        restore=lambda view: fallback.append((view, dict(session.state))),
+    )
+    identity = session.presentation_session_id
+    targets = runtime.targets
+    session.update_state(remaining=0)
+    session.update_state(blink_on=True)
+    assert targets and runtime.targets == targets
+    assert window.native_output_active and not fallback
+
+    runtime.last_engine_error_code = "native_window_output_failed"
+    runtime.engine_error.emit("failed")
+    assert fallback == [(window, session.state)]
+    assert not window.native_output_active
+    session.update_state(blink_on=False)
+    runtime.engine_ready_changed.emit(True)
+    assert window.native_output_active
+    assert len(fallback) == 1
+    assert session.presentation_session_id == identity
 
 
 def test_audio_only_projection_keeps_idle_route_until_graph_is_lost(request):
