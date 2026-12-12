@@ -1741,6 +1741,7 @@ def test_rtsp_layer_creates_an_ffmpeg_source():
     assert source.settings["restart_on_activate"] is False
     # No network buffer: the probe-time backlog would trail the room's audio.
     assert source.settings["buffering_mb"] == 0
+    assert source.settings["live_video_only"] is True
 
 
 @pytest.mark.parametrize(

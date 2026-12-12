@@ -42,7 +42,7 @@ static struct {
 	struct rate_change rate;
 	uint64_t now_ns;
 	size_t count;
-	bool late, requested, video_selected;
+	bool live, late, requested, video_selected;
 } run;
 
 #define REQUIRE(condition) do { \
@@ -78,6 +78,7 @@ static int wait_for_clock(os_event_t *event, unsigned long milliseconds)
 	if (os_event_try(event) == 0)
 		return 0;
 
+	REQUIRE(!run.live);
 	if (run.count == FRAME_COUNT) {
 		pthread_mutex_lock(&run.media.mutex);
 		run.media.kill = true;
@@ -113,29 +114,61 @@ static void record_video(void *opaque, struct obs_source_frame *frame)
 	};
 }
 
-static void test_rate_change(const char *path, struct rate_change rate, bool late)
+static void record_live_video(void *opaque, struct obs_source_frame *frame)
+{
+	mp_media_t *media = opaque;
+	record_video(opaque, frame);
+	if (run.count == FRAME_COUNT) {
+		pthread_mutex_lock(&media->mutex);
+		media->kill = true;
+		pthread_mutex_unlock(&media->mutex);
+	} else {
+		/* A stall followed by a burst, then a sender clock running ahead. */
+		run.now_ns += (run.count == 1 ? 250 : run.count < 5 ? 1 : 90) * NS_PER_MS;
+	}
+}
+
+static void run_worker(const char *path, struct rate_change rate, bool late, bool live)
 {
 	run.rate = rate;
 	run.now_ns = 1000 * NS_PER_MS;
 	run.count = 0;
+	run.live = live;
 	run.late = late;
 	run.requested = false;
 	run.video_selected = false;
 	const struct mp_media_info info = {
 		.opaque = &run.media,
-		.v_cb = record_video,
+		.v_cb = live ? record_live_video : record_video,
 		.tracks_cb = record_tracks,
 		.path = path,
 		.speed = rate.from,
+		/* Retain the fixture's first keyframe during the MP4 probe. */
 		.buffering = 1,
-		.is_local_file = true,
+		.is_local_file = !live,
+		.live_video_only = live,
 	};
 	REQUIRE(mp_media_init(&run.media, &info));
 	mp_media_play(&run.media, false, false);
 	REQUIRE(pthread_join(run.media.thread, NULL) == 0);
 	run.media.thread_valid = false;
 	mp_media_free(&run.media);
-	REQUIRE(run.requested && run.count == FRAME_COUNT);
+	REQUIRE(run.count == FRAME_COUNT);
+}
+
+static void test_live_video(const char *path)
+{
+	run_worker(path, (struct rate_change){.from = 100, .to = 100}, false, true);
+	for (size_t i = 1; i < FRAME_COUNT; i++) {
+		const struct video_sample before = run.samples[i - 1], after = run.samples[i];
+		REQUIRE(after.deadline_ns - before.deadline_ns == after.arrival_ns - before.arrival_ns);
+	}
+}
+
+static void test_rate_change(const char *path, struct rate_change rate, bool late)
+{
+	run_worker(path, rate, late, false);
+	REQUIRE(run.requested);
 
 	/* Anchor the frame timestamps to the test clock at the first output.
 	 * Native timed waits round to the nearest millisecond. */
@@ -172,6 +205,7 @@ int main(int argc, char **argv)
 		test_rate_change(argv[1], rates[index], false);
 		test_rate_change(argv[1], rates[index], true);
 	}
+	test_live_video(argv[1]);
 	puts("Rate transition continuity qualified");
 	return 0;
 }

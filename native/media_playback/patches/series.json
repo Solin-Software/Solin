@@ -100,5 +100,13 @@
       "011-seek.patch",
       "060-track-selection.patch"
     ]
+  },
+  {
+    "file": "080-live-video-clock.patch",
+    "purpose": "Deliver live video on arrival without waiting for sender timestamps or multiplexed audio",
+    "upstream": "private",
+    "requires": [
+      "070-trim-start.patch"
+    ]
   }
 ]

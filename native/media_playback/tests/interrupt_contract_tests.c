@@ -30,7 +30,7 @@ typedef struct {
 	const char *path, *format_name, *ffmpeg_options;
 	int buffering, mutex;
 	uint64_t interrupt_poll_ts;
-	bool is_local_file, reconnecting, hw, has_audio, has_video, kill, stopping;
+	bool is_local_file, live_video_only, reconnecting, hw, has_audio, has_video, kill, stopping;
 	bool seek_next_ts, audio_pending;
 	int speed;
 	uint64_t next_ns;
@@ -137,10 +137,11 @@ static int avformat_find_stream_info(AVFormatContext *fmt, void *opts)
 	input_size = 19;
 	return 0;
 }
+static bool video_available;
 static bool mp_decode_init(mp_media_t *m, int type, bool hw)
 {
 	(void)m; (void)hw;
-	return type == AVMEDIA_TYPE_AUDIO;
+	return type == AVMEDIA_TYPE_AUDIO || video_available;
 }
 
 static int64_t playback_time(int64_t media_time, int speed)
@@ -323,6 +324,18 @@ int main(void)
 			}
 		}
 	}
+	/* A multiplexed camera cannot block on audio or succeed with audio alone. */
+	cancellation = size_queries = 0;
+	mp_media_t camera = {.path = "rtsp://127.0.0.1/live", .live_video_only = true};
+	REQUIRE(!init_avformat(&camera));
+	video_available = true;
+	REQUIRE(init_avformat(&camera));
+	REQUIRE(camera.has_video && !camera.has_audio);
+	camera.live_video_only = false;
+	REQUIRE(init_avformat(&camera));
+	REQUIRE(camera.has_video && camera.has_audio);
+	video_available = false;
+
 	/* Unknown sizes do not trigger a seek-to-end fallback; missing AVIO skips
 	 * the query. A fresh successful open clears an earlier input's size. */
 	const int64_t sizes[] = {-1, 0, 768044};
