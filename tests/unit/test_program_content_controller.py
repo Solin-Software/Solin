@@ -17,6 +17,7 @@ from solin.controllers.program_content_controller import ProgramContentControlle
 from solin.core.projection.application import ProjectionSession
 from solin.core.projection.image_framing import ImageTransform
 from solin.core.timer.models import MediaCountdownPresentation
+from solin.projection.yearly_text_renderer import YEARLY_TEXT_FONT
 
 
 _APP = QApplication.instance() or QApplication([])
@@ -46,8 +47,7 @@ def prepare():
         media_epoch_sink=lambda _epoch: None, width=64, height=36, parent=None,
     )
     refs = []
-    for label, obj in (("yearly", controller._yearly_widget),
-                       ("timer", controller._timer_widget), ("controller", controller)):
+    for label, obj in (("timer", controller._timer_widget), ("controller", controller)):
         obj.destroyed.connect(
             lambda _obj=None, label=label: destroyed.append((label, QThread.isMainThread())),
             Qt.ConnectionType.DirectConnection,
@@ -72,7 +72,7 @@ assert not destroyed, "native GUI objects were destroyed before GUI deferred des
 QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 print(json.dumps({"phase": "gui_drain", "destroyed": destroyed,
                   "finalized": finalized, "alive": [ref() is not None for ref in refs]}), flush=True)
-assert destroyed == [("yearly", True), ("timer", True), ("controller", True)], destroyed
+assert destroyed == [("timer", True), ("controller", True)], destroyed
 assert all(ref() is None for ref in refs), "closed wrappers remained retained"
 '''
 
@@ -110,7 +110,7 @@ def _idle_controller(content_factory, session=None, **kwargs):
 def test_close_consumes_subscription_once_and_destroys_native_objects_on_gui(content_factory):
     session = ProjectionSession()
     controller = _idle_controller(content_factory, session)
-    objects = (controller._yearly_widget, controller._timer_widget, controller)
+    objects = (controller._timer_widget, controller)
     destroyed = []
     for index, obj in enumerate(objects):
         obj.destroyed.connect(
@@ -124,12 +124,12 @@ def test_close_consumes_subscription_once_and_destroys_native_objects_on_gui(con
     assert controller._unsubscribe is None
     assert not session._listeners
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert destroyed == [(0, True), (1, True), (2, True)]
+    assert destroyed == [(0, True), (1, True)]
     assert all(not shiboken6.isValid(obj) for obj in objects)
     controller.close()
     controller.submit_frame(object())
     controller.refresh()
-    controller.update_yearly_text("Quote", "Reference", "E")
+    controller.refresh_yearly_text()
     controller.set_timer_blink(True)
     controller._on_projection_changed()
     controller._initialize_content()
@@ -157,7 +157,7 @@ def test_close_schedules_destruction_even_when_unsubscribe_raises(content_factor
     session = ProjectionSession()
     controller = _idle_controller(content_factory, session)
     unsubscribe = controller._unsubscribe
-    objects = (controller._yearly_widget, controller._timer_widget, controller)
+    objects = (controller._timer_widget, controller)
 
     def fail_unsubscribe():
         unsubscribe()
@@ -183,12 +183,11 @@ def test_closed_parentless_content_is_destroyed_on_gui_after_worker_gc(tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("failing_widget", ["_yearly_widget", "_timer_widget"])
 def test_close_continues_native_cleanup_when_widget_close_raises(
-    content_factory, monkeypatch, request, failing_widget,
+    content_factory, monkeypatch, request,
 ):
     controller = _idle_controller(content_factory)
-    objects = (controller._yearly_widget, controller._timer_widget, controller)
+    objects = (controller._timer_widget, controller)
     for obj in objects:
         # Keep the failing implementation's orphaned widgets safe after assertion failure.
         request.addfinalizer(lambda obj=obj: obj.deleteLater() if shiboken6.isValid(obj) else None)
@@ -196,7 +195,7 @@ def test_close_continues_native_cleanup_when_widget_close_raises(
     def fail_close():
         raise RuntimeError("widget close failed")
 
-    monkeypatch.setattr(getattr(controller, failing_widget), "close", fail_close)
+    monkeypatch.setattr(controller._timer_widget, "close", fail_close)
     with pytest.raises(RuntimeError, match="widget close failed"):
         controller.close()
 
@@ -257,7 +256,6 @@ def test_program_content_publishes_idle_and_timer_surfaces(content_factory) -> N
         }
     )
     assert len(frames) >= 2
-    controller.close()
 
 
 def test_program_content_unsubscribes_on_close(content_factory) -> None:
@@ -284,7 +282,7 @@ def test_program_content_unsubscribes_on_close(content_factory) -> None:
 def test_program_content_requests_current_identity_before_publishing(content_factory) -> None:
     session = ProjectionSession()
     events: list[tuple[str, int]] = []
-    controller = content_factory(
+    content_factory(
         session,
         _FontManager(),
         lambda _frame: events.append(("frame", session.session_id)),
@@ -304,7 +302,6 @@ def test_program_content_requests_current_identity_before_publishing(content_fac
     )
 
     assert events[-2:] == [("epoch", 1), ("frame", 1)]
-    controller.close()
 
 
 def test_program_content_uses_canonical_output_canvas_for_image_framing(content_factory) -> None:
@@ -347,7 +344,6 @@ def test_program_content_uses_canonical_output_canvas_for_image_framing(content_
         ),
         ("frame", 1),
     ]
-    controller.close()
 
 
 def test_program_content_retargets_the_active_image_without_relabeling_media(content_factory) -> None:
@@ -390,7 +386,6 @@ def test_program_content_retargets_the_active_image_without_relabeling_media(con
             },
         )
     ]
-    controller.close()
 
 
 def test_program_content_keeps_retained_image_framing_stable_on_refresh(content_factory) -> None:
@@ -419,7 +414,6 @@ def test_program_content_keeps_retained_image_framing_stable_on_refresh(content_
     controller.refresh()
 
     assert transforms == []
-    controller.close()
 
 
 def test_program_content_does_not_republish_static_video_controls_per_frame(content_factory) -> None:
@@ -457,7 +451,6 @@ def test_program_content_does_not_republish_static_video_controls_per_frame(cont
         )
     ]
     assert frames == [first, second]
-    controller.close()
 
 
 def test_program_content_keeps_the_idle_epoch_during_audio_only_playback(content_factory) -> None:
@@ -479,7 +472,6 @@ def test_program_content_keeps_the_idle_epoch_during_audio_only_playback(content
     session.reset_state()
 
     assert epochs == []
-    controller.close()
 
 
 def test_program_content_publishes_idle_once_when_audio_replaces_visual_media(content_factory) -> None:
@@ -503,7 +495,6 @@ def test_program_content_publishes_idle_once_when_audio_replaces_visual_media(co
     session.reset_state()
 
     assert epochs == [audio_idle_epoch]
-    controller.close()
 
 
 def test_idle_publishes_a_transparent_frame_not_the_year_text(content_factory) -> None:
@@ -527,7 +518,6 @@ def test_idle_publishes_a_transparent_frame_not_the_year_text(content_factory) -
     assert all(
         published.pixelColor(x, y).alpha() == 0 for x in range(0, 64, 8) for y in range(0, 36, 6)
     ), "the content source must composite away entirely while idle"
-    controller.close()
 
 
 def test_idle_blanks_the_content_channel_only_once_per_presentation(content_factory) -> None:
@@ -554,7 +544,6 @@ def test_idle_blanks_the_content_channel_only_once_per_presentation(content_fact
     controller.submit_frame(object())
     session.reset_state()
     assert len(frames) > blanks_after_idle + 1
-    controller.close()
 
 
 @pytest.mark.parametrize("idle_path", ["", "idle.png", "idle.mp4"])
@@ -571,22 +560,19 @@ def test_idle_content_is_transparent_regardless_of_the_shared_source(idle_path, 
         width=64,
         height=36,
     )
-    try:
-        session.set_state({"type": "image", "data": b"image"})
-        controller.submit_frame(object())
-        session.set_idle_media_path(idle_path)
-        if audio_only:
-            session.set_state({"type": "video", "is_audio": True})
-        else:
-            session.reset_state()
-        assert isinstance(frames[-1], QImage)
-        assert frames[-1].pixelColor(32, 18).alpha() == 0
-        count = len(frames)
-        session.set_idle_media_path("replacement.mp4")
-        controller.refresh()
-        assert len(frames) == count
-    finally:
-        controller.close()
+    session.set_state({"type": "image", "data": b"image"})
+    controller.submit_frame(object())
+    session.set_idle_media_path(idle_path)
+    if audio_only:
+        session.set_state({"type": "video", "is_audio": True})
+    else:
+        session.reset_state()
+    assert isinstance(frames[-1], QImage)
+    assert frames[-1].pixelColor(32, 18).alpha() == 0
+    count = len(frames)
+    session.set_idle_media_path("replacement.mp4")
+    controller.refresh()
+    assert len(frames) == count
 
 
 def test_idle_change_during_active_image_preserves_content_and_epoch(content_factory):
@@ -601,17 +587,14 @@ def test_idle_change_during_active_image_preserves_content_and_epoch(content_fac
         width=64,
         height=36,
     )
-    try:
-        session.set_state({"type": "image", "data": b"image"})
-        frame = object()
-        controller.submit_frame(frame)
-        count, epoch = len(frames), session.presentation_session_id
-        session.set_idle_media_path("idle.mp4")
-        assert frames == [frame]
-        assert len(frames) == count
-        assert epochs == [epoch]
-    finally:
-        controller.close()
+    session.set_state({"type": "image", "data": b"image"})
+    frame = object()
+    controller.submit_frame(frame)
+    count, epoch = len(frames), session.presentation_session_id
+    session.set_idle_media_path("idle.mp4")
+    assert frames == [frame]
+    assert len(frames) == count
+    assert epochs == [epoch]
 
 
 def test_yeartext_renderer_announces_only_committed_explicit_path(tmp_path, monkeypatch, content_factory):
@@ -632,13 +615,11 @@ def test_yeartext_renderer_announces_only_committed_explicit_path(tmp_path, monk
             (actual_path, revision, QImage(actual_path).isNull())
         ),
     )
-    try:
-        controller.render_yeartext_source_image()
-        controller.update_yearly_text("Quote", "Reference", "E")
-        assert events == [(str(path), 1, False), (str(path), 2, False)]
-        assert not unused.exists()
-    finally:
-        controller.close()
+    controller.render_yeartext_source_image()
+    controller.refresh_yearly_text()
+    assert events == [(str(path), 1, False), (str(path), 2, False)]
+    assert not unused.exists()
+    controller.close()
     controller.render_yeartext_source_image()
     assert len(events) == 2
 
@@ -646,87 +627,114 @@ def test_yeartext_renderer_announces_only_committed_explicit_path(tmp_path, monk
 @pytest.mark.parametrize("failure", ["open", "encode", "commit"])
 def test_failed_yeartext_write_retains_file_and_revision(tmp_path, monkeypatch, failure, content_factory):
     path = tmp_path / "yeartext.png"
-    original = b"previous committed image"
-    path.write_bytes(original)
+    quote = ["Previous committed quote"]
     events = []
     controller = content_factory(
         ProjectionSession(),
         _FontManager(),
         lambda _frame: None,
-        lambda: ("Quote", "Reference", "E"),
+        lambda: (quote[0], "Reference", "E"),
         media_epoch_sink=lambda _epoch: None,
         width=64,
         height=36,
         yeartext_image_path=str(path),
         yeartext_reloaded=lambda *args: events.append(args),
     )
-    try:
-        with monkeypatch.context() as patch:
-            if failure == "encode":
-                patch.setattr(program_module.QImageWriter, "write", lambda *_args: False)
-            elif failure == "open":
-                patch.setattr(program_module.QSaveFile, "open", lambda *_args: False)
-            else:
+    controller.render_yeartext_source_image()
+    original = path.read_bytes()
+    quote[0] = "Updated quote"
+    with monkeypatch.context() as patch:
+        if failure == "encode":
+            patch.setattr(program_module.QImageWriter, "write", lambda *_args: False)
+        elif failure == "open":
+            patch.setattr(program_module.QSaveFile, "open", lambda *_args: False)
+        else:
 
-                def fail_commit(output):
-                    output.cancelWriting()
-                    return False
+            def fail_commit(output):
+                output.cancelWriting()
+                return False
 
-                patch.setattr(program_module.QSaveFile, "commit", fail_commit)
-            controller.render_yeartext_source_image()
-            assert path.read_bytes() == original
-            assert events == []
+            patch.setattr(program_module.QSaveFile, "commit", fail_commit)
         controller.render_yeartext_source_image()
+        assert path.read_bytes() == original
         assert events == [(str(path), 1)]
-    finally:
-        controller.close()
+    controller.render_yeartext_source_image()
+    assert path.read_bytes() != original
+    assert events == [(str(path), 1), (str(path), 2)]
 
 
 def test_yeartext_update_preserves_active_yearly_countdown(tmp_path, content_factory):
     session = ProjectionSession()
     frames = []
+    revisions = []
     quote = ["Original"]
+    path = tmp_path / "yeartext.png"
     controller = content_factory(
         session,
         _FontManager(),
         frames.append,
         lambda: (quote[0], "Reference", "E"),
         media_epoch_sink=lambda _epoch: None,
-        width=64,
-        height=36,
-        yeartext_image_path=str(tmp_path / "yeartext.png"),
+        width=640,
+        height=360,
+        yeartext_image_path=str(path),
+        yeartext_reloaded=lambda _path, revision: revisions.append(revision),
     )
-    try:
-        session.set_state(
-            {
-                "type": "timer",
-                "remaining": 30,
-                "total": 60,
-                "presentation": MediaCountdownPresentation.YEARLY_TEXT.value,
-            }
-        )
-        before = len(frames)
-        quote[0] = "Updated"
-        controller.update_yearly_text("Updated", "Reference", "E")
-        assert len(frames) == before + 1
-        assert session.state["remaining"] == 30
-        assert session.state["presentation"] == MediaCountdownPresentation.YEARLY_TEXT.value
-    finally:
-        controller.close()
+    controller.render_yeartext_source_image()
+    original = QImage(str(path))
+    timer = {
+        "type": "timer",
+        "remaining": 30,
+        "total": 60,
+        "presentation": MediaCountdownPresentation.YEARLY_TEXT.value,
+    }
+    session.set_state(timer)
+    before_edit = frames[-1]
+    # Crop to the countdown, below the quote and left of the badge.
+    overlay = (160, 230, 320, 130)
+    assert before_edit.copy(*overlay) != original.copy(*overlay)
+
+    quote[0] = "Updated"
+    controller.refresh_yearly_text()
+    after_edit = frames[-1]
+    updated_idle = QImage(str(path))
+    assert after_edit != before_edit
+    assert updated_idle != original
+    assert after_edit.copy(*overlay) == before_edit.copy(*overlay)
+    assert updated_idle.copy(*overlay) == original.copy(*overlay)
+    assert revisions == [1, 2]
+    assert session.state["remaining"] == 30
+    assert session.state["presentation"] == MediaCountdownPresentation.YEARLY_TEXT.value
+
+    session.set_state({**timer, "remaining": 15})
+    tick = frames[-1]
+    assert tick.copy(*overlay) != after_edit.copy(*overlay)
+    bar_y = next(
+        y for y in range(after_edit.height() - 1, overlay[1], -1)
+        if after_edit.pixelColor(after_edit.width() // 2, y).lightness() > 0
+    )
+    bar_x = after_edit.width() // 2 - 8
+    assert (
+        after_edit.pixelColor(bar_x, bar_y).lightness()
+        > tick.pixelColor(bar_x, bar_y).lightness()
+    )
+    assert revisions == [1, 2]
+    assert QImage(str(path)) == updated_idle
 
 
 def test_initial_yeartext_render_waits_for_settings_and_publishes_revision(tmp_path, content_factory):
     rendered = []
     settings_ready = False
+    fonts = _FontManager()
 
     def yearly_text():
         assert settings_ready, "startup must not read settings during construction"
         return "Quote", "Reference", "E"
 
     path = tmp_path / "yeartext.png"
-    controller = content_factory(
+    content_factory(
         ProjectionSession(),
-        _FontManager(),
+        fonts,
         lambda _frame: None,
         yearly_text,
         media_epoch_sink=lambda _epoch: None,
@@ -735,12 +743,44 @@ def test_initial_yeartext_render_waits_for_settings_and_publishes_revision(tmp_p
         yeartext_image_path=str(path),
         yeartext_reloaded=lambda *args: rendered.append(args),
     )
-    try:
-        assert not path.exists()
-        assert rendered == []
-        settings_ready = True
-        _APP.processEvents()
-        assert rendered == [(str(path), 1)]
-        assert not QImage(str(path)).isNull()
-    finally:
-        controller.close()
+    fonts.font_ready.emit(YEARLY_TEXT_FONT)
+    assert not path.exists()
+    assert rendered == []
+    settings_ready = True
+    _APP.processEvents()
+    assert rendered == [(str(path), 1)]
+    assert not QImage(str(path)).isNull()
+
+
+def test_annual_font_readiness_republishes_idle_png_and_active_countdown(tmp_path, content_factory):
+    session = ProjectionSession()
+    fonts = _FontManager()
+    path = tmp_path / "yeartext.png"
+    frames = []
+    revisions = []
+    controller = content_factory(
+        session, fonts, frames.append, lambda: ("Quote", "Reference", "E"),
+        media_epoch_sink=lambda _epoch: None, width=640, height=360,
+        yeartext_image_path=str(path),
+        yeartext_reloaded=lambda actual_path, revision: revisions.append(
+            (revision, QImage(actual_path).isNull())
+        ),
+    )
+    _APP.processEvents()
+    session.set_state(
+        {"type": "timer", "remaining": 30, "total": 60,
+         "presentation": MediaCountdownPresentation.YEARLY_TEXT.value}
+    )
+    frame_count = len(frames)
+    fonts.font_ready.emit("Unrelated font")
+    assert len(frames) == frame_count
+    assert revisions == [(1, False)]
+
+    fonts.font_ready.emit(YEARLY_TEXT_FONT)
+
+    assert revisions == [(1, False), (2, False)]
+    assert len(frames) == frame_count + 1
+    assert session.state["remaining"] == 30
+    controller.close()
+    fonts.font_ready.emit(YEARLY_TEXT_FONT)
+    assert revisions == [(1, False), (2, False)]

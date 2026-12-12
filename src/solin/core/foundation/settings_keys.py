@@ -53,6 +53,7 @@ class SettingsKey:
     TALK_THEME_FOLLOW_OUTPUT_ASPECT: Final = "talk_theme/follow_output_aspect"
     LEGACY_TALK_THEME_CUSTOM_TEXT_COLORS: Final = "talk_theme/custom_text_colors"
     WATCHED_FOLDER_PATH: Final = "watched_folder/path"
+    YEARLY_TEXT: Final = "yearly_text"
     YEARLY_QUOTE: Final = "yearly_quote"
     YEARLY_REFERENCE: Final = "yearly_ref"
 

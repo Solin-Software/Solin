@@ -90,6 +90,7 @@ EXPECTED_SETTINGS_KEYS = {
     "PUBLIC_TALK_SOURCE_PATH": "public_talk/source_path",
     "LEGACY_TALK_THEME_CUSTOM_TEXT_COLORS": "talk_theme/custom_text_colors",
     "WATCHED_FOLDER_PATH": "watched_folder/path",
+    "YEARLY_TEXT": "yearly_text",
     "YEARLY_QUOTE": "yearly_quote",
     "YEARLY_REFERENCE": "yearly_ref",
     "MEETING_MIDWEEK_DAY": "meeting_schedule/midweek_day",

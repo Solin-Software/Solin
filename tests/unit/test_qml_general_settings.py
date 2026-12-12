@@ -14,6 +14,7 @@ from solin.core.jw.yeartext_settings import YeartextSettingsStore
 from solin.core.media.settings import MediaSettingsStore
 from solin.core.meetings.schedule import MIDWEEK, WEEKEND, MeetingSchedule, MeetingSlot
 from solin.core.meetings.schedule_settings import MeetingScheduleSettingsStore
+from solin.main_window import MainWindow
 from solin.ui.qml.settings import general as general_module
 from solin.ui.qml.settings.general import GeneralSettings
 
@@ -173,7 +174,7 @@ def test_service_starts_once_and_persists_before_any_qml_page(setup):
     assert setup.yeartext.requests == [("T", year)]
     assert setup.language.jw_lang_service.fetch_count == 1
     setup.yeartext.fetched.emit("T", year, "Annual text", "Isaiah 41:10")
-    assert settings.get_yearly_text() == ("Annual text", "Isaiah 41:10")
+    assert YeartextSettingsStore(setup.store).text("E") == ("Annual text", "Isaiah 41:10", "T")
     assert settings.state["yeartextStatus"] == "success"
     assert received == [("Annual text", "Isaiah 41:10", "T")]
 
@@ -188,7 +189,7 @@ def test_dirty_drafts_survive_service_result_and_retranslation(setup):
     settings.refresh_language()
     assert settings.state["yeartextQuote"] == "Draft quote"
     assert settings.state["yeartextReference"] == "Draft reference"
-    assert settings.get_yearly_text() == ("Fetched quote", "Fetched reference")
+    assert settings.projected_yeartext == ("Fetched quote", "Fetched reference", "T")
     settings.invoke("cancelYeartext")
     assert settings.state["yeartextQuote"] == "Fetched quote"
     assert settings.state["yeartextDirty"] is False
@@ -201,7 +202,7 @@ def test_manual_save_ignores_pending_network_result(setup):
     settings.setValue("yeartextReference", "  Reference  ")
     settings.invoke("saveYeartext")
     setup.yeartext.fetched.emit("T", datetime.now().year, "Network text", "Network reference")
-    assert settings.get_yearly_text() == ("Manual text", "Reference")
+    assert settings.projected_yeartext == ("Manual text", "Reference", "T")
     assert settings.state["yeartextDirty"] is False
     assert settings.state["feedbackKind"] == "success"
 
@@ -213,13 +214,38 @@ def test_fallback_and_old_language_responses_are_isolated(setup):
     setup.yeartext.fetch_failed.emit("T", year, "Unavailable")
     assert setup.yeartext.requests == [("T", year), ("E", year)]
     setup.yeartext.fetched.emit("E", year, "Fallback text", "Reference")
-    assert settings.get_yearly_text() == ("Fallback text", "Reference")
+    assert settings.projected_yeartext == ("Fallback text", "Reference", "E")
     settings.setValue("mediaLanguage", "E")
     setup.yeartext.fetched.emit("T", year, "Stale text", "Stale reference")
-    assert settings.get_yearly_text() == ("Fallback text", "Reference")
+    assert settings.projected_yeartext == ("", "", "E")
+    assert YeartextSettingsStore(setup.store).text("T") == ("Fallback text", "Reference", "E")
     setup.yeartext.fetch_failed.emit("E", year, "Offline")
     assert settings.state["yeartextStatus"] == "error"
     assert settings.state["yeartextError"] == "Offline"
+
+
+def test_projection_provider_matches_settings_signal_during_language_fallback(setup):
+    settings = setup.settings
+    setup.language.jw_lang_service.languages.append({"code": "J", "name": "Japanese"})
+    settings.refresh_language()
+    window = SimpleNamespace(settings_widget=SimpleNamespace(general=settings))
+    projected = []
+    settings.yearly_text_changed.connect(
+        lambda *text: projected.append((text, MainWindow._current_yearly_projection_text(window)))
+    )
+    settings.start_deferred_services()
+    year = datetime.now().year
+    setup.yeartext.fetched.emit("T", year, "Previous quote", "Previous reference")
+
+    settings.setValue("mediaLanguage", "J")
+    pending = projected[-1]
+    setup.yeartext.fetch_failed.emit("J", year, "Unavailable")
+    setup.yeartext.fetched.emit("E", year, "Fallback quote", "Fallback reference")
+    accepted = ("Fallback quote", "Fallback reference", "E")
+    assert (pending, projected[-1]) == (
+        (("", "", "J"), ("", "", "J")),
+        (accepted, accepted),
+    )
 
 
 def test_cleanup_disconnects_shared_services_and_rejects_late_results(setup):
@@ -438,4 +464,4 @@ def test_cached_yeartext_is_published_without_network_start(setup):
     assert setup.yeartext.requests == []
     assert emissions == [("Cached text", "Reference", "T")]
     assert setup.settings.state["yeartextQuote"] == "Cached text"
-    assert setup.settings.get_yearly_text() == ("Cached text", "Reference")
+    assert setup.settings.projected_yeartext == ("Cached text", "Reference", "T")
