@@ -11098,11 +11098,6 @@ Add one when you are ready.</source>
         <source>Timer</source>
         <translation>Таймер</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Таймер → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

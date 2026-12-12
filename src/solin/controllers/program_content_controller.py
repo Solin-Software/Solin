@@ -87,7 +87,6 @@ class ProgramContentController(QObject):
         self._published_presentation_session_id = -1
         self._published_image_transform_key: tuple[object, ...] | None = None
         self._blanked_media_epoch = -1
-        self._timer_blink = False
         self._font_manager.ensure(YEARLY_TEXT_FONT)
         self._unsubscribe: Callable[[], None] | None = session.subscribe(
             self._on_projection_changed, state_only=True,
@@ -132,17 +131,6 @@ class ProgramContentController(QObject):
     def _on_yearly_font_ready(self, font_name: str) -> None:
         if not self._closed and font_name == YEARLY_TEXT_FONT and not self._startup_timer.isActive():
             self.refresh_yearly_text()
-
-    @Slot(bool)
-    def set_timer_blink(self, enabled: bool) -> None:
-        if self._closed:
-            return
-        state = self._session.state
-        if state.get("type") != "timer":
-            return
-        self._publish_projection_identity(self._session.presentation_session_id)
-        self._timer_blink = bool(enabled)
-        self._render_timer(state)
 
     def refresh(self) -> None:
         if self._closed:
@@ -193,7 +181,6 @@ class ProgramContentController(QObject):
     def _publish_projection_identity(self, media_epoch: int) -> None:
         if media_epoch == self._published_presentation_session_id:
             return
-        self._timer_blink = False
         self._media_epoch_sink(media_epoch)
         self._published_presentation_session_id = media_epoch
 
@@ -288,6 +275,7 @@ class ProgramContentController(QObject):
 
     def _render_timer(self, state: Mapping[str, Any]) -> None:
         self._publish_projection_identity(self._session.presentation_session_id)
+        blink_on = bool(state.get("blink_on"))
         remaining = state.get("remaining")
         total = state.get("total", 1)
         if not isinstance(remaining, int) or isinstance(remaining, bool):
@@ -300,7 +288,7 @@ class ProgramContentController(QObject):
                 text = YearlyText(*self._yearly_text())
             except Exception:  # noqa: BLE001 - settings may still be loading
                 text = YearlyText()
-            countdown = YearlyTextCountdown(remaining, total, self._timer_blink)
+            countdown = YearlyTextCountdown(remaining, total, blink_on)
             self.submit_frame(self._render_yearly_text(text, countdown))
             return
         image = QImage(self._width, self._height, QImage.Format.Format_ARGB32)
@@ -310,7 +298,7 @@ class ProgramContentController(QObject):
                 image.size(),
                 remaining_seconds=remaining,
                 total_seconds=total,
-                blink_on=self._timer_blink,
+                blink_on=blink_on,
             )
         self.submit_frame(image)
 __all__ = ["ProgramContentController"]

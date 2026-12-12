@@ -11029,11 +11029,6 @@ Tambahkan saat Anda siap.</translation>
         <source>Timer</source>
         <translation>Pengatur Waktu</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Pengatur Waktu → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

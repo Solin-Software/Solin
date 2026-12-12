@@ -15,7 +15,7 @@ from ..core.projection.image_framing import (
     image_transform_from_values,
 )
 from ..core.projection.idle_media import IdleMediaRequest, existing_idle_media_path
-from ..core.timer.models import MediaCountdownPresentation
+from .timer_projection_controller import present_countdown
 from ..projection.window import FloatingPreviewWindow, ProjectionWindow
 from ..widgets.projection.idle_dialog import confirm_set_as_idle
 
@@ -54,6 +54,7 @@ def default_secondary_screens() -> Sequence[Any]:
 @dataclass(frozen=True)
 class ProjectionWindowContext:
     session: ProjectionSession
+    countdown_session_id: Callable[[], int | None]
     font_manager: Any
     secondary_screens: Callable[[], Sequence[Any]]
     sync_projection_integrations: Callable[[], None]
@@ -120,18 +121,16 @@ class ProjectionWindowController:
         self.restore_state_to_window(win)
 
     def _normalize_expired_state(self) -> None:
-        """Collapse a timer whose target has already passed back to idle.
-
-        Kept separate from apply_full_state_to_window because it mutates the
-        *shared* state once, not per-window.  Without it an expired countdown
-        would be replayed (and silently ignored) on every new window forever.
-        """
+        """Recover orphaned timers only. A live run owns zero and its final phase."""
         state = self._session.state
         if state.get("type") != "timer":
             return
+        if self._context.countdown_session_id() == self._session.session_id:
+            return
         if state["target_dt"] <= QDateTime.currentDateTime():
             self._session.reset_state()
-            self._context.sync_obs_scene(False)
+            if self._session.state_type == "idle":
+                self._context.sync_obs_scene(False)
 
     def on_screens_changed(self) -> None:
         # 700 ms gives Windows DWM enough time to finish reorganising the
@@ -203,6 +202,10 @@ class ProjectionWindowController:
     def qt_windows(self) -> list:
         """Windows that still receive application-rendered projection updates."""
         return [window for window in self.all_windows() if not window.native_output_active]
+
+    def has_native_output(self) -> bool:
+        """Native hosts receive the shared Program frame on session publication."""
+        return any(window.native_output_active for window in self.all_windows())
 
     def all_windows(self) -> list:
         return self._session.all_windows()
@@ -435,12 +438,7 @@ class ProjectionWindowController:
                 ),
             )
         elif kind == "timer":
-            remaining = state["remaining"]
-            # Window creation can cross the deadline before the zero tick arrives.
-            if remaining > 0:
-                presentation = MediaCountdownPresentation(state["presentation"])
-                win.show_timer(remaining, state["total"], presentation)
-
+            present_countdown(win, self._session.session_id, state)
 
     def _yearly_text(self) -> tuple[str, str, str]:
         return self._context.yearly_text()

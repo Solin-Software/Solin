@@ -1,11 +1,24 @@
+import asyncio
 import threading
+from unittest.mock import Mock
+from uuid import uuid4
+
+from PySide6.QtCore import QObject
+import pytest
 
 from solin.controllers.projection_integration_controller import (
     ProjectionIntegrationContext,
     ProjectionIntegrationController,
 )
+from solin.controllers.projection_stop_controller import (
+    ProjectionStopContext,
+    ProjectionStopController,
+    ProjectionStopHandlers,
+)
+from solin.controllers.remote_media_adapter import RemoteMediaAdapter, RemoteMediaAdapterDependencies
 from solin.core.foundation.thread_workers import ThreadedWorkerPool
 from solin.core.projection.application import ObsSceneSession, ProjectionSession
+from solin.core.remote_control.media.contracts import CommandErrorCode, PlaybackState, StopCommand
 
 
 class _ObsSettingsStub:
@@ -390,6 +403,166 @@ def test_auto_share_releases_interaction_lock_when_worker_launch_fails():
     assert controller._auto_share_active is False
     assert controller._auto_share_start_pending is False
     controller.cleanup()
+
+
+@pytest.fixture
+def shared_projection(request):
+    window = _WindowStub(obs_connected=False)
+    window._auto_share_settings = _AutoShareSettingsStub(enabled=True, hotkey="Alt+S")
+    window.auto_share_workers = Mock(is_stopped=False, shutdown=Mock(return_value=()))
+    playback = window.projection_playback = Mock(volume=1.0)
+    playback.queue.items = ()
+    playback.can_navigate.return_value = False
+    integrations = _controller(window)
+    request.addfinalizer(integrations.cleanup)
+    session = window.projection_session
+    session.set_state({"type": "image"})
+    integrations._auto_share_active = True
+
+    media = Mock(session_id=1)
+    stop = ProjectionStopController(
+        ProjectionStopContext(session, Mock(), playback, media, Mock(), list),
+        ProjectionStopHandlers(
+            has_browser_tab_projection=lambda: False,
+            stop_browser_tab_projection=Mock(),
+            integrations=integrations,
+            set_obs_stream_active=Mock(),
+        ),
+    )
+    dependencies = Mock(
+        spec=RemoteMediaAdapterDependencies,
+        projection_session=session,
+        projection_playback=playback,
+        media_controller=media,
+        projection_stop=stop,
+    )
+    parent = QObject()
+    adapter = RemoteMediaAdapter(dependencies, parent)
+    try:
+        yield window, integrations, adapter, media
+    finally:
+        adapter.stop()
+
+
+def _remote_stop(adapter):
+    return asyncio.run(adapter._bridge.execute(StopCommand(str(uuid4()))))
+
+
+@pytest.mark.parametrize("rejection", [RuntimeError("thread unavailable"), None])
+def test_remote_stop_reports_unqueued_share_and_retries_only_that_work(shared_projection, rejection):
+    window, _, adapter, media = shared_projection
+    submit = window.auto_share_workers.submit
+    submit.side_effect = [rejection, rejection, Mock()]
+
+    error = _remote_stop(adapter)
+    assert adapter.state.playback.state is PlaybackState.IDLE
+    assert error is not None and error.code is CommandErrorCode.FAILED and error.retryable
+    idle_id = window.projection_session.session_id
+    assert _remote_stop(adapter) is not None
+    assert _remote_stop(adapter) is None
+    assert _remote_stop(adapter) is None
+    assert window.projection_session.session_id == idle_id
+    media.stop.assert_called_once_with()
+    assert [call.args[0] for call in submit.call_args_list] == ["share-stop"] * 3
+    assert not window.stopped_shares
+    submit.call_args.args[1]()
+    assert window.stopped_shares == ["Alt+S"]
+
+
+def test_queued_stop_does_not_wait_for_zoom_or_retry_a_completed_worker(shared_projection):
+    window, integrations, adapter, _ = shared_projection
+    assert _remote_stop(adapter) is None
+    assert adapter.state.playback.state is PlaybackState.IDLE
+    assert not window.stopped_shares
+    integrations.on_auto_share_finished(integrations._auto_share_generation, False, False)
+    assert _remote_stop(adapter) is None
+    assert window.auto_share_workers.submit.call_count == 1
+
+
+def test_replacement_share_reuses_uninterrupted_share_after_submission_failure(shared_projection):
+    window, integrations, adapter, _ = shared_projection
+    submit = window.auto_share_workers.submit
+    submit.side_effect = [RuntimeError("thread unavailable"), Mock()]
+    _remote_stop(adapter)
+    window.projection_session.set_state({"type": "image"})
+    integrations.update_status(True)
+    assert submit.call_count == 1
+    assert _remote_stop(adapter) is None
+    assert submit.call_args.args[0] == "share-stop"
+
+
+def test_remote_stop_reports_rejection_even_when_idle_observer_starts_replacement(shared_projection):
+    window, integrations, adapter, media = shared_projection
+    session = window.projection_session
+    submit = window.auto_share_workers.submit
+    submit.side_effect = RuntimeError("thread unavailable")
+
+    def replace_on_idle():
+        if session.state_type == "idle":
+            session.set_state({"type": "image", "title": "Replacement"})
+            integrations.update_status(True)
+
+    session.subscribe(replace_on_idle)
+    error = _remote_stop(adapter)
+    assert error is not None and error.code is CommandErrorCode.FAILED
+    assert not error.retryable
+    assert adapter.state.playback.title == "Replacement"
+    media.stop.assert_called_once_with()
+    submit.assert_called_once()
+
+
+def test_idle_remote_stop_cannot_clear_projection_installed_by_snapshot_listener(shared_projection):
+    window, integrations, adapter, media = shared_projection
+    session = window.projection_session
+    adapter._refresh_playback()
+    window.auto_share_workers.submit.side_effect = [RuntimeError("thread unavailable"), Mock()]
+    adapter._dependencies.projection_stop.stop_any()
+
+    def replace_on_idle():
+        if adapter.state.playback.state is PlaybackState.IDLE:
+            session.set_state({"type": "image", "title": "Replacement"})
+            integrations.update_status(True)
+
+    adapter.snapshot_updated.connect(replace_on_idle)
+    error = _remote_stop(adapter)
+    assert error is not None and error.code is CommandErrorCode.PLAYBACK_STALE
+    assert session.state_type == "image"
+    window.auto_share_workers.submit.assert_called_once()
+    media.stop.assert_called_once_with()
+
+
+@pytest.mark.parametrize("started", [True, False])
+def test_rejected_stop_tracks_in_flight_start_without_refocusing_idle_output(
+    shared_projection, started, monkeypatch,
+):
+    window, integrations, adapter, _ = shared_projection
+    integrations._auto_share_active = False
+    integrations.update_status(True)
+    generation = integrations._auto_share_generation
+    submit = window.auto_share_workers.submit
+    submit.reset_mock()
+    submit.side_effect = [RuntimeError("thread unavailable"), Mock()]
+    assert _remote_stop(adapter) is not None
+
+    window.projection_session.projection_windows[:] = window._all_windows()
+    timer = Mock()
+    timer.singleShot.side_effect = lambda _delay, callback: callback()
+    monkeypatch.setattr("solin.controllers.projection_integration_controller.QTimer", timer)
+    integrations.on_auto_share_finished(generation, True, started)
+    assert _remote_stop(adapter) is None
+    assert submit.call_count == (2 if started else 1)
+    assert not window.playback_protection.owners
+    assert not window.raised_projection_windows
+
+
+def test_unrelated_cleanup_error_does_not_create_a_share_retry(shared_projection):
+    window, _, adapter, media = shared_projection
+    media.stop.side_effect = RuntimeError("source already closed")
+    assert _remote_stop(adapter) is None
+    assert adapter.state.playback.state is PlaybackState.IDLE
+    assert _remote_stop(adapter) is None
+    window.auto_share_workers.submit.assert_called_once()
+    media.stop.assert_called_once_with()
 
 
 def test_auto_share_failed_stop_restores_active_state():

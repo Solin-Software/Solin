@@ -11029,11 +11029,6 @@ Add one when you are ready.</source>
         <source>Timer</source>
         <translation>스톱워치</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>스톱워치 → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

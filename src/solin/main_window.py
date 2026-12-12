@@ -41,6 +41,7 @@ from .controllers.media_projection_controller import (
     MediaProjectionHandlers,
 )
 from .controllers.media_tree_runtime import MediaTreeRuntime
+from .controllers.media_countdown_engine import MediaCountdownEngine
 from .controllers.media_countdown_automation_controller import (
     MediaCountdownAutomationController,
 )
@@ -435,9 +436,11 @@ class MainWindow(QWidget):
             supported=native_routing_supported(),
         )
         self.destroyed.connect(self._output_surfaces.close)
+        countdown = MediaCountdownEngine(self)
         self._projection_targets = ProjectionWindowController(
             ProjectionWindowContext(
                 session=self.projection_session,
+                countdown_session_id=lambda: countdown.session_id,
                 font_manager=self.font_manager,
                 secondary_screens=ScreenManager.secondary_screens,
                 sync_projection_integrations=(
@@ -975,12 +978,11 @@ class MainWindow(QWidget):
                 media_controller=self.media_ctrl,
                 ndi_service=self._ndi_service,
                 projection_windows=self._projection_targets.qt_windows,
-                auto_share_configured=(self._projection_integrations.auto_share_configured),
             ),
             ProjectionStopHandlers(
                 has_browser_tab_projection=self._navigation.has_browser_tab_projection,
                 stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
-                update_projection_status=(self._projection_integrations.update_status),
+                integrations=self._projection_integrations,
                 set_obs_stream_active=lambda active: self._live_integrations.set_obs_stream_active(
                     active
                 ),
@@ -1058,10 +1060,12 @@ class MainWindow(QWidget):
                 media_controller=self.media_ctrl,
                 ndi_service=self._ndi_service,
                 projection_windows=self._projection_targets.qt_windows,
+                has_native_output=self._projection_targets.has_native_output,
                 playback_protection=self.playback_protection,
-                program_content=self._program_content,
+                engine=countdown,
             ),
             TimerProjectionHandlers(
+                stop_projection=self._projection_stop.stop_projection,
                 stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
                 update_projection_status=(self._projection_integrations.update_status),
             ),
@@ -1769,9 +1773,7 @@ class MainWindow(QWidget):
             return
         self._closing = True
 
-        self._partial_cleanup_method(
-            "output surfaces", getattr(self, "_output_surfaces", None), "close",
-        )
+        self._close_projection_outputs()
         self._shutdown_control_shortcuts()
         self._close_media_destinations()
         if self._shutdown_controller is not None:
@@ -1779,6 +1781,14 @@ class MainWindow(QWidget):
         release_asset = getattr(self, "_release_projection_asset", None)
         if release_asset is not None:
             release_asset()
+
+    def _close_projection_outputs(self) -> None:
+        self._partial_cleanup_method(
+            "media countdown", getattr(self, "_timer_projection_controller", None), "shutdown",
+        )
+        self._partial_cleanup_method(
+            "output surfaces", getattr(self, "_output_surfaces", None), "close",
+        )
 
     def _shutdown_control_shortcuts(self) -> None:
         self._partial_cleanup_method(
@@ -1865,9 +1875,7 @@ class MainWindow(QWidget):
             )
 
     def _abort_partial_resources(self) -> None:
-        self._partial_cleanup_method(
-            "output surfaces", getattr(self, "_output_surfaces", None), "close",
-        )
+        self._close_projection_outputs()
         self._shutdown_control_shortcuts()
         self._close_media_destinations()
         release_asset = getattr(self, "_release_projection_asset", None)

@@ -340,7 +340,7 @@ def _controller(
             projection_playback=playback_operations,
             media_controller=media_controller,
             media_projection=media_projection,
-            projection_stop=SimpleNamespace(stop_projection=lambda: None),
+            projection_stop=SimpleNamespace(stop_published_projection=lambda: True),
             timer_operations=timer_operations,
             timer_feature_flags=timer_feature_flags,
         ),

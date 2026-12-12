@@ -71,6 +71,7 @@ from ..core.remote_control.server import LocalizationProvider
 from ..core.scenes.media_control import MEDIA_PLAYBACK_FAILED
 from ..styles.theme import current_theme_scheme
 from .projection_playback_operations import ProjectionPlaybackOperations
+from .projection_stop_controller import ProjectionStopController
 from .qt_command_bridge import QtCommandBridge
 
 
@@ -98,7 +99,7 @@ class RemoteMediaAdapterDependencies:
     projection_playback: ProjectionPlaybackOperations
     media_controller: Any
     media_projection: Any
-    projection_stop: Any
+    projection_stop: ProjectionStopController
 
 
 class RemoteMediaAdapter(QObject):
@@ -625,18 +626,16 @@ class RemoteMediaAdapter(QObject):
         }.get(state_type, RemoteMediaKind.UNKNOWN)
 
     def _execute_command(self, command: RemoteCommand) -> CommandError | None:
+        session_id = self._dependencies.projection_session.session_id
         self._refresh_playback()
         if precondition_error := self._state.validate_command_preconditions(command):
             return precondition_error
+        if isinstance(command, StopCommand):
+            return self._execute_stop(session_id)
         if isinstance(command, PlayCommand):
             return self._execute_play(command)
         snapshot = self._state.playback
         playback = self._dependencies.projection_playback
-        if isinstance(command, StopCommand):
-            if snapshot.state is not PlaybackState.IDLE:
-                self._dependencies.projection_stop.stop_projection()
-            self._refresh_playback()
-            return None
         if snapshot.state is PlaybackState.IDLE:
             return CommandError(CommandErrorCode.BLOCKED, "Nothing is being projected.")
         if isinstance(command, PauseCommand):
@@ -667,6 +666,25 @@ class RemoteMediaAdapter(QObject):
             if error := self._projection_error(result):
                 return error
         self._refresh_playback()
+        return None
+
+    def _execute_stop(self, session_id: int) -> CommandError | None:
+        # Stop is global, but refreshing playback can synchronously replace its target.
+        session = self._dependencies.projection_session
+        if session.session_id != session_id:
+            self._refresh_playback()
+            return CommandError(
+                CommandErrorCode.PLAYBACK_STALE,
+                "The active playback session changed.",
+            )
+        submitted = self._dependencies.projection_stop.stop_published_projection()
+        self._refresh_playback()
+        if not submitted:
+            return CommandError(
+                CommandErrorCode.FAILED,
+                "The Zoom share stop could not be queued.",
+                retryable=session.state_type == "idle",
+            )
         return None
 
     def _execute_play(self, command: PlayCommand) -> CommandError | None:

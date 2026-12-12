@@ -11064,11 +11064,6 @@ Ongeza moja ukiwa tayari.</translation>
         <source>Timer</source>
         <translation>Kipima Muda</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Kipima Muda → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

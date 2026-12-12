@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from PySide6.QtCore import QAbstractAnimation, QObject, Signal
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QSignalSpy, QTest
@@ -195,6 +196,68 @@ def test_clearing_yearly_timer_fades_whole_page_before_restoring_idle(request):
     assert view._yearly_anim.state() is QAbstractAnimation.State.Stopped
 
 
+@pytest.mark.parametrize("presentation", list(MediaCountdownPresentation))
+def test_failed_native_retry_keeps_the_fallback_fade_for_the_same_countdown(request, presentation):
+    view = _ProjectionViewHarness()
+    request.addfinalizer(lambda: dispose_widget(view))
+    yearly = presentation is MediaCountdownPresentation.YEARLY_TEXT
+    animation = view._yearly_anim if yearly else view._timer_anim
+    opacity = view._yearly_opacity if yearly else view._timer_opacity
+    view.show_timer(1, 60, presentation, session_id=1, blink_on=False)
+    animation.setCurrentTime(animation.duration() // 2)
+    progress = opacity.opacity()
+    assert 0 < progress < 1
+
+    # Cocoa needs a visible host for each allocation attempt.
+    view.set_native_output_active(True)
+    view.set_native_output_active(False)
+    view.show_timer(0, 60, presentation, session_id=1, blink_on=True)
+
+    assert opacity.opacity() == progress
+    assert animation.state() is QAbstractAnimation.State.Running
+    animation.setCurrentTime(animation.duration())
+    assert opacity.opacity() == 1.0
+    view.show_timer(0, 60, presentation, session_id=2, blink_on=False)
+    assert opacity.opacity() == 0.0
+
+
+def test_manual_replacement_during_automatic_setup_can_change_presentation(request):
+    view = _ProjectionViewHarness()
+    request.addfinalizer(lambda: dispose_widget(view))
+    # The first attempt has prepared the host but has not published its session.
+    view.show_timer(60, 60, MediaCountdownPresentation.CIRCULAR, session_id=1, blink_on=False)
+    view.show_timer(30, 30, MediaCountdownPresentation.YEARLY_TEXT, session_id=1, blink_on=False)
+    view.update_timer(29, 30)
+
+    assert view._yearly_widget._countdown_remaining == 29
+
+
+def test_native_recovery_during_yearly_timer_exit_allows_later_idle_fallback(request):
+    view = _ProjectionViewHarness()
+    request.addfinalizer(lambda: dispose_widget(view))
+    view.set_yearly_text("Annual text", "Reference")
+    view.show_timer(30, 60, MediaCountdownPresentation.YEARLY_TEXT, session_id=1, blink_on=False)
+    view._yearly_anim.setCurrentTime(view._yearly_anim.duration())
+
+    view.clear()
+    view._yearly_anim.setCurrentTime(view._yearly_anim.duration() // 2)
+    assert 0.0 < view._yearly_opacity.opacity() < 1.0
+    assert view._yearly_widget._countdown_remaining == 30
+
+    view.set_native_output_active(True)
+    assert view._stack.currentWidget() is view._media_host
+    assert view._yearly_anim.state() is QAbstractAnimation.State.Stopped
+
+    view.set_native_output_active(False)
+    view.clear()
+
+    assert view._stack.currentWidget() is view._yearly_widget
+    assert view._yearly_widget._countdown_remaining is None
+    assert view._yearly_opacity.opacity() == 1.0
+    assert view._yearly_anim.state() is QAbstractAnimation.State.Stopped
+    assert view._media_anim.state() is QAbstractAnimation.State.Stopped
+
+
 def test_immediate_countdown_clear_always_requests_a_repaint():
     widget = _UpdateTrackingYearlyTextWidget()
     widget.set_countdown(55, 90)
@@ -313,7 +376,7 @@ def test_circular_timer_clear_fades_back_to_static_yearly_text(request):
     view = _ProjectionViewHarness()
     request.addfinalizer(lambda: dispose_widget(view))
     view.set_yearly_text("Annual text", "Reference")
-    view.show_timer(30, 60, MediaCountdownPresentation.CIRCULAR)
+    view.show_timer(30, 60, MediaCountdownPresentation.CIRCULAR, session_id=1, blink_on=False)
     view._timer_anim.setCurrentTime(view._timer_anim.duration())
     assert view._stack.currentWidget() is view._proj_timer
 

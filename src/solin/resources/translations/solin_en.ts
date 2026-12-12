@@ -9889,11 +9889,6 @@ Add one when you are ready.</translation>
         <source>Timer</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation type="unfinished"></translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

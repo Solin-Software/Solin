@@ -38,12 +38,13 @@ def format_fixed_countdown(remaining_seconds: int, total_seconds: int) -> str:
     """
     remaining = max(0, int(remaining_seconds))
     total = max(1, int(total_seconds))
-    hours, remainder = divmod(remaining, 3600)
-    minutes, seconds = divmod(remainder, 60)
-
     if total < 3600:
+        # A wall-clock adjustment can extend an MM:SS countdown past an hour.
+        minutes, seconds = divmod(remaining, 60)
         return f"{minutes:02d}:{seconds:02d}"
 
+    hours, remainder = divmod(remaining, 3600)
+    minutes, seconds = divmod(remainder, 60)
     initial_hours = total // 3600
     hour_width = max(2, len(str(initial_hours)))
     return f"{hours:0{hour_width}d}:{minutes:02d}:{seconds:02d}"

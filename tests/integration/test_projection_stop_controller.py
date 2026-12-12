@@ -39,27 +39,20 @@ class _ServiceStub:
 
 
 class _ProjectionBarStub:
-    def __init__(self, visual_active=False):
-        self.visual_active = visual_active
+    def __init__(self):
         self.deactivated = 0
-
-    def is_visual_media_active(self):
-        return self.visual_active
 
     def deactivate(self):
         self.deactivated += 1
 
 
 class _ProjectionIntegrationsStub:
-    def __init__(self, auto_share=False):
-        self.auto_share = auto_share
+    def __init__(self):
         self.statuses = []
+        self.share_stop_pending = False
 
     def update_status(self, *args, **kwargs):
         self.statuses.append((args, kwargs))
-
-    def auto_share_configured(self):
-        return self.auto_share
 
 
 class _LiveIntegrationsStub:
@@ -93,9 +86,7 @@ class _WindowStub:
         state_type="image",
         tab_active=False,
         tab_requested=False,
-        visual_active=False,
         nav_raises=False,
-        auto_share=False,
         floating_preview=True,
     ):
         self.projection_session = ProjectionSession()
@@ -104,9 +95,9 @@ class _WindowStub:
         self._navigation = _NavigationStub(raises=nav_raises, tab_requested=tab_requested)
         self.media_ctrl = _ServiceStub()
         self._ndi_service = _ServiceStub()
-        self.proj_bar = _ProjectionBarStub(visual_active=visual_active)
+        self.proj_bar = _ProjectionBarStub()
         self.projection_playback = Mock()
-        self._projection_integrations = _ProjectionIntegrationsStub(auto_share=auto_share)
+        self._projection_integrations = _ProjectionIntegrationsStub()
         self._live_integrations = _LiveIntegrationsStub()
         self.windows = [_ProjectionWindowStub(), _ProjectionWindowStub()]
         self.projection_session.floating_preview_window = (
@@ -126,18 +117,13 @@ def _controller(window):
             media_controller=window.media_ctrl,
             ndi_service=window._ndi_service,
             projection_windows=window._all_windows,
-            auto_share_configured=(
-                window._projection_integrations.auto_share_configured
-            ),
         ),
         ProjectionStopHandlers(
             has_browser_tab_projection=window._navigation.has_browser_tab_projection,
             stop_browser_tab_projection=(
                 window._navigation.stop_browser_tab_projection
             ),
-            update_projection_status=(
-                window._projection_integrations.update_status
-            ),
+            integrations=window._projection_integrations,
             set_obs_stream_active=window._live_integrations.set_obs_stream_active,
         ),
     )
@@ -167,8 +153,68 @@ def test_stop_any_clears_projection_without_replacing_floating_preview():
     ]
 
 
+def test_stop_cannot_reset_playback_installed_by_a_source_stop():
+    window = _WindowStub(state_type="timer")
+    session = window.projection_session
+    window.media_ctrl.stop = lambda: session.set_state({"type": "obs_stream"})
+
+    _controller(window).stop_any()
+
+    window.projection_playback.reset_projection.assert_not_called()
+    assert window._ndi_service.stopped == 0
+    assert session.state_type == "obs_stream"
+
+
+def test_detached_display_does_not_interrupt_other_teardown():
+    window = _WindowStub(state_type="timer")
+    window.windows[0].clear = Mock(side_effect=RuntimeError("closed"))
+    window.proj_bar.deactivate = Mock(side_effect=RuntimeError("closed"))
+
+    _controller(window).stop_any()
+
+    assert window.windows[1].cleared == 1
+    assert not window.projection_session.has_active_projection()
+
+
+def test_broken_obs_indicator_cannot_leave_a_timer_active():
+    window = _WindowStub(state_type="timer")
+    window._live_integrations.set_obs_stream_active = Mock(side_effect=RuntimeError("closed"))
+    controller = _controller(window)
+
+    controller.stop_any()
+
+    assert not controller.can_stop_projection()
+
+
+def test_obs_indicator_cannot_reset_a_reentrant_replacement():
+    window = _WindowStub(state_type="timer")
+    session = window.projection_session
+    window._live_integrations.set_obs_stream_active = lambda _: session.set_state({"type": "image"})
+
+    _controller(window).stop_any()
+
+    assert session.state_type == "image"
+
+
+def test_timer_stop_preserves_stream_activated_by_an_idle_observer():
+    window = _WindowStub(state_type="timer")
+    session = window.projection_session
+    controller = _controller(window)
+
+    def start_stream():
+        if session.state_type == "idle":
+            session.set_state({"type": "obs_stream"})
+            window._live_integrations.set_obs_stream_active(True)
+
+    session.subscribe(start_stream)
+    controller.stop_any()
+
+    assert session.state_type == "obs_stream"
+    assert window._live_integrations.obs_active[-1] is True
+
+
 def test_stop_projection_uses_delayed_ndi_stop_for_obs_stream():
-    window = _WindowStub(state_type="obs_stream", auto_share=True)
+    window = _WindowStub(state_type="obs_stream")
     controller = _controller(window)
 
     controller.stop_projection()

@@ -129,7 +129,6 @@ def test_close_consumes_subscription_once_and_destroys_controller_on_gui(content
     controller.submit_frame(object())
     controller.refresh()
     controller.refresh_yearly_text()
-    controller.set_timer_blink(True)
     controller._on_projection_changed()
     controller._initialize_content()
 
@@ -185,7 +184,7 @@ def test_closed_parentless_content_is_destroyed_on_gui_after_worker_gc(tmp_path)
 def test_timer_expiration_blink_is_published_as_a_changed_frame(content_factory, presentation) -> None:
     session = ProjectionSession()
     frames: list[QImage] = []
-    controller = content_factory(
+    content_factory(
         session, _FontManager(), lambda frame: frames.append(QImage(frame)),
         lambda: ("A yearly quotation", "Reference", "E"),
         media_epoch_sink=lambda _epoch: None, width=320, height=180,
@@ -195,13 +194,13 @@ def test_timer_expiration_blink_is_published_as_a_changed_frame(content_factory,
     normal = frames[-1]
     previous_count = len(frames)
 
-    controller.set_timer_blink(True)
+    session.update_state(blink_on=True)
 
     assert len(frames) == previous_count + 1
     assert frames[-1] != normal
-    controller.set_timer_blink(False)
+    session.update_state(blink_on=False)
     assert frames[-1] == normal
-    controller.set_timer_blink(True)
+    session.update_state(blink_on=True)
     session.reset_state()
     session.set_state(timer)
     assert frames[-1] == normal

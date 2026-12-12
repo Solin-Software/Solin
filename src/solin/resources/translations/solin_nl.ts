@@ -11064,11 +11064,6 @@ Voeg er een toe wanneer u wilt.</translation>
         <source>Timer</source>
         <translation>Timer</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Timer → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>

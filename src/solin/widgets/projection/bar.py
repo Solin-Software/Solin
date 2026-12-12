@@ -37,7 +37,6 @@ from shiboken6 import isValid
 from solin.controllers.projection_playback_operations import ProjectionPlaybackOperations
 from solin.core.foundation.constants import ORDER_OFF, ORDER_NEXT, ORDER_RANDOM
 from solin.core.foundation.runtime_paths import ProfilePaths
-from solin.core.foundation.time_utils import ceil_remaining_seconds
 from solin.core.media.playback import MediaController
 from solin.core.media.profile_store import ProfileMediaStore
 from solin.core.media.settings import ProjectionPlaybackSettingsStore
@@ -210,8 +209,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
       - Video options menu (speed, loop, order).
     """
     stop_requested      = Signal()
-    timer_updated       = Signal(int, int)
-    timer_blink         = Signal(bool)
     playlist_navigate   = Signal(int)        # absolute index for manual previous/next navigation
     add_to_destination_requested = Signal(object)  # MediaDestinationRequest
     send_to_temp_playlist_requested = Signal(list)  # items in the current playlist
@@ -224,6 +221,8 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
     video_output_visibility_changed = Signal()
 
     _BAR_H = 48
+    _observed_window: QWidget | None = None
+    _visibility_observers = 0
 
     def __init__(
         self,
@@ -266,24 +265,8 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._last_buffer_progress: tuple[int, int] = (0, 0)
         self._playback_recovering: bool = False
 
-        # ── Timer state ──────────────────────────────────────────────────
-        self._timer_target: QDateTime | None = None
-        self._timer_total_secs: int = 0
         self._timer_presentation: MediaCountdownPresentation | None = None
-        self._timer_tick = QTimer(self)
-        # Sub-second cadence so the displayed countdown always reflects the
-        # current second within ~200 ms of its boundary — a 1 s timer drifts
-        # against the wall clock and would occasionally freeze or skip a second.
-        self._timer_tick.setInterval(200)
-        self._timer_tick.timeout.connect(self._on_timer_tick)
-        self._timer_blink_timer = QTimer(self)
-        self._timer_blink_timer.setInterval(400)
-        self._timer_blink_timer.timeout.connect(self._on_blink_tick)
-        self._timer_auto_close = QTimer(self)
-        self._timer_auto_close.setSingleShot(True)
-        self._timer_auto_close.setInterval(5000)
-        self._timer_auto_close.timeout.connect(self._auto_close_timer)
-        self._blink_on = False
+        self._pending_countdown: tuple[int, int] | None = None
 
         # ── Waveform animation ────────────────────────────────────────────
         self._wave_timer = QTimer(self)
@@ -520,11 +503,9 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         # Dynamic tooltip, updated in _refresh_obs_scene_btn.
 
         # Timer countdown (timer mode only)
+        self._blink_on = False
         self.timer_countdown_label = QLabel("00:00")
-        self.timer_countdown_label.setStyleSheet(
-            f"background: transparent; color: {PALETTE.accent}; font-size: 18px;"
-            " font-weight: 700; letter-spacing: 1px; min-width: 90px;"
-        )
+        self._apply_countdown_color()
         self.timer_countdown_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.timer_countdown_label.setVisible(False)
 
@@ -720,6 +701,18 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         c = self._container
         self.overlay.setGeometry(0, 0, c.width(), max(0, c.height() - self._BAR_H))
 
+    def _sync_window_filter(self) -> None:
+        # Countdown restoration and preview routing share the same Qt filter.
+        host = self.window() if self._mode == "timer" or self._visibility_observers else None
+        previous = self._observed_window
+        if previous is host:
+            return
+        if previous is not None and previous is not self._container and isValid(previous):
+            previous.removeEventFilter(self)
+        self._observed_window = host
+        if host is not None and host is not self._container:
+            host.installEventFilter(self)
+
     def eventFilter(self, obj, event):
         event_type = event.type()
         preview = getattr(self, "video_preview", None)
@@ -728,7 +721,10 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         elif event_type == QEvent.Type.WindowStateChange and (
             obj is self.window() or obj is getattr(self, "_fullscreen_overlay", None)
         ):
-            if bool(event.oldState() & Qt.WindowState.WindowMinimized) != obj.isMinimized():
+            minimized = obj.isMinimized()
+            if bool(event.oldState() & Qt.WindowState.WindowMinimized) != minimized:
+                if not minimized and obj is self.window():
+                    self._restore_countdown()
                 self.video_output_visibility_changed.emit()
         if obj is self._container and event_type == QEvent.Type.Resize:
             if self._expanded:
@@ -826,19 +822,23 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self, callback: Callable[[], None], *, visibility: bool,
     ) -> Callable[[], None]:
         """Observe the application window, sampling visibility after Qt propagates changes."""
-        host = self.window()
         connections = [self.video_output_target_changed.connect(callback)]
         if visibility:
-            host.installEventFilter(self)
+            self._visibility_observers += 1
+            self._sync_window_filter()
             connections.append(
                 self.video_output_visibility_changed.connect(callback, Qt.ConnectionType.QueuedConnection)
             )
 
         def unsubscribe() -> None:
+            if not connections:
+                return
             for connection in connections:
                 QObject.disconnect(connection)
-            if visibility and isValid(host) and isValid(self):
-                host.removeEventFilter(self)
+            connections.clear()
+            if visibility and isValid(self):
+                self._visibility_observers -= 1
+                self._sync_window_filter()
 
         return unsubscribe
 
@@ -1105,8 +1105,11 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             overlay.set_title(title)
 
     def _enter_mode(self, mode: str | None) -> None:
-        self._stop_timer_internals()
+        self._timer_presentation = None
+        self._pending_countdown = None
+        self._blink_on = False
         self._mode = mode
+        self._sync_window_filter()
         self._sync_preview_surface()
 
     def is_obs_scene_media(self) -> bool:
@@ -1361,8 +1364,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self._last_buffer_progress = (0, 0)
         self._playback_recovering = False
         self._sync_app_fullscreen_availability()
-        self._timer_target = target_dt
-        self._timer_total_secs = total
 
         self.thumb_label.setPixmap(make_icon(ICON_NAV_TIMER, 18, PALETTE.accent).pixmap(18, 18))
         target_str = target_dt.time().toString("HH:mm")
@@ -1370,7 +1371,8 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         short_title = f"{prefix} {target_str}"
         self.proj_title.setText(short_title)
         self.ov_title.setText(short_title)
-        self._update_timer_bar_label(remaining)
+        self.update_timer(remaining, total)
+        self._apply_countdown_color()
 
         self.seek_slider.setVisible(False)
         self.time_label.setVisible(False)
@@ -1384,7 +1386,6 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
         self.ov_set_idle_btn.setVisible(False)        # timers cannot be idle screens
         self.inactive_widget.setVisible(False)
         self.active_widget.setVisible(True)
-        self._timer_tick.start()
 
     # ── Automatic share playback gate ─────────────────────────────────────
 
@@ -1483,11 +1484,7 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
             f"background: transparent; font-size: 11px; color: {PALETTE.text_muted};"
         )
         self.vol_slider.apply_theme()
-        timer_color = PALETTE.danger if self._blink_on else PALETTE.accent
-        self.timer_countdown_label.setStyleSheet(
-            f"background: transparent; color: {timer_color}; font-size: 18px;"
-            " font-weight: 700; letter-spacing: 1px; min-width: 90px;"
-        )
+        self._apply_countdown_color()
         self.close_btn.setStyleSheet(self._close_button_stylesheet())
         if self.overlay is None:
             return
@@ -1685,52 +1682,44 @@ class ProjectionBar(ProjectionAudioMixin, ProjectionPlaylistMixin, QFrame):
 
     # ── Timer mode ────────────────────────────────────────────────────────
 
-    def _update_timer_bar_label(self, remaining: int):
+    def update_timer(self, remaining: int, total: int) -> None:
+        if self.window().isMinimized():
+            self._pending_countdown = remaining, total
+            return
+        self._pending_countdown = None
         if self._timer_presentation is MediaCountdownPresentation.YEARLY_TEXT:
-            text = format_fixed_countdown(remaining, self._timer_total_secs)
+            text = format_fixed_countdown(remaining, total)
         else:
             text = format_circular_countdown(remaining)
         self.timer_countdown_label.setText(text)
 
-    def _on_timer_tick(self):
-        if not self._timer_target:
+    def set_timer_blink(self, on: bool) -> None:
+        self._blink_on = on
+        self._apply_countdown_color()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_window_filter()
+        self._restore_countdown()
+
+    def _restore_countdown(self) -> None:
+        # A spontaneous Show can precede the host leaving WindowMinimized.
+        if self._mode != "timer" or self.window().isMinimized():
             return
-        remaining = ceil_remaining_seconds(self._timer_target)
-        window = self.window()
-        if window is None or not window.isMinimized():
-            self._update_timer_bar_label(remaining)
-        self.timer_updated.emit(remaining, self._timer_total_secs)
-        if remaining <= 0:
-            self._timer_tick.stop()
-            self._start_blink_sequence()
+        if self._pending_countdown is not None:
+            self.update_timer(*self._pending_countdown)
+        self._apply_countdown_color()
 
-    def _start_blink_sequence(self):
-        self._blink_on = False
-        self._timer_blink_timer.start()
-        self._timer_auto_close.start()
-
-    def _on_blink_tick(self):
-        self._blink_on = not self._blink_on
-        self.timer_blink.emit(self._blink_on)
+    def _apply_countdown_color(self) -> None:
+        if self.window().isMinimized():
+            return
         color = PALETTE.danger if self._blink_on else PALETTE.accent
-        self.timer_countdown_label.setStyleSheet(
+        style = (
             f"background: transparent; color: {color}; font-size: 18px;"
             " font-weight: 700; letter-spacing: 1px; min-width: 90px;"
         )
-
-    def _auto_close_timer(self):
-        if self._mode != "timer":
-            return
-        self._timer_blink_timer.stop()
-        self.stop_requested.emit()
-
-    def _stop_timer_internals(self):
-        self._timer_tick.stop()
-        self._timer_blink_timer.stop()
-        self._timer_auto_close.stop()
-        self._timer_target = None
-        self._timer_presentation = None
-        self._blink_on = False
+        if self.timer_countdown_label.styleSheet() != style:
+            self.timer_countdown_label.setStyleSheet(style)
 
     # Media callbacks
 
