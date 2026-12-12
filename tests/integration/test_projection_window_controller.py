@@ -531,6 +531,34 @@ def test_open_projection_windows_preserves_engine_idle_ownership(monkeypatch):
         assert w.yearly == [("Quote", "Reference", "E")]
 
 
+def test_open_projection_window_restores_active_timer_when_creation_crosses_deadline(monkeypatch):
+    window = _WindowStub()
+    controller = ProjectionWindowController(_projection_context(window))
+    target = QDateTime.fromString("2026-06-08T19:30:00", "yyyy-MM-ddTHH:mm:ss")
+    now = target.addMSecs(-1)
+    monkeypatch.setattr(projection_controller.QDateTime, "currentDateTime", lambda: now)
+    window.projection_session.set_state({
+        "type": "timer",
+        "target_dt": target,
+        "remaining": 1,
+        "total": 60,
+        "presentation": MediaCountdownPresentation.CIRCULAR.value,
+    })
+    _patch_secondary_screens(monkeypatch, [_ScreenStub("A")])
+
+    def create_window(screen, index, _font_manager):
+        nonlocal now
+        now = target.addMSecs(1)
+        return _ProjectionWindowStub(screen, index)
+
+    monkeypatch.setattr(projection_controller, "ProjectionWindow", create_window)
+
+    controller.open_projection_windows()
+
+    (view,) = window.projection_session.projection_windows
+    assert view.timers == [(1, 60, MediaCountdownPresentation.CIRCULAR)]
+
+
 def test_idle_request_is_pending_until_engine_acknowledges_it(tmp_path):
     path = str(tmp_path / "idle.mp4")
     window = _WindowStub()

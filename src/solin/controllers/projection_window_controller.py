@@ -432,7 +432,8 @@ class ProjectionWindowController:
             )
         elif kind == "timer":
             remaining = state["remaining"]
-            if remaining > 0 and state["target_dt"] > QDateTime.currentDateTime():
+            # Window creation can cross the deadline before the zero tick arrives.
+            if remaining > 0:
                 presentation = MediaCountdownPresentation(state["presentation"])
                 win.show_timer(remaining, state["total"], presentation)
 
