@@ -45,6 +45,7 @@ enum AVRounding { AV_ROUND_DOWN = 2, AV_ROUND_NEAR_INF = 5 };
 #define blog(...) ((void)0)
 
 static int seek_result, selected_stream, prepare_calls, video_calls;
+static bool prepare_succeeds = true;
 static int64_t selected_target;
 static void pthread_mutex_lock(int *mutex) { (*mutex)++; }
 static void pthread_mutex_unlock(int *mutex) { (*mutex)--; }
@@ -82,7 +83,7 @@ static bool prepare_frames(mp_media_t *m, bool stop_at_demux_eof)
 	(void)m;
 	(void)stop_at_demux_eof;
 	prepare_calls++;
-	return true;
+	return prepare_succeeds;
 }
 static bool mp_media_prepare_frames(mp_media_t *m) { return prepare_frames(m, m->pause); }
 static void mp_media_next_video(mp_media_t *m, bool preload)
@@ -124,12 +125,15 @@ int main(void)
 		.seek_next_ts = true, .pause = true, .eof = true,
 		.terminal_packet_corrupt = true,
 		.completed = true,
+		.reported_position_us = 2000000,
 		.read_clock = {.elapsed_ns = 3000},
 		.v_preload_cb = &format,
 	};
 
 	seek_result = -1;
-	REQUIRE(handle_seek(&media, 4000000));
+	media.v.frame_ready = true;
+	REQUIRE(handle_seek(&media, 4000000) == MP_SEEK_REJECTED);
+	REQUIRE(media.v.frame_ready && media.reported_position_us == 2000000);
 	REQUIRE(media.a.packets == 7 && media.v.packets == 9);
 	REQUIRE(media.a.flushes == 0 && media.v.flushes == 0);
 	REQUIRE(!media.seek_next_ts && media.eof && media.terminal_packet_corrupt && media.completed);
@@ -139,7 +143,7 @@ int main(void)
 
 	seek_result = 0;
 	media.seek_next_ts = true;
-	REQUIRE(handle_seek(&media, 4000000));
+	REQUIRE(handle_seek(&media, 4000000) == MP_SEEK_APPLIED);
 	REQUIRE(!media.eof && !media.terminal_packet_corrupt && !media.completed);
 	REQUIRE(io.error == 0 && io.eof_reached == 0);
 	REQUIRE(solin_read_take_delay(&media.read_clock, 0) == 0);
@@ -151,21 +155,21 @@ int main(void)
 
 	media.has_video = false;
 	media.eof = true;
-	REQUIRE(handle_seek(&media, 2000000));
+	REQUIRE(handle_seek(&media, 2000000) == MP_SEEK_APPLIED);
 	REQUIRE(!media.eof);
 	REQUIRE(selected_stream == audio.index && selected_target == 96000);
 	REQUIRE(media.a.flushes == 2 && media.v.flushes == 1);
 	REQUIRE(prepare_calls == 1);
 
 	format.start_time = 5000000;
-	REQUIRE(handle_seek(&media, 7000000));
+	REQUIRE(handle_seek(&media, 7000000) == MP_SEEK_APPLIED);
 	REQUIRE(selected_target == 336000);
 	REQUIRE(media.reported_position_us == 2000000);
 	REQUIRE(seek_to(&media, 7500000));
 	REQUIRE(media.reported_position_us == 2000000);
 
 	format.duration = AV_NOPTS_VALUE;
-	REQUIRE(handle_seek(&media, 123));
+	REQUIRE(handle_seek(&media, 123) == MP_SEEK_APPLIED);
 	REQUIRE(selected_target == 123);
 
 	/* A backward keyframe seek must discard video preroll and clip the first
@@ -186,7 +190,7 @@ int main(void)
 	media.v.frame_ready = true;
 	media.v.next_pts = 7500000000;
 	media.tempo_frame_offset = 0;
-	REQUIRE(handle_seek(&media, 7000000));
+	REQUIRE(handle_seek(&media, 7000000) == MP_SEEK_APPLIED);
 	REQUIRE(media.v.frame_ready && media.v.frame_pts == 7005000000);
 	REQUIRE(media.reported_position_us == 2005000 && media.tempo_frame_offset == 240);
 
@@ -197,11 +201,14 @@ int main(void)
 	media.obsframe.data[0] = &frame;
 	media.pause = true;
 	const int64_t previous_seek = selected_target;
-	REQUIRE(handle_seek(&media, 14000000));
+	REQUIRE(handle_seek(&media, 14000000) == MP_SEEK_APPLIED);
 	REQUIRE(visible_frame == NULL && media.obsframe.data[0] == NULL);
 	REQUIRE(!media.a.frame_ready && !media.v.frame_ready && media.eof);
 	REQUIRE(media.reported_position_us == 8000000 && media.next_pts_ns == 13000000000);
 	REQUIRE(selected_target == previous_seek);
+	prepare_succeeds = false;
+	REQUIRE(handle_seek(&media, 8000000) == MP_SEEK_FAILED);
+	REQUIRE(media.reported_position_us == 8000000);
 
 	video.time_base = (AVRational){1, 2};
 	REQUIRE(seek_to(&media, 6800000));

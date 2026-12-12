@@ -1742,6 +1742,9 @@ class LibobsSidecarEngine:
             ):
                 state = STATE_ENDED  # latched: keep reporting ENDED past the trim end
             window_end = effective_end or duration
+            # The decoder can advance past the cutoff before the sidecar samples it.
+            # Keep the published playhead inside the logical trim window.
+            window_position = min(position, effective_end) if effective_end else position
             audio_silent = False
             if not slot:
                 audio_silent = media.audio_is_silent(
@@ -1750,7 +1753,7 @@ class LibobsSidecarEngine:
                 )
             snapshot = MediaPlaybackNativeState(
                 MediaPlaybackState(state),
-                max(0, position - start),
+                max(0, window_position - start),
                 max(0, window_end - start),
                 media.path,
                 error_code=MEDIA_PLAYBACK_FAILED if state == STATE_ERROR else "",

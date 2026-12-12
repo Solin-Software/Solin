@@ -6066,12 +6066,14 @@ def test_engine_media_trim_end_latches_ended_state():
     engine.set_event_sink(lambda _e: None)
     engine.handle(_request("hello"))
     engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True,
-                                          "trim_end_ms": 20000}))
+                                          "trim_start_ms": 2000, "trim_end_ms": 57000}))
     media = _media_sources(runtime)[-1]
-    media.media_time = 40000  # at the trim end (duration 60000 - 20000)
+    media.media_time = 3300  # A late sample has already crossed the 3000 ms trim end.
     media._state = 1  # PLAYING
 
-    assert engine._sample_media().state is MediaPlaybackState.ENDED
+    ended = engine._sample_media()
+    assert ended.state is MediaPlaybackState.ENDED
+    assert ended.position_ms == ended.duration_ms == 1000
     assert media.play_pause_calls[-1] is True  # paused at the trim end
     # the source now reads PAUSED, but ENDED stays latched across ticks
     assert engine._sample_media().state is MediaPlaybackState.ENDED

@@ -75,7 +75,10 @@ def _exercise_trim_replay(end_trim_ms: int) -> None:
             for _ in range(2):
                 end = watch_for(source_id, MediaPlaybackState.ENDED)
                 assert end["duration_ms"] == expected_duration, end
-                assert abs(end["position_ms"] - expected_duration) <= 250, end
+                if end_trim_ms:
+                    assert end["position_ms"] == expected_duration, end
+                else:
+                    assert abs(end["position_ms"] - expected_duration) <= 250, end
 
                 # Both OBS control actions can arrive in the same tick. Observe
                 # the native playhead directly, before relative reporting clips it.

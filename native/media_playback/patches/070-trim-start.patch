@@ -202,7 +202,7 @@ index b323ed6a..f41a43cb 100644
  	bool is_linear_alpha;
  	bool hardware_decoding;
 diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
-index af8e7b6d..1ebf798a 100644
+index af8e7b6d..f7981613 100644
 --- a/shared/media-playback/media-playback/media.c
 +++ b/shared/media-playback/media-playback/media.c
 @@ -307,15 +307,13 @@ static bool mp_media_init_scaling(mp_media_t *m)
@@ -351,7 +351,7 @@ index af8e7b6d..1ebf798a 100644
  		}
  		/* AVIO may satisfy a seek from its existing buffer without clearing
  		 * the interrupted read's sticky error. The accepted seek starts a new
-@@ -894,26 +957,80 @@ static void seek_to(mp_media_t *m, int64_t pos)
+@@ -894,26 +957,84 @@ static void seek_to(mp_media_t *m, int64_t pos)
  		m->terminal_packet_corrupt = false;
  		pthread_mutex_lock(&m->mutex);
  		m->completed = false;
@@ -397,7 +397,9 @@ index af8e7b6d..1ebf798a 100644
 +	report_seek_position(m, pos);
 +}
 +
-+static bool handle_seek(mp_media_t *m, int64_t pos)
++enum mp_seek_result { MP_SEEK_APPLIED, MP_SEEK_REJECTED, MP_SEEK_FAILED };
++
++static enum mp_seek_result handle_seek(mp_media_t *m, int64_t pos)
 +{
 +	const int64_t start_us = mp_media_start_time(m);
 +	if (m->start_offset_us)
@@ -407,7 +409,7 @@ index af8e7b6d..1ebf798a 100644
 +		if (pos >= end_us) {
 +			clear_decoded_packets(m);
 +			land_at_end(m, end_us);
-+			return true;
++			return MP_SEEK_APPLIED;
  		}
 -		if (m->has_audio)
 -			mp_decode_flush(&m->a);
@@ -417,20 +419,22 @@ index af8e7b6d..1ebf798a 100644
 -				mp_media_next_video(m, true);
 +	}
 +	/* Demuxer rejection leaves the existing decode queues in place. */
-+	if (!seek_to(m, pos) || !m->is_local_file)
-+		return true;
++	if (!m->is_local_file || !seek_to(m, pos)) {
++		m->seek_next_ts = false;
++		return MP_SEEK_REJECTED;
++	}
 +
 +	bool preload = m->has_video && m->pause && m->v_preload_cb;
 +	if (m->start_offset_us) {
 +		if (!prepare_trimmed_start(m, pos))
-+			return false;
++			return MP_SEEK_FAILED;
 +	} else if (preload && !mp_media_prepare_frames(m)) {
-+		return false;
++		return MP_SEEK_FAILED;
 +	}
 +	if (m->start_offset_us) {
 +		if (!m->a.frame_ready && !m->v.frame_ready) {
 +			land_at_end(m, pos);
-+			return true;
++			return MP_SEEK_APPLIED;
  		}
 +		m->next_pts_ns = mp_media_get_next_min_pts(m);
 +		reset_ts(m);
@@ -440,11 +444,11 @@ index af8e7b6d..1ebf798a 100644
 +	if (m->start_offset_us)
 +		m->seek_next_ts = false;
 +	report_seek_position(m, pos);
-+	return true;
++	return MP_SEEK_APPLIED;
  }
  
  bool mp_media_reset(mp_media_t *m)
-@@ -922,20 +1039,37 @@ bool mp_media_reset(mp_media_t *m)
+@@ -922,20 +1043,37 @@ bool mp_media_reset(mp_media_t *m)
  
  	int64_t next_ts = mp_media_get_base_pts(m);
  	int64_t offset = playback_time(next_ts - m->next_pts_ns, m->speed);
@@ -485,7 +489,7 @@ index af8e7b6d..1ebf798a 100644
  
  	if (active) {
  		m->next_pts_ns = mp_media_get_next_min_pts(m);
-@@ -946,8 +1080,6 @@ bool mp_media_reset(mp_media_t *m)
+@@ -946,8 +1084,6 @@ bool mp_media_reset(mp_media_t *m)
  		m->next_ns = 0;
  	}
  
@@ -494,7 +498,7 @@ index af8e7b6d..1ebf798a 100644
  	if (!active && m->is_local_file && m->v_preload_cb)
  		mp_media_next_video(m, true);
  	/* Explicit stop is acknowledged by the source owner when requested.
-@@ -971,6 +1103,14 @@ static inline bool mp_media_sleep(mp_media_t *m)
+@@ -971,6 +1107,14 @@ static inline bool mp_media_sleep(mp_media_t *m)
  	return false;
  }
  
@@ -509,7 +513,7 @@ index af8e7b6d..1ebf798a 100644
  bool mp_media_eof(mp_media_t *m)
  {
  	bool v_ended = !m->has_video || !m->v.frame_ready;
-@@ -981,12 +1121,17 @@ bool mp_media_eof(mp_media_t *m)
+@@ -981,12 +1125,17 @@ bool mp_media_eof(mp_media_t *m)
  		return false;
  	if (m->tempo_queue.size || m->tempo_rate_pending)
  		a_ended = false;
@@ -528,7 +532,7 @@ index af8e7b6d..1ebf798a 100644
  		looping = m->looping;
  		notify = !looping && !m->completed;
  		if (!looping) {
-@@ -996,10 +1141,16 @@ bool mp_media_eof(mp_media_t *m)
+@@ -996,10 +1145,16 @@ bool mp_media_eof(mp_media_t *m)
  		pthread_mutex_unlock(&m->mutex);
  
  		/* Drained playback is complete; optional rewind must not veto it. */
@@ -548,7 +552,7 @@ index af8e7b6d..1ebf798a 100644
  	}
  
  	return eof;
-@@ -1131,6 +1282,7 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1131,6 +1286,7 @@ static inline bool mp_media_thread(mp_media_t *m)
  	if (!m->has_video && m->tracks_cb)
  		m->tracks_cb(m->opaque, false);
  
@@ -556,7 +560,7 @@ index af8e7b6d..1ebf798a 100644
  	for (;;) {
  		bool reset, kill, is_active, seek, pause, reset_time, preload_frame, speed_changed;
  		int pending_speed;
-@@ -1180,27 +1332,48 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1180,27 +1336,52 @@ static inline bool mp_media_thread(mp_media_t *m)
  		if (m->tempo_failed)
  			return false;
  		if (reset) {
@@ -574,18 +578,22 @@ index af8e7b6d..1ebf798a 100644
  		}
  
  		if (seek) {
-+			reset_frame_pending = false;
  			m->seek_next_ts = true;
 -			if (m->is_local_file && m->fmt->duration != AV_NOPTS_VALUE)
 +			if (m->is_local_file && (m->fmt->duration != AV_NOPTS_VALUE || m->start_offset_us))
  				seek_pos = av_sat_add64(seek_pos, mp_media_start_time(m));
 -			seek_to(m, seek_pos);
 -			continue;
-+			if (!handle_seek(m, seek_pos)) {
++			enum mp_seek_result result = handle_seek(m, seek_pos);
++			if (result == MP_SEEK_FAILED) {
 +				if (!mp_media_stop_requested(m))
 +					return false;
 +				continue;
 +			}
++			/* Only an applied seek supersedes the prepared restart frame.
++			 * A rejection is logged by seek_to and leaves the playhead intact. */
++			if (result == MP_SEEK_APPLIED)
++				reset_frame_pending = false;
 +		} else if (reset_time && !reset) {
 +			reset_ts(m);
  		}
@@ -613,7 +621,7 @@ index af8e7b6d..1ebf798a 100644
  			continue;
  
  		/* see note in mp_media_prepare_frames() for context on the
-@@ -1211,6 +1384,7 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1211,6 +1392,7 @@ static inline bool mp_media_thread(mp_media_t *m)
  
  		/* frames are ready */
  		if (is_active && !interrupted) {
@@ -621,7 +629,7 @@ index af8e7b6d..1ebf798a 100644
  			if (m->has_video)
  				mp_media_next_video(m, false);
  			if (m->has_audio)
-@@ -1219,14 +1393,11 @@ static inline bool mp_media_thread(mp_media_t *m)
+@@ -1219,14 +1401,11 @@ static inline bool mp_media_thread(mp_media_t *m)
  			if (m->tempo_failed || !mp_media_prepare_frames(m)) {
  				/* A cancelled read leaves transport commands for this worker.
  				 * Keep it alive to process stop/reset or destruction. */
@@ -638,7 +646,7 @@ index af8e7b6d..1ebf798a 100644
  			pthread_mutex_lock(&m->mutex);
  			m->reported_position_us = mp_media_position_us(m, reported_pts / 1000);
  			/* The transport playhead can include the end of a queued frame. */
-@@ -1308,6 +1479,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+@@ -1308,6 +1487,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
  	media->is_linear_alpha = info->is_linear_alpha;
  	media->buffering = info->buffering;
  	media->speed = info->speed;
@@ -646,7 +654,7 @@ index af8e7b6d..1ebf798a 100644
  	media->request_preload = info->request_preload;
  	media->is_local_file = info->is_local_file;
  	da_init(media->packet_pool);
-@@ -1375,9 +1547,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1375,9 +1555,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  {
  	pthread_mutex_lock(&m->mutex);
  
@@ -661,7 +669,7 @@ index af8e7b6d..1ebf798a 100644
  		m->reset_ts = true;
  	m->completed = false;
  	if (m->presentation_cb)
-@@ -1385,6 +1560,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1385,6 +1568,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  
  	m->looping = loop;
  	m->active = true;
@@ -669,7 +677,7 @@ index af8e7b6d..1ebf798a 100644
  	m->reconnecting = reconnecting;
  
  	pthread_mutex_unlock(&m->mutex);
-@@ -1395,6 +1571,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+@@ -1395,6 +1579,12 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
  void mp_media_play_pause(mp_media_t *m, bool pause)
  {
  	pthread_mutex_lock(&m->mutex);
@@ -682,7 +690,7 @@ index af8e7b6d..1ebf798a 100644
  	if (m->active) {
  		m->pause = pause;
  		m->reset_ts = !pause;
-@@ -1432,11 +1614,11 @@ void mp_media_preload_frame(mp_media_t *m)
+@@ -1432,11 +1622,11 @@ void mp_media_preload_frame(mp_media_t *m)
  void mp_media_stop(mp_media_t *m)
  {
  	pthread_mutex_lock(&m->mutex);
