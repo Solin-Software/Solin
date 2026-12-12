@@ -109,7 +109,8 @@ class GeneralSettings(SettingsDomain):
         ):
             signal.connect(callback)
             self._connections.append((signal, callback))
-        quote, reference = yeartext_settings.text()
+        self._projected_yeartext = yeartext_settings.text(self.media_api_code)
+        quote, reference, _api_code = self._projected_yeartext
         self.publish(
             yeartextQuote=quote, yeartextReference=reference, yeartextDirty=False,
             yeartextStatus="idle", yeartextStatusText="", yeartextPreview="",
@@ -453,12 +454,9 @@ class GeneralSettings(SettingsDomain):
         self.publish(yeartextQuote="", yeartextReference="", yeartextDirty=False,
                      yeartextPreview="", yeartextError="", yeartextStatus="idle")
         self.refresh_language()
-        self.yearly_text_changed.emit("", "", self._current_api_code())
+        self._set_projected_yeartext("", "", self.media_api_code)
         if self._started:
             self._check_yeartext()
-
-    def _current_api_code(self) -> str:
-        return self.media_api_code
 
     @property
     def media_api_code(self) -> str:
@@ -466,7 +464,7 @@ class GeneralSettings(SettingsDomain):
         return jw_media_language_context(self.lang).api_code
 
     def _check_yeartext(self) -> None:
-        code, year = self._current_api_code(), datetime.now().year
+        code, year = self.media_api_code, datetime.now().year
         cached = self._yt_service.get_cached(code, year)
         if cached:
             self._accept_yeartext(code, year, *cached)
@@ -475,7 +473,7 @@ class GeneralSettings(SettingsDomain):
 
     def _refresh_yeartext(self) -> None:
         self._fallback_requested = False
-        self._request_yeartext(self._current_api_code(), datetime.now().year)
+        self._request_yeartext(self.media_api_code, datetime.now().year)
 
     def _request_yeartext(self, code: str, year: int) -> None:
         self._expected_yeartext.add((code, year))
@@ -512,7 +510,7 @@ class GeneralSettings(SettingsDomain):
 
     def _accept_yeartext(self, code: str, year: int, quote: str, reference: str) -> None:
         try:
-            self._yeartext_settings.set_text(quote, reference)
+            self._yeartext_settings.set_text(quote, reference, code)
         except (OSError, ValueError, RuntimeError) as exc:
             self.publish(yeartextStatus="error", yeartextError=str(exc))
             self._refresh_yeartext_status()
@@ -523,7 +521,7 @@ class GeneralSettings(SettingsDomain):
             updates.update(yeartextQuote=quote, yeartextReference=reference)
         self.publish(**updates)
         self._refresh_yeartext_status()
-        self.yearly_text_changed.emit(quote, reference, code)
+        self._set_projected_yeartext(quote, reference, code)
 
     def _refresh_yeartext_status(self) -> None:
         status = self._state.get("yeartextStatus")
@@ -547,23 +545,28 @@ class GeneralSettings(SettingsDomain):
     def _save_yeartext(self) -> None:
         quote = self._state["yeartextQuote"].strip()
         reference = self._state["yeartextReference"].strip()
-        code, year = self._current_api_code(), datetime.now().year
-        self._yeartext_settings.set_text(quote, reference)
+        code, year = self.media_api_code, datetime.now().year
+        self._yeartext_settings.set_text(quote, reference, code)
         self._yt_service.override_cache(code, year, quote, reference)
         self._expected_yeartext.clear()
         self._yeartext_result = (code, year, quote, reference)
         self.publish(yeartextQuote=quote, yeartextReference=reference, yeartextDirty=False,
                      yeartextStatus="success", yeartextError="")
         self._refresh_yeartext_status()
-        self.yearly_text_changed.emit(quote, reference, code)
+        self._set_projected_yeartext(quote, reference, code)
         self.succeed(QCoreApplication.translate("SettingsWidget", "Saved"))
 
     def _cancel_yeartext(self) -> None:
-        quote, reference = self._yeartext_settings.text()
+        quote, reference, _api_code = self._yeartext_settings.text(self.media_api_code)
         self.publish(yeartextQuote=quote, yeartextReference=reference, yeartextDirty=False)
 
-    def get_yearly_text(self) -> tuple[str, str]:
-        return self._yeartext_settings.text()
+    @property
+    def projected_yeartext(self) -> tuple[str, str, str]:
+        return self._projected_yeartext
+
+    def _set_projected_yeartext(self, quote: str, reference: str, api_code: str) -> None:
+        self._projected_yeartext = (quote, reference, api_code)
+        self.yearly_text_changed.emit(quote, reference, api_code)
 
     def cleanup(self) -> None:
         if self._closed:

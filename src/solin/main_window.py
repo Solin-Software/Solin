@@ -1158,7 +1158,7 @@ class MainWindow(QWidget):
         startup.mark("projection_controllers_ready")
         self._signal_connections.connect_signals()
         self.settings_widget.general.yearly_text_changed.connect(
-            self._program_content.update_yearly_text
+            self._program_content.refresh_yearly_text
         )
         startup.mark("main_window_signals_connected")
 
@@ -2001,8 +2001,7 @@ class MainWindow(QWidget):
     # ── Projection ────────────────────────────────────────────────────────
 
     def _current_yearly_projection_text(self) -> tuple[str, str, str]:
-        quote, reference = self.settings_widget.general.get_yearly_text()
-        return quote, reference, self.settings_widget.general.media_api_code
+        return self.settings_widget.general.projected_yeartext
 
     def _notify_playback_protection_blocked(self) -> None:
         self.notifications.warning(

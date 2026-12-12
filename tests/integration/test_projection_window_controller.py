@@ -30,11 +30,7 @@ class _ProjectionIntegrationsStub:
 
 
 class _SettingsWidgetStub:
-    def get_yearly_text(self):
-        return "Quote", "Reference"
-
-    def _current_api_code(self):
-        return "E"
+    projected_yeartext = ("Quote", "Reference", "E")
 
 
 class _CountTargetStub:
@@ -166,10 +162,7 @@ def _projection_context(window: _WindowStub) -> ProjectionWindowContext:
         secondary_screens=lambda: projection_controller.ScreenManager.secondary_screens(),
         sync_projection_integrations=(window._projection_integrations.sync_projection_integrations),
         sync_obs_scene=window._projection_integrations.sync_obs_scene,
-        yearly_text=lambda: (
-            *window.settings_widget.get_yearly_text(),
-            window.settings_widget._current_api_code(),
-        ),
+        yearly_text=lambda: window.settings_widget.projected_yeartext,
         request_idle_media=window.idle_requests.append,
         set_projection_screen_count=window.proj_bar.set_screen_count,
         set_toolbar_screen_count=window._quick_toolbar.set_screen_count,

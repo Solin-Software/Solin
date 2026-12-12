@@ -16,26 +16,32 @@ def _store() -> tuple[YeartextSettingsStore, SettingsStore]:
     return YeartextSettingsStore(settings), settings
 
 
-def test_yeartext_settings_roundtrips_quote_and_reference():
+def test_yeartext_settings_roundtrips_quote_reference_and_source_language():
     store, settings = _store()
     settings.clear()
     try:
-        assert store.text() == ("", "")
+        assert store.text("J") == ("", "", "J")
 
-        store.set_text("Happy are those conscious of their spiritual need.", "Matthew 5:3")
+        store.set_text("Happy are those conscious of their spiritual need.", "Matthew 5:3", "E")
 
-        assert store.text() == (
+        assert YeartextSettingsStore(settings).text("J") == (
             "Happy are those conscious of their spiritual need.",
             "Matthew 5:3",
+            "E",
         )
-        assert (
-            settings.string(SettingsKey.YEARLY_QUOTE)
-            == "Happy are those conscious of their spiritual need."
-        )
-        assert settings.string(SettingsKey.YEARLY_REFERENCE) == "Matthew 5:3"
+    finally:
+        settings.clear()
 
-        store.set_text("", "")
 
-        assert store.text() == ("", "")
+def test_yeartext_settings_reads_legacy_text_until_a_new_snapshot_is_saved():
+    store, settings = _store()
+    try:
+        settings.set_value(SettingsKey.YEARLY_QUOTE, "Previous quote")
+        settings.set_value(SettingsKey.YEARLY_REFERENCE, "Previous reference")
+        assert store.text("J") == ("Previous quote", "Previous reference", "J")
+
+        store.set_text("", "", "E")
+
+        assert store.text("J") == ("", "", "E")
     finally:
         settings.clear()
