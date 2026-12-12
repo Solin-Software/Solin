@@ -1,0 +1,100 @@
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -45,6 +45,7 @@
+ 	int64_t start_offset_us;
+ 	bool is_looping;
+ 	bool is_local_file;
++	bool live_video_only;
+ 	bool is_hw_decoding;
+ 	bool full_decode;
+ 	bool is_clear_on_media_end;
+@@ -385,6 +386,7 @@
+ 			.hardware_decoding = s->is_hw_decoding,
+ 			.ffmpeg_options = s->ffmpeg_options,
+ 			.is_local_file = s->is_local_file || s->seekable,
++			.live_video_only = s->live_video_only,
+ 			.reconnecting = s->reconnecting,
+ 			.request_preload = s->is_stinger,
+ 			.full_decode = s->full_decode,
+@@ -529,6 +531,7 @@
+ 	range = obs_data_get_int(settings, "color_range");
+ 	full_decode = obs_data_get_bool(settings, "full_decode");
+ 	seekable = obs_data_get_bool(settings, "seekable");
++	const bool live_video_only = obs_data_get_bool(settings, "live_video_only");
+ 	const int64_t start_ms = obs_data_get_int(settings, "start_offset_ms");
+ 	const int64_t max_start_ms = INT64_MAX / INT64_C(1000000);
+ 	int64_t start_offset_us = 0;
+@@ -544,7 +547,7 @@
+ 	/* Restart media source if these properties are changed */
+ 	if (s->is_hw_decoding != is_hw_decoding || s->range != range || s->full_decode != full_decode ||
+ 	    s->seekable != seekable || s->buffering_mb != buffering_mb || s->start_offset_us != start_offset_us ||
+-	    !same_string(s->ffmpeg_options, ffmpeg_options))
++	    s->live_video_only != live_video_only || !same_string(s->ffmpeg_options, ffmpeg_options))
+ 		should_restart_media = true;
+ 
+ 	/* If media has ended and user enables looping, user expects that it restarts.
+@@ -577,6 +580,7 @@
+ 	s->buffering_mb = buffering_mb;
+ 	s->speed_percent = speed_percent;
+ 	s->is_local_file = is_local_file;
++	s->live_video_only = live_video_only;
+ 	s->seekable = seekable;
+ 	s->ffmpeg_options = ffmpeg_options ? bstrdup(ffmpeg_options) : NULL;
+ 	s->is_stinger = is_stinger;
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -53,6 +53,7 @@
+ 	bool is_linear_alpha;
+ 	bool hardware_decoding;
+ 	bool is_local_file;
++	bool live_video_only;
+ 	bool reconnecting;
+ 	bool request_preload;
+ 	bool full_decode;
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -101,6 +101,7 @@
+ 	struct mp_decode a;
+ 	bool request_preload;
+ 	bool is_local_file;
++	bool live_video_only;
+ 	bool reconnecting;
+ 	bool has_video;
+ 	bool has_audio;
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -833,6 +833,15 @@
+ 
+ static void mp_media_calc_next_ns(mp_media_t *m)
+ {
++	/* The blocking read already paces live capture. Rebase each ready frame
++	 * on the local clock so a startup burst or sender clock drift cannot
++	 * leave a permanent queue ahead of the unbuffered OBS source. */
++	if (m->live_video_only) {
++		m->next_pts_ns = m->v.frame_pts;
++		m->next_ns = 0;
++		return;
++	}
++
+ 	uint64_t read_delay = solin_read_take_delay(&m->read_clock, mp_media_read_budget(m));
+ 	int64_t min_next_ns;
+ 	int64_t delta;
+@@ -1241,7 +1250,9 @@
+ 
+ 	m->reconnecting = false;
+ 	m->has_video = mp_decode_init(m, AVMEDIA_TYPE_VIDEO, m->hw);
+-	m->has_audio = mp_decode_init(m, AVMEDIA_TYPE_AUDIO, m->hw);
++	/* A video RTP section can still carry multiplexed audio. Waiting for
++	 * its decoder would hold back video even with every mixer disabled. */
++	m->has_audio = !m->live_video_only && mp_decode_init(m, AVMEDIA_TYPE_AUDIO, m->hw);
+ 
+ 	if (!m->has_video && !m->has_audio) {
+ 		blog(LOG_WARNING,
+@@ -1490,6 +1501,7 @@
+ 	media->start_offset_us = info->start_offset_us;
+ 	media->request_preload = info->request_preload;
+ 	media->is_local_file = info->is_local_file;
++	media->live_video_only = !info->is_local_file && info->live_video_only;
+ 	da_init(media->packet_pool);
+ 
+ 	if (!info->is_local_file || media->speed < MEDIA_PLAYBACK_SPEED_MIN ||

@@ -784,12 +784,10 @@ class LibobsSceneGraph:
                         "input": uri,
                         "ffmpeg_options": _rtsp_ffmpeg_options(config),
                         "reconnect_delay_sec": 2,
-                        # A live camera must show the newest frame, not a backlog.
-                        # The default 2 MB buffer keeps the packets FFmpeg read
-                        # while probing the stream, and media-playback paces them
-                        # out by timestamp, so the probe time became a permanent
-                        # delay behind the room's audio. 0 sets AVFMT_FLAG_NOBUFFER.
+                        # Discard probe packets and let incoming video pace capture.
+                        # Sender timestamps can drift from the room's clock.
                         "buffering_mb": 0,
+                        "live_video_only": True,
                         # ffmpeg_source otherwise starts only from `activate`, which
                         # fires for sources on an output channel. The editor preview,
                         # the projection route, and thumbnails only *show* the camera,

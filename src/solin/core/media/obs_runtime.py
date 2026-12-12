@@ -534,7 +534,7 @@ class ObsRuntime:
             return self._video_observers.observe(source, callback)
 
     def rtsp_source(self, camera_id: str, uri: str, settings: dict) -> Any:
-        """The ONE shared ``ffmpeg_source`` for ``camera_id``, created on first use.
+        """The shared network video source for ``camera_id``, created on first use.
 
         The same reason local capture devices are shared: an IP camera usually caps
         how many concurrent streams it will serve — often one for the main stream —
@@ -588,10 +588,8 @@ class ObsRuntime:
     def _rtsp_source_kind(self) -> str:
         """Solin's media source when the bundled module is loaded, else upstream's.
 
-        Its live-input decoder skips frame threading, which otherwise holds back
-        one frame per thread (~500 ms on a 24-core machine) and puts the virtual
-        camera visibly behind the room microphone. A runtime without the module
-        (a development pylibobs) still shows the camera, just later.
+        The bundled module can deliver camera frames on arrival and skips frame
+        threading. The fallback still shows video but may accumulate latency.
         """
         try:
             if _SOLIN_MEDIA_SOURCE_ID in self.ob.enum_source_types():

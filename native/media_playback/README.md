@@ -72,12 +72,20 @@ suspends the clock. Decode/filter work and late worker wake-ups do not accumulat
 gaps in audio timestamps. Internal filter-feed events do not set the read budget.
 The UI notification debounce is independent of clock accounting. Accepted seeks
 and clock resets discard pending read accounting. Pause/stop/error/completion take
-precedence over buffering callbacks. Live inputs retain their existing timing policy.
+precedence over buffering callbacks. Live inputs do not use this starvation clock.
 
 Live video (IP cameras) decodes with `AV_CODEC_FLAG_LOW_DELAY`, which leaves slice
 threads but no frame threads. Each frame thread holds one frame back, so upstream's
 automatic threading kept a camera ~500 ms behind on a 24-core machine. Finite media
 and audio keep the upstream codec configuration.
+
+RTSP camera layers opt into `live_video_only`. For non-seekable live inputs this
+skips audio decoding, including audio multiplexed into a video stream. Blocking
+input reads pace the worker. Each decoded frame after keyframe acquisition is
+timestamped on the local clock and submitted immediately. The unbuffered libobs
+source selects the newest available frame at each render tick. An initial burst
+or a jump in sender timestamps therefore does not create a playback backlog.
+Other media retain timestamp scheduling for playback and A/V synchronization.
 
 The builder qualifies a candidate in a separate process before installing the
 module and its matching data directory.
