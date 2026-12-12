@@ -221,6 +221,17 @@ def test_failed_native_retry_keeps_the_fallback_fade_for_the_same_countdown(requ
     assert opacity.opacity() == 0.0
 
 
+def test_manual_replacement_during_automatic_setup_can_change_presentation(request):
+    view = _ProjectionViewHarness()
+    request.addfinalizer(lambda: dispose_widget(view))
+    # The first attempt has prepared the host but has not published its session.
+    view.show_timer(60, 60, MediaCountdownPresentation.CIRCULAR, session_id=1, blink_on=False)
+    view.show_timer(30, 30, MediaCountdownPresentation.YEARLY_TEXT, session_id=1, blink_on=False)
+    view.update_timer(29, 30)
+
+    assert view._yearly_widget._countdown_remaining == 29
+
+
 def test_native_recovery_during_yearly_timer_exit_allows_later_idle_fallback(request):
     view = _ProjectionViewHarness()
     request.addfinalizer(lambda: dispose_widget(view))

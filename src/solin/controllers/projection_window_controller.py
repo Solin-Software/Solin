@@ -203,6 +203,10 @@ class ProjectionWindowController:
         """Windows that still receive application-rendered projection updates."""
         return [window for window in self.all_windows() if not window.native_output_active]
 
+    def has_native_output(self) -> bool:
+        """Native hosts receive the shared Program frame on session publication."""
+        return any(window.native_output_active for window in self.all_windows())
+
     def all_windows(self) -> list:
         return self._session.all_windows()
 
@@ -434,7 +438,7 @@ class ProjectionWindowController:
                 ),
             )
         elif kind == "timer":
-            present_countdown(self._session, win)
+            present_countdown(win, self._session.session_id, state)
 
     def _yearly_text(self) -> tuple[str, str, str]:
         return self._context.yearly_text()

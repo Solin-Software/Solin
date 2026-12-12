@@ -201,11 +201,15 @@ def test_qt_windows_follow_presentation_changes_without_changing_the_registry():
     window.projection_session.floating_preview_window = floating
     controller = ProjectionWindowController(_projection_context(window))
     physical.native_output_active = True
+    assert controller.has_native_output()
     assert controller.qt_windows() == [floating]
     physical.native_output_active = False
     floating.native_output_active = True
     assert controller.qt_windows() == [physical]
     assert controller.all_windows() == [physical, floating]
+    assert controller.has_native_output()
+    floating.native_output_active = False
+    assert not controller.has_native_output()
 
 
 def test_tree_idle_request_uses_shared_confirmation_before_applying(

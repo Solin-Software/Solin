@@ -1,8 +1,10 @@
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
 import pytest
 from PySide6.QtCore import QDateTime, QTimer
 
+from solin.controllers.media_countdown_automation_controller import MediaCountdownAutomationController
 from solin.controllers.media_countdown_engine import MediaCountdownEngine
 from solin.controllers.program_content_controller import ProgramContentController
 from solin.controllers.timer_projection_controller import (
@@ -10,7 +12,13 @@ from solin.controllers.timer_projection_controller import (
     TimerProjectionController,
     TimerProjectionHandlers,
 )
+from solin.core.meetings.schedule import MIDWEEK, WEEKEND, MeetingSchedule, MeetingSlot
 from solin.core.projection.application import ProjectionSession
+from solin.core.timer.media_countdown_automation import (
+    MediaCountdownAutomationConfig,
+    MediaCountdownAutomationStatus,
+)
+from solin.core.timer.media_countdown_settings import MediaCountdownSettings
 from solin.core.timer.models import MediaCountdownPresentation
 
 
@@ -57,6 +65,8 @@ class _ProjectionIntegrationsStub:
 
 
 class _ProjectionWindowStub(_Display):
+    native_output_active = False
+
     def show_timer(self, remaining, total, presentation, *, session_id, blink_on):
         self.timers.append((remaining, total, presentation))
         if blink_on:
@@ -88,6 +98,7 @@ class _WindowStub:
         self._projection_integrations = _ProjectionIntegrationsStub()
         self.projection_session.set_state({"type": "video"})
         self.windows = [_ProjectionWindowStub(), _ProjectionWindowStub()]
+        self.projection_session.projection_windows = self.windows
         self.playback_protection = _ProtectionStub()
         self.now = QDateTime.currentDateTime()
         self.stop = Mock(side_effect=self.projection_session.reset_state)
@@ -97,8 +108,8 @@ class _WindowStub:
         timer, = [t for t in self.engine.findChildren(QTimer) if t.isActive() and t.interval() <= 1000]
         timer.timeout.emit()
 
-    def _all_windows(self):
-        return self.windows
+    def _qt_windows(self):
+        return [host for host in self.windows if not host.native_output_active]
 
 
 @pytest.fixture
@@ -112,7 +123,8 @@ def window(qt_object_owner, request):
             projection_playback=window.projection_playback,
             media_controller=window.media_ctrl,
             ndi_service=window._ndi_service,
-            projection_windows=window._all_windows,
+            projection_windows=window._qt_windows,
+            has_native_output=lambda: any(host.native_output_active for host in window.windows),
             playback_protection=window.playback_protection,
             engine=window.engine,
         ),
@@ -250,6 +262,131 @@ def test_timer_projection_is_rejected_without_side_effects_when_locked(window):
     assert window.media_ctrl.stopped == 0
     assert window.proj_bar.timers == []
     window.projection_playback.reset_projection.assert_not_called()
+
+
+@pytest.fixture
+def idle_window(window):
+    window.projection_session.set_tab_projection_active(False)
+    window.projection_session.reset_state()
+    return window
+
+
+def test_automation_retries_when_the_only_window_rejects_the_countdown(idle_window, request):
+    session = idle_window.projection_session
+    idle_window.windows.pop()
+    host, = idle_window.windows
+    show_timer = host.show_timer
+    host.show_timer = Mock(side_effect=RuntimeError("window unavailable"))
+    now = datetime.fromtimestamp(idle_window.now.toSecsSinceEpoch(), timezone.utc)
+    target = now + timedelta(minutes=5)
+    settings, source, notifications = Mock(), Mock(), Mock()
+    settings.load.return_value = MediaCountdownSettings(
+        automation=MediaCountdownAutomationConfig(enabled=True, lead_seconds=600),
+    )
+    source.load.return_value = MeetingSchedule(
+        MeetingSlot(MIDWEEK, target.weekday(), target.hour * 60 + target.minute),
+        MeetingSlot(WEEKEND),
+    )
+    automation = MediaCountdownAutomationController(
+        settings=settings, schedule_source=source, projection_session=session,
+        playback_protection=idle_window.playback_protection, notifications=notifications,
+        now_provider=lambda: now,
+    )
+    request.addfinalizer(automation.shutdown)
+    automation.countdown_requested.connect(idle_window.controller.start_automatic_timer)
+    automation.start()
+
+    host.show_timer.assert_called_once()
+    notifications.information.assert_not_called()
+    assert automation.snapshot().status is MediaCountdownAutomationStatus.WAITING_FOR_PROJECTION
+    assert idle_window.engine.session_id is None
+    assert not session.has_active_projection()
+    assert not idle_window._projection_integrations.statuses
+
+    host.show_timer = show_timer
+    automation.evaluate()
+    assert automation.snapshot().active_automatic
+    assert idle_window.engine.session_id == session.session_id
+    assert len(host.timers) == 1
+    notifications.information.assert_called_once()
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_automatic_start_accepts_one_healthy_route_when_another_fails(idle_window, native):
+    session = idle_window.projection_session
+    broken, healthy = idle_window.windows
+    broken.show_timer = Mock(side_effect=RuntimeError("unavailable"))
+    healthy.native_output_active = native
+
+    assert idle_window.controller.start_automatic_timer(idle_window.now.addSecs(60), "circular", "meeting")
+
+    assert session.state["occurrence_id"] == "meeting"
+    assert len(healthy.timers) == (0 if native else 1)
+
+
+def test_automatic_start_needs_an_output_but_manual_can_start_before_a_window_opens(idle_window):
+    session = idle_window.projection_session
+    idle_window.windows.clear()
+    target = idle_window.now.addSecs(60)
+    assert not idle_window.controller.start_automatic_timer(target, "circular", "meeting")
+    assert not session.has_active_projection()
+    assert idle_window.controller.start_timer(target, "circular")
+    idle_window.advance(1)
+    assert session.state["remaining"] == 59
+
+
+def test_automatic_start_keeps_hosts_in_sync_when_setup_advances_the_clock(idle_window):
+    session = idle_window.projection_session
+    first, second = idle_window.windows
+    show = first.show_timer
+
+    def advance(*args, **kwargs):
+        show(*args, **kwargs)
+        idle_window.advance(1)
+
+    first.show_timer = advance
+    assert idle_window.controller.start_automatic_timer(idle_window.now.addSecs(60), "circular", "meeting")
+
+    assert session.state["remaining"] == 59
+    for host in (first, second):
+        last_frame = host.timer_updates[-1] if host.timer_updates else host.timers[-1][:2]
+        assert last_frame == (59, 60)
+
+
+def test_automatic_window_failure_cannot_undo_a_reentrant_replacement(idle_window):
+    session = idle_window.projection_session
+    first, second = idle_window.windows
+
+    def replace(*args, **kwargs):
+        session.set_state({"type": "image"})
+        raise RuntimeError("retired host")
+
+    first.show_timer = replace
+    assert not idle_window.controller.start_automatic_timer(idle_window.now.addSecs(60), "circular", "meeting")
+    assert session.state_type == "image"
+    assert not second.timers
+    idle_window.stop.assert_not_called()
+
+
+def test_detached_host_during_initial_update_does_not_block_healthy_output(idle_window):
+    session = idle_window.projection_session
+    broken, healthy = idle_window.windows
+    broken.show_timer = lambda *args, **kwargs: idle_window.advance(1)
+    broken.update_timer = Mock(side_effect=RuntimeError("closed"))
+
+    assert idle_window.controller.start_automatic_timer(idle_window.now.addSecs(60), "circular", "meeting")
+    assert session.state["remaining"] == 59
+    assert healthy.timer_updates[-1] == (59, 60)
+
+
+def test_automatic_start_cannot_accept_a_detached_host(idle_window):
+    session = idle_window.projection_session
+    idle_window.windows.pop()
+    host, = idle_window.windows
+    host.show_timer = lambda *args, **kwargs: idle_window.windows.clear()
+
+    assert not idle_window.controller.start_automatic_timer(idle_window.now.addSecs(60), "circular", "meeting")
+    assert not session.has_active_projection()
 
 
 def test_automatic_timer_revalidates_policy_and_records_occurrence_origin(window):

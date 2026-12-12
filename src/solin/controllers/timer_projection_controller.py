@@ -7,7 +7,7 @@ from typing import Protocol, cast
 
 from PySide6.QtCore import QCoreApplication, QDateTime, QT_TRANSLATE_NOOP
 
-from ..core.projection.application import ProjectionSession
+from ..core.projection.application import ProjectionSession, ProjectionState
 from ..core.timer.models import MediaCountdownPresentation
 from .media_countdown_engine import MediaCountdownEngine
 from .playback_protection_controller import PlaybackProtectionController
@@ -42,16 +42,17 @@ class CountdownWindow(CountdownDisplay, Protocol):
     ) -> None: ...
 
 
-def present_countdown(session: ProjectionSession, window: CountdownWindow) -> None:
-    """Restore one Qt host from the current frame, including a pending blink."""
-    state = session.state
+def present_countdown(window: CountdownWindow, session_id: int, state: ProjectionState) -> bool:
+    """Present a prepared or live countdown frame to one Qt host."""
     try:
         window.show_timer(
             state["remaining"], state["total"], MediaCountdownPresentation(state["presentation"]),
-            session_id=session.session_id, blink_on=bool(state.get("blink_on")),
+            session_id=session_id, blink_on=bool(state.get("blink_on")),
         )
     except Exception:  # noqa: BLE001 - a detached host must not block healthy outputs
         log.exception("Could not present countdown on a projection window")
+        return False
+    return True
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ class TimerProjectionContext:
     media_controller: ProjectionSource
     ndi_service: ProjectionSource
     projection_windows: Callable[[], Sequence[CountdownWindow]]
+    has_native_output: Callable[[], bool]
     playback_protection: PlaybackProtectionController
 
 
@@ -138,7 +140,6 @@ class TimerProjectionController:
         return self._start_timer(
             target_dt,
             presentation_value,
-            origin="automatic_countdown",
             occurrence_id=occurrence_id,
         )
 
@@ -147,58 +148,35 @@ class TimerProjectionController:
         target_dt: QDateTime,
         presentation_value: str,
         *,
-        origin: str = "manual",
-        occurrence_id: str = "",
+        occurrence_id: str | None = None,
     ) -> bool:
         presentation = MediaCountdownPresentation(presentation_value)
         previous = self._session.session_id
         session_id = self._session.next_session_id
-        # Publication confirms an occurrence to automation. Complete all
-        # required setup first, without undoing a synchronous replacement.
+        # Publication confirms the occurrence to automation. Only commit
+        # after the required destinations and integrations are ready.
         try:
-            total = self._prepare_timer(previous, session_id, target_dt, presentation)
+            state = self._prepare_timer(session_id, target_dt, presentation, occurrence_id)
         except Exception:  # noqa: BLE001 - startup spans playback, Qt and external integrations
             log.exception("Could not start projected countdown")
-            total = None
+            state = None
 
         if self._closed or self._session.session_id != previous:
             return False
-        if total is None or self._engine.session_id != session_id:
+        if state is None or self._engine.session_id != session_id:
             self._engine.cancel()
             self._handlers.stop_projection()
             return False
 
-        remaining, blink_on = self._engine.frame
-        state = {
-            "type": "timer",
-            "title": QCoreApplication.translate("TimerProjection", _TIMER_SOURCE),
-            "target_dt": QDateTime(target_dt),
-            "remaining": remaining,
-            "total": total,
-            "presentation": presentation.value,
-            "origin": origin,
-        }
-        if blink_on:
-            state["blink_on"] = True
-        if occurrence_id:
-            state["occurrence_id"] = occurrence_id
         self._session.set_state(state)
-        for window in self._windows(session_id):
-            present_countdown(self._session, window)
+        # Manual countdowns may run before any projection window opens.
+        if occurrence_id is None:
+            for window in self._windows(session_id):
+                present_countdown(window, session_id, self._session.state)
         return self._is_current(session_id)
 
-    def _prepare_timer(
-        self,
-        previous: int,
-        session_id: int,
-        target: QDateTime,
-        presentation: MediaCountdownPresentation,
-    ) -> int | None:
+    def _stop_sources(self, session_id: int) -> bool:
         context = self._context
-
-        def superseded() -> bool:
-            return self._closed or self._session.session_id != previous
-
         self._session.set_tab_projection_active(False)
         for stop in (
             self._handlers.stop_browser_tab_projection,
@@ -206,30 +184,94 @@ class TimerProjectionController:
             context.ndi_service.stop,
             context.projection_playback.reset_projection,
         ):
-            if superseded():
-                return None
+            if self._closed or self._session.session_id != session_id:
+                return False
             stop()
-        if superseded():
+        return not self._closed and self._session.session_id == session_id
+
+    def _prepare_timer(
+        self,
+        session_id: int,
+        target: QDateTime,
+        presentation: MediaCountdownPresentation,
+        occurrence_id: str | None,
+    ) -> ProjectionState | None:
+        context = self._context
+        previous = self._session.session_id
+        if not self._stop_sources(previous):
             return None
+
+        def superseded() -> bool:
+            return (
+                self._closed
+                or self._session.session_id != previous
+                or self._engine.session_id != session_id
+            )
 
         initial = self._engine.start(session_id, target)
         total = max(1, initial)
+        state: ProjectionState = {
+            "type": "timer",
+            "title": QCoreApplication.translate("TimerProjection", _TIMER_SOURCE),
+            "target_dt": QDateTime(target),
+            "remaining": initial,
+            "total": total,
+            "presentation": presentation.value,
+            "origin": "automatic_countdown" if occurrence_id is not None else "manual",
+        }
         bar = context.projection_bar
         bar.activate_timer(target, presentation, remaining=initial, total=total)
-        if superseded() or self._engine.session_id != session_id:
+        if superseded():
             return None
-        self._handlers.update_projection_status(True, auto_keys_media=False)
 
-        # Nested Qt events during setup can advance the engine before the
-        # session is live. Catch the bar up before publishing that first frame.
-        if superseded() or self._engine.session_id != session_id:
+        accepted: list[CountdownWindow] = []
+        if occurrence_id is not None:
+            state["occurrence_id"] = occurrence_id
+            for window in context.projection_windows():
+                if present_countdown(window, session_id, state):
+                    accepted.append(window)
+                if superseded():
+                    return None
+            if not self._has_destination(accepted):
+                return None
+
+        self._handlers.update_projection_status(True, auto_keys_media=False)
+        if superseded():
             return None
+
+        # A nested Qt event loop may have advanced the clock during setup.
         remaining, blink_on = self._engine.frame
-        if remaining != initial:
-            bar.update_timer(remaining, total)
-        if blink_on and not superseded():
-            bar.set_timer_blink(True)
-        return total
+        if remaining != initial or blink_on:
+            state["remaining"] = remaining
+            if blink_on:
+                state["blink_on"] = True
+
+            def catch_up(display: CountdownDisplay) -> None:
+                if remaining != initial:
+                    display.update_timer(remaining, total)
+                if blink_on and not superseded():
+                    display.set_timer_blink(True)
+
+            catch_up(bar)
+            for window in tuple(accepted):
+                if superseded():
+                    return None
+                try:
+                    catch_up(window)
+                except Exception:  # noqa: BLE001 - isolate detached hosts during startup
+                    log.exception("Could not update countdown during startup")
+                    accepted.remove(window)
+
+        if occurrence_id is not None and not self._has_destination(accepted):
+            return None
+        return state
+
+    def _has_destination(self, accepted: Sequence[CountdownWindow]) -> bool:
+        # A window can detach synchronously while another opens. Native
+        # destinations receive the shared Program frame on publication.
+        if self._context.has_native_output():
+            return True
+        return any(window in accepted for window in self._context.projection_windows())
 
     def _on_remaining(self, session_id: int, remaining: int) -> None:
         if not self._is_current(session_id):

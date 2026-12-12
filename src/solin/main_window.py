@@ -1060,6 +1060,7 @@ class MainWindow(QWidget):
                 media_controller=self.media_ctrl,
                 ndi_service=self._ndi_service,
                 projection_windows=self._projection_targets.qt_windows,
+                has_native_output=self._projection_targets.has_native_output,
                 playback_protection=self.playback_protection,
                 engine=countdown,
             ),

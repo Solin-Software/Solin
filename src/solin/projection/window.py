@@ -380,7 +380,7 @@ class BaseProjectionView(QWidget):
         self._cancel_pending_timer_exit()
         self._fallback_media_entry_pending = False
         self._is_showing_media = False
-        if self._timer_session_id == session_id:
+        if self._timer_session_id == session_id and self._timer_presentation is presentation:
             page = (
                 self._PAGE_YEARLY
                 if presentation is MediaCountdownPresentation.YEARLY_TEXT
