@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack
 from typing import Any, Protocol
 
-from PySide6.QtCore import QObject, QDateTime, QIODevice, QSaveFile, QThread, Qt, QTimer, Slot
-from PySide6.QtGui import QColor, QImage, QImageWriter, QPainter
+from PySide6.QtCore import QObject, QIODevice, QSaveFile, QThread, Qt, QTimer, Slot
+from PySide6.QtGui import QImage, QImageWriter, QPainter
 
 from solin.core.timer.models import MediaCountdownPresentation
 from solin.core.projection.image_framing import (
@@ -16,13 +15,13 @@ from solin.core.projection.image_framing import (
 )
 from solin.core.projection.application import projection_presentation_type
 from solin.core.rendering.fonts import FontManager
+from solin.projection.circular_timer_renderer import paint_circular_timer
 from solin.projection.yearly_text_renderer import (
     YEARLY_TEXT_FONT,
     YearlyText,
     YearlyTextCountdown,
     paint_yearly_text,
 )
-from solin.widgets.circular_timer import CircularTimerWidget
 
 
 log = logging.getLogger(__name__)
@@ -45,7 +44,9 @@ class _ProjectionSession(Protocol):
     @property
     def image_transform_animate(self) -> bool: ...
 
-    def subscribe(self, listener: Callable[[], None]) -> Callable[[], None]: ...
+    def subscribe(
+        self, listener: Callable[[], None], *, state_only: bool = False,
+    ) -> Callable[[], None]: ...
 
 
 class ProgramContentController(QObject):
@@ -88,10 +89,9 @@ class ProgramContentController(QObject):
         self._blanked_media_epoch = -1
         self._timer_blink = False
         self._font_manager.ensure(YEARLY_TEXT_FONT)
-        self._timer_widget = CircularTimerWidget()
-        self._timer_widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        self._timer_widget.resize(width, height)
-        self._unsubscribe: Callable[[], None] | None = session.subscribe(self._on_projection_changed)
+        self._unsubscribe: Callable[[], None] | None = session.subscribe(
+            self._on_projection_changed, state_only=True,
+        )
         # Render the year-text source image on the next event-loop turn, not now:
         # the yearly-text provider reads the settings widget, which is constructed
         # after this controller. Deferring lets it exist; the on-disk PNG (from a
@@ -173,15 +173,11 @@ class ProgramContentController(QObject):
         self._closed = True
         self._startup_timer.stop()
         unsubscribe, self._unsubscribe = self._unsubscribe, None
-        # Run all cleanup even if unsubscribe or closing the timer widget fails.
-        # Closing a parentless QWidget only hides it; Qt must own its destruction
-        # before Python cyclic GC can release the wrapper on a worker thread.
-        with ExitStack() as cleanup:
-            cleanup.callback(self.deleteLater)
-            cleanup.callback(self._timer_widget.deleteLater)
-            cleanup.callback(self._timer_widget.close)
+        try:
             if unsubscribe is not None:
                 unsubscribe()
+        finally:
+            self.deleteLater()
 
     def _on_projection_changed(self) -> None:
         if self._closed:
@@ -295,12 +291,7 @@ class ProgramContentController(QObject):
         remaining = state.get("remaining")
         total = state.get("total", 1)
         if not isinstance(remaining, int) or isinstance(remaining, bool):
-            target = state.get("target_dt")
-            remaining = (
-                max(0, QDateTime.currentDateTime().secsTo(target))
-                if isinstance(target, QDateTime) and target.isValid()
-                else 0
-            )
+            remaining = 0
         if not isinstance(total, int) or isinstance(total, bool):
             total = 1
         presentation = state.get("presentation", MediaCountdownPresentation.CIRCULAR.value)
@@ -312,11 +303,14 @@ class ProgramContentController(QObject):
             countdown = YearlyTextCountdown(remaining, total, self._timer_blink)
             self.submit_frame(self._render_yearly_text(text, countdown))
             return
-        self._timer_widget.update_data(remaining, total)
-        self._timer_widget.set_blink(self._timer_blink)
         image = QImage(self._width, self._height, QImage.Format.Format_ARGB32)
-        image.fill(QColor(0, 0, 0))
-        self._timer_widget.ensurePolished()
-        self._timer_widget.render(image)
+        with QPainter(image) as painter:
+            paint_circular_timer(
+                painter,
+                image.size(),
+                remaining_seconds=remaining,
+                total_seconds=total,
+                blink_on=self._timer_blink,
+            )
         self.submit_frame(image)
 __all__ = ["ProgramContentController"]

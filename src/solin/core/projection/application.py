@@ -79,7 +79,7 @@ class ProjectionSession:
         # identity/framing is published before scene reconciliation, which in
         # turn precedes surface routing. A set made that order hash-dependent
         # and turned first-frame scene changes into an intermittent race.
-        self._listeners: dict[Callable[[], None], None] = {}
+        self._listeners: dict[Callable[[], None], bool] = {}
         self._idle_media_path = ""
         self._idle_media_revision = 0
         self._tab_projection_active = False
@@ -122,7 +122,7 @@ class ProjectionSession:
         current_presentation = projection_presentation_type(self._state)
         if previous_presentation != "idle" or current_presentation != "idle":
             self._presentation_session_id += 1
-        self._publish_changed()
+        self._publish_changed(state_changed=True)
 
     def update_state(self, **changes: Any) -> None:
         if not changes or all(self._state.get(key) == value for key, value in changes.items()):
@@ -131,7 +131,7 @@ class ProjectionSession:
         self._state.update(changes)
         if projection_presentation_type(self._state) != previous_presentation:
             self._presentation_session_id += 1
-        self._publish_changed()
+        self._publish_changed(state_changed=True)
 
     @property
     def image_transform_animate(self) -> bool:
@@ -157,19 +157,24 @@ class ProjectionSession:
         self._session_id += 1
         if previous_presentation != "idle":
             self._presentation_session_id += 1
-        self._publish_changed()
+        self._publish_changed(state_changed=True)
 
-    def subscribe(self, listener: Callable[[], None]) -> Callable[[], None]:
-        self._listeners[listener] = None
+    def subscribe(
+        self, listener: Callable[[], None], *, state_only: bool = False,
+    ) -> Callable[[], None]:
+        """Listen to all projection changes or only updates to the active state."""
+        self._listeners[listener] = state_only
 
         def unsubscribe() -> None:
             self._listeners.pop(listener, None)
 
         return unsubscribe
 
-    def _publish_changed(self) -> None:
+    def _publish_changed(self, *, state_changed: bool) -> None:
         self._revision += 1
-        for listener in tuple(self._listeners):
+        for listener, state_only in tuple(self._listeners.items()):
+            if state_only and not state_changed:
+                continue
             try:
                 listener()
             except Exception:  # noqa: BLE001 - projection observer boundary
@@ -190,7 +195,7 @@ class ProjectionSession:
             return
         self._idle_media_path = path
         self._idle_media_revision += 1
-        self._publish_changed()
+        self._publish_changed(state_changed=False)
 
     @property
     def tab_projection_active(self) -> bool:
@@ -201,7 +206,7 @@ class ProjectionSession:
         if normalized == self._tab_projection_active:
             return
         self._tab_projection_active = normalized
-        self._publish_changed()
+        self._publish_changed(state_changed=False)
 
     def all_windows(self) -> list[Any]:
         windows = list(self.projection_windows)

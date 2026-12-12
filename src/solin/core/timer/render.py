@@ -20,6 +20,15 @@ from .models import ClockConfig, ClockMode, PartState, PartTimerDisplay, TimerSn
 _SECONDS_PER_ANALOG_LAP = 3600.0
 
 
+def format_circular_countdown(remaining_seconds: int) -> str:
+    """Format a circular countdown with hours only while at least one hour remains."""
+    hours, remainder = divmod(max(0, remaining_seconds), 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes:02d}:{seconds:02d}"
+
+
 def format_fixed_countdown(remaining_seconds: int, total_seconds: int) -> str:
     """Format a media countdown without changing its field shape while it runs.
 

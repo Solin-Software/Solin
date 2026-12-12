@@ -98,10 +98,12 @@ class TimerProjectionController:
         self._session.set_tab_projection_active(False)
         self._stop_active_sources()
         context.projection_playback.reset_projection()
-        context.projection_bar.activate_timer(target_dt, presentation)
 
-        remaining = self._remaining_seconds(target_dt)
+        remaining = ceil_remaining_seconds(target_dt)
         total = max(1, remaining)
+        context.projection_bar.activate_timer(
+            target_dt, presentation, remaining=remaining, total=total,
+        )
         for projection_window in context.projection_windows():
             projection_window.show_timer(remaining, total, presentation)
 
@@ -116,6 +118,7 @@ class TimerProjectionController:
             "type": "timer",
             "title": _tr(_TIMER_SOURCE),
             "target_dt": target_dt,
+            "remaining": remaining,
             "total": total,
             "presentation": presentation.value,
             "origin": origin,
@@ -135,9 +138,6 @@ class TimerProjectionController:
         self._context.program_content.set_timer_blink(on)
         for projection_window in self._context.projection_windows():
             projection_window.set_timer_blink(on)
-
-    def _remaining_seconds(self, target_dt: QDateTime) -> int:
-        return ceil_remaining_seconds(target_dt)
 
     def _stop_active_sources(self) -> None:
         context = self._context

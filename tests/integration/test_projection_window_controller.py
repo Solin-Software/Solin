@@ -303,6 +303,7 @@ def test_restore_state_to_window_applies_visual_states():
         {
             "type": "timer",
             "target_dt": QDateTime.currentDateTime().addSecs(60),
+            "remaining": 42,
             "total": 120,
             "presentation": MediaCountdownPresentation.YEARLY_TEXT.value,
         }
@@ -311,10 +312,7 @@ def test_restore_state_to_window_applies_visual_states():
 
     assert win.video_started is True
     assert win.images == [b"image"]
-    assert win.timers and win.timers[0][1:] == (
-        120,
-        MediaCountdownPresentation.YEARLY_TEXT,
-    )
+    assert win.timers == [(42, 120, MediaCountdownPresentation.YEARLY_TEXT)]
 
 
 def test_on_monitor_manager_requested_populates_active_screens(monkeypatch):
@@ -414,11 +412,14 @@ def test_normalize_expired_state_collapses_dead_timer():
     assert window._projection_integrations.obs_syncs == [False]
 
 
-def test_normalize_expired_state_keeps_live_timer():
+def test_normalize_expired_state_keeps_live_timer_in_its_final_second(monkeypatch):
     window = _WindowStub()
+    now = QDateTime.fromString("2026-06-08T19:30:00", "yyyy-MM-ddTHH:mm:ss")
+    monkeypatch.setattr(projection_controller.QDateTime, "currentDateTime", lambda: now)
     state = {
         "type": "timer",
-        "target_dt": QDateTime.currentDateTime().addSecs(120),
+        "target_dt": now.addMSecs(500),
+        "remaining": 1,
         "total": 120,
     }
     window.projection_session.set_state(state)
@@ -528,6 +529,34 @@ def test_open_projection_windows_preserves_engine_idle_ownership(monkeypatch):
     assert len(created) == 2
     for w in created:
         assert w.yearly == [("Quote", "Reference", "E")]
+
+
+def test_open_projection_window_restores_active_timer_when_creation_crosses_deadline(monkeypatch):
+    window = _WindowStub()
+    controller = ProjectionWindowController(_projection_context(window))
+    target = QDateTime.fromString("2026-06-08T19:30:00", "yyyy-MM-ddTHH:mm:ss")
+    now = target.addMSecs(-1)
+    monkeypatch.setattr(projection_controller.QDateTime, "currentDateTime", lambda: now)
+    window.projection_session.set_state({
+        "type": "timer",
+        "target_dt": target,
+        "remaining": 1,
+        "total": 60,
+        "presentation": MediaCountdownPresentation.CIRCULAR.value,
+    })
+    _patch_secondary_screens(monkeypatch, [_ScreenStub("A")])
+
+    def create_window(screen, index, _font_manager):
+        nonlocal now
+        now = target.addMSecs(1)
+        return _ProjectionWindowStub(screen, index)
+
+    monkeypatch.setattr(projection_controller, "ProjectionWindow", create_window)
+
+    controller.open_projection_windows()
+
+    (view,) = window.projection_session.projection_windows
+    assert view.timers == [(1, 60, MediaCountdownPresentation.CIRCULAR)]
 
 
 def test_idle_request_is_pending_until_engine_acknowledges_it(tmp_path):

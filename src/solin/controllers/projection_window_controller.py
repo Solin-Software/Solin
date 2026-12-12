@@ -129,8 +129,7 @@ class ProjectionWindowController:
         state = self._session.state
         if state.get("type") != "timer":
             return
-        now = QDateTime.currentDateTime()
-        if now.secsTo(state["target_dt"]) <= 0:
+        if state["target_dt"] <= QDateTime.currentDateTime():
             self._session.reset_state()
             self._context.sync_obs_scene(False)
 
@@ -432,12 +431,11 @@ class ProjectionWindowController:
                 ),
             )
         elif kind == "timer":
-            now = QDateTime.currentDateTime()
-            remaining = now.secsTo(state["target_dt"])
-            total = state.get("total", max(1, remaining))
+            remaining = state["remaining"]
+            # Window creation can cross the deadline before the zero tick arrives.
             if remaining > 0:
                 presentation = MediaCountdownPresentation(state["presentation"])
-                win.show_timer(remaining, total, presentation)
+                win.show_timer(remaining, state["total"], presentation)
 
 
     def _yearly_text(self) -> tuple[str, str, str]:

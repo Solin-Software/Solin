@@ -121,7 +121,7 @@ def test_expanded_projection_requests_native_output(projection_controls, kind):
     if kind == "browser":
         bar.activate_browser_tab("Browser tab")
     else:
-        bar.activate_timer(QDateTime.currentDateTime().addSecs(90), kind)
+        bar.activate_timer(QDateTime.currentDateTime().addSecs(90), kind, remaining=90, total=90)
     assert not bar.native_video_output_requested
 
     bar._expand()
