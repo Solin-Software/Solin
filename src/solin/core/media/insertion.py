@@ -110,6 +110,13 @@ class MediaInsertResult:
     added_items: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
     duplicate_items: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
     target_valid: bool = True
+    retained_items: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
+    """Items whose files must survive an unconfirmed write."""
+    confirmed_item_indices: tuple[int, ...] = ()
+    """Positions in the submitted batch that are durably represented."""
+    existing_reference_urls: tuple[str, ...] = ()
+    """Candidate URLs already referenced by the saved destination."""
+    storage_failed: bool = field(default=False, kw_only=True)
 
     @property
     def added_count(self) -> int:

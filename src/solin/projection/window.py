@@ -37,7 +37,7 @@ from ..core.projection.transform_animation import ProjectionTransformAnimation
 from ..core.rendering.fonts import FontManager
 from ..core.timer.models import MediaCountdownPresentation
 from ..widgets.circular_timer import CircularTimerWidget
-from ..widgets.projection.native_surface import NativeVideoSurface
+from ..widgets.projection.native_surface import NativeSurfaceOwner, NativeVideoSurface
 from .yearly_text import YearlyTextWidget
 
 
@@ -299,9 +299,9 @@ class BaseProjectionView(QWidget):
         media_layout.setContentsMargins(0, 0, 0, 0)
         media_layout.setStackingMode(QStackedLayout.StackingMode.StackAll)
         self.display_label = VideoDisplayWidget()
-        self.native_video_surface = NativeVideoSurface()
         media_layout.addWidget(self.display_label)
-        media_layout.addWidget(self.native_video_surface)
+        self._native_output = NativeSurfaceOwner(self)
+        self._native_output.ensure(self._create_native_surface)
         self._stack.addWidget(self._media_host)   # index 0
 
         # This effect belongs only to the Qt fallback renderer. Native frames
@@ -344,6 +344,7 @@ class BaseProjectionView(QWidget):
         # Explicit state flag — never rely on currentIndex for logic
         self._is_showing_media: bool = False
         self._timer_presentation: MediaCountdownPresentation | None = None
+        self._timer_session_id: int | None = None
 
         # Guard: only True while a *video* (not audio) is expected.
         # Set to True only by begin_video() / update_frame() explicitly called
@@ -351,7 +352,6 @@ class BaseProjectionView(QWidget):
         # Prevents residual pipeline frames from a just-
         # stopped video from being painted after clear() is called.
         self._accept_video_frames: bool = False
-        self._native_output_active: bool = False
         self._fallback_media_entry_pending: bool = False
         self._current_pixmap: QPixmap | None = None
 
@@ -370,27 +370,31 @@ class BaseProjectionView(QWidget):
         remaining: int,
         total: int,
         presentation: MediaCountdownPresentation,
+        *,
+        session_id: int,
+        blink_on: bool,
     ) -> None:
-        """Display the countdown using the selected media-window presentation."""
-        self._cancel_pending_timer_exit()
-        self._stop_all_anims()
-        self._clear_timer_presentation()
-        self._timer_presentation = presentation
-        self._accept_video_frames = False
-        if self._native_output_active:
-            # The native route is presentation infrastructure, not state owned
-            # by an individual media item.  Keep its HWND and swap chain stable;
-            # ProgramContentController publishes the timer into the canonical
-            # Raw source and the engine performs the transition there.
-            self._stop_all_anims()
-            self._fallback_media_entry_pending = False
-            self._is_showing_media = True
-            self._stack.setCurrentIndex(self._PAGE_MEDIA)
-            self.native_video_surface.raise_()
+        """Start the entry fade once per countdown, including native retries."""
+        if self._native_output.active:
             return
-        self.set_native_output_active(False)
+        self._cancel_pending_timer_exit()
         self._fallback_media_entry_pending = False
         self._is_showing_media = False
+        if self._timer_session_id == session_id and self._timer_presentation is presentation:
+            page = (
+                self._PAGE_YEARLY
+                if presentation is MediaCountdownPresentation.YEARLY_TEXT
+                else self._PAGE_TIMER
+            )
+            self._stack.setCurrentIndex(page)
+            self.update_timer(remaining, total)
+            self.set_timer_blink(blink_on)
+            return
+        self._stop_all_anims()
+        self._clear_timer_presentation()
+        self._timer_session_id = session_id
+        self._timer_presentation = presentation
+        self._accept_video_frames = False
 
         if presentation is MediaCountdownPresentation.YEARLY_TEXT:
             self._yearly_widget.set_countdown(remaining, total)
@@ -408,6 +412,7 @@ class BaseProjectionView(QWidget):
             self._timer_anim.setStartValue(0.0)
             self._timer_anim.setEndValue(1.0)
             self._timer_anim.start()
+        self.set_timer_blink(blink_on)
 
     def update_timer(self, remaining: int, total: int) -> None:
         """Update countdown (called every second while timer mode is active)."""
@@ -438,6 +443,7 @@ class BaseProjectionView(QWidget):
         if self._timer_presentation is None:
             return
         self._timer_presentation = None
+        self._timer_session_id = None
         self._yearly_widget.clear_countdown()
         self._proj_timer.set_blink(False)
 
@@ -455,22 +461,31 @@ class BaseProjectionView(QWidget):
         self._clear_timer_presentation()
         self._accept_video_frames = True
 
+    def _create_native_surface(self) -> NativeVideoSurface:
+        surface = NativeVideoSurface(self._media_host)
+        self._media_host.layout().addWidget(surface)
+        surface.set_interaction_cursor(self.cursor().shape())
+        return surface
+
+    @property
+    def native_video_surface(self) -> NativeVideoSurface:
+        return self._native_output.ensure(self._create_native_surface)
+
     def set_native_output_active(self, active: bool) -> None:
-        active = bool(active)
-        if active == self._native_output_active:
+        if not self._native_output.set_active(active, self._create_native_surface):
             return
-        previous = self._native_output_active
-        self._native_output_active = active
-        self.native_video_surface.setVisible(active)
         if active:
+            self._cancel_pending_timer_exit()
             self._fallback_media_entry_pending = False
             self.display_label.clear()
-            self._stop_all_anims()
+            # A native allocation needs a visible host before it can succeed.
+            # Keep a running timer entry fade intact across a failed attempt.
+            if self._timer_session_id is None:
+                self._stop_all_anims()
             self._media_opacity.setOpacity(1.0)
             self._is_showing_media = True
             self._stack.setCurrentIndex(self._PAGE_MEDIA)
-            self.native_video_surface.raise_()
-        elif previous and self._is_showing_media:
+        elif self._is_showing_media:
             # If the engine becomes unavailable while media is visible, the
             # first restored Qt frame must enter through the fallback fade.
             self._fallback_media_entry_pending = True
@@ -478,7 +493,7 @@ class BaseProjectionView(QWidget):
     @property
     def native_output_active(self) -> bool:
         """Whether the native renderer owns this projection surface."""
-        return self._native_output_active
+        return self._native_output.active
 
     def show_image_from_url_data(
         self,
@@ -525,7 +540,7 @@ class BaseProjectionView(QWidget):
         self._cancel_pending_timer_exit()
         self._clear_timer_presentation()
         self._accept_video_frames = False
-        if self._native_output_active:
+        if self._native_output.active:
             # The native source receives this image through the independent
             # content-ingress channel. Do not wake or mutate the Qt fallback.
             return
@@ -542,7 +557,7 @@ class BaseProjectionView(QWidget):
     def _start_media_fade_in(self) -> None:
         """Reveal media through the Qt fallback renderer only."""
 
-        if self._native_output_active:
+        if self._native_output.active:
             return
         self._stop_all_anims()
         self._media_opacity.setOpacity(0.0)
@@ -573,7 +588,7 @@ class BaseProjectionView(QWidget):
         # point to cut off the pipeline, before any async frames already queued
         # in the Qt event loop can reach update_frame().
         self._accept_video_frames = False
-        native_presentation_is_active = self._native_output_active
+        native_presentation_is_active = self._native_output.active
         fallback_media_entry_was_pending = self._fallback_media_entry_pending
         if not native_presentation_is_active:
             self.set_native_output_active(False)
@@ -732,7 +747,7 @@ class ProjectionWindow(BaseProjectionView):
         self._open_anim.setEndValue(1.0)
         self._open_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         # Delay slightly so the window is actually rendered before animating
-        QTimer.singleShot(60, self._open_anim.start)
+        QTimer.singleShot(60, self, self._open_anim.start)
 
         # ── Auto-refit when the screen's resolution/position changes ─────
         # This covers cases like resolution switches while the window is live.
@@ -762,7 +777,7 @@ class ProjectionWindow(BaseProjectionView):
         resolution in display settings while the app is running).
         Uses a 300 ms delay — Windows needs ~200 ms to fully settle the new
         geometry in the DWM before we can reliably read and apply it."""
-        QTimer.singleShot(300, self.refit_to_screen)
+        QTimer.singleShot(300, self, self.refit_to_screen)
 
     def refit_to_screen(self, screen=None):
         """
@@ -811,7 +826,7 @@ class ProjectionWindow(BaseProjectionView):
             # Re-apply Aero Peek exclusion — the HWND may have been recreated
             exclude_from_aero_peek(int(self.winId()))
 
-        QTimer.singleShot(60, _restore)
+        QTimer.singleShot(60, self, _restore)
 
     def fade_out_and_close(self):
         """Animate opacity to 0 then close this window (for individual monitor removal)."""
@@ -857,13 +872,13 @@ class FloatingPreviewWindow(BaseProjectionView):
       2. Hides the window (imperceptible to the user).
       3. After _ZOOM_BREAK_MS ms emits respawn_requested(QRect) — carrying
          the saved geometry — then closes and schedules self for deletion.
-      4. MainWindow's _on_floating_respawn() slot handles recreating a fresh
+      4. ProjectionWindowController handles recreating a fresh
          FloatingPreviewWindow at the same position/size, completely silently
          (no monitor-manager popup is triggered).
     """
 
     # Emitted just before self-destruction during a zoom-break.
-    # MainWindow recreates the window at the carried geometry with a fresh HWND.
+    # The projection controller recreates it at the carried geometry with a fresh HWND.
     respawn_requested = Signal(QRect)
 
     WINDOW_TITLE         = "Solin Media Preview"
@@ -929,12 +944,7 @@ class FloatingPreviewWindow(BaseProjectionView):
         # observe MouseMove at the parent level and update the cursor correctly
         # even when the pointer is over a child widget.
         self._install_child_tracking(self._stack)
-        # The native scene presenter belongs to the media-engine process and
-        # cannot reliably forward hover through its child HWND hierarchy.  A
-        # transparent app-process input plane keeps Qt as the sole owner of
-        # move and resize interaction while the presenter only renders video.
-        self.native_video_surface.set_input_target(self)
-        
+
         # Keep-alive (prevent freezing in Zoom/OBS)
         # Create a 1×1 pixel at the top left (0,0) floating over the UI.
         self._keep_alive_pixel = QWidget(self)
@@ -962,10 +972,17 @@ class FloatingPreviewWindow(BaseProjectionView):
         self._open_anim.setStartValue(0.0)
         self._open_anim.setEndValue(1.0)
         self._open_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        QTimer.singleShot(40, self._open_anim.start)
-        QTimer.singleShot(0, self.setFocus)
+        QTimer.singleShot(40, self, self._open_anim.start)
+        QTimer.singleShot(0, self, self.setFocus)
 
     # ── Child mouse-tracking helpers ─────────────────────────────────────
+
+    def _create_native_surface(self) -> NativeVideoSurface:
+        surface = super()._create_native_surface()
+        # The native presenter cannot reliably forward interaction to Qt.
+        self._install_child_tracking(surface)
+        surface.set_input_target(self)
+        return surface
 
     def _install_child_tracking(self, widget: QWidget) -> None:
         """Recursively enable mouse tracking and install this window as event
@@ -984,7 +1001,7 @@ class FloatingPreviewWindow(BaseProjectionView):
         widget.setMouseTracking(True)
         widget.installEventFilter(self)
         for child in widget.children():
-            if isinstance(child, QWidget):
+            if isinstance(child, QWidget) and not isinstance(child, NativeVideoSurface):
                 self._install_child_tracking(child)
 
     def eventFilter(self, obj: QWidget, event: QEvent) -> bool:  # type: ignore[override]
@@ -1069,7 +1086,7 @@ class FloatingPreviewWindow(BaseProjectionView):
         for i in range(self._stack.count()):
             self._stack.widget(i).update()
         if sys.platform == "win32":
-            QTimer.singleShot(60, lambda: exclude_from_aero_peek(int(self.winId())))
+            QTimer.singleShot(60, self, lambda: exclude_from_aero_peek(int(self.winId())))
     
     def _toggle_keep_alive(self) -> None:
         """

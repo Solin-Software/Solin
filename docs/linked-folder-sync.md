@@ -129,6 +129,10 @@ within one clock tick. Windows filesystems without that signal are hashed on
 each check rather than reusing a potentially stale hash. Hashing and directory
 scans belong on background workers.
 
+If a file's revision changes during hashing, verification reopens it for up to
+three attempts. Only a stable read supplies a content hash; persistent revision
+changes and other I/O errors still abort verification.
+
 ## Missing files and recoverable removal
 
 An absent file in a synchronized document means unavailable media, not permission
@@ -190,8 +194,9 @@ UTF-16; collision checks ignore case and Unicode normalization on every platform
 
 ### Shared removal and recovery
 
-Physical removal follows durable logical deletion. Retired resources are copied
-and flushed into
+Physical removal follows durable logical deletion. Synchronized meeting media
+remains in place until pending journal operations are published and their
+dependencies are available. Retired resources are copied and flushed into
 `.solin_sync/resources/<document-id>/<resource-key-sha256>/<content-sha256>` with an accompanying
 JSON metadata file before the visible source is removed. A deletion failure
 leaves the original bytes and the recovery copy. Resource suppression prevents

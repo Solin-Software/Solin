@@ -21,10 +21,15 @@ class SettingsKey:
     SCENES_PANEL_PROJECTION_CONTROLS_VISIBLE: Final = "toolbar/scenes_panel_projection_controls_visible"
     REMOTE_CONTROL_ENABLED: Final = "remote_control/enabled"
     REMOTE_CONTROL_NETWORK_SELECTION: Final = "remote_control/network_selection"
-    REMOTE_CONTROL_CREDENTIALS: Final = "remote_control/credentials"
+    REMOTE_CONTROL_LOCATION_NAME: Final = "remote_control/location_name"
     REMOTE_CONTROL_ONBOARDING_SEEN: Final = "remote_control/onboarding_seen"
+    REMOTE_CONTROL_MEDIA_ENABLED: Final = "remote_control/media_enabled"
+    REMOTE_CONTROL_MEDIA_CREDENTIALS: Final = "remote_control/media_credentials"
+    REMOTE_CONTROL_TIMER_ENABLED: Final = "remote_control/timer_enabled"
+    REMOTE_CONTROL_TIMER_CREDENTIALS: Final = "remote_control/timer_credentials"
     MEDIA_LANGUAGE_CODE: Final = "media_language_code"
     LEGACY_JW_LANGUAGE: Final = "jw_language"
+    PUBLIC_TALK_SOURCE_PATH: Final = "public_talk/source_path"
 
     WINDOW_GEOMETRY: Final = "geometry"
     LEGACY_WINDOW_WIDTH: Final = "size/width"
@@ -48,6 +53,7 @@ class SettingsKey:
     TALK_THEME_FOLLOW_OUTPUT_ASPECT: Final = "talk_theme/follow_output_aspect"
     LEGACY_TALK_THEME_CUSTOM_TEXT_COLORS: Final = "talk_theme/custom_text_colors"
     WATCHED_FOLDER_PATH: Final = "watched_folder/path"
+    YEARLY_TEXT: Final = "yearly_text"
     YEARLY_QUOTE: Final = "yearly_quote"
     YEARLY_REFERENCE: Final = "yearly_ref"
 
@@ -96,11 +102,18 @@ class SettingsKey:
     HOSTED_MEETING_HALL_FEED_DELAY: Final = "hosted_meeting/hall_feed_delay_ms"
     HOSTED_MEETING_HALL_LEVEL: Final = "hosted_meeting/hall_level"
     HOSTED_MEETING_ECHO_CANCELLATION: Final = "hosted_meeting/echo_cancellation"
+    ZOOM_MUTE_DURING_PLAYBACK: Final = "zoom/mute_during_playback"
+    ZOOM_RAISED_HANDS_MONITORING: Final = "zoom/raised_hands/monitoring"
+    ZOOM_RAISED_HANDS_TIMER_INTEGRATION: Final = "zoom/raised_hands/timer_integration"
 
     AUTO_KEYS_ENABLED: Final = "auto_keys/enabled"
     AUTO_KEYS_ACTIONS: Final = "auto_keys/actions"
 
+    CONTROL_KEYS_BACKGROUND: Final = "control_keys/background"
+    CONTROL_KEYS_SHORTCUTS: Final = "control_keys/shortcuts"
+
     TIMER_CLOCK_CONFIG: Final = "clock_config"
+    TIMER_PACING_MODE: Final = "pacing_mode"
     TIMER_VISIBLE: Final = "timer_visible"
     TIMER_LAST_MEETING_TYPE: Final = "last_meeting_type"
 

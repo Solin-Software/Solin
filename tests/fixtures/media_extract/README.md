@@ -1,8 +1,8 @@
 # Media extraction fixtures
 
 These small, synthetic files test the bundled decoder without requiring FFmpeg
-command-line tools during test execution. They contain generated colors and a
-440 Hz tone, with no third-party media.
+command-line tools during test execution. They contain generated colors and
+tones, with no third-party media.
 
 - `video.mp4`: two-second red MPEG-4 video, 32 × 24, with a Unicode title.
 - `video-cover.mp4`: the same video with an attached green JPEG cover.
@@ -11,7 +11,12 @@ command-line tools during test execution. They contain generated colors and a
 - `video-short.mp4`: a single blue video frame.
 - `audio.mp3`: half-second MP3 with a title and no cover.
 - `audio-cover.mp3`: the same tone with an attached green JPEG cover.
+- `audio-seek-cover.mp3`: an eight-second MP3 with the same cover, for native
+  transport tests. Repeated synthetic audio frames omit the short fixture's
+  duration index so FFmpeg derives the extended duration from its bitrate.
+- `audio-offset-silence.m4a`: AAC with two seconds of tone followed by two
+  seconds of silence, with a container start near five seconds. Generated with
+  `ffmpeg -f lavfi -i sine=frequency=400:sample_rate=48000:duration=2 -af apad=pad_dur=2 -c:a aac -output_ts_offset 5 audio-offset-silence.m4a`.
 
-Fixtures were generated with FFmpeg 7.1. Test assertions check content,
-metadata and display geometry rather than depending on a particular encoder's
-exact compressed bytes.
+Test assertions check content, metadata and display geometry rather than
+depending on a particular encoder's exact compressed bytes.

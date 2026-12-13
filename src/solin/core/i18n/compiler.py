@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 import errno
 import hashlib
 import importlib.metadata
@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 
 _MANIFEST = ".solin-translations.json"
@@ -58,9 +58,9 @@ def _compiler_identity(tool: Path, options: tuple[str, ...]) -> dict:
 
 
 @contextmanager
-def _output_lock(output_dir: Path) -> Iterator[None]:
-    """OS-owned locks survive neither crashes nor terminated build processes."""
-    with (output_dir / ".solin-translations.lock").open("a+b") as lock:
+def file_lock(lock_path: Path, *, on_timeout: Callable[[], Exception]) -> Iterator[None]:
+    """Hold an exclusive OS lock that is released if the owning process exits."""
+    with lock_path.open("a+b") as lock:
         if sys.platform == "win32":
             import msvcrt
 
@@ -90,14 +90,24 @@ def _output_lock(output_dir: Path) -> Iterator[None]:
                 if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
                     raise
                 if time.monotonic() >= deadline:
-                    raise TranslationCompilationError(
-                        f"Timed out waiting for translation compilation in {output_dir}"
-                    ) from exc
+                    raise on_timeout() from exc
                 time.sleep(0.05)
         try:
             yield
         finally:
             release()
+
+
+def _output_lock(output_dir: Path) -> AbstractContextManager[None]:
+    lock_path = output_dir / ".solin-translations.lock"
+    if lock_path.is_symlink() or lock_path.is_junction():
+        raise TranslationCompilationError(f"The translation cache lock is a link: {lock_path}")
+    return file_lock(
+        lock_path,
+        on_timeout=lambda: TranslationCompilationError(
+            f"Timed out waiting for translation compilation in {output_dir}"
+        ),
+    )
 
 
 def _read_manifest(path: Path) -> dict:
@@ -120,14 +130,33 @@ def compile_catalogs(
     Changed sources are compiled from snapshots; a concurrent edit is picked up
     on the next invocation. Failed compilations never publish partial outputs.
     """
+    with prepared_catalogs(source_dir, output_dir, options=options) as outputs:
+        return outputs
+
+
+@contextmanager
+def prepared_catalogs(
+    source_dir: Path,
+    output_dir: Path,
+    *,
+    options: tuple[str, ...] = (),
+    validate_cache: Callable[[Path], None] | None = None,
+) -> Iterator[list[Path]]:
+    """Prepare catalogs and keep their shared cache stable while the caller uses them.
+
+    If supplied, validate_cache runs under the output lock before catalog I/O.
+    """
     source_dir, output_dir = Path(source_dir).resolve(), Path(output_dir).resolve()
     if source_dir == output_dir:
         raise TranslationCompilationError("Translation sources and outputs must be separate.")
-    try:
-        if not source_dir.is_dir():
-            raise TranslationCompilationError(f"Translation source directory is missing: {source_dir}")
-        output_dir.mkdir(parents=True, exist_ok=True)
-        with _output_lock(output_dir):
+    with ExitStack() as locks:
+        try:
+            if not source_dir.is_dir():
+                raise TranslationCompilationError(f"Translation source directory is missing: {source_dir}")
+            output_dir.mkdir(parents=True, exist_ok=True)
+            locks.enter_context(_output_lock(output_dir))
+            if validate_cache is not None:
+                validate_cache(output_dir)
             sources = sorted(source_dir.glob("solin_*.ts"))
             if not sources:
                 raise TranslationCompilationError(f"No solin_*.ts catalogs found in {source_dir}")
@@ -192,6 +221,6 @@ def compile_catalogs(
                     staged_manifest = staging / _MANIFEST
                     staged_manifest.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
                     os.replace(staged_manifest, output_dir / _MANIFEST)
-            return outputs
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise TranslationCompilationError(f"Could not compile translations: {exc}") from exc
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise TranslationCompilationError(f"Could not compile translations: {exc}") from exc
+        yield outputs

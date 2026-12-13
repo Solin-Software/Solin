@@ -476,7 +476,7 @@ def route_media_to_meeting(runtime: Any, source: Any, enabled: bool) -> None:
             from pylibobs._ffi import get_lib  # type: ignore[import-not-found]
 
             cast(Any, get_lib()).obs_source_set_audio_mixers(source._ptr, MEETING_AUDIO_MIXERS)
-            runtime.set_source_monitoring(source, MONITORING_MONITOR_AND_OUTPUT, keep_mixers=True)
+            runtime.set_source_monitoring(source, MONITORING_MONITOR_AND_OUTPUT)
         else:
             runtime.set_source_monitoring(source, MONITORING_MONITOR_ONLY)
     except Exception:  # noqa: BLE001 - libobs boundary

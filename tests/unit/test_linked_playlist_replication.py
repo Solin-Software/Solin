@@ -11,7 +11,7 @@ import pytest
 from solin.core.ingest.manifest import MANIFEST_REPOSITORY
 from solin.core.ingest.watched_folder import (
     load_manifest_playlist,
-    remove_item_from_manifest,
+    remove_items_from_manifest,
     save_manifest_playlist,
     stage_manifest_playlist,
     WatchedFolderWatcher,
@@ -25,12 +25,33 @@ def test_stale_playlist_edit_cannot_resurrect_deleted_occurrence(tmp_path):
         {"id": "slide", "url": str(image), "type": "image", "title": "Slide"},
     ]})
     stale = copy.deepcopy(load_manifest_playlist(str(tmp_path)))
-    remove_item_from_manifest(str(tmp_path), stale["items"][0])
+    remove_items_from_manifest(str(tmp_path), [stale["items"][0]])
     stale["sections"] = [{"id": "new-section", "title": "Other edit"}]
     save_manifest_playlist(str(tmp_path), stale)
     loaded = load_manifest_playlist(str(tmp_path))
     assert loaded["items"] == []
     assert [section["id"] for section in loaded["sections"]] == ["new-section"]
+
+
+def test_bulk_removal_preserves_shared_survivors_and_cannot_be_resurrected(tmp_path):
+    shared = tmp_path / "shared.mp4"
+    removed = tmp_path / "removed.jpg"
+    shared.write_bytes(b"shared")
+    removed.write_bytes(b"removed")
+    save_manifest_playlist(str(tmp_path), {"items": [
+        {"id": "shared-a", "url": str(shared), "type": "video"},
+        {"id": "shared-b", "url": str(shared), "type": "video"},
+        {"id": "removed", "url": str(removed), "type": "image"},
+    ]})
+    stale = copy.deepcopy(load_manifest_playlist(str(tmp_path)))
+    first, survivor, last = stale["items"]
+    assert remove_items_from_manifest(str(tmp_path), [first, last], remaining_items=[survivor])
+    assert shared.is_file()
+    assert not removed.exists()
+    assert [item["id"] for item in load_manifest_playlist(str(tmp_path))["items"]] == ["shared-b"]
+    stale["sections"] = [{"id": "section", "name": "Changed elsewhere"}]
+    save_manifest_playlist(str(tmp_path), stale)
+    assert [item["id"] for item in load_manifest_playlist(str(tmp_path))["items"]] == ["shared-b"]
 
 
 def test_metadata_before_source_preserves_referenced_converted_output(tmp_path):
@@ -66,7 +87,7 @@ def test_failed_physical_removal_does_not_reimport_item(tmp_path, monkeypatch):
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "unlink", locked)
-    remove_item_from_manifest(str(tmp_path), item)
+    remove_items_from_manifest(str(tmp_path), [item])
     assert load_manifest_playlist(str(tmp_path))["items"] == []
 
 
@@ -105,6 +126,34 @@ def test_external_copy_does_not_prevent_staging_other_fields(tmp_path):
     loaded = load_manifest_playlist(str(folder))
     assert loaded["items"][0]["title"] == original
     assert len(loaded["items"]) == 2
+
+
+@pytest.mark.parametrize("payload", [
+    {}, {"items": None}, {"items": {}}, {"items": [None]},
+    {"items": [{"url": "image.jpg"}]}, {"items": [{"id": 7, "url": "image.jpg"}]},
+    {"items": [{"id": "image"}]}, {"items": [{"id": "image", "url": None}]},
+])
+@pytest.mark.parametrize("replace_pending", [False, True])
+def test_invalid_playlist_intent_cannot_write_or_replace_accepted_state(
+    tmp_path, payload, replace_pending
+):
+    from solin.core.playlists.linked_folder import INTENT, LinkedPlaylistSync
+
+    service = LinkedPlaylistSync(tmp_path / "folder", state_dir=tmp_path / "state")
+    accepted = {"items": []}
+    service.stage_intent(accepted)
+    before = {path: path.read_bytes() for path in (tmp_path / "state").rglob("*") if path.is_file()}
+    rejected = copy.deepcopy(payload)
+    if replace_pending:
+        rejected[INTENT] = copy.deepcopy(accepted[INTENT])
+    original = copy.deepcopy(rejected)
+
+    with pytest.raises(ValueError):
+        service.stage_intent(rejected)
+
+    assert rejected == original
+    assert {path: path.read_bytes() for path in (tmp_path / "state").rglob("*") if path.is_file()} == before
+    assert service.pending_intents() == [accepted]
 
 
 def test_staged_edits_replay_after_adapter_restart(tmp_path):
@@ -255,7 +304,7 @@ def test_deleted_page_does_not_return_when_source_is_reconverted(tmp_path):
     service = playlist_sync(tmp_path)
     service.update_processed(service.read(), "source.pdf", {"outputs": ["old.jpg"]})
     item = load_manifest_playlist(str(tmp_path))["items"][0]
-    remove_item_from_manifest(str(tmp_path), item)
+    remove_items_from_manifest(str(tmp_path), [item])
     (cache / "new.jpg").write_bytes(b"new page")
     service.update_processed(service.read(), "source.pdf", {"outputs": ["new.jpg"]})
     assert load_manifest_playlist(str(tmp_path))["items"] == []

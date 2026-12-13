@@ -23,49 +23,103 @@
 <context>
     <name>AdvancedTimerPage</name>
     <message>
-        <location filename="../../qml/AdvancedTimerPage.qml" line="+113"/>
-        <location line="+119"/>
+        <source>Could not load custom schedules. Try again.</source>
+        <translation>Hindi ma-load ang mga custom na iskedyul. Subukan muli.</translation>
+    </message>
+    <message>
+        <source>Enter start and end times or clear the estimates before saving.</source>
+        <translation>Ilagay ang oras ng pagsisimula at pagtatapos o burahin ang mga pagtataya bago mag-save.</translation>
+    </message>
+    <message>
+        <source>Weight (0–100): higher weights receive more adjustment. A weight of 0 keeps a part fixed when another part has a positive weight. If all weights are 0, eligible parts adjust equally.</source>
+        <translation>Timbang (0–100): mas inaayos ang mga may mas mataas na timbang. Ang timbang na 0 ay nagpapanatiling hindi nagbabago ng isang bahagi kapag may positibong timbang ang ibang bahagi. Kung 0 ang lahat ng timbang, pantay na inaayos ang mga bahagi na maaaring ayusin.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerSettingsDialog.qml" line="+120"/>
+        <location line="+199"/>
         <source>Clock</source>
         <translation>Orasan</translation>
     </message>
     <message>
-        <location line="-141"/>
+        <location line="-214"/>
         <source>Digital</source>
         <translation>Digital</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Analog</source>
         <translation>Analog</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Analog + digital</source>
         <translation>Analog + digital</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <source>Signature</source>
         <extracomment>&quot;Signature&quot; is the proper name of this clock face. Keep it unchanged.</extracomment>
         <translation>Signature</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+1"/>
         <source>Classic</source>
         <translation>Klasiko</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
+        <location line="+54"/>
+        <location line="+31"/>
         <source>Timer</source>
         <translation>Timer</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-83"/>
         <source>Clock + timer</source>
         <translation>Orasan + timer</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+5"/>
+        <source>Off</source>
+        <translation>Naka-off</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Monitor only</source>
+        <translation>Subaybayan lang</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Monitor and adjust</source>
+        <translation>Subaybayan at ayusin</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Forecasts the finish time without changing part targets. Saved per profile for both Meetings and Schedules.</source>
+        <translation>Tinataya ang oras ng pagtatapos nang hindi binabago ang target ng mga bahagi. Naka-save kada profile para sa Mga Pulong at Mga Iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Forecasts the finish time and adjusts upcoming eligible part targets. Changing mode during a run keeps the active target.</source>
+        <translation>Tinataya ang oras ng pagtatapos at inaayos ang target ng mga susunod na kwalipikadong bahagi. Pinananatili ang kasalukuyang target kapag pinalitan ang mode habang tumatakbo.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Does not forecast finish time or adjust part targets. Saved per profile for both Meetings and Schedules.</source>
+        <translation>Hindi tinataya ang oras ng pagtatapos at hindi inaayos ang target ng mga bahagi. Naka-save kada profile para sa Mga Pulong at Mga Iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+146"/>
+        <source>Pacing</source>
+        <translation>Pagsunod sa oras</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Mode</source>
+        <translation>Mode</translation>
+    </message>
+    <message>
+        <location line="+36"/>
         <source>Clock face</source>
         <translation>Mukha ng orasan</translation>
     </message>
@@ -75,12 +129,12 @@
         <translation>Analog na istilo</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+18"/>
         <source>Format</source>
         <translation>Format</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+7"/>
         <source>24-hour</source>
         <translation>24-oras</translation>
     </message>
@@ -90,24 +144,24 @@
         <translation>12-oras</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <location line="+3"/>
+        <location line="+9"/>
+        <location line="+7"/>
         <source>Show seconds</source>
         <translation>Ipakita ang segundo</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+3"/>
+        <location line="+6"/>
+        <location line="+6"/>
         <source>AM / PM</source>
         <translation>AM / PM</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Part timer</source>
         <translation>Timer ng bahagi</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>During parts</source>
         <translation>Habang may bahagi</translation>
     </message>
@@ -117,7 +171,7 @@
         <translation>Direksiyon ng bilang</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Count down</source>
         <translation>Bilang pababa</translation>
     </message>
@@ -127,59 +181,59 @@
         <translation>Bilang pataas</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+7"/>
         <source>Hold duration when stopped</source>
         <translation>Panatilihin ang tagal kapag nakahinto</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Less</source>
         <translation>Mas kaunti</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>More</source>
         <translation>Mas marami</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Display</source>
         <translation>Display</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Display size</source>
         <translation>Laki ng display</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+22"/>
         <source>Monitors</source>
         <translation>Mga Monitor</translation>
     </message>
     <message>
-        <location line="+2"/>
         <location line="+5"/>
+        <location line="+4"/>
         <source>Show timer</source>
         <translation>Ipakita ang timer</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+58"/>
         <source>Reserved for the timer · %1</source>
         <translation>Nakareserba para sa timer · %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Unreserve</source>
         <translation>Alisin ang reserba</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+358"/>
+        <location line="+170"/>
         <source>Reserve</source>
         <translation>Ireserba</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-167"/>
         <source>Reserve this monitor for the timer</source>
         <translation>Ireserba ang monitor na ito para sa timer</translation>
     </message>
@@ -189,27 +243,150 @@
         <translation>Walang na-detect na secondary monitor</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location filename="../../qml/Solin/AdvancedTimerPage.qml" line="+193"/>
+        <source>Stop the running timer before switching schedules.</source>
+        <translation>Ihinto muna ang tumatakbong timer bago magpalit ng iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Meetings</source>
+        <translation>Mga Pulong</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Schedules</source>
+        <translation>Mga Iskedyul</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Show the timer on a monitor to raise hand</source>
+        <translation>Ipakita ang timer sa isang monitor para makapagtaas ng kamay</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clear hand alert</source>
+        <translation>Alisin ang abiso ng kamay</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Raise hand</source>
+        <translation>Magtaas ng kamay</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Add at least one part to export PDF</source>
+        <translation>Magdagdag ng kahit isang bahagi para makapag-export ng PDF</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Timer settings</source>
+        <translation>Mga setting ng timer</translation>
+    </message>
+    <message>
+        <location line="+54"/>
         <source>Previous week</source>
         <translation>Nakaraang linggo</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+50"/>
         <source>Not the current week</source>
         <translation>Hindi ang kasalukuyang linggo</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+15"/>
         <source>Next week</source>
         <translation>Susunod na linggo</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>Back to this week</source>
-        <translation>Bumalik sa linggong ito</translation>
+        <location line="+12"/>
+        <source>Current week</source>
+        <translation>Kasalukuyang linggo</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Back to current week</source>
+        <translation>Bumalik sa kasalukuyang linggo</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <location line="+5"/>
+        <location line="+172"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+581"/>
+        <source>New schedule</source>
+        <translation>Bagong iskedyul</translation>
+    </message>
+    <message>
+        <location line="-173"/>
+        <source>Stop the running timer before creating a schedule.</source>
+        <translation>Ihinto muna ang tumatakbong timer bago gumawa ng iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="+738"/>
+        <source>Edit schedule</source>
+        <translation>I-edit ang iskedyul</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Stop the running timer before organizing this schedule.</source>
+        <translation>Ihinto muna ang tumatakbong timer bago ayusin ang iskedyul na ito.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Organize parts and sections</source>
+        <translation>Ayusin ang mga bahagi at seksiyon</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>More schedule actions</source>
+        <translation>Iba pang pagkilos sa iskedyul</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Reload</source>
+        <translation>I-reload</translation>
+    </message>
+    <message>
+        <location line="+66"/>
+        <source>No custom schedules yet</source>
+        <translation>Wala pang custom na iskedyul</translation>
     </message>
     <message>
         <location line="+10"/>
+        <source>Create a schedule for trainings, assemblies, or any timed event. Sections and target times are optional.</source>
+        <translation>Gumawa ng iskedyul para sa mga pagsasanay, asamblea, o anumang nakatakdang aktibidad. Opsyonal ang mga seksiyon at target na oras.</translation>
+    </message>
+    <message>
+        <location line="+200"/>
+        <source>Timing and pacing…</source>
+        <translation>Oras at pagsunod sa iskedyul…</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Rename schedule…</source>
+        <translation>Palitan ang pangalan ng iskedyul…</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+1118"/>
+        <source>Duplicate</source>
+        <translation>I-duplicate</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location filename="../../qml/Solin/TimerClockPanel.qml" line="+346"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+70"/>
+        <source>Reset results</source>
+        <translation>I-reset ang mga resulta</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-34"/>
+        <source>Delete</source>
+        <translation>Burahin</translation>
+    </message>
+    <message>
+        <location line="-484"/>
         <source>Midweek</source>
         <translation>Gitnang sanlinggo</translation>
     </message>
@@ -219,55 +396,721 @@
         <translation>Dulo ng sanlinggo</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-171"/>
+        <location line="+4"/>
         <source>Export PDF</source>
         <translation>I-export ang PDF</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>Meeting parts</source>
-        <translation>Mga bahagi ng pulong</translation>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+126"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-193"/>
+        <source>Part</source>
+        <translation>Bahagi</translation>
     </message>
     <message>
-        <location line="+85"/>
-        <source>Parts</source>
-        <translation>Mga bahagi</translation>
+        <location line="+8"/>
+        <source>Planned</source>
+        <translation>Planado</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
+        <source>Result</source>
+        <translation>Resulta</translation>
+    </message>
+    <message>
+        <location line="+188"/>
         <source>Fewer parts</source>
         <translation>Mas kaunting bahagi</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>More parts</source>
         <translation>Mas maraming bahagi</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>%1 total</source>
-        <translation>%1 kabuuan</translation>
+        <location line="+38"/>
+        <source>Empty section</source>
+        <translation>Walang lamang seksiyon</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+345"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="+306"/>
+        <location line="+354"/>
+        <source>Delete part</source>
+        <translation>Burahin ang bahagi</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Rename section…</source>
+        <translation>Palitan ang pangalan ng seksiyon…</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Section appearance…</source>
+        <translation>Hitsura ng seksiyon…</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="-222"/>
+        <source>Add part to section</source>
+        <translation>Magdagdag ng bahagi sa seksiyon</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="+49"/>
+        <source>Delete section</source>
+        <translation>Burahin ang seksiyon</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerSettingsDialog.qml" line="+114"/>
         <source>Monitor in use by media</source>
         <translation>Ginagamit ng media ang monitor</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Media is currently using %1. Reserve it for the timer and move media off this monitor?</source>
         <translation>Kasalukuyang ginagamit ng media ang %1. Ireserba ito para sa timer at alisin ang media sa monitor na ito?</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+13"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="-432"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-1026"/>
+        <location line="+130"/>
+        <location line="+66"/>
+        <location line="+48"/>
+        <location line="+106"/>
+        <location line="+102"/>
+        <location line="+271"/>
+        <location line="+404"/>
+        <location line="+52"/>
+        <location line="+37"/>
+        <location line="+34"/>
+        <location line="+132"/>
         <source>Cancel</source>
         <translation>Kanselahin</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerClockPanel.qml" line="-239"/>
+        <source>Projected %1 min behind</source>
+        <translation>Tinatayang huli nang %1 min</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Projected %1 min ahead</source>
+        <translation>Tinatayang maaga nang %1 min</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>On schedule</source>
+        <translation>Nasa oras</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Projected end %1</source>
+        <translation>Tinatayang tapos %1</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Part overtime</source>
+        <translation>Lampas sa oras ang bahagi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>In progress</source>
+        <translation>Isinasagawa</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Completed (over target)</source>
+        <translation>Tapos na (lampas sa target)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Completed</source>
+        <translation>Tapos na</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Schedule completed</source>
+        <translation>Tapos na ang iskedyul</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Selected part</source>
+        <translation>Napiling bahagi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Ready</source>
+        <translation>Handa na</translation>
+    </message>
+    <message>
+        <location line="+82"/>
+        <location line="+540"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="-66"/>
+        <source>Edit part…</source>
+        <translation>I-edit ang bahagi…</translation>
+    </message>
+    <message>
+        <location line="-527"/>
+        <location line="+377"/>
+        <source>No parts in this schedule</source>
+        <translation>Walang mga bahagi sa iskedyul na ito</translation>
+    </message>
+    <message>
+        <location line="-318"/>
+        <location line="+5"/>
+        <location line="+5"/>
+        <location line="+395"/>
+        <source>Target %1 · Planned %2</source>
+        <translation>Target %1 · Planado %2</translation>
+    </message>
+    <message>
+        <location line="-404"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="-164"/>
+        <source>Target %1</source>
+        <translation>Target %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+5"/>
+        <location line="+396"/>
+        <source>Planned %1</source>
+        <translation>Planado %1</translation>
+    </message>
+    <message>
+        <location line="-376"/>
+        <location line="+313"/>
+        <location line="+5"/>
+        <source>Stop</source>
+        <translation>Ihinto</translation>
+    </message>
+    <message>
+        <location line="-316"/>
+        <location line="+312"/>
+        <location line="+5"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+145"/>
+        <source>Restart</source>
+        <translation>Simulan muli</translation>
+    </message>
+    <message>
+        <location line="-314"/>
+        <location line="+309"/>
+        <location line="+5"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+1"/>
+        <source>Start</source>
+        <translation>Simulan</translation>
+    </message>
+    <message>
+        <location line="-290"/>
+        <location line="+383"/>
+        <source>Adjust time</source>
+        <translation>Ayusin ang oras</translation>
+    </message>
+    <message>
+        <location line="-372"/>
+        <location line="+408"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-1405"/>
+        <source>Reset</source>
+        <translation>I-reset</translation>
+    </message>
+    <message>
+        <location line="-405"/>
+        <location line="+406"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+9"/>
+        <source>Reset this part</source>
+        <translation>I-reset ang bahaging ito</translation>
+    </message>
+    <message>
+        <location line="-358"/>
+        <source>Reset all results</source>
+        <translation>I-reset ang lahat ng resulta</translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Set the meeting time in Profile settings to track schedule pacing.</source>
+        <translation>Itakda ang oras ng pulong sa mga setting ng profile para masubaybayan ang pagsunod sa iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Set start and end times in the menu (⋯) to track pacing.</source>
+        <translation>Itakda ang oras ng simula at pagtatapos sa menu (⋯) para masubaybayan ang pagsunod sa oras.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+239"/>
+        <source>Configure meeting time</source>
+        <translation>I-configure ang oras ng pulong</translation>
+    </message>
+    <message>
+        <location line="-238"/>
+        <location line="+238"/>
+        <source>Set schedule time</source>
+        <translation>Itakda ang oras ng iskedyul</translation>
+    </message>
+    <message>
+        <location line="-219"/>
+        <source>The configured time window will take effect after resetting results.</source>
+        <translation>Magkakabisa ang itinakdang saklaw ng oras pagkatapos i-reset ang mga resulta.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Up next</source>
+        <translation>Susunod</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <location line="+196"/>
+        <source>Start next part</source>
+        <translation>Simulan ang susunod na bahagi</translation>
+    </message>
+    <message>
+        <location line="-55"/>
+        <source>Meeting time not set</source>
+        <translation>Hindi nakatakda ang oras ng pulong</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Schedule time not set</source>
+        <translation>Hindi nakatakda ang oras ng iskedyul</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reset results to apply time window</source>
+        <translation>I-reset ang mga resulta para mailapat ang saklaw ng oras</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Set time</source>
+        <translation>Itakda ang oras</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Adjust</source>
+        <translation>Ayusin</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Next</source>
+        <translation>Susunod</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="-56"/>
+        <source>Editing: %1</source>
+        <translation>Ine-edit: %1</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Drag items to reorder, add parts or sections, then save your changes.</source>
+        <translation>I-drag ang mga item para muling ayusin ang pagkakasunod-sunod, magdagdag ng mga bahagi o seksiyon, saka i-save ang mga pagbabago.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+3"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+423"/>
+        <location line="+56"/>
+        <source>Add section</source>
+        <translation>Magdagdag ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+3"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-172"/>
+        <location line="+70"/>
+        <source>Add part</source>
+        <translation>Magdagdag ng bahagi</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-350"/>
+        <location line="+195"/>
+        <location line="+48"/>
+        <location line="+482"/>
+        <location line="+405"/>
+        <source>Save</source>
+        <translation>I-save</translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>This schedule has no parts yet.</source>
+        <translation>Wala pang mga bahagi ang iskedyul na ito.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Use Add part or Add section above to build it.</source>
+        <translation>Gamitin ang Magdagdag ng bahagi o Magdagdag ng seksiyon sa itaas para mabuo ito.</translation>
+    </message>
+    <message>
+        <location line="+142"/>
+        <location line="+354"/>
+        <source>Move up</source>
+        <translation>Ilipat pataas</translation>
+    </message>
+    <message>
+        <location line="-342"/>
+        <location line="+354"/>
+        <source>Move down</source>
+        <translation>Ilipat pababa</translation>
+    </message>
+    <message>
+        <location line="-344"/>
+        <location line="+3"/>
+        <location line="+176"/>
+        <location line="+175"/>
+        <location line="+3"/>
+        <source>Move to…</source>
+        <translation>Ilipat sa…</translation>
+    </message>
+    <message>
+        <location line="-228"/>
+        <source>Change section icon and color</source>
+        <translation>Palitan ang icon at kulay ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Move section up</source>
+        <translation>Ilipat pataas ang seksiyon</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Move section down</source>
+        <translation>Ilipat pababa ang seksiyon</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Move section</source>
+        <translation>Ilipat ang seksiyon</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Empty the section before deleting it</source>
+        <translation>Alisin muna ang mga laman ng seksiyon bago ito burahin</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Empty section — drag a part here or click +</source>
+        <translation>Walang lamang seksiyon — mag-drag ng bahagi rito o i-click ang +</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-1475"/>
+        <source>%1 (copy)</source>
+        <translation>%1 (kopya)</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>No section (root)</source>
+        <translation>Walang seksiyon (pinakataas)</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>No icon</source>
+        <translation>Walang icon</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Default</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <location line="+67"/>
+        <source>Edit part</source>
+        <translation>I-edit ang bahagi</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <location line="+368"/>
+        <source>Part name</source>
+        <translation>Pangalan ng bahagi</translation>
+    </message>
+    <message>
+        <location line="-362"/>
+        <source>Restore default</source>
+        <translation>Ibalik sa default</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Planned duration</source>
+        <translation>Planadong tagal</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Reset this part to change its planned duration.</source>
+        <translation>I-reset ang bahaging ito para mapalitan ang planadong tagal nito.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This part&apos;s duration is fixed.</source>
+        <translation>Nakatakda ang tagal ng bahaging ito.</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <location line="+129"/>
+        <location line="+218"/>
+        <source>Enter a valid duration (e.g., 5 or 05:00).</source>
+        <translation>Maglagay ng wastong tagal (hal., 5 o 05:00).</translation>
+    </message>
+    <message>
+        <location line="-280"/>
+        <source>Schedule name</source>
+        <translation>Pangalan ng iskedyul</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>e.g., Volunteer training</source>
+        <translation>hal., Pagsasanay ng mga boluntaryo</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>First part (optional — sections and times can be added later)</source>
+        <translation>Unang bahagi (opsyonal — maaaring idagdag mamaya ang mga seksiyon at oras)</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Part name (e.g., Welcome)</source>
+        <translation>Pangalan ng bahagi (hal., Maligayang pagdating)</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Create schedule</source>
+        <translation>Gumawa ng iskedyul</translation>
+    </message>
+    <message>
+        <location line="+50"/>
+        <source>Rename schedule</source>
+        <translation>Palitan ang pangalan ng iskedyul</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Rename section</source>
+        <translation>Palitan ang pangalan ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Duration</source>
+        <translation>Tagal</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Section (optional)</source>
+        <translation>Seksiyon (opsyonal)</translation>
+    </message>
+    <message>
+        <location line="+87"/>
+        <source>Section name</source>
+        <translation>Pangalan ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>e.g., Practice</source>
+        <translation>hal., Pagsasanay</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Color (optional)</source>
+        <translation>Kulay (opsyonal)</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+156"/>
+        <source>Default color</source>
+        <translation>Default na kulay</translation>
+    </message>
+    <message>
+        <location line="-89"/>
+        <source>Section appearance</source>
+        <translation>Hitsura ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Section preview</source>
+        <translation>Preview ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Section color</source>
+        <translation>Kulay ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>Custom hex</source>
+        <translation>Custom na hex</translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>Section icon</source>
+        <translation>Icon ng seksiyon</translation>
+    </message>
+    <message>
+        <location line="+80"/>
+        <source>Use a 6-digit hex color like #41b6c4.</source>
+        <translation>Gumamit ng 6-digit na hex na kulay tulad ng #41b6c4.</translation>
+    </message>
+    <message>
+        <location line="+52"/>
+        <source>Schedule timing and pacing</source>
+        <translation>Oras at pagsunod sa iskedyul</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Total planned parts: %1</source>
+        <translation>Kabuuang planadong bahagi: %1</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Set start and end times so the timer can track whether you are ahead or behind, and adjust remaining parts when Automatic mode is active.</source>
+        <translation>Itakda ang oras ng simula at pagtatapos para masubaybayan ng timer kung maaga o huli ang iskedyul, at maayos ang mga natitirang bahagi kapag aktibo ang Awtomatikong mode.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Start (HH:MM)</source>
+        <translation>Simula (HH:MM)</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>End (HH:MM)</source>
+        <translation>Pagtatapos (HH:MM)</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Parts allowed to adjust automatically</source>
+        <translation>Mga bahaging maaaring awtomatikong ayusin</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>In Automatic mode, only checked parts are shortened or extended to finish on time. Unchecked parts keep their planned duration.</source>
+        <translation>Sa Awtomatikong mode, ang mga bahaging may tsek lang ang paiikliin o pahahabain para matapos sa oras. Mananatili sa planadong tagal ang mga walang tsek.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>In Automatic mode, checked parts can be shortened or extended to finish on time. With none checked, all parts of 1 min or more adjust equally.</source>
+        <translation>Sa Awtomatikong mode, maaaring paikliin o pahabain ang mga bahaging may tsek para matapos sa oras. Kung walang may tsek, pantay na iaayos ang lahat ng bahaging 1 min o higit pa.</translation>
+    </message>
+    <message>
+        <location line="+50"/>
+        <source>Under 1 min</source>
+        <translation>Wala pang 1 min</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Advanced options</source>
+        <translation>Mga advanced na opsyon</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Weight (0–100): the higher the weight, the more this part will be adjusted compared to parts with a lower weight. 0 keeps the part fixed.</source>
+        <translation>Bigat (0–100): mas mataas ang bigat, mas malaki ang magiging pag-aayos sa bahaging ito kumpara sa mga bahaging mas mababa ang bigat. Pinananatiling nakatakda ang bahagi kapag 0.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Leave the total estimate blank to use the time left after the planned parts. Breaks with an estimate are reserved first. The rest is split equally among blank breaks. Enter 0 to reserve no time.</source>
+        <translation>Iwanang blangko ang kabuuang tantiya para gamitin ang natitirang oras pagkatapos ng mga nakaplanong bahagi. Inuuna ang mga agwat na may tantiya. Pantay na hinahati ang natitira sa mga agwat na walang tantiya. Ilagay ang 0 kung walang ilalaang oras.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Estimated time outside parts (sec)</source>
+        <translation>Tinatayang oras sa labas ng mga bahagi (seg)</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Weight</source>
+        <translation>Bigat</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Break before (sec)</source>
+        <translation>Pagitan bago ito (seg)</translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>Time after last part (sec)</source>
+        <translation>Oras pagkatapos ng huling bahagi (seg)</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Clear time</source>
+        <translation>Alisin ang oras</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Duplicate schedule</source>
+        <translation>I-duplicate ang iskedyul</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Creates a copy of the structure with all results reset.</source>
+        <translation>Gumagawa ng kopya ng istruktura nang naka-reset ang lahat ng resulta.</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Delete schedule?</source>
+        <translation>Burahin ang iskedyul?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>“%1” and its recorded results will be permanently removed.</source>
+        <translation>Permanenteng mabubura ang “%1” at ang mga naitalang resulta nito.</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Reset results?</source>
+        <translation>I-reset ang mga resulta?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All recorded times in this schedule will be cleared. The structure stays intact.</source>
+        <translation>Aalisin ang lahat ng naitalang oras sa iskedyul na ito. Mananatiling buo ang istruktura.</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <location line="+9"/>
+        <location line="+11"/>
+        <source>Before “%1”</source>
+        <translation>Bago ang “%1”</translation>
+    </message>
+    <message>
+        <location line="-18"/>
+        <location line="+9"/>
+        <location line="+14"/>
+        <source>At the end</source>
+        <translation>Sa dulo</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Move “%1”</source>
+        <translation>Ilipat ang “%1”</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Destination</source>
+        <translation>Patutunguhan</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Position</source>
+        <translation>Posisyon</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Move</source>
+        <translation>Ilipat</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Mawawala ang naitalang oras para sa “%1”.</translation>
     </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
     <message>
-        <location filename="../../qml/SettingsShortcutDialog.qml" line="+53"/>
+        <location filename="../../qml/Solin/SettingsShortcutDialog.qml" line="+53"/>
         <source>Automatic Shortcut</source>
         <translation>Awtomatikong Shortcut</translation>
     </message>
@@ -321,6 +1164,22 @@
     <message>
         <source>Shortcut captured.</source>
         <translation type="vanished">Nakuha na ang shortcut.</translation>
+    </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Shortcut sa Pagkontrol</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Pumili ng pagkilos sa Solin, pagkatapos ay pindutin ang button ng controller na magpapatakbo nito. Maaari mo ring i-click ang field at pindutin ang isang key sa keyboard.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Pagkilos</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Pindutin ang isang button ng controller</translation>
     </message>
 </context>
 <context>
@@ -965,7 +1824,7 @@
 <context>
     <name>ImageFramingThumbnail</name>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+1749"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+1749"/>
         <source>Ctrl + scroll to zoom · Drag to pan</source>
         <translation>Ctrl + scroll para mag-zoom · I-drag para ilipat ang view</translation>
     </message>
@@ -1045,7 +1904,7 @@
         <translation>Naglo-load</translation>
     </message>
     <message>
-        <location filename="../../qml/JWMediaCatalogModal.qml" line="+40"/>
+        <location filename="../../qml/Solin/JWMediaCatalogModal.qml" line="+40"/>
         <source>All</source>
         <translation>Lahat</translation>
     </message>
@@ -1095,7 +1954,7 @@
         <translation>Walang nakitang video</translation>
     </message>
     <message>
-        <location filename="../../qml/MediaPlacementOverlay.qml" line="+85"/>
+        <location filename="../../qml/Solin/MediaPlacementOverlay.qml" line="+85"/>
         <source>Where to add?</source>
         <translation>Saan idaragdag?</translation>
     </message>
@@ -1108,7 +1967,7 @@
 <context>
     <name>JWSongsBridge</name>
     <message>
-        <location filename="../../qml/JWSongsModal.qml" line="+145"/>
+        <location filename="../../qml/Solin/JWSongsModal.qml" line="+145"/>
         <source>Add video song</source>
         <translation>Magdagdag ng video na awit</translation>
     </message>
@@ -1630,6 +2489,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Could not switch profiles. Please try again.</source>
+        <translation>Hindi makapagpalit ng profile. Pakisubukang muli.</translation>
+    </message>
+    <message>
         <location filename="../../main_window.py" line="+565"/>
         <location filename="../../controllers/main_window_nav.py" line="+11"/>
         <source>Solin</source>
@@ -1823,7 +2686,7 @@
 <context>
     <name>MediaCountdownPage</name>
     <message>
-        <location filename="../../qml/MediaCountdownPage.qml" line="+93"/>
+        <location filename="../../qml/Solin/MediaCountdownPage.qml" line="+93"/>
         <source>Tomorrow at %1</source>
         <translation>Bukas, %1</translation>
     </message>
@@ -2082,7 +2945,7 @@
 <context>
     <name>MediaDestinationDialog</name>
     <message>
-        <location filename="../../qml/MediaDestinationDialog.qml" line="+77"/>
+        <location filename="../../qml/Solin/MediaDestinationDialog.qml" line="+77"/>
         <source>Back</source>
         <translation>Bumalik</translation>
     </message>
@@ -2229,7 +3092,7 @@
     </message>
     <message>
         <location line="+9"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-1156"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-1156"/>
         <source>Try again</source>
         <translation>Subukang muli</translation>
     </message>
@@ -2239,15 +3102,20 @@
         <translation>Subukang muli</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+1383"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+1383"/>
         <source>Play</source>
         <translation>I-play</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Hindi available — subukan ulit</translation>
     </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/media_destination_controller.py" line="+60"/>
+        <location filename="../../ui/qml/media_destination_presenter.py" line="+63"/>
         <source>%n item(s) added to the meeting</source>
         <translation>
             <numerusform>%n item ang naidagdag sa pagpupulong</numerusform>
@@ -2255,22 +3123,22 @@
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Could not prepare this media.</source>
         <translation>Hindi maihanda ang media na ito.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This playlist is no longer available. Choose another one.</source>
         <translation>Hindi na available ang playlist na ito. Pumili ng iba.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid meeting week.</source>
         <translation>Hindi wastong linggo ng pagpupulong.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This meeting is not available yet. Try loading the week again.</source>
         <translation>Hindi pa available ang pagpupulong na ito. Subukang i-load muli ang linggo.</translation>
     </message>
@@ -2280,7 +3148,7 @@
         <translation>Hindi na available ang napiling pagpupulong.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>No media was available to add.</source>
         <translation>Walang available na media na maidaragdag.</translation>
     </message>
@@ -2605,7 +3473,7 @@ Patuloy na susubukan ng Solin na kumonekta muli mula sa kasalukuyang posisyon.
 <context>
     <name>MediaTrimDialog</name>
     <message>
-        <location filename="../../qml/MediaTrimDialog.qml" line="+143"/>
+        <location filename="../../qml/Solin/MediaTrimDialog.qml" line="+143"/>
         <source>This media is not available for editing.</source>
         <translation>Hindi maaaring i-edit ang media na ito.</translation>
     </message>
@@ -2627,7 +3495,7 @@ Patuloy na susubukan ng Solin na kumonekta muli mula sa kasalukuyang posisyon.
     </message>
     <message>
         <location line="+93"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+28"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+28"/>
         <source>Start and end times</source>
         <translation>Oras ng simula at pagtatapos</translation>
     </message>
@@ -2698,7 +3566,7 @@ Patuloy na susubukan ng Solin na kumonekta muli mula sa kasalukuyang posisyon.
 <context>
     <name>MeetingCanonicalRestore</name>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+142"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+142"/>
         <location filename="../../widgets/meetings/tree_controller.py" line="+249"/>
         <source>Restore official meeting content</source>
         <translation>Ibalik ang opisyal na nilalaman ng pagpupulong</translation>
@@ -2716,55 +3584,9 @@ Mananatili ang manual na idinagdag na nilalaman, mga trim, framing, at nakabukan
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+73"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Walang media na naidagdag.</translation>
-    </message>
-</context>
-<context>
-    <name>MeetingPartRow</name>
-    <message>
-        <location filename="../../qml/MeetingPartRow.qml" line="+127"/>
-        <source>Started %1</source>
-        <translation>Sinimulan %1</translation>
-    </message>
-    <message>
-        <location line="+21"/>
-        <source>−1 min</source>
-        <translation>−1 min</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>+1 min</source>
-        <translation>+1 min</translation>
-    </message>
-    <message>
-        <location line="+34"/>
-        <source>duration</source>
-        <translation>tagal</translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <source>Stop</source>
-        <translation>Ihinto</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Reset</source>
-        <translation>I-reset</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Start</source>
-        <translation>Simulan</translation>
-    </message>
-    <message>
-        <source>−1 s</source>
-        <translation>−1 s</translation>
-    </message>
-    <message>
-        <source>+1 s</source>
-        <translation>+1 s</translation>
     </message>
 </context>
 <context>
@@ -3008,6 +3830,28 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Nilu-load…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Hindi kilalang error sa storage.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Hindi ma-save ang mga pagbabago sa pulong.
+Magbakante ng espasyo sa disk o suriin ang mga pahintulot, pagkatapos ay subukan ulit.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Hindi na-save ang mga pagbabago sa pulong</translation>
     </message>
 </context>
 <context>
@@ -3398,7 +4242,7 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
 <context>
     <name>OnboardingView</name>
     <message>
-        <location filename="../../qml/OnboardingView.qml" line="+96"/>
+        <location filename="../../qml/Solin/OnboardingView.qml" line="+96"/>
         <source>Cancel</source>
         <translation>Kanselahin</translation>
     </message>
@@ -3525,12 +4369,12 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
     <message>
         <location line="+1"/>
         <source>Choose one option, both, or set them up later.</source>
-        <translation>Pumili ng isa, pareho, o i-set up ang mga ito mamaya.</translation>
+        <translation type="vanished">Pumili ng isa, pareho, o i-set up ang mga ito mamaya.</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Control scenes and cameras from Solin.</source>
-        <translation>Kontrolin ang mga scene at camera mula sa Solin.</translation>
+        <translation type="vanished">Kontrolin ang mga scene at camera mula sa Solin.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -3545,67 +4389,67 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
     <message>
         <location line="+27"/>
         <source>Connect OBS Studio</source>
-        <translation>Ikonekta ang OBS Studio</translation>
+        <translation type="vanished">Ikonekta ang OBS Studio</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Use OBS scenes and cameras from Solin. Automatic switching is optional.</source>
-        <translation>Gamitin ang mga OBS scene at camera mula sa Solin. Opsyonal ang awtomatikong pagpapalit.</translation>
+        <translation type="vanished">Gamitin ang mga OBS scene at camera mula sa Solin. Opsyonal ang awtomatikong pagpapalit.</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>WebSocket port</source>
-        <translation>WebSocket port</translation>
+        <translation type="vanished">WebSocket port</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Password (optional)</source>
-        <translation>Password (opsyonal)</translation>
+        <translation type="vanished">Password (opsyonal)</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Connecting…</source>
-        <translation>Kumokonekta…</translation>
+        <translation type="vanished">Kumokonekta…</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Connect</source>
-        <translation>Kumonekta</translation>
+        <translation type="vanished">Kumonekta</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Need help setting up OBS?</source>
-        <translation>Kailangan ng tulong sa pag-set up ng OBS?</translation>
+        <translation type="vanished">Kailangan ng tulong sa pag-set up ng OBS?</translation>
     </message>
     <message>
         <location line="+29"/>
         <source>Automatic scene switching</source>
-        <translation>Awtomatikong pagpapalit ng scene</translation>
+        <translation type="vanished">Awtomatikong pagpapalit ng scene</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Solin switches scenes while media is projected.</source>
-        <translation>Pinapalitan ng Solin ang mga scene habang naka-project ang media.</translation>
+        <translation type="vanished">Pinapalitan ng Solin ang mga scene habang naka-project ang media.</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Manual scene and camera controls remain available.</source>
-        <translation>Mananatiling available ang manual na control ng mga scene at camera.</translation>
+        <translation type="vanished">Mananatiling available ang manual na control ng mga scene at camera.</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>Default scene</source>
-        <translation>Default na scene</translation>
+        <translation type="vanished">Default na scene</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Media scene</source>
-        <translation>Media scene</translation>
+        <translation type="vanished">Media scene</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Set up OBS later</source>
-        <translation>I-set up ang OBS mamaya</translation>
+        <translation type="vanished">I-set up ang OBS mamaya</translation>
     </message>
     <message>
         <location line="+16"/>
@@ -3703,12 +4547,12 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
     <message>
         <location line="-7"/>
         <source>Connected · automatic scene switching</source>
-        <translation>Nakakonekta · awtomatikong pagpapalit ng scene</translation>
+        <translation type="vanished">Nakakonekta · awtomatikong pagpapalit ng scene</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Connected · manual controls</source>
-        <translation>Nakakonekta · manual na mga control</translation>
+        <translation type="vanished">Nakakonekta · manual na mga control</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -3723,7 +4567,7 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
     <message>
         <location line="+327"/>
         <source>Choose a scene</source>
-        <translation>Pumili ng scene</translation>
+        <translation type="vanished">Pumili ng scene</translation>
     </message>
     <message>
         <location line="+303"/>
@@ -3746,7 +4590,7 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
         <translation type="vanished">Ang mga araw at oras ng pulong ay mula sa jw.org.</translation>
     </message>
     <message>
-        <location filename="../../qml/OnboardingView.qml" line="+64"/>
+        <location filename="../../qml/Solin/OnboardingView.qml" line="+64"/>
         <source>Remove congregation</source>
         <translation>Alisin ang kongregasyon</translation>
     </message>
@@ -3758,7 +4602,7 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
     <message>
         <location filename="../../ui/qml/onboarding.py" line="+259"/>
         <source>Enter a port between 1 and 65535.</source>
-        <translation>Maglagay ng port mula 1 hanggang 65535.</translation>
+        <translation type="vanished">Maglagay ng port mula 1 hanggang 65535.</translation>
     </message>
     <message>
         <location line="+47"/>
@@ -3773,17 +4617,17 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
     <message>
         <location line="+3"/>
         <source>Connect to OBS or choose Set up later.</source>
-        <translation>Kumonekta sa OBS o piliin ang I-set up mamaya.</translation>
+        <translation type="vanished">Kumonekta sa OBS o piliin ang I-set up mamaya.</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Choose both OBS scenes.</source>
-        <translation>Piliin ang parehong OBS scene.</translation>
+        <translation type="vanished">Piliin ang parehong OBS scene.</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Choose two different OBS scenes.</source>
-        <translation>Pumili ng dalawang magkaibang OBS scene.</translation>
+        <translation type="vanished">Pumili ng dalawang magkaibang OBS scene.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -3840,11 +4684,42 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
         <source>Install xdotool to use automatic sharing.</source>
         <translation>I-install ang xdotool para gamitin ang awtomatikong pagbabahagi.</translation>
     </message>
+    <message>
+        <source>Solin Scenes is included. Automatic Zoom sharing is optional.</source>
+        <translation>Kasama na ang Mga Eksena ng Solin. Opsyonal ang awtomatikong pagbabahagi ng screen sa Zoom.</translation>
+    </message>
+    <message>
+        <source>Solin Scenes</source>
+        <translation>Mga Eksena ng Solin</translation>
+    </message>
+    <message>
+        <source>Combine cameras and media into scenes for your meetings.</source>
+        <translation>Pagsamahin ang mga camera at media sa mga eksena para sa inyong mga pulong.</translation>
+    </message>
+    <message>
+        <source>After creating your profile, open the Scenes tab to configure cameras, sources, and PTZ.</source>
+        <translation>Pagkatapos gawin ang inyong profile, buksan ang tab na Mga Eksena para i-configure ang mga camera, mga source, at PTZ.</translation>
+    </message>
+    <message>
+        <source>For most setups, Solin Scenes with %1 is enough.</source>
+        <translation>Para sa karamihan ng mga setup, sapat na ang Mga Eksena ng Solin kasama ang %1.</translation>
+    </message>
+    <message>
+        <source>Included · configure cameras in Scenes</source>
+        <translation>Kasama na · i-configure ang mga camera sa Mga Eksena</translation>
+    </message>
+    <message>
+        <source>Install and enable the OBS virtual camera extension to use it.</source>
+        <translation>I-install at paganahin ang extension ng virtual na camera ng OBS para magamit ito.</translation>
+    </message>
+    <message>
+        <source>Requires v4l2loopback on Linux; the camera name may vary with its configuration.</source>
+        <translation>Kailangan ang v4l2loopback sa Linux; maaaring mag-iba ang pangalan ng camera depende sa configuration nito.</translation>
+    </message>
 </context>
 <context>
     <name>OpenMediaNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/open_media_controller.py" line="+53"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}: %n item ang naidagdag</numerusform>
@@ -3852,12 +4727,12 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location filename="../../ui/open_media.py" line="+36"/>
         <source>Unsupported file</source>
         <translation>Hindi suportadong file</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+35"/>
         <source>File format not supported. Use videos (mp4, mkv, mov…) or images (jpg, png, webp…).
 
 {files}</source>
@@ -3866,92 +4741,48 @@ Pananatilihin ang folder at ang mga nakikitang file nito.</translation>
 {files}</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>No media found</source>
         <translation>Walang nakitang media</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>No media items found in {name}.</source>
         <translation>Walang nakitang media sa {name}.</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Error opening .jwpub</source>
         <translation>Error sa pagbukas ng .jwpub</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Hindi mabuksan ang {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Invalid or corrupted .jwlplaylist file:
 {name}</source>
         <translation>Hindi wasto o sirang .jwlplaylist na file:
 {name}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Could not read {name}.
 {error}</source>
         <translation>Hindi mabasa ang {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Error opening PDF</source>
         <translation>Error sa pagbukas ng PDF</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
         <source>Could not convert PDF.
 {error}</source>
         <translation>Hindi ma-convert ang PDF.
 {error}</translation>
-    </message>
-</context>
-<context>
-    <name>PlaylistCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+165"/>
-        <source>Rename</source>
-        <translation>Palitan ang pangalan</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Export</source>
-        <translation>I-export</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Playlist ng Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Playlist ng JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">I-export ang .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Delete</source>
-        <translation>Burahin</translation>
     </message>
 </context>
 <context>
@@ -4269,16 +5100,6 @@ Ihinto ang projection at subukang muli.</translation>
         <source>Rename media</source>
         <translation>I-rename ang media</translation>
     </message>
-    <message>
-        <location filename="../../widgets/meetings/tree_controller.py" line="+8"/>
-        <source>Cannot delete section</source>
-        <translation>Hindi mabura ang seksyon</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Move or delete the manually added subsections and markers first.</source>
-        <translation>Ilipat o burahin muna ang manual na idinagdag na mga subseksyon at marker.</translation>
-    </message>
 </context>
 <context>
     <name>PlaylistImportNotifications</name>
@@ -4581,6 +5402,26 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <source>Create an empty folder in the linked folder</source>
         <translation>Gumawa ng walang-lamang folder sa loob ng naka-link na folder</translation>
     </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="179"/>
+        <source>Rename</source>
+        <translation>Palitan ang pangalan</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="183"/>
+        <source>Export</source>
+        <translation>I-export</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="200"/>
+        <source>Delete</source>
+        <translation>Burahin</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogCard.qml" line="153"/>
+        <source>More options</source>
+        <translation>Mas maraming opsyon</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistPanel</name>
@@ -4658,6 +5499,19 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <translation>I-close</translation>
     </message>
     <message>
+        <location filename="../../controllers/playlist_transfer_controller.py" line="30"/>
+        <source>Could not save the playlist file.
+{save_error}
+
+Could not restore the previous playlist file.
+{rollback_error}</source>
+        <translation>Hindi ma-save ang file ng playlist.
+{save_error}
+
+Hindi maibalik ang dating file ng playlist.
+{rollback_error}</translation>
+    </message>
+    <message>
         <source>Opening playlist…</source>
         <translation>Binubuksan ang playlist…</translation>
     </message>
@@ -4665,13 +5519,13 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
 <context>
     <name>PlaylistTransferDialog</name>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+131"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-64"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+131"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-64"/>
         <source>Cancel</source>
         <translation>Kanselahin</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+12"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+12"/>
         <source>Retry</source>
         <translation>Subukan muli</translation>
     </message>
@@ -4810,7 +5664,7 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
 <context>
     <name>PlaylistTreeView</name>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+66"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+66"/>
         <source>Rename</source>
         <translation>Palitan ang pangalan</translation>
     </message>
@@ -5162,6 +6016,17 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     </message>
 </context>
 <context>
+    <name>ProfileSelector</name>
+    <message>
+        <source>Sign out of profile</source>
+        <translation>Mag-sign out sa profile</translation>
+    </message>
+    <message>
+        <source>Current profile</source>
+        <translation>Kasalukuyang profile</translation>
+    </message>
+</context>
+<context>
     <name>ProfileSwitchOverlay</name>
     <message>
         <location filename="../../ui/profile_switch_overlay.py" line="+343"/>
@@ -5437,6 +6302,14 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <source>Solin scenes · engine unavailable</source>
         <translation>Mga eksena ng Solin · hindi available ang engine</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../widgets/quick_access_toolbar.py" line="681"/>
+        <source>Remote control · %n fullscreen viewer(s)</source>
+        <translation>
+            <numerusform>Remote control · %n nanonood sa buong screen</numerusform>
+            <numerusform>Remote control · %n nanonood sa buong screen</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>QuickToolbarBridge</name>
@@ -5533,6 +6406,26 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <location line="-9"/>
         <source>Secure remote control is running. Certificate renewal will retry automatically.</source>
         <translation>Gumagana ang secure remote control. Awtomatikong susubukan muli ang pag-renew ng certificate.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="245"/>
+        <source>Save Media credentials to start Media remote control.</source>
+        <translation>I-save ang credentials sa Media para simulan ang remote control ng media.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="248"/>
+        <source>Save Timer credentials to start Timer remote control.</source>
+        <translation>I-save ang credentials sa Timer para simulan ang remote control ng timer.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="252"/>
+        <source>Enable Media or Timer remote control to start accepting connections.</source>
+        <translation>I-enable ang remote control ng Media o Timer para tumanggap ng koneksiyon.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="323"/>
+        <source>Timer remote control is running. Preparing the media catalog…</source>
+        <translation>Tumatakbo ang remote control ng timer. Inihahanda ang catalog ng media…</translation>
     </message>
 </context>
 <context>
@@ -5637,95 +6530,64 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
 <context>
     <name>RemoteControlSetupDialog</name>
     <message>
-        <source>Set up a device</source>
-        <translation type="vanished">Mag-set up ng device</translation>
-    </message>
-    <message>
-        <location filename="../../qml/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Remote</source>
-        <translation>I-set up ang Solin Remote</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="31"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>I-scan nang isang beses para buksan ang secure setup sa iyong telepono o tablet.</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Generating QR code…</source>
-        <translation>Gumagawa ng QR code…</translation>
-    </message>
-    <message>
-        <location line="-5"/>
-        <location line="+21"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="32"/>
         <source>1  Scan the QR code</source>
         <translation>1  I-scan ang QR code</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="34"/>
         <source>Keep Solin open and connect both devices to the same local network. The guide explains the certificate and app installation.</source>
         <translation>Panatilihing nakabukas ang Solin at ikonekta ang dalawang device sa iisang local network. Ipinapaliwanag sa gabay ang pag-install ng certificate at app.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+6"/>
-        <source>Copy setup address</source>
-        <translation>Kopyahin ang setup address</translation>
-    </message>
-    <message>
-        <location line="+7"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="44"/>
         <source>On the first opening, the browser may show a privacy warning. Confirm that the local address matches, choose Advanced or Show Details, and continue only to this address. The warning disappears after the certificate is trusted.</source>
         <translation>Sa unang pagbubukas, maaaring magpakita ang browser ng babala sa privacy. Kumpirmahin kung tugma ang local address, piliin ang Advanced o Show Details, at magpatuloy lamang sa address na ito. Mawawala ang babala kapag napagkatiwalaan na ang certificate.</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+12"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="60"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="72"/>
         <source>VERIFICATION CODE</source>
         <translation>VERIFICATION CODE</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="76"/>
         <source>Compare this code on the device before installing the certificate.</source>
         <translation>Ihambing ang code na ito sa device bago i-install ang certificate.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+15"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="86"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="101"/>
         <source>Show full SHA-256 fingerprint</source>
         <translation>Ipakita ang buong SHA-256 fingerprint</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="132"/>
         <source>Save certificate…</source>
         <translation>I-save ang certificate…</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="142"/>
         <source>Done</source>
         <translation>Tapos na</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="+182"/>
-        <location line="+179"/>
-        <source>Could not generate the QR code. Copy the address instead.</source>
-        <translation>Hindi makagawa ng QR code. Kopyahin na lang ang address.</translation>
-    </message>
-    <message>
-        <location line="+40"/>
+        <location filename="../../ui/qml/settings/remote.py" line="711"/>
         <source>Save Solin certificate</source>
         <translation>I-save ang Solin certificate</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../../ui/qml/settings/remote.py" line="713"/>
         <source>Certificate files (*.cer)</source>
         <translation>Mga file ng certificate (*.cer)</translation>
     </message>
     <message>
-        <source>Could not save certificate</source>
-        <translation type="vanished">Hindi ma-save ang certificate</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location filename="../../ui/qml/settings/remote.py" line="294"/>
         <source>Choose another location and try again.</source>
         <translation>Pumili ng ibang lokasyon at subukan muli.</translation>
     </message>
@@ -5801,6 +6663,57 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <location line="+35"/>
         <source>Disconnecting…</source>
         <translation>Dinidiskonekta…</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="561"/>
+        <source>Media and Timer active on local network</source>
+        <translation>Aktibo ang Media at Timer sa local network</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="563"/>
+        <source>Media active on local network</source>
+        <translation>Aktibo ang Media sa local network</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="565"/>
+        <source>Timer active on local network</source>
+        <translation>Aktibo ang Timer sa local network</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="637"/>
+        <source>No signed-in Timer controllers</source>
+        <translation>Walang naka-sign in na controller ng Timer</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="639"/>
+        <source>No signed-in Media devices</source>
+        <translation>Walang naka-sign in na device sa Media</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="656"/>
+        <source>Timer</source>
+        <translation>Timer</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="656"/>
+        <source>Media</source>
+        <translation>Media</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../widgets/remote_sessions_popup.py" line="666"/>
+        <source>%n fullscreen viewer(s)</source>
+        <translation>
+            <numerusform>%n nasa buong screen</numerusform>
+            <numerusform>%n nasa buong screen</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../widgets/remote_sessions_popup.py" line="672"/>
+        <source>%n signed-in device(s)</source>
+        <translation>
+            <numerusform>%n nakakonektang device</numerusform>
+            <numerusform>%n nakakonektang device</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -6305,6 +7218,10 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <translation>Fade sa itim</translation>
     </message>
     <message>
+        <source>Merge</source>
+        <translation>Pagsamahin</translation>
+    </message>
+    <message>
         <location line="+23"/>
         <source>Unlock the source to frame it.</source>
         <translation>I-unlock ang source para mai-frame ito.</translation>
@@ -6515,7 +7432,7 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
 <context>
     <name>ScenesEditorView</name>
     <message>
-        <location filename="../../qml/ScenesCameraDialog.qml" line="+165"/>
+        <location filename="../../qml/Solin/ScenesCameraDialog.qml" line="+165"/>
         <source>Edit camera</source>
         <translation>I-edit ang camera</translation>
     </message>
@@ -6526,14 +7443,14 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     </message>
     <message>
         <location line="+22"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="+275"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="+275"/>
         <source>Camera</source>
         <translation>Camera</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="+10"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+1783"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="+10"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+1783"/>
         <source>Name</source>
         <translation>Pangalan</translation>
     </message>
@@ -6656,12 +7573,12 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../../qml/ScenesCanvas.qml" line="+694"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="+33"/>
+        <location filename="../../qml/Solin/ScenesCanvas.qml" line="+694"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="+33"/>
         <location line="+65"/>
         <location line="+29"/>
-        <location filename="../../qml/ScenesTransformDialog.qml" line="+94"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-1047"/>
+        <location filename="../../qml/Solin/ScenesTransformDialog.qml" line="+94"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-1047"/>
         <location line="+449"/>
         <location line="+89"/>
         <location line="+68"/>
@@ -6671,22 +7588,22 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="-93"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="-93"/>
         <location line="+65"/>
-        <location filename="../../qml/ScenesTransformDialog.qml" line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-574"/>
+        <location filename="../../qml/Solin/ScenesTransformDialog.qml" line="+1"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-574"/>
         <location line="+13"/>
         <source>Save</source>
         <translation>I-save</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesCanvas.qml" line="-529"/>
+        <location filename="../../qml/Solin/ScenesCanvas.qml" line="-529"/>
         <source>Waiting for the first frame</source>
         <translation>Hinihintay ang unang frame</translation>
     </message>
     <message>
         <location line="+515"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-188"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-188"/>
         <source>Frame…</source>
         <translation>I-frame…</translation>
     </message>
@@ -6711,7 +7628,7 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <translation>Ilapat ang pag-frame (Enter)</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="-303"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="-303"/>
         <source>Back to sources</source>
         <translation>Bumalik sa mga source</translation>
     </message>
@@ -6829,7 +7746,7 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../../qml/ScenesPtzPopup.qml" line="+185"/>
+        <location filename="../../qml/Solin/ScenesPtzPopup.qml" line="+185"/>
         <source>Zoom</source>
         <translation>Zoom</translation>
     </message>
@@ -6890,7 +7807,7 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
     </message>
     <message>
         <location line="+7"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+236"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+236"/>
         <location line="+68"/>
         <source>Delete</source>
         <translation>Burahin</translation>
@@ -6901,7 +7818,7 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <translation>Idagdag</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesPtzPopup.qml" line="-97"/>
+        <location filename="../../qml/Solin/ScenesPtzPopup.qml" line="-97"/>
         <source>PTZ controls are unavailable for this Solin installation.</source>
         <translation>Hindi available ang mga kontrol ng PTZ sa pag-install na ito ng Solin.</translation>
     </message>
@@ -6966,8 +7883,8 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <translation>Iniposisyon ang camera…</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesScenePanel.qml" line="+172"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-1193"/>
+        <location filename="../../qml/Solin/ScenesScenePanel.qml" line="+172"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-1193"/>
         <location line="+313"/>
         <location line="+102"/>
         <source>Scenes</source>
@@ -6979,8 +7896,8 @@ Pananatilihin ang kasalukuyang pagkakaayos at mga file. Hindi ilalapat ang mga n
         <translation>Eksena</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesSourcePanel.qml" line="+159"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-84"/>
+        <location filename="../../qml/Solin/ScenesSourcePanel.qml" line="+159"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-84"/>
         <location line="+86"/>
         <source>Sources</source>
         <translation>Mga source</translation>
@@ -7033,7 +7950,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Mga kontrol ng PTZ</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesTransformDialog.qml" line="-33"/>
+        <location filename="../../qml/Solin/ScenesTransformDialog.qml" line="-33"/>
         <source>Precise transform</source>
         <translation>Tumpak na transform</translation>
     </message>
@@ -7073,7 +7990,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Pag-ikot</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-426"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-426"/>
         <source>Open scenes</source>
         <translation>Buksan ang mga eksena</translation>
     </message>
@@ -7164,6 +8081,14 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Fade sa itim</translation>
     </message>
     <message>
+        <source>Merge</source>
+        <translation>Pagsamahin</translation>
+    </message>
+    <message>
+        <source>Move shared sources, fade the rest</source>
+        <translation>Ilipat ang magkaparehong source, i-fade ang iba</translation>
+    </message>
+    <message>
         <location line="-150"/>
         <source>Fade out, then fade in</source>
         <translation>Mag-fade sa itim, tapos babalik</translation>
@@ -7180,14 +8105,14 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>ms</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesCanvas.qml" line="-3"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-436"/>
+        <location filename="../../qml/Solin/ScenesCanvas.qml" line="-3"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-436"/>
         <location line="+449"/>
         <source>Apply</source>
         <translation>Ilapat</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-404"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-404"/>
         <source>Rename…</source>
         <translation>Palitan ang pangalan…</translation>
     </message>
@@ -7450,19 +8375,19 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Output · %1</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesRecordingPopover.qml" line="+112"/>
+        <location filename="../../qml/Solin/ScenesRecordingPopover.qml" line="+112"/>
         <source>Recording</source>
         <translation>Pagre-record</translation>
     </message>
     <message>
         <location line="+58"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-166"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-166"/>
         <source>Record</source>
         <translation>I-record</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-61"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-61"/>
         <source>Stop recording</source>
         <translation>Ihinto ang recording</translation>
     </message>
@@ -7473,19 +8398,19 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+58"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+58"/>
         <source>Starting…</source>
         <translation>Nagsisimula…</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+1"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+1"/>
         <source>Finishing…</source>
         <translation>Tinatapos…</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-55"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-55"/>
         <source>Start recording</source>
         <translation>Simulan ang recording</translation>
     </message>
@@ -7503,8 +8428,8 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Kasama ang mga tunog mula sa lahat ng app na gumagamit ng napiling output.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Kasama ang tunog mula sa Solin at iba pang app.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -7879,7 +8804,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
 <context>
     <name>SettingsWidget</name>
     <message>
-        <location filename="../../qml/SettingsView.qml" line="+115"/>
+        <location filename="../../qml/Solin/SettingsView.qml" line="+115"/>
         <source>Settings</source>
         <translation>Mga Setting</translation>
     </message>
@@ -7890,7 +8815,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     </message>
     <message>
         <source>Media</source>
-        <translation type="vanished">Media</translation>
+        <translation>Media</translation>
     </message>
     <message>
         <location line="+20"/>
@@ -8014,7 +8939,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Ang naka-sync na folder (Dropbox, OneDrive, atbp.) na ipinapakita bilang mga playlist.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="+264"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="+264"/>
         <source>Choose…</source>
         <translation>Pumili…</translation>
     </message>
@@ -8167,7 +9092,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation type="vanished">Gumawa ng isa o higit pang shortcut para sa mga event na start, end, pause, at resume.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="+68"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="+68"/>
         <source>No shortcuts configured.</source>
         <translation>Walang naka-configure na mga shortcut.</translation>
     </message>
@@ -8177,7 +9102,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Magdagdag ng shortcut</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="-7"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="-7"/>
         <source>Edit</source>
         <translation>I-edit</translation>
     </message>
@@ -8221,7 +9146,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>I-save ang mga pagbabago</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsPage.qml" line="+184"/>
+        <location filename="../../qml/Solin/SettingsPage.qml" line="+184"/>
         <source>Audio &amp; Video app for Kingdom Hall meetings.</source>
         <translation>Audio at Video app para sa mga pulong sa Kingdom Hall.</translation>
     </message>
@@ -8241,13 +9166,13 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Ang app na ito ay independiyente at hindi kaugnay o ini-endorso ng Watch Tower Bible and Tract Society of Pennsylvania o ng anumang organisasyong nauugnay rito.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsSectionHeader.qml" line="+28"/>
+        <location filename="../../qml/Solin/SettingsSectionHeader.qml" line="+28"/>
         <location line="+35"/>
         <source>Back to sections</source>
         <translation>Bumalik sa mga seksyon</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsView.qml" line="+15"/>
+        <location filename="../../qml/Solin/SettingsView.qml" line="+15"/>
         <source>Search settings</source>
         <translation>Mga setting ng paghahanap</translation>
     </message>
@@ -8519,7 +9444,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Mga Download</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="-134"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="-134"/>
         <source>Select…</source>
         <translation>Pumili…</translation>
     </message>
@@ -8549,13 +9474,13 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Mga screen at taunang teksto</translation>
     </message>
     <message>
-        <location filename="../../qml/AppTextField.qml" line="+67"/>
+        <location filename="../../qml/Solin/AppTextField.qml" line="+67"/>
         <location filename="../../ui/qml/settings/catalogue.py" line="-37"/>
         <source>Clear</source>
         <translation>I-clear</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsClockPicker.qml" line="+45"/>
+        <location filename="../../qml/Solin/SettingsClockPicker.qml" line="+45"/>
         <source>Choose hour</source>
         <translation>Pumili ng oras</translation>
     </message>
@@ -8575,7 +9500,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Minuto %1</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsCongregationDialog.qml" line="+31"/>
+        <location filename="../../qml/Solin/SettingsCongregationDialog.qml" line="+31"/>
         <location filename="../../ui/qml/settings/catalogue.py" line="+8"/>
         <source>Fill in from jw.org</source>
         <translation>Punan mula sa jw.org</translation>
@@ -8587,18 +9512,18 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     </message>
     <message>
         <location line="+86"/>
-        <location filename="../../qml/SettingsRemoteSetup.qml" line="-201"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="64"/>
         <source>Close</source>
         <translation>Isara</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="-88"/>
-        <location filename="../../qml/SettingsSelectionDialog.qml" line="+30"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="-88"/>
+        <location filename="../../qml/Solin/SettingsSelectionDialog.qml" line="+30"/>
         <source>Search…</source>
         <translation>Maghanap…</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsSelectionDialog.qml" line="+8"/>
+        <location filename="../../qml/Solin/SettingsSelectionDialog.qml" line="+8"/>
         <source>HH:mm</source>
         <translation>HH:mm</translation>
     </message>
@@ -8609,20 +9534,20 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location filename="../../qml/SettingsTimeDialog.qml" line="+58"/>
+        <location filename="../../qml/Solin/SettingsTimeDialog.qml" line="+58"/>
         <source>Apply</source>
         <translation>Ilapat</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../qml/SettingsTimeDialog.qml" line="-2"/>
+        <location filename="../../qml/Solin/SettingsTimeDialog.qml" line="-2"/>
         <location filename="../../ui/qml/settings/catalogue.py" line="+37"/>
         <location line="+52"/>
         <source>Cancel</source>
         <translation>Kanselahin</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsShortcutDialog.qml" line="-144"/>
+        <location filename="../../qml/Solin/SettingsShortcutDialog.qml" line="-144"/>
         <source>Share Hotkey</source>
         <translation>Hotkey sa Pagbabahagi</translation>
     </message>
@@ -8747,7 +9672,8 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Nai-save</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="-23"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="202"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="225"/>
         <source>Copied</source>
         <translation>Kinopya</translation>
     </message>
@@ -8773,7 +9699,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     </message>
     <message>
         <location filename="../../ui/qml/settings/catalogue.py" line="175"/>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="157"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="157"/>
         <source>Release notes</source>
         <translation>Mga tala ng bersyon</translation>
     </message>
@@ -8783,45 +9709,45 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Ipakita ang mga tala ng beta na bersyon</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="73"/>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="107"/>
-        <location filename="../../qml/SettingsPage.qml" line="164"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="73"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="107"/>
+        <location filename="../../qml/Solin/SettingsPage.qml" line="164"/>
         <source>Beta</source>
         <translation>Beta</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="74"/>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="108"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="74"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="108"/>
         <source>Installed</source>
         <translation>Naka-install</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="75"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="75"/>
         <source>Collapse</source>
         <translation>I-collapse</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="75"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="75"/>
         <source>Expand</source>
         <translation>Palawakin</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="177"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="177"/>
         <source>Loading release notes…</source>
         <translation>Nilo-load ang mga tala ng bersyon…</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="188"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="188"/>
         <source>No release notes available.</source>
         <translation>Walang available na mga tala ng bersyon.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="207"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="207"/>
         <source>Try again</source>
         <translation>Subukang muli</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="214"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="214"/>
         <source>Load 5 more</source>
         <translation>Mag-load ng 5 pa</translation>
     </message>
@@ -8834,6 +9760,170 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Nagpapadala ng mga keyboard shortcut kapag nangyari ang mga napiling event ng app.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="217"/>
+        <source>Requires {system} {minimum} or later.</source>
+        <translation>Nangangailangan ng {system} {minimum} o mas bago.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="208"/>
+        <source>Requires {system} {minimum} or later; detected {current}.</source>
+        <translation>Nangangailangan ng {system} {minimum} o mas bago; natukoy na bersyon: {current}.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="212"/>
+        <source>Requires {system} {minimum} or later. Your version could not be detected; check before updating.</source>
+        <translation>Nangangailangan ng {system} {minimum} o mas bago. Hindi matukoy ang iyong bersyon; suriin ito bago mag-update.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="202"/>
+        <source>No download is available for this system.</source>
+        <translation>Walang available na download para sa system na ito.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="226"/>
+        <source>Open download page</source>
+        <translation>Buksan ang download page</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="157"/>
+        <source>Install the certificate to add remote controls as apps without browser warnings.</source>
+        <translation>I-install ang certificate para maidagdag ang mga remote control bilang app nang walang babala sa browser.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="160"/>
+        <source>Browse meetings and playlists and control media projection remotely.</source>
+        <translation>Mag-browse ng mga pulong at playlist at kontrolin nang malayuan ang pagpapalabas ng media.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="171"/>
+        <source>Timer</source>
+        <translation>Timer</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="172"/>
+        <source>View the meeting timer in fullscreen without signing in, or sign in to control parts.</source>
+        <translation>Tingnan ang timer ng pulong sa buong screen nang hindi nag-sa-sign in, o mag-sign in para kontrolin ang mga bahagi.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="145"/>
+        <source>Select a private network before enabling remote control.</source>
+        <translation>Pumili muna ng pribadong network bago i-enable ang remote control.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="165"/>
+        <source>Enable Remote control first.</source>
+        <translation>I-enable muna ang Remote control.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="173"/>
+        <source>Save Media credentials before enabling Media remote control.</source>
+        <translation>I-save muna ang credentials sa Media bago i-enable ang remote control nito.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="197"/>
+        <source>Save Timer credentials before enabling Timer remote control.</source>
+        <translation>I-save muna ang credentials sa Timer bago i-enable ang remote control nito.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="311"/>
+        <source>Enable Media or Timer remote control to start accepting connections.</source>
+        <translation>I-enable ang remote control ng Media o Timer para tumanggap ng koneksiyon.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="394"/>
+        <source>Optional (fullscreen view only)</source>
+        <translation>Opsyonal (pang-buong screen lang)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="156"/>
+        <source>Generating QR code…</source>
+        <translation>Gumagawa ng QR code…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="654"/>
+        <source>Could not generate the QR code. Copy the address instead.</source>
+        <translation>Hindi makagawa ng QR code. Kopyahin na lang ang address.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="151"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="165"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="181"/>
+        <source>QR code</source>
+        <translation>QR code</translation>
+    </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Mga Shortcut sa Pagkontrol</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Magpatakbo ng mga pagkilos sa Solin gamit ang game controller o mga keyboard shortcut.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Mga keyboard shortcut sa background</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Gumagana rin ang mga keyboard shortcut kapag nasa unahan ang ibang app. Hindi magagamit ng ibang app ang mga key na ito habang bukas ang Solin. Palaging gumagana sa background ang mga button ng controller.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Magdagdag ng shortcut sa pagkontrol</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Pinapatakbo na ng shortcut na ito ang “{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Hindi na available ang pagkilos na ito.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Gumagana kahit nasa unahan ang ibang app.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Gumagana gamit ang controller kahit nasa unahan ang ibang app.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Gumagana habang aktibo ang isang window ng Solin.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Ginagamit na ng ibang app ang shortcut na ito, kaya gagana lang ito habang aktibo ang isang window ng Solin.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Ginagamit na ng ibang shortcut sa pagkontrol ang key na ito.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Hindi magagamit ang shortcut na ito.</translation>
+    </message>
+    <message>
+        <source>App names</source>
+        <translation>Mga pangalan ng app</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Pangalan ng lokasyon</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Ginagamit sa mga pangalan ng mga naka-install na remote control app. Iwanang blangko para gamitin ang mga default na pangalan.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Maglagay ng pangalan na hanggang %1 karakter sa iisang linya.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Hindi ma-save ang mga pagbabago. Subukan muli.</translation>
     </message>
     <message>
         <source>OBS Studio · Zoom Meetings</source>
@@ -9129,7 +10219,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Kongregasyon</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+145"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+145"/>
         <source>Talk theme</source>
         <translation>Tema ng pahayag</translation>
     </message>
@@ -9188,20 +10278,20 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation type="vanished">▶  I-project</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeSidebar.qml" line="+53"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+41"/>
+        <location filename="../../qml/Solin/TalkThemeSidebar.qml" line="+53"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+41"/>
         <source>Styles</source>
         <translation>Mga istilo</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemePresetLibrary.qml" line="+276"/>
+        <location filename="../../qml/Solin/TalkThemePresetLibrary.qml" line="+276"/>
         <source>Delete preset</source>
         <translation>I-delete ang preset</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeInspector.qml" line="+91"/>
+        <location filename="../../qml/Solin/TalkThemeInspector.qml" line="+91"/>
         <location line="+257"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+3"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+3"/>
         <source>Background</source>
         <translation>Background</translation>
     </message>
@@ -9415,7 +10505,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation type="vanished">Hal.: Espesyal na gabi</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+331"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+331"/>
         <source>Delete preset?</source>
         <translation>I-delete ang preset?</translation>
     </message>
@@ -9424,10 +10514,10 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation type="vanished">Permanenteng ide-delete ang preset na ito.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeInspector.qml" line="-314"/>
+        <location filename="../../qml/Solin/TalkThemeInspector.qml" line="-314"/>
         <location line="+74"/>
-        <location filename="../../qml/TalkThemeLayerPanel.qml" line="+170"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="-332"/>
+        <location filename="../../qml/Solin/TalkThemeLayerPanel.qml" line="+170"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="-332"/>
         <source>Text</source>
         <translation>Teksto</translation>
     </message>
@@ -9479,7 +10569,7 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
         <translation>Hindi makita ang larawan para sa preset na ito.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeLayerPanel.qml" line="+20"/>
+        <location filename="../../qml/Solin/TalkThemeLayerPanel.qml" line="+20"/>
         <source>Front</source>
         <translation>Nasa harap</translation>
     </message>
@@ -9517,7 +10607,7 @@ Magdagdag kapag handa ka na.</translation>
         <translation>I-drag ang mga layer para baguhin kung aling teksto ang nasa harap.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemePresetLibrary.qml" line="-229"/>
+        <location filename="../../qml/Solin/TalkThemePresetLibrary.qml" line="-229"/>
         <source>Included styles</source>
         <translation>Mga kasamang istilo</translation>
     </message>
@@ -9537,13 +10627,13 @@ Magdagdag kapag handa ka na.</translation>
         <translation>I-customize ang tema at i-save ito bilang preset.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeSidebar.qml" line="+1"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="-1"/>
+        <location filename="../../qml/Solin/TalkThemeSidebar.qml" line="+1"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="-1"/>
         <source>Layers</source>
         <translation>Mga layer</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+513"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+513"/>
         <location line="+40"/>
         <source>Styles and layers</source>
         <translation>Mga istilo at layer</translation>
@@ -9755,7 +10845,52 @@ Magdagdag kapag handa ka na.</translation>
 <context>
     <name>TimerBridge</name>
     <message>
-        <location filename="../../ui/qml/timer_bridge.py" line="+333"/>
+        <location filename="../../ui/qml/timer_bridge.py" line="+365"/>
+        <source>Total duration ({requested}) exceeds the schedule window ({available}).</source>
+        <translation>Lumampas ang kabuuang tagal ({requested}) sa saklaw ng oras ng iskedyul ({available}).</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+846"/>
+        <location line="+186"/>
+        <source>This schedule was updated elsewhere. Reload it before making changes.</source>
+        <translation>Na-update ang iskedyul na ito sa ibang lugar. I-reload muna ito bago gumawa ng mga pagbabago.</translation>
+    </message>
+    <message>
+        <location line="-1028"/>
+        <source>Stop the running timer before making this change.</source>
+        <translation>Ihinto muna ang tumatakbong timer bago gawin ang pagbabagong ito.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Move or delete the section&apos;s parts before deleting the section.</source>
+        <translation>Ilipat o burahin muna ang mga bahagi ng seksiyon bago burahin ang seksiyon.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reset the part before changing its duration.</source>
+        <translation>I-reset muna ang bahagi bago baguhin ang tagal nito.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This action is currently unavailable.</source>
+        <translation>Hindi available ang pagkilos na ito sa ngayon.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+828"/>
+        <location line="+16"/>
+        <location line="+170"/>
+        <source>The selected item no longer exists.</source>
+        <translation>Wala na ang napiling item.</translation>
+    </message>
+    <message>
+        <location line="-833"/>
+        <source>Stop the running timer before switching schedules.</source>
+        <translation>Ihinto muna ang tumatakbong timer bago magpalit ng iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+82"/>
         <source>Weekend</source>
         <translation>Dulo ng sanlinggo</translation>
     </message>
@@ -9765,9 +10900,179 @@ Magdagdag kapag handa ka na.</translation>
         <translation>Gitnang sanlinggo</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+173"/>
+        <source>Diamond</source>
+        <translation>Diyamante</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Wheat</source>
+        <translation>Trigo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sheep</source>
+        <translation>Tupa</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Speaker</source>
+        <translation>Tagapagsalita</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Tower</source>
+        <translation>Tore</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Book</source>
+        <translation>Aklat</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>People</source>
+        <translation>Mga Tao</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Microphone</source>
+        <translation>Mikropono</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Music</source>
+        <translation>Musika</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Video</source>
+        <translation>Video</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Calendar</source>
+        <translation>Kalendaryo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clock</source>
+        <translation>Orasan</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Marker</source>
+        <translation>Pananda</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Check</source>
+        <translation>Tsek</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Teal</source>
+        <translation>Asul-berde</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Gold</source>
+        <translation>Ginto</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Crimson</source>
+        <translation>Krimson</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Amber</source>
+        <translation>Amber</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Indigo</source>
+        <translation>Indigo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Blue</source>
+        <translation>Asul</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Emerald</source>
+        <translation>Esmeralda</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Violet</source>
+        <translation>Lila</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Neutral</source>
+        <translation>Neutral</translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Stop the running timer before creating a schedule.</source>
+        <translation>Ihinto muna ang tumatakbong timer bago gumawa ng iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Set a valid duration for the first part.</source>
+        <translation>Magtakda ng wastong tagal para sa unang bahagi.</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <location line="+43"/>
+        <location line="+55"/>
+        <location line="+604"/>
+        <source>Could not save changes. Try again.</source>
+        <translation>Hindi ma-save ang mga pagbabago. Subukan muli.</translation>
+    </message>
+    <message>
+        <source>Could not finish creating the schedule. Check the schedule list before trying again.</source>
+        <translation>Hindi natapos ang paggawa ng iskedyul. Tingnan ang listahan ng mga iskedyul bago subukang muli.</translation>
+    </message>
+    <message>
+        <source>Could not change the schedule or restore the previous selection.</source>
+        <translation>Hindi mapalitan ang iskedyul o maibalik ang dating pinili.</translation>
+    </message>
+    <message>
+        <location line="-684"/>
+        <location line="+40"/>
+        <source>The selected schedule no longer exists.</source>
+        <translation>Wala na ang napiling iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Stop the running timer before deleting a schedule.</source>
+        <translation>Ihinto muna ang tumatakbong timer bago magbura ng iskedyul.</translation>
+    </message>
+    <message>
+        <location line="+325"/>
+        <source>Enter valid start and end times (HH:MM).</source>
+        <translation>Maglagay ng wastong oras ng simula at pagtatapos (HH:MM).</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>End time must be different from start time.</source>
+        <translation>Dapat magkaiba ang oras ng pagtatapos at ang oras ng simula.</translation>
+    </message>
+    <message>
+        <location line="+370"/>
         <source>this monitor</source>
         <translation>ang monitor na ito</translation>
+    </message>
+    <message>
+        <source>Enter a name of 1 to {limit} characters on one line.</source>
+        <translation>Maglagay ng pangalan na may 1 hanggang {limit} character sa iisang linya.</translation>
+    </message>
+    <message>
+        <source>The schedule was updated, but the storage system could not confirm the save.</source>
+        <translation>Na-update ang iskedyul, pero hindi makumpirma ng storage system na na-save ito.</translation>
     </message>
 </context>
 <context>
@@ -9891,6 +11196,26 @@ Magdagdag kapag handa ka na.</translation>
         <translation>Naka-save sa:
 {path}</translation>
     </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="51"/>
+        <source>Planned start</source>
+        <translation>Nakatakdang simula</translation>
+    </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="52"/>
+        <source>Planned end</source>
+        <translation>Nakatakdang pagtatapos</translation>
+    </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="53"/>
+        <source>Estimated end</source>
+        <translation>Tinatayang pagtatapos</translation>
+    </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="54"/>
+        <source>Adjusted</source>
+        <translation>Inayos</translation>
+    </message>
 </context>
 <context>
     <name>TimerProjection</name>
@@ -9899,16 +11224,11 @@ Magdagdag kapag handa ka na.</translation>
         <source>Timer</source>
         <translation>Timer</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Timer → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>
     <message>
-        <location filename="../../qml/TimerStepper.qml" line="+88"/>
+        <location filename="../../qml/Solin/TimerStepper.qml" line="+88"/>
         <location line="+41"/>
         <source>Double-click to edit</source>
         <translation>I-double click para i-edit</translation>
@@ -9917,29 +11237,29 @@ Magdagdag kapag handa ka na.</translation>
 <context>
     <name>TimerView</name>
     <message>
-        <location filename="../../qml/TimerView.qml" line="+76"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="48"/>
         <source>Timer</source>
         <translation>Timer</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="50"/>
         <source>Clock &amp; meeting parts on a dedicated monitor</source>
         <translation>Orasan at mga bahagi ng pulong sa hiwalay na monitor</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="51"/>
         <source>Project a countdown on the media window</source>
         <translation>I-project ang countdown sa media window</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+18"/>
-        <source>Assignments</source>
-        <translation>Mga atas</translation>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
+        <source>Schedule</source>
+        <translation>Iskedyul</translation>
     </message>
     <message>
-        <location line="-18"/>
-        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
         <source>Timer</source>
         <comment>countdown mode</comment>
         <translation>Timer</translation>
@@ -10073,50 +11393,6 @@ I-click ang &apos;Download&apos; para i-open ang download page.</translation>
     </message>
 </context>
 <context>
-    <name>WatchedFolderCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">item</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+236"/>
-        <source>Rename</source>
-        <translation>Palitan ang pangalan</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Export</source>
-        <translation>I-export</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Playlist ng Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Playlist ng JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">I-export ang .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Delete</source>
-        <translation>Burahin</translation>
-    </message>
-    <message>
-        <source>Reset synchronization</source>
-        <translation>I-reset ang pag-sync</translation>
-    </message>
-</context>
-<context>
     <name>WatchedFolderSectionMixin</name>
     <message>
         <source>Link Folder</source>
@@ -10193,127 +11469,38 @@ I-click ang &apos;Download&apos; para i-open ang download page.</translation>
     </message>
 </context>
 <context>
-    <name>WifiReceiveWidget</name>
+    <name>QmlPageLoadFailure</name>
     <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="+631"/>
-        <location line="+910"/>
-        <source>Receive via Wi-Fi</source>
-        <translation>Tumanggap via Wi-Fi</translation>
+        <location filename="../../ui/qml/load_failure.py" line="32"/>
+        <source>Could not load this page.</source>
+        <translation>Hindi ma-load ang pahinang ito.</translation>
     </message>
     <message>
-        <location line="-892"/>
-        <location line="+893"/>
-        <source>Starting server…</source>
-        <translation>Sini-start ang server…</translation>
+        <location filename="../../ui/qml/load_failure.py" line="33"/>
+        <source>Try again</source>
+        <translation>Subukang muli</translation>
+    </message>
+</context>
+
+
+
+<context>
+    <name>WifiReceiveSession</name>
+    <message>
+        <location filename="../../controllers/wifi_receive_session.py" line="186"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="119"/>
+        <source>Could not start the server.</source>
+        <translation>Hindi masimulan ang server.</translation>
     </message>
     <message>
-        <location line="-844"/>
-        <location line="+847"/>
-        <source>Scan the QR code with your phone.
-Both devices must be on the same Wi-Fi network.</source>
-        <translation>I-scan ang QR code gamit ang iyong phone.
-Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
-    </message>
-    <message>
-        <location line="-835"/>
-        <location line="+21"/>
-        <location line="+832"/>
-        <source>Copy link</source>
-        <translation>I-copy ang link</translation>
-    </message>
-    <message>
-        <location line="-819"/>
-        <location line="+805"/>
-        <source>The server stops automatically after 15 minutes outside this screen.</source>
-        <translation>Awtomatikong hihinto ang server pagkalipas ng 15 minuto sa labas ng screen na ito.</translation>
-    </message>
-    <message>
-        <location line="-793"/>
-        <location line="+795"/>
-        <source>  Stop server</source>
-        <translation>  Ihinto ang server</translation>
-    </message>
-    <message>
-        <location line="-773"/>
-        <location line="+786"/>
-        <source>Received media</source>
-        <translation>Natanggap na media</translation>
-    </message>
-    <message>
-        <location line="-772"/>
-        <location line="+773"/>
-        <source>  Add all to…</source>
-        <translation>  Idagdag lahat sa…</translation>
-    </message>
-    <message>
-        <location line="-730"/>
-        <location line="+731"/>
-        <source>Files sent from your phone will appear here.</source>
-        <translation>Dito lalabas ang mga file na ipinadala mula sa iyong phone.</translation>
-    </message>
-    <message>
-        <location line="-686"/>
-        <location line="+676"/>
-        <source>Receive media via Wi-Fi</source>
-        <translation>Tumanggap ng media via Wi-Fi</translation>
-    </message>
-    <message>
-        <location line="-665"/>
-        <location line="+181"/>
-        <location line="+487"/>
-        <source>Connect to the same Wi-Fi and open the link on your phone to send photos, videos or audio.</source>
-        <translation>Kumonekta sa iisang Wi-Fi at i-open ang link sa iyong phone para magpadala ng mga larawan, video o audio.</translation>
-    </message>
-    <message>
-        <location line="-653"/>
-        <location line="+656"/>
-        <source>  Start server</source>
-        <translation>  Simulan ang server</translation>
-    </message>
-    <message>
-        <location line="-542"/>
-        <source>Send Media</source>
-        <translation>Ipadala ang Media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Select or drag photos, videos or audio files</source>
-        <translation>Pumili o i-drag ang mga larawan, video o audio file</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Send media</source>
-        <translation>Ipadala ang media</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag files here</source>
-        <translation>I-drag ang mga file dito</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>✓ File sent!</source>
-        <translation>✓ Naipadala ang file!</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Upload error</source>
-        <translation>Error sa pag-upload</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>No network port is available in the configured range.</source>
-        <translation>Walang available na network port sa itinakdang saklaw.</translation>
-    </message>
-    <message>
-        <location line="+93"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="241"/>
         <source>Could not convert {name}.
 {error}</source>
         <translation>Hindi ma-convert ang {name}.
 {error}</translation>
     </message>
     <message numerus="yes">
-        <location line="+27"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="262"/>
         <source>{name}: %n page(s) converted</source>
         <translation>
             <numerusform>{name}: %n pahina ang na-convert</numerusform>
@@ -10321,7 +11508,7 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+47"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="305"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}: %n item ang naidagdag</numerusform>
@@ -10329,31 +11516,31 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         </translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="309"/>
         <source>No media found in {name}.</source>
         <translation>Walang nakitang media sa {name}.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="316"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Hindi mabuksan ang {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="451"/>
         <source>Could not read playlist {name}.
 {error}</source>
         <translation>Hindi mabasa ang playlist na {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="469"/>
         <source>Item</source>
         <translation>Item</translation>
     </message>
     <message numerus="yes">
-        <location line="+20"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="482"/>
         <source>{name}: %n item(s) imported</source>
         <translation>
             <numerusform>{name}: %n item ang na-import</numerusform>
@@ -10361,7 +11548,7 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+8"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="490"/>
         <source>%n item(s) could not be resolved.</source>
         <translation>
             <numerusform>%n item ang hindi natagpuan.</numerusform>
@@ -10369,23 +11556,152 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         </translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Could not start the server.
-{error}</source>
-        <translation>Hindi masimulan ang server.
-{error}</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="41"/>
+        <source>Send Media</source>
+        <translation>Ipadala ang Media</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Could not start the server.</source>
-        <translation>Hindi masimulan ang server.</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="42"/>
+        <source>Select or drag photos, videos or audio files</source>
+        <translation>Pumili o i-drag ang mga larawan, video o audio file</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../ui/qml/wifi_receive.py" line="46"/>
+        <source>Send media</source>
+        <translation>Ipadala ang media</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="47"/>
+        <source>Drag files here</source>
+        <translation>I-drag ang mga file dito</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="48"/>
+        <source>✓ File sent!</source>
+        <translation>✓ Naipadala ang file!</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="49"/>
+        <source>Upload error</source>
+        <translation>Error sa pag-upload</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="121"/>
+        <source>No network port is available in the configured range.</source>
+        <translation>Walang available na network port sa itinakdang saklaw.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="40"/>
+        <source>“%1” will be removed from the gallery.</source>
+        <translation>Aalisin ang “%1” sa gallery.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Alisin ang media</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
+        <source>Remove</source>
+        <translation>Alisin</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="58"/>
+        <source>Receive via Wi-Fi</source>
+        <translation>Tumanggap via Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="71"/>
+        <source>Stop receiving</source>
+        <translation>Tapusin ang pagtanggap</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="105"/>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="75"/>
+        <source>Send from your phone</source>
+        <translation>Magpadala mula sa telepono</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="126"/>
         <source>Server stopped due to inactivity.</source>
         <translation>Huminto ang server dahil walang aktibidad.</translation>
     </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="127"/>
+        <source>Use the same Wi-Fi network on your phone and computer.</source>
+        <translation>Gamitin ang parehong Wi-Fi network sa telepono at computer.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="143"/>
+        <source>Start server</source>
+        <translation>Simulan ang server</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="144"/>
+        <source>Starting server…</source>
+        <translation>Sini-start ang server…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="189"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="247"/>
+        <source>Received media</source>
+        <translation>Natanggap na media</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="215"/>
+        <source>Add all to…</source>
+        <translation>Idagdag lahat sa…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="228"/>
+        <source>Files sent from your phone will appear here.</source>
+        <translation>Dito lalabas ang mga file na ipinadala mula sa iyong phone.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="37"/>
+        <source>QR code</source>
+        <translation>QR code</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="44"/>
+        <source>Use the link</source>
+        <translation>Gamitin ang link</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="89"/>
+        <source>Use the same Wi-Fi network. Scan the QR code or open the link.</source>
+        <translation>Gamitin ang parehong Wi-Fi network. I-scan ang QR code o buksan ang link.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="120"/>
+        <source>Upload link</source>
+        <translation>Link sa pag-upload</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="135"/>
+        <source>Copy link</source>
+        <translation>I-copy ang link</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="161"/>
+        <source>The server stops automatically after 15 minutes outside this screen.</source>
+        <translation>Awtomatikong hihinto ang server pagkalipas ng 15 minuto sa labas ng screen na ito.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="28"/>
+        <source>File</source>
+        <translation>File</translation>
+    </message>
 </context>
+
+
+
+
+
+
+
+
 <context>
     <name>YearlyTextSectionMixin</name>
     <message>
@@ -10459,8 +11775,8 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
     </message>
     <message>
         <location filename="../../widgets/zoom_panel.py"/>
-        <source>Disconnect your audio and video and allow everyone to unmute.</source>
-        <translation>Idiskonekta ang iyong audio at video at payagang mag-unmute ang lahat.</translation>
+        <source>Disconnect your audio and video and ask everyone to unmute.</source>
+        <translation>Idiskonekta ang iyong audio at video at hilingin sa lahat na mag-unmute.</translation>
     </message>
     <message>
         <location filename="../../widgets/zoom_panel.py"/>
@@ -10489,11 +11805,6 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
     </message>
     <message>
         <location filename="../../widgets/zoom_panel.py"/>
-        <source>Zoom Meeting</source>
-        <translation>Zoom Meeting</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/zoom_panel.py"/>
         <source>Before meeting</source>
         <translation>Bago ang pulong</translation>
     </message>
@@ -10501,6 +11812,171 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         <location filename="../../widgets/zoom_panel.py"/>
         <source>End of meeting</source>
         <translation>Katapusan ng pulong</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Raised hands</source>
+        <translation>Mga nakataas na kamay</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Lower hand</source>
+        <translation>Ibaba ang kamay</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Ask to unmute</source>
+        <translation>Hilinging i-unmute</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Mute and lower hand</source>
+        <translation>I-mute at ibaba ang kamay</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Open Participants in Zoom to resume.</source>
+        <translation>Buksan ang panel ng mga kalahok sa Zoom para magpatuloy.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Waiting for a Zoom meeting.</source>
+        <translation>Naghihintay ng Zoom meeting.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Could not read the Participants list.</source>
+        <translation>Hindi mabasa ang listahan ng mga kalahok.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Checking Zoom Participants…</source>
+        <translation>Sinusuri ang panel ng mga kalahok sa Zoom…</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Only part of the Participants list is available.</source>
+        <translation>Bahagi lang ng listahan ng mga kalahok ang available.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>No raised hands.</source>
+        <translation>Walang nakataas na kamay.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Participant action could not be completed.</source>
+        <translation>Hindi nakumpleto ang aksiyon para sa kalahok.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Participant muted. Could not confirm the hand was lowered.</source>
+        <translation>Na-mute ang kalahok. Hindi makumpirma na naibaba ang kamay.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Unmute requested.</source>
+        <translation>Hiniling na mag-unmute.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Meeting</source>
+        <translation>Pagpupulong</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Mute microphone during playback</source>
+        <translation>I-mute ang mikropono habang nagpe-play</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Mute your Zoom microphone while Solin plays audio or video. If Solin muted it, it can unmute during sustained silence or when playback pauses or stops.</source>
+        <translation>Imi-mute ang mikropono mo sa Zoom habang nagpe-play ng audio o video ang Solin. Kung Solin ang nag-mute nito, maaari itong i-unmute kapag matagal na tahimik ang media o kapag na-pause o huminto ang pag-play.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Automation in progress…</source>
+        <translation>Kasalukuyang isinasagawa ang awtomasyon…</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Monitor raised hands</source>
+        <translation>Subaybayan ang mga nakataas na kamay</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Microphone muted</source>
+        <translation>Naka-mute ang mikropono</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Microphone on</source>
+        <translation>Naka-on ang mikropono</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Audio disconnected</source>
+        <translation>Hindi nakakonekta ang audio</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Microphone status unknown</source>
+        <translation>Hindi alam ang status ng mikropono</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Enable monitoring to see raised hands in Zoom.</source>
+        <translation>I-on ang pagsubaybay para makita ang mga nakataas na kamay sa Zoom.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Monitoring is off</source>
+        <translation>Naka-off ang pagsubaybay</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Monitoring paused</source>
+        <translation>Naka-pause ang pagsubaybay</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>List unavailable</source>
+        <translation>Hindi available ang listahan</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>New raised hands appear here during the meeting.</source>
+        <translation>Lalabas dito ang mga bagong nakataas na kamay habang nagpupulong.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Hand lowered.</source>
+        <translation>Ibinaba ang kamay.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Participant muted and hand lowered.</source>
+        <translation>Na-mute ang kalahok at ibinaba ang kamay.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Integrate with timer</source>
+        <translation>Iugnay sa timer</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Raised hands in Zoom will appear on the timer display.</source>
+        <translation>Lalabas sa screen ng timer ang mga nakataas na kamay sa Zoom.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Show hand on timer</source>
+        <translation>Ipakita ang kamay sa timer</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Test raised hands</source>
+        <translation>Subukan ang mga nakataas na kamay</translation>
     </message>
 </context>
 <context>
@@ -10828,29 +12304,6 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
     </message>
 </context>
 <context>
-    <name>_MediaCard</name>
-    <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="-923"/>
-        <source>video</source>
-        <translation>video</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>audio</source>
-        <translation>audio</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>image</source>
-        <translation>larawan</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Add to…</source>
-        <translation>Idagdag sa…</translation>
-    </message>
-</context>
-<context>
     <name>_MediaRow</name>
     <message>
         <location filename="../../ui/qml/media_tree/meeting_presenter.py" line="+277"/>
@@ -10979,6 +12432,10 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         <source>Downloading… {}%</source>
         <translation type="vanished">Dina-download… {}%</translation>
     </message>
+    <message>
+        <source>Download</source>
+        <translation>I-download</translation>
+    </message>
 </context>
 <context>
     <name>_OfflineDownload</name>
@@ -11006,8 +12463,8 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
 <context>
     <name>_PlaylistEditView</name>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="-191"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+103"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="-191"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+103"/>
         <source>Back</source>
         <translation>Bumalik</translation>
     </message>
@@ -11017,12 +12474,12 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
     </message>
     <message>
         <location line="+70"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+62"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+62"/>
         <source>Add Media</source>
         <translation>Magdagdag ng Media</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistEditView.qml" line="-45"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="-45"/>
         <source>Save playlist</source>
         <translation>I-save ang playlist</translation>
     </message>
@@ -11047,25 +12504,25 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         <translation>Playlist ng JW Library...</translation>
     </message>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+10"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+26"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+10"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+26"/>
         <source>Local File...</source>
         <translation>Lokal na file...</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+8"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+8"/>
         <source>Search JW.org...</source>
         <translation>Maghanap sa JW.org...</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+8"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+8"/>
         <source>Add Song...</source>
         <translation>Magdagdag ng awit...</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistEditView.qml" line="+26"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+26"/>
         <source>Play all (in order)</source>
         <translation>I-play lahat (sunod-sunod)</translation>
     </message>
@@ -11075,19 +12532,19 @@ Dapat nakakonekta ang dalawang device sa iisang Wi-Fi network.</translation>
         <translation>I-play nang random</translation>
     </message>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+11"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+5"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+11"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+5"/>
         <source>Section</source>
         <translation>Seksiyon</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+1"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+1"/>
         <source>Add a new section</source>
         <translation>Magdagdag ng bagong seksiyon</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-1515"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-1515"/>
         <source>Drag media files here or click  ＋  at the top
 Click an item to project it · Drag the grip ⠿ to reorder</source>
         <translation>I-drag ang mga media file dito o i-click ang  ＋  sa itaas
@@ -11157,14 +12614,14 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Pananda</translation>
     </message>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="-51"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="-51"/>
         <location line="+120"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-291"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-291"/>
         <source>Offline / Syncing</source>
         <translation>Offline / Nagsi-sync</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+324"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+324"/>
         <source>Delete marker</source>
         <translation>Tanggalin ang pananda</translation>
     </message>
@@ -11261,18 +12718,30 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <source>Downloading… {}%</source>
         <translation type="vanished">Dina-download… {}%</translation>
     </message>
+    <message>
+        <source>Download</source>
+        <translation>I-download</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>I-update</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Subukang muli</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteControlWeb</name>
     <message>
         <location filename="../../core/i18n/remote_control.py" line="+27"/>
-        <source>Solin Remote</source>
-        <translation>Solin Remote</translation>
+        <source>Solin Media</source>
+        <translation>Solin Media</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Remote control</source>
-        <translation>Remote control</translation>
+        <source>Media control</source>
+        <translation>Kontrol ng media</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11281,8 +12750,8 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     </message>
     <message>
         <location line="+1"/>
-        <source>Install Solin</source>
-        <translation>I-install ang Solin</translation>
+        <source>Install Solin Media</source>
+        <translation>I-install ang Solin Media</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11311,8 +12780,8 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     </message>
     <message>
         <location line="+1"/>
-        <source>Enable JavaScript to use Solin remote control.</source>
-        <translation>I-enable ang JavaScript para magamit ang Solin remote control.</translation>
+        <source>Enable JavaScript to use Solin Media.</source>
+        <translation>I-enable ang JavaScript para magamit ang Solin Media.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11321,8 +12790,8 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     </message>
     <message>
         <location line="+1"/>
-        <source>REMOTE CONTROL</source>
-        <translation>REMOTE CONTROL</translation>
+        <source>MEDIA CONTROL</source>
+        <translation>KONTROL NG MEDIA</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11375,27 +12844,7 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>I-set up ang device na ito</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>SECURE SETUP</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Remote</source>
-        <translation>I-set up ang Solin Remote</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Bumalik sa pag-sign in</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install the web app for quick, secure access on your local network.</source>
-        <translation>Pagkatiwalaan ang Solin na ito nang isang beses, pagkatapos ay i-install ang web app para sa mabilis at ligtas na access sa iyong lokal na network.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Hindi available ang impormasyon sa pag-setup. Panatilihing nakabukas ang Solin at suriin ang network ng device na ito.</translation>
     </message>
@@ -11495,17 +12944,7 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Sa iPhone o iPad, bumalik sa Safari pagkatapos i-enable ang full trust at buksan muli ang address.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Remote</source>
-        <translation>I-install ang Solin Remote</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Install Solin Remote on this device for quick access from your home screen.</source>
-        <translation>I-install ang Solin Remote sa device na ito para sa mabilis na access mula sa iyong home screen.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>Sa Chrome, buksan ang ⋮ menu, piliin ang Add to Home screen, pagkatapos ay piliin ang Install sa halip na Add shortcut.</translation>
     </message>
@@ -11520,12 +12959,7 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>Gamitin ang menu ng iyong browser at piliin ang Install app o Add to Home Screen.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Magpatuloy sa pag-sign in</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>Nadiskonekta ang device na ito sa Solin. Mag-sign in muli para kumonekta.</translation>
     </message>
@@ -11546,8 +12980,8 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     </message>
     <message>
         <location line="+1"/>
-        <source>Signed in. Remote control connected.</source>
-        <translation>Naka-sign in na. Konektado na ang remote control.</translation>
+        <source>Signed in. Media control connected.</source>
+        <translation>Naka-sign in na. Nakakonekta ang kontrol ng media.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -12026,8 +13460,8 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     </message>
     <message>
         <location line="+1"/>
-        <source>Solin was installed on this device.</source>
-        <translation>Na-install ang Solin sa device na ito.</translation>
+        <source>Solin Media was installed on this device.</source>
+        <translation>Na-install ang Solin Media sa device na ito.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -12099,6 +13533,942 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <source>Solin could not complete the request.</source>
         <translation>Hindi matapos ng Solin ang request.</translation>
     </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="268"/>
+        <source>Solin Timer</source>
+        <translation>Solin Timer</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="269"/>
+        <source>Meeting timer</source>
+        <translation>Timer ng pulong</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="270"/>
+        <source>Install Solin Timer</source>
+        <translation>I-install ang Solin Timer</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="271"/>
+        <source>Enable JavaScript to use Solin Timer.</source>
+        <translation>I-enable ang JavaScript para magamit ang Solin Timer.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="272"/>
+        <source>Tap anywhere to hide or show controls</source>
+        <translation>Mag-tap sa screen upang itago o ipakita ang mga kontrol</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="273"/>
+        <source>Control parts</source>
+        <translation>Kontrolin ang mga bahagi</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="274"/>
+        <source>Enter fullscreen</source>
+        <translation>Mag-buong screen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="275"/>
+        <source>Exit fullscreen</source>
+        <translation>Lumabas sa buong screen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="276"/>
+        <source>Expand</source>
+        <translation>Palakihin</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="277"/>
+        <source>Expand timer</source>
+        <translation>Palakihin ang timer</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="277"/>
+        <source>Wall clock</source>
+        <translation>Orasan</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="278"/>
+        <source>{title}: {time}</source>
+        <translation>{title}: {time}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="279"/>
+        <source>TIMER CONTROL</source>
+        <translation>KONTROL NG TIMER</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="280"/>
+        <source>Sign in to start, stop, and adjust meeting parts from this device.</source>
+        <translation>Mag-sign in para simulan, ihinto, at baguhin ang mga bahagi ng pulong mula sa device na ito.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="284"/>
+        <source>Return to fullscreen timer</source>
+        <translation>Bumalik sa timer na buong screen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="285"/>
+        <source>Signed in. Timer control connected.</source>
+        <translation>Naka-sign in na. Nakakonekta ang kontrol ng timer.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="297"/>
+        <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
+        <translation>Idiniskonekta ang device na ito sa Solin. Bumalik sa buong screen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="301"/>
+        <source>All remote devices were disconnected in Solin. Returned to fullscreen view.</source>
+        <translation>Idiniskonekta ang lahat ng remote device sa Solin. Bumalik sa buong screen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="305"/>
+        <source>Live updates and controls will resume automatically.</source>
+        <translation>Awtomatikong babalik ang live na update at mga kontrol.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="309"/>
+        <source>CURRENT TIME</source>
+        <translation>KASALUKUYANG ORAS</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="310"/>
+        <source>RUNNING NOW</source>
+        <translation>TUMATAKBO NGAYON</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="311"/>
+        <source>FINISHED</source>
+        <translation>TAPOS NA</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="312"/>
+        <source>No meeting part running</source>
+        <translation>Walang tumatakbong bahagi ng pulong</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="313"/>
+        <source>Over time</source>
+        <translation>Lampas sa oras</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="315"/>
+        <source>Back to top</source>
+        <translation>Bumalik sa itaas</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="314"/>
+        <source>−1 s</source>
+        <translation>−1 seg</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="315"/>
+        <source>+1 s</source>
+        <translation>+1 seg</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="316"/>
+        <source>Subtract 1 second</source>
+        <translation>Magbawas ng 1 segundo</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="317"/>
+        <source>Add 1 second</source>
+        <translation>Magdagdag ng 1 segundo</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="318"/>
+        <source>Midweek</source>
+        <translation>Gitnang sanlinggo</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="319"/>
+        <source>Weekend</source>
+        <translation>Dulo ng sanlinggo</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="320"/>
+        <source>Previous week</source>
+        <translation>Nakaraang linggo</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="321"/>
+        <source>Back to this week</source>
+        <translation>Bumalik sa linggong ito</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="322"/>
+        <source>Not the current week</source>
+        <translation>Hindi ang kasalukuyang linggo</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="322"/>
+        <source>No parts in this schedule</source>
+        <translation>Walang mga bahagi sa iskedyul na ito</translation>
+    </message>
+    <message>
+        <source>Empty section</source>
+        <translation>Walang lamang seksiyon</translation>
+    </message>
+    <message>
+        <source>Set schedule time</source>
+        <translation>Itakda ang oras ng iskedyul</translation>
+    </message>
+    <message>
+        <source>Custom hex</source>
+        <translation>Custom na hex</translation>
+    </message>
+    <message>
+        <source>Use a 6-digit hex color like #41b6c4.</source>
+        <translation>Gumamit ng 6-digit na hex na kulay tulad ng #41b6c4.</translation>
+    </message>
+    <message>
+        <source>Section preview</source>
+        <translation>Preview ng seksiyon</translation>
+    </message>
+    <message>
+        <source>Edit schedule</source>
+        <translation>I-edit ang iskedyul</translation>
+    </message>
+    <message>
+        <source>Set schedule times and pacing in the Solin app.</source>
+        <translation>Itakda ang mga oras at pagsubaybay sa iskedyul sa Solin app.</translation>
+    </message>
+    <message>
+        <source>Advanced options</source>
+        <translation>Mga advanced na opsyon</translation>
+    </message>
+    <message>
+        <source>Weight (0–100): higher weights receive more adjustment. A weight of 0 keeps a part fixed when another part has a positive weight. If all weights are 0, eligible parts adjust equally.</source>
+        <translation>Timbang (0–100): mas inaayos ang mga may mas mataas na timbang. Ang timbang na 0 ay nagpapanatiling hindi nagbabago ng isang bahagi kapag may positibong timbang ang ibang bahagi. Kung 0 ang lahat ng timbang, pantay na inaayos ang mga bahagi na maaaring ayusin.</translation>
+    </message>
+    <message>
+        <source>Parts allowed to adjust automatically</source>
+        <translation>Mga bahaging maaaring awtomatikong ayusin</translation>
+    </message>
+    <message>
+        <source>In Automatic mode, only checked parts are shortened or extended to finish on time. Unchecked parts keep their planned duration.</source>
+        <translation>Sa Awtomatikong mode, ang mga bahaging may tsek lang ang paiikliin o pahahabain para matapos sa oras. Mananatili sa planadong tagal ang mga walang tsek.</translation>
+    </message>
+    <message>
+        <source>In Automatic mode, checked parts can be shortened or extended to finish on time. With none checked, all parts of 1 min or more adjust equally.</source>
+        <translation>Sa Awtomatikong mode, maaaring paikliin o pahabain ang mga bahaging may tsek para matapos sa oras. Kung walang may tsek, pantay na iaayos ang lahat ng bahaging 1 min o higit pa.</translation>
+    </message>
+    <message>
+        <source>Under 1 min</source>
+        <translation>Wala pang 1 min</translation>
+    </message>
+    <message>
+        <source>Clear time</source>
+        <translation>Alisin ang oras</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="323"/>
+        <source>Parts</source>
+        <translation>Mga bahagi</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="324"/>
+        <source>Fewer parts in {section}</source>
+        <translation>Bawasan ang mga bahagi sa {section}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="325"/>
+        <source>More parts in {section}</source>
+        <translation>Dagdagan ang mga bahagi sa {section}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="326"/>
+        <source>Start</source>
+        <translation>Simulan</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="327"/>
+        <source>Reset</source>
+        <translation>I-reset</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="328"/>
+        <source>Started {time}</source>
+        <translation>Nagsimula {time}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="329"/>
+        <source>Duration {duration}</source>
+        <translation>Tagal {duration}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="330"/>
+        <source>−1 min</source>
+        <translation>−1 min</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="331"/>
+        <source>+1 min</source>
+        <translation>+1 min</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="332"/>
+        <source>Subtract 1 minute from {title}</source>
+        <translation>Magbawas ng 1 minuto sa {title}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="333"/>
+        <source>Add 1 minute to {title}</source>
+        <translation>Magdagdag ng 1 minuto sa {title}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="335"/>
+        <source>Duration (MM:SS or minutes)</source>
+        <translation>Tagal (MM:SS o minuto)</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="337"/>
+        <source>Cancel</source>
+        <translation>Kanselahin</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="338"/>
+        <source>Enter a valid duration between 01:00 and 23:59:59.</source>
+        <translation>Maglagay ng wastong tagal sa pagitan ng 01:00 at 23:59:59.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="342"/>
+        <source>Solin Timer was installed on this device.</source>
+        <translation>Na-install ang Solin Timer sa device na ito.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="343"/>
+        <source>Signed out on this device.</source>
+        <translation>Nag-sign out sa device na ito.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="344"/>
+        <source>Schedule updated. Try again.</source>
+        <translation>Na-update ang iskedyul. Subukan ulit.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="345"/>
+        <source>This timer action is disabled.</source>
+        <translation>Naka-disable ang aksiyong ito sa timer.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="346"/>
+        <source>This meeting part is no longer available.</source>
+        <translation>Hindi na available ang bahaging ito ng pulong.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Raised hands</source>
+        <translation>Mga nakataas na kamay</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Hand raised</source>
+        <translation>Nakataas ang kamay</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Show all</source>
+        <translation>Ipakita lahat</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Close raised hands list</source>
+        <translation>Isara ang listahan ng mga nakataas ang kamay</translation>
+    </message>
+    <message>
+        <source>This action or timer part is no longer available.</source>
+        <translation>Hindi na available ang pagkilos o bahaging ito ng timer.</translation>
+    </message>
+    <message>
+        <source>Schedules</source>
+        <translation>Mga Iskedyul</translation>
+    </message>
+    <message>
+        <source>Export PDF</source>
+        <translation>I-export ang PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Nabigo ang pag-export</translation>
+    </message>
+    <message>
+        <source>Schedule type</source>
+        <translation>Uri ng iskedyul</translation>
+    </message>
+    <message>
+        <source>Choose a schedule</source>
+        <translation>Pumili ng iskedyul</translation>
+    </message>
+    <message>
+        <source>No saved schedules</source>
+        <translation>Walang naka-save na iskedyul</translation>
+    </message>
+    <message>
+        <source>Loading schedules…</source>
+        <translation>Nilo-load ang mga iskedyul…</translation>
+    </message>
+    <message>
+        <source>Could not load schedules.</source>
+        <translation>Hindi ma-load ang mga iskedyul.</translation>
+    </message>
+    <message>
+        <source>New schedule</source>
+        <translation>Bagong iskedyul</translation>
+    </message>
+    <message>
+        <source>Schedule actions</source>
+        <translation>Mga pagkilos sa iskedyul</translation>
+    </message>
+    <message>
+        <source>Schedule timing and pacing</source>
+        <translation>Oras at pagsunod sa iskedyul</translation>
+    </message>
+    <message>
+        <source>Edit part</source>
+        <translation>I-edit ang bahagi</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Palitan ang pangalan</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>I-duplicate</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Burahin</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>I-save</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Pangalan</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Maglagay ng pangalan.</translation>
+    </message>
+    <message>
+        <source>Copy of {title}</source>
+        <translation>Kopya ng {title}</translation>
+    </message>
+    <message>
+        <source>Delete “{title}” and its recorded times?</source>
+        <translation>Tanggalin ang “{title}” at ang mga naitalang oras nito?</translation>
+    </message>
+    <message>
+        <source>Reset results</source>
+        <translation>I-reset ang mga resulta</translation>
+    </message>
+    <message>
+        <source>Reset all recorded times for “{title}”?</source>
+        <translation>I-reset ang lahat ng naitalang oras para sa “{title}”?</translation>
+    </message>
+    <message>
+        <source>Restore default title</source>
+        <translation>Ibalik ang default na pamagat</translation>
+    </message>
+    <message>
+        <source>SELECTED PART</source>
+        <translation>NAPILING BAHAGI</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Simulan muli</translation>
+    </message>
+    <message>
+        <source>Adjust</source>
+        <translation>Ayusin</translation>
+    </message>
+    <message>
+        <source>Up next</source>
+        <translation>Susunod</translation>
+    </message>
+    <message>
+        <source>Planned {duration}</source>
+        <translation>Nakaplano {duration}</translation>
+    </message>
+    <message>
+        <source>Target {target} · Planned {planned}</source>
+        <translation>Target {target} · Nakaplano {planned}</translation>
+    </message>
+    <message>
+        <source>Elapsed progress</source>
+        <translation>Lumipas na oras</translation>
+    </message>
+    <message>
+        <source>Pacing</source>
+        <translation>Pagsunod sa oras</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Naka-off</translation>
+    </message>
+    <message>
+        <source>Monitor only</source>
+        <translation>Subaybayan lang</translation>
+    </message>
+    <message>
+        <source>Monitor and adjust</source>
+        <translation>Subaybayan at ayusin</translation>
+    </message>
+    <message>
+        <source>On schedule</source>
+        <translation>Nasa oras</translation>
+    </message>
+    <message>
+        <source>Ahead by {duration}</source>
+        <translation>Mas maaga nang {duration}</translation>
+    </message>
+    <message>
+        <source>Behind by {duration}</source>
+        <translation>Nahuhuli nang {duration}</translation>
+    </message>
+    <message>
+        <source>Set start and end times to see a forecast.</source>
+        <translation>Itakda ang oras ng pagsisimula at pagtatapos para makita ang pagtataya.</translation>
+    </message>
+    <message>
+        <source>The new schedule window applies after results are reset.</source>
+        <translation>Magkakabisa ang bagong saklaw ng iskedyul pagkatapos i-reset ang mga resulta.</translation>
+    </message>
+    <message>
+        <source>No forecast available.</source>
+        <translation>Walang available na pagtataya.</translation>
+    </message>
+    <message>
+        <source>This action is still in progress.</source>
+        <translation>Isinasagawa pa ang pagkilos na ito.</translation>
+    </message>
+    <message>
+        <source>Check the values and try again.</source>
+        <translation>Suriin ang mga halaga at subukang muli.</translation>
+    </message>
+    <message>
+        <source>The parts and estimates exceed the schedule window.</source>
+        <translation>Lampas sa saklaw ng iskedyul ang mga bahagi at tinatayang oras.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>I-close</translation>
+    </message>
+    <message>
+        <source>Add part</source>
+        <translation>Magdagdag ng bahagi</translation>
+    </message>
+    <message>
+        <source>Add section</source>
+        <translation>Magdagdag ng seksiyon</translation>
+    </message>
+    <message>
+        <source>Duration (MM:SS)</source>
+        <translation>Tagal (MM:SS)</translation>
+    </message>
+    <message>
+        <source>Move to</source>
+        <translation>Ilipat sa</translation>
+    </message>
+    <message>
+        <source>Outside sections</source>
+        <translation>Sa labas ng mga seksiyon</translation>
+    </message>
+    <message>
+        <source>Remove part</source>
+        <translation>Alisin ang bahagi</translation>
+    </message>
+    <message>
+        <source>Remove section</source>
+        <translation>Alisin ang seksiyon</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Icon</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Kulay</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Karaniwan</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Wala</translation>
+    </message>
+    <message>
+        <source>Start time</source>
+        <translation>Oras ng pagsisimula</translation>
+    </message>
+    <message>
+        <source>End time</source>
+        <translation>Oras ng pagtatapos</translation>
+    </message>
+    <message>
+        <source>Untracked time (seconds)</source>
+        <translation>Oras na hindi sinusubaybayan (segundo)</translation>
+    </message>
+    <message>
+        <source>Closing time (seconds)</source>
+        <translation>Oras ng pagtatapos (segundo)</translation>
+    </message>
+    <message>
+        <source>Before this part (seconds)</source>
+        <translation>Bago ang bahaging ito (segundo)</translation>
+    </message>
+    <message>
+        <source>Adjustment weight (0–100)</source>
+        <translation>Bigat ng pagsasaayos (0–100)</translation>
+    </message>
+    <message>
+        <source>Enter a name for each part and section.</source>
+        <translation>Maglagay ng pangalan para sa bawat bahagi at seksiyon.</translation>
+    </message>
+    <message>
+        <source>Enter a duration between 00:01 and 23:59:59.</source>
+        <translation>Maglagay ng tagal sa pagitan ng 00:01 at 23:59:59.</translation>
+    </message>
+    <message>
+        <source>Enter both start and end times, with different values.</source>
+        <translation>Ilagay ang magkaibang oras ng pagsisimula at pagtatapos.</translation>
+    </message>
+    <message>
+        <source>Enter a nonnegative whole number of seconds.</source>
+        <translation>Maglagay ng buong bilang ng mga segundo na hindi negatibo.</translation>
+    </message>
+    <message>
+        <source>Enter start and end times or clear the time estimates.</source>
+        <translation>Ilagay ang oras ng pagsisimula at pagtatapos o burahin ang tinatayang oras.</translation>
+    </message>
+    <message>
+        <source>Enter a weight between 0 and 100. Parts shorter than one minute cannot be newly selected.</source>
+        <translation>Maglagay ng bigat mula 0 hanggang 100. Hindi maaaring bagong piliin ang mga bahaging mas maikli sa isang minuto.</translation>
+    </message>
+    <message>
+        <source>Could not save the schedule. Your changes are still here.</source>
+        <translation>Hindi ma-save ang iskedyul. Narito pa rin ang mga pagbabago mo.</translation>
+    </message>
+    <message>
+        <source>Discard your unsaved changes?</source>
+        <translation>Itapon ang mga pagbabagong hindi na-save?</translation>
+    </message>
+    <message>
+        <source>Treasures</source>
+        <translation>Kayamanan</translation>
+    </message>
+    <message>
+        <source>Ministry</source>
+        <translation>Ministeryo</translation>
+    </message>
+    <message>
+        <source>Living</source>
+        <translation>Pamumuhay</translation>
+    </message>
+    <message>
+        <source>Public talk</source>
+        <translation>Pahayag pangmadla</translation>
+    </message>
+    <message>
+        <source>Watchtower</source>
+        <translation>Bantayan</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Aklat</translation>
+    </message>
+    <message>
+        <source>People</source>
+        <translation>Mga Tao</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikropono</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Musika</translation>
+    </message>
+    <message>
+        <source>Calendar</source>
+        <translation>Kalendaryo</translation>
+    </message>
+    <message>
+        <source>Clock</source>
+        <translation>Orasan</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Suriin</translation>
+    </message>
+    <message>
+        <source>Teal</source>
+        <translation>Asul-berde</translation>
+    </message>
+    <message>
+        <source>Gold</source>
+        <translation>Ginto</translation>
+    </message>
+    <message>
+        <source>Crimson</source>
+        <translation>Krimson</translation>
+    </message>
+    <message>
+        <source>Amber</source>
+        <translation>Ambar</translation>
+    </message>
+    <message>
+        <source>Indigo</source>
+        <translation>Indigo</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Asul</translation>
+    </message>
+    <message>
+        <source>Emerald</source>
+        <translation>Esmeralda</translation>
+    </message>
+    <message>
+        <source>Violet</source>
+        <translation>Lila</translation>
+    </message>
+    <message>
+        <source>Neutral</source>
+        <translation>Neutral</translation>
+    </message>
+    <message>
+        <source>This schedule changed. Close and reopen to work with the current version.</source>
+        <translation>Nagbago ang iskedyul na ito. Isara at buksan muli para magamit ang kasalukuyang bersyon.</translation>
+    </message>
+    <message>
+        <source>Start next part</source>
+        <translation>Simulan ang susunod na bahagi</translation>
+    </message>
+    <message>
+        <source>Edit section</source>
+        <translation>I-edit ang seksiyon</translation>
+    </message>
+    <message>
+        <source>Projected finish {finish}</source>
+        <translation>Inaasahang pagtatapos {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Mawawala ang naitalang oras para sa “{title}”.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>I-install nang isang beses ang sertipiko ng Solin sa device na ito para magamit ang lahat ng available na remote control.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Walang aktibong remote control.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Buksan ang {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Iba pang device</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Mga remote control</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Para i-install ang app, buksan ito at gamitin ang opsyon sa pag-install ng browser.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="478"/>
+        <source>Scenes</source>
+        <translation>Mga Eksena</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="479"/>
+        <source>SCENES</source>
+        <translation>MGA EKSENA</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="480"/>
+        <source>Choose a scene</source>
+        <translation>Pumili ng eksena</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="481"/>
+        <source>Outputs</source>
+        <translation>Mga output</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="482"/>
+        <source>Virtual camera and projection</source>
+        <translation>Virtual na camera at projection</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="483"/>
+        <source>On the virtual camera</source>
+        <translation>Nasa virtual na camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="484"/>
+        <source>{count} scene</source>
+        <translation>{count} eksena</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="485"/>
+        <source>{count} scenes</source>
+        <translation>{count} eksena</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="486"/>
+        <source>Projection</source>
+        <translation>Projection</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="487"/>
+        <source>Virtual camera</source>
+        <translation>Virtual na camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="488"/>
+        <source>Recording</source>
+        <translation>Nagre-record</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="489"/>
+        <source>{output} · {scene}</source>
+        <translation>{output} · {scene}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="490"/>
+        <source>Switching</source>
+        <translation>Lumilipat</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="491"/>
+        <source>Virtual camera is off</source>
+        <translation>Naka-off ang virtual na camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="492"/>
+        <source>Starting…</source>
+        <translation>Nagsisimula…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="493"/>
+        <source>Recovering…</source>
+        <translation>Ibinabalik…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="494"/>
+        <source>Error</source>
+        <translation>Error</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="495"/>
+        <source>Turn on virtual camera</source>
+        <translation>I-on ang virtual na camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="496"/>
+        <source>Turn off virtual camera</source>
+        <translation>I-off ang virtual na camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="497"/>
+        <source>Turning off the virtual camera will stop the recording.</source>
+        <translation>Kapag in-off ang virtual na camera, hihinto ang recording.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="500"/>
+        <source>Stop recording and turn off</source>
+        <translation>Ihinto ang recording at i-off ang camera</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="501"/>
+        <source>Recording is unavailable</source>
+        <translation>Hindi available ang recording</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="502"/>
+        <source>Starting recording…</source>
+        <translation>Sinisimulan ang recording…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="503"/>
+        <source>Finishing recording…</source>
+        <translation>Tinatapos ang recording…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="504"/>
+        <source>Recording failed</source>
+        <translation>Hindi nagtagumpay ang recording</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="505"/>
+        <source>Record</source>
+        <translation>I-record</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="506"/>
+        <source>Preparing scenes…</source>
+        <translation>Inihahanda ang mga eksena…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="507"/>
+        <source>Scene engine unavailable</source>
+        <translation>Hindi available ang engine ng eksena</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="508"/>
+        <source>Scene engine failed</source>
+        <translation>Nagka-error ang engine ng eksena</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="509"/>
+        <source>No scenes available</source>
+        <translation>Walang available na mga scene</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="510"/>
+        <source>Scenes changed while switching. Try again.</source>
+        <translation>Nagbago ang mga eksena habang lumilipat. Subukan muli.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="511"/>
+        <source>Scene controls are unavailable.</source>
+        <translation>Hindi available ang mga kontrol ng eksena.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>Media · {location}</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>Timer · {location}</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Naghihintay ng pahintulot na gamitin ang mikropono…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -12156,8 +14526,8 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     </message>
     <message>
         <location line="+4"/>
-        <source>Solin app · %1</source>
-        <translation>Solin app · %1</translation>
+        <source>Solin Media · %1</source>
+        <translation>Solin Media · %1</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -12184,11 +14554,26 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <source>Active %1 d ago</source>
         <translation>Aktibo %1 araw ang nakalipas</translation>
     </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="108"/>
+        <source>Timer</source>
+        <translation>Timer</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="109"/>
+        <source>Media</source>
+        <translation>Media</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="163"/>
+        <source>Solin Timer · %1</source>
+        <translation>Solin Timer · %1</translation>
+    </message>
 </context>
 <context>
     <name>_Section</name>
     <message>
-        <location filename="../../qml/AdvancedTimerPage.qml" line="-676"/>
+        <location filename="../../qml/Solin/AdvancedTimerPage.qml" line="-676"/>
         <source>TREASURES FROM GOD&apos;S WORD</source>
         <translation>KAYAMANAN MULA SA SALITA NG DIYOS</translation>
     </message>
@@ -12216,7 +14601,7 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
 <context>
     <name>_ShortcutSequenceEdit</name>
     <message>
-        <location filename="../../qml/SettingsShortcutDialog.qml" line="+98"/>
+        <location filename="../../qml/Solin/SettingsShortcutDialog.qml" line="+98"/>
         <source>Click to record</source>
         <translation>I-click para mag-record</translation>
     </message>
@@ -12658,6 +15043,284 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Hindi makakuha ng larawan ng “%1”. Gamitin ang I-refresh ang larawan para subukang muli.</translation>
+    </message>
+</context>
+<context>
+    <name>JwpubSelectionBridge</name>
+    <message>
+        <source>Public talk media…</source>
+        <translation>Media para sa mga pahayag pangmadla…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import (%n)</source>
+        <translation>
+            <numerusform>I-import (%n)</numerusform>
+            <numerusform>I-import (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Choose a publication</source>
+        <translation>Pumili ng publikasyon</translation>
+    </message>
+    <message>
+        <source>Reading publication…</source>
+        <translation>Binabasa ang publikasyon…</translation>
+    </message>
+    <message>
+        <source>Choose an S-34mp publication.</source>
+        <translation>Pumili ng publikasyong S-34mp.</translation>
+    </message>
+    <message>
+        <source>The publication contains no usable media.</source>
+        <translation>Walang magagamit na media sa publikasyon.</translation>
+    </message>
+    <message>
+        <source>Importing media…</source>
+        <translation>Ini-import ang media…</translation>
+    </message>
+    <message>
+        <source>The selected location is unavailable. Choose another location.</source>
+        <translation>Hindi available ang napiling lokasyon. Pumili ng ibang lokasyon.</translation>
+    </message>
+    <message>
+        <source>The import service is unavailable.</source>
+        <translation>Hindi available ang serbisyo ng pag-import.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n media item(s) could not be resolved. Their references were retained.</source>
+        <translation>
+            <numerusform>Hindi natagpuan ang %n item ng media. Napanatili ang reference nito.</numerusform>
+            <numerusform>Hindi natagpuan ang %n item ng media. Napanatili ang mga reference ng mga ito.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>JW Publication (*.jwpub)</source>
+        <translation>Publikasyon ng JW (*.jwpub)</translation>
+    </message>
+</context>
+<context>
+    <name>JwpubSelectionDialog</name>
+    <message>
+        <source>Import publication media</source>
+        <translation>I-import ang media ng publikasyon</translation>
+    </message>
+    <message>
+        <source>Choose a publication to get started.</source>
+        <translation>Pumili ng publikasyon para makapagsimula.</translation>
+    </message>
+    <message>
+        <source>Select the file on this computer.</source>
+        <translation>Piliin ang file sa computer na ito.</translation>
+    </message>
+    <message>
+        <source>Change file</source>
+        <translation>Palitan ang file</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Mag-browse…</translation>
+    </message>
+    <message>
+        <source>Choose S-34mp once for this profile. Keep the original file in its location; you can change it here at any time.</source>
+        <translation>Piliin ang S-34mp nang isang beses para sa profile na ito. Panatilihin ang orihinal na file sa lokasyon nito; maaari mo itong palitan dito anumang oras.</translation>
+    </message>
+    <message>
+        <source>Search contents…</source>
+        <translation>Maghanap ng nilalaman…</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Piliin ang lahat</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>Alisin ang pagpili</translation>
+    </message>
+    <message>
+        <source>Expand selected contents to refine media.</source>
+        <translation>Palawakin ang napiling nilalaman para ayusin ang pagpili ng media.</translation>
+    </message>
+    <message>
+        <source>Refine media</source>
+        <translation>Ayusin ang pagpili ng media</translation>
+    </message>
+    <message>
+        <source>No matching contents.</source>
+        <translation>Walang tumutugmang nilalaman.</translation>
+    </message>
+    <message>
+        <source>Your publication contents will appear here.</source>
+        <translation>Lilitaw dito ang nilalaman ng publikasyon.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Kanselahin</translation>
+    </message>
+</context>
+<context>
+    <name>JwpubSelectionModel</name>
+    <message>
+        <source>Publication media</source>
+        <translation>Media ng publikasyon</translation>
+    </message>
+    <message>
+        <source>Images: {images} · Videos: {videos} · Audio: {audio}</source>
+        <translation>Mga Larawan: {images} · Mga Video: {videos} · Audio: {audio}</translation>
+    </message>
+</context>
+<context>
+    <name>MediaRemoval</name>
+    <message>
+        <source>Delete additional media</source>
+        <translation>Tanggalin ang karagdagang media</translation>
+    </message>
+    <message>
+        <source>Delete additional media from &quot;{name}&quot;?
+Media items: {count}</source>
+        <translation>Tanggalin ang karagdagang media mula sa &quot;{name}&quot;?
+Mga media item: {count}</translation>
+    </message>
+    <message>
+        <source>Delete &quot;{name}&quot; and its media?</source>
+        <translation>Tanggalin ang &quot;{name}&quot; kasama ang media nito?</translation>
+    </message>
+    <message>
+        <source>Delete media</source>
+        <translation>Tanggalin ang media</translation>
+    </message>
+    <message>
+        <source>Keep media</source>
+        <translation>Panatilihin ang media</translation>
+    </message>
+    <message>
+        <source>Delete subsection &quot;{name}&quot;?
+Items inside will be kept.</source>
+        <translation>Buburahin ba ang subseksiyong &quot;{name}&quot;?
+Mananatili ang mga item sa loob nito.</translation>
+    </message>
+    <message>
+        <source>Media is playing</source>
+        <translation>Nagpi-play ang media</translation>
+    </message>
+    <message>
+        <source>Cannot remove &quot;{title}&quot; while it is currently playing.
+Stop the projection and try again.</source>
+        <translation>Hindi maalis ang &quot;{title}&quot; habang nagpi-play ito.
+Ihinto ang projection at subukang muli.</translation>
+    </message>
+</context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Hindi available ang preview</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Media: i-play / i-pause</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Media: susunod na item</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Media: nakaraang item</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Media: ihinto ang projection</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projection: i-on / i-off ang mga screen</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Timer: simulan ang susunod na bahagi</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Timer: ihinto ang kasalukuyang bahagi</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projection</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: susunod na eksena</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: nakaraang eksena</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: eksenang “{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>binurang eksena</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Button {number} ng controller</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>D-pad ng controller: pataas</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>D-pad ng controller: pababa</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>D-pad ng controller: pakaliwa</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>D-pad ng controller: pakanan</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="18"/>
+        <source>The selected microphone is unavailable. Recording silence.</source>
+        <translation>Hindi magamit ang napiling mikropono. Ire-record nang walang tunog ang source na ito.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="21"/>
+        <source>The selected system audio output is unavailable. Recording silence.</source>
+        <translation>Hindi magamit ang napiling output ng system audio. Ire-record nang walang tunog ang source na ito.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Payagan ang Solin na gamitin ang mikropono sa System Settings, pagkatapos ay simulan muli ang pagre-record.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Payagan ang Solin na i-record ang system audio sa System Settings, pagkatapos ay simulan muli ang pagre-record.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Hinihintay ang system audio…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Naghihintay ng pahintulot na gamitin ang mikropono…</translation>
     </message>
 </context>
 <context>

@@ -15,7 +15,7 @@ from ..core.projection.image_framing import (
     image_transform_from_values,
 )
 from ..core.projection.idle_media import IdleMediaRequest, existing_idle_media_path
-from ..core.timer.models import MediaCountdownPresentation
+from .timer_projection_controller import present_countdown
 from ..projection.window import FloatingPreviewWindow, ProjectionWindow
 from ..widgets.projection.idle_dialog import confirm_set_as_idle
 
@@ -54,6 +54,7 @@ def default_secondary_screens() -> Sequence[Any]:
 @dataclass(frozen=True)
 class ProjectionWindowContext:
     session: ProjectionSession
+    countdown_session_id: Callable[[], int | None]
     font_manager: Any
     secondary_screens: Callable[[], Sequence[Any]]
     sync_projection_integrations: Callable[[], None]
@@ -63,7 +64,6 @@ class ProjectionWindowContext:
     set_projection_screen_count: Callable[[int], None]
     set_toolbar_screen_count: Callable[[int], None]
     monitor_popup: Callable[[], Any | None]
-    monitor_anchor: Callable[[], Any]
     dialog_parent: Any | None = None
     timer_output: Callable[[], Any | None] = _no_object
     timer_bridge: Callable[[], Any | None] = _no_object
@@ -121,19 +121,16 @@ class ProjectionWindowController:
         self.restore_state_to_window(win)
 
     def _normalize_expired_state(self) -> None:
-        """Collapse a timer whose target has already passed back to idle.
-
-        Kept separate from apply_full_state_to_window because it mutates the
-        *shared* state once, not per-window.  Without it an expired countdown
-        would be replayed (and silently ignored) on every new window forever.
-        """
+        """Recover orphaned timers only. A live run owns zero and its final phase."""
         state = self._session.state
         if state.get("type") != "timer":
             return
-        now = QDateTime.currentDateTime()
-        if now.secsTo(state["target_dt"]) <= 0:
+        if self._context.countdown_session_id() == self._session.session_id:
+            return
+        if state["target_dt"] <= QDateTime.currentDateTime():
             self._session.reset_state()
-            self._context.sync_obs_scene(False)
+            if self._session.state_type == "idle":
+                self._context.sync_obs_scene(False)
 
     def on_screens_changed(self) -> None:
         # 700 ms gives Windows DWM enough time to finish reorganising the
@@ -202,6 +199,14 @@ class ProjectionWindowController:
         self._set_screen_count(len(self._session.projection_windows))
         self._context.sync_projection_integrations()
 
+    def qt_windows(self) -> list:
+        """Windows that still receive application-rendered projection updates."""
+        return [window for window in self.all_windows() if not window.native_output_active]
+
+    def has_native_output(self) -> bool:
+        """Native hosts receive the shared Program frame on session publication."""
+        return any(window.native_output_active for window in self.all_windows())
+
     def all_windows(self) -> list:
         return self._session.all_windows()
 
@@ -250,7 +255,7 @@ class ProjectionWindowController:
 
         self._context.native_outputs_changed()
         self._context.sync_projection_integrations()
-        QTimer.singleShot(420, self._reopen_monitor_manager)
+        self._refresh_monitor_manager()
 
     def create_floating_window(self) -> FloatingPreviewWindow:
         quote, ref, api_code = self._yearly_text()
@@ -283,6 +288,10 @@ class ProjectionWindowController:
         popup = self._context.monitor_popup()
         if popup is None:
             return
+        self._populate_monitor_manager(popup)
+        popup.show_above(anchor_widget)
+
+    def _populate_monitor_manager(self, popup) -> None:
         secondary = self._context.secondary_screens()
         active_screens = {
             id(win.screen()): win for win in self._session.projection_windows
@@ -302,7 +311,6 @@ class ProjectionWindowController:
             floating_active=floating_active,
             idle_media_path=self._session.idle_media_path,
         )
-        popup.show_above(anchor_widget)
 
     def on_monitor_toggle(self, screen_index: int, make_active: bool) -> None:
         secondary = self._context.secondary_screens()
@@ -357,7 +365,7 @@ class ProjectionWindowController:
             self._set_screen_count(len(self._session.projection_windows))
 
         self._context.sync_projection_integrations()
-        QTimer.singleShot(420, self._reopen_monitor_manager)
+        self._refresh_monitor_manager()
 
     def on_monitor_all(self, make_active: bool) -> None:
         if make_active:
@@ -430,13 +438,7 @@ class ProjectionWindowController:
                 ),
             )
         elif kind == "timer":
-            now = QDateTime.currentDateTime()
-            remaining = now.secsTo(state["target_dt"])
-            total = state.get("total", max(1, remaining))
-            if remaining > 0:
-                presentation = MediaCountdownPresentation(state["presentation"])
-                win.show_timer(remaining, total, presentation)
-
+            present_countdown(win, self._session.session_id, state)
 
     def _yearly_text(self) -> tuple[str, str, str]:
         return self._context.yearly_text()
@@ -446,5 +448,7 @@ class ProjectionWindowController:
         self._context.set_toolbar_screen_count(count)
         self._context.native_outputs_changed()
 
-    def _reopen_monitor_manager(self) -> None:
-        self.on_monitor_manager_requested(self._context.monitor_anchor())
+    def _refresh_monitor_manager(self) -> None:
+        popup = self._context.monitor_popup()
+        if popup is not None and popup.isVisible():
+            self._populate_monitor_manager(popup)

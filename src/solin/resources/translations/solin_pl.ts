@@ -23,49 +23,103 @@
 <context>
     <name>AdvancedTimerPage</name>
     <message>
-        <location filename="../../qml/AdvancedTimerPage.qml" line="+113"/>
-        <location line="+119"/>
+        <source>Could not load custom schedules. Try again.</source>
+        <translation>Nie można wczytać harmonogramów niestandardowych. Spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <source>Enter start and end times or clear the estimates before saving.</source>
+        <translation>Przed zapisaniem wprowadź godziny rozpoczęcia i zakończenia lub wyczyść szacunki.</translation>
+    </message>
+    <message>
+        <source>Weight (0–100): higher weights receive more adjustment. A weight of 0 keeps a part fixed when another part has a positive weight. If all weights are 0, eligible parts adjust equally.</source>
+        <translation>Waga (0–100): wyższe wagi oznaczają większą korektę. Waga 0 pozostawia część bez zmian, gdy inna część ma dodatnią wagę. Jeśli wszystkie wagi wynoszą 0, kwalifikujące się części są korygowane w równym stopniu.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerSettingsDialog.qml" line="+120"/>
+        <location line="+199"/>
         <source>Clock</source>
         <translation>Zegar</translation>
     </message>
     <message>
-        <location line="-141"/>
+        <location line="-214"/>
         <source>Digital</source>
         <translation>Cyfrowy</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Analog</source>
         <translation>Analogowy</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Analog + digital</source>
         <translation>Analogowy + cyfrowy</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <source>Signature</source>
         <extracomment>&quot;Signature&quot; is the proper name of this clock face. Keep it unchanged.</extracomment>
         <translation>Signature</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+1"/>
         <source>Classic</source>
         <translation>Klasyczny</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
+        <location line="+54"/>
+        <location line="+31"/>
         <source>Timer</source>
         <translation>Minutnik</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-83"/>
         <source>Clock + timer</source>
         <translation>Zegar + minutnik</translation>
     </message>
     <message>
-        <location line="+121"/>
+        <location line="+5"/>
+        <source>Off</source>
+        <translation>Wyłączone</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Monitor only</source>
+        <translation>Tylko monitorowanie</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Monitor and adjust</source>
+        <translation>Monitorowanie i dostosowywanie</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Forecasts the finish time without changing part targets. Saved per profile for both Meetings and Schedules.</source>
+        <translation>Przewiduje godzinę zakończenia bez zmieniania docelowego czasu punktów. Zapisywane dla każdego profilu zarówno dla Zebrań, jak i Harmonogramów.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Forecasts the finish time and adjusts upcoming eligible part targets. Changing mode during a run keeps the active target.</source>
+        <translation>Przewiduje godzinę zakończenia i dostosowuje docelowy czas kolejnych kwalifikujących się punktów. Zmiana trybu podczas odliczania zachowuje bieżący cel.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Does not forecast finish time or adjust part targets. Saved per profile for both Meetings and Schedules.</source>
+        <translation>Nie przewiduje godziny zakończenia ani nie dostosowuje docelowego czasu punktów. Zapisywane dla każdego profilu zarówno dla Zebrań, jak i Harmonogramów.</translation>
+    </message>
+    <message>
+        <location line="+146"/>
+        <source>Pacing</source>
+        <translation>Punktualność</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Mode</source>
+        <translation>Tryb</translation>
+    </message>
+    <message>
+        <location line="+36"/>
         <source>Clock face</source>
         <translation>Tarcza zegara</translation>
     </message>
@@ -75,12 +129,12 @@
         <translation>Styl analogowy</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+18"/>
         <source>Format</source>
         <translation>Format</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+7"/>
         <source>24-hour</source>
         <translation>24-godzinny</translation>
     </message>
@@ -90,24 +144,24 @@
         <translation>12-godzinny</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <location line="+3"/>
+        <location line="+9"/>
+        <location line="+7"/>
         <source>Show seconds</source>
         <translation>Pokaż sekundy</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+3"/>
+        <location line="+6"/>
+        <location line="+6"/>
         <source>AM / PM</source>
         <translation>AM / PM</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Part timer</source>
         <translation>Timer punktu</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>During parts</source>
         <translation>Podczas punktów</translation>
     </message>
@@ -117,7 +171,7 @@
         <translation>Kierunek odliczania</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Count down</source>
         <translation>Odliczanie w dół</translation>
     </message>
@@ -127,59 +181,59 @@
         <translation>Odliczanie w górę</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+7"/>
         <source>Hold duration when stopped</source>
         <translation>Zachowaj czas po zatrzymaniu</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Less</source>
         <translation>Mniej</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>More</source>
         <translation>Więcej</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <source>Display</source>
         <translation>Wyświetlanie</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Display size</source>
         <translation>Rozmiar wyświetlania</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+22"/>
         <source>Monitors</source>
         <translation>Monitory</translation>
     </message>
     <message>
-        <location line="+2"/>
         <location line="+5"/>
+        <location line="+4"/>
         <source>Show timer</source>
         <translation>Pokaż timer</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+58"/>
         <source>Reserved for the timer · %1</source>
         <translation>Zarezerwowane dla timera · %1</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Unreserve</source>
         <translation>Zwolnij rezerwację</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+358"/>
+        <location line="+170"/>
         <source>Reserve</source>
         <translation>Zarezerwuj</translation>
     </message>
     <message>
-        <location line="-355"/>
+        <location line="-167"/>
         <source>Reserve this monitor for the timer</source>
         <translation>Zarezerwuj ten monitor dla timera</translation>
     </message>
@@ -189,27 +243,150 @@
         <translation>Nie wykryto dodatkowych monitorów</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location filename="../../qml/Solin/AdvancedTimerPage.qml" line="+193"/>
+        <source>Stop the running timer before switching schedules.</source>
+        <translation>Zatrzymaj działający timer przed przełączeniem harmonogramu.</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Meetings</source>
+        <translation>Zebrania</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Schedules</source>
+        <translation>Harmonogramy</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Show the timer on a monitor to raise hand</source>
+        <translation>Wyświetl timer na monitorze, aby podnieść rękę</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clear hand alert</source>
+        <translation>Wyczyść sygnał podniesionej ręki</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Raise hand</source>
+        <translation>Podnieś rękę</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Add at least one part to export PDF</source>
+        <translation>Dodaj co najmniej jeden punkt, aby wyeksportować PDF</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Timer settings</source>
+        <translation>Ustawienia timera</translation>
+    </message>
+    <message>
+        <location line="+54"/>
         <source>Previous week</source>
         <translation>Poprzedni tydzień</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+50"/>
         <source>Not the current week</source>
         <translation>To nie jest bieżący tydzień</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+15"/>
         <source>Next week</source>
         <translation>Następny tydzień</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>Back to this week</source>
-        <translation>Wróć do tego tygodnia</translation>
+        <location line="+12"/>
+        <source>Current week</source>
+        <translation>Bieżący tydzień</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Back to current week</source>
+        <translation>Wróć do bieżącego tygodnia</translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <location line="+5"/>
+        <location line="+172"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+581"/>
+        <source>New schedule</source>
+        <translation>Nowy harmonogram</translation>
+    </message>
+    <message>
+        <location line="-173"/>
+        <source>Stop the running timer before creating a schedule.</source>
+        <translation>Zatrzymaj działający timer przed utworzeniem harmonogramu.</translation>
+    </message>
+    <message>
+        <location line="+24"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="+738"/>
+        <source>Edit schedule</source>
+        <translation>Edytuj harmonogram</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Stop the running timer before organizing this schedule.</source>
+        <translation>Zatrzymaj działający timer przed uporządkowaniem tego harmonogramu.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Organize parts and sections</source>
+        <translation>Uporządkuj punkty i sekcje</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>More schedule actions</source>
+        <translation>Więcej działań harmonogramu</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Reload</source>
+        <translation>Odśwież</translation>
+    </message>
+    <message>
+        <location line="+66"/>
+        <source>No custom schedules yet</source>
+        <translation>Brak własnych harmonogramów</translation>
     </message>
     <message>
         <location line="+10"/>
+        <source>Create a schedule for trainings, assemblies, or any timed event. Sections and target times are optional.</source>
+        <translation>Utwórz harmonogram dla szkoleń, zgromadzeń lub dowolnego wydarzenia na czas. Sekcje i docelowe godziny są opcjonalne.</translation>
+    </message>
+    <message>
+        <location line="+200"/>
+        <source>Timing and pacing…</source>
+        <translation>Godziny i punktualność…</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Rename schedule…</source>
+        <translation>Zmień nazwę harmonogramu…</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+1118"/>
+        <source>Duplicate</source>
+        <translation>Duplikuj</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location filename="../../qml/Solin/TimerClockPanel.qml" line="+346"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+70"/>
+        <source>Reset results</source>
+        <translation>Resetuj wyniki</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-34"/>
+        <source>Delete</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <location line="-484"/>
         <source>Midweek</source>
         <translation>W tygodniu</translation>
     </message>
@@ -219,55 +396,721 @@
         <translation>Weekend</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-171"/>
+        <location line="+4"/>
         <source>Export PDF</source>
         <translation>Eksportuj PDF</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>Meeting parts</source>
-        <translation>Punkty zebrania</translation>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+126"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-193"/>
+        <source>Part</source>
+        <translation>Punkt</translation>
     </message>
     <message>
-        <location line="+85"/>
-        <source>Parts</source>
-        <translation>Punkty</translation>
+        <location line="+8"/>
+        <source>Planned</source>
+        <translation>Plan</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
+        <source>Result</source>
+        <translation>Wynik</translation>
+    </message>
+    <message>
+        <location line="+188"/>
         <source>Fewer parts</source>
         <translation>Mniej punktów</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="+1"/>
         <source>More parts</source>
         <translation>Więcej punktów</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>%1 total</source>
-        <translation>Łącznie %1</translation>
+        <location line="+38"/>
+        <source>Empty section</source>
+        <translation>Pusta sekcja</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+345"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="+306"/>
+        <location line="+354"/>
+        <source>Delete part</source>
+        <translation>Usuń punkt</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Rename section…</source>
+        <translation>Zmień nazwę sekcji…</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Section appearance…</source>
+        <translation>Wygląd sekcji…</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="-222"/>
+        <source>Add part to section</source>
+        <translation>Dodaj punkt do sekcji</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="+49"/>
+        <source>Delete section</source>
+        <translation>Usuń sekcję</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerSettingsDialog.qml" line="+114"/>
         <source>Monitor in use by media</source>
         <translation>Monitor używany przez multimedia</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Media is currently using %1. Reserve it for the timer and move media off this monitor?</source>
         <translation>Multimedia używają obecnie monitora %1. Zarezerwować go dla timera i przenieść multimedia z tego monitora?</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+13"/>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="-432"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-1026"/>
+        <location line="+130"/>
+        <location line="+66"/>
+        <location line="+48"/>
+        <location line="+106"/>
+        <location line="+102"/>
+        <location line="+271"/>
+        <location line="+404"/>
+        <location line="+52"/>
+        <location line="+37"/>
+        <location line="+34"/>
+        <location line="+132"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerClockPanel.qml" line="-239"/>
+        <source>Projected %1 min behind</source>
+        <translation>Przewidywane opóźnienie %1 min</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Projected %1 min ahead</source>
+        <translation>Przewidywane wyprzedzenie %1 min</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>On schedule</source>
+        <translation>Zgodnie z planem</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Projected end %1</source>
+        <translation>Przewidywany koniec %1</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Part overtime</source>
+        <translation>Przekroczony czas punktu</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>In progress</source>
+        <translation>W toku</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Completed (over target)</source>
+        <translation>Zakończono (po czasie)</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Completed</source>
+        <translation>Zakończono</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Schedule completed</source>
+        <translation>Harmonogram zakończony</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Selected part</source>
+        <translation>Wybrany punkt</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Ready</source>
+        <translation>Gotowy</translation>
+    </message>
+    <message>
+        <location line="+82"/>
+        <location line="+540"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="-66"/>
+        <source>Edit part…</source>
+        <translation>Edytuj punkt…</translation>
+    </message>
+    <message>
+        <location line="-527"/>
+        <location line="+377"/>
+        <source>No parts in this schedule</source>
+        <translation>Brak punktów w tym harmonogramie</translation>
+    </message>
+    <message>
+        <location line="-318"/>
+        <location line="+5"/>
+        <location line="+5"/>
+        <location line="+395"/>
+        <source>Target %1 · Planned %2</source>
+        <translation>Cel %1 · Plan %2</translation>
+    </message>
+    <message>
+        <location line="-404"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="-164"/>
+        <source>Target %1</source>
+        <translation>Cel %1</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+5"/>
+        <location line="+396"/>
+        <source>Planned %1</source>
+        <translation>Plan %1</translation>
+    </message>
+    <message>
+        <location line="-376"/>
+        <location line="+313"/>
+        <location line="+5"/>
+        <source>Stop</source>
+        <translation>Zatrzymaj</translation>
+    </message>
+    <message>
+        <location line="-316"/>
+        <location line="+312"/>
+        <location line="+5"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+145"/>
+        <source>Restart</source>
+        <translation>Uruchom ponownie</translation>
+    </message>
+    <message>
+        <location line="-314"/>
+        <location line="+309"/>
+        <location line="+5"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+1"/>
+        <source>Start</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <location line="-290"/>
+        <location line="+383"/>
+        <source>Adjust time</source>
+        <translation>Dostosuj czas</translation>
+    </message>
+    <message>
+        <location line="-372"/>
+        <location line="+408"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-1405"/>
+        <source>Reset</source>
+        <translation>Resetuj</translation>
+    </message>
+    <message>
+        <location line="-405"/>
+        <location line="+406"/>
+        <location filename="../../qml/Solin/TimerScheduleList.qml" line="+9"/>
+        <source>Reset this part</source>
+        <translation>Resetuj ten punkt</translation>
+    </message>
+    <message>
+        <location line="-358"/>
+        <source>Reset all results</source>
+        <translation>Resetuj wszystkie wyniki</translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Set the meeting time in Profile settings to track schedule pacing.</source>
+        <translation>Ustaw godzinę zebrania w ustawieniach profilu, aby śledzić punktualność.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Set start and end times in the menu (⋯) to track pacing.</source>
+        <translation>Ustaw godzinę rozpoczęcia i zakończenia w menu (⋯), aby śledzić punktualność.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+239"/>
+        <source>Configure meeting time</source>
+        <translation>Skonfiguruj godzinę zebrania</translation>
+    </message>
+    <message>
+        <location line="-238"/>
+        <location line="+238"/>
+        <source>Set schedule time</source>
+        <translation>Ustaw czas harmonogramu</translation>
+    </message>
+    <message>
+        <location line="-219"/>
+        <source>The configured time window will take effect after resetting results.</source>
+        <translation>Skonfigurowany przedział czasowy zacznie obowiązywać po zresetowaniu wyników.</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Up next</source>
+        <translation>Następny punkt</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <location line="+196"/>
+        <source>Start next part</source>
+        <translation>Rozpocznij następny punkt</translation>
+    </message>
+    <message>
+        <location line="-55"/>
+        <source>Meeting time not set</source>
+        <translation>Nie ustawiono godziny zebrania</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Schedule time not set</source>
+        <translation>Nie ustawiono czasu harmonogramu</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reset results to apply time window</source>
+        <translation>Zresetuj wyniki, aby zastosować przedział czasowy</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Set time</source>
+        <translation>Ustaw czas</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Adjust</source>
+        <translation>Dostosuj</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Next</source>
+        <translation>Następny</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerScheduleEditor.qml" line="-56"/>
+        <source>Editing: %1</source>
+        <translation>Edycja: %1</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Drag items to reorder, add parts or sections, then save your changes.</source>
+        <translation>Przeciągnij elementy, aby zmienić kolejność, dodaj punkty lub sekcje, a następnie zapisz zmiany.</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+3"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="+423"/>
+        <location line="+56"/>
+        <source>Add section</source>
+        <translation>Dodaj sekcję</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+3"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-172"/>
+        <location line="+70"/>
+        <source>Add part</source>
+        <translation>Dodaj punkt</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-350"/>
+        <location line="+195"/>
+        <location line="+48"/>
+        <location line="+482"/>
+        <location line="+405"/>
+        <source>Save</source>
+        <translation>Zapisz</translation>
+    </message>
+    <message>
+        <location line="+57"/>
+        <source>This schedule has no parts yet.</source>
+        <translation>Ten harmonogram nie ma jeszcze żadnych punktów.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Use Add part or Add section above to build it.</source>
+        <translation>Użyj opcji Dodaj punkt lub Dodaj sekcję powyżej, aby go utworzyć.</translation>
+    </message>
+    <message>
+        <location line="+142"/>
+        <location line="+354"/>
+        <source>Move up</source>
+        <translation>Przenieś w górę</translation>
+    </message>
+    <message>
+        <location line="-342"/>
+        <location line="+354"/>
+        <source>Move down</source>
+        <translation>Przenieś w dół</translation>
+    </message>
+    <message>
+        <location line="-344"/>
+        <location line="+3"/>
+        <location line="+176"/>
+        <location line="+175"/>
+        <location line="+3"/>
+        <source>Move to…</source>
+        <translation>Przenieś do…</translation>
+    </message>
+    <message>
+        <location line="-228"/>
+        <source>Change section icon and color</source>
+        <translation>Zmień ikonę i kolor sekcji</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Move section up</source>
+        <translation>Przenieś sekcję w górę</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Move section down</source>
+        <translation>Przenieś sekcję w dół</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Move section</source>
+        <translation>Przenieś sekcję</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Empty the section before deleting it</source>
+        <translation>Opróżnij sekcję przed jej usunięciem</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Empty section — drag a part here or click +</source>
+        <translation>Pusta sekcja — przeciągnij punkt tutaj lub kliknij +</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/TimerCustomScheduleDialogs.qml" line="-1475"/>
+        <source>%1 (copy)</source>
+        <translation>%1 (kopia)</translation>
+    </message>
+    <message>
+        <location line="+160"/>
+        <source>No section (root)</source>
+        <translation>Bez sekcji (poziom główny)</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>No icon</source>
+        <translation>Brak ikony</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Default</source>
+        <translation>Domyślny</translation>
+    </message>
+    <message>
+        <location line="+67"/>
+        <source>Edit part</source>
+        <translation>Edytuj punkt</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <location line="+368"/>
+        <source>Part name</source>
+        <translation>Nazwa punktu</translation>
+    </message>
+    <message>
+        <location line="-362"/>
+        <source>Restore default</source>
+        <translation>Przywróć domyślne</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Planned duration</source>
+        <translation>Planowany czas trwania</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Reset this part to change its planned duration.</source>
+        <translation>Zresetuj ten punkt, aby zmienić jego planowany czas trwania.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This part&apos;s duration is fixed.</source>
+        <translation>Czas trwania tego punktu jest stały.</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <location line="+129"/>
+        <location line="+218"/>
+        <source>Enter a valid duration (e.g., 5 or 05:00).</source>
+        <translation>Wprowadź prawidłowy czas trwania (np. 5 lub 05:00).</translation>
+    </message>
+    <message>
+        <location line="-280"/>
+        <source>Schedule name</source>
+        <translation>Nazwa harmonogramu</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>e.g., Volunteer training</source>
+        <translation>np. Szkolenie ochotników</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>First part (optional — sections and times can be added later)</source>
+        <translation>Pierwszy punkt (opcjonalnie — sekcje i godziny można dodać później)</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Part name (e.g., Welcome)</source>
+        <translation>Nazwa punktu (np. Powitanie)</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Create schedule</source>
+        <translation>Utwórz harmonogram</translation>
+    </message>
+    <message>
+        <location line="+50"/>
+        <source>Rename schedule</source>
+        <translation>Zmień nazwę harmonogramu</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Rename section</source>
+        <translation>Zmień nazwę sekcji</translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Duration</source>
+        <translation>Czas trwania</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Section (optional)</source>
+        <translation>Sekcja (opcjonalnie)</translation>
+    </message>
+    <message>
+        <location line="+87"/>
+        <source>Section name</source>
+        <translation>Nazwa sekcji</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>e.g., Practice</source>
+        <translation>np. Ćwiczenia</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Color (optional)</source>
+        <translation>Kolor (opcjonalnie)</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+156"/>
+        <source>Default color</source>
+        <translation>Kolor domyślny</translation>
+    </message>
+    <message>
+        <location line="-89"/>
+        <source>Section appearance</source>
+        <translation>Wygląd sekcji</translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>Section preview</source>
+        <translation>Podgląd sekcji</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Section color</source>
+        <translation>Kolor sekcji</translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>Custom hex</source>
+        <translation>Własny kod hex</translation>
+    </message>
+    <message>
+        <location line="+40"/>
+        <source>Section icon</source>
+        <translation>Ikona sekcji</translation>
+    </message>
+    <message>
+        <location line="+80"/>
+        <source>Use a 6-digit hex color like #41b6c4.</source>
+        <translation>Użyj 6-znakowego koloru szesnastkowego, np. #41b6c4.</translation>
+    </message>
+    <message>
+        <location line="+52"/>
+        <source>Schedule timing and pacing</source>
+        <translation>Godziny i punktualność harmonogramu</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Total planned parts: %1</source>
+        <translation>Łączny planowany czas punktów: %1</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Set start and end times so the timer can track whether you are ahead or behind, and adjust remaining parts when Automatic mode is active.</source>
+        <translation>Ustaw godzinę rozpoczęcia i zakończenia, aby timer mógł śledzić wyprzedzenie lub opóźnienie oraz dostosowywać pozostałe punkty w trybie automatycznym.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Start (HH:MM)</source>
+        <translation>Początek (HH:MM)</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>End (HH:MM)</source>
+        <translation>Koniec (HH:MM)</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Parts allowed to adjust automatically</source>
+        <translation>Punkty z automatycznym dostosowywaniem</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>In Automatic mode, only checked parts are shortened or extended to finish on time. Unchecked parts keep their planned duration.</source>
+        <translation>W trybie automatycznym tylko zaznaczone punkty są skracane lub wydłużane, aby zakończyć na czas. Niezaznaczone punkty zachowują planowany czas trwania.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>In Automatic mode, checked parts can be shortened or extended to finish on time. With none checked, all parts of 1 min or more adjust equally.</source>
+        <translation>W trybie automatycznym zaznaczone punkty mogą być skracane lub wydłużane, aby zakończyć na czas. Gdy żaden nie jest zaznaczony, wszystkie punkty trwające 1 min lub dłużej są dostosowywane równomiernie.</translation>
+    </message>
+    <message>
+        <location line="+50"/>
+        <source>Under 1 min</source>
+        <translation>Poniżej 1 min</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Advanced options</source>
+        <translation>Opcje zaawansowane</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Weight (0–100): the higher the weight, the more this part will be adjusted compared to parts with a lower weight. 0 keeps the part fixed.</source>
+        <translation>Waga (0–100): im wyższa waga, tym bardziej ten punkt zostanie dostosowany w porównaniu z punktami o niższej wadze. Wartość 0 pozostawia punkt stały.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Leave the total estimate blank to use the time left after the planned parts. Breaks with an estimate are reserved first. The rest is split equally among blank breaks. Enter 0 to reserve no time.</source>
+        <translation>Pozostaw łączne oszacowanie puste, aby wykorzystać czas pozostały po zaplanowanych punktach. Najpierw rezerwowany jest czas przerw z podanym oszacowaniem. Reszta jest dzielona równo między przerwy bez oszacowania. Wpisz 0, aby nie rezerwować czasu.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Estimated time outside parts (sec)</source>
+        <translation>Szacowany czas poza punktami (sek.)</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Weight</source>
+        <translation>Waga</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Break before (sec)</source>
+        <translation>Przerwa przed (sek.)</translation>
+    </message>
+    <message>
+        <location line="+54"/>
+        <source>Time after last part (sec)</source>
+        <translation>Czas po ostatnim punkcie (sek.)</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Clear time</source>
+        <translation>Wyczyść czas</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Duplicate schedule</source>
+        <translation>Duplikuj harmonogram</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Creates a copy of the structure with all results reset.</source>
+        <translation>Tworzy kopię struktury ze zresetowanymi wynikami.</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Delete schedule?</source>
+        <translation>Usunąć harmonogram?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>“%1” and its recorded results will be permanently removed.</source>
+        <translation>Harmonogram „%1” oraz jego zapisane wyniki zostaną trwale usunięte.</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>Reset results?</source>
+        <translation>Zresetować wyniki?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All recorded times in this schedule will be cleared. The structure stays intact.</source>
+        <translation>Wszystkie zapisane czasy w tym harmonogramie zostaną wyczyszczone. Struktura pozostanie bez zmian.</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <location line="+9"/>
+        <location line="+11"/>
+        <source>Before “%1”</source>
+        <translation>Przed „%1”</translation>
+    </message>
+    <message>
+        <location line="-18"/>
+        <location line="+9"/>
+        <location line="+14"/>
+        <source>At the end</source>
+        <translation>Na końcu</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Move “%1”</source>
+        <translation>Przenieś „%1”</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Destination</source>
+        <translation>Miejsce docelowe</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Position</source>
+        <translation>Pozycja</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Move</source>
+        <translation>Przenieś</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>The recorded time for “%1” will be lost.</source>
+        <translation>Zapisany czas dla „%1” zostanie utracony.</translation>
     </message>
 </context>
 <context>
     <name>AutoKeyEditorDialog</name>
     <message>
-        <location filename="../../qml/SettingsShortcutDialog.qml" line="+53"/>
+        <location filename="../../qml/Solin/SettingsShortcutDialog.qml" line="+53"/>
         <source>Automatic Shortcut</source>
         <translation>Automatyczny skrót</translation>
     </message>
@@ -321,6 +1164,22 @@
     <message>
         <source>Shortcut captured.</source>
         <translation type="vanished">Skrót przechwycony.</translation>
+    </message>
+    <message>
+        <source>Control Shortcut</source>
+        <translation>Skrót sterowania</translation>
+    </message>
+    <message>
+        <source>Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.</source>
+        <translation>Wybierz akcję Solin, a następnie naciśnij przycisk kontrolera, który ma ją uruchamiać. Możesz też kliknąć pole i nacisnąć klawisz.</translation>
+    </message>
+    <message>
+        <source>Action</source>
+        <translation>Akcja</translation>
+    </message>
+    <message>
+        <source>Press a controller button</source>
+        <translation>Naciśnij przycisk kontrolera</translation>
     </message>
 </context>
 <context>
@@ -968,7 +1827,7 @@
 <context>
     <name>ImageFramingThumbnail</name>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+1749"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+1749"/>
         <source>Ctrl + scroll to zoom · Drag to pan</source>
         <translation>Ctrl + przewijanie, aby powiększyć · Przeciągnij, aby przesunąć</translation>
     </message>
@@ -1049,7 +1908,7 @@
         <translation>Wczytywanie</translation>
     </message>
     <message>
-        <location filename="../../qml/JWMediaCatalogModal.qml" line="+40"/>
+        <location filename="../../qml/Solin/JWMediaCatalogModal.qml" line="+40"/>
         <source>All</source>
         <translation>Wszystkie</translation>
     </message>
@@ -1099,7 +1958,7 @@
         <translation>Nie znaleziono filmów</translation>
     </message>
     <message>
-        <location filename="../../qml/MediaPlacementOverlay.qml" line="+85"/>
+        <location filename="../../qml/Solin/MediaPlacementOverlay.qml" line="+85"/>
         <source>Where to add?</source>
         <translation>Gdzie dodać?</translation>
     </message>
@@ -1112,7 +1971,7 @@
 <context>
     <name>JWSongsBridge</name>
     <message>
-        <location filename="../../qml/JWSongsModal.qml" line="+145"/>
+        <location filename="../../qml/Solin/JWSongsModal.qml" line="+145"/>
         <source>Add video song</source>
         <translation>Dodaj pieśń wideo</translation>
     </message>
@@ -1644,6 +2503,10 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Could not switch profiles. Please try again.</source>
+        <translation>Nie udało się przełączyć profilu. Spróbuj ponownie.</translation>
+    </message>
+    <message>
         <location filename="../../main_window.py" line="+565"/>
         <location filename="../../controllers/main_window_nav.py" line="+11"/>
         <source>Solin</source>
@@ -1837,7 +2700,7 @@
 <context>
     <name>MediaCountdownPage</name>
     <message>
-        <location filename="../../qml/MediaCountdownPage.qml" line="+93"/>
+        <location filename="../../qml/Solin/MediaCountdownPage.qml" line="+93"/>
         <source>Tomorrow at %1</source>
         <translation>Jutro o %1</translation>
     </message>
@@ -2097,7 +2960,7 @@
 <context>
     <name>MediaDestinationDialog</name>
     <message>
-        <location filename="../../qml/MediaDestinationDialog.qml" line="+77"/>
+        <location filename="../../qml/Solin/MediaDestinationDialog.qml" line="+77"/>
         <source>Back</source>
         <translation>Wstecz</translation>
     </message>
@@ -2244,7 +3107,7 @@
     </message>
     <message>
         <location line="+9"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-1156"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-1156"/>
         <source>Try again</source>
         <translation>Spróbuj ponownie</translation>
     </message>
@@ -2254,15 +3117,20 @@
         <translation>Spróbuj ponownie</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+1383"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+1383"/>
         <source>Play</source>
         <translation>Odtwórz</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
+        <source>Unavailable — try again</source>
+        <translation>Niedostępne — spróbuj ponownie</translation>
     </message>
 </context>
 <context>
     <name>MediaDestinationNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/media_destination_controller.py" line="+60"/>
+        <location filename="../../ui/qml/media_destination_presenter.py" line="+63"/>
         <source>%n item(s) added to the meeting</source>
         <translation>
             <numerusform>Dodano %n element do zebrania</numerusform>
@@ -2271,22 +3139,22 @@
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+16"/>
         <source>Could not prepare this media.</source>
         <translation>Nie udało się przygotować tych multimediów.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This playlist is no longer available. Choose another one.</source>
         <translation>Ta playlista nie jest już dostępna. Wybierz inną.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Invalid meeting week.</source>
         <translation>Nieprawidłowy tydzień zebrania.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>This meeting is not available yet. Try loading the week again.</source>
         <translation>To zebranie nie jest jeszcze dostępne. Spróbuj ponownie wczytać tydzień.</translation>
     </message>
@@ -2296,7 +3164,7 @@
         <translation>Wybrane zebranie nie jest już dostępne.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>No media was available to add.</source>
         <translation>Nie było dostępnych multimediów do dodania.</translation>
     </message>
@@ -2622,7 +3490,7 @@ Solin będzie nadal próbował połączyć się ponownie od bieżącej pozycji.
 <context>
     <name>MediaTrimDialog</name>
     <message>
-        <location filename="../../qml/MediaTrimDialog.qml" line="+143"/>
+        <location filename="../../qml/Solin/MediaTrimDialog.qml" line="+143"/>
         <source>This media is not available for editing.</source>
         <translation>Tego pliku multimedialnego nie można edytować.</translation>
     </message>
@@ -2644,7 +3512,7 @@ Solin będzie nadal próbował połączyć się ponownie od bieżącej pozycji.
     </message>
     <message>
         <location line="+93"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+28"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+28"/>
         <source>Start and end times</source>
         <translation>Czas rozpoczęcia i zakończenia</translation>
     </message>
@@ -2715,7 +3583,7 @@ Solin będzie nadal próbował połączyć się ponownie od bieżącej pozycji.
 <context>
     <name>MeetingCanonicalRestore</name>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+142"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+142"/>
         <location filename="../../widgets/meetings/tree_controller.py" line="+249"/>
         <source>Restore official meeting content</source>
         <translation>Przywróć oficjalną treść zebrania</translation>
@@ -2733,55 +3601,9 @@ Ręcznie dodana treść, przycięcia, kadrowanie i stan rozwinięcia zostaną za
 <context>
     <name>MeetingDestinationSession</name>
     <message>
-        <location filename="../../widgets/meetings/destinations.py" line="+73"/>
+        <location filename="../../ui/qml/media_destination_presenter.py"/>
         <source>No media could be added.</source>
         <translation>Nie udało się dodać żadnych multimediów.</translation>
-    </message>
-</context>
-<context>
-    <name>MeetingPartRow</name>
-    <message>
-        <location filename="../../qml/MeetingPartRow.qml" line="+127"/>
-        <source>Started %1</source>
-        <translation>Rozpoczęto %1</translation>
-    </message>
-    <message>
-        <location line="+21"/>
-        <source>−1 min</source>
-        <translation>−1 min</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>+1 min</source>
-        <translation>+1 min</translation>
-    </message>
-    <message>
-        <location line="+34"/>
-        <source>duration</source>
-        <translation>czas trwania</translation>
-    </message>
-    <message>
-        <location line="+24"/>
-        <source>Stop</source>
-        <translation>Zatrzymaj</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Reset</source>
-        <translation>Resetuj</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Start</source>
-        <translation>Start</translation>
-    </message>
-    <message>
-        <source>−1 s</source>
-        <translation>−1 s</translation>
-    </message>
-    <message>
-        <source>+1 s</source>
-        <translation>+1 s</translation>
     </message>
 </context>
 <context>
@@ -3025,6 +3847,28 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
         <location line="+264"/>
         <source>Loading…</source>
         <translation>Ładowanie…</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingTreeStorage</name>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Unknown storage error.</source>
+        <translation>Nieznany błąd zapisu.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Could not save meeting changes.
+Free up disk space or check permissions, then try again.
+%1</source>
+        <translation>Nie udało się zapisać zmian w zebraniu.
+Zwolnij miejsce na dysku lub sprawdź uprawnienia i spróbuj ponownie.
+%1</translation>
+    </message>
+    <message>
+        <location filename="../../ui/media_insertion_feedback.py"/>
+        <source>Meeting changes not saved</source>
+        <translation>Nie zapisano zmian w zebraniu</translation>
     </message>
 </context>
 <context>
@@ -3416,7 +4260,7 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
 <context>
     <name>OnboardingView</name>
     <message>
-        <location filename="../../qml/OnboardingView.qml" line="+96"/>
+        <location filename="../../qml/Solin/OnboardingView.qml" line="+96"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
@@ -3543,12 +4387,12 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
     <message>
         <location line="+1"/>
         <source>Choose one option, both, or set them up later.</source>
-        <translation>Wybierz jedną opcję, obie albo skonfiguruj je później.</translation>
+        <translation type="vanished">Wybierz jedną opcję, obie albo skonfiguruj je później.</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Control scenes and cameras from Solin.</source>
-        <translation>Steruj scenami i kamerami z Solin.</translation>
+        <translation type="vanished">Steruj scenami i kamerami z Solin.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -3563,67 +4407,67 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
     <message>
         <location line="+27"/>
         <source>Connect OBS Studio</source>
-        <translation>Połącz z OBS Studio</translation>
+        <translation type="vanished">Połącz z OBS Studio</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Use OBS scenes and cameras from Solin. Automatic switching is optional.</source>
-        <translation>Używaj scen i kamer OBS z Solin. Automatyczne przełączanie jest opcjonalne.</translation>
+        <translation type="vanished">Używaj scen i kamer OBS z Solin. Automatyczne przełączanie jest opcjonalne.</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>WebSocket port</source>
-        <translation>Port WebSocket</translation>
+        <translation type="vanished">Port WebSocket</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Password (optional)</source>
-        <translation>Hasło (opcjonalnie)</translation>
+        <translation type="vanished">Hasło (opcjonalnie)</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Connecting…</source>
-        <translation>Łączenie…</translation>
+        <translation type="vanished">Łączenie…</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Connect</source>
-        <translation>Połącz</translation>
+        <translation type="vanished">Połącz</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Need help setting up OBS?</source>
-        <translation>Potrzebujesz pomocy z konfiguracją OBS?</translation>
+        <translation type="vanished">Potrzebujesz pomocy z konfiguracją OBS?</translation>
     </message>
     <message>
         <location line="+29"/>
         <source>Automatic scene switching</source>
-        <translation>Automatyczne przełączanie scen</translation>
+        <translation type="vanished">Automatyczne przełączanie scen</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Solin switches scenes while media is projected.</source>
-        <translation>Solin przełącza sceny podczas prezentowania multimediów.</translation>
+        <translation type="vanished">Solin przełącza sceny podczas prezentowania multimediów.</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Manual scene and camera controls remain available.</source>
-        <translation>Ręczne sterowanie scenami i kamerami pozostaje dostępne.</translation>
+        <translation type="vanished">Ręczne sterowanie scenami i kamerami pozostaje dostępne.</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>Default scene</source>
-        <translation>Scena domyślna</translation>
+        <translation type="vanished">Scena domyślna</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Media scene</source>
-        <translation>Scena multimediów</translation>
+        <translation type="vanished">Scena multimediów</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Set up OBS later</source>
-        <translation>Skonfiguruj OBS później</translation>
+        <translation type="vanished">Skonfiguruj OBS później</translation>
     </message>
     <message>
         <location line="+16"/>
@@ -3721,12 +4565,12 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
     <message>
         <location line="-7"/>
         <source>Connected · automatic scene switching</source>
-        <translation>Połączono · automatyczne przełączanie scen</translation>
+        <translation type="vanished">Połączono · automatyczne przełączanie scen</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Connected · manual controls</source>
-        <translation>Połączono · sterowanie ręczne</translation>
+        <translation type="vanished">Połączono · sterowanie ręczne</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -3741,7 +4585,7 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
     <message>
         <location line="+327"/>
         <source>Choose a scene</source>
-        <translation>Wybierz scenę</translation>
+        <translation type="vanished">Wybierz scenę</translation>
     </message>
     <message>
         <location line="+303"/>
@@ -3764,7 +4608,7 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
         <translation type="vanished">Dni i godziny zebrań pochodzą z jw.org.</translation>
     </message>
     <message>
-        <location filename="../../qml/OnboardingView.qml" line="+64"/>
+        <location filename="../../qml/Solin/OnboardingView.qml" line="+64"/>
         <source>Remove congregation</source>
         <translation>Usuń zbór</translation>
     </message>
@@ -3776,7 +4620,7 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
     <message>
         <location filename="../../ui/qml/onboarding.py" line="+259"/>
         <source>Enter a port between 1 and 65535.</source>
-        <translation>Wpisz port z zakresu od 1 do 65535.</translation>
+        <translation type="vanished">Wpisz port z zakresu od 1 do 65535.</translation>
     </message>
     <message>
         <location line="+47"/>
@@ -3791,17 +4635,17 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
     <message>
         <location line="+3"/>
         <source>Connect to OBS or choose Set up later.</source>
-        <translation>Połącz z OBS albo wybierz Skonfiguruj później.</translation>
+        <translation type="vanished">Połącz z OBS albo wybierz Skonfiguruj później.</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Choose both OBS scenes.</source>
-        <translation>Wybierz obie sceny OBS.</translation>
+        <translation type="vanished">Wybierz obie sceny OBS.</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Choose two different OBS scenes.</source>
-        <translation>Wybierz dwie różne sceny OBS.</translation>
+        <translation type="vanished">Wybierz dwie różne sceny OBS.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -3858,11 +4702,42 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
         <source>Install xdotool to use automatic sharing.</source>
         <translation>Zainstaluj xdotool, aby używać automatycznego udostępniania.</translation>
     </message>
+    <message>
+        <source>Solin Scenes is included. Automatic Zoom sharing is optional.</source>
+        <translation>Sceny Solin są dostępne w aplikacji. Automatyczne udostępnianie ekranu w Zoom jest opcjonalne.</translation>
+    </message>
+    <message>
+        <source>Solin Scenes</source>
+        <translation>Sceny Solin</translation>
+    </message>
+    <message>
+        <source>Combine cameras and media into scenes for your meetings.</source>
+        <translation>Łącz kamery i multimedia w sceny na potrzeby zebrań.</translation>
+    </message>
+    <message>
+        <source>After creating your profile, open the Scenes tab to configure cameras, sources, and PTZ.</source>
+        <translation>Po utworzeniu profilu otwórz kartę Sceny, aby skonfigurować kamery, źródła i PTZ.</translation>
+    </message>
+    <message>
+        <source>For most setups, Solin Scenes with %1 is enough.</source>
+        <translation>W większości konfiguracji wystarczą Sceny Solin z %1.</translation>
+    </message>
+    <message>
+        <source>Included · configure cameras in Scenes</source>
+        <translation>W zestawie · skonfiguruj kamery w karcie Sceny</translation>
+    </message>
+    <message>
+        <source>Install and enable the OBS virtual camera extension to use it.</source>
+        <translation>Zainstaluj i włącz rozszerzenie kamery wirtualnej OBS, aby z niej korzystać.</translation>
+    </message>
+    <message>
+        <source>Requires v4l2loopback on Linux; the camera name may vary with its configuration.</source>
+        <translation>Wymaga v4l2loopback w systemie Linux; nazwa kamery może się różnić w zależności od konfiguracji.</translation>
+    </message>
 </context>
 <context>
     <name>OpenMediaNotifications</name>
     <message numerus="yes">
-        <location filename="../../controllers/open_media_controller.py" line="+53"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}: dodano %n element</numerusform>
@@ -3871,12 +4746,12 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
         </translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location filename="../../ui/open_media.py" line="+36"/>
         <source>Unsupported file</source>
         <translation>Nieobsługiwany plik</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+35"/>
         <source>File format not supported. Use videos (mp4, mkv, mov…) or images (jpg, png, webp…).
 
 {files}</source>
@@ -3885,92 +4760,48 @@ Folder i jego widoczne pliki zostaną zachowane.</translation>
 {files}</translation>
     </message>
     <message>
-        <location line="+5"/>
         <source>No media found</source>
         <translation>Nie znaleziono multimediów</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>No media items found in {name}.</source>
         <translation>Nie znaleziono multimediów w {name}.</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Error opening .jwpub</source>
         <translation>Błąd otwierania pliku .jwpub</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Nie udało się otworzyć {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Invalid or corrupted .jwlplaylist file:
 {name}</source>
         <translation>Nieprawidłowy lub uszkodzony plik .jwlplaylist:
 {name}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Could not read {name}.
 {error}</source>
         <translation>Nie udało się odczytać {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Error opening PDF</source>
         <translation>Błąd otwierania pliku PDF</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
         <source>Could not convert PDF.
 {error}</source>
         <translation>Nie udało się przekonwertować pliku PDF.
 {error}</translation>
-    </message>
-</context>
-<context>
-    <name>PlaylistCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">element</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">elementy</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+165"/>
-        <source>Rename</source>
-        <translation>Zmień nazwę</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Export</source>
-        <translation>Eksportuj</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Playlista Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Playlista JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Eksportuj .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Delete</source>
-        <translation>Usuń</translation>
     </message>
 </context>
 <context>
@@ -4296,16 +5127,6 @@ Zatrzymaj prezentację i spróbuj ponownie.</translation>
         <source>Rename media</source>
         <translation>Zmień nazwę multimediów</translation>
     </message>
-    <message>
-        <location filename="../../widgets/meetings/tree_controller.py" line="+8"/>
-        <source>Cannot delete section</source>
-        <translation>Nie można usunąć sekcji</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Move or delete the manually added subsections and markers first.</source>
-        <translation>Najpierw przenieś lub usuń ręcznie dodane podsekcje i znaczniki.</translation>
-    </message>
 </context>
 <context>
     <name>PlaylistImportNotifications</name>
@@ -4609,6 +5430,26 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <source>Create an empty folder in the linked folder</source>
         <translation>Utwórz pusty folder w połączonym folderze</translation>
     </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="179"/>
+        <source>Rename</source>
+        <translation>Zmień nazwę</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="183"/>
+        <source>Export</source>
+        <translation>Eksportuj</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogView.qml" line="200"/>
+        <source>Delete</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/PlaylistCatalogCard.qml" line="153"/>
+        <source>More options</source>
+        <translation>Więcej opcji</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistPanel</name>
@@ -4687,6 +5528,19 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <translation>Zamknij</translation>
     </message>
     <message>
+        <location filename="../../controllers/playlist_transfer_controller.py" line="30"/>
+        <source>Could not save the playlist file.
+{save_error}
+
+Could not restore the previous playlist file.
+{rollback_error}</source>
+        <translation>Nie udało się zapisać pliku playlisty.
+{save_error}
+
+Nie udało się przywrócić poprzedniego pliku playlisty.
+{rollback_error}</translation>
+    </message>
+    <message>
         <source>Opening playlist…</source>
         <translation>Otwieranie playlisty…</translation>
     </message>
@@ -4694,13 +5548,13 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
 <context>
     <name>PlaylistTransferDialog</name>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+131"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-64"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+131"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-64"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+12"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+12"/>
         <source>Retry</source>
         <translation>Spróbuj ponownie</translation>
     </message>
@@ -4840,7 +5694,7 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
 <context>
     <name>PlaylistTreeView</name>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+66"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+66"/>
         <source>Rename</source>
         <translation>Zmień nazwę</translation>
     </message>
@@ -5192,6 +6046,17 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
     </message>
 </context>
 <context>
+    <name>ProfileSelector</name>
+    <message>
+        <source>Sign out of profile</source>
+        <translation>Wyloguj się z profilu</translation>
+    </message>
+    <message>
+        <source>Current profile</source>
+        <translation>Bieżący profil</translation>
+    </message>
+</context>
+<context>
     <name>ProfileSwitchOverlay</name>
     <message>
         <location filename="../../ui/profile_switch_overlay.py" line="+343"/>
@@ -5469,6 +6334,15 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <source>Solin scenes · engine unavailable</source>
         <translation>Sceny Solin · silnik niedostępny</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../widgets/quick_access_toolbar.py" line="681"/>
+        <source>Remote control · %n fullscreen viewer(s)</source>
+        <translation>
+            <numerusform>Zdalne sterowanie · %n ekran pełnoekranowy</numerusform>
+            <numerusform>Zdalne sterowanie · %n ekrany pełnoekranowe</numerusform>
+            <numerusform>Zdalne sterowanie · %n ekranów pełnoekranowych</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>QuickToolbarBridge</name>
@@ -5565,6 +6439,26 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <location line="-9"/>
         <source>Secure remote control is running. Certificate renewal will retry automatically.</source>
         <translation>Bezpieczne zdalne sterowanie jest uruchomione. Ponowienie odnowienia certyfikatu nastąpi automatycznie.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="245"/>
+        <source>Save Media credentials to start Media remote control.</source>
+        <translation>Zapisz dane uwierzytelniające Multimediów, aby uruchomić zdalne sterowanie multimediami.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="248"/>
+        <source>Save Timer credentials to start Timer remote control.</source>
+        <translation>Zapisz dane uwierzytelniające Minutnika, aby uruchomić zdalne sterowanie minutnikiem.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="252"/>
+        <source>Enable Media or Timer remote control to start accepting connections.</source>
+        <translation>Włącz zdalne sterowanie Multimediami lub Minutnikiem, aby przyjmować połączenia.</translation>
+    </message>
+    <message>
+        <location filename="../../controllers/remote_control_controller.py" line="323"/>
+        <source>Timer remote control is running. Preparing the media catalog…</source>
+        <translation>Zdalne sterowanie minutnikiem jest uruchomione. Przygotowywanie katalogu multimediów…</translation>
     </message>
 </context>
 <context>
@@ -5669,95 +6563,64 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
 <context>
     <name>RemoteControlSetupDialog</name>
     <message>
-        <source>Set up a device</source>
-        <translation type="vanished">Skonfiguruj urządzenie</translation>
-    </message>
-    <message>
-        <location filename="../../qml/SettingsRemoteSetup.qml" line="+43"/>
-        <source>Set up Solin Remote</source>
-        <translation>Skonfiguruj Solin Remote</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="31"/>
         <source>Scan once to open the secure setup on your phone or tablet.</source>
         <translation>Zeskanuj kod, aby otworzyć bezpieczną konfigurację na telefonie lub tablecie.</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <source>Generating QR code…</source>
-        <translation>Generowanie kodu QR…</translation>
-    </message>
-    <message>
-        <location line="-5"/>
-        <location line="+21"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="32"/>
         <source>1  Scan the QR code</source>
         <translation>1  Zeskanuj kod QR</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="34"/>
         <source>Keep Solin open and connect both devices to the same local network. The guide explains the certificate and app installation.</source>
         <translation>Pozostaw otwartą aplikację Solin i połącz oba urządzenia z tą samą siecią lokalną. W przewodniku wyjaśniono sposób instalacji certyfikatu i aplikacji.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <location line="+6"/>
-        <source>Copy setup address</source>
-        <translation>Skopiuj adres konfiguracji</translation>
-    </message>
-    <message>
-        <location line="+7"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="44"/>
         <source>On the first opening, the browser may show a privacy warning. Confirm that the local address matches, choose Advanced or Show Details, and continue only to this address. The warning disappears after the certificate is trusted.</source>
         <translation>Przy pierwszym otwarciu przeglądarka może wyświetlić ostrzeżenie o prywatności. Sprawdź, czy adres lokalny się zgadza, wybierz opcję Zaawansowane lub Pokaż szczegóły, a następnie przejdź pod ten adres. Ostrzeżenie zniknie po zaufaniu certyfikatowi.</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <location line="+12"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="60"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="72"/>
         <source>VERIFICATION CODE</source>
         <translation>KOD WERYFIKACYJNY</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="76"/>
         <source>Compare this code on the device before installing the certificate.</source>
         <translation>Przed zainstalowaniem certyfikatu porównaj ten kod na urządzeniu.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+15"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="86"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="101"/>
         <source>Show full SHA-256 fingerprint</source>
         <translation>Pokaż pełny odcisk palca SHA-256</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="132"/>
         <source>Save certificate…</source>
         <translation>Zapisz certyfikat…</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/SettingsRemoteAddressDialog.qml" line="142"/>
         <source>Done</source>
         <translation>Gotowe</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="+182"/>
-        <location line="+179"/>
-        <source>Could not generate the QR code. Copy the address instead.</source>
-        <translation>Nie udało się wygenerować kodu QR. Zamiast tego skopiuj adres.</translation>
-    </message>
-    <message>
-        <location line="+40"/>
+        <location filename="../../ui/qml/settings/remote.py" line="711"/>
         <source>Save Solin certificate</source>
         <translation>Zapisz certyfikat Solin</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../../ui/qml/settings/remote.py" line="713"/>
         <source>Certificate files (*.cer)</source>
         <translation>Pliki certyfikatów (*.cer)</translation>
     </message>
     <message>
-        <source>Could not save certificate</source>
-        <translation type="vanished">Nie udało się zapisać certyfikatu</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location filename="../../ui/qml/settings/remote.py" line="294"/>
         <source>Choose another location and try again.</source>
         <translation>Wybierz inną lokalizację i spróbuj ponownie.</translation>
     </message>
@@ -5833,6 +6696,59 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <location line="+35"/>
         <source>Disconnecting…</source>
         <translation>Rozłączanie…</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="561"/>
+        <source>Media and Timer active on local network</source>
+        <translation>Multimedia i Minutnik aktywne w sieci lokalnej</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="563"/>
+        <source>Media active on local network</source>
+        <translation>Multimedia aktywne w sieci lokalnej</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="565"/>
+        <source>Timer active on local network</source>
+        <translation>Minutnik aktywny w sieci lokalnej</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="637"/>
+        <source>No signed-in Timer controllers</source>
+        <translation>Brak zalogowanych kontrolerów Minutnika</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="639"/>
+        <source>No signed-in Media devices</source>
+        <translation>Brak zalogowanych urządzeń Multimediów</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="656"/>
+        <source>Timer</source>
+        <translation>Minutnik</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="656"/>
+        <source>Media</source>
+        <translation>Multimedia</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../widgets/remote_sessions_popup.py" line="666"/>
+        <source>%n fullscreen viewer(s)</source>
+        <translation>
+            <numerusform>%n widok pełnoekranowy</numerusform>
+            <numerusform>%n widoki pełnoekranowe</numerusform>
+            <numerusform>%n widoków pełnoekranowych</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../widgets/remote_sessions_popup.py" line="672"/>
+        <source>%n signed-in device(s)</source>
+        <translation>
+            <numerusform>%n zalogowane urządzenie</numerusform>
+            <numerusform>%n zalogowane urządzenia</numerusform>
+            <numerusform>%n zalogowanych urządzeń</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -6337,6 +7253,10 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <translation>Przejście przez czerń</translation>
     </message>
     <message>
+        <source>Merge</source>
+        <translation>Scal</translation>
+    </message>
+    <message>
         <location line="+23"/>
         <source>Unlock the source to frame it.</source>
         <translation>Odblokuj źródło, aby je wykadrować.</translation>
@@ -6547,7 +7467,7 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
 <context>
     <name>ScenesEditorView</name>
     <message>
-        <location filename="../../qml/ScenesCameraDialog.qml" line="+165"/>
+        <location filename="../../qml/Solin/ScenesCameraDialog.qml" line="+165"/>
         <source>Edit camera</source>
         <translation>Edytuj kamerę</translation>
     </message>
@@ -6558,14 +7478,14 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
     </message>
     <message>
         <location line="+22"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="+275"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="+275"/>
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="+10"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+1783"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="+10"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+1783"/>
         <source>Name</source>
         <translation>Nazwa</translation>
     </message>
@@ -6688,12 +7608,12 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
     </message>
     <message>
         <location line="+17"/>
-        <location filename="../../qml/ScenesCanvas.qml" line="+694"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="+33"/>
+        <location filename="../../qml/Solin/ScenesCanvas.qml" line="+694"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="+33"/>
         <location line="+65"/>
         <location line="+29"/>
-        <location filename="../../qml/ScenesTransformDialog.qml" line="+94"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-1047"/>
+        <location filename="../../qml/Solin/ScenesTransformDialog.qml" line="+94"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-1047"/>
         <location line="+449"/>
         <location line="+89"/>
         <location line="+68"/>
@@ -6703,22 +7623,22 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="-93"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="-93"/>
         <location line="+65"/>
-        <location filename="../../qml/ScenesTransformDialog.qml" line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-574"/>
+        <location filename="../../qml/Solin/ScenesTransformDialog.qml" line="+1"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-574"/>
         <location line="+13"/>
         <source>Save</source>
         <translation>Zapisz</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesCanvas.qml" line="-529"/>
+        <location filename="../../qml/Solin/ScenesCanvas.qml" line="-529"/>
         <source>Waiting for the first frame</source>
         <translation>Oczekiwanie na pierwszą klatkę</translation>
     </message>
     <message>
         <location line="+515"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-188"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-188"/>
         <source>Frame…</source>
         <translation>Kadruj…</translation>
     </message>
@@ -6743,7 +7663,7 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <translation>Zastosuj kadrowanie (Enter)</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesPtzInspector.qml" line="-303"/>
+        <location filename="../../qml/Solin/ScenesPtzInspector.qml" line="-303"/>
         <source>Back to sources</source>
         <translation>Powrót do źródeł</translation>
     </message>
@@ -6861,7 +7781,7 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../../qml/ScenesPtzPopup.qml" line="+185"/>
+        <location filename="../../qml/Solin/ScenesPtzPopup.qml" line="+185"/>
         <source>Zoom</source>
         <translation>Zoom</translation>
     </message>
@@ -6922,7 +7842,7 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
     </message>
     <message>
         <location line="+7"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+236"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+236"/>
         <location line="+68"/>
         <source>Delete</source>
         <translation>Usuń</translation>
@@ -6933,7 +7853,7 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <translation>Dodaj</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesPtzPopup.qml" line="-97"/>
+        <location filename="../../qml/Solin/ScenesPtzPopup.qml" line="-97"/>
         <source>PTZ controls are unavailable for this Solin installation.</source>
         <translation>Sterowanie PTZ jest niedostępne w tej instalacji Solin.</translation>
     </message>
@@ -6998,8 +7918,8 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <translation>Ustawianie kamery…</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesScenePanel.qml" line="+172"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-1193"/>
+        <location filename="../../qml/Solin/ScenesScenePanel.qml" line="+172"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-1193"/>
         <location line="+313"/>
         <location line="+102"/>
         <source>Scenes</source>
@@ -7011,8 +7931,8 @@ Bieżący układ i pliki zostaną zachowane. Oczekujące zmiany z poprzedniej sy
         <translation>Scena</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesSourcePanel.qml" line="+159"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-84"/>
+        <location filename="../../qml/Solin/ScenesSourcePanel.qml" line="+159"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-84"/>
         <location line="+86"/>
         <source>Sources</source>
         <translation>Źródła</translation>
@@ -7065,7 +7985,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Sterowanie PTZ</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesTransformDialog.qml" line="-33"/>
+        <location filename="../../qml/Solin/ScenesTransformDialog.qml" line="-33"/>
         <source>Precise transform</source>
         <translation>Precyzyjne przekształcenie</translation>
     </message>
@@ -7105,7 +8025,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Obrót</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-426"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-426"/>
         <source>Open scenes</source>
         <translation>Otwórz sceny</translation>
     </message>
@@ -7196,6 +8116,14 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Przejście przez czerń</translation>
     </message>
     <message>
+        <source>Merge</source>
+        <translation>Scal</translation>
+    </message>
+    <message>
+        <source>Move shared sources, fade the rest</source>
+        <translation>Przesuń wspólne źródła, resztę płynnie wyłaniaj i wygaszaj</translation>
+    </message>
+    <message>
         <location line="-150"/>
         <source>Fade out, then fade in</source>
         <translation>Wygaś do czerni i rozjaśnij</translation>
@@ -7212,14 +8140,14 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>ms</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesCanvas.qml" line="-3"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-436"/>
+        <location filename="../../qml/Solin/ScenesCanvas.qml" line="-3"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-436"/>
         <location line="+449"/>
         <source>Apply</source>
         <translation>Zastosuj</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-404"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-404"/>
         <source>Rename…</source>
         <translation>Zmień nazwę…</translation>
     </message>
@@ -7482,19 +8410,19 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Wyjście · %1</translation>
     </message>
     <message>
-        <location filename="../../qml/ScenesRecordingPopover.qml" line="+112"/>
+        <location filename="../../qml/Solin/ScenesRecordingPopover.qml" line="+112"/>
         <source>Recording</source>
         <translation>Nagrywanie</translation>
     </message>
     <message>
         <location line="+58"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-166"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-166"/>
         <source>Record</source>
         <translation>Nagraj</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-61"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-61"/>
         <source>Stop recording</source>
         <translation>Zatrzymaj nagrywanie</translation>
     </message>
@@ -7505,19 +8433,19 @@ Dodaj treść, kamerę lub inną scenę.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+58"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+58"/>
         <source>Starting…</source>
         <translation>Uruchamianie…</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="+1"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="+1"/>
         <source>Finishing…</source>
         <translation>Kończenie…</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/ScenesWorkspace.qml" line="-55"/>
+        <location filename="../../qml/Solin/ScenesWorkspace.qml" line="-55"/>
         <source>Start recording</source>
         <translation>Rozpocznij nagrywanie</translation>
     </message>
@@ -7535,8 +8463,8 @@ Dodaj treść, kamerę lub inną scenę.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Includes sounds from every app using the selected output.</source>
-        <translation>Obejmuje dźwięki ze wszystkich aplikacji korzystających z wybranego wyjścia.</translation>
+        <source>Includes sound from Solin and other apps.</source>
+        <translation>Obejmuje dźwięk z Solin i innych aplikacji.</translation>
     </message>
     <message>
         <location line="+11"/>
@@ -7911,7 +8839,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
 <context>
     <name>SettingsWidget</name>
     <message>
-        <location filename="../../qml/SettingsView.qml" line="+115"/>
+        <location filename="../../qml/Solin/SettingsView.qml" line="+115"/>
         <source>Settings</source>
         <translation>Ustawienia</translation>
     </message>
@@ -7922,7 +8850,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
     </message>
     <message>
         <source>Media</source>
-        <translation type="vanished">Multimedia</translation>
+        <translation>Multimedia</translation>
     </message>
     <message>
         <location line="+20"/>
@@ -8046,7 +8974,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Folder synchronizacji (Dropbox, OneDrive itp.) wyświetlany jako playlisty.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="+264"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="+264"/>
         <source>Choose…</source>
         <translation>Wybierz…</translation>
     </message>
@@ -8144,7 +9072,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation type="vanished">Utwórz jeden lub więcej skrótów dla zdarzeń rozpoczęcia, zakończenia, wstrzymania i wznowienia.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="+68"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="+68"/>
         <source>No shortcuts configured.</source>
         <translation>Nie skonfigurowano żadnych skrótów.</translation>
     </message>
@@ -8154,7 +9082,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Dodaj skrót</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="-7"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="-7"/>
         <source>Edit</source>
         <translation>Edytuj</translation>
     </message>
@@ -8253,7 +9181,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Zapisz zmiany</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsPage.qml" line="+184"/>
+        <location filename="../../qml/Solin/SettingsPage.qml" line="+184"/>
         <source>Audio &amp; Video app for Kingdom Hall meetings.</source>
         <translation>Aplikacja audio i wideo na zebrania w Sali Królestwa.</translation>
     </message>
@@ -8273,13 +9201,13 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Ta aplikacja jest niezależna i nie jest powiązana ani zatwierdzona przez Towarzystwo Strażnica — Biblia i Traktaty, ani żadną z jego organizacji.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsSectionHeader.qml" line="+28"/>
+        <location filename="../../qml/Solin/SettingsSectionHeader.qml" line="+28"/>
         <location line="+35"/>
         <source>Back to sections</source>
         <translation>Powrót do sekcji</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsView.qml" line="+15"/>
+        <location filename="../../qml/Solin/SettingsView.qml" line="+15"/>
         <source>Search settings</source>
         <translation>Ustawienia wyszukiwania</translation>
     </message>
@@ -8561,7 +9489,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Pobrane</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="-134"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="-134"/>
         <source>Select…</source>
         <translation>Wybierz…</translation>
     </message>
@@ -8581,13 +9509,13 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location filename="../../qml/AppTextField.qml" line="+67"/>
+        <location filename="../../qml/Solin/AppTextField.qml" line="+67"/>
         <location filename="../../ui/qml/settings/catalogue.py" line="+4"/>
         <source>Clear</source>
         <translation>Wyczyść</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsClockPicker.qml" line="+45"/>
+        <location filename="../../qml/Solin/SettingsClockPicker.qml" line="+45"/>
         <source>Choose hour</source>
         <translation>Wybierz godzinę</translation>
     </message>
@@ -8607,7 +9535,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Minuta %1</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsCongregationDialog.qml" line="+31"/>
+        <location filename="../../qml/Solin/SettingsCongregationDialog.qml" line="+31"/>
         <location filename="../../ui/qml/settings/catalogue.py" line="+8"/>
         <source>Fill in from jw.org</source>
         <translation>Wypełnij z jw.org</translation>
@@ -8619,18 +9547,18 @@ Dodaj treść, kamerę lub inną scenę.</translation>
     </message>
     <message>
         <location line="+86"/>
-        <location filename="../../qml/SettingsRemoteSetup.qml" line="-201"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="64"/>
         <source>Close</source>
         <translation>Zamknij</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsRow.qml" line="-88"/>
-        <location filename="../../qml/SettingsSelectionDialog.qml" line="+30"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="-88"/>
+        <location filename="../../qml/Solin/SettingsSelectionDialog.qml" line="+30"/>
         <source>Search…</source>
         <translation>Szukaj…</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsSelectionDialog.qml" line="+8"/>
+        <location filename="../../qml/Solin/SettingsSelectionDialog.qml" line="+8"/>
         <source>HH:mm</source>
         <translation>GG: mm</translation>
     </message>
@@ -8641,20 +9569,20 @@ Dodaj treść, kamerę lub inną scenę.</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location filename="../../qml/SettingsTimeDialog.qml" line="+58"/>
+        <location filename="../../qml/Solin/SettingsTimeDialog.qml" line="+58"/>
         <source>Apply</source>
         <translation>Zastosuj</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../qml/SettingsTimeDialog.qml" line="-2"/>
+        <location filename="../../qml/Solin/SettingsTimeDialog.qml" line="-2"/>
         <location filename="../../ui/qml/settings/catalogue.py" line="+37"/>
         <location line="+52"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsShortcutDialog.qml" line="-144"/>
+        <location filename="../../qml/Solin/SettingsShortcutDialog.qml" line="-144"/>
         <source>Share Hotkey</source>
         <translation>Skrót udostępniania</translation>
     </message>
@@ -8779,7 +9707,8 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Zapisano</translation>
     </message>
     <message>
-        <location filename="../../ui/qml/settings/remote.py" line="-23"/>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="202"/>
+        <location filename="../../qml/Solin/SettingsRow.qml" line="225"/>
         <source>Copied</source>
         <translation>Skopiowano</translation>
     </message>
@@ -8805,7 +9734,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
     </message>
     <message>
         <location filename="../../ui/qml/settings/catalogue.py" line="175"/>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="157"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="157"/>
         <source>Release notes</source>
         <translation>Informacje o wydaniu</translation>
     </message>
@@ -8815,45 +9744,45 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Pokaż informacje o wydaniach beta</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="73"/>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="107"/>
-        <location filename="../../qml/SettingsPage.qml" line="164"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="73"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="107"/>
+        <location filename="../../qml/Solin/SettingsPage.qml" line="164"/>
         <source>Beta</source>
         <translation>Beta</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="74"/>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="108"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="74"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="108"/>
         <source>Installed</source>
         <translation>Zainstalowana</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="75"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="75"/>
         <source>Collapse</source>
         <translation>Zwiń</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="75"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="75"/>
         <source>Expand</source>
         <translation>Rozwiń</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="177"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="177"/>
         <source>Loading release notes…</source>
         <translation>Wczytywanie informacji o wydaniu…</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="188"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="188"/>
         <source>No release notes available.</source>
         <translation>Brak informacji o wydaniu.</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="207"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="207"/>
         <source>Try again</source>
         <translation>Spróbuj ponownie</translation>
     </message>
     <message>
-        <location filename="../../qml/SettingsReleaseHistory.qml" line="214"/>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="214"/>
         <source>Load 5 more</source>
         <translation>Wczytaj kolejne 5</translation>
     </message>
@@ -8866,6 +9795,170 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <location filename="../../ui/qml/settings/catalogue.py"/>
         <source>Sends keyboard shortcuts when selected app events occur.</source>
         <translation>Wysyła skróty klawiszowe po wystąpieniu wybranych zdarzeń w aplikacji.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="217"/>
+        <source>Requires {system} {minimum} or later.</source>
+        <translation>Wymaga {system} {minimum} lub nowszej wersji.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="208"/>
+        <source>Requires {system} {minimum} or later; detected {current}.</source>
+        <translation>Wymaga {system} {minimum} lub nowszej wersji; wykryta wersja: {current}.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="212"/>
+        <source>Requires {system} {minimum} or later. Your version could not be detected; check before updating.</source>
+        <translation>Wymaga {system} {minimum} lub nowszej wersji. Nie udało się wykryć używanej wersji; sprawdź ją przed aktualizacją.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/about.py" line="202"/>
+        <source>No download is available for this system.</source>
+        <translation>Brak pliku do pobrania dla tego systemu.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/SettingsReleaseHistory.qml" line="226"/>
+        <source>Open download page</source>
+        <translation>Otwórz stronę pobierania</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="157"/>
+        <source>Install the certificate to add remote controls as apps without browser warnings.</source>
+        <translation>Zainstaluj certyfikat, aby dodać zdalne sterowanie jako aplikacje bez ostrzeżeń przeglądarki.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="160"/>
+        <source>Browse meetings and playlists and control media projection remotely.</source>
+        <translation>Przeglądaj zebrania i playlisty oraz zdalnie steruj projekcją multimediów.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="171"/>
+        <source>Timer</source>
+        <translation>Minutnik</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/catalogue.py" line="172"/>
+        <source>View the meeting timer in fullscreen without signing in, or sign in to control parts.</source>
+        <translation>Wyświetlaj minutnik zebrania na pełnym ekranie bez logowania lub zaloguj się, aby sterować punktami.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="145"/>
+        <source>Select a private network before enabling remote control.</source>
+        <translation>Wybierz sieć prywatną przed włączeniem zdalnego sterowania.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="165"/>
+        <source>Enable Remote control first.</source>
+        <translation>Najpierw włącz Zdalne sterowanie.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="173"/>
+        <source>Save Media credentials before enabling Media remote control.</source>
+        <translation>Zapisz dane uwierzytelniające Multimediów przed włączeniem ich zdalnego sterowania.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="197"/>
+        <source>Save Timer credentials before enabling Timer remote control.</source>
+        <translation>Zapisz dane uwierzytelniające Minutnika przed włączeniem jego zdalnego sterowania.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="311"/>
+        <source>Enable Media or Timer remote control to start accepting connections.</source>
+        <translation>Włącz zdalne sterowanie Multimediami lub Minutnikiem, aby przyjmować połączenia.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="394"/>
+        <source>Optional (fullscreen view only)</source>
+        <translation>Opcjonalne (tylko widok pełnoekranowy)</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="156"/>
+        <source>Generating QR code…</source>
+        <translation>Generowanie kodu QR…</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/settings/remote.py" line="654"/>
+        <source>Could not generate the QR code. Copy the address instead.</source>
+        <translation>Nie udało się wygenerować kodu QR. Zamiast tego skopiuj adres.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/AddressQrDialog.qml" line="151"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="165"/>
+        <location filename="../../ui/qml/settings/catalogue.py" line="181"/>
+        <source>QR code</source>
+        <translation>Kod QR</translation>
+    </message>
+    <message>
+        <source>Control Shortcuts</source>
+        <translation>Skróty sterowania</translation>
+    </message>
+    <message>
+        <source>Run Solin actions with a game controller or keyboard shortcuts.</source>
+        <translation>Uruchamiaj akcje Solin za pomocą kontrolera do gier lub skrótów klawiszowych.</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts in the background</source>
+        <translation>Skróty klawiszowe w tle</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background.</source>
+        <translation>Skróty klawiszowe działają również wtedy, gdy inna aplikacja jest na pierwszym planie. Inne aplikacje nie mogą używać tych klawiszy, gdy Solin jest uruchomiony. Przyciski kontrolera zawsze działają w tle.</translation>
+    </message>
+    <message>
+        <source>Add control shortcut</source>
+        <translation>Dodaj skrót sterowania</translation>
+    </message>
+    <message>
+        <source>This shortcut already runs “{action}”.</source>
+        <translation>Ten skrót już uruchamia akcję „{action}”.</translation>
+    </message>
+    <message>
+        <source>This action is no longer available.</source>
+        <translation>Ta akcja nie jest już dostępna.</translation>
+    </message>
+    <message>
+        <source>Works even when another app is in front.</source>
+        <translation>Działa nawet wtedy, gdy inna aplikacja jest na pierwszym planie.</translation>
+    </message>
+    <message>
+        <source>Works from the controller, even when another app is in front.</source>
+        <translation>Działa z kontrolera, nawet gdy inna aplikacja jest na pierwszym planie.</translation>
+    </message>
+    <message>
+        <source>Works while a Solin window is active.</source>
+        <translation>Działa, gdy aktywne jest okno Solin.</translation>
+    </message>
+    <message>
+        <source>Another app already uses this shortcut, so it works only while a Solin window is active.</source>
+        <translation>Inna aplikacja już używa tego skrótu, więc działa on tylko wtedy, gdy aktywne jest okno Solin.</translation>
+    </message>
+    <message>
+        <source>Another control shortcut already uses this key.</source>
+        <translation>Inny skrót sterowania już używa tego klawisza.</translation>
+    </message>
+    <message>
+        <source>This shortcut cannot be used.</source>
+        <translation>Nie można użyć tego skrótu.</translation>
+    </message>
+    <message>
+        <source>App names</source>
+        <translation>Nazwy aplikacji</translation>
+    </message>
+    <message>
+        <source>Location name</source>
+        <translation>Nazwa miejsca</translation>
+    </message>
+    <message>
+        <source>Used in the names of installed remote apps. Leave blank to use the default names.</source>
+        <translation>Używana w nazwach zainstalowanych aplikacji do zdalnego sterowania. Pozostaw pole puste, aby użyć nazw domyślnych.</translation>
+    </message>
+    <message>
+        <source>Enter a name of up to %1 characters without line breaks.</source>
+        <translation>Wpisz nazwę o długości do %1 znaków bez podziału na wiersze.</translation>
+    </message>
+    <message>
+        <source>Could not save changes. Try again.</source>
+        <translation>Nie udało się zapisać zmian. Spróbuj ponownie.</translation>
     </message>
     <message>
         <source>OBS Studio · Zoom Meetings</source>
@@ -9161,7 +10254,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Zbór</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+145"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+145"/>
         <source>Talk theme</source>
         <translation>Temat wykładu</translation>
     </message>
@@ -9220,20 +10313,20 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation type="vanished">▶  Wyświetl</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeSidebar.qml" line="+53"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+41"/>
+        <location filename="../../qml/Solin/TalkThemeSidebar.qml" line="+53"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+41"/>
         <source>Styles</source>
         <translation>Style</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemePresetLibrary.qml" line="+276"/>
+        <location filename="../../qml/Solin/TalkThemePresetLibrary.qml" line="+276"/>
         <source>Delete preset</source>
         <translation>Usuń ustawienie</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeInspector.qml" line="+91"/>
+        <location filename="../../qml/Solin/TalkThemeInspector.qml" line="+91"/>
         <location line="+257"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+3"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+3"/>
         <source>Background</source>
         <translation>Tło</translation>
     </message>
@@ -9447,7 +10540,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation type="vanished">Na przykład: Specjalny wieczór</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+331"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+331"/>
         <source>Delete preset?</source>
         <translation>Usunąć ustawienie?</translation>
     </message>
@@ -9456,10 +10549,10 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation type="vanished">To ustawienie zostanie trwale usunięte.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeInspector.qml" line="-314"/>
+        <location filename="../../qml/Solin/TalkThemeInspector.qml" line="-314"/>
         <location line="+74"/>
-        <location filename="../../qml/TalkThemeLayerPanel.qml" line="+170"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="-332"/>
+        <location filename="../../qml/Solin/TalkThemeLayerPanel.qml" line="+170"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="-332"/>
         <source>Text</source>
         <translation>Tekst</translation>
     </message>
@@ -9511,7 +10604,7 @@ Dodaj treść, kamerę lub inną scenę.</translation>
         <translation>Nie znaleziono obrazu dla tego ustawienia.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeLayerPanel.qml" line="+20"/>
+        <location filename="../../qml/Solin/TalkThemeLayerPanel.qml" line="+20"/>
         <source>Front</source>
         <translation>Na wierzchu</translation>
     </message>
@@ -9549,7 +10642,7 @@ Dodaj warstwę, gdy zechcesz.</translation>
         <translation>Przeciągnij warstwy, aby zmienić, który tekst pojawia się na wierzchu.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemePresetLibrary.qml" line="-229"/>
+        <location filename="../../qml/Solin/TalkThemePresetLibrary.qml" line="-229"/>
         <source>Included styles</source>
         <translation>Dołączone style</translation>
     </message>
@@ -9569,13 +10662,13 @@ Dodaj warstwę, gdy zechcesz.</translation>
         <translation>Dostosuj motyw i zapisz go jako ustawienie.</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeSidebar.qml" line="+1"/>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="-1"/>
+        <location filename="../../qml/Solin/TalkThemeSidebar.qml" line="+1"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="-1"/>
         <source>Layers</source>
         <translation>Warstwy</translation>
     </message>
     <message>
-        <location filename="../../qml/TalkThemeWorkspace.qml" line="+513"/>
+        <location filename="../../qml/Solin/TalkThemeWorkspace.qml" line="+513"/>
         <location line="+40"/>
         <source>Styles and layers</source>
         <translation>Style i warstwy</translation>
@@ -9787,7 +10880,52 @@ Dodaj warstwę, gdy zechcesz.</translation>
 <context>
     <name>TimerBridge</name>
     <message>
-        <location filename="../../ui/qml/timer_bridge.py" line="+333"/>
+        <location filename="../../ui/qml/timer_bridge.py" line="+365"/>
+        <source>Total duration ({requested}) exceeds the schedule window ({available}).</source>
+        <translation>Łączny czas trwania ({requested}) przekracza przedział czasowy harmonogramu ({available}).</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+846"/>
+        <location line="+186"/>
+        <source>This schedule was updated elsewhere. Reload it before making changes.</source>
+        <translation>Ten harmonogram został zaktualizowany w innym miejscu. Odśwież go przed wprowadzeniem zmian.</translation>
+    </message>
+    <message>
+        <location line="-1028"/>
+        <source>Stop the running timer before making this change.</source>
+        <translation>Zatrzymaj działający timer przed wprowadzeniem tej zmiany.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Move or delete the section&apos;s parts before deleting the section.</source>
+        <translation>Przenieś lub usuń punkty z sekcji przed jej usunięciem.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Reset the part before changing its duration.</source>
+        <translation>Zresetuj punkt przed zmianą jego czasu trwania.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This action is currently unavailable.</source>
+        <translation>Ta czynność jest obecnie niedostępna.</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+828"/>
+        <location line="+16"/>
+        <location line="+170"/>
+        <source>The selected item no longer exists.</source>
+        <translation>Wybrany element już nie istnieje.</translation>
+    </message>
+    <message>
+        <location line="-833"/>
+        <source>Stop the running timer before switching schedules.</source>
+        <translation>Zatrzymaj działający timer przed przełączeniem harmonogramu.</translation>
+    </message>
+    <message>
+        <location line="+82"/>
         <source>Weekend</source>
         <translation>Weekend</translation>
     </message>
@@ -9797,9 +10935,179 @@ Dodaj warstwę, gdy zechcesz.</translation>
         <translation>W tygodniu</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+173"/>
+        <source>Diamond</source>
+        <translation>Diament</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Wheat</source>
+        <translation>Pszenica</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Sheep</source>
+        <translation>Owca</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Speaker</source>
+        <translation>Mówca</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Tower</source>
+        <translation>Wieża</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Book</source>
+        <translation>Książka</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>People</source>
+        <translation>Osoby</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Music</source>
+        <translation>Muzyka</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Video</source>
+        <translation>Wideo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Calendar</source>
+        <translation>Kalendarz</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clock</source>
+        <translation>Zegar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Marker</source>
+        <translation>Znacznik</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Check</source>
+        <translation>Znak wyboru</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Teal</source>
+        <translation>Morski</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Gold</source>
+        <translation>Złoty</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Crimson</source>
+        <translation>Karmazynowy</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Amber</source>
+        <translation>Bursztynowy</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Indigo</source>
+        <translation>Indygo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Blue</source>
+        <translation>Niebieski</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Emerald</source>
+        <translation>Szmaragdowy</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Violet</source>
+        <translation>Fioletowy</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Neutral</source>
+        <translation>Neutralny</translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Stop the running timer before creating a schedule.</source>
+        <translation>Zatrzymaj działający timer przed utworzeniem harmonogramu.</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Set a valid duration for the first part.</source>
+        <translation>Ustaw prawidłowy czas trwania dla pierwszego punktu.</translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <location line="+43"/>
+        <location line="+55"/>
+        <location line="+604"/>
+        <source>Could not save changes. Try again.</source>
+        <translation>Nie udało się zapisać zmian. Spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <source>Could not finish creating the schedule. Check the schedule list before trying again.</source>
+        <translation>Nie udało się ukończyć tworzenia harmonogramu. Sprawdź listę harmonogramów przed ponowną próbą.</translation>
+    </message>
+    <message>
+        <source>Could not change the schedule or restore the previous selection.</source>
+        <translation>Nie udało się zmienić harmonogramu ani przywrócić poprzedniego wyboru.</translation>
+    </message>
+    <message>
+        <location line="-684"/>
+        <location line="+40"/>
+        <source>The selected schedule no longer exists.</source>
+        <translation>Wybrany harmonogram już nie istnieje.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Stop the running timer before deleting a schedule.</source>
+        <translation>Zatrzymaj działający timer przed usunięciem harmonogramu.</translation>
+    </message>
+    <message>
+        <location line="+325"/>
+        <source>Enter valid start and end times (HH:MM).</source>
+        <translation>Wprowadź prawidłowe godziny rozpoczęcia i zakończenia (HH:MM).</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>End time must be different from start time.</source>
+        <translation>Godzina zakończenia musi się różnić od godziny rozpoczęcia.</translation>
+    </message>
+    <message>
+        <location line="+370"/>
         <source>this monitor</source>
         <translation>ten monitor</translation>
+    </message>
+    <message>
+        <source>Enter a name of 1 to {limit} characters on one line.</source>
+        <translation>Wpisz nazwę zawierającą od 1 do {limit} znaków w jednym wierszu.</translation>
+    </message>
+    <message>
+        <source>The schedule was updated, but the storage system could not confirm the save.</source>
+        <translation>Harmonogram został zaktualizowany, ale nie udało się potwierdzić jego zapisania.</translation>
     </message>
 </context>
 <context>
@@ -9923,6 +11231,26 @@ Dodaj warstwę, gdy zechcesz.</translation>
         <translation>Zapisano w:
 {path}</translation>
     </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="51"/>
+        <source>Planned start</source>
+        <translation>Planowany początek</translation>
+    </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="52"/>
+        <source>Planned end</source>
+        <translation>Planowany koniec</translation>
+    </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="53"/>
+        <source>Estimated end</source>
+        <translation>Przewidywany koniec</translation>
+    </message>
+    <message>
+        <location filename="../../core/rendering/timer_report_pdf.py" line="54"/>
+        <source>Adjusted</source>
+        <translation>Dostosowano</translation>
+    </message>
 </context>
 <context>
     <name>TimerProjection</name>
@@ -9931,16 +11259,11 @@ Dodaj warstwę, gdy zechcesz.</translation>
         <source>Timer</source>
         <translation>Minutnik</translation>
     </message>
-    <message>
-        <location line="+1"/>
-        <source>Timer → {time}</source>
-        <translation>Minutnik → {time}</translation>
-    </message>
 </context>
 <context>
     <name>TimerStepper</name>
     <message>
-        <location filename="../../qml/TimerStepper.qml" line="+88"/>
+        <location filename="../../qml/Solin/TimerStepper.qml" line="+88"/>
         <location line="+41"/>
         <source>Double-click to edit</source>
         <translation>Kliknij dwukrotnie, aby edytować</translation>
@@ -9949,29 +11272,29 @@ Dodaj warstwę, gdy zechcesz.</translation>
 <context>
     <name>TimerView</name>
     <message>
-        <location filename="../../qml/TimerView.qml" line="+76"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="48"/>
         <source>Timer</source>
         <translation>Minutnik</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="50"/>
         <source>Clock &amp; meeting parts on a dedicated monitor</source>
         <translation>Zegar i punkty zebrania na osobnym monitorze</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="51"/>
         <source>Project a countdown on the media window</source>
         <translation>Wyświetl odliczanie w oknie multimediów</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+18"/>
-        <source>Assignments</source>
-        <translation>Zadania</translation>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
+        <source>Schedule</source>
+        <translation>Harmonogram</translation>
     </message>
     <message>
-        <location line="-18"/>
-        <location line="+18"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="61"/>
+        <location filename="../../qml/Solin/TimerView.qml" line="79"/>
         <source>Timer</source>
         <comment>countdown mode</comment>
         <translation>Minutnik</translation>
@@ -10105,50 +11428,6 @@ Kliknij „Pobierz&quot;, aby otworzyć stronę pobierania.</translation>
     </message>
 </context>
 <context>
-    <name>WatchedFolderCard</name>
-    <message>
-        <source>item</source>
-        <translation type="vanished">element</translation>
-    </message>
-    <message>
-        <source>items</source>
-        <translation type="vanished">elementy</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/playlist/components.py" line="+236"/>
-        <source>Rename</source>
-        <translation>Zmień nazwę</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Export</source>
-        <translation>Eksportuj</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Solin Playlist…</source>
-        <translation>Playlista Solin…</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>JW Library Playlist…</source>
-        <translation>Playlista JW Library…</translation>
-    </message>
-    <message>
-        <source>Export .jwlplaylist</source>
-        <translation type="vanished">Eksportuj .jwlplaylist</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Delete</source>
-        <translation>Usuń</translation>
-    </message>
-    <message>
-        <source>Reset synchronization</source>
-        <translation>Zresetuj synchronizację</translation>
-    </message>
-</context>
-<context>
     <name>WatchedFolderSectionMixin</name>
     <message>
         <source>Link Folder</source>
@@ -10226,127 +11505,38 @@ Kliknij „Pobierz&quot;, aby otworzyć stronę pobierania.</translation>
     </message>
 </context>
 <context>
-    <name>WifiReceiveWidget</name>
+    <name>QmlPageLoadFailure</name>
     <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="+631"/>
-        <location line="+910"/>
-        <source>Receive via Wi-Fi</source>
-        <translation>Odbierz przez Wi-Fi</translation>
+        <location filename="../../ui/qml/load_failure.py" line="32"/>
+        <source>Could not load this page.</source>
+        <translation>Nie udało się wczytać tej strony.</translation>
     </message>
     <message>
-        <location line="-892"/>
-        <location line="+893"/>
-        <source>Starting server…</source>
-        <translation>Uruchamianie serwera…</translation>
+        <location filename="../../ui/qml/load_failure.py" line="33"/>
+        <source>Try again</source>
+        <translation>Spróbuj ponownie</translation>
+    </message>
+</context>
+
+
+
+<context>
+    <name>WifiReceiveSession</name>
+    <message>
+        <location filename="../../controllers/wifi_receive_session.py" line="186"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="119"/>
+        <source>Could not start the server.</source>
+        <translation>Nie można uruchomić serwera.</translation>
     </message>
     <message>
-        <location line="-844"/>
-        <location line="+847"/>
-        <source>Scan the QR code with your phone.
-Both devices must be on the same Wi-Fi network.</source>
-        <translation>Zeskanuj kod QR swoim telefonem.
-Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
-    </message>
-    <message>
-        <location line="-835"/>
-        <location line="+21"/>
-        <location line="+832"/>
-        <source>Copy link</source>
-        <translation>Kopiuj link</translation>
-    </message>
-    <message>
-        <location line="-819"/>
-        <location line="+805"/>
-        <source>The server stops automatically after 15 minutes outside this screen.</source>
-        <translation>Serwer zatrzymuje się automatycznie po 15 minutach poza tym ekranem.</translation>
-    </message>
-    <message>
-        <location line="-793"/>
-        <location line="+795"/>
-        <source>  Stop server</source>
-        <translation>  Zatrzymaj serwer</translation>
-    </message>
-    <message>
-        <location line="-773"/>
-        <location line="+786"/>
-        <source>Received media</source>
-        <translation>Odebrane multimedia</translation>
-    </message>
-    <message>
-        <location line="-772"/>
-        <location line="+773"/>
-        <source>  Add all to…</source>
-        <translation>  Dodaj wszystko do…</translation>
-    </message>
-    <message>
-        <location line="-730"/>
-        <location line="+731"/>
-        <source>Files sent from your phone will appear here.</source>
-        <translation>Pliki wysłane z telefonu pojawią się tutaj.</translation>
-    </message>
-    <message>
-        <location line="-686"/>
-        <location line="+676"/>
-        <source>Receive media via Wi-Fi</source>
-        <translation>Odbierz multimedia przez Wi-Fi</translation>
-    </message>
-    <message>
-        <location line="-665"/>
-        <location line="+181"/>
-        <location line="+487"/>
-        <source>Connect to the same Wi-Fi and open the link on your phone to send photos, videos or audio.</source>
-        <translation>Połącz się z tą samą siecią Wi-Fi i otwórz link na telefonie, aby wysłać zdjęcia, filmy lub dźwięk.</translation>
-    </message>
-    <message>
-        <location line="-653"/>
-        <location line="+656"/>
-        <source>  Start server</source>
-        <translation>  Uruchom serwer</translation>
-    </message>
-    <message>
-        <location line="-542"/>
-        <source>Send Media</source>
-        <translation>Wyślij multimedia</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Select or drag photos, videos or audio files</source>
-        <translation>Wybierz lub przeciągnij zdjęcia, filmy lub pliki audio</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Send media</source>
-        <translation>Wyślij multimedia</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Drag files here</source>
-        <translation>Przeciągnij pliki tutaj</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>✓ File sent!</source>
-        <translation>✓ Plik wysłany!</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Upload error</source>
-        <translation>Błąd przesyłania</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>No network port is available in the configured range.</source>
-        <translation>W skonfigurowanym zakresie nie ma dostępnego portu sieciowego.</translation>
-    </message>
-    <message>
-        <location line="+93"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="241"/>
         <source>Could not convert {name}.
 {error}</source>
         <translation>Nie udało się przekonwertować {name}.
 {error}</translation>
     </message>
     <message numerus="yes">
-        <location line="+27"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="262"/>
         <source>{name}: %n page(s) converted</source>
         <translation>
             <numerusform>{name}: przekonwertowano %n stronę</numerusform>
@@ -10355,7 +11545,7 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+47"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="305"/>
         <source>{name}: %n item(s) added</source>
         <translation>
             <numerusform>{name}: dodano %n element</numerusform>
@@ -10364,31 +11554,31 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="309"/>
         <source>No media found in {name}.</source>
         <translation>Nie znaleziono multimediów w {name}.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="316"/>
         <source>Could not open {name}.
 {error}</source>
         <translation>Nie udało się otworzyć {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="451"/>
         <source>Could not read playlist {name}.
 {error}</source>
         <translation>Nie udało się odczytać playlisty {name}.
 {error}</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="469"/>
         <source>Item</source>
         <translation>Element</translation>
     </message>
     <message numerus="yes">
-        <location line="+20"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="482"/>
         <source>{name}: %n item(s) imported</source>
         <translation>
             <numerusform>{name}: zaimportowano %n element</numerusform>
@@ -10397,7 +11587,7 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+8"/>
+        <location filename="../../controllers/wifi_receive_session.py" line="490"/>
         <source>%n item(s) could not be resolved.</source>
         <translation>
             <numerusform>Nie udało się odnaleźć %n elementu.</numerusform>
@@ -10406,23 +11596,152 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         </translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Could not start the server.
-{error}</source>
-        <translation>Nie udało się uruchomić serwera.
-{error}</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="41"/>
+        <source>Send Media</source>
+        <translation>Wyślij multimedia</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Could not start the server.</source>
-        <translation>Nie można uruchomić serwera.</translation>
+        <location filename="../../ui/qml/wifi_receive.py" line="42"/>
+        <source>Select or drag photos, videos or audio files</source>
+        <translation>Wybierz lub przeciągnij zdjęcia, filmy lub pliki audio</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../ui/qml/wifi_receive.py" line="46"/>
+        <source>Send media</source>
+        <translation>Wyślij multimedia</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="47"/>
+        <source>Drag files here</source>
+        <translation>Przeciągnij pliki tutaj</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="48"/>
+        <source>✓ File sent!</source>
+        <translation>✓ Plik wysłany!</translation>
+    </message>
+    <message>
+        <location filename="../../ui/qml/wifi_receive.py" line="49"/>
+        <source>Upload error</source>
+        <translation>Błąd przesyłania</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="121"/>
+        <source>No network port is available in the configured range.</source>
+        <translation>W skonfigurowanym zakresie nie ma dostępnego portu sieciowego.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="40"/>
+        <source>“%1” will be removed from the gallery.</source>
+        <translation>Element „%1” zostanie usunięty z galerii.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="67"/>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="178"/>
+        <source>Remove media</source>
+        <translation>Usuń multimedia</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="41"/>
+        <source>Remove</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="58"/>
+        <source>Receive via Wi-Fi</source>
+        <translation>Odbierz przez Wi-Fi</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="71"/>
+        <source>Stop receiving</source>
+        <translation>Zakończ odbieranie</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="105"/>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="75"/>
+        <source>Send from your phone</source>
+        <translation>Wyślij z telefonu</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="126"/>
         <source>Server stopped due to inactivity.</source>
         <translation>Serwer zatrzymany z powodu braku aktywności.</translation>
     </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="127"/>
+        <source>Use the same Wi-Fi network on your phone and computer.</source>
+        <translation>Użyj tej samej sieci Wi-Fi na telefonie i komputerze.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="143"/>
+        <source>Start server</source>
+        <translation>Uruchom serwer</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="144"/>
+        <source>Starting server…</source>
+        <translation>Uruchamianie serwera…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="189"/>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="247"/>
+        <source>Received media</source>
+        <translation>Odebrane multimedia</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="215"/>
+        <source>Add all to…</source>
+        <translation>Dodaj wszystko do…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveView.qml" line="228"/>
+        <source>Files sent from your phone will appear here.</source>
+        <translation>Pliki wysłane z telefonu pojawią się tutaj.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="37"/>
+        <source>QR code</source>
+        <translation>Kod QR</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="44"/>
+        <source>Use the link</source>
+        <translation>Użyj linku</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="89"/>
+        <source>Use the same Wi-Fi network. Scan the QR code or open the link.</source>
+        <translation>Użyj tej samej sieci Wi-Fi. Zeskanuj kod QR lub otwórz link.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="120"/>
+        <source>Upload link</source>
+        <translation>Link do przesyłania</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="135"/>
+        <source>Copy link</source>
+        <translation>Kopiuj link</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceiveConnection.qml" line="161"/>
+        <source>The server stops automatically after 15 minutes outside this screen.</source>
+        <translation>Serwer zatrzymuje się automatycznie po 15 minutach poza tym ekranem.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/Solin/WifiReceivedMediaCard.qml" line="28"/>
+        <source>File</source>
+        <translation>Plik</translation>
+    </message>
 </context>
+
+
+
+
+
+
+
+
 <context>
     <name>YearlyTextSectionMixin</name>
     <message>
@@ -10496,8 +11815,8 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
     </message>
     <message>
         <location filename="../../widgets/zoom_panel.py"/>
-        <source>Disconnect your audio and video and allow everyone to unmute.</source>
-        <translation>Rozłącz swoje audio i wideo i zezwól wszystkim na wyłączenie wyciszenia.</translation>
+        <source>Disconnect your audio and video and ask everyone to unmute.</source>
+        <translation>Rozłącz swoje audio i wideo i poproś wszystkich o wyłączenie wyciszenia.</translation>
     </message>
     <message>
         <location filename="../../widgets/zoom_panel.py"/>
@@ -10526,11 +11845,6 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
     </message>
     <message>
         <location filename="../../widgets/zoom_panel.py"/>
-        <source>Zoom Meeting</source>
-        <translation>Spotkanie Zoom</translation>
-    </message>
-    <message>
-        <location filename="../../widgets/zoom_panel.py"/>
         <source>Before meeting</source>
         <translation>Przed zebraniem</translation>
     </message>
@@ -10538,6 +11852,171 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         <location filename="../../widgets/zoom_panel.py"/>
         <source>End of meeting</source>
         <translation>Koniec zebrania</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Raised hands</source>
+        <translation>Podniesione ręce</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Lower hand</source>
+        <translation>Opuść rękę</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Ask to unmute</source>
+        <translation>Poproś o wyłączenie wyciszenia</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Mute and lower hand</source>
+        <translation>Wycisz i opuść rękę</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Open Participants in Zoom to resume.</source>
+        <translation>Otwórz panel uczestników w Zoomie, aby wznowić.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Waiting for a Zoom meeting.</source>
+        <translation>Oczekiwanie na spotkanie w Zoomie.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Could not read the Participants list.</source>
+        <translation>Nie udało się odczytać listy uczestników.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Checking Zoom Participants…</source>
+        <translation>Sprawdzanie panelu uczestników w Zoomie…</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Only part of the Participants list is available.</source>
+        <translation>Dostępna jest tylko część listy uczestników.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>No raised hands.</source>
+        <translation>Brak podniesionych rąk.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Participant action could not be completed.</source>
+        <translation>Nie udało się wykonać działania dla uczestnika.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Participant muted. Could not confirm the hand was lowered.</source>
+        <translation>Uczestnik został wyciszony. Nie udało się potwierdzić opuszczenia ręki.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Unmute requested.</source>
+        <translation>Wysłano prośbę o wyłączenie wyciszenia.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Meeting</source>
+        <translation>Zebranie</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Mute microphone during playback</source>
+        <translation>Wycisz mikrofon podczas odtwarzania</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Mute your Zoom microphone while Solin plays audio or video. If Solin muted it, it can unmute during sustained silence or when playback pauses or stops.</source>
+        <translation>Wycisza mikrofon Zoom, gdy Solin odtwarza dźwięk lub wideo. Jeśli Solin wyciszył mikrofon, może włączyć go ponownie podczas dłuższej ciszy albo po wstrzymaniu lub zatrzymaniu odtwarzania.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Automation in progress…</source>
+        <translation>Automatyzacja w toku…</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Monitor raised hands</source>
+        <translation>Monitoruj podniesione ręce</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Microphone muted</source>
+        <translation>Mikrofon wyciszony</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Microphone on</source>
+        <translation>Mikrofon włączony</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Audio disconnected</source>
+        <translation>Brak połączenia z dźwiękiem</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Microphone status unknown</source>
+        <translation>Stan mikrofonu nieznany</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Enable monitoring to see raised hands in Zoom.</source>
+        <translation>Włącz monitorowanie, aby zobaczyć podniesione ręce w Zoom.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Monitoring is off</source>
+        <translation>Monitorowanie wyłączone</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Monitoring paused</source>
+        <translation>Monitorowanie wstrzymane</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>List unavailable</source>
+        <translation>Lista niedostępna</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>New raised hands appear here during the meeting.</source>
+        <translation>Nowo podniesione ręce pojawią się tu podczas spotkania.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Hand lowered.</source>
+        <translation>Ręka opuszczona.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Participant muted and hand lowered.</source>
+        <translation>Wyciszono uczestnika i opuszczono jego rękę.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Integrate with timer</source>
+        <translation>Połącz z minutnikiem</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Raised hands in Zoom will appear on the timer display.</source>
+        <translation>Podniesione ręce w Zoomie pojawią się na ekranie minutnika.</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Show hand on timer</source>
+        <translation>Pokaż rękę na minutniku</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/zoom_panel.py"/>
+        <source>Test raised hands</source>
+        <translation>Testuj podniesione ręce</translation>
     </message>
 </context>
 <context>
@@ -10870,29 +12349,6 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
     </message>
 </context>
 <context>
-    <name>_MediaCard</name>
-    <message>
-        <location filename="../../widgets/wifi_receive_widget.py" line="-923"/>
-        <source>video</source>
-        <translation>wideo</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>audio</source>
-        <translation>audio</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>image</source>
-        <translation>obraz</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Add to…</source>
-        <translation>Dodaj do…</translation>
-    </message>
-</context>
-<context>
     <name>_MediaRow</name>
     <message>
         <location filename="../../ui/qml/media_tree/meeting_presenter.py" line="+277"/>
@@ -11021,6 +12477,10 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         <source>Downloading… {}%</source>
         <translation type="vanished">Pobieranie… {}%</translation>
     </message>
+    <message>
+        <source>Download</source>
+        <translation>Pobierz</translation>
+    </message>
 </context>
 <context>
     <name>_OfflineDownload</name>
@@ -11048,8 +12508,8 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
 <context>
     <name>_PlaylistEditView</name>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="-191"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+103"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="-191"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+103"/>
         <source>Back</source>
         <translation>Wstecz</translation>
     </message>
@@ -11059,12 +12519,12 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
     </message>
     <message>
         <location line="+70"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+62"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+62"/>
         <source>Add Media</source>
         <translation>Dodaj multimedia</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistEditView.qml" line="-45"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="-45"/>
         <source>Save playlist</source>
         <translation>Zapisz playlistę</translation>
     </message>
@@ -11089,25 +12549,25 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         <translation>Playlista JW Library...</translation>
     </message>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+10"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+26"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+10"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+26"/>
         <source>Local File...</source>
         <translation>Plik lokalny...</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+8"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+8"/>
         <source>Search JW.org...</source>
         <translation>Szukaj w JW.org...</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+8"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+8"/>
         <source>Add Song...</source>
         <translation>Dodaj pieśń...</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistEditView.qml" line="+26"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+26"/>
         <source>Play all (in order)</source>
         <translation>Odtwórz wszystkie (w kolejności)</translation>
     </message>
@@ -11117,19 +12577,19 @@ Oba urządzenia muszą być w tej samej sieci Wi-Fi.</translation>
         <translation>Odtwórz w losowej kolejności</translation>
     </message>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="+11"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+5"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="+11"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+5"/>
         <source>Section</source>
         <translation>Sekcja</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../qml/PlaylistEditView.qml" line="+1"/>
+        <location filename="../../qml/Solin/PlaylistEditView.qml" line="+1"/>
         <source>Add a new section</source>
         <translation>Dodaj nową sekcję</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-1515"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-1515"/>
         <source>Drag media files here or click  ＋  at the top
 Click an item to project it · Drag the grip ⠿ to reorder</source>
         <translation>Przeciągnij pliki multimedialne tutaj lub kliknij  ＋  u góry
@@ -11199,14 +12659,14 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Znacznik</translation>
     </message>
     <message>
-        <location filename="../../qml/MeetingDetailView.qml" line="-51"/>
+        <location filename="../../qml/Solin/MeetingDetailView.qml" line="-51"/>
         <location line="+120"/>
-        <location filename="../../qml/PlaylistTreeView.qml" line="-291"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="-291"/>
         <source>Offline / Syncing</source>
         <translation>Offline / synchronizacja</translation>
     </message>
     <message>
-        <location filename="../../qml/PlaylistTreeView.qml" line="+324"/>
+        <location filename="../../qml/Solin/PlaylistTreeView.qml" line="+324"/>
         <source>Delete marker</source>
         <translation>Usuń znacznik</translation>
     </message>
@@ -11303,18 +12763,30 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <source>Downloading… {}%</source>
         <translation type="vanished">Pobieranie… {}%</translation>
     </message>
+    <message>
+        <source>Download</source>
+        <translation>Pobierz</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualizuj</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Spróbuj ponownie</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteControlWeb</name>
     <message>
         <location filename="../../core/i18n/remote_control.py" line="+27"/>
-        <source>Solin Remote</source>
-        <translation>Solin Remote</translation>
+        <source>Solin Media</source>
+        <translation>Solin Media</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Remote control</source>
-        <translation>Zdalne sterowanie</translation>
+        <source>Media control</source>
+        <translation>Sterowanie multimediami</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11323,8 +12795,8 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     </message>
     <message>
         <location line="+1"/>
-        <source>Install Solin</source>
-        <translation>Zainstaluj Solin</translation>
+        <source>Install Solin Media</source>
+        <translation>Zainstaluj Solin Media</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11353,8 +12825,8 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     </message>
     <message>
         <location line="+1"/>
-        <source>Enable JavaScript to use Solin remote control.</source>
-        <translation>Włącz obsługę JavaScript, aby korzystać ze zdalnego sterowania Solin.</translation>
+        <source>Enable JavaScript to use Solin Media.</source>
+        <translation>Włącz obsługę JavaScript, aby korzystać z Solin Media.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11363,8 +12835,8 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     </message>
     <message>
         <location line="+1"/>
-        <source>REMOTE CONTROL</source>
-        <translation>ZDALNE STEROWANIE</translation>
+        <source>MEDIA CONTROL</source>
+        <translation>STEROWANIE MULTIMEDIAMI</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -11417,27 +12889,7 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Skonfiguruj to urządzenie</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>SECURE SETUP</source>
-        <translation>BEZPIECZNA KONFIGURACJA</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Set up Solin Remote</source>
-        <translation>Skonfiguruj Solin Remote</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Back to sign in</source>
-        <translation>Powrót do logowania</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Trust this Solin once, then install the web app for quick, secure access on your local network.</source>
-        <translation>Zaufaj temu Solin jednorazowo, a następnie zainstaluj aplikację internetową, aby uzyskać szybki i bezpieczny dostęp w sieci lokalnej.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Setup information is unavailable. Keep Solin open and check this device&apos;s network.</source>
         <translation>Informacje o konfiguracji są niedostępne. Pozostaw Solin otwarte i sprawdź sieć tego urządzenia.</translation>
     </message>
@@ -11537,17 +12989,7 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Na iPhonie lub iPadzie wróć do Safari po włączeniu pełnego zaufania i otwórz adres ponownie.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Install Solin Remote</source>
-        <translation>Zainstaluj Solin Remote</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Install Solin Remote on this device for quick access from your home screen.</source>
-        <translation>Zainstaluj Solin Remote na tym urządzeniu, aby uzyskać szybki dostęp z ekranu głównego.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>In Chrome, open the ⋮ menu, choose Add to Home screen, then choose Install rather than Add shortcut.</source>
         <translation>W Chrome otwórz menu ⋮, wybierz Dodaj do ekranu głównego, a następnie wybierz Zainstaluj zamiast Dodaj skrót.</translation>
     </message>
@@ -11562,12 +13004,7 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>Użyj menu przeglądarki i wybierz Zainstaluj aplikację lub Dodaj do ekranu głównego.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Continue to sign in</source>
-        <translation>Kontynuuj logowanie</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+5"/>
         <source>This device was disconnected in Solin. Sign in again to reconnect.</source>
         <translation>To urządzenie zostało rozłączone w Solin. Zaloguj się ponownie, aby nawiązać połączenie.</translation>
     </message>
@@ -11588,8 +13025,8 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     </message>
     <message>
         <location line="+1"/>
-        <source>Signed in. Remote control connected.</source>
-        <translation>Zalogowano. Zdalne sterowanie połączone.</translation>
+        <source>Signed in. Media control connected.</source>
+        <translation>Zalogowano. Sterowanie multimediami połączone.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -12068,8 +13505,8 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     </message>
     <message>
         <location line="+1"/>
-        <source>Solin was installed on this device.</source>
-        <translation>Aplikacja Solin została zainstalowana na tym urządzeniu.</translation>
+        <source>Solin Media was installed on this device.</source>
+        <translation>Aplikacja Solin Media została zainstalowana na tym urządzeniu.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -12141,6 +13578,942 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <source>Solin could not complete the request.</source>
         <translation>Aplikacja Solin nie mogła zrealizować żądania.</translation>
     </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="268"/>
+        <source>Solin Timer</source>
+        <translation>Solin Timer</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="269"/>
+        <source>Meeting timer</source>
+        <translation>Minutnik zebrania</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="270"/>
+        <source>Install Solin Timer</source>
+        <translation>Zainstaluj Solin Timer</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="271"/>
+        <source>Enable JavaScript to use Solin Timer.</source>
+        <translation>Włącz obsługę JavaScript, aby korzystać z Solin Timer.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="272"/>
+        <source>Tap anywhere to hide or show controls</source>
+        <translation>Dotknij ekranu, aby ukryć lub pokazać sterowanie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="273"/>
+        <source>Control parts</source>
+        <translation>Steruj punktami</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="274"/>
+        <source>Enter fullscreen</source>
+        <translation>Włącz pełny ekran</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="275"/>
+        <source>Exit fullscreen</source>
+        <translation>Zamknij pełny ekran</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="276"/>
+        <source>Expand</source>
+        <translation>Powiększ</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="277"/>
+        <source>Expand timer</source>
+        <translation>Powiększ timer</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="277"/>
+        <source>Wall clock</source>
+        <translation>Zegar</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="278"/>
+        <source>{title}: {time}</source>
+        <translation>{title}: {time}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="279"/>
+        <source>TIMER CONTROL</source>
+        <translation>STEROWANIE MINUTNIKIEM</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="280"/>
+        <source>Sign in to start, stop, and adjust meeting parts from this device.</source>
+        <translation>Zaloguj się, aby uruchamiać, zatrzymywać i dostosowywać punkty zebrania z tego urządzenia.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="284"/>
+        <source>Return to fullscreen timer</source>
+        <translation>Wróć do minutnika na pełnym ekranie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="285"/>
+        <source>Signed in. Timer control connected.</source>
+        <translation>Zalogowano. Sterowanie minutnikiem połączone.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="297"/>
+        <source>This device was disconnected in Solin. Returned to fullscreen view.</source>
+        <translation>To urządzenie zostało rozłączone w Solin. Powrócono do widoku pełnoekranowego.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="301"/>
+        <source>All remote devices were disconnected in Solin. Returned to fullscreen view.</source>
+        <translation>Wszystkie urządzenia zdalne zostały rozłączone w Solin. Powrócono do widoku pełnoekranowego.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="305"/>
+        <source>Live updates and controls will resume automatically.</source>
+        <translation>Aktualizacje na żywo i sterowanie zostaną wznowione automatycznie.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="309"/>
+        <source>CURRENT TIME</source>
+        <translation>AKTUALNA GODZINA</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="310"/>
+        <source>RUNNING NOW</source>
+        <translation>TRWA TERAZ</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="311"/>
+        <source>FINISHED</source>
+        <translation>ZAKOŃCZONO</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="312"/>
+        <source>No meeting part running</source>
+        <translation>Żaden punkt zebrania nie jest uruchomiony</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="313"/>
+        <source>Over time</source>
+        <translation>Po czasie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="315"/>
+        <source>Back to top</source>
+        <translation>Wróć na górę</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="314"/>
+        <source>−1 s</source>
+        <translation>−1 s</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="315"/>
+        <source>+1 s</source>
+        <translation>+1 s</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="316"/>
+        <source>Subtract 1 second</source>
+        <translation>Odejmij 1 sekundę</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="317"/>
+        <source>Add 1 second</source>
+        <translation>Dodaj 1 sekundę</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="318"/>
+        <source>Midweek</source>
+        <translation>W tygodniu</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="319"/>
+        <source>Weekend</source>
+        <translation>Weekend</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="320"/>
+        <source>Previous week</source>
+        <translation>Poprzedni tydzień</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="321"/>
+        <source>Back to this week</source>
+        <translation>Wróć do tego tygodnia</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="322"/>
+        <source>Not the current week</source>
+        <translation>To nie jest bieżący tydzień</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="322"/>
+        <source>No parts in this schedule</source>
+        <translation>Brak punktów w tym programie</translation>
+    </message>
+    <message>
+        <source>Empty section</source>
+        <translation>Pusta sekcja</translation>
+    </message>
+    <message>
+        <source>Set schedule time</source>
+        <translation>Ustaw czas harmonogramu</translation>
+    </message>
+    <message>
+        <source>Custom hex</source>
+        <translation>Własny kod hex</translation>
+    </message>
+    <message>
+        <source>Use a 6-digit hex color like #41b6c4.</source>
+        <translation>Użyj 6-znakowego koloru szesnastkowego, np. #41b6c4.</translation>
+    </message>
+    <message>
+        <source>Section preview</source>
+        <translation>Podgląd sekcji</translation>
+    </message>
+    <message>
+        <source>Edit schedule</source>
+        <translation>Edytuj harmonogram</translation>
+    </message>
+    <message>
+        <source>Set schedule times and pacing in the Solin app.</source>
+        <translation>Ustaw godziny i kontrolę punktualności w aplikacji Solin.</translation>
+    </message>
+    <message>
+        <source>Advanced options</source>
+        <translation>Opcje zaawansowane</translation>
+    </message>
+    <message>
+        <source>Weight (0–100): higher weights receive more adjustment. A weight of 0 keeps a part fixed when another part has a positive weight. If all weights are 0, eligible parts adjust equally.</source>
+        <translation>Waga (0–100): wyższe wagi oznaczają większą korektę. Waga 0 pozostawia część bez zmian, gdy inna część ma dodatnią wagę. Jeśli wszystkie wagi wynoszą 0, kwalifikujące się części są korygowane w równym stopniu.</translation>
+    </message>
+    <message>
+        <source>Parts allowed to adjust automatically</source>
+        <translation>Punkty z automatycznym dostosowywaniem</translation>
+    </message>
+    <message>
+        <source>In Automatic mode, only checked parts are shortened or extended to finish on time. Unchecked parts keep their planned duration.</source>
+        <translation>W trybie automatycznym tylko zaznaczone punkty są skracane lub wydłużane, aby zakończyć na czas. Niezaznaczone punkty zachowują planowany czas trwania.</translation>
+    </message>
+    <message>
+        <source>In Automatic mode, checked parts can be shortened or extended to finish on time. With none checked, all parts of 1 min or more adjust equally.</source>
+        <translation>W trybie automatycznym zaznaczone punkty mogą być skracane lub wydłużane, aby zakończyć na czas. Gdy żaden nie jest zaznaczony, wszystkie punkty trwające 1 min lub dłużej są dostosowywane równomiernie.</translation>
+    </message>
+    <message>
+        <source>Under 1 min</source>
+        <translation>Poniżej 1 min</translation>
+    </message>
+    <message>
+        <source>Clear time</source>
+        <translation>Wyczyść czas</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="323"/>
+        <source>Parts</source>
+        <translation>Punkty</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="324"/>
+        <source>Fewer parts in {section}</source>
+        <translation>Mniej punktów w sekcji {section}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="325"/>
+        <source>More parts in {section}</source>
+        <translation>Więcej punktów w sekcji {section}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="326"/>
+        <source>Start</source>
+        <translation>Start</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="327"/>
+        <source>Reset</source>
+        <translation>Resetuj</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="328"/>
+        <source>Started {time}</source>
+        <translation>Rozpoczęto {time}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="329"/>
+        <source>Duration {duration}</source>
+        <translation>Czas trwania {duration}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="330"/>
+        <source>−1 min</source>
+        <translation>−1 min</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="331"/>
+        <source>+1 min</source>
+        <translation>+1 min</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="332"/>
+        <source>Subtract 1 minute from {title}</source>
+        <translation>Odejmij 1 minutę od {title}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="333"/>
+        <source>Add 1 minute to {title}</source>
+        <translation>Dodaj 1 minutę do {title}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="335"/>
+        <source>Duration (MM:SS or minutes)</source>
+        <translation>Czas trwania (MM:SS lub minuty)</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="337"/>
+        <source>Cancel</source>
+        <translation>Anuluj</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="338"/>
+        <source>Enter a valid duration between 01:00 and 23:59:59.</source>
+        <translation>Wprowadź prawidłowy czas trwania z zakresu od 01:00 do 23:59:59.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="342"/>
+        <source>Solin Timer was installed on this device.</source>
+        <translation>Aplikacja Solin Timer została zainstalowana na tym urządzeniu.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="343"/>
+        <source>Signed out on this device.</source>
+        <translation>Wylogowano na tym urządzeniu.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="344"/>
+        <source>Schedule updated. Try again.</source>
+        <translation>Program został zaktualizowany. Spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="345"/>
+        <source>This timer action is disabled.</source>
+        <translation>Ta czynność minutnika jest wyłączona.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="346"/>
+        <source>This meeting part is no longer available.</source>
+        <translation>Ten punkt zebrania nie jest już dostępny.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Raised hands</source>
+        <translation>Podniesione ręce</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Hand raised</source>
+        <translation>Podniesiona ręka</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Show all</source>
+        <translation>Pokaż wszystkie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py"/>
+        <source>Close raised hands list</source>
+        <translation>Zamknij listę podniesionych rąk</translation>
+    </message>
+    <message>
+        <source>This action or timer part is no longer available.</source>
+        <translation>Ta czynność lub część minutnika nie jest już dostępna.</translation>
+    </message>
+    <message>
+        <source>Schedules</source>
+        <translation>Harmonogramy</translation>
+    </message>
+    <message>
+        <source>Export PDF</source>
+        <translation>Eksportuj PDF</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Eksport nie powiódł się</translation>
+    </message>
+    <message>
+        <source>Schedule type</source>
+        <translation>Typ harmonogramu</translation>
+    </message>
+    <message>
+        <source>Choose a schedule</source>
+        <translation>Wybierz harmonogram</translation>
+    </message>
+    <message>
+        <source>No saved schedules</source>
+        <translation>Brak zapisanych harmonogramów</translation>
+    </message>
+    <message>
+        <source>Loading schedules…</source>
+        <translation>Ładowanie harmonogramów…</translation>
+    </message>
+    <message>
+        <source>Could not load schedules.</source>
+        <translation>Nie udało się wczytać harmonogramów.</translation>
+    </message>
+    <message>
+        <source>New schedule</source>
+        <translation>Nowy harmonogram</translation>
+    </message>
+    <message>
+        <source>Schedule actions</source>
+        <translation>Działania harmonogramu</translation>
+    </message>
+    <message>
+        <source>Schedule timing and pacing</source>
+        <translation>Godziny i punktualność harmonogramu</translation>
+    </message>
+    <message>
+        <source>Edit part</source>
+        <translation>Edytuj punkt</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Zmień nazwę</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplikuj</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Zapisz</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nazwa</translation>
+    </message>
+    <message>
+        <source>Enter a name.</source>
+        <translation>Wpisz nazwę.</translation>
+    </message>
+    <message>
+        <source>Copy of {title}</source>
+        <translation>Kopia: {title}</translation>
+    </message>
+    <message>
+        <source>Delete “{title}” and its recorded times?</source>
+        <translation>Usunąć „{title}” i zapisane czasy?</translation>
+    </message>
+    <message>
+        <source>Reset results</source>
+        <translation>Resetuj wyniki</translation>
+    </message>
+    <message>
+        <source>Reset all recorded times for “{title}”?</source>
+        <translation>Wyzerować wszystkie zapisane czasy dla „{title}”?</translation>
+    </message>
+    <message>
+        <source>Restore default title</source>
+        <translation>Przywróć domyślny tytuł</translation>
+    </message>
+    <message>
+        <source>SELECTED PART</source>
+        <translation>WYBRANY PUNKT</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Uruchom ponownie</translation>
+    </message>
+    <message>
+        <source>Adjust</source>
+        <translation>Dostosuj</translation>
+    </message>
+    <message>
+        <source>Up next</source>
+        <translation>Następny punkt</translation>
+    </message>
+    <message>
+        <source>Planned {duration}</source>
+        <translation>Planowane {duration}</translation>
+    </message>
+    <message>
+        <source>Target {target} · Planned {planned}</source>
+        <translation>Cel {target} · Planowane {planned}</translation>
+    </message>
+    <message>
+        <source>Elapsed progress</source>
+        <translation>Upływ czasu</translation>
+    </message>
+    <message>
+        <source>Pacing</source>
+        <translation>Punktualność</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Wyłączone</translation>
+    </message>
+    <message>
+        <source>Monitor only</source>
+        <translation>Tylko monitorowanie</translation>
+    </message>
+    <message>
+        <source>Monitor and adjust</source>
+        <translation>Monitorowanie i dostosowywanie</translation>
+    </message>
+    <message>
+        <source>On schedule</source>
+        <translation>Zgodnie z planem</translation>
+    </message>
+    <message>
+        <source>Ahead by {duration}</source>
+        <translation>Wyprzedzenie o {duration}</translation>
+    </message>
+    <message>
+        <source>Behind by {duration}</source>
+        <translation>Opóźnienie o {duration}</translation>
+    </message>
+    <message>
+        <source>Set start and end times to see a forecast.</source>
+        <translation>Ustaw czas rozpoczęcia i zakończenia, aby zobaczyć prognozę.</translation>
+    </message>
+    <message>
+        <source>The new schedule window applies after results are reset.</source>
+        <translation>Nowy przedział harmonogramu zacznie obowiązywać po wyzerowaniu wyników.</translation>
+    </message>
+    <message>
+        <source>No forecast available.</source>
+        <translation>Brak dostępnej prognozy.</translation>
+    </message>
+    <message>
+        <source>This action is still in progress.</source>
+        <translation>Ta czynność jest nadal wykonywana.</translation>
+    </message>
+    <message>
+        <source>Check the values and try again.</source>
+        <translation>Sprawdź wartości i spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <source>The parts and estimates exceed the schedule window.</source>
+        <translation>Punkty i szacowane czasy przekraczają przedział harmonogramu.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zamknij</translation>
+    </message>
+    <message>
+        <source>Add part</source>
+        <translation>Dodaj punkt</translation>
+    </message>
+    <message>
+        <source>Add section</source>
+        <translation>Dodaj sekcję</translation>
+    </message>
+    <message>
+        <source>Duration (MM:SS)</source>
+        <translation>Czas trwania (MM:SS)</translation>
+    </message>
+    <message>
+        <source>Move to</source>
+        <translation>Przenieś do</translation>
+    </message>
+    <message>
+        <source>Outside sections</source>
+        <translation>Poza sekcjami</translation>
+    </message>
+    <message>
+        <source>Remove part</source>
+        <translation>Usuń punkt</translation>
+    </message>
+    <message>
+        <source>Remove section</source>
+        <translation>Usuń sekcję</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Ikona</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Kolor</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Domyślny</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Brak</translation>
+    </message>
+    <message>
+        <source>Start time</source>
+        <translation>Czas rozpoczęcia</translation>
+    </message>
+    <message>
+        <source>End time</source>
+        <translation>Czas zakończenia</translation>
+    </message>
+    <message>
+        <source>Untracked time (seconds)</source>
+        <translation>Czas bez pomiaru (sekundy)</translation>
+    </message>
+    <message>
+        <source>Closing time (seconds)</source>
+        <translation>Czas zakończenia programu (sekundy)</translation>
+    </message>
+    <message>
+        <source>Before this part (seconds)</source>
+        <translation>Przed tym punktem (sekundy)</translation>
+    </message>
+    <message>
+        <source>Adjustment weight (0–100)</source>
+        <translation>Waga korekty (0–100)</translation>
+    </message>
+    <message>
+        <source>Enter a name for each part and section.</source>
+        <translation>Wpisz nazwę każdego punktu i każdej sekcji.</translation>
+    </message>
+    <message>
+        <source>Enter a duration between 00:01 and 23:59:59.</source>
+        <translation>Wpisz czas trwania od 00:01 do 23:59:59.</translation>
+    </message>
+    <message>
+        <source>Enter both start and end times, with different values.</source>
+        <translation>Wpisz różne czasy rozpoczęcia i zakończenia.</translation>
+    </message>
+    <message>
+        <source>Enter a nonnegative whole number of seconds.</source>
+        <translation>Wpisz nieujemną liczbę całkowitą sekund.</translation>
+    </message>
+    <message>
+        <source>Enter start and end times or clear the time estimates.</source>
+        <translation>Wpisz czas rozpoczęcia i zakończenia lub wyczyść szacowane czasy.</translation>
+    </message>
+    <message>
+        <source>Enter a weight between 0 and 100. Parts shorter than one minute cannot be newly selected.</source>
+        <translation>Wpisz wagę od 0 do 100. Nie można nowo wybrać punktów krótszych niż minuta.</translation>
+    </message>
+    <message>
+        <source>Could not save the schedule. Your changes are still here.</source>
+        <translation>Nie udało się zapisać harmonogramu. Zmiany zostały zachowane.</translation>
+    </message>
+    <message>
+        <source>Discard your unsaved changes?</source>
+        <translation>Odrzucić niezapisane zmiany?</translation>
+    </message>
+    <message>
+        <source>Treasures</source>
+        <translation>Skarby</translation>
+    </message>
+    <message>
+        <source>Ministry</source>
+        <translation>Służba</translation>
+    </message>
+    <message>
+        <source>Living</source>
+        <translation>Życie</translation>
+    </message>
+    <message>
+        <source>Public talk</source>
+        <translation>Wykład publiczny</translation>
+    </message>
+    <message>
+        <source>Watchtower</source>
+        <translation>Strażnica</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Książka</translation>
+    </message>
+    <message>
+        <source>People</source>
+        <translation>Osoby</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Muzyka</translation>
+    </message>
+    <message>
+        <source>Calendar</source>
+        <translation>Kalendarz</translation>
+    </message>
+    <message>
+        <source>Clock</source>
+        <translation>Zegar</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Znak wyboru</translation>
+    </message>
+    <message>
+        <source>Teal</source>
+        <translation>Morski</translation>
+    </message>
+    <message>
+        <source>Gold</source>
+        <translation>Złoty</translation>
+    </message>
+    <message>
+        <source>Crimson</source>
+        <translation>Karmazynowy</translation>
+    </message>
+    <message>
+        <source>Amber</source>
+        <translation>Bursztynowy</translation>
+    </message>
+    <message>
+        <source>Indigo</source>
+        <translation>Indygo</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Niebieski</translation>
+    </message>
+    <message>
+        <source>Emerald</source>
+        <translation>Szmaragdowy</translation>
+    </message>
+    <message>
+        <source>Violet</source>
+        <translation>Fioletowy</translation>
+    </message>
+    <message>
+        <source>Neutral</source>
+        <translation>Neutralny</translation>
+    </message>
+    <message>
+        <source>This schedule changed. Close and reopen to work with the current version.</source>
+        <translation>Ten harmonogram został zmieniony. Zamknij go i otwórz ponownie, aby pracować z aktualną wersją.</translation>
+    </message>
+    <message>
+        <source>Start next part</source>
+        <translation>Rozpocznij następny punkt</translation>
+    </message>
+    <message>
+        <source>Edit section</source>
+        <translation>Edytuj sekcję</translation>
+    </message>
+    <message>
+        <source>Projected finish {finish}</source>
+        <translation>Przewidywany koniec {finish}</translation>
+    </message>
+    <message>
+        <source>The recorded time for “{title}” will be lost.</source>
+        <translation>Zapisany czas dla „{title}” zostanie utracony.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="465"/>
+        <source>Install the Solin certificate once on this device to use all available remote controls.</source>
+        <translation>Zainstaluj certyfikat Solin raz na tym urządzeniu, aby korzystać ze wszystkich dostępnych funkcji zdalnego sterowania.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="469"/>
+        <source>No remote controls are active.</source>
+        <translation>Żadna funkcja zdalnego sterowania nie jest aktywna.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="470"/>
+        <source>Open {app}</source>
+        <translation>Otwórz {app}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="471"/>
+        <source>Other devices</source>
+        <translation>Inne urządzenia</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="472"/>
+        <source>Remote controls</source>
+        <translation>Zdalne sterowanie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="473"/>
+        <source>To install an app, open it and use the browser’s install option.</source>
+        <translation>Aby zainstalować aplikację, otwórz ją i użyj opcji instalacji w przeglądarce.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="478"/>
+        <source>Scenes</source>
+        <translation>Sceny</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="479"/>
+        <source>SCENES</source>
+        <translation>SCENY</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="480"/>
+        <source>Choose a scene</source>
+        <translation>Wybierz scenę</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="481"/>
+        <source>Outputs</source>
+        <translation>Wyjścia</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="482"/>
+        <source>Virtual camera and projection</source>
+        <translation>Kamera wirtualna i projekcja</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="483"/>
+        <source>On the virtual camera</source>
+        <translation>W kamerze wirtualnej</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="484"/>
+        <source>{count} scene</source>
+        <translation>Sceny · {count}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="485"/>
+        <source>{count} scenes</source>
+        <translation>Sceny · {count}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="486"/>
+        <source>Projection</source>
+        <translation>Projekcja</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="487"/>
+        <source>Virtual camera</source>
+        <translation>Kamera wirtualna</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="488"/>
+        <source>Recording</source>
+        <translation>Nagrywanie w toku</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="489"/>
+        <source>{output} · {scene}</source>
+        <translation>{output} · {scene}</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="490"/>
+        <source>Switching</source>
+        <translation>Przełączanie</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="491"/>
+        <source>Virtual camera is off</source>
+        <translation>Kamera wirtualna wyłączona</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="492"/>
+        <source>Starting…</source>
+        <translation>Uruchamianie…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="493"/>
+        <source>Recovering…</source>
+        <translation>Przywracanie…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="494"/>
+        <source>Error</source>
+        <translation>Błąd</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="495"/>
+        <source>Turn on virtual camera</source>
+        <translation>Włącz kamerę wirtualną</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="496"/>
+        <source>Turn off virtual camera</source>
+        <translation>Wyłącz kamerę wirtualną</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="497"/>
+        <source>Turning off the virtual camera will stop the recording.</source>
+        <translation>Wyłączenie kamery wirtualnej zatrzyma nagrywanie.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="500"/>
+        <source>Stop recording and turn off</source>
+        <translation>Zatrzymaj nagrywanie i wyłącz kamerę</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="501"/>
+        <source>Recording is unavailable</source>
+        <translation>Nagrywanie jest niedostępne</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="502"/>
+        <source>Starting recording…</source>
+        <translation>Rozpoczynanie nagrywania…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="503"/>
+        <source>Finishing recording…</source>
+        <translation>Kończenie nagrywania…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="504"/>
+        <source>Recording failed</source>
+        <translation>Nagrywanie nie powiodło się</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="505"/>
+        <source>Record</source>
+        <translation>Nagraj</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="506"/>
+        <source>Preparing scenes…</source>
+        <translation>Przygotowywanie scen…</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="507"/>
+        <source>Scene engine unavailable</source>
+        <translation>Silnik scen niedostępny</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="508"/>
+        <source>Scene engine failed</source>
+        <translation>Błąd silnika scen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="509"/>
+        <source>No scenes available</source>
+        <translation>Brak dostępnych scen</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="510"/>
+        <source>Scenes changed while switching. Try again.</source>
+        <translation>Sceny zmieniły się podczas przełączania. Spróbuj ponownie.</translation>
+    </message>
+    <message>
+        <location filename="../../core/i18n/remote_control.py" line="511"/>
+        <source>Scene controls are unavailable.</source>
+        <translation>Sterowanie scenami jest niedostępne.</translation>
+    </message>
+    <message>
+        <source>{location} · Media</source>
+        <translation>{location} · Multimedia</translation>
+    </message>
+    <message>
+        <source>{location} · Timer</source>
+        <translation>{location} · Minutnik</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Oczekiwanie na zgodę na dostęp do mikrofonu…</translation>
+    </message>
 </context>
 <context>
     <name>_RemoteSessionRow</name>
@@ -12198,8 +14571,8 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     </message>
     <message>
         <location line="+4"/>
-        <source>Solin app · %1</source>
-        <translation>Aplikacja Solin · %1</translation>
+        <source>Solin Media · %1</source>
+        <translation>Solin Media · %1</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -12226,11 +14599,26 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <source>Active %1 d ago</source>
         <translation>Aktywny %1 dni temu</translation>
     </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="108"/>
+        <source>Timer</source>
+        <translation>Minutnik</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="109"/>
+        <source>Media</source>
+        <translation>Multimedia</translation>
+    </message>
+    <message>
+        <location filename="../../widgets/remote_sessions_popup.py" line="163"/>
+        <source>Solin Timer · %1</source>
+        <translation>Solin Timer · %1</translation>
+    </message>
 </context>
 <context>
     <name>_Section</name>
     <message>
-        <location filename="../../qml/AdvancedTimerPage.qml" line="-676"/>
+        <location filename="../../qml/Solin/AdvancedTimerPage.qml" line="-676"/>
         <source>TREASURES FROM GOD&apos;S WORD</source>
         <translation>SKARBY ZE SŁOWA BOŻEGO</translation>
     </message>
@@ -12258,7 +14646,7 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
 <context>
     <name>_ShortcutSequenceEdit</name>
     <message>
-        <location filename="../../qml/SettingsShortcutDialog.qml" line="+98"/>
+        <location filename="../../qml/Solin/SettingsShortcutDialog.qml" line="+98"/>
         <source>Click to record</source>
         <translation>Kliknij, aby nagrać</translation>
     </message>
@@ -12700,6 +15088,286 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     <message>
         <source>No picture of “%1” could be taken. Use Refresh picture to try again.</source>
         <translation>Nie udało się zrobić obrazu „%1”. Użyj opcji Odśwież obraz, aby spróbować ponownie.</translation>
+    </message>
+</context>
+<context>
+    <name>JwpubSelectionBridge</name>
+    <message>
+        <source>Public talk media…</source>
+        <translation>Multimedia do wykładów publicznych…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import (%n)</source>
+        <translation>
+            <numerusform>Importuj (%n)</numerusform>
+            <numerusform>Importuj (%n)</numerusform>
+            <numerusform>Importuj (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Choose a publication</source>
+        <translation>Wybierz publikację</translation>
+    </message>
+    <message>
+        <source>Reading publication…</source>
+        <translation>Odczytywanie publikacji…</translation>
+    </message>
+    <message>
+        <source>Choose an S-34mp publication.</source>
+        <translation>Wybierz publikację S-34mp.</translation>
+    </message>
+    <message>
+        <source>The publication contains no usable media.</source>
+        <translation>Publikacja nie zawiera multimediów, których można użyć.</translation>
+    </message>
+    <message>
+        <source>Importing media…</source>
+        <translation>Importowanie multimediów…</translation>
+    </message>
+    <message>
+        <source>The selected location is unavailable. Choose another location.</source>
+        <translation>Wybrana lokalizacja jest niedostępna. Wybierz inną lokalizację.</translation>
+    </message>
+    <message>
+        <source>The import service is unavailable.</source>
+        <translation>Usługa importowania jest niedostępna.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n media item(s) could not be resolved. Their references were retained.</source>
+        <translation>
+            <numerusform>Nie udało się odnaleźć %n elementu multimedialnego. Jego odwołanie zostało zachowane.</numerusform>
+            <numerusform>Nie udało się odnaleźć %n elementów multimedialnych. Ich odwołania zostały zachowane.</numerusform>
+            <numerusform>Nie udało się odnaleźć %n elementów multimedialnych. Ich odwołania zostały zachowane.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>JW Publication (*.jwpub)</source>
+        <translation>Publikacja JW (*.jwpub)</translation>
+    </message>
+</context>
+<context>
+    <name>JwpubSelectionDialog</name>
+    <message>
+        <source>Import publication media</source>
+        <translation>Importuj multimedia z publikacji</translation>
+    </message>
+    <message>
+        <source>Choose a publication to get started.</source>
+        <translation>Wybierz publikację, aby rozpocząć.</translation>
+    </message>
+    <message>
+        <source>Select the file on this computer.</source>
+        <translation>Wybierz plik na tym komputerze.</translation>
+    </message>
+    <message>
+        <source>Change file</source>
+        <translation>Zmień plik</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Przeglądaj…</translation>
+    </message>
+    <message>
+        <source>Choose S-34mp once for this profile. Keep the original file in its location; you can change it here at any time.</source>
+        <translation>Wybierz S-34mp raz dla tego profilu. Zachowaj oryginalny plik w jego lokalizacji; możesz go tutaj zmienić w dowolnym momencie.</translation>
+    </message>
+    <message>
+        <source>Search contents…</source>
+        <translation>Szukaj treści…</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Zaznacz wszystko</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>Wyczyść zaznaczenie</translation>
+    </message>
+    <message>
+        <source>Expand selected contents to refine media.</source>
+        <translation>Rozwiń wybrane treści, aby dostosować wybór multimediów.</translation>
+    </message>
+    <message>
+        <source>Refine media</source>
+        <translation>Dostosuj wybór multimediów</translation>
+    </message>
+    <message>
+        <source>No matching contents.</source>
+        <translation>Brak pasujących treści.</translation>
+    </message>
+    <message>
+        <source>Your publication contents will appear here.</source>
+        <translation>Tutaj pojawią się treści z publikacji.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Anuluj</translation>
+    </message>
+</context>
+<context>
+    <name>JwpubSelectionModel</name>
+    <message>
+        <source>Publication media</source>
+        <translation>Multimedia z publikacji</translation>
+    </message>
+    <message>
+        <source>Images: {images} · Videos: {videos} · Audio: {audio}</source>
+        <translation>Obrazy: {images} · Wideo: {videos} · Audio: {audio}</translation>
+    </message>
+</context>
+<context>
+    <name>MediaRemoval</name>
+    <message>
+        <source>Delete additional media</source>
+        <translation>Usuń dodatkowe multimedia</translation>
+    </message>
+    <message>
+        <source>Delete additional media from &quot;{name}&quot;?
+Media items: {count}</source>
+        <translation>Usunąć dodatkowe multimedia z &quot;{name}&quot;?
+Elementy multimedialne: {count}</translation>
+    </message>
+    <message>
+        <source>Delete &quot;{name}&quot; and its media?</source>
+        <translation>Usunąć &quot;{name}&quot; wraz z multimediami?</translation>
+    </message>
+    <message>
+        <source>Delete media</source>
+        <translation>Usuń multimedia</translation>
+    </message>
+    <message>
+        <source>Keep media</source>
+        <translation>Zachowaj multimedia</translation>
+    </message>
+    <message>
+        <source>Delete subsection &quot;{name}&quot;?
+Items inside will be kept.</source>
+        <translation>Czy usunąć podsekcję „{name}”?
+Elementy znajdujące się wewnątrz zostaną zachowane.</translation>
+    </message>
+    <message>
+        <source>Media is playing</source>
+        <translation>Multimedia są odtwarzane</translation>
+    </message>
+    <message>
+        <source>Cannot remove &quot;{title}&quot; while it is currently playing.
+Stop the projection and try again.</source>
+        <translation>Nie można usunąć „{title}&quot;, gdy jest aktualnie odtwarzany.
+Zatrzymaj prezentację i spróbuj ponownie.</translation>
+    </message>
+</context>
+<context>
+    <name>_ThemedVideoPreview</name>
+    <message>
+        <source>Preview unavailable</source>
+        <translation>Podgląd niedostępny</translation>
+    </message>
+</context>
+<context>
+    <name>ControlShortcutActions</name>
+    <message>
+        <source>Media: play / pause</source>
+        <translation>Multimedia: odtwórz / wstrzymaj</translation>
+    </message>
+    <message>
+        <source>Media: next item</source>
+        <translation>Multimedia: następny element</translation>
+    </message>
+    <message>
+        <source>Media: previous item</source>
+        <translation>Multimedia: poprzedni element</translation>
+    </message>
+    <message>
+        <source>Media: stop projection</source>
+        <translation>Multimedia: zatrzymaj prezentację</translation>
+    </message>
+    <message>
+        <source>Projection: screens on / off</source>
+        <translation>Projekcja: włącz / wyłącz ekrany</translation>
+    </message>
+    <message>
+        <source>Timer: start next part</source>
+        <translation>Minutnik: rozpocznij następny punkt</translation>
+    </message>
+    <message>
+        <source>Timer: stop running part</source>
+        <translation>Minutnik: zatrzymaj bieżący punkt</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Program</translation>
+    </message>
+    <message>
+        <source>Projection</source>
+        <translation>Projekcja</translation>
+    </message>
+    <message>
+        <source>{output}: next scene</source>
+        <translation>{output}: następna scena</translation>
+    </message>
+    <message>
+        <source>{output}: previous scene</source>
+        <translation>{output}: poprzednia scena</translation>
+    </message>
+    <message>
+        <source>{output}: scene “{scene}”</source>
+        <translation>{output}: scena „{scene}”</translation>
+    </message>
+    <message>
+        <source>deleted scene</source>
+        <translation>usunięta scena</translation>
+    </message>
+    <message>
+        <source>Controller button {number}</source>
+        <translation>Przycisk {number} kontrolera</translation>
+    </message>
+    <message>
+        <source>Controller D-pad up</source>
+        <translation>Krzyżak kontrolera: w górę</translation>
+    </message>
+    <message>
+        <source>Controller D-pad down</source>
+        <translation>Krzyżak kontrolera: w dół</translation>
+    </message>
+    <message>
+        <source>Controller D-pad left</source>
+        <translation>Krzyżak kontrolera: w lewo</translation>
+    </message>
+    <message>
+        <source>Controller D-pad right</source>
+        <translation>Krzyżak kontrolera: w prawo</translation>
+    </message>
+</context>
+<context>
+    <name>SceneRecordingStatus</name>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="18"/>
+        <source>The selected microphone is unavailable. Recording silence.</source>
+        <translation>Wybrany mikrofon jest niedostępny. To źródło zostanie nagrane bez dźwięku.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="21"/>
+        <source>The selected system audio output is unavailable. Recording silence.</source>
+        <translation>Wybrane wyjście dźwięku systemowego jest niedostępne. To źródło zostanie nagrane bez dźwięku.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="27"/>
+        <source>Allow Solin to use the microphone in System Settings, then start recording again.</source>
+        <translation>Zezwól Solin na używanie mikrofonu w Ustawieniach systemowych i rozpocznij nagrywanie ponownie.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="30"/>
+        <source>Allow Solin to record system audio in System Settings, then start recording again.</source>
+        <translation>Zezwól Solin na nagrywanie dźwięku systemowego w Ustawieniach systemowych i rozpocznij nagrywanie ponownie.</translation>
+    </message>
+    <message>
+        <location filename="../../ui/scene_recording_status.py" line="33"/>
+        <source>Waiting for system audio…</source>
+        <translation>Oczekiwanie na dźwięk systemowy…</translation>
+    </message>
+    <message>
+        <source>Waiting for microphone permission…</source>
+        <translation>Oczekiwanie na zgodę na dostęp do mikrofonu…</translation>
     </message>
 </context>
 <context>

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import weakref
 from collections.abc import Callable
+from threading import Lock
 from typing import Protocol
 
 import shiboken6
@@ -90,11 +91,19 @@ class RoutedMediaMetadataExtractor(QObject):
         # wrapper. The finalizer owns only the lifetime state, never this QObject.
         weakref.finalize(self, self._lifetime.close)
 
-    def request(self, session_id: int, path: str) -> None:
+    def request(
+        self,
+        session_id: int,
+        path: str,
+        *,
+        source_released: Callable[[], None] | None = None,
+    ) -> None:
         """Supersede the previous extraction with a cancellable cover-only read."""
         self.cancel()
         generation = self._generation
         if not path:
+            if source_released is not None:
+                source_released()
             self.metadata_ready.emit(session_id, "", None)
             return
         try:
@@ -106,6 +115,8 @@ class RoutedMediaMetadataExtractor(QObject):
             )
         except ValueError:
             log.debug("Invalid routed metadata source %r", path, exc_info=True)
+            if source_released is not None:
+                source_released()
             self.metadata_ready.emit(session_id, "", None)
             return
         cancellation = CancellationFlag()
@@ -113,7 +124,7 @@ class RoutedMediaMetadataExtractor(QObject):
         metadata_fn = self._metadata_fn
         owner_ref = weakref.ref(self)
 
-        def _work() -> None:
+        def _extract() -> None:
             if cancellation.is_set():
                 return
             result = None
@@ -138,12 +149,44 @@ class RoutedMediaMetadataExtractor(QObject):
 
             cancellation.run_if_active(_emit_result)
 
-        if self._runner is not None:
-            self._runner(_work)
-        else:
+        claim_lock = Lock()
+        claimed = False
+
+        def _claim() -> bool:
+            # A worker that started owns the source until it exits. If submission
+            # fails first, any queued callback must leave the released source alone.
+            nonlocal claimed
+            with claim_lock:
+                if claimed:
+                    return False
+                claimed = True
+                return True
+
+        def _release_unstarted_work() -> None:
+            if _claim() and source_released is not None:
+                source_released()
+
+        def _work() -> None:
+            if not _claim():
+                return
+            try:
+                _extract()
+            finally:
+                if source_released is not None:
+                    source_released()
+
+        try:
+            if self._runner is not None:
+                self._runner(_work)
+                return
             workers = self._lifetime.workers
             assert workers is not None
-            workers.submit("solin-routed-metadata", _work)
+            if workers.submit("solin-routed-metadata", _work) is not None:
+                return
+        except BaseException:  # noqa: BLE001 - release unaccepted work if submission is interrupted
+            _release_unstarted_work()
+            raise
+        _release_unstarted_work()
 
     def cancel(self) -> None:
         """Cancel the active extraction and invalidate any queued result."""

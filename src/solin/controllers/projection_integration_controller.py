@@ -8,6 +8,8 @@ from typing import Any, Protocol
 from PySide6.QtCore import QTimer
 
 from ..core.foundation.constants import MEMORIZE_PRE_MEDIA_SCENE
+from ..core.foundation.thread_workers import WorkerPool
+from .projection_playback_operations import ProjectionPlaybackOperations
 
 
 AUTO_SHARE_REFOCUS_PROJECTION_DELAY_MS = 1900
@@ -15,11 +17,9 @@ AUTO_SHARE_REFOCUS_PROJECTION_DELAY_MS = 1900
 log = logging.getLogger(__name__)
 
 
-class AutoShareWorkerPool(Protocol):
+class AutoShareWorkerPool(WorkerPool, Protocol):
     @property
     def is_stopped(self) -> bool: ...
-
-    def submit(self, name: str, target: Callable[[], None]) -> None: ...
 
     def shutdown(self, timeout: float = 8.0) -> tuple[str, ...]: ...
 
@@ -53,6 +53,7 @@ class ProjectionIntegrationContext:
     obs_settings: Any
     auto_share_settings: Any
     projection_bar: Any
+    projection_playback: ProjectionPlaybackOperations
     interaction_guard: DesktopAutomationInteractionGuard
     auto_share_finished: Callable[[int, bool, bool], None]
     start_auto_share: StartAutoShare
@@ -71,6 +72,7 @@ class ProjectionIntegrationController:
         self._obs_scene_session = context.obs_scene_session
         self._auto_share_active = False
         self._auto_share_start_pending = False
+        self._share_stop_pending = False
         self._auto_share_playback_pending = False
         self._auto_share_generation = 0
         self._auto_share_interaction_locks: set[str] = set()
@@ -156,7 +158,7 @@ class ProjectionIntegrationController:
     def auto_share_configured(self) -> bool:
         return self._context.auto_share_settings.is_configured()
 
-    def prepare_video_playback_for_auto_share(self) -> bool:
+    def prepare_video_playback_for_auto_share(self, resume_on_success: bool = True) -> bool:
         """Hold a visual video while a required share start is unresolved."""
         context = self._context
         should_wait = (
@@ -169,20 +171,20 @@ class ProjectionIntegrationController:
             return False
 
         self._auto_share_playback_pending = True
-        context.projection_bar.begin_auto_share_playback_wait()
+        context.projection_playback.begin_auto_share_wait(resume_on_success=resume_on_success)
         return True
 
     def _resolve_auto_share_playback(self, success: bool) -> None:
         if not self._auto_share_playback_pending:
             return
         self._auto_share_playback_pending = False
-        self._context.projection_bar.resolve_auto_share_playback_wait(success)
+        self._context.projection_playback.resolve_auto_share_wait(success)
 
     def _cancel_auto_share_playback(self) -> None:
         if not self._auto_share_playback_pending:
             return
         self._auto_share_playback_pending = False
-        self._context.projection_bar.cancel_auto_share_playback_wait()
+        self._context.projection_playback.cancel_auto_share_wait()
 
     @staticmethod
     def _auto_share_lock_owner(generation: int) -> str:
@@ -205,6 +207,15 @@ class ProjectionIntegrationController:
             self._context.interaction_guard.release_automation_lock(owner)
         self._auto_share_interaction_locks.clear()
 
+    @property
+    def share_stop_pending(self) -> bool:
+        """A stop could not be submitted. Accepted workers complete asynchronously."""
+        return self._share_stop_pending
+
+    def retry_pending_share_stop(self) -> None:
+        if self._share_stop_pending and not self._session.has_active_projection():
+            self.sync_zoom_share(active=False)
+
     def sync_zoom_share(self, active: bool | None = None, visual: bool = True) -> None:
         if self._context.auto_share_workers.is_stopped:
             self._resolve_auto_share_playback(False)
@@ -217,19 +228,23 @@ class ProjectionIntegrationController:
             self._auto_share_generation += 1
             self._auto_share_active = False
             self._auto_share_start_pending = False
+            self._share_stop_pending = False
             self._resolve_auto_share_playback(False)
             return
 
         hotkey = self.auto_share_hotkey()
         should_share = active and visual and self.has_visible_projection_output()
+        if should_share:
+            # A replacement can reuse the share if no stop was ever dispatched.
+            self._share_stop_pending = False
         if should_share == self._auto_share_active:
             if not should_share:
                 self._resolve_auto_share_playback(False)
             return
-        self._auto_share_generation += 1
-        generation = self._auto_share_generation
+        generation = self._auto_share_generation + 1
 
         if should_share:
+            self._auto_share_generation = generation
             click_x, click_y = context.auto_share_settings.click_position()
             self._acquire_auto_share_interaction_lock(generation)
 
@@ -261,7 +276,6 @@ class ProjectionIntegrationController:
                 self._auto_share_start_pending = False
                 self._resolve_auto_share_playback(False)
         else:
-            self._auto_share_start_pending = False
             self._resolve_auto_share_playback(False)
 
             def _run_stop_share():
@@ -272,17 +286,27 @@ class ProjectionIntegrationController:
                     except RuntimeError:
                         pass
 
+            try:
+                self._launch_auto_share_worker("share-stop", _run_stop_share)
+            except Exception:  # noqa: BLE001 - worker-pool submission boundary
+                self._share_stop_pending = True
+                log.exception("Could not launch automatic Zoom share stop")
+                return
+            self._auto_share_generation = generation
             self._auto_share_active = False
-            self._launch_auto_share_worker("share-stop", _run_stop_share)
+            self._auto_share_start_pending = False
+            self._share_stop_pending = False
 
     def _launch_auto_share_worker(self, name: str, target: Callable[[], None]) -> None:
-        self._context.auto_share_workers.submit(name, target)
+        if self._context.auto_share_workers.submit(name, target) is None:
+            raise RuntimeError("Auto-share worker pool rejected submission")
 
     def cleanup(self, timeout: float = 8.0) -> None:
         """Suppress late callbacks and join owned auto-share workers."""
         self._auto_share_generation += 1
         self._auto_share_active = False
         self._auto_share_start_pending = False
+        self._share_stop_pending = False
         self._cancel_auto_share_playback()
         alive = self._context.auto_share_workers.shutdown(timeout)
         self._release_all_auto_share_interaction_locks()
@@ -300,12 +324,14 @@ class ProjectionIntegrationController:
             return
         if target_active:
             self._auto_share_start_pending = False
+            if not ok:
+                self._share_stop_pending = False
             self._resolve_auto_share_playback(ok)
         if not ok:
             self._auto_share_active = not target_active
             return
         self._auto_share_active = target_active
-        if target_active:
+        if target_active and not self._share_stop_pending:
             QTimer.singleShot(
                 AUTO_SHARE_REFOCUS_PROJECTION_DELAY_MS,
                 self.raise_visible_projection_windows,

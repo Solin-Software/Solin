@@ -22,12 +22,14 @@ visual presentation. It brings meeting preparation,
 JW.org media, playlists, projection, and live scenes into one workspace on
 Windows, macOS, and Linux.
 
+## Download
+
 | Platform | Download | Requirements |
 | --- | --- | --- |
 | Windows | `Solin-<version>-windows-x86_64.exe` | Windows 10 version 1809 or newer; 64-bit Intel/AMD |
 | macOS · Apple Silicon | `Solin-<version>-macos-arm64.dmg` | macOS 13 or newer; Apple M-series |
 | macOS · Intel | `Solin-<version>-macos-x86_64.dmg` | macOS 13 or newer; Intel |
-| Linux | `Solin-<version>-linux-x86_64.AppImage` | 64-bit Intel/AMD; Ubuntu 24.04 is the reference platform |
+| Linux | `Solin-<version>-linux-x86_64.AppImage` | 64-bit Intel/AMD; glibc 2.43+; Ubuntu 26.04 is the reference platform |
 
 See the [installation guide](docs/installation.md) for installation
 steps. For beta versions and release notes, browse
@@ -42,7 +44,7 @@ steps. For beta versions and release notes, browse
 | Compose | Combine cameras, network video feeds, media, and text in scenes. Preview them, switch with transitions, and record. |
 | Coordinate | Use meeting timers and separate profiles. Integrate with OBS and Zoom for setups that need them. |
 | Collaborate | Link a shared folder, keep a local cache, and exchange playlist archives. Receive files from a phone over Wi-Fi. |
-| Control remotely | Browse meetings and playlists and control playback from a phone, tablet, or another computer on your local network. |
+| Control remotely | Browse meetings and playlists, control playback, switch scenes, manage the virtual camera and recording, and view or control the meeting timer from another device on your local network. |
 
 Office document conversion requires LibreOffice. Linked folders use your
 existing folder-sync service. Camera and meeting-app integrations depend on
@@ -82,6 +84,7 @@ running from source, validation, and the review workflow.
 | [Camera capture](docs/camera-capture.md) | Capability discovery, mode negotiation, caching, and capture health |
 | [Remote-control architecture](docs/remote-control.md) | Device trust, security, and the service contract |
 | [Linked-folder synchronization](docs/linked-folder-sync.md) | Shared-state protocol, conflict handling, and migration |
+| [Meeting content lifecycle](docs/meeting-content.md) | Preparation, publication caching, image ownership, and cleanup policies |
 | [Translations](docs/translations.md) | Catalogs and translation tooling |
 | [Development tools](docs/development-tools.md) | Optional repository utilities |
 | [Versioning and releases](docs/releases.md) | Release preparation and publication |

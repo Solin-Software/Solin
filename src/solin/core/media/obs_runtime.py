@@ -10,7 +10,7 @@ This module is deliberately framework-free (no PySide6) so it can be unit- and
 smoke-tested headlessly.  Qt-side concerns (attaching a ``Display`` to a window
 handle) live in the projection layer.
 
-Key libobs facts encoded here (validated against pylibobs 0.0.1 / libobs 32.1.2):
+Key libobs facts encoded here:
 
 * ``set_video`` must be given an **absolute** ``graphics_module`` path, otherwise
   libobs' internal loader fails to find ``libobs-opengl.so`` unless the bundled
@@ -28,20 +28,23 @@ import logging
 import sys
 import threading
 from dataclasses import dataclass
+from enum import IntEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .pylibobs_compat import set_video_compat
 from .camera_identity import local_camera_device_key
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from .obs_tasks import ObsTaskDispatcher
 
 log = logging.getLogger(__name__)
 
-# libobs monitoring types (obs_monitoring_type enum).
+# Registered by native/media_playback (libobs_media_source.MEDIA_SOURCE_ID).
+_SOLIN_MEDIA_SOURCE_ID = "solin_media_source"
+
+# Solin audio routing modes. OBS monitoring itself is an on/off switch.
 MONITORING_NONE = 0
 MONITORING_MONITOR_ONLY = 1
 MONITORING_MONITOR_AND_OUTPUT = 2
@@ -71,6 +74,18 @@ def _participant_key(slot: int) -> str:
 
 class ObsRuntimeError(RuntimeError):
     """Raised when the libobs runtime cannot be started or is unavailable."""
+
+
+@dataclass(frozen=True, slots=True)
+class MediaPresentationClock:
+    read: Callable[[], int | None]
+    begin_time_change: Callable[[], None]
+
+
+class MediaTrackSelection(IntEnum):
+    UNKNOWN = 0
+    AUDIO_ONLY = 1
+    VIDEO = 2
 
 
 @dataclass(slots=True)
@@ -145,14 +160,8 @@ def _graphics_module_path() -> str | None:
     if sys.platform.startswith("linux"):
         candidates = ["linux/x86_64/libobs-opengl.so", "linux/x86_64/libobs-opengl.so.0"]
     elif sys.platform == "darwin":
-        # pylibobs keeps the macOS bundle in a .app-style layout —
-        # macos/<arch>/Frameworks/ — so the module is NOT at the arch root. Without
-        # the Frameworks/ component this never matched and the absolute-path
-        # guarantee silently degraded to libobs' bare default name.
-        candidates = [
-            f"macos/{arch}/Frameworks/libobs-opengl.dylib"
-            for arch in ("arm64", "universal", "x86_64")
-        ]
+        # The binding resolves the renderer relative to its loaded framework.
+        return None
     elif sys.platform == "win32":
         # D3D11 first: it is OBS's default Windows renderer. OpenGL stays as a
         # last resort for the rare box where D3D11 is unavailable.
@@ -260,6 +269,22 @@ class _CameraSource:
     height: int
 
 
+def _show_newest_frame(source: Any) -> None:
+    """Draw a live source's newest frame instead of scheduling it by timestamp.
+
+    libobs holds async frames until their timestamp comes due, which adds a delay
+    an IP camera cannot afford: its picture already trails the room's audio by the
+    camera's own encoding time.
+    """
+    try:
+        from pylibobs._ffi import get_lib
+
+        lib: Any = get_lib()
+        lib.obs_source_set_async_unbuffered(source._ptr, True)
+    except Exception:  # noqa: BLE001 - optional native tuning
+        log.warning("Could not make the IP camera source unbuffered", exc_info=True)
+
+
 class ObsRuntime:
     """Lazily-started, process-wide wrapper around a single ``OBSContext``.
 
@@ -271,7 +296,6 @@ class ObsRuntime:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._context: Any | None = None
-        self._graphics_module_owner: Any | None = None
         self._native_tasks: ObsTaskDispatcher | None = None
         self._pylibobs: Any | None = None
         self._video = ObsVideoConfig()
@@ -290,6 +314,7 @@ class ObsRuntime:
         self._video_observers: Any | None = None
         self._rtsp_sources: dict[str, Any] = {}
         self._rtsp_source_seq = 0
+        self._rtsp_fallback_logged = False
         self._camera_source_seq = 0
 
     # ── Lifecycle ─────────────────────────────────────────────────────────
@@ -317,12 +342,26 @@ class ObsRuntime:
     def video(self) -> ObsVideoConfig:
         return self._video
 
+    def scale_video_encoder(self, encoder: Any, *, width: int, height: int) -> None:
+        """Scale one inactive encoder on the GPU without resetting the video mix."""
+        from pylibobs._ffi import get_lib
+
+        lib: Any = get_lib()
+        lib.obs_encoder_set_scaled_size(encoder._ptr, width, height)
+        lib.obs_encoder_set_gpu_scale_type(encoder._ptr, int(self.ob.ScaleType.LANCZOS))
+        if (
+            lib.obs_encoder_get_width(encoder._ptr) != width
+            or lib.obs_encoder_get_height(encoder._ptr) != height
+        ):
+            raise ObsRuntimeError("The recording encoder did not accept its output size")
+
     def camera_source(
         self,
         device_path: str,
         device_name: str = "",
         *,
         pixel_format: str = "",
+        native_format: str = "",
         width: int = 0,
         height: int = 0,
         fps_numerator: int = 0,
@@ -333,29 +372,45 @@ class ObsRuntime:
 
         The complete requested mode identifies the cache entry. Automatic is
         selected from completed metadata when entering that mode or creating a
-        source. An absent snapshot uses the plugin's native preference; scene
-        preparation never starts or waits on driver enumeration. Updating a rejected mode
+        source. An absent snapshot uses the plugin's native preference. Legacy
+        macOS modes resolve their missing native identity from metadata;
+        unavailable metadata leaves a retryable placeholder. Updating a rejected mode
         raises and invalidates the cached request so a subsequent selection is
         explicitly reapplied, including a return to the previous working mode.
         """
         if not device_path:
             return None
-        from .camera_source import camera_source_spec
+        from .camera_source import CameraSourceUnavailableError, camera_source_spec
 
         # DShow names may change, but the device path identifies the capture.
         # AVFoundation IDs and Linux paths retain their native case sensitivity.
         device_key = local_camera_device_key(device_path)
-        signature = (media_type, pixel_format, width, height, fps_numerator, fps_denominator)
+        signature = (media_type, pixel_format, width, height, fps_numerator, fps_denominator, native_format)
         with self._lock:
             existing = self._camera_sources.get(device_key)
             if existing is not None and existing.signature == signature:
                 return existing.source
+            observed_signature = existing.signature if existing is not None else None
 
         # Validate the whole request before resolving Automatic or mutating OBS.
-        kind, settings = camera_source_spec(
-            device_path, device_name, pixel_format=pixel_format, width=width, height=height,
-            fps_numerator=fps_numerator, fps_denominator=fps_denominator, media_type=media_type,
-        )
+        try:
+            kind, settings = camera_source_spec(
+                device_path, device_name, pixel_format=pixel_format, width=width, height=height,
+                fps_numerator=fps_numerator, fps_denominator=fps_denominator, media_type=media_type,
+                native_format=native_format,
+            )
+        except CameraSourceUnavailableError:
+            log.warning("Camera configuration unavailable for %s", device_path, exc_info=True)
+            with self._lock:
+                current = self._camera_sources.get(device_key)
+                if current is not existing or (
+                    current is not None and current.signature != observed_signature
+                ):
+                    return None  # A newer consumer superseded this metadata request.
+                if existing is not None:
+                    existing.signature = None
+                self._camera_creation_failed(device_key, "camera_configuration_unavailable")
+            return None
         self.ensure_started()
         capture_width, capture_height = width, height
         if width == 0:
@@ -375,7 +430,7 @@ class ObsRuntime:
                     device_path, device_name,
                     pixel_format=selected.pixel_format, width=selected.width, height=selected.height,
                     fps_numerator=selected.fps_numerator, fps_denominator=selected.fps_denominator,
-                    media_type=selected.media_type,
+                    media_type=selected.media_type, native_format=selected.native_format,
                 )
             else:
                 log.info("No cached automatic camera mode; using the native preference")
@@ -383,18 +438,23 @@ class ObsRuntime:
         with self._lock:
             # Another consumer may have created the device while preparing settings.
             existing = self._camera_sources.get(device_key)
+            failure = self._camera_failures.get(device_key)
+            next_generation = failure.generation + 1 if failure is not None else 1
             if existing is not None:
                 if existing.signature != signature:
                     try:
                         self._camera_probes[device_key].update(
                             settings, width=capture_width, height=capture_height,
+                            minimum_generation=next_generation,
                         )
                     except Exception as error:  # noqa: BLE001 - native update boundary
                         existing.signature = None
+                        self._camera_failures.pop(device_key, None)
                         raise ObsRuntimeError(f"Could not update camera mode for {device_path}") from error
                     self._camera_sources[device_key] = _CameraSource(
                         existing.source, signature, dict(settings), capture_width, capture_height,
                     )
+                self._camera_failures.pop(device_key, None)
                 return existing.source
             self._camera_source_seq += 1
             try:
@@ -409,7 +469,10 @@ class ObsRuntime:
                 self._camera_creation_failed(device_key)
                 return None
             try:
-                probe = self.watch_camera_video(source, width=capture_width, height=capture_height)
+                probe = self.watch_camera_video(
+                    source, width=capture_width, height=capture_height,
+                    initial_generation=next_generation,
+                )
             except Exception:  # noqa: BLE001 - release unobserved source before propagating
                 source.release()
                 raise
@@ -446,25 +509,34 @@ class ObsRuntime:
             except Exception as error:  # noqa: BLE001 - native update boundary
                 raise ObsRuntimeError(f"Could not reconnect camera for {device_path}") from error
 
-    def _camera_creation_failed(self, device_key: str) -> None:
+    def _camera_creation_failed(self, device_key: str, error_code: str = "camera_create_failed") -> None:
         from .obs_camera_capture import CameraCaptureState
 
         previous = self._camera_failures.get(device_key)
+        probe = self._camera_probes.get(device_key)
         self._camera_failures[device_key] = CameraCaptureState(
-            previous.generation + 1 if previous is not None else 1,
-            "failed", "camera_create_failed",
+            max(previous.generation if previous is not None else 0,
+                probe.state.generation if probe is not None else 0) + 1,
+            "failed", error_code,
         )
 
-    def watch_camera_video(self, source: Any, *, width: int, height: int):
+    def watch_camera_video(
+        self, source: Any, *, width: int, height: int, initial_generation: int = 1,
+    ):
         from .obs_camera_capture import ObsCameraCaptureProbe
 
-        return ObsCameraCaptureProbe(self, source, width=width, height=height)
+        return ObsCameraCaptureProbe(
+            self, source, width=width, height=height, initial_generation=initial_generation,
+        )
 
     def camera_capture_state(self, device_path: str):
         key = local_camera_device_key(device_path)
         with self._lock:
+            failure = self._camera_failures.get(key)
+            if failure is not None:
+                return failure
             probe = self._camera_probes.get(key)
-            return probe.state if probe is not None else self._camera_failures.get(key)
+            return probe.state if probe is not None else None
 
     def observe_source_video(self, source: Any, callback: Any):
         from .obs_video_observer import ObsVideoObserverRegistration
@@ -475,7 +547,7 @@ class ObsRuntime:
             return self._video_observers.observe(source, callback)
 
     def rtsp_source(self, camera_id: str, uri: str, settings: dict) -> Any:
-        """The ONE shared ``ffmpeg_source`` for ``camera_id``, created on first use.
+        """The shared network video source for ``camera_id``, created on first use.
 
         The same reason local capture devices are shared: an IP camera usually caps
         how many concurrent streams it will serve — often one for the main stream —
@@ -505,13 +577,24 @@ class ObsRuntime:
             self._rtsp_source_seq += 1
             try:
                 source = self.ob.Source.create(
-                    "ffmpeg_source", f"solin-shared-rtsp-{self._rtsp_source_seq}", settings
+                    self._rtsp_source_kind(), f"solin-shared-rtsp-{self._rtsp_source_seq}", settings
                 )
             except Exception:  # noqa: BLE001 - source-creation boundary
                 log.warning("Could not create the IP camera source", exc_info=True)
                 return None
             if source is None:
                 return None
+            try:
+                # A video SDP section can still contain MPEG-TS audio.
+                source.audio_mixers = NO_AUDIO_MIXERS
+            except Exception:  # noqa: BLE001 - native routing boundary
+                log.warning("Could not disable the IP camera audio mixers", exc_info=True)
+                try:
+                    source.release()
+                except Exception:  # noqa: BLE001 - failed-source cleanup
+                    log.debug("Error releasing the unrouted IP camera source", exc_info=True)
+                return None
+            _show_newest_frame(source)
             self._rtsp_sources[camera_id] = (source, dict(settings))
             return source
 
@@ -541,6 +624,21 @@ class ObsRuntime:
             existing[0].media_stop()
         except Exception:  # noqa: BLE001 - plugin boundary
             log.debug("Could not clear remote participant video slot %s", slot, exc_info=True)
+    def _rtsp_source_kind(self) -> str:
+        """Solin's media source when the bundled module is loaded, else upstream's.
+
+        The bundled module can deliver camera frames on arrival and skips frame
+        threading. The fallback still shows video but may accumulate latency.
+        """
+        try:
+            if _SOLIN_MEDIA_SOURCE_ID in self.ob.enum_source_types():
+                return _SOLIN_MEDIA_SOURCE_ID
+        except Exception:  # noqa: BLE001 - plugin enumeration boundary
+            log.debug("Could not enumerate source types", exc_info=True)
+        if not self._rtsp_fallback_logged:
+            self._rtsp_fallback_logged = True
+            log.warning("The bundled Solin media source is unavailable; IP cameras use ffmpeg_source")
+        return "ffmpeg_source"
 
     def _release_rtsp_sources(self) -> None:
         for source, _settings in self._rtsp_sources.values():
@@ -571,12 +669,7 @@ class ObsRuntime:
         from pylibobs._ffi import ffi, get_lib
 
         lib: Any = get_lib()
-        # The generated binding declares this pointer-returning API as void(void).
-        # Use the public libobs signature at this native boundary.
-        get_frame = ffi.cast(
-            "struct obs_source_frame *(*)(obs_source_t *)", lib.obs_source_get_frame,
-        )
-        frame = get_frame(source._ptr)
+        frame = lib.obs_source_get_frame(source._ptr)
         if frame != ffi.NULL:
             try:
                 lib.obs_source_set_video_frame(source._ptr, frame)
@@ -622,7 +715,7 @@ class ObsRuntime:
 
         errors: list[BaseException] = []
 
-        @ffi.callback("void(void *, obs_scene_t *)")
+        @ffi.callback("obs_scene_atomic_update_func")
         def apply(_data, _scene):
             try:
                 update()
@@ -630,11 +723,7 @@ class ObsRuntime:
                 errors.append(exc)
 
         lib: Any = get_lib()
-        atomic = ffi.cast(
-            "void(*)(obs_scene_t *, void(*)(void *, obs_scene_t *), void *)",
-            lib.obs_scene_atomic_update,
-        )
-        atomic(scene._ptr, apply, ffi.NULL)
+        lib.obs_scene_atomic_update(scene._ptr, apply, ffi.NULL)
         if errors:
             raise errors[0]
 
@@ -643,10 +732,7 @@ class ObsRuntime:
         from pylibobs._ffi import ffi, get_lib
 
         lib: Any = get_lib()
-        get_frame = ffi.cast(
-            "struct obs_source_frame *(*)(obs_source_t *)", lib.obs_source_get_frame,
-        )
-        frame = get_frame(source._ptr)
+        frame = lib.obs_source_get_frame(source._ptr)
         if frame != ffi.NULL:
             lib.obs_source_release_frame(source._ptr, frame)
 
@@ -668,11 +754,113 @@ class ObsRuntime:
 
         return close
 
+    def observe_source_destruction(self, source: Any, callback: Callable[[], None]) -> object:
+        """Observe the native destroy signal. The caller owns the returned trampoline."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = lib.obs_source_get_signal_handler(source._ptr)
+
+        @ffi.callback("void(void *, calldata_t *)")
+        def destroying(_data, _calldata):
+            callback()
+
+        lib.signal_handler_connect(handler, b"destroy", destroying, ffi.NULL)
+        return destroying
+
+    def observe_recording_stop(self, output: Any, callback: Callable[[int | None], None]) -> object:
+        """Read the native stop code. The caller holds the trampoline through output release."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = lib.obs_output_get_signal_handler(output._ptr)
+        if handler == ffi.NULL:
+            raise ObsRuntimeError("OBS recording stop signal is unavailable")
+
+        @ffi.callback("void(void *, calldata_t *)")
+        def stopped(_data, calldata):
+            # libobs stores signal integers using long long, including the output stop code.
+            value = ffi.new("long long *")
+            found = lib.calldata_get_data(calldata, b"code", value, ffi.sizeof("long long"))
+            callback(int(value[0]) if found else None)
+
+        lib.signal_handler_connect(handler, b"stop", stopped, ffi.NULL)
+        return stopped
+
+    def after_source_destruction(self, callback: Callable[[], None]) -> None:
+        """Post from the control thread once a source emits its destroy signal."""
+        tasks = self._native_tasks
+        if tasks is None:
+            raise ObsRuntimeError("OBS source destruction queue is unavailable")
+        tasks.post(callback)
+
     def watch_source_video(self, source: Any):
         """Prepare a source's video before its decoder/input is opened."""
         from .obs_video_readiness import ObsSourceVideoReadiness
 
         return ObsSourceVideoReadiness(self, source)
+
+    @staticmethod
+    def _bind_media_proc(source: Any) -> Callable[[bytes, bytes | None], int | None] | None:
+        """Bind a source proc handler with reusable native call storage."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = ObsRuntime._source_proc_handler(source, ffi, lib)
+        if handler == ffi.NULL:
+            return None
+        buffer = ffi.new("uint8_t[128]")
+        call: Any = ffi.new("calldata_t *", {
+            "size": ffi.sizeof("size_t"),
+            "fixed_size": ffi.sizeof(buffer),
+            "dynamic_size": True,  # libobs' fixed storage flag
+        })
+        result = ffi.new("int64_t *")
+        result_size = ffi.sizeof("int64_t")
+
+        def invoke(name: bytes, field: bytes | None) -> int | None:
+            # The CFFI pointer borrows this allocation. Each binding owns its buffer.
+            call.stack = buffer
+            if not lib.proc_handler_call(handler, name, call) or field is None:
+                return None
+            if not lib.calldata_get_data(call, field, result, result_size):
+                return None
+            return int(result[0])
+
+        return invoke
+
+    @staticmethod
+    def media_presentation_clock(source: Any) -> MediaPresentationClock | None:
+        """Bind the local media clock once and reuse its native output storage."""
+        invoke = ObsRuntime._bind_media_proc(source)
+        if invoke is None or invoke(b"get_presentation_time", b"time_us") is None:
+            return None
+
+        def read() -> int | None:
+            time_us = invoke(b"get_presentation_time", b"time_us")
+            return time_us if time_us is not None and time_us >= 0 else None
+
+        def begin_time_change() -> None:
+            invoke(b"begin_time_change", None)
+
+        return MediaPresentationClock(read, begin_time_change)
+
+    @staticmethod
+    def media_track_selection(source: Any) -> Callable[[], MediaTrackSelection] | None:
+        """Read the track selection published by this source's decoder."""
+        invoke = ObsRuntime._bind_media_proc(source)
+        if invoke is None:
+            return None
+
+        def read() -> MediaTrackSelection:
+            selection = invoke(b"get_track_selection", b"selection")
+            if selection == MediaTrackSelection.AUDIO_ONLY:
+                return MediaTrackSelection.AUDIO_ONLY
+            if selection == MediaTrackSelection.VIDEO:
+                return MediaTrackSelection.VIDEO
+            return MediaTrackSelection.UNKNOWN
+
+        return read
 
     def ensure_started(
         self,
@@ -704,17 +892,14 @@ class ObsRuntime:
                 # connection when there is no Qt display to share.
                 nix_display_configured = self._configure_nix_platform()
                 context.startup()
-                if sys.platform == "win32":
-                    from .obs_tasks import ObsTaskDispatcher
+                from .obs_tasks import ObsTaskDispatcher
 
-                    self._native_tasks = ObsTaskDispatcher()
-                    self._native_tasks.install()
+                self._native_tasks = ObsTaskDispatcher()
+                self._native_tasks.install()
                 graphics_module = _graphics_module_path()
 
                 def _init_video(ctx=context, gm=graphics_module):
-                    self._graphics_module_owner = set_video_compat(
-                        ctx,
-                        binding=ob,
+                    ctx.set_video(
                         width=width,
                         height=height,
                         fps_num=fps,
@@ -741,7 +926,6 @@ class ObsRuntime:
                         ctx.shutdown()
                 except Exception:  # noqa: BLE001 - teardown must not mask the root cause
                     log.warning("libobs teardown after failed startup errored", exc_info=True)
-                self._graphics_module_owner = None
                 self._close_native_tasks()
                 self._release_owned_x11_display()
                 raise ObsRuntimeError(f"Failed to start libobs runtime: {exc}") from exc
@@ -779,7 +963,6 @@ class ObsRuntime:
             finally:
                 self._context = None
                 self._video_observers = None
-                self._graphics_module_owner = None
                 self._close_native_tasks()
                 self._release_owned_x11_display()
 
@@ -921,7 +1104,7 @@ class ObsRuntime:
             return bool(self.ob.set_audio_monitoring_device(name, dev_id))
 
         tasks = self._native_tasks
-        ok = select() if tasks is None else tasks.run(select)
+        ok = tasks.run(select) if sys.platform == "win32" and tasks is not None else select()
         if ok:
             self._monitoring_device = (name, dev_id)
         return ok
@@ -958,38 +1141,67 @@ class ObsRuntime:
 
     # ── Source helpers ────────────────────────────────────────────────────
 
-    def set_source_monitoring(self, source: Any, monitoring_type: int, *, keep_mixers: bool = False) -> None:
-        """Set a source's monitoring type (route its audio to the speakers).
+    @staticmethod
+    def _source_proc_handler(source: Any, ffi: Any, lib: Any) -> Any:
+        # pylibobs ships this symbol with a placeholder declaration.
+        get_handler = ffi.cast(
+            "proc_handler_t *(*)(obs_source_t *)",
+            ffi.addressof(lib, "obs_source_get_proc_handler"),
+        )
+        return get_handler(source._ptr)
 
-        ``MONITORING_MONITOR_ONLY`` also clears the source's mixer tracks. Stock
-        libobs 32 keeps a monitor-only source out of every mix by itself, but
-        newer libobs deprecates monitoring *types*: any monitoring becomes
-        "monitor and output" and only ``audio_mixers`` decides what reaches the
-        mixes. Without this, media would land directly in the recording track
-        on those builds — on top of the speaker loopback that the system-audio
-        capture already records. A caller that later wants the source in a mix
-        sets its tracks explicitly (``keep_mixers`` leaves them untouched, e.g. for
-        "monitor and output" on the hosted-meeting track).
+    @staticmethod
+    def recording_audio_capture_status(source: Any) -> str:
+        """Read the recording plug-in's live status from its hidden OBS property."""
+        properties = source.get_properties()
+        try:
+            status = properties.get("solin_capture_error")
+            if status is not None and isinstance(description := status.description, str):
+                return description
+            raise ObsRuntimeError("The recording audio source did not expose its capture status")
+        finally:
+            properties.release()
+
+    @staticmethod
+    def stop_recording_audio_capture(source: Any) -> None:
+        """Drain native audio submissions while the caller still owns the source."""
+        from pylibobs._ffi import ffi, get_lib
+
+        lib: Any = get_lib()
+        handler = ObsRuntime._source_proc_handler(source, ffi, lib)
+        if not lib.proc_handler_call(handler, b"stop_capture", ffi.NULL):
+            raise RuntimeError("The recording audio source cannot stop capture explicitly")
+
+    def set_source_monitoring(self, source: Any, monitoring_type: int) -> None:
+        """Apply Solin's routing policy using OBS 33's monitoring switch.
+
+        Both monitor modes enable speaker output; ``MONITORING_NONE`` disables
+        it. ``MONITORING_MONITOR_ONLY`` first clears every mixer track to avoid
+        recording media twice through direct mixing and system-audio capture.
+        Other modes preserve the tracks selected by the caller, including when
+        leaving monitor-only. Muting and volume remain independent controls.
         """
         from pylibobs._ffi import get_lib  # type: ignore[import-not-found]
 
         lib: Any = get_lib()
-        monitor_only = int(monitoring_type) == MONITORING_MONITOR_ONLY and not keep_mixers
+        monitoring_type = int(monitoring_type)
+        monitor_only = monitoring_type == MONITORING_MONITOR_ONLY
+        monitoring_enabled = monitoring_type != MONITORING_NONE
 
         def apply() -> None:
             if monitor_only:
                 # Clear the tracks first so the source never reaches a mix in between.
                 lib.obs_source_set_audio_mixers(source._ptr, NO_AUDIO_MIXERS)
-            lib.obs_source_set_monitoring_type(source._ptr, int(monitoring_type))
+            lib.obs_source_set_monitoring_enabled(source._ptr, monitoring_enabled)
 
         # Windows resets must share the native destruction queue with monitor
         # creation and teardown; its monitoring mutex alone does not protect
         # audio_monitor_create/init_final or audio_monitor_destroy/free.
         tasks = self._native_tasks
-        if tasks is None:
-            apply()
-        else:
+        if sys.platform == "win32" and tasks is not None:
             tasks.run(apply)
+        else:
+            apply()
 
 
 _runtime: ObsRuntime | None = None

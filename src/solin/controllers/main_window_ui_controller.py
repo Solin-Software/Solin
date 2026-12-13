@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..core.meetings.preparation import MeetingPreparationService
 from ..styles.icons import (
     ICON_CLAPPERBOARD,
     ICON_MENU,
@@ -68,8 +67,14 @@ from ..ui.async_load import AsyncLoadHandle
 from .lazy_page_controller import load_browser_widget_type
 
 if TYPE_CHECKING:
+    from ..core.meetings.destinations import MeetingDestinationService
+    from ..core.remote_control.urls import RemoteProfileRoutes
+    from ..widgets.meetings.controller_factory import MeetingTreeControllerFactory
+    from ..widgets.meetings.tree_controller import MeetingTreeController
     from ..core.media.browser_downloads import BrowserDownloadService
     from ..core.network.browser_images import BrowserImageFetchService
+    from ..core.playlists.saved import SavedPlaylists
+    from .projection_playback_operations import ProjectionPlaybackOperations
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +101,7 @@ class MainWindowUiContext:
     ndi_service: Any
     zoom_service: Any
     zoom_meetings: Any
+    timer_hand_alert: Any
     app_settings: Any
     about_settings_factory: Callable[[QObject], Any]
     obs_settings: Any
@@ -104,16 +110,17 @@ class MainWindowUiContext:
     auto_key_settings: Any
     media_settings: Any
     playback_protection: Any
+    projection_playback: ProjectionPlaybackOperations
     browser_settings: Any
     meeting_schedule_settings: Any
     watched_folder_settings: Any
     remote_control_settings: Any
-    remote_control_credentials: Any
+    remote_profile_routes: RemoteProfileRoutes | None
+    remote_media_credentials: Any
+    remote_timer_credentials: Any
     yeartext_settings: Any
     yeartext_service_factory: Callable[[QObject], Any]
     congregation_lookup_factory: Callable[[QObject], Any]
-    font_manager: Any
-    yearly_projection_text: Callable[[], tuple[str, str, str]]
     auto_share_accessibility_trusted: Callable[[], bool]
     background_song_settings: Any
     projection_playback_settings: Any
@@ -124,18 +131,18 @@ class MainWindowUiContext:
     background_song_service: Any
     timer_bridge: Any
     playlist_storage_paths: Any
-    playlist_repository: Any
-    meeting_tree_store: Any
-    meeting_linked_folder_sync: Any
+    saved_playlists: SavedPlaylists
+    meeting_destinations: MeetingDestinationService[MeetingTreeController]
+    meeting_tree_factory: MeetingTreeControllerFactory
     profile_media_store: Any
     jwpub_import_thread_factory: Any
+    jwpub_selection_factory: Any
     document_conversion_service: Any
     clip_fetch_thread_factory: Any
     cache_scan_session_factory: Any
     cache_deletion_session_factory: Any
     qr_generation_session_factory: Any
     playlist_thumbnail_store: Any
-    meeting_thumbnail_store: Any
     watched_folder_file_store: Any
     watched_folder_playlist_store: Any
     wifi_receive_server_factory: Callable[[QObject], Any]
@@ -144,9 +151,9 @@ class MainWindowUiContext:
     jw_catalog_service_factory: Callable[[QObject], Any]
     jw_catalog_thumbnail_session_factory: Any
     jw_songs_store: Any
-    jwpub_service_factory: Callable[[QObject], Any]
     memorial_service_factory: Callable[[QObject], Any]
     hosted_meeting_settings: Any = None
+    control_shortcut_settings: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +163,6 @@ class MainWindowUiHandlers:
     stop_projection: Callable[..., Any]
     project_tab_frame: Callable[..., Any]
     browser_media_destination: Callable[..., Any]
-    wifi_media_received: Callable[..., Any]
     wifi_add_single: Callable[..., Any]
     wifi_add_all: Callable[..., Any]
     wifi_play: Callable[..., Any]
@@ -415,7 +421,6 @@ class MainWindowUiController:
                 stop_projection=handlers.stop_projection,
                 project_tab_frame=handlers.project_tab_frame,
                 browser_media_destination=handlers.browser_media_destination,
-                wifi_media_received=handlers.wifi_media_received,
                 wifi_add_single=handlers.wifi_add_single,
                 wifi_add_all=handlers.wifi_add_all,
                 wifi_play=handlers.wifi_play,
@@ -455,12 +460,15 @@ class MainWindowUiController:
             zoom_settings=context.zoom_settings,
             auto_share_settings=context.auto_share_settings,
             auto_key_settings=context.auto_key_settings,
+            control_shortcut_settings=context.control_shortcut_settings,
             media_settings=context.media_settings,
             playback_protection=context.playback_protection,
             meeting_schedule_settings=context.meeting_schedule_settings,
             watched_folder_settings=context.watched_folder_settings,
             remote_control_settings=context.remote_control_settings,
-            remote_control_credentials=context.remote_control_credentials,
+            remote_profile_routes=context.remote_profile_routes,
+            remote_media_credentials=context.remote_media_credentials,
+            remote_timer_credentials=context.remote_timer_credentials,
             qr_generation_session_factory=context.qr_generation_session_factory,
             yeartext_settings=context.yeartext_settings,
             yeartext_service_factory=context.yeartext_service_factory,
@@ -499,9 +507,9 @@ class MainWindowUiController:
             profile_paths=context.profile_paths,
             document_conversion_service=context.document_conversion_service,
             storage_paths=context.playlist_storage_paths,
-            playlist_repository=context.playlist_repository,
+            saved_playlists=context.saved_playlists,
             profile_media_store=context.profile_media_store,
-            jwpub_import_thread_factory=context.jwpub_import_thread_factory,
+            jwpub_selection_factory=context.jwpub_selection_factory,
             playlist_thumbnail_store=context.playlist_thumbnail_store,
             watched_folder_file_store=context.watched_folder_file_store,
             watched_folder_playlist_store=context.watched_folder_playlist_store,
@@ -519,44 +527,19 @@ class MainWindowUiController:
             parent=context.parent,
         )
         timeline.mark("page_playlist_constructed")
-        meeting_publication_service = context.jwpub_service_factory(context.parent)
-        meeting_preparation_service = MeetingPreparationService(
-            meeting_publication_service,
-            context.meeting_tree_store,
-            context.media_cache_manager,
-            parent=context.parent,
-        )
         meetings_widget = MeetingsWidget(
-            context.lang_manager,
+            ui_locale=lambda: context.lang_manager.current_code,
             notifications=context.notifications,
             playback_protection=context.playback_protection,
-            meeting_tree_store=context.meeting_tree_store,
-            profile_media_store=context.profile_media_store,
-            jwpub_import_thread_factory=context.jwpub_import_thread_factory,
             document_conversion_service=context.document_conversion_service,
-            meeting_thumbnail_store=context.meeting_thumbnail_store,
-            watched_folder_file_store=context.watched_folder_file_store,
-            watched_folder_watcher_factory=context.watched_folder_watcher_factory,
-            profile_paths=context.profile_paths,
-            runtime_paths=context.runtime_paths,
             cache_manager=context.media_cache_manager,
-            media_tree_runtime=context.media_tree_runtime,
             jw_catalog_service_factory=context.jw_catalog_service_factory,
-            jw_catalog_thumbnail_session_factory=(context.jw_catalog_thumbnail_session_factory),
+            jw_catalog_thumbnail_session_factory=context.jw_catalog_thumbnail_session_factory,
             jw_songs_store=context.jw_songs_store,
             media_settings=context.media_settings,
-            meeting_linked_folder_sync=context.meeting_linked_folder_sync,
-            publication_service=meeting_publication_service,
-            preparation_service=meeting_preparation_service,
-            active_media_paths_provider=lambda: tuple(
-                path for path in (
-                    context.media_controller.current_url,
-                    context.media_controller.local_path,
-                ) if path
-            ),
+            destinations=context.meeting_destinations,
+            controller_factory=context.meeting_tree_factory,
             memorial_service_factory=context.memorial_service_factory,
-            media_info_queue_factory=self._media_info_queue_factory,
-            projection_aspect_ratio_provider=(context.projection_aspect_ratio_provider),
             parent=context.parent,
         )
         timeline.mark("page_meetings_constructed")
@@ -568,7 +551,6 @@ class MainWindowUiController:
             parent=context.parent,
         )
         timeline.mark("page_scenes_constructed")
-        meetings_widget.set_watched_folder(watched_folder)
         settings_widget.general.meetings_auto_download_toggled.connect(
             meetings_widget.set_automatic_download_enabled
         )
@@ -676,14 +658,12 @@ class MainWindowUiController:
         projection_bar = ProjectionBar(
             context.media_controller,
             playback_settings=context.projection_playback_settings,
-            playback_protection=context.playback_protection,
+            playback=context.projection_playback,
             profile_paths=context.profile_paths,
             profile_media_store=context.profile_media_store,
             media_cache_dir=context.media_cache_manager.media_cache_dir,
             media_info_queue_factory=self._media_info_queue_factory,
             projection_aspect_ratio_provider=context.projection_aspect_ratio_provider,
-            font_manager=context.font_manager,
-            yearly_text_provider=context.yearly_projection_text,
             lang_manager=context.lang_manager,
             container=right_col,
         )
@@ -714,6 +694,7 @@ class MainWindowUiController:
             background_song_service=context.background_song_service,
             scene_runtime=context.scene_runtime,
             program_recording=context.program_recording,
+            timer_hand_alert=context.timer_hand_alert,
         )
         toolbar.monitor_clicked.connect(handlers.monitor_manager_requested)
         toolbar.obs_scene_change.connect(handlers.quick_obs_scene_change)

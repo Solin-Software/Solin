@@ -20,7 +20,7 @@ from PySide6.QtCore import (
     QTranslator,
     Slot,
 )
-from PySide6.QtGui import QColor, QKeySequence, QTextDocument
+from PySide6.QtGui import QColor, QImage, QKeySequence, QTextDocument
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtQml import QQmlExpression
 from PySide6.QtTest import QTest
@@ -49,24 +49,34 @@ from tests._qt import (
 )
 
 
+REMOTE_ORIGIN = "https://192.168.1.2:8765"
+REMOTE_SETUP_URL = f"{REMOTE_ORIGIN}/remote/K7M4/setup/"
+
+
 class RecordingDomain(SettingsDomain):
     def __init__(self, state):
         super().__init__()
         self.calls = []
         self.reject_enable = False
+        self.reject_copy = False
         self.publish(**state)
 
     @Slot(str, "QVariant")
     def setValue(self, key, value):  # noqa: N802 - QML slot
         self.calls.append((key, value))
         if key == "enabled" and value and self.reject_enable:
-            self.fail("Configuration required.")
+            self.publish(remoteError="Configuration required.")
             return
         self.publish(**{key: value})
 
     @Slot(str)
     def invoke(self, action):
         self.calls.append((action,))
+
+    @Slot(str, result=bool)
+    def copyAddress(self, key):  # noqa: N802 - QML slot
+        self.calls.append((key,))
+        return not self.reject_copy and bool(self.state.get(key))
 
     @Slot()
     def activate(self):
@@ -102,6 +112,22 @@ class RecordingDomain(SettingsDomain):
     @Slot(str, str)
     def chooseCongregation(self, guid, name):  # noqa: N802 - QML API
         self.calls.append(("chooseCongregation", guid, name))
+
+
+class RecordingRemoteDomain(RecordingDomain):
+    @Slot(str)
+    def invoke(self, action):
+        super().invoke(action)
+        destinations = {
+            "openSetup": ("setup", REMOTE_SETUP_URL),
+            "openMediaQr": ("media", self.state["mediaEndpoint"]),
+            "openTimerQr": ("timer", self.state["timerEndpoint"]),
+        }
+        if action in destinations:
+            destination, address = destinations[action]
+            self.publish(qrDestination=destination, qrAddress=address)
+        elif action in {"closeQr", "completeSetup"}:
+            self.publish(qrDestination="", qrAddress="")
 
 
 def _domain_states():
@@ -140,9 +166,23 @@ def _domain_states():
         shortcutShareMode=False, shortcuts=[], shortcutCaptureText="", shortcutKeyLabel="",
     )
     states["remote"].update(
-        setupVisible=False, setupUrl="", fingerprint="", fingerprintVisible=False,
+        enabled=False,
+        qrDestination="", qrAddress="", fingerprint="", fingerprintVisible=False,
         qrBusy=False, qrError="", qrImage="", verificationCode="",
-        endpoint="https://192.168.1.2:8443", username="", password="", passwordConfirmation="",
+        setupFeedback="", setupFeedbackKind="",
+        mediaEnabled=False, timerEnabled=False,
+        mediaEndpoint=f"{REMOTE_ORIGIN}/remote/K7M4/media/",
+        timerEndpoint=f"{REMOTE_ORIGIN}/remote/K7M4/timer/",
+        mediaQrEnabled=True, timerQrEnabled=True,
+        setupEnabled=False,
+        mediaUsername="", mediaPassword="", mediaPasswordConfirmation="",
+        timerUsername="", timerPassword="", timerPasswordConfirmation="",
+        mediaCredentialsSummary="Not configured", timerCredentialsSummary="Not configured",
+        remoteError="", remoteFeedback="",
+        mediaError="",
+        mediaCredentialsError="", mediaCredentialsFeedback="",
+        timerError="",
+        timerCredentialsError="", timerCredentialsFeedback="",
     )
     states["about"].update(
         installedVersion="26.33.0-beta.2", installedIsBeta=True,
@@ -226,7 +266,7 @@ def create_view(request):
         activate_theme(theme)
         domains = {}
         for name, state in _domain_states().items():
-            domain = RecordingDomain(state)
+            domain = RecordingRemoteDomain(state) if name == "remote" else RecordingDomain(state)
             request.addfinalizer(lambda domain=domain: dispose_qobject(domain))
             domains[name] = domain
         navigation = SettingsNavigation(domains)
@@ -328,6 +368,29 @@ def test_compact_search_result_reveals_control_and_back_restores_query(create_vi
     assert view.warnings == []
 
 
+def test_control_shortcut_search_points_to_the_visible_add_action(create_view):
+    view = create_view(width=560)
+    view.navigation.search("Add control shortcut")
+    assert [item["key"] for item in view.navigation.results] == ["controlShortcuts"]
+
+    view.navigation.search("Control Shortcuts")
+    assert "controlKeysBackground" not in {item["key"] for item in view.navigation.results}
+    view.navigation.search("Add control shortcut")
+    _settle(view)
+    results = _find(view.root, "settingsResults")
+    results.forceActiveFocus()
+    results.setProperty("currentIndex", 0)
+    key_click(view.widget, Qt.Key.Key_Return)
+    _settle(view)
+    row = _find(view.root, "setting_controlShortcuts")
+    assert row is not None, (view.navigation.currentSection["id"], view.warnings)
+    button = _find(row, "settingsAddShortcut")
+    assert button.isVisible()
+    assert view.widget.quickWindow().activeFocusItem() is button
+    key_click(view.widget, Qt.Key.Key_Space)
+    assert ("addControlShortcut",) in view.domains["integrations"].calls
+
+
 @pytest.mark.parametrize("width", [360, 1000])
 def test_word_navigation_edits_focused_setting_without_leaving_page(create_view, width):
     view = create_view(width=width)
@@ -407,7 +470,8 @@ def test_translated_search_ignores_accents_and_private_values():
         navigation = SettingsNavigation(domains)
         navigation.search("PROTECAO reproducao")
         assert [result["key"] for result in navigation.results] == ["playbackProtection"]
-        domains["remote"].setValue("password", "unique-private-secret")
+        domains["remote"].setValue("mediaPassword", "unique-private-secret")
+        domains["remote"].setValue("timerPassword", "unique-private-secret")
         navigation.search("unique-private-secret")
         assert navigation.results == []
     finally:
@@ -606,10 +670,353 @@ def test_rejected_remote_enable_restores_toggle_state(create_view):
     _settle(view)
     assert view.domains["remote"].state["enabled"] is False
     assert toggle.property("checked") is False
+    host_error = _find(view.root, "groupError_remote")
+    assert host_error is not None and host_error.isVisible()
+    assert host_error.property("text") == "Configuration required."
     view.domains["remote"].reject_enable = False
-    view.domains["remote"].publish(enabled=True)
+    view.domains["remote"].publish(enabled=True, remoteError="")
     _settle(view)
     assert toggle.property("checked") is True
+    assert not host_error.isVisible()
+
+
+def test_remote_contextual_notices_render_inside_their_owning_groups_and_setup_dialog(
+    create_view,
+):
+    view = create_view(width=1000, height=900)
+    domain = view.domains["remote"]
+    view.navigation.expand("mediaCredentials", True)
+    view.navigation.expand("timerCredentials", True)
+    view.navigation.openSection("remote", "", "")
+    _settle(view)
+
+    domain.publish(
+        enabled=True,
+        feedback="legacy-bottom-notice-must-not-render",
+        feedbackKind="error",
+        remoteFeedback="Host active",
+        mediaError="Media credentials required",
+        mediaCredentialsError="Media password mismatch",
+        timerError="Timer credentials required",
+        timerCredentialsFeedback="Saved",
+    )
+    _settle(view)
+
+    assert not any(
+        item.isVisible() and item.property("text") == "legacy-bottom-notice-must-not-render"
+        for item in _items(view.root)
+    )
+
+    expected = (
+        ("groupFeedback_remote", "groupBody_remote", "Host active"),
+        ("groupError_remoteMedia", "groupBody_remoteMedia", "Media credentials required"),
+        ("groupError_mediaCredentials", "groupBody_mediaCredentials", "Media password mismatch"),
+        ("groupError_remoteTimer", "groupBody_remoteTimer", "Timer credentials required"),
+        ("groupFeedback_timerCredentials", "groupBody_timerCredentials", "Saved"),
+    )
+    for notice_name, body_name, expected_text in expected:
+        notice = _find(view.root, notice_name)
+        body = _find(view.root, body_name)
+        assert notice is not None and body is not None, notice_name
+        assert body.isAncestorOf(notice), notice_name
+        assert notice.isVisible(), notice_name
+        assert notice.property("text") == expected_text
+        # The notice can become visible before its parent layout applies the new height.
+        wait_until(
+            lambda body=body, notice=notice: _expanded_body_settled(body)
+            and body.boundingRect().adjusted(0, 0, 1, 1).contains(
+                notice.mapRectToItem(body, notice.boundingRect())
+            ),
+            description=f"{notice_name} to fit inside the expanded {body_name}",
+        )
+
+    # Media error renders above the nested Media credentials card and well above Timer.
+    media_error = _find(view.root, "groupError_remoteMedia")
+    media_creds = _find(view.root, "group_mediaCredentials")
+    timer_group = _find(view.root, "group_remoteTimer")
+    assert (
+        media_error.mapToItem(view.root, QPointF(0, media_error.height())).y()
+        <= media_creds.mapToItem(view.root, QPointF(0, 0)).y() + 1
+    )
+    assert (
+        media_error.mapToItem(view.root, QPointF(0, media_error.height())).y()
+        < timer_group.mapToItem(view.root, QPointF(0, 0)).y()
+    )
+
+    domain.publish(
+        qrDestination="setup",
+        qrAddress=REMOTE_SETUP_URL,
+        verificationCode="1234 · 5678",
+        setupFeedback="Certificate saved.",
+        setupFeedbackKind="success",
+    )
+    _settle(view)
+    window_root = view.widget.quickWindow().contentItem()
+    setup_feedback = _find(window_root, "remoteSetupFeedback")
+    assert setup_feedback is not None and setup_feedback.isVisible()
+    assert setup_feedback.property("text") == "Certificate saved."
+    assert view.warnings == []
+
+
+def test_remote_setup_button_is_shared_and_copy_confirmation_stays_in_each_button(create_view):
+    view = create_view(width=1000, height=900)
+    view.navigation.openSection("remote", "", "")
+    domain = view.domains["remote"]
+    domain.publish(setupEnabled=True, mediaError="Media credentials required")
+    _settle(view)
+
+    setup = _control(_find(view.root, "setting_setupEnabled"), "SettingsButton")
+    assert [
+        item for item in _items(view.root)
+        if item.isVisible() and "SettingsButton" in item.metaObject().className()
+        and item.property("text") == setup.property("text")
+    ] == [setup]
+    assert QMetaObject.invokeMethod(setup, "clicked")
+    assert domain.calls[-1] == ("openSetup",)
+    dialog = view.root.findChild(QObject, "settingsRemoteAddressDialog")
+    assert dialog is not None
+    assert dialog.property("title") == setup.property("text")
+    assert dialog.property("visible")
+    domain.invoke("closeQr")
+    _settle(view)
+
+    media = _control(_find(view.root, "setting_mediaEndpoint"), "SettingsButton")
+    timer = _control(_find(view.root, "setting_timerEndpoint"), "SettingsButton")
+    media_label = _control(media, "QQuickText")
+    timer_label = _control(timer, "QQuickText")
+    idle_label = media_label.property("text")
+    idle_width = media.width()
+    assert idle_label == timer_label.property("text")
+
+    domain.reject_copy = True
+    assert QMetaObject.invokeMethod(media, "clicked")
+    assert media_label.property("text") == idle_label
+
+    domain.reject_copy = False
+    assert QMetaObject.invokeMethod(media, "clicked")
+    assert domain.calls[-1] == ("mediaEndpoint",)
+    copied_label = media_label.property("text")
+    assert copied_label and copied_label != idle_label
+    assert media.width() == pytest.approx(idle_width, abs=1)
+    assert timer_label.property("text") == idle_label
+    assert _find(view.root, "groupError_remoteMedia").isVisible()
+    assert not _find(view.root, "groupFeedback_remoteMedia").isVisible()
+
+    assert QMetaObject.invokeMethod(timer, "clicked")
+    assert domain.calls[-1] == ("timerEndpoint",)
+    assert timer_label.property("text") == copied_label
+    assert not _find(view.root, "groupFeedback_remoteTimer").isVisible()
+    domain.publish(timerEndpoint="")
+    assert timer_label.property("text") == idle_label
+    assert not timer.isEnabled()
+    _wait_until(lambda: media_label.property("text") == idle_label)
+    assert view.warnings == []
+
+
+@pytest.mark.parametrize("width", [360, 620, 1280])
+@pytest.mark.parametrize(("scope", "open_action", "other_scope"), [
+    ("media", "openMediaQr", "timer"),
+    ("timer", "openTimerQr", "media"),
+])
+def test_remote_module_qr_actions_follow_their_own_scope(
+    create_view, width, scope, open_action, other_scope,
+):
+    view = create_view(width=width, height=780)
+    view.navigation.openSection("remote", "", "")
+    domain = view.domains["remote"]
+    domain.publish(**{f"{scope}QrEnabled": False})
+    _settle(view)
+
+    row = _find(view.root, f"setting_{scope}Endpoint")
+    copy = _find(row, "settingsPrimaryAction")
+    qr = _find(row, "settingsSecondaryAction")
+    other_qr = _find(_find(view.root, f"setting_{other_scope}Endpoint"), "settingsSecondaryAction")
+    assert qr.isVisible() and not qr.isEnabled()
+    assert other_qr.isVisible() and other_qr.isEnabled()
+    assert copy.isVisible() and copy.isEnabled()
+    bounds = qr.mapRectToItem(row, qr.boundingRect())
+    assert row.boundingRect().adjusted(0, 0, 1, 1).contains(bounds)
+    assert not bounds.intersects(copy.mapRectToItem(row, copy.boundingRect()))
+
+    address = domain.state[f"{scope}Endpoint"]
+    domain.publish(**{f"{scope}QrEnabled": True, f"{other_scope}QrEnabled": False})
+    _settle(view)
+    assert qr.isEnabled() and not other_qr.isEnabled()
+    assert qr.mapRectToItem(row, qr.boundingRect()) == bounds
+    assert QMetaObject.invokeMethod(qr, "clicked")
+    _settle(view)
+
+    dialog = view.root.findChild(QObject, "settingsRemoteAddressDialog")
+    assert domain.calls[-1] == (open_action,)
+    assert dialog.property("visible")
+    assert dialog.property("title") == QApplication.translate(
+        "_RemoteControlWeb", f"Solin {scope.title()}"
+    )
+    assert dialog.findChild(QObject, "addressQrAddress").property("text") == address
+    for name in ("remoteSetupFingerprint", "remoteSetupSaveCertificate", "remoteSetupDone",
+                 "remoteSetupFeedback"):
+        assert dialog.findChild(QObject, name) is None
+
+    key_click(view.widget, Qt.Key.Key_Escape)
+    _settle(view)
+    assert domain.calls[-1] == ("closeQr",)
+    assert not dialog.property("visible")
+    assert view.warnings == []
+
+
+def test_settings_secondary_action_without_a_gate_keeps_cancel_available(create_view):
+    view = create_view()
+    domain = view.domains["general"]
+    domain.publish(yeartextDirty=False)
+    view.navigation.openSection("projection", "", "")
+    _settle(view)
+
+    row = _find(view.root, "setting_yeartextDirty")
+    save = _find(row, "settingsPrimaryAction")
+    cancel = _find(row, "settingsSecondaryAction")
+    assert not save.isEnabled()
+    assert cancel.isEnabled()
+    assert QMetaObject.invokeMethod(cancel, "clicked")
+    assert domain.calls[-1] == ("cancelYeartext",)
+
+
+def test_remote_qr_keeps_the_address_usable_when_generation_fails(create_view, tmp_path):
+    view = create_view()
+    domain = view.domains["remote"]
+    domain.invoke("openMediaQr")
+    domain.publish(qrBusy=True)
+    _settle(view)
+
+    window_root = view.widget.quickWindow().contentItem()
+    image = _find(window_root, "addressQrImage")
+    copy = _find(window_root, "addressQrCopy")
+    assert not image.isVisible()
+    assert copy.isEnabled()
+    assert any(
+        item.isVisible() and
+        item.property("text") == QApplication.translate("SettingsWidget", "Generating QR code…")
+        for item in _items(window_root)
+    )
+
+    failure = "QR generation failed."
+    domain.publish(qrBusy=False, qrError=failure)
+    _settle(view)
+    assert not image.isVisible()
+    assert copy.isEnabled()
+    assert any(item.isVisible() and item.property("text") == failure for item in _items(window_root))
+
+    png = QImage(16, 16, QImage.Format.Format_RGB32)
+    png.fill(Qt.GlobalColor.white)
+    source = tmp_path / "qr.png"
+    assert png.save(str(source))
+    domain.publish(qrImage=source.as_uri(), qrError="")
+    _wait_until(image.isVisible)
+    assert view.warnings == []
+
+
+def _tab_to_remote_qr_copy(widget, copy):
+    for _ in range(4):
+        if copy.hasActiveFocus():
+            return
+        key_click(widget, Qt.Key.Key_Tab)
+    assert copy.hasActiveFocus()
+
+
+def _wait_for_copy_in_viewport(copy, viewport):
+    wait_until(
+        lambda: viewport.boundingRect().adjusted(-1, -1, 1, 1).contains(
+            copy.mapRectToItem(viewport, copy.boundingRect())
+        ),
+        description=lambda: (
+            f"the copy button to fit in {viewport.boundingRect()}. "
+            f"Actual bounds: {copy.mapRectToItem(viewport, copy.boundingRect())}"
+        ),
+    )
+
+
+@pytest.mark.usefixtures("all_controls_tab_focus")
+@pytest.mark.parametrize("destination", ["setup", "media", "timer"])
+def test_remote_qr_copy_confirmation_is_local_and_resets(create_view, destination):
+    view = create_view(width=360, height=380)
+    domain = view.domains["remote"]
+    address = f"{REMOTE_ORIGIN}/remote/K7M4/{destination}/"
+    domain.publish(qrDestination=destination, qrAddress=address)
+    _settle(view)
+
+    window_root = view.widget.quickWindow().contentItem()
+    dialog = view.root.findChild(QObject, "settingsRemoteAddressDialog")
+    field = _find(window_root, "addressQrAddress")
+    copy = _find(window_root, "addressQrCopy")
+    viewport = _find(window_root, "addressQrViewport")
+    assert field.property("text") == address
+
+    # Tabs can reach the copy button and reveal it even in a short window.
+    _tab_to_remote_qr_copy(view.widget, copy)
+    _wait_for_copy_in_viewport(copy, viewport)
+    copy_bounds = copy.mapRectToItem(viewport, copy.boundingRect())
+    idle_label = copy.property("displayedText")
+    geometry = (dialog.property("height"), viewport.property("contentY"), copy_bounds)
+
+    key_click(view.widget, Qt.Key.Key_Space)
+    assert domain.calls[-1] == ("qrAddress",)
+    assert copy.property("displayedText") == copy.property("confirmationText")
+    assert copy.property("displayedText") != idle_label
+    _settle(view)
+    assert (
+        dialog.property("height"), viewport.property("contentY"),
+        copy.mapRectToItem(viewport, copy.boundingRect()),
+    ) == geometry
+    feedback = _find(window_root, "remoteSetupFeedback")
+    assert feedback is None or not feedback.isVisible()
+
+    domain.reject_copy = True
+    key_click(view.widget, Qt.Key.Key_Space)
+    assert copy.property("displayedText") == idle_label
+
+    domain.reject_copy = False
+    key_click(view.widget, Qt.Key.Key_Space)
+    assert copy.property("displayedText") != idle_label
+    domain.publish(qrAddress=address.replace("192.168.1.2", "192.168.1.3"))
+    assert field.property("text") == domain.state["qrAddress"]
+    assert copy.property("displayedText") == idle_label
+
+    key_click(view.widget, Qt.Key.Key_Space)
+    assert copy.property("displayedText") != idle_label
+    # Model-driven invalidation must not dispatch a second dismissal.
+    calls = domain.calls[:]
+    domain.publish(qrDestination="")
+    _settle(view)
+    assert not dialog.property("visible")
+    assert domain.calls == calls
+    domain.publish(qrDestination=destination)
+    _settle(view)
+    assert copy.property("displayedText") == idle_label
+    close = _find(window_root, "addressQrClose")
+    assert QMetaObject.invokeMethod(close, "clicked")
+    _settle(view)
+    assert not dialog.property("visible")
+    assert domain.calls[len(calls):] == [("closeQr",)]
+    assert view.warnings == []
+
+
+@pytest.mark.usefixtures("all_controls_tab_focus")
+def test_remote_setup_reveals_focused_copy_after_layout_reflow(create_view):
+    view = create_view(width=470, height=380)
+    view.domains["remote"].publish(qrDestination="setup", qrAddress=REMOTE_SETUP_URL)
+    _settle(view)
+
+    window_root = view.widget.quickWindow().contentItem()
+    copy = _find(window_root, "addressQrCopy")
+    viewport = _find(window_root, "addressQrViewport")
+    _tab_to_remote_qr_copy(view.widget, copy)
+    _wait_for_copy_in_viewport(copy, viewport)
+
+    # Rewrap the setup instructions while keeping the window height fixed.
+    view.widget.resize(360, 380)
+    _settle(view)
+    assert copy.hasActiveFocus()
+    _wait_for_copy_in_viewport(copy, viewport)
+    assert view.warnings == []
 
 
 def test_remote_page_has_no_manual_network_refresh_action(create_view):
@@ -639,21 +1046,17 @@ def test_integrations_have_no_camera_fallback_control_or_search_result(create_vi
 def test_remote_setup_reserves_scrollbar_gutter_and_scrolls_with_mouse_drag(create_view):
     view = create_view(width=620, height=380)
     view.domains["remote"].publish(
-        setupVisible=True,
-        setupUrl="https://192.168.1.2:8443/setup",
+        qrDestination="setup",
+        qrAddress=REMOTE_SETUP_URL,
         verificationCode="123 456",
         fingerprint="AA:BB:CC:DD " * 12,
         fingerprintVisible=True,
     )
     _settle(view)
     window_root = view.widget.quickWindow().contentItem()
-    dialog = next(
-        (obj for obj in view.root.findChildren(QObject)
-         if obj.objectName() == "settingsRemoteSetup"),
-        None,
-    )
-    viewport = _find(window_root, "remoteSetupViewport")
-    scrollbar = _find(window_root, "remoteSetupScrollBar")
+    dialog = view.root.findChild(QObject, "settingsRemoteAddressDialog")
+    viewport = _find(window_root, "addressQrViewport")
+    scrollbar = _find(window_root, "addressQrScrollBar")
     assert dialog is not None and dialog.property("visible") is True
     assert viewport is not None and scrollbar is not None
     assert viewport.property("contentHeight") > viewport.height()
@@ -674,21 +1077,14 @@ def test_remote_setup_fits_window_and_routes_dismissal_actions(create_view, them
     view = create_view(width=360, height=640, theme=theme)
     domain = view.domains["remote"]
     domain.publish(
-        setupVisible=True,
-        setupUrl="https://192.168.1.2:8443/setup",
+        qrDestination="setup",
+        qrAddress=REMOTE_SETUP_URL,
         verificationCode="123 456",
         fingerprint="AA:BB:CC:DD " * 12,
         fingerprintVisible=True,
     )
     _settle(view)
-    dialog = next(
-        (
-            obj
-            for obj in view.root.findChildren(QObject)
-            if obj.objectName() == "settingsRemoteSetup"
-        ),
-        None,
-    )
+    dialog = view.root.findChild(QObject, "settingsRemoteAddressDialog")
     assert dialog is not None
 
     for width, height in [
@@ -705,8 +1101,8 @@ def test_remote_setup_fits_window_and_routes_dismissal_actions(create_view, them
         assert 0 < dialog.property("width") <= width
         assert 0 < dialog.property("height") <= height
         for name in (
-            "remoteSetupClose",
-            "remoteSetupCopy",
+            "addressQrClose",
+            "addressQrCopy",
             "remoteSetupSaveCertificate",
             "remoteSetupDone",
         ):
@@ -717,17 +1113,24 @@ def test_remote_setup_fits_window_and_routes_dismissal_actions(create_view, them
     domain.calls.clear()
     QMetaObject.invokeMethod(dialog, "close", Qt.ConnectionType.DirectConnection)
     _settle(view)
-    assert ("closeSetup",) in domain.calls
+    assert domain.calls == [("closeQr",)]
+    assert not dialog.property("visible")
 
-    domain.publish(setupVisible=False)
+    domain.publish(qrDestination="setup", qrAddress=REMOTE_SETUP_URL)
     _settle(view)
-    domain.publish(setupVisible=True)
-    _settle(view)
-    done = dialog.findChild(QObject, "remoteSetupDone")
-    assert done is not None
-    QMetaObject.invokeMethod(done, "clicked", Qt.ConnectionType.DirectConnection)
-    _settle(view)
-    assert ("completeSetup",) in domain.calls
+    assert dialog.property("visible")
+    window_root = view.widget.quickWindow().contentItem()
+    for name in ("remoteSetupSaveCertificate", "remoteSetupDone"):
+        button = _find(window_root, name)
+        assert button is not None and button.isVisible()
+        position = button.mapToScene(QPointF(button.width() / 2, button.height() / 2))
+        mouse_click(view.widget, Qt.MouseButton.LeftButton, pos=position.toPoint())
+        _settle(view)
+        if name == "remoteSetupSaveCertificate":
+            assert domain.calls[-1] == ("saveCertificate",)
+            assert dialog.property("visible")
+    assert domain.calls == [("closeQr",), ("saveCertificate",), ("completeSetup",)]
+    assert not dialog.property("visible")
     assert view.warnings == []
 
 
@@ -894,32 +1297,42 @@ def test_obs_encloses_nested_ndi_and_animates_expansion(create_view):
 
 def test_remote_credentials_expand_from_header_with_summary_and_keep_drafts(create_view):
     view = create_view(width=1280, height=900)
-    view.domains["remote"].publish(credentialsSummary="Configured as operator", password="draft")
+    view.domains["remote"].publish(
+        mediaCredentialsSummary="Configured as operator",
+        mediaPassword="draft",
+    )
     view.navigation.openSection("remote", "", "")
     _settle(view)
-    group = _find(view.root, "group_credentials")
-    heading = _find(view.root, "groupHeading_credentials")
-    body = _find(view.root, "groupBody_credentials")
+    group = _find(view.root, "group_mediaCredentials")
+    heading = _find(view.root, "groupHeading_mediaCredentials")
+    body = _find(view.root, "groupBody_mediaCredentials")
     assert group.property("expanded") is False
     assert body.height() == 0
     assert any(item.property("text") == "Configured as operator" for item in _items(heading))
-    assert _find(view.root, "setting_credentialsSummary") is None
+    assert _find(view.root, "setting_mediaCredentialsSummary") is None
     assert not any(item.property("text") == "Change" for item in _items(group))
     position = heading.mapToScene(QPointF(heading.width() / 2, heading.height() / 2))
     mouse_click(view.widget, Qt.MouseButton.LeftButton, pos=position.toPoint())
     _wait_until(lambda: _expanded_body_settled(body))
     _settle(view)
     assert group.property("expanded") is True
-    for key in ("username", "password", "passwordConfirmation", "saveCredentials"):
+    for key in (
+        "mediaUsername",
+        "mediaPassword",
+        "mediaPasswordConfirmation",
+        "saveMediaCredentials",
+    ):
         assert _find(view.root, "setting_" + key).isVisible()
-    view.navigation.expand("credentials", False)
+    view.navigation.expand("mediaCredentials", False)
     _settle(view)
     view.navigation.search("Confirm password")
-    result = next(result for result in view.navigation.results if result["key"] == "passwordConfirmation")
+    result = next(
+        result for result in view.navigation.results if result["key"] == "mediaPasswordConfirmation"
+    )
     view.navigation.openSection(result["section"], result["group"], result["key"])
     _settle(view)
-    assert _find(view.root, "group_credentials").property("expanded") is True
-    assert view.domains["remote"].state["password"] == "draft"
+    assert _find(view.root, "group_mediaCredentials").property("expanded") is True
+    assert view.domains["remote"].state["mediaPassword"] == "draft"
     assert view.domains["remote"].calls == []
     assert view.warnings == []
 
@@ -1078,7 +1491,74 @@ def test_meeting_time_picker_applies_clock_selection(create_view):
 def _release_entry(version, *, expanded=False, beta=False, installed=False):
     return dict(version=version, isBeta=beta, isInstalled=installed,
                 html="<h2>Changes</h2>" + "<p>Readable release notes with wrapping and selection.</p>" * 24,
-                language="en", expanded=expanded)
+                language="en", expanded=expanded, compatibility="compatible",
+                requirementsText="Requires glibc 2.43 or later.",
+                releaseUrl=f"https://github.com/Solin-Software/Solin/releases/tag/{version}")
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+@pytest.mark.parametrize("width", [360, 1000])
+@pytest.mark.parametrize(
+    "compatibility,requirements_text",
+    [
+        ("unverified", "Requires glibc 2.43 or later. Your version could not be detected; check before updating."),
+        ("system_too_old", "Requires glibc 2.43 or later; detected 2.38."),
+    ],
+)
+def test_about_requirements_remain_visible_and_download_page_is_explicit(
+    create_view, theme, width, compatibility, requirements_text
+):
+    view = create_view(width=width, theme=theme)
+    domain = view.domains["about"]
+    entry = _release_entry("26.33.0")
+    entry.update(
+        compatibility=compatibility,
+        requirementsText=requirements_text,
+        html="<p>Complete notes remain available.</p>",
+    )
+    domain.publish(historyEntries=[entry], historyLoaded=True)
+    view.navigation.openSection("about", "", "")
+    _settle(view)
+    requirements = _find(view.root, "releaseRequirements_26.33.0")
+    assert requirements.isVisible()
+    assert requirements.property("text") == entry["requirementsText"]
+    assert requirements.height() >= requirements.property("contentHeight")
+    assert _find(view.root, "releaseNotes_26.33.0") is None
+    assert not any(call[0] == "openLink" for call in domain.calls)
+    left = requirements.mapToItem(view.root, QPointF(0, 0)).x()
+    assert left >= 0 and left + requirements.width() <= width
+
+    heading = _find(view.root, "releaseHeading_26.33.0")
+    heading.forceActiveFocus()
+    key_click(view.widget, Qt.Key.Key_Right)
+    _wait_until(lambda: _expanded_body_settled(_find(view.root, "releaseBody_26.33.0")))
+    _settle(view)
+    button = _find(view.root, "releaseDownload_26.33.0")
+    assert button is not None and button.isVisible()
+    button.forceActiveFocus()
+    key_click(view.widget, Qt.Key.Key_Space)
+    assert ("openLink", entry["releaseUrl"]) in domain.calls
+    notes = _find(view.root, "releaseNotes_26.33.0")
+    assert notes is not None and notes.isVisible()
+    assert "Complete notes remain available." in notes.property("text")
+    assert view.warnings == []
+
+
+def test_about_unavailable_package_keeps_notes_without_offering_a_download(create_view):
+    view = create_view(width=360)
+    entry = _release_entry("26.33.0", expanded=True)
+    entry.update(compatibility="unavailable", requirementsText="No download is available for this system.",
+                 html="<p>Release notes remain readable.</p>")
+    domain = view.domains["about"]
+    domain.publish(historyEntries=[entry], historyLoaded=True)
+    view.navigation.openSection("about", "", "")
+    _wait_until(lambda: _expanded_body_settled(_find(view.root, "releaseBody_26.33.0")))
+    _settle(view)
+    assert _find(view.root, "releaseNotes_26.33.0").isVisible()
+    assert _find(view.root, "releaseRequirements_26.33.0").isVisible()
+    assert not _find(view.root, "releaseDownload_26.33.0").isVisible()
+    assert not any(call[0] == "openLink" for call in domain.calls)
+    assert view.warnings == []
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])

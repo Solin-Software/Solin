@@ -131,6 +131,26 @@ def _controller(
     return controller, settings, source, session, protection, notifications
 
 
+def test_failed_start_can_retry_without_recursing_on_idle(request):
+    controller, _, _, session, _, notifications = _controller(now=[_now(19, 20)])
+    request.addfinalizer(controller.shutdown)
+    attempts = []
+
+    def fail_start(target, presentation, occurrence_id):
+        attempts.append(occurrence_id)
+        if len(attempts) == 1:
+            session.reset_state()
+
+    controller.countdown_requested.connect(fail_start)
+    controller.start()
+
+    assert len(attempts) == 1
+    assert not notifications.information_messages
+    assert controller.snapshot().status is MediaCountdownAutomationStatus.WAITING_FOR_PROJECTION
+    controller.evaluate()
+    assert attempts == [attempts[0]] * 2
+
+
 def test_countdown_is_requested_inside_the_window_but_never_at_meeting_time() -> None:
     clock = [_now(19, 20)]
     controller, *_ = _controller(now=clock)
@@ -558,6 +578,8 @@ def test_disabling_automation_does_not_stop_an_active_countdown() -> None:
     controller.evaluate()
 
     controller.set_enabled(False)
+    session.update_state(remaining=0)
+    session.update_state(blink_on=True)
 
     assert stop_requests == []
     assert session.state["type"] == "timer"

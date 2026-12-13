@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import os
 from zipfile import BadZipFile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
-from PySide6.QtCore import QCoreApplication, QObject, Slot, QT_TRANSLATE_NOOP
+from PySide6.QtCore import Slot
 from PySide6.QtWidgets import QMessageBox
 
 from ..core.foundation.constants import JWPUB_EXTS, PDF_EXTS, PLAYLIST_EXTS
@@ -28,107 +28,16 @@ from ..core.playlists.items import (
     create_playlist_item,
     playlist_items_from_jwpub,
 )
-from ..core.playlists.names import PlaylistNameConflictError
 from ..core.media.destinations import (
     MediaDestinationAsset,
-    MediaDestinationOutcome,
-    PlaylistDestinationTarget,
     PreparedMediaBatch,
+    PreparedMediaSource,
 )
-from ..core.media.placement import END_OF_LIST_INDEX
-from ..ui.media_insertion_feedback import tr_media_already_added_count
+from ..ui.media_insertion_feedback import PlaylistImportNotifications
 
 if TYPE_CHECKING:
     from ..core.jw.jwpub_import_thread import JwpubImportThreadFactory
     from ..core.rendering.document_conversion import DocumentConversionService
-
-
-class PlaylistImportNotifications(QObject):
-    """Qt translation context for playlist-import notifications."""
-
-    @staticmethod
-    def files_added(playlist_name: str, count: int) -> str:
-        return PlaylistImportNotifications.tr(
-            "{playlist}: %n file(s) added",
-            "",
-            max(0, int(count)),
-        ).format(playlist=playlist_name)
-
-
-_NOTIFICATION_CONTEXT = PlaylistImportNotifications.__name__
-_FILE_NOT_FOUND_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "File not found: {name}",
-)
-_UNSUPPORTED_FILE_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Unsupported file: {name}",
-)
-_UNSUPPORTED_FILE_TITLE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Unsupported file",
-)
-_INVALID_PLAYLIST_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Invalid or corrupted .jwlplaylist file:\n{name}",
-)
-_READ_PLAYLIST_ERROR_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Could not read {name}.\n{error}",
-)
-_NO_MEDIA_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "No media found in {name}",
-)
-_PLAYLIST_EXISTS_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    'A playlist named "{name}" already exists.',
-)
-_PLAYLIST_CREATED_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    'Playlist "{name}"\ncreated successfully!',
-)
-_LOCATION_MISSING_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    'Could not add media to playlist "{name}" because the selected location '
-    "no longer exists.",
-)
-_ALREADY_IN_PLAYLIST_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    'This media is already in\nplaylist "{name}"',
-)
-_OPENING_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Opening {name}...",
-)
-_PDF_CONVERSION_ERROR_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Error converting PDF: {error}",
-)
-_PDF_ERROR_TITLE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Error opening PDF",
-)
-_PDF_NO_PAGES_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "PDF conversion finished without any pages.",
-)
-_JWPUB_OPEN_ERROR_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Could not open .jwpub: {error}",
-)
-_JWPUB_ERROR_TITLE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "Error opening .jwpub",
-)
-_JWPUB_NO_MEDIA_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistImportNotifications",
-    "The .jwpub file contained no usable media.",
-)
-
-
-def _tr(source: str) -> str:
-    return QCoreApplication.translate(_NOTIFICATION_CONTEXT, source)
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +50,6 @@ class PlaylistImportContext:
     jwpub_import_thread_factory: JwpubImportThreadFactory
     language_manager: Any
     notifications: Any
-    playlist_widget: Any
     thread_registry: OwnedQThreadRegistry
 
 
@@ -150,6 +58,7 @@ class PlaylistImportHandlers:
     """Presentation actions triggered by playlist import workflows."""
 
     switch_to_playlist: Callable[[], None]
+    open_temp_playlist: Callable[[list], None]
 
 
 class PlaylistImportController:
@@ -171,30 +80,30 @@ class PlaylistImportController:
         """Resolve ordered direct/import assets into canonical playlist items."""
 
         pending = deque(assets)
-        prepared: list[dict[str, Any]] = []
-        handled_sources: list[str] = []
+        prepared: list[PreparedMediaSource] = []
+
+        def record(asset: MediaDestinationAsset, items: Sequence[dict[str, Any]]) -> None:
+            if items:
+                prepared.append(PreparedMediaSource(asset.source_id, tuple(items)))
 
         def finish_asset(
             asset: MediaDestinationAsset,
             items: list[dict[str, Any]],
         ) -> None:
-            if items:
-                prepared.extend(items)
-                handled_sources.append(asset.source_id)
+            record(asset, items)
             prepare_next()
 
         def prepare_next() -> None:
             while pending:
                 asset = pending.popleft()
                 if asset.item is not None:
-                    prepared.append(dict(asset.item))
-                    handled_sources.append(asset.source_id)
+                    record(asset, (dict(asset.item),))
                     continue
 
                 path = asset.import_path
                 if not path or not os.path.isfile(path):
                     self._notify_import_error(
-                        _tr(_FILE_NOT_FOUND_SOURCE).format(name=asset.title)
+                        PlaylistImportNotifications.file_not_found(asset.title)
                     )
                     continue
 
@@ -205,32 +114,23 @@ class PlaylistImportController:
                         dict(item)
                         for item in self.items_from_jwlplaylist_for_playlist(path)
                     ]
-                    if items:
-                        prepared.extend(items)
-                        handled_sources.append(asset.source_id)
+                    record(asset, items)
                     continue
                 if kind == "pdf" or ext in PDF_EXTS:
                     cached_items = self._prepare_pdf_asset(asset, finish_asset)
                     if cached_items is None:
                         return
-                    if cached_items:
-                        prepared.extend(cached_items)
-                        handled_sources.append(asset.source_id)
+                    record(asset, cached_items)
                     continue
                 if kind == "jwpub" or ext in JWPUB_EXTS:
                     self._prepare_jwpub_asset(asset, finish_asset)
                     return
 
                 self._notify_import_error(
-                    _tr(_UNSUPPORTED_FILE_SOURCE).format(name=asset.title)
+                    PlaylistImportNotifications.unsupported_file(asset.title)
                 )
 
-            completed(
-                PreparedMediaBatch(
-                    tuple(prepared),
-                    tuple(handled_sources),
-                )
-            )
+            completed(PreparedMediaBatch(tuple(prepared)))
 
         prepare_next()
 
@@ -244,20 +144,15 @@ class PlaylistImportController:
         except BadZipFile:
             QMessageBox.warning(
                 context.dialog_parent,
-                _tr(_UNSUPPORTED_FILE_TITLE),
-                _tr(_INVALID_PLAYLIST_SOURCE).format(
-                    name=os.path.basename(jwl_path)
-                ),
+                PlaylistImportNotifications.unsupported_file_title(),
+                PlaylistImportNotifications.invalid_jwlplaylist(os.path.basename(jwl_path)),
             )
             return []
         except (OSError, ValueError) as error:
             QMessageBox.warning(
                 context.dialog_parent,
-                _tr(_UNSUPPORTED_FILE_TITLE),
-                _tr(_READ_PLAYLIST_ERROR_SOURCE).format(
-                    name=os.path.basename(jwl_path),
-                    error=error,
-                ),
+                PlaylistImportNotifications.unsupported_file_title(),
+                PlaylistImportNotifications.read_playlist_error(os.path.basename(jwl_path), error),
             )
             return []
 
@@ -283,83 +178,6 @@ class PlaylistImportController:
             )
         return result.items
 
-    def add_items_to_playlist_target(
-        self,
-        target: PlaylistDestinationTarget,
-        items: list[dict[str, Any]],
-        source_name: str,
-    ) -> MediaDestinationOutcome:
-        context = self._context
-        playlist_widget = context.playlist_widget
-        if not items:
-            context.notifications.warning(
-                _tr(_NO_MEDIA_SOURCE).format(name=source_name)
-            )
-            return MediaDestinationOutcome(0)
-
-        if target.create_new:
-            try:
-                playlist_id = playlist_widget.create_playlist_with_items(
-                    target.playlist_name,
-                    [items[0]],
-                )
-            except PlaylistNameConflictError as exc:
-                context.notifications.warning(
-                    _tr(_PLAYLIST_EXISTS_SOURCE).format(name=exc.name)
-                )
-                return MediaDestinationOutcome(0, destination_accepted=False)
-            referenced_urls = [str(items[0].get("url") or "")]
-            added = 1
-            if len(items) > 1:
-                result = playlist_widget.add_items_to_playlist(
-                    playlist_id,
-                    items[1:],
-                    list_id="root",
-                    insert_index=END_OF_LIST_INDEX,
-                )
-                added += len(result.added_items)
-                referenced_urls.extend(
-                    str(item.get("url") or "") for item in result.added_items
-                )
-            context.notifications.success(
-                _tr(_PLAYLIST_CREATED_SOURCE).format(name=target.playlist_name)
-            )
-            return MediaDestinationOutcome(
-                added,
-                tuple(url for url in referenced_urls if url),
-            )
-
-        result = playlist_widget.add_items_to_playlist(
-            target.playlist_id,
-            items,
-            list_id=target.list_id,
-            insert_index=target.insert_index,
-        )
-        referenced_urls = [
-            str(item.get("url") or "")
-            for item in result.added_items
-            if item.get("url")
-        ]
-        added = len(result.added_items)
-        if added:
-            context.notifications.success(
-                PlaylistImportNotifications.files_added(target.playlist_name, added)
-            )
-            if result.duplicate_count:
-                context.notifications.warning(
-                    tr_media_already_added_count(result.duplicate_count)
-                )
-        elif not result.target_valid:
-            context.notifications.error(
-                _tr(_LOCATION_MISSING_SOURCE).format(name=target.playlist_name)
-            )
-            return MediaDestinationOutcome(0, destination_accepted=False)
-        else:
-            context.notifications.warning(
-                _tr(_ALREADY_IN_PLAYLIST_SOURCE).format(name=target.playlist_name)
-            )
-        return MediaDestinationOutcome(added, tuple(referenced_urls))
-
     def _prepare_pdf_asset(
         self,
         asset: MediaDestinationAsset,
@@ -373,7 +191,7 @@ class PlaylistImportController:
             return self._items_from_pages(pages, pdf_stem)
 
         context.notifications.information(
-            _tr(_OPENING_SOURCE).format(name=pdf_stem)
+            PlaylistImportNotifications.opening(pdf_stem)
         )
         thread = context.document_conversion_service.create_pdf_thread(
             pdf_path,
@@ -398,8 +216,8 @@ class PlaylistImportController:
         @thread.conversion_failed.connect
         def on_conversion_failed(error: str) -> None:
             self._notify_import_error(
-                _tr(_PDF_CONVERSION_ERROR_SOURCE).format(error=error),
-                title=_tr(_PDF_ERROR_TITLE),
+                PlaylistImportNotifications.pdf_conversion_error(error),
+                title=PlaylistImportNotifications.pdf_error_title(),
             )
             finish([])
 
@@ -408,8 +226,8 @@ class PlaylistImportController:
             if resolved:
                 return
             self._notify_import_error(
-                _tr(_PDF_NO_PAGES_SOURCE),
-                title=_tr(_PDF_ERROR_TITLE),
+                PlaylistImportNotifications.pdf_no_pages(),
+                title=PlaylistImportNotifications.pdf_error_title(),
             )
             finish([])
 
@@ -425,7 +243,7 @@ class PlaylistImportController:
         jwpub_path = asset.import_path
         stem = Path(jwpub_path).stem
         context.notifications.information(
-            _tr(_OPENING_SOURCE).format(name=stem)
+            PlaylistImportNotifications.opening(stem)
         )
         thread = context.jwpub_import_thread_factory.create(
             jwpub_path,
@@ -454,8 +272,8 @@ class PlaylistImportController:
         @thread.failed.connect
         def _on_fail(error: str) -> None:
             self._notify_import_error(
-                _tr(_JWPUB_OPEN_ERROR_SOURCE).format(error=error[:120]),
-                title=_tr(_JWPUB_ERROR_TITLE),
+                PlaylistImportNotifications.jwpub_open_error(error[:120]),
+                title=PlaylistImportNotifications.jwpub_error_title(),
             )
             finish([])
 
@@ -464,8 +282,8 @@ class PlaylistImportController:
             if resolved:
                 return
             self._notify_import_error(
-                _tr(_JWPUB_NO_MEDIA_SOURCE),
-                title=_tr(_JWPUB_ERROR_TITLE),
+                PlaylistImportNotifications.jwpub_no_media(),
+                title=PlaylistImportNotifications.jwpub_error_title(),
             )
             finish([])
 
@@ -480,10 +298,7 @@ class PlaylistImportController:
         if not items:
             return
         self._handlers.switch_to_playlist()
-        self._context.playlist_widget.open_temp_playlist(
-            items,
-            self._context.language_manager,
-        )
+        self._handlers.open_temp_playlist(items)
 
     def _media_language_context(self) -> JWMediaLanguageContext:
         return jw_media_language_context(self._context.language_manager)

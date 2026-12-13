@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="$locale" data-theme="$theme">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>$title · Solin</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main class="setup-page">
+      <header class="setup-header">
+        <h1>$title</h1>
+        <p>$intro</p>
+      </header>
+
+      <p class="setup-status" $unavailable_hidden>$unavailable</p>
+      <section class="setup-card" aria-labelledby="trust-title" $trust_hidden>
+        <h2 id="trust-title">$trust_title</h2>
+        <p>$trust_detail</p>
+        <div class="setup-verification">
+          <p>$verification_label <samp dir="ltr">$verification_code</samp></p>
+          <details>
+            <summary>$fingerprint_label</summary>
+            <samp dir="ltr">$fingerprint</samp>
+          </details>
+        </div>
+        <a class="setup-download" href="$certificate_url" download>$download_certificate</a>
+
+        <div class="setup-instructions">
+          <details $android_open>
+            <summary>$android_label</summary>
+            <ol>
+              <li>$android_settings</li>
+              <li>$android_install</li>
+              <li>$android_confirm</li>
+            </ol>
+            <p>$android_variation</p>
+            <p>$android_restart</p>
+          </details>
+          <details $apple_open>
+            <summary>$apple_label</summary>
+            <ol>
+              <li>$apple_download</li>
+              <li>$apple_install</li>
+              <li>$apple_enable</li>
+            </ol>
+            <p>$apple_reopen</p>
+          </details>
+          <details>
+            <summary>$other_devices</summary>
+            <p>$generic_trust</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="setup-card" aria-labelledby="continue-title" $trust_hidden>
+        <h2 id="continue-title">$reopen_title</h2>
+        <p>$reopen_detail</p>
+      </section>
+
+      <nav class="setup-card setup-apps" aria-label="$remote_controls" $applications_hidden>
+        <p>$install_detail</p>
+        <details>
+          <summary>$install_app</summary>
+          <ul>
+            <li>$install_android</li>
+            <li>$install_apple</li>
+            <li>$install_other</li>
+          </ul>
+        </details>
+        <div class="setup-links">$application_links</div>
+      </nav>
+      <p class="setup-status" id="no-applications" $no_applications_hidden>$no_applications</p>
+    </main>
+  </body>
+</html>

@@ -33,6 +33,7 @@ class PlaylistEditBridge(QObject):
     # Signals for Python consumers (connected in _PlaylistEditView)
     backRequested          = Signal()
     addRequested           = Signal()
+    publicTalkMediaRequested = Signal()
     exportRequested        = Signal(str)
     saveTempRequested      = Signal()
     playAllRequested       = Signal()
@@ -60,6 +61,7 @@ class PlaylistEditBridge(QObject):
 
     renameSectionSignal  = Signal(str)          # section_id
     deleteSectionSignal  = Signal(str)          # section_id
+    removeAdditionalMediaSignal = Signal(str)  # scoped tree list ID
     recolorSectionSignal = Signal(str)          # section_id
 
     collapseSectionSignal = Signal(str)         # section_id
@@ -152,6 +154,10 @@ class PlaylistEditBridge(QObject):
     @Slot()
     def addClicked(self):
         self.addRequested.emit()
+
+    @Slot()
+    def publicTalkMediaClicked(self):
+        self.publicTalkMediaRequested.emit()
 
     @Slot(str)
     def exportClicked(self, playlist_format: str):
@@ -318,6 +324,10 @@ class PlaylistEditBridge(QObject):
     @Slot(str)
     def deleteSection(self, section_id: str):
         self.deleteSectionSignal.emit(section_id)
+
+    @Slot(str)
+    def removeAdditionalMedia(self, scope_id: str):
+        self.removeAdditionalMediaSignal.emit(scope_id)
 
     @Slot(str)
     def recolorSection(self, section_id: str):

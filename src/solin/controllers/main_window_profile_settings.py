@@ -6,6 +6,7 @@ from ..core.ingest.watched_folder_settings import WatchedFolderSettingsStore
 from ..core.integrations.automation.settings import (
     AutoKeySettingsStore,
     AutoShareSettingsStore,
+    ControlShortcutSettingsStore,
     OBSSettingsStore,
     ZoomSettingsStore,
 )
@@ -45,5 +46,7 @@ class MainWindowProfileSettings:
     notification: NotificationSettingsStore
     talk_theme: TalkThemeSettingsStore
     remote_control: RemoteControlSettingsStore
-    remote_control_credentials: RemoteControlCredentialsStore
+    remote_media_credentials: RemoteControlCredentialsStore
+    remote_timer_credentials: RemoteControlCredentialsStore
+    control_shortcut: ControlShortcutSettingsStore | None = None
     hosted_meeting: HostedMeetingSettingsStore | None = None

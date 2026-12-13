@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -46,10 +45,12 @@ class ShutdownDependencies:
     services: ShutdownServices
     widget_providers: tuple[Callable[[], Any | None], ...]
     conversion_threads: OwnedQThreadRegistry
-    jwl_temp_files: set[str]
-    queue_pending_deletion: Callable[[str], None]
+    close_open_media: Callable[[], None]
     cleanup_lazy_pages: Callable[[], None] | None
     cancel_ui_preparation: Callable[[], None] | None = None
+    flush_playlist_recovery: Callable[[], None] | None = None
+    shutdown_meeting_destinations: Callable[[], None] | None = None
+    cleanup_wifi_receive: Callable[[], None] | None = None
 
 
 class ShutdownController:
@@ -70,12 +71,15 @@ class ShutdownController:
             ("close projection targets", self.close_projection_targets),
             ("stop remote services", self.stop_remote_services),
             ("stop notifications", self.stop_notifications),
+            ("stop Wi-Fi receive", self.stop_wifi_receive),
             ("clean up widgets", self.cleanup_widgets),
+            ("stop meeting destinations", self.shutdown_meeting_destinations),
+            ("retry saved playlist rollback", self.flush_playlist_recovery),
             ("stop media-tree runtime", self.stop_media_tree_runtime),
             ("stop media services", self.stop_media_services),
             ("stop conversion threads", self.stop_conversion_threads),
             ("close IPC", self.close_ipc),
-            ("clean up temporary files", self.cleanup_jwl_temp_files),
+            ("close file-open workflow", self._dependencies.close_open_media),
             ("clean up lazy pages", self.cleanup_lazy_pages),
         )
         for label, stage in stages:
@@ -124,9 +128,24 @@ class ShutdownController:
         if services.notifications is not None:
             services.notifications.shutdown()
 
+    def stop_wifi_receive(self) -> None:
+        cleanup = self._dependencies.cleanup_wifi_receive
+        if cleanup is not None:
+            cleanup()
+
     def cleanup_widgets(self) -> None:
         for provider in self._dependencies.widget_providers:
             self._cleanup_widget(provider())
+
+    def flush_playlist_recovery(self) -> None:
+        flush = self._dependencies.flush_playlist_recovery
+        if flush is not None:
+            flush()
+
+    def shutdown_meeting_destinations(self) -> None:
+        shutdown = self._dependencies.shutdown_meeting_destinations
+        if shutdown is not None:
+            shutdown()
 
     def stop_media_services(self) -> None:
         services = self._dependencies.services
@@ -162,10 +181,6 @@ class ShutdownController:
         if ipc is not None:
             ipc.close()
 
-    def cleanup_jwl_temp_files(self) -> None:
-        for tmp_path in self._dependencies.jwl_temp_files:
-            self._remove_or_queue_tmp_file(tmp_path)
-
     def cleanup_lazy_pages(self) -> None:
         cleanup = self._dependencies.cleanup_lazy_pages
         if cleanup is None:
@@ -187,13 +202,3 @@ class ShutdownController:
                 widget.cleanup()
             except Exception:  # noqa: BLE001 - application shutdown cleanup boundary
                 log.warning("Widget cleanup failed during shutdown", exc_info=True)
-
-    def _remove_or_queue_tmp_file(self, tmp_path: str) -> None:
-        try:
-            if os.path.isfile(tmp_path):
-                os.remove(tmp_path)
-        except OSError:
-            self._queue_pending_deletion(tmp_path)
-
-    def _queue_pending_deletion(self, tmp_path: str) -> None:
-        self._dependencies.queue_pending_deletion(tmp_path)

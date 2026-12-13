@@ -95,14 +95,11 @@ class IdleScreenUpdates:
                 self._emit(_reject(displaced, "stale_revision"))
             self._condition.notify()
 
-    def emit_event(self, envelope: SceneIpcEnvelope) -> None:
-        """Keep unrelated engine events, suppress obsolete idle handler events."""
+    def emit_update_event(self, envelope: SceneIpcEnvelope) -> None:
+        """Publish events produced by the running idle update while it is current."""
         with self._condition:
-            running = self._running
-            if running is not None and envelope.request_id == running.request_id:
-                if self._closed or running is not self._latest:
-                    return
-            self._emit(envelope)
+            if not self._closed and self._running is not None and self._running is self._latest:
+                self._emit(envelope)
 
     def close(self) -> None:
         try:

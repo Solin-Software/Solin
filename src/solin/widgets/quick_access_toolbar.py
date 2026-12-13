@@ -17,8 +17,10 @@ from PySide6.QtCore import (
     QTimer,
     QUrl,
     Signal,
+    Slot,
 )
 from PySide6.QtGui import QBitmap, QColor, QPainter, QRegion
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -28,13 +30,15 @@ from solin.core.integrations.automation.auto_key_actions import (
 )
 from solin.core.integrations.automation.settings import AutoKeySettingsStore, OBSSettingsStore
 from solin.core.foundation.settings_store import ProfileAppSettingsStore
-from solin.core.remote_control.security import RemoteSessionInfo
+from solin.core.remote_control.runtime_status import RemoteControlRuntimeStatus
+from solin.core.remote_control.security import RemoteScope, RemoteSessionInfo
 from solin.ui.helpers import begin_qml_pointer_cursor, end_qml_pointer_cursor
 from solin.ui.macos_layer import apply_corner_radius
 from solin.ui.background_song_status import translate_background_song_status
 from solin.styles.theme import PALETTE
 from solin.ui.themed_tooltip import hide_themed_tooltip, show_themed_tooltip
 from solin.ui.qml.host import apply_qml_theme, configure_qml_host
+from solin.ui.qml.loader import QML_SHELL_MODULE_URI
 from solin.ui.qml.quick_toolbar import (
     QUICK_TOOLBAR_ICON_SVGS,
     QuickToolbarBridge,
@@ -43,10 +47,12 @@ from solin.ui.qml.svg_icons import SvgIconProvider
 from solin.ui.incremental_load import IncrementalLoadHandle
 from solin.ui.popup_hover import PopupHoverController
 from solin.widgets.background_song_popup import BackgroundSongPopup
+from solin.widgets.common.toolbar_panel import ToolbarPanel
 
 if TYPE_CHECKING:
     from solin.controllers.program_recording_controller import ProgramRecordingController
     from solin.controllers.scene_runtime_controller import SceneRuntimeController
+    from solin.controllers.timer_hand_alert_controller import TimerHandAlertController
 
 
 # Quick-Access Toolbar (floating, bottom-center)
@@ -118,6 +124,7 @@ def _configure_toolbar_surface(
     return configure_qml_host(
         surface,
         type_name="QuickAccessToolbar",
+        module_uri=QML_SHELL_MODULE_URI,
         clear_color=QColor(0, 0, 0, 0),
         image_providers={
             "icons": SvgIconProvider(
@@ -194,6 +201,7 @@ class QuickAccessToolbar(QQuickWidget):
         background_song_service=None,
         scene_runtime: SceneRuntimeController | None = None,
         program_recording: ProgramRecordingController | None = None,
+        timer_hand_alert: TimerHandAlertController | None = None,
     ):
         super().__init__(parent)
         self._obs = obs_service
@@ -203,6 +211,7 @@ class QuickAccessToolbar(QQuickWidget):
         self._background_song = background_song_service
         self._scene_runtime = scene_runtime
         self._program_recording = program_recording
+        self._timer_hand_alert = timer_hand_alert
         self._minimized = False
         self._obs_connected = False
         self._screen_count = 0
@@ -210,6 +219,9 @@ class QuickAccessToolbar(QQuickWidget):
         self._zoom_enabled = bool(zoom_service and zoom_service.is_enabled)
         self._remote_enabled = False
         self._remote_running = False
+        self._remote_media_active = False
+        self._remote_timer_active = False
+        self._remote_timer_viewers = 0
         self._remote_runtime_message = ""
         self._remote_sessions: tuple[RemoteSessionInfo, ...] = ()
         self._zoom_song_link = (False, False)
@@ -262,7 +274,7 @@ class QuickAccessToolbar(QQuickWidget):
             "obs",
             self._on_obs_clicked,
             lambda: (
-                self._bridge.pillVisible
+                self._can_open_panel_on_hover()
                 and self._obs_connected
                 and self._obs is not None
                 and self._obs.is_connected
@@ -270,8 +282,8 @@ class QuickAccessToolbar(QQuickWidget):
         )
         self._popup_hover.register(
             "scenes",
-            lambda: self._on_solin_scenes_clicked(False),
-            lambda: self._bridge.pillVisible and self._bridge.scenesVisible,
+            self._on_solin_scenes_clicked,
+            lambda: self._can_open_panel_on_hover() and bool(self._bridge.scenesVisible),
         )
         self._bridge.popupHoverRequested.connect(self._popup_hover.enter)
         self._bridge.popupHoverCancelled.connect(self._popup_hover.cancel)
@@ -335,6 +347,8 @@ class QuickAccessToolbar(QQuickWidget):
         self._zoom_panel = None
         self._hosted_meeting_mode = False
         self._hosted_meeting_live = False
+        if timer_hand_alert is not None:
+            timer_hand_alert.controls_changed.connect(self._sync_zoom_timer_controls)
         self._bridge.set_zoom_visible(self._zoom_enabled)
         if self._zoom is not None:
             self._zoom.enabled_changed.connect(self.set_zoom_enabled)
@@ -426,7 +440,7 @@ class QuickAccessToolbar(QQuickWidget):
             return
         radius = _QAT_MINI_RADIUS if self._minimized else _QAT_PILL_RADIUS
         apply_corner_radius(self, radius)
-        QTimer.singleShot(0, lambda: apply_corner_radius(self, radius))
+        QTimer.singleShot(0, self, lambda: apply_corner_radius(self, radius))
 
     def _show_native_tooltip(
         self,
@@ -450,10 +464,25 @@ class QuickAccessToolbar(QQuickWidget):
             return self._zoom_panel
         from solin.widgets.zoom_panel import ZoomPanel
 
-        panel = ZoomPanel(self)
+        raised_hands_available = bool(self._zoom and self._zoom.raised_hands_available)
+        alert = self._timer_hand_alert
+        panel = ZoomPanel(
+            self,
+            raised_hands_available=raised_hands_available,
+            hand_demo_available=alert is not None and alert.demo_available,
+        )
         if self._zoom:
             panel.cancel_requested.connect(self._zoom.cancel)
             panel.set_busy(self._zoom.is_busy)
+            self._zoom.mute_during_playback_changed.connect(panel.set_mute_during_playback)
+            panel.mute_during_playback_toggled.connect(self._zoom.set_mute_during_playback)
+            panel.set_mute_during_playback(self._zoom.mute_during_playback)
+            if raised_hands_available:
+                self._zoom.raised_hands_changed.connect(panel.set_raised_hands_snapshot)
+                self._zoom.participant_action_finished.connect(panel.set_participant_action_result)
+                panel.raised_hands_toggled.connect(self._on_zoom_hands_toggled)
+                panel.participant_action_requested.connect(self._on_zoom_participant_action)
+                panel.set_raised_hands_snapshot(self._zoom.raised_hands_snapshot)
         panel.before_meeting_requested.connect(self.zoom_before_meeting_requested)
         panel.meeting_start_requested.connect(self.zoom_meeting_start_requested)
         panel.after_meeting_requested.connect(self.zoom_after_meeting_requested)
@@ -461,7 +490,24 @@ class QuickAccessToolbar(QQuickWidget):
         panel.set_connected(self._zoom_connected)
         panel.set_background_song_link(*self._zoom_song_link)
         self._zoom_panel = panel
+        if alert is not None and raised_hands_available:
+            panel.timer_integration_toggled.connect(alert.set_integrated)
+            panel.manual_hand_toggled.connect(alert.set_manual)
+            if alert.demo_available:
+                panel.raised_hands_demo_toggled.connect(alert.set_demo)
+                alert.demo_changed.connect(panel.set_raised_hands_demo)
+                panel.set_raised_hands_demo(alert.demo_snapshot)
+            self._sync_zoom_timer_controls()
         return panel
+
+    def _sync_zoom_timer_controls(self) -> None:
+        alert = self._timer_hand_alert
+        if alert is not None and self._zoom_panel is not None:
+            self._zoom_panel.set_timer_hand_controls(
+                available=alert.available and bool(self._zoom and self._zoom.raised_hands_available),
+                integrated=alert.integrated,
+                manual=alert.manual,
+            )
 
     def _ensure_scene_popup(self):
         if self._scene_popup is not None:
@@ -539,7 +585,10 @@ class QuickAccessToolbar(QQuickWidget):
             self._remote_enabled,
             self._remote_running,
             self._remote_runtime_message,
+            media_active=self._remote_media_active,
+            timer_active=self._remote_timer_active,
         )
+        popup.set_public_viewers(self._remote_timer_viewers)
         popup.set_sessions(self._remote_sessions)
         self._remote_sessions_popup = popup
         return popup
@@ -585,8 +634,11 @@ class QuickAccessToolbar(QQuickWidget):
     def set_zoom_enabled(self, enabled: bool) -> None:
         self._zoom_enabled = enabled
         self._bridge.set_zoom_visible(enabled or getattr(self, "_hosted_meeting_mode", False))
-        if not enabled and self._zoom_panel is not None:
-            self._zoom_panel.close()
+        if not enabled:
+            if self._zoom_panel is not None:
+                self._zoom_panel.close()
+            if self._timer_hand_alert is not None:
+                self._timer_hand_alert.set_demo(False)
         self._update_separator()
         self.reposition()
 
@@ -599,21 +651,29 @@ class QuickAccessToolbar(QQuickWidget):
         if self._zoom_panel is not None:
             self._zoom_panel.set_busy(busy)
 
-    def set_remote_control_status(
-        self,
-        enabled: bool,
-        running: bool,
-        message: str,
-    ) -> None:
-        self._remote_enabled = bool(enabled)
-        self._remote_running = bool(running)
-        self._remote_runtime_message = str(message or "")
+    def _on_zoom_hands_toggled(self, enabled: bool) -> None:
+        if not self._zoom.set_raised_hands_monitoring(enabled):
+            self._zoom_panel.set_raised_hands_snapshot(self._zoom.raised_hands_snapshot)
+
+    def _on_zoom_participant_action(self, action, reference: str) -> None:
+        if not self._zoom.request_participant_action(action, reference):
+            self._zoom_panel.reject_participant_action()
+
+    @Slot(object)
+    def set_remote_control_status(self, runtime: RemoteControlRuntimeStatus) -> None:
+        self._remote_enabled = runtime.enabled
+        self._remote_running = runtime.running
+        self._remote_media_active = runtime.media_running
+        self._remote_timer_active = runtime.timer_running
+        self._remote_runtime_message = runtime.message
         self._bridge.set_remote_control_visible(self._remote_enabled)
         if self._remote_sessions_popup is not None:
             self._remote_sessions_popup.set_runtime_state(
                 self._remote_enabled,
                 self._remote_running,
                 self._remote_runtime_message,
+                media_active=self._remote_media_active,
+                timer_active=self._remote_timer_active,
             )
         if (
             not self._remote_enabled
@@ -623,6 +683,15 @@ class QuickAccessToolbar(QQuickWidget):
             self._remote_sessions_popup.close()
         self._sync_remote_control_state()
         self._reposition()
+
+    def set_remote_public_viewers(self, counts: object) -> None:
+        timer_viewers = 0
+        if isinstance(counts, dict):
+            timer_viewers = int(counts.get(RemoteScope.TIMER, 0) or 0)
+        self._remote_timer_viewers = max(0, timer_viewers)
+        if self._remote_sessions_popup is not None:
+            self._remote_sessions_popup.set_public_viewers(self._remote_timer_viewers)
+        self._sync_remote_control_state()
 
     def set_remote_sessions(self, sessions: object) -> None:
         self._remote_sessions = (
@@ -647,9 +716,12 @@ class QuickAccessToolbar(QQuickWidget):
 
     def _sync_remote_control_state(self) -> None:
         session_count = len(self._remote_sessions)
-        connected = any(
-            int(getattr(session, "connected_socket_count", 0) or 0) > 0
-            for session in self._remote_sessions
+        connected = (
+            any(
+                int(getattr(session, "connected_socket_count", 0) or 0) > 0
+                for session in self._remote_sessions
+            )
+            or self._remote_timer_viewers > 0
         )
         color = (
             PALETTE.accent
@@ -668,6 +740,12 @@ class QuickAccessToolbar(QQuickWidget):
                 "Remote control · %n signed-in device(s)",
                 "",
                 session_count,
+            )
+        elif self._remote_timer_viewers > 0:
+            tooltip = self.tr(
+                "Remote control · %n fullscreen viewer(s)",
+                "",
+                self._remote_timer_viewers,
             )
         else:
             tooltip = self.tr("Remote control · no signed-in devices")
@@ -894,6 +972,9 @@ class QuickAccessToolbar(QQuickWidget):
         if self._browser_overlay_mode and self._browser_surface is not None:
             return self._browser_surface
         return self
+
+    def _can_open_panel_on_hover(self) -> bool:
+        return self._bridge.pillVisible and ToolbarPanel.open_for(self.window()) is None
 
     def _active_monitor_button(self) -> QWidget:
         if self._browser_overlay_mode and self._browser_monitor_btn is not None:
@@ -1150,14 +1231,7 @@ class QuickAccessToolbar(QQuickWidget):
         if not scenes:
             self._obs.request_scenes_refresh()
 
-    # A popup closes on the click that lands outside it, so when Qt dismisses it
-    # first the click reaches this button a hair later — within the same event
-    # cycle, a couple of milliseconds. Only that gap may suppress the reopen: a
-    # wider window also swallows the user's *next* deliberate click, which made
-    # the panel refuse to reappear when clicking at any normal pace.
-    _SCENE_PANEL_TOGGLE_GUARD_MS = 40
-
-    def _on_solin_scenes_clicked(self, pointer_activation: bool) -> None:
+    def _on_solin_scenes_clicked(self) -> None:
         hide_themed_tooltip()
         popup = self._ensure_solin_scene_popup()
         if popup is None or popup.docked:
@@ -1165,9 +1239,10 @@ class QuickAccessToolbar(QQuickWidget):
         if popup.isVisible():
             popup.hide()
             return
-        if pointer_activation and popup.dismissed_within(self._SCENE_PANEL_TOGGLE_GUARD_MS):
-            return
-        popup.show_above(self._active_surface())
+        surface = self._active_surface()
+        root = surface.rootObject()
+        trigger = root.findChild(QQuickItem, "toolbarScenesButton") if root is not None else None
+        popup.show_above(surface, trigger=trigger)
 
     def _on_background_song_clicked(self):
         hide_themed_tooltip()

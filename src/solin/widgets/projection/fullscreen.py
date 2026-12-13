@@ -53,7 +53,7 @@ from solin.widgets.common.themed_slider import ThemedHorizontalSlider
 from solin.widgets.common.buffered_slider import BufferedSlider
 
 from .controls import SPEED_CHOICES, icon_button, projection_menu_style
-from .native_surface import NativeVideoSurface
+from .native_surface import NativeSurfaceOwner, NativeVideoSurface
 from solin.core.media.playback_state import SolinPlaybackState
 
 
@@ -131,30 +131,28 @@ class FullscreenVideoSurface(QWidget):
         self.setMouseTracking(True)
         self.setStyleSheet(f"background: {PALETTE.black};")
 
-        self._native_surface = NativeVideoSurface(self)
-        self._native_surface.setStyleSheet(f"background: {PALETTE.black};")
-        self._native_surface.set_input_target(self)
-        self._native_output_active = False
+        self._output = NativeSurfaceOwner(self)
+        self._output.ensure(self._create_native_surface)
+
+    def _create_native_surface(self) -> NativeVideoSurface:
+        surface = NativeVideoSurface(self)
+        surface.setStyleSheet(f"background: {PALETTE.black};")
+        surface.setGeometry(self.rect())
+        surface.set_input_target(self)
+        if self.testAttribute(Qt.WidgetAttribute.WA_SetCursor):
+            surface.set_interaction_cursor(self.cursor().shape())
+        return surface
 
     @property
     def native_video_surface(self) -> NativeVideoSurface:
-        return self._native_surface
+        return self._output.ensure(self._create_native_surface)
 
     @property
     def native_output_active(self) -> bool:
-        return self._native_output_active
+        return self._output.active
 
     def set_native_output_active(self, active: bool) -> bool:
-        active = bool(active)
-        if active == self._native_output_active:
-            return False
-        self._native_output_active = active
-        if active:
-            self._native_surface.show()
-            self._native_surface.raise_()
-        else:
-            self._native_surface.hide()
-        return True
+        return self._output.set_active(active, self._create_native_surface)
 
     def clear(self) -> None:
         # The sidecar owns the native surface's pixels; nothing to clear here.
@@ -162,23 +160,27 @@ class FullscreenVideoSurface(QWidget):
 
     def apply_theme(self) -> None:
         self.setStyleSheet(f"background: {PALETTE.black};")
-        self._native_surface.setStyleSheet(f"background: {PALETTE.black};")
+        self.native_video_surface.setStyleSheet(f"background: {PALETTE.black};")
         self.update()
 
     def set_interaction_cursor(self, cursor: Qt.CursorShape) -> None:
         self.setCursor(cursor)
-        self._native_surface.set_interaction_cursor(cursor)
+        self.native_video_surface.set_interaction_cursor(cursor)
 
     def unset_interaction_cursor(self) -> None:
         self.unsetCursor()
-        self._native_surface.unsetCursor()
-        input_overlay = self._native_surface.input_overlay
+        surface = self._output.current
+        if surface is None:
+            return
+        surface.unsetCursor()
+        input_overlay = surface.input_overlay
         if input_overlay is not None:
             input_overlay.unsetCursor()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._native_surface.setGeometry(self.rect())
+        if self._output.current is not None:
+            self._output.current.setGeometry(self.rect())
 
 
 class FullscreenVideoOverlay(QWidget):
@@ -187,6 +189,7 @@ class FullscreenVideoOverlay(QWidget):
     seek_requested = Signal(int)
     toggle_requested = Signal()
     volume_changed = Signal(float)
+    mute_toggled = Signal()
     stop_requested = Signal()
     previous_requested = Signal()
     next_requested = Signal()
@@ -213,8 +216,6 @@ class FullscreenVideoOverlay(QWidget):
         self._loop_enabled = False
         self._playback_order = ORDER_OFF
         self._playback_options_active = False
-        self._muted = False
-        self._pre_mute_volume = 0.8
         self._playback_state = SolinPlaybackState.STOPPED
         self._navigation_state = (False, False, False)
 
@@ -404,7 +405,7 @@ class FullscreenVideoOverlay(QWidget):
             PALETTE.text_secondary,
             self._tr("Volume"),
         )
-        self.vol_btn.clicked.connect(self._toggle_mute)
+        self.vol_btn.clicked.connect(self.mute_toggled.emit)
         self.vol_btn.setStyleSheet(self._icon_button_stylesheet(self.vol_btn))
 
         self.vol_slider = ThemedHorizontalSlider(
@@ -548,11 +549,6 @@ class FullscreenVideoOverlay(QWidget):
 
     def set_volume(self, value: float) -> None:
         volume = max(0.0, min(1.0, float(value)))
-        if volume > 0:
-            self._pre_mute_volume = volume
-            self._muted = False
-        else:
-            self._muted = True
         blocker = QSignalBlocker(self.vol_slider)
         self.vol_slider.setValue(int(round(volume * 100)))
         del blocker
@@ -858,20 +854,8 @@ class FullscreenVideoOverlay(QWidget):
         self._show_chrome()
 
     def _on_volume_slider(self, value: int) -> None:
-        if value > 0:
-            self._pre_mute_volume = value / 100.0
-            self._muted = False
-        else:
-            self._muted = True
         self._refresh_volume_icon()
         self.volume_changed.emit(value / 100.0)
-
-    def _toggle_mute(self) -> None:
-        if self._muted:
-            self.vol_slider.setValue(int(round(self._pre_mute_volume * 100)))
-        else:
-            self._pre_mute_volume = max(0.01, self.vol_slider.value() / 100.0)
-            self.vol_slider.setValue(0)
 
     def _refresh_volume_icon(self) -> None:
         value = self.vol_slider.value()

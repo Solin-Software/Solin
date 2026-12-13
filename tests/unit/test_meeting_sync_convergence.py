@@ -5,6 +5,7 @@ import shutil
 import pytest
 
 from solin.core.ingest.meeting_folder_sources import scan_meeting_folder_sources
+from solin.core.meetings.canonical_restore import restore_canonical_tree
 from solin.core.meetings.linked_folder_sync import (
     MeetingLinkedFolderSync,
     MeetingSyncError,
@@ -41,6 +42,65 @@ def test_stale_terminal_does_not_restore_deleted_manual_node(tmp_path):
     service.save_tree(folder, identity, nodes=[], expected_revision=initial.revision, base_snapshot=initial.snapshot, **args)
     stale = service.save_tree(folder, identity, nodes=initial.nodes, expected_revision=initial.revision, base_snapshot=initial.snapshot, **args)
     assert stale.nodes == []
+
+
+def test_restored_official_media_survives_subsequent_sync_save(tmp_path):
+    """A restored occurrence must keep its acknowledgement of an earlier deletion."""
+    from solin.core.meetings.tree_types import iter_nodes
+
+    folder = tmp_path / "2026-11-05 MW"
+    folder.mkdir()
+    photo = folder / "official.jpg"
+    photo.write_bytes(b"official image")
+    identity = MeetingSyncIdentity("mwb:2026-11-02:T:issue", "mwb", date(2026, 11, 2))
+    service = MeetingLinkedFolderSync(lambda _: 3)
+    canonical = [{
+        "id": "section", "type": "section", "title": "Section",
+        "meeting_generated": True, "meeting_source_key": "section:official",
+        "children": [{
+            "id": "subsection", "type": "subsection", "title": "Subsection",
+            "meeting_generated": True, "meeting_source_key": "subsection:official",
+            "children": [{
+                **_media("official", str(photo)),
+                "meeting_generated": True, "meeting_source_key": "media:official",
+            }],
+        }],
+    }]
+    metadata = dict(linked_folder_files={}, meeting_folder_imports={})
+    initial = service.save_tree(
+        folder, identity, nodes=canonical, deleted_source_keys=set(),
+        enable=True, **metadata,
+    )
+    deleted = service.save_tree(
+        folder, identity, nodes=[],
+        deleted_source_keys={"subsection:official", "media:official"},
+        base_snapshot=initial.snapshot, **metadata,
+    )
+    first = service.save_tree(
+        folder, identity, nodes=restore_canonical_tree(canonical, deleted.nodes),
+        deleted_source_keys=set(), canonical_reset_generation=1,
+        base_snapshot=deleted.snapshot, **metadata,
+    )
+    assert "official" in {node["id"] for node in iter_nodes(first.nodes)}
+
+    # Canonical reconstruction uses a clean publication baseline; sync-only
+    # acknowledgement fields must survive ordinary saves and later resets.
+    second = service.save_tree(
+        folder, identity, nodes=restore_canonical_tree(canonical, first.nodes),
+        deleted_source_keys=set(), canonical_reset_generation=1,
+        base_snapshot=first.snapshot, **metadata,
+    )
+    assert "official" in {node["id"] for node in iter_nodes(second.nodes)}
+    third = service.save_tree(
+        folder, identity, nodes=restore_canonical_tree(canonical, second.nodes),
+        deleted_source_keys=set(), canonical_reset_generation=2,
+        base_snapshot=second.snapshot, **metadata,
+    )
+    assert "official" in {node["id"] for node in iter_nodes(third.nodes)}
+    reopened = service.load_tree(str(tmp_path), identity)
+    assert reopened is not None
+    assert "official" in {node["id"] for node in iter_nodes(reopened.nodes)}
+    assert photo.read_bytes() == b"official image"
 
 
 def _save(service, folder, nodes, base=None):
@@ -337,6 +397,64 @@ def test_received_deactivation_detaches_cache_before_internal_cleanup(tmp_path):
     assert detached_path.read_bytes() == b"image"
     assert not cache.exists()
     assert not (folder / ".solin_sync").exists()
+
+
+def test_received_disable_with_deleted_transport_image_reuses_local_canonical_source(tmp_path):
+    from solin.core.meetings.tree_store import MeetingTreeStore
+
+    sender = MeetingLinkedFolderSync(lambda _: 0)
+    receiver = MeetingLinkedFolderSync(lambda _: 0)
+    folder = tmp_path / "2026-05-25 MW"
+    cache = folder / ".solin_cache"
+    cache.mkdir(parents=True)
+    shared_image = cache / "official.jpg"
+    shared_image.write_bytes(b"official image")
+    local_image = tmp_path / "assets" / "official.jpg"
+    local_image.parent.mkdir()
+    local_image.write_bytes(shared_image.read_bytes())
+    official = {
+        **_media("official", str(shared_image)),
+        "media_type": "image",
+        "meeting_generated": True,
+        "meeting_source_key": "media:mwb:official",
+        "media_ref": {"mime_type": "image/jpeg", "file_path": str(shared_image)},
+        "image_framing": {"scale": 1.4},
+        "title": "Operator title",
+        "user_title_override": True,
+    }
+    initial = _save(sender, folder, [official])
+    identity = MeetingSyncIdentity("mwb:2026-05-25:T:issue", "mwb", date(2026, 5, 25))
+    canonical = {
+        **official,
+        "media_ref": {**official["media_ref"], "file_path": str(local_image)},
+    }
+    store = MeetingTreeStore(tmp_path / "trees.json")
+    store.save(
+        identity.tree_key,
+        initial.nodes,
+        "applied-hash",
+        canonical_nodes=[canonical],
+        source_checksum="applied-revision",
+        linked_sync={"enabled": True, "folder": str(folder)},
+    )
+
+    sender.deactivate_tree(folder, identity)
+    assert not shared_image.exists()
+    detached = receiver.detach_cache_references(initial.nodes, folder, tmp_path / "detached")
+    assert detached[0]["media_ref"]["file_path"] == ""
+    saved = store.save(
+        identity.tree_key,
+        detached,
+        "applied-hash",
+        linked_sync={"enabled": False, "folder": str(folder)},
+    )
+
+    assert saved.nodes[0]["media_ref"]["file_path"] == str(local_image)
+    assert saved.nodes[0]["title"] == "Operator title"
+    assert saved.nodes[0]["image_framing"] == {"scale": 1.4}
+    assert saved.canonical_hash == "applied-hash"
+    assert saved.source_checksum == "applied-revision"
+    assert not saved.linked_sync["enabled"]
 
 
 def test_delayed_legacy_manifest_cannot_reactivate_a_known_document(tmp_path):
@@ -778,6 +896,77 @@ def test_cancelled_published_copy_remains_recoverable_for_unknown_remote_referen
     _save(service, folder, [_media("remote-ref", str(copied))])
     service.rollback_materialized_files(folder, [result])
     assert copied.read_bytes() == b"photo"
+
+
+@pytest.mark.parametrize("already_inside", [False, True])
+def test_enable_sync_recovers_from_metadata_change_during_media_preparation(
+    tmp_path, monkeypatch, already_inside,
+):
+    import hashlib
+    import os
+
+    folder = tmp_path / "2026-05-25 MW"
+    folder.mkdir()
+    destination = folder / "photo.jpg"
+    source = destination if already_inside else tmp_path / "photo.jpg"
+    source.write_bytes(b"photo")
+    service = MeetingLinkedFolderSync(lambda _: 0)
+    digest = hashlib.file_digest
+    changed = False
+
+    def update_metadata(stream, *args):
+        nonlocal changed
+        result = digest(stream, *args)
+        if Path(stream.name) == destination and not changed:
+            changed = True
+            info = destination.stat()
+            os.utime(destination, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
+        return result
+
+    monkeypatch.setattr(hashlib, "file_digest", update_metadata)
+    nodes, linked_files = service.materialize_tree_files(
+        [_media("photo", str(source))], folder, generated_roots=(),
+    )
+    record = _save(service, folder, nodes)
+    assert changed
+    assert record.nodes[0]["media_ref"]["file_path"] == str(destination)
+    assert linked_files[str(destination)] == "photo"
+    assert destination.read_bytes() == source.read_bytes() == b"photo"
+    assert service.activation_path(folder).is_file()
+    identity = MeetingSyncIdentity(record.tree_key, record.pub_type, record.monday)
+    reopened = MeetingLinkedFolderSync(lambda _: 0).load_tree(str(tmp_path), identity)
+    assert reopened is not None
+    assert reopened.nodes[0]["id"] == "photo"
+
+
+def test_preparation_rejects_content_changed_during_copy_verification(tmp_path, monkeypatch):
+    import hashlib
+    from solin.core.media.operations import MediaOperationCancelled
+
+    folder = tmp_path / "2026-05-25 MW"
+    folder.mkdir()
+    source = tmp_path / "photo.jpg"
+    source.write_bytes(b"original")
+    destination = folder / source.name
+    service = MeetingLinkedFolderSync(lambda _: 0)
+    digest = hashlib.file_digest
+    changed = False
+
+    def replace_content(stream, *args):
+        nonlocal changed
+        result = digest(stream, *args)
+        if Path(stream.name) == destination and not changed:
+            changed = True
+            destination.write_bytes(b"replaced content")
+        return result
+
+    monkeypatch.setattr(hashlib, "file_digest", replace_content)
+    with pytest.raises(MediaOperationCancelled, match="copied resource changed"):
+        service.materialize_tree_files([_media("new", str(source))], folder, generated_roots=())
+    assert changed
+    assert destination.read_bytes() == b"replaced content"
+    assert source.read_bytes() == b"original"
+    assert not service.activation_path(folder).exists()
 
 
 def test_preparation_rollback_preserves_replaced_copy(tmp_path, monkeypatch):

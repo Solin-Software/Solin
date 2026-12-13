@@ -4,6 +4,7 @@ import logging
 import time
 
 from PySide6.QtCore import (
+    QCoreApplication,
     QEasingCurve,
     QEvent,
     QPropertyAnimation,
@@ -14,13 +15,13 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QGuiApplication, QIcon, QImage, QPainter, QPainterPath
+from PySide6.QtGui import QIcon, QImage, QPainter, QPainterPath
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
@@ -29,7 +30,6 @@ from PySide6.QtWidgets import (
 
 from solin.controllers.scene_runtime_controller import SceneRuntimeController
 from solin.controllers.program_recording_controller import ProgramRecordingController
-from solin.core.scenes.composition import scene_uses_content_source
 from solin.core.scenes.model import BusId
 from solin.core.scenes.output_health import OutputHealthStatus
 from solin.core.scenes.recording import ProgramRecordingStatus
@@ -41,7 +41,6 @@ from solin.styles.icons import (
     ICON_REC_STOP,
     ICON_SCREEN,
     ICON_SCREEN_OFF,
-    ICON_VIDEO,
     make_icon,
 )
 from solin.styles.theme import PALETTE, qss_rgba
@@ -53,11 +52,14 @@ from solin.ui.scene_output_status import (
 from solin.ui.scene_recording_status import (
     scene_recording_audio_warning,
     scene_recording_error_summary,
+    scene_recording_microphone_access_pending,
 )
 from solin.ui.themed_tooltip import install_themed_tooltip
 from solin.widgets.common.button_feedback import ButtonSuccessFlash
+from solin.widgets.common.horizontal_scroll_area import HorizontalScrollArea
 from solin.widgets.common.popup_dock_button import PopupDockButton
 from solin.widgets.common.popup_hover_button import PopupHoverButton
+from solin.widgets.common.toolbar_panel import ToolbarPanel
 from solin.widgets.scenes.scene_window import SceneWindowGeometryStore, SceneWindowManager
 
 
@@ -78,29 +80,19 @@ class _ScenePreview(QFrame):
     """The card's thumbnail area: paints the scene's live frame when there is one."""
 
     _CORNER_RADIUS = 9  # matches the card's radius minus its 1px border
-    _PLACEHOLDER_SIZE = 26
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._image: QImage | None = None
-        self._placeholder = False
 
     def set_image(self, image: QImage | None) -> None:
         self._image = image if image is not None and not image.isNull() else None
-        self.update()
-
-    def set_placeholder(self, visible: bool) -> None:
-        """Mark the scene's media slot as waiting rather than simply black."""
-        if self._placeholder == visible:
-            return
-        self._placeholder = visible
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)  # keeps the stylesheet background/rounding
         image = self._image
         if image is None:
-            self._paint_placeholder()
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -120,23 +112,6 @@ class _ScenePreview(QFrame):
         path.closeSubpath()
         painter.setClipPath(path)
         painter.drawImage(rect, image)
-        painter.end()
-        self._paint_placeholder()
-
-    def _paint_placeholder(self) -> None:
-        """A faint media glyph so an empty media slot reads as waiting, not broken."""
-        if not self._placeholder:
-            return
-        side = min(self._PLACEHOLDER_SIZE, self.width() // 3, self.height() // 2)
-        if side < 8:
-            return
-        icon = make_icon(_svg(ICON_VIDEO), side, PALETTE.text_muted)
-        painter = QPainter(self)
-        painter.setOpacity(0.35)  # subtle: a hint, not a badge
-        painter.drawPixmap(
-            (self.width() - side) // 2, (self.height() - side) // 2,
-            icon.pixmap(side, side),
-        )
         painter.end()
 
 
@@ -256,9 +231,6 @@ class _SceneCard(QFrame):
     def set_thumbnail(self, image: QImage | None) -> None:
         self._preview.set_image(image)
 
-    def set_content_placeholder(self, visible: bool) -> None:
-        self._preview.set_placeholder(visible)
-
     def set_canvas_aspect(self, preview_height: int, aspect: float) -> None:
         """Keep the preview at the scene's proportions; the footer adds its own row."""
         width = max(1, round(preview_height * aspect))
@@ -335,11 +307,12 @@ class _SceneCard(QFrame):
         self.expand_button.raise_()
 
 
-class SceneControlPopup(QWidget):
+class SceneControlPopup(ToolbarPanel):
     """Fast manual scene control without conflating desired and applied state."""
 
     _PREFERRED_WIDTH = 420
     _MIN_WIDTH = 340
+    _MAX_POPUP_WIDTH = 720
     _SCREEN_MARGIN = 8
     _ANCHOR_GAP = 10
     # Square icon button; matches the sibling text buttons' 34px outer height so
@@ -355,7 +328,6 @@ class SceneControlPopup(QWidget):
         + 2 * _SceneCard._BORDER_WIDTH  # the card's own border, or the strip clips it
     )
     _SCENE_CARD_SPACING = 8
-    _SCENE_CARD_SCROLLBAR_ALLOWANCE = 12
     _SCENE_CARD_EDGE_PAD = 2
 
     def __init__(
@@ -366,22 +338,18 @@ class SceneControlPopup(QWidget):
         recording: ProgramRecordingController | None = None,
         window_geometry: SceneWindowGeometryStore | None = None,
     ) -> None:
-        super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setFixedWidth(self._PREFERRED_WIDTH)
         self._controller = controller
         self._recording = recording
-        self._floating_parent = parent
         self._docked = False
         self._hover_button_visible = False
         self._anchor_rect: QRect | None = None
         self._available_rect: QRect | None = None
         self._engine_visual_state = "unavailable"
-        self._hidden_at: float | None = None
         self._scene_cards: dict[str, _SceneCard] = {}
-        # Scene windows outlive the panel's popups: they belong to the main window,
-        # not to this popup, which closes as soon as a window takes focus.
+        # Scene windows belong to the main window and outlive the panel.
         self._scene_windows = SceneWindowManager(
             controller,
             parent_window=parent.window() if parent is not None else None,
@@ -416,7 +384,7 @@ class SceneControlPopup(QWidget):
         controller.document_changed.connect(self._render)
         controller.desired_scenes_changed.connect(self._render)
         controller.applied_scenes_changed.connect(self._render)
-        controller.engine_ready_changed.connect(self._render)
+        controller.engine_ready_changed.connect(self._on_engine_ready_changed)
         controller.operational_state_changed.connect(self._render)
         controller.runtime_changed.connect(self._render)
         controller.output_health_changed.connect(self._render)
@@ -480,11 +448,9 @@ class SceneControlPopup(QWidget):
         # One horizontal strip of scene cards. It scrolls sideways rather than
         # wrapping, so the panel keeps a single predictable row however many
         # scenes exist.
-        self._cards_scroll = QScrollArea()
+        self._cards_scroll = HorizontalScrollArea()
         self._cards_scroll.setObjectName("SceneCardStrip")
-        self._cards_scroll.setWidgetResizable(True)
         self._cards_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._cards_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._cards_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self._cards_host = QWidget()
         self._cards_host.setObjectName("SceneCardStripHost")
@@ -495,9 +461,7 @@ class SceneControlPopup(QWidget):
         self._cards_layout.setSpacing(self._SCENE_CARD_SPACING)
         self._cards_layout.addStretch()  # keeps the cards left-aligned
         self._cards_scroll.setWidget(self._cards_host)
-        self._cards_scroll.setFixedHeight(
-            self._SCENE_CARD_HEIGHT + self._SCENE_CARD_SCROLLBAR_ALLOWANCE
-        )
+        self._cards_scroll.setFixedHeight(self._SCENE_CARD_HEIGHT)
         layout.addWidget(self._cards_scroll)
         root.addWidget(self._card)
 
@@ -521,7 +485,7 @@ class SceneControlPopup(QWidget):
         """Only reserve room for the scrollbar when the cards actually overflow."""
         overflows = content_width > max(0, viewport_width)
         height = self._SCENE_CARD_HEIGHT + (
-            self._SCENE_CARD_SCROLLBAR_ALLOWANCE if overflows else 0
+            self._cards_scroll.horizontalScrollBar().sizeHint().height() if overflows else 0
         )
         self._cards_scroll.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
@@ -535,6 +499,11 @@ class SceneControlPopup(QWidget):
         card = self._scene_cards.get(scene_id)
         if card is not None:
             card.set_thumbnail(image)
+
+    def _on_engine_ready_changed(self, ready: bool) -> None:
+        if not ready:
+            self._thumbnail_sent = None
+        self._render()
 
     def _sync_thumbnail_feed(self) -> None:
         """Ask the engine for thumbnails of exactly the cards now on screen."""
@@ -583,9 +552,6 @@ class SceneControlPopup(QWidget):
         program_available = self._controller.runtime.state.output(
             BusId.VIRTUAL_CAMERA
         ).enabled
-        # A scene whose media slot is empty renders black; mark those so the card
-        # reads as "waiting for media" rather than broken.
-        content_idle = not self._controller.content_is_playing
 
         for index, scene in enumerate(scenes):
             card = self._scene_cards.get(scene.id)
@@ -608,9 +574,6 @@ class SceneControlPopup(QWidget):
                     self._cards_layout.removeWidget(card)
                     self._cards_layout.insertWidget(index, card)
             card.set_canvas_aspect(self._SCENE_CARD_PREVIEW_HEIGHT, aspect)
-            card.set_content_placeholder(
-                content_idle and scene_uses_content_source(document, scene.id)
-            )
             card.set_routing(
                 on_projection=scene.id == projection_scene,
                 on_program=scene.id == program_scene,
@@ -685,9 +648,9 @@ class SceneControlPopup(QWidget):
             ProgramRecordingStatus.RECORDING,
             ProgramRecordingStatus.STOPPING,
         }
-        if is_active and not self._recording_clock.isActive():
+        if is_recording and not self._recording_clock.isActive():
             self._recording_clock.start()
-        elif not is_active:
+        elif not is_recording:
             self._recording_clock.stop()
         if is_recording:
             started = state.started_at_monotonic
@@ -717,6 +680,10 @@ class SceneControlPopup(QWidget):
             )
             # Icon-only: the elapsed time lives in the tooltip now.
             tooltip = "\n".join((text, *audio_warnings))
+        elif state.waiting_for_microphone_access:
+            text = QCoreApplication.translate("ScenesEditorView", "Cancel")
+            icon = ICON_REC_STOP
+            tooltip = f"{text}\n{scene_recording_microphone_access_pending()}"
         elif status is ProgramRecordingStatus.STARTING:
             text = self.tr("Starting recording…")
             icon = ICON_REC_CIRCLE
@@ -735,7 +702,7 @@ class SceneControlPopup(QWidget):
             tooltip = self.tr("Start recording the live output")
         self._recording_button.setIcon(make_icon(_svg(icon), 15, PALETTE.danger))
         self._recording_button.setEnabled(
-            status is ProgramRecordingStatus.RECORDING
+            state.can_stop
             or (
                 self._controller.engine_ready
                 and self._recording.supported
@@ -879,9 +846,7 @@ class SceneControlPopup(QWidget):
             # revealed the control so detaching restores exactly that.
             self._hover_button_visible = self.hover_button.isVisibleTo(self)
             self.hover_button.hide()
-            # A docked panel is an ordinary child widget: drop the popup window
-            # flags (which also close it on outside clicks) and the fixed popup
-            # width so it can stretch across the window.
+            # Let the dock layout own the panel's size and position.
             # Set the translucency attribute *before* reparenting: setParent
             # recreates the native window, and the platform picks the window's
             # visual from this attribute at creation time (see the undock path).
@@ -911,10 +876,7 @@ class SceneControlPopup(QWidget):
             # one with the right visual.
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.destroy()
-            self.setParent(
-                self._floating_parent,
-                Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint,
-            )
+            self.setParent(self._floating_parent, self._floating_flags)
             self.setFixedWidth(self._PREFERRED_WIDTH)
             self.hide()
             if host is not None and host_layout is not None and not host_layout.count():
@@ -925,31 +887,25 @@ class SceneControlPopup(QWidget):
         self._repolish(self._card)
         self._render()
 
-    def show_above(self, anchor: QWidget) -> None:
+    def show_above(self, anchor: QWidget, *, trigger: QQuickItem | None = None) -> None:
         if self._docked:
             return  # already attached to the window; nothing to pop up
         top_left = anchor.mapToGlobal(anchor.rect().topLeft())
         self._anchor_rect = QRect(top_left.x(), top_left.y(), anchor.width(), anchor.height())
-        screen = (
-            QGuiApplication.screenAt(self._anchor_rect.center()) or QGuiApplication.primaryScreen()
-        )
-        self._available_rect = screen.availableGeometry() if screen is not None else None
+        self._available_rect = self._available_geometry(anchor)
         self._fade.stop()
-        self.setWindowOpacity(0.0)
+        if self.isWindow():
+            self.setWindowOpacity(0.0)
         self._render()
-        self.show()
-        QTimer.singleShot(0, self._finish_show)
+        self._show_anchored(anchor, trigger=trigger)
+        QTimer.singleShot(0, self, self._finish_show)
 
     def _finish_show(self) -> None:
-        if not self.isVisible():
-            # Dismissed before the fade could start (a click straight back on the
-            # toolbar does this). Reset the opacity we pre-set, or the panel would
-            # be fully transparent the next time it opens.
-            self.setWindowOpacity(1.0)
+        if not self.isVisible() or self._docked:
             return
         self._sync_geometry()
-        self.raise_()
-        self.activateWindow()
+        if not self.isWindow():
+            return
         self._fade.setStartValue(0.0)
         self._fade.setEndValue(1.0)
         self._fade.start()
@@ -982,24 +938,8 @@ class SceneControlPopup(QWidget):
         # transparent — the next open has to be visible.
         self._fade.stop()
         self.setWindowOpacity(1.0)
-        self._hidden_at = time.monotonic()
-        if not self._docked:
-            # Nobody is looking: stop paying for thumbnail renders.
-            self._thumbnails.stop()
-            self._controller.set_thumbnail_egress(None, (), 0, 0)
         super().hideEvent(event)
-
-    def dismissed_within(self, milliseconds: int) -> bool:
-        """Whether the panel closed in the last ``milliseconds``.
-
-        Qt closes a popup on the click that lands outside it, so a click on the
-        toolbar button that opened it arrives *after* the dismissal. A host uses
-        this to tell that click apart from a fresh one and toggle closed instead
-        of immediately reopening.
-        """
-        if self._hidden_at is None:
-            return False
-        return (time.monotonic() - self._hidden_at) * 1000 < milliseconds
+        self._sync_thumbnail_feed()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -1021,11 +961,10 @@ class SceneControlPopup(QWidget):
             if self._available_rect is not None
             else None
         )
-        # Grow to show as many scene cards as fit; the screen is the ceiling and
-        # the strip scrolls sideways for whatever is left over.
+        # Keep floating controls compact; excess cards scroll within the strip.
         chrome = self._card_strip_chrome()
         content_width = self._cards_host.sizeHint().width()
-        width = max(self._PREFERRED_WIDTH, content_width + chrome)
+        width = min(self._MAX_POPUP_WIDTH, max(self._PREFERRED_WIDTH, content_width + chrome))
         if available is not None:
             width = max(self._MIN_WIDTH, min(width, available.width()))
         self.setFixedWidth(width)
@@ -1062,7 +1001,7 @@ class SceneControlPopup(QWidget):
         if available is not None:
             x = max(available.left(), min(x, available.right() - self.width() + 1))
             y = max(available.top(), min(y, available.bottom() - self.height() + 1))
-        self.move(x, y)
+        self.move(self._panel_position(x, y))
 
     def apply_theme(self) -> None:
         self.hover_button.apply_theme()
@@ -1109,9 +1048,10 @@ class SceneControlPopup(QWidget):
             QPushButton#SceneCardProjection[expanded="true"]:hover, QPushButton#SceneCardProgram[expanded="true"]:hover {{ background:transparent; border-color:{PALETTE.border_strong}; }}
             QPushButton#SceneCardProjection[expanded="true"]:checked, QPushButton#SceneCardProgram[expanded="true"]:checked {{ background:transparent; border:2px solid {PALETTE.accent}; }}
             QPushButton#SceneCardProjection[expanded="true"]:focus, QPushButton#SceneCardProgram[expanded="true"]:focus {{ border-color:{PALETTE.accent_alt}; }}
-            QScrollBar:horizontal {{ height:5px; margin-top:3px; background:transparent; }}
-            QScrollBar::handle:horizontal {{ background:{PALETTE.border}; border-radius:2px; min-width:24px; }}
-            QScrollBar::handle:horizontal:hover {{ background:{PALETTE.text_dim}; }}
+            QScrollBar:horizontal {{ height:12px; margin-top:4px; background:transparent; }}
+            QScrollBar::handle:horizontal {{ background:{PALETTE.text_muted}; border-radius:4px; min-width:48px; }}
+            QScrollBar::handle:horizontal:hover {{ background:{PALETTE.text_secondary}; }}
+            QScrollBar::handle:horizontal:pressed {{ background:{PALETTE.text_primary}; }}
             QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width:0; }}
             QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background:transparent; }}
             """

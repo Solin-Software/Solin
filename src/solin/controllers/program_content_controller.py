@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack
 from typing import Any, Protocol
 
-from PySide6.QtCore import QObject, QDateTime, QIODevice, QSaveFile, QThread, Qt, QTimer, Slot
-from PySide6.QtGui import QColor, QImage, QImageWriter
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QObject, QIODevice, QSaveFile, QThread, Qt, QTimer, Slot
+from PySide6.QtGui import QImage, QImageWriter, QPainter
 
 from solin.core.timer.models import MediaCountdownPresentation
 from solin.core.projection.image_framing import (
@@ -16,8 +14,14 @@ from solin.core.projection.image_framing import (
     image_transform_from_values,
 )
 from solin.core.projection.application import projection_presentation_type
-from solin.projection.yearly_text import YearlyTextWidget
-from solin.widgets.circular_timer import CircularTimerWidget
+from solin.core.rendering.fonts import FontManager
+from solin.projection.circular_timer_renderer import paint_circular_timer
+from solin.projection.yearly_text_renderer import (
+    YEARLY_TEXT_FONT,
+    YearlyText,
+    YearlyTextCountdown,
+    paint_yearly_text,
+)
 
 
 log = logging.getLogger(__name__)
@@ -40,7 +44,9 @@ class _ProjectionSession(Protocol):
     @property
     def image_transform_animate(self) -> bool: ...
 
-    def subscribe(self, listener: Callable[[], None]) -> Callable[[], None]: ...
+    def subscribe(
+        self, listener: Callable[[], None], *, state_only: bool = False,
+    ) -> Callable[[], None]: ...
 
 
 class ProgramContentController(QObject):
@@ -49,7 +55,7 @@ class ProgramContentController(QObject):
     def __init__(
         self,
         session: _ProjectionSession,
-        font_manager: Any,
+        font_manager: FontManager,
         frame_sink: Callable[[object], None],
         yearly_text: Callable[[], tuple[str, str, str]],
         *,
@@ -74,27 +80,26 @@ class ProgramContentController(QObject):
         self._yeartext_image_revision = 0
         self._yeartext_reloaded = yeartext_reloaded
         self._yearly_text = yearly_text
+        self._font_manager = font_manager
         self._width = width
         self._height = height
         self._closed = False
         self._published_presentation_session_id = -1
         self._published_image_transform_key: tuple[object, ...] | None = None
         self._blanked_media_epoch = -1
-        self._yearly_widget = YearlyTextWidget(font_manager)
-        self._timer_widget = CircularTimerWidget()
-        for widget in (self._yearly_widget, self._timer_widget):
-            widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-            widget.resize(width, height)
-        self._unsubscribe: Callable[[], None] | None = session.subscribe(self._on_projection_changed)
+        self._font_manager.ensure(YEARLY_TEXT_FONT)
+        self._unsubscribe: Callable[[], None] | None = session.subscribe(
+            self._on_projection_changed, state_only=True,
+        )
         # Render the year-text source image on the next event-loop turn, not now:
         # the yearly-text provider reads the settings widget, which is constructed
         # after this controller. Deferring lets it exist; the on-disk PNG (from a
-        # prior run) covers the first hydrate until then, and update_yearly_text
-        # refreshes it live thereafter.
+        # prior run) covers the first hydrate until then.
         self._startup_timer = QTimer(self)
         self._startup_timer.setSingleShot(True)
         self._startup_timer.timeout.connect(self._initialize_content)
         self._startup_timer.start(0)
+        self._font_manager.font_ready.connect(self._on_yearly_font_ready)
 
     @Slot()
     def _initialize_content(self) -> None:
@@ -114,22 +119,18 @@ class ProgramContentController(QObject):
         self._blanked_media_epoch = -1
         self._frame_sink(frame)
 
-    @Slot(str, str, str)
-    def update_yearly_text(self, _quote: str, _reference: str, _api_code: str) -> None:
+    @Slot()
+    def refresh_yearly_text(self) -> None:
+        if self._closed:
+            return
         self.render_yeartext_source_image()
         if self._session.state.get("presentation") == MediaCountdownPresentation.YEARLY_TEXT.value:
             self.refresh()
 
-    @Slot(bool)
-    def set_timer_blink(self, enabled: bool) -> None:
-        if self._closed:
-            return
-        self._timer_widget.set_blink(bool(enabled))
-        state = self._session.state
-        if state.get("type") == "timer" and state.get("presentation") == (
-            MediaCountdownPresentation.CIRCULAR.value
-        ):
-            self._render_widget(self._timer_widget)
+    @Slot(str)
+    def _on_yearly_font_ready(self, font_name: str) -> None:
+        if not self._closed and font_name == YEARLY_TEXT_FONT and not self._startup_timer.isActive():
+            self.refresh_yearly_text()
 
     def refresh(self) -> None:
         if self._closed:
@@ -160,16 +161,11 @@ class ProgramContentController(QObject):
         self._closed = True
         self._startup_timer.stop()
         unsubscribe, self._unsubscribe = self._unsubscribe, None
-        # Each cleanup runs even if unsubscribe or another widget's close fails.
-        # Closing a parentless QWidget only hides it; Qt must own its destruction
-        # before Python cyclic GC can release the wrapper on a worker thread.
-        with ExitStack() as cleanup:
-            cleanup.callback(self.deleteLater)
-            for widget in (self._timer_widget, self._yearly_widget):
-                cleanup.callback(widget.deleteLater)
-                cleanup.callback(widget.close)
+        try:
             if unsubscribe is not None:
                 unsubscribe()
+        finally:
+            self.deleteLater()
 
     def _on_projection_changed(self) -> None:
         if self._closed:
@@ -241,16 +237,11 @@ class ProgramContentController(QObject):
             return
         path = self._yeartext_image_path
         try:
-            quote, reference, api_code = self._yearly_text()
+            text = YearlyText(*self._yearly_text())
         except Exception:  # noqa: BLE001 - settings may still be loading
             log.debug("Yearly text is not ready for the year-text source", exc_info=True)
             return
-        self._yearly_widget.clear_countdown()
-        self._yearly_widget.set_text(quote, reference, api_code)
-        image = QImage(self._width, self._height, QImage.Format.Format_ARGB32)
-        image.fill(Qt.GlobalColor.transparent)
-        self._yearly_widget.ensurePolished()
-        self._yearly_widget.render(image)
+        image = self._render_yearly_text(text)
         output = QSaveFile(path)
         if not output.open(QIODevice.OpenModeFlag.WriteOnly):
             log.warning("Could not open the year-text source image: %s", output.errorString())
@@ -266,35 +257,48 @@ class ProgramContentController(QObject):
         self._yeartext_image_revision += 1
         self._yeartext_reloaded(path, self._yeartext_image_revision)
 
+    def _render_yearly_text(
+        self,
+        text: YearlyText,
+        countdown: YearlyTextCountdown | None = None,
+    ) -> QImage:
+        image = QImage(self._width, self._height, QImage.Format.Format_ARGB32)
+        with QPainter(image) as painter:
+            paint_yearly_text(
+                painter,
+                image.size(),
+                text,
+                self._font_manager.family(YEARLY_TEXT_FONT),
+                countdown=countdown,
+            )
+        return image
+
     def _render_timer(self, state: Mapping[str, Any]) -> None:
+        self._publish_projection_identity(self._session.presentation_session_id)
+        blink_on = bool(state.get("blink_on"))
         remaining = state.get("remaining")
         total = state.get("total", 1)
         if not isinstance(remaining, int) or isinstance(remaining, bool):
-            target = state.get("target_dt")
-            remaining = (
-                max(0, QDateTime.currentDateTime().secsTo(target))
-                if isinstance(target, QDateTime) and target.isValid()
-                else 0
-            )
+            remaining = 0
         if not isinstance(total, int) or isinstance(total, bool):
             total = 1
         presentation = state.get("presentation", MediaCountdownPresentation.CIRCULAR.value)
         if presentation == MediaCountdownPresentation.YEARLY_TEXT.value:
             try:
-                quote, reference, api_code = self._yearly_text()
+                text = YearlyText(*self._yearly_text())
             except Exception:  # noqa: BLE001 - settings may still be loading
-                quote, reference, api_code = "", "", ""
-            self._yearly_widget.set_text(quote, reference, api_code)
-            self._yearly_widget.set_countdown(remaining, total)
-            self._render_widget(self._yearly_widget)
+                text = YearlyText()
+            countdown = YearlyTextCountdown(remaining, total, blink_on)
+            self.submit_frame(self._render_yearly_text(text, countdown))
             return
-        self._timer_widget.update_data(remaining, total)
-        self._render_widget(self._timer_widget)
-
-    def _render_widget(self, widget: QWidget) -> None:
         image = QImage(self._width, self._height, QImage.Format.Format_ARGB32)
-        image.fill(QColor(0, 0, 0))
-        widget.ensurePolished()
-        widget.render(image)
+        with QPainter(image) as painter:
+            paint_circular_timer(
+                painter,
+                image.size(),
+                remaining_seconds=remaining,
+                total_seconds=total,
+                blink_on=blink_on,
+            )
         self.submit_frame(image)
 __all__ = ["ProgramContentController"]

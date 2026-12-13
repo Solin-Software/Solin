@@ -8,12 +8,9 @@ from solin.controllers.signal_connection_controller import (
 
 
 class _Signal:
-    registry = []
-
     def __init__(self, name):
         self.name = name
         self.connected = []
-        self.registry.append(self)
 
     def connect(self, callback):
         self.connected.append(callback)
@@ -35,7 +32,7 @@ class _WindowStub:
     def __init__(self):
         self.library_widget = _signal_namespace(
             "library",
-            "project_media_signal",
+            "project_queue_requested",
             "play_cached_media_signal",
         )
         self.meetings_widget = _signal_namespace(
@@ -55,7 +52,7 @@ class _WindowStub:
         )
         self.playlist_widget = _signal_namespace(
             "playlist",
-            "project_video_signal",
+            "project_queue_requested",
             "project_image_signal",
             "media_destination_requested",
             "set_as_idle_requested",
@@ -69,12 +66,6 @@ class _WindowStub:
             "send_to_temp_playlist_requested",
             "source_duration_discovered",
             "stop_requested",
-            "seek_requested",
-            "toggle_requested",
-            "volume_changed",
-            "timer_updated",
-            "timer_blink",
-            "play_next_requested",
             "playlist_navigate",
             "image_apply_transform",
             "image_apply_transform_instant",
@@ -83,18 +74,14 @@ class _WindowStub:
             "set_as_idle_requested",
         )
         self.proj_bar.set_cover_art = _slot("set_cover_art")
-        self.proj_bar.set_yearly_text = _slot("set_yearly_text")
 
         self.media_ctrl = _signal_namespace(
             "media_ctrl",
             "state_changed",
             "cover_art_changed",
             "title_from_metadata",
+            "media_ended",
         )
-        self.media_ctrl.seek = _slot("seek")
-        self.media_ctrl.toggle_play_pause = _slot("toggle_play_pause")
-        self.media_ctrl.set_volume = _slot("set_volume")
-        self.playback_protection = SimpleNamespace(request_seek=_slot("protected_seek"))
 
         self.screen_mgr = _signal_namespace("screen_mgr", "screens_changed")
         self.lang = _signal_namespace("lang", "language_changed")
@@ -112,9 +99,8 @@ class _WindowStub:
                 "zoom_enabled_toggled",
                 "obs_stream_config_changed",
             ),
-            remote=SimpleNamespace(),
+            remote=_signal_namespace("settings.remote", "remote_control_settings_changed"),
         )
-        self.meetings_widget.set_watched_folder = _slot("meetings_set_watched_folder")
 
         self._obs_service = _signal_namespace(
             "obs",
@@ -140,7 +126,6 @@ class _WindowStub:
         )
         self._media_destinations = SimpleNamespace(
             route=_slot("route_media_destination"),
-            route_projected_media=_slot("route_projected_media"),
         )
         self._auto_key_projection = SimpleNamespace(on_media_state=_slot("on_media_state"))
         self._projection_targets = SimpleNamespace(
@@ -170,16 +155,14 @@ class _WindowStub:
         )
 
         self._media_projection = SimpleNamespace(
-            on_sjjm_project=_slot("on_sjjm_project"),
             on_cache_play=_slot("on_cache_play"),
             on_meeting_media_project=_slot("on_meeting_media_project"),
-            on_song_project=_slot("on_song_project"),
-            on_playlist_project=_slot("on_playlist_project"),
+            project_saved_queue=_slot("project_saved_queue"),
             project_image_bytes=_slot("project_image_bytes"),
             project_generated_image=_slot("project_generated_image"),
             distribute_frame=_slot("distribute_frame"),
             on_title_from_metadata=_slot("title_from_metadata"),
-            project_next_auto=_slot("project_next"),
+            on_media_ended=_slot("on_media_ended"),
             on_playlist_navigate=_slot("playlist_navigate"),
             on_image_apply_transform=_slot("image_apply"),
             on_image_apply_transform_instant=_slot("image_apply_instant"),
@@ -188,8 +171,6 @@ class _WindowStub:
         self._timer_projection = SimpleNamespace(
             start_timer=_slot("start_timer"),
             start_automatic_timer=_slot("start_automatic_timer"),
-            on_timer_update_proj=_slot("timer_update"),
-            on_timer_blink_proj=_slot("timer_blink"),
         )
         self._projection_stop = SimpleNamespace(stop_any=_slot("stop_any"))
 
@@ -206,7 +187,6 @@ def _sources(window):
         playlist_widget=window.playlist_widget,
         projection_bar=window.proj_bar,
         media_controller=window.media_ctrl,
-        playback_protection=window.playback_protection,
         screen_manager=window.screen_mgr,
         language_manager=window.lang,
         settings_widget=window.settings_widget,
@@ -217,12 +197,15 @@ def _sources(window):
     )
 
 
-def _handlers(window, *, timer_output=None, timer_bridge=None, apply_theme=None):
+def _handlers(
+    window, *, timer_output=None, timer_bridge=None, apply_theme=None,
+    refresh_timer_meeting_schedule=None, on_remote_control_settings_changed=None,
+):
     return MainWindowSignalHandlers(
         media_projection=window._media_projection,
         timer_projection=window._timer_projection,
         playlist_imports=window._playlist_imports,
-        media_destinations=window._media_destinations,
+        route_media_destination=window._media_destinations.route,
         auto_key_projection=window._auto_key_projection,
         projection_stop=window._projection_stop,
         projection_targets=window._projection_targets,
@@ -231,23 +214,31 @@ def _handlers(window, *, timer_output=None, timer_bridge=None, apply_theme=None)
         background_song_service=window._background_song_service,
         projection_integrations=window._projection_integrations,
         open_meeting_schedule_settings=_slot("open_meeting_schedule_settings"),
+        set_meeting_watched_folder=_slot("set_meeting_watched_folder"),
+        on_remote_control_settings_changed=(
+            on_remote_control_settings_changed or _slot("remote_control_settings_changed")
+        ),
         timer_output=timer_output,
         timer_bridge=timer_bridge,
+        refresh_timer_meeting_schedule=refresh_timer_meeting_schedule,
         apply_theme=apply_theme,
     )
 
 
 def test_connect_signals_wires_expected_signal_graph():
-    _Signal.registry = []
     window = _WindowStub()
-    controller = SignalConnectionController(_sources(window), _handlers(window))
+    changed = _slot("remote_control_settings_changed")
+    controller = SignalConnectionController(
+        _sources(window), _handlers(window, on_remote_control_settings_changed=changed)
+    )
 
     controller.connect_signals()
 
-    total_connections = sum(len(signal.connected) for signal in _Signal.registry)
-    assert total_connections == 51
-    assert window.library_widget.project_media_signal.connected == [
-        controller._project_library_media
+    assert window.library_widget.project_queue_requested.connected == [
+        controller._project_library_queue
+    ]
+    assert window.playlist_widget.project_queue_requested.connected == [
+        window._media_projection.project_saved_queue
     ]
     assert window.library_widget.play_cached_media_signal.connected == [
         window._media_projection.on_cache_play
@@ -258,6 +249,9 @@ def test_connect_signals_wires_expected_signal_graph():
     assert window.playlist_widget.media_destination_requested.connected == [
         window._media_destinations.route
     ]
+    assert window.proj_bar.add_to_destination_requested.connected == [
+        window._media_destinations.route
+    ]
     assert window.meetings_widget.set_as_idle_requested.connected == [
         window._projection_targets.request_idle_media
     ]
@@ -266,14 +260,14 @@ def test_connect_signals_wires_expected_signal_graph():
     ]
     assert window.settings_widget.general.watched_folder_changed.connected == [
         window.playlist_widget.set_watched_folder,
-        window.meetings_widget.set_watched_folder,
+        controller._handlers.set_meeting_watched_folder,
     ]
+    assert window.settings_widget.remote.remote_control_settings_changed.connected == [changed]
     assert window.settings_widget.general.yearly_text_changed.connected == [
         window._projection_targets.apply_yearly_text,
-        window.proj_bar.set_yearly_text,
     ]
     assert window.proj_bar.stop_requested.connected == [window._projection_stop.stop_any]
-    assert window.proj_bar.seek_requested.connected == [window.playback_protection.request_seek]
+    assert window.media_ctrl.media_ended.connected == [window._media_projection.on_media_ended]
     assert window.proj_bar.source_duration_discovered.connected == [
         window.playlist_widget.record_source_duration
     ]
@@ -338,6 +332,7 @@ def test_screen_changes_refresh_timer_output_and_monitor_bridge():
     window = _WindowStub()
     timer_output = SimpleNamespace(on_screens_changed=_slot("timer_screens_changed"))
     refresh_calls = []
+    schedule_calls = []
     timer_bridge = SimpleNamespace(refreshMonitors=lambda: refresh_calls.append("refresh"))
     controller = SignalConnectionController(
         _sources(window),
@@ -345,14 +340,18 @@ def test_screen_changes_refresh_timer_output_and_monitor_bridge():
             window,
             timer_output=timer_output,
             timer_bridge=timer_bridge,
+            refresh_timer_meeting_schedule=lambda: schedule_calls.append("meeting_schedule"),
         ),
     )
 
     controller.connect_signals()
     window.screen_mgr.screens_changed.connected[-1]()
+    for callback in list(window.settings_widget.general.meeting_schedule_changed.connected):
+        callback()
 
     assert window.screen_mgr.screens_changed.connected[:2] == [
         window._projection_targets.on_screens_changed,
         timer_output.on_screens_changed,
     ]
     assert refresh_calls == ["refresh"]
+    assert schedule_calls == ["meeting_schedule"]

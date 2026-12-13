@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from PySide6.QtCore import (
     QCoreApplication,
@@ -17,6 +17,7 @@ from PySide6.QtCore import (
 )
 
 from solin.core.meetings.schedule import MeetingOccurrence, MeetingSchedule
+from solin.core.projection.application import ProjectionSession
 from solin.core.timer.media_countdown_automation import (
     MediaCountdownBlockingReason,
     MediaCountdownAutomationStatus,
@@ -47,6 +48,8 @@ _AUTOMATION_UNAVAILABLE_MESSAGE = QT_TRANSLATE_NOOP(
     "MediaCountdownAutomation",
     "The countdown did not start because automatic projection remained unavailable.",
 )
+
+
 class MeetingScheduleSource(Protocol):
     def load(self) -> MeetingSchedule: ...
 
@@ -77,7 +80,7 @@ class MediaCountdownAutomationController(QObject):
         *,
         settings: MediaCountdownSettingsStore,
         schedule_source: MeetingScheduleSource,
-        projection_session: Any,
+        projection_session: ProjectionSession,
         playback_protection: Any,
         notifications: Any | None = None,
         now_provider: Callable[[], datetime] | None = None,
@@ -87,6 +90,7 @@ class MediaCountdownAutomationController(QObject):
         self._settings = settings
         self._schedule_source = schedule_source
         self._projection_session = projection_session
+        self._observed_countdown_id: int | None = None
         self._playback_protection = playback_protection
         self._notifications = notifications
         self._now_provider = now_provider or (lambda: datetime.now().astimezone())
@@ -110,6 +114,7 @@ class MediaCountdownAutomationController(QObject):
         self._missed_at: datetime | None = None
         self._last_snapshot: MediaCountdownAutomationSnapshot | None = None
         self._started = False
+        self._requesting = False
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -302,11 +307,17 @@ class MediaCountdownAutomationController(QObject):
 
         self._status = MediaCountdownAutomationStatus.WAITING_FOR_PROJECTION
         target = QDateTime.fromSecsSinceEpoch(int(occurrence.starts_at.timestamp()))
-        self.countdown_requested.emit(
-            target,
-            self._media_settings.presentation.value,
-            occurrence.slot_id,
-        )
+        # A synchronous rollback publishes idle. Retry on the next evaluation
+        # instead of dispatching the same request recursively.
+        self._requesting = True
+        try:
+            self.countdown_requested.emit(
+                target,
+                self._media_settings.presentation.value,
+                occurrence.slot_id,
+            )
+        finally:
+            self._requesting = False
         if (
             self._status is not MediaCountdownAutomationStatus.ACTIVE
             and self._blocked_reasons.get(occurrence.slot_id)
@@ -318,7 +329,14 @@ class MediaCountdownAutomationController(QObject):
         self._finish_evaluation(_BLOCKED_RECHECK_MS)
 
     def _on_projection_changed(self) -> None:
-        state = self._projection_session.state
+        session = self._projection_session
+        state = session.state
+        # Tab and idle-source notifications can repeat the same live countdown.
+        if state.get("type") == "timer":
+            if self._observed_countdown_id == session.session_id:
+                self._publish_if_changed()
+                return
+            self._observed_countdown_id = session.session_id
         automatic_id = (
             str(state.get("occurrence_id") or "")
             if state.get("origin") == "automatic_countdown"
@@ -386,9 +404,7 @@ class MediaCountdownAutomationController(QObject):
                 else:
                     self._session_suppressed_occurrence_id = active_id
                     self._status = MediaCountdownAutomationStatus.SUPPRESSED
-        if self._controlled_stop:
-            self._publish_if_changed()
-        elif self._started:
+        if self._started and not self._controlled_stop and not self._requesting:
             self.evaluate()
         else:
             self._publish_if_changed()
@@ -418,7 +434,7 @@ class MediaCountdownAutomationController(QObject):
                 ),
             }[blocked_reason]
             self._notifications.warning(
-                QCoreApplication.translate(_TR_CONTEXT, source),
+                QCoreApplication.translate(_TR_CONTEXT, cast(str, source)),
                 dedupe_key=f"media-countdown-missed:{occurrence.slot_id}",
             )
 
@@ -486,7 +502,7 @@ class MediaCountdownAutomationController(QObject):
         ):
             return
         self._notified_occurrence_ids.add(occurrence_id)
-        message = QCoreApplication.translate(_TR_CONTEXT, _STARTED_MESSAGE).format(
+        message = QCoreApplication.translate(_TR_CONTEXT, cast(str, _STARTED_MESSAGE)).format(
             time=starts_at.strftime("%H:%M")
         )
         self._notifications.information(

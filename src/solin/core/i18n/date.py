@@ -55,9 +55,10 @@ Translator guide (en .ts)
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from datetime import date, timedelta
 
-from PySide6.QtCore import QT_TRANSLATE_NOOP
+from PySide6.QtCore import QLocale, QT_TRANSLATE_NOOP
 from PySide6.QtWidgets import QApplication
 
 # ── Month names ───────────────────────────────────────────────────────────────
@@ -177,25 +178,39 @@ def week_label(monday: date) -> str:
     Same month : 'April 6-12'      (en) / '6-12 de Abril'          (pt-BR)
     Cross month: 'April 27-May 3'  (en) / '27 de Abril-3 de Maio'  (pt-BR)
     """
+    return _week_range_label(monday, _month_name)
+
+
+def _week_range_label(
+    monday: date, month_name: Callable[[int], str], *, compact: bool = False,
+) -> str:
     sunday = monday + timedelta(days=6)
     if monday.month == sunday.month:
-        return _tr(_FMT_SAME_MONTH).format(
+        template = _tr(_FMT_SAME_MONTH)
+        if compact:
+            template = template.replace("-", "–")
+        return template.format(
             day_start=monday.day,
             day_end=sunday.day,
-            month=_month_name(monday.month),
+            month=month_name(monday.month),
         )
-    return _tr(_FMT_CROSS_MONTH).format(
+    template = _tr(_FMT_CROSS_MONTH)
+    if compact:
+        template = template.replace("-", " – ")
+    return template.format(
         day_start=monday.day,
-        month_start=_month_name(monday.month),
+        month_start=month_name(monday.month),
         day_end=sunday.day,
-        month_end=_month_name(sunday.month),
+        month_end=month_name(sunday.month),
     )
 
 
-def week_label_short(monday: date) -> str:
-    """Compact week label used in the week-picker dropdown.
-
-    Delegates to :func:`week_label`. A distinct short form (abbreviated months)
-    can be introduced here later without touching any callers.
-    """
-    return week_label(monday)
+def week_label_short(monday: date, *, locale: str = "") -> str:
+    """Format the entire range, abbreviating each month in the interface locale."""
+    if not locale:
+        return week_label(monday)
+    interface_locale = QLocale(locale)
+    return _week_range_label(
+        monday, lambda month: interface_locale.monthName(month, QLocale.FormatType.ShortFormat),
+        compact=True,
+    )

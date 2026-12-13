@@ -1,15 +1,8 @@
-"""Cache / download-policy behaviour of the engine-routed MediaController.
-
-libobs is the only media engine now: remote URLs stream through the sidecar's
-``ffmpeg_source`` directly, an already-cached copy is preferred, and (per cache
-policy) a background download populates the cache for offline reuse. The Qt
-streaming / http->local source-swap / buffer-bar / reconnect state machine is
-gone, so only the surviving cache decisions are exercised here.
-"""
+"""Cache policy and playback behaviour of the engine-routed MediaController."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from concurrent.futures import Future
 
 from PySide6.QtCore import QCoreApplication, QObject, Signal
 
@@ -19,6 +12,8 @@ from solin.core.media.playback_request import (
     MediaPlaybackRequest,
     PlaybackCachePolicy,
 )
+from solin.core.media.qt_contracts import MediaCloseResult
+from solin.core.scenes.media_control import MediaPlaybackNativeState, MediaPlaybackState
 
 
 def _app():
@@ -76,10 +71,13 @@ class _FakeRoute:
     def __init__(self) -> None:
         self.opened: list[tuple[str, dict]] = []
         self.calls: list[str] = []
+        self.volume_percent = 0
 
     def open(self, path, **kwargs):
         self.opened.append((path, kwargs))
         self.calls.append("open")
+        self.volume_percent = kwargs["volume_percent"]
+        return "", Future()
 
     def play(self):
         self.calls.append("play")
@@ -96,11 +94,15 @@ class _FakeRoute:
     def seek(self, ms):
         self.calls.append("seek")
 
-    def close(self):
+    def close(self, _source_id):
         self.calls.append("close")
+        completion = Future()
+        completion.set_result(MediaCloseResult())
+        return completion
 
     def set_properties(self, **kwargs):
         self.calls.append("props")
+        self.volume_percent = kwargs["volume_percent"]
 
 
 def _controller_with_downloader(
@@ -363,11 +365,6 @@ def test_stopping_playback_stops_reporting_buffer(tmp_path):
 
 def test_a_dropped_stream_reports_recovering_not_stopped(tmp_path):
     """The transport shows recovery while the engine reconnects a dropped stream."""
-    from solin.core.media.playback_state import (
-        ENGINE_STATE_BUFFERING,
-        ENGINE_STATE_PLAYING,
-    )
-
     controller, _downloader = _controller_with_downloader(tmp_path, auto_download=True)
     controller.set_engine_media_route(_FakeRoute())
     _start(controller, REMOTE)
@@ -375,15 +372,52 @@ def test_a_dropped_stream_reports_recovering_not_stopped(tmp_path):
     controller.playback_recovery_changed.connect(recovering.append)
 
     controller.on_engine_media_state(
-        SimpleNamespace(state=ENGINE_STATE_BUFFERING, position_ms=30_000,
-                        duration_ms=140_000, path=REMOTE, error_code="")
+        MediaPlaybackNativeState(MediaPlaybackState.BUFFERING, 30_000, 140_000, path=REMOTE)
     )
     QCoreApplication.processEvents()
     controller.on_engine_media_state(
-        SimpleNamespace(state=ENGINE_STATE_PLAYING, position_ms=30_100,
-                        duration_ms=140_000, path=REMOTE, error_code="")
+        MediaPlaybackNativeState(MediaPlaybackState.PLAYING, 30_100, 140_000, path=REMOTE)
     )
     QCoreApplication.processEvents()
 
     assert recovering == [True, False]
     controller.stop()
+
+
+def test_audible_playback_stays_inactive_until_suppressed_audio_is_released(tmp_path):
+    controller, _downloader = _controller_with_downloader(tmp_path, auto_download=False)
+    route = _FakeRoute()
+    controller.set_engine_media_route(route)
+    changes: list[bool] = []
+    controller.playback_audio_expected_changed.connect(changes.append)
+
+    def report_state(state: MediaPlaybackState) -> None:
+        controller.on_engine_media_state(
+            MediaPlaybackNativeState(state, 3500, 60000)
+        )
+
+    controller.set_audio_suppressed(True)
+    _start(controller, REMOTE)
+    report_state(MediaPlaybackState.PLAYING)
+    controller.set_volume(0.55)
+    controller.pause()
+
+    assert controller.is_playing
+    assert route.volume_percent == 0
+    assert changes == []
+
+    report_state(MediaPlaybackState.PAUSED)
+    controller.set_audio_suppressed(False)
+    assert route.volume_percent == 55
+    assert changes == []
+
+    controller.play()
+    report_state(MediaPlaybackState.PLAYING)
+    controller.set_volume(0)
+    controller.set_volume(0.55)
+    report_state(MediaPlaybackState.PAUSED)
+    controller.play()
+    report_state(MediaPlaybackState.PLAYING)
+    controller.stop()
+
+    assert changes == [True, False, True, False, True, False]

@@ -6,10 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from solin.core.foundation.settings_store import ProfileAppSettingsStore
-from solin.core.integrations.automation.settings import (
-    AutoShareSettingsStore,
-    OBSSettingsStore,
-)
+from solin.core.integrations.automation.settings import AutoShareSettingsStore
+from solin.core.jw.background_song_settings import BackgroundSongSettingsStore
 from solin.core.jw.language_settings import JWLanguageSettingsStore
 from solin.core.media.settings import MediaSettingsStore
 from solin.core.meetings.schedule_settings import MeetingScheduleSettingsStore
@@ -22,7 +20,7 @@ class OnboardingSettingsStores:
     media_language_settings: JWLanguageSettingsStore
     media_settings: MediaSettingsStore
     meeting_schedule_settings: MeetingScheduleSettingsStore
-    obs_settings: OBSSettingsStore
+    background_song_settings: BackgroundSongSettingsStore
     auto_share_settings: AutoShareSettingsStore
 
 
@@ -54,18 +52,10 @@ class QSettingsOnboardingSettings:
                     slot.weekday,
                     slot.time_text,
                 )
-
-        obs_settings = stores.obs_settings
-        obs_settings.set_enabled(command.obs.enabled)
-        if command.obs.enabled:
-            obs_settings.set_connection(command.obs.port, command.obs.password)
-        if command.obs.enabled and command.obs.automatic_scene_switching:
-            obs_settings.set_scenes(
-                command.obs.default_scene,
-                command.obs.media_scene,
-            )
-        else:
-            obs_settings.set_scenes("", "")
+        stores.background_song_settings.set_enabled(
+            command.meeting_schedule is not None
+            and command.meeting_schedule.has_configured_slot
+        )
 
         auto_share_settings = stores.auto_share_settings
         auto_share_settings.set_enabled(command.zoom_share.enabled)

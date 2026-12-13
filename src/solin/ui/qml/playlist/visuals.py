@@ -18,6 +18,7 @@ from solin.styles.icons import (
     ICON_GRIP,
     ICON_IMAGE,
     ICON_PEOPLE,
+    ICON_IMPORT,
     ICON_MARKER,
     ICON_MEDIA_TRIM,
     ICON_MORE_VERT,
@@ -30,6 +31,7 @@ from solin.styles.icons import (
     ICON_PLUS,
     ICON_REFRESH,
     ICON_SAVE_PLAYLIST,
+    ICON_SEC_PUBLIC_TALK,
     ICON_SECTION,
     ICON_SET_AS_IDLE,
     ICON_TRASH,
@@ -141,6 +143,7 @@ PLAYLIST_ICON_SVGS = {
     "plus":           ICON_PLUS,
     "refresh":        ICON_REFRESH,
     "close":          ICON_CLOSE,
+    "import":         ICON_IMPORT,
     "export":         ICON_EXPORT,
     "folder":         ICON_FOLDER,
     "folder_link":    ICON_FOLDER_LINK,
@@ -160,6 +163,7 @@ PLAYLIST_ICON_SVGS = {
     "media_audio":    ICON_MUSIC,
     "media_video":    ICON_VIDEO,
     "media_part":     ICON_PEOPLE,
+    "public_talk":    ICON_SEC_PUBLIC_TALK,
 }
 
 

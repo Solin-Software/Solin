@@ -276,7 +276,7 @@ def test_playlist_widgets_use_watched_folder_playlist_store_boundary():
         "get_pending_files",
         "load_manifest_playlist",
         "local_file_availability_signature",
-        "remove_item_from_manifest",
+        "remove_items_from_manifest",
         "save_manifest_playlist",
         "scan_root",
     }
@@ -384,19 +384,27 @@ def test_widgets_do_not_import_clip_http_fetcher():
 
 def test_concrete_http_clients_stay_in_network_adapter():
     source_root = PROJECT_ROOT / "src" / "solin"
-    allowed = {
-        (source_root / "core" / "network" / "http.py").resolve(),
-    }
-    fragments = ("requests.get(", "urlopen(", "curl_cffi")
+    adapter = (source_root / "core" / "network" / "http.py").resolve()
+    http_client_packages = {"requests", "curl_cffi"}
     violations: list[str] = []
 
     for path in sorted(source_root.rglob("*.py")):
-        if path.resolve() in allowed:
+        if path.resolve() == adapter:
             continue
-        source = path.read_text(encoding="utf-8")
-        for fragment in fragments:
-            if fragment in source:
-                violations.append(f"{path.relative_to(PROJECT_ROOT)} contains {fragment}")
+        for node in ast.walk(_tree(path)):
+            match node:
+                case ast.Import(names=names):
+                    blocked = any(alias.name.split(".")[0] in http_client_packages for alias in names)
+                case ast.ImportFrom(module=module, level=0, names=names) if module:
+                    blocked = module.split(".")[0] in http_client_packages or (
+                        module == "urllib.request" and any(alias.name == "urlopen" for alias in names)
+                    )
+                case ast.Call(func=ast.Attribute(attr="urlopen") | ast.Name(id="urlopen")):
+                    blocked = True
+                case _:
+                    continue
+            if blocked:
+                violations.append(_display(path, node))
 
     assert violations == [], (
         "Concrete HTTP clients must stay behind solin.core.network.http adapters:\n"
@@ -519,7 +527,7 @@ def test_qml_presentation_adapters_live_under_ui_qml():
         "QQuickWidget",
         "addImageProvider",
         "setContextProperty",
-        "load_qml_type",
+        "loadFromModule",
         "rootObject",
     ):
         if fragment in meetings_source:
@@ -558,7 +566,7 @@ def test_media_trees_have_one_complete_snapshot_reconciliation_boundary():
     for path in removed_legacy_paths:
         assert not path.exists(), f"Legacy media-tree implementation still exists: {path}"
 
-    qml_path = PROJECT_ROOT / "src" / "solin" / "qml" / "PlaylistTreeView.qml"
+    qml_path = PROJECT_ROOT / "src" / "solin" / "qml" / "Solin" / "PlaylistTreeView.qml"
     qml_source = qml_path.read_text(encoding="utf-8")
     assert "treeSource" in qml_source
     assert "component DropList" in qml_source
@@ -658,8 +666,8 @@ def test_widgets_do_not_own_jw_catalog_thumbnail_download_workers():
     )
 
 
-def test_wifi_widget_does_not_own_qr_generation_workers():
-    path = PROJECT_ROOT / "src" / "solin" / "widgets" / "wifi_receive_widget.py"
+def test_wifi_presentation_does_not_own_qr_generation_workers():
+    path = PROJECT_ROOT / "src" / "solin" / "ui" / "qml" / "wifi_receive.py"
     forbidden_imports = {"QThread", "qrcode"}
     violations: list[str] = []
 
@@ -745,10 +753,8 @@ def test_shell_composition_controllers_do_not_store_main_window():
         "live_integration_controller.py",
         "main_window_bootstrap_controller.py",
         "main_window_ui_controller.py",
-        "media_destination_controller.py",
         "media_projection_controller.py",
         "navigation_controller.py",
-        "open_media_controller.py",
         "playlist_import_controller.py",
         "profile_switch_controller.py",
         "projection_integration_controller.py",
@@ -1720,23 +1726,6 @@ def test_main_window_receives_long_lived_service_factories_from_bootstrap():
     assert "MainWindowServiceFactories" in source
 
 
-def test_shutdown_controller_receives_pending_deletion_queue():
-    path = PROJECT_ROOT / "src" / "solin" / "controllers" / "shutdown_controller.py"
-    source = path.read_text(encoding="utf-8")
-
-    assert "PendingDeletionRepository" not in source
-    assert "playlist_storage_paths" not in source
-    assert "queue_pending_deletion" in source
-
-
-def test_onboarding_obs_probe_receives_obs_service_factory():
-    path = PROJECT_ROOT / "src" / "solin" / "controllers" / "onboarding_obs_probe.py"
-    source = path.read_text(encoding="utf-8")
-
-    assert "OBSWebSocketService" not in source
-    assert "obs_service_factory" in source
-
-
 def test_onboarding_settings_adapter_receives_profile_store_factory():
     path = PROJECT_ROOT / "src" / "solin" / "core" / "onboarding" / "infrastructure.py"
     source = path.read_text(encoding="utf-8")
@@ -2017,14 +2006,15 @@ def test_media_info_workers_are_injected_from_composition():
     assert "_media_info_workers" in composition_source
 
 
-def test_profile_media_bytes_are_persisted_outside_widgets():
-    widget_root = PROJECT_ROOT / "src" / "solin" / "widgets"
+def test_profile_media_bytes_are_persisted_outside_presentation():
+    solin = PROJECT_ROOT / "src" / "solin"
+    widget_root = solin / "widgets"
     paths = (
         widget_root / "playlist" / "import_export.py",
         widget_root / "playlist" / "list_view.py",
         widget_root / "meetings" / "tree_controller.py",
-        widget_root / "wifi_receive_widget.py",
         widget_root / "projection" / "bar.py",
+        solin / "ui" / "qml" / "wifi_receive.py",
     )
     violations: list[str] = []
 
@@ -2172,9 +2162,9 @@ def test_controllers_do_not_call_raw_jwlplaylist_reader_or_writer():
 
 def test_jwl_document_consumers_use_shared_import_policy():
     consumer_paths = (
-        PROJECT_ROOT / "src" / "solin" / "controllers" / "open_media_controller.py",
+        PROJECT_ROOT / "src" / "solin" / "core" / "media" / "open_files.py",
         PROJECT_ROOT / "src" / "solin" / "controllers" / "playlist_import_controller.py",
-        PROJECT_ROOT / "src" / "solin" / "widgets" / "wifi_receive_widget.py",
+        PROJECT_ROOT / "src" / "solin" / "controllers" / "wifi_receive_session.py",
         PROJECT_ROOT / "src" / "solin" / "widgets" / "meetings" / "tree_controller.py",
         PROJECT_ROOT / "src" / "solin" / "controllers" / "playlist_transfer_workflow.py",
     )
@@ -2231,9 +2221,8 @@ def test_media_destination_selection_stays_centralized() -> None:
     assert not (source_root / "widgets" / "media_download_action_dialog.py").exists()
     assert not (source_root / "widgets" / "playlist" / "target_dialog.py").exists()
     assert not (source_root / "controllers" / "wifi_playlist_controller.py").exists()
+    assert not (source_root / "controllers" / "media_destination_controller.py").exists()
 
-    coordinator = source_root / "controllers" / "media_destination_controller.py"
-    assert coordinator.exists()
     for relative in (
         "controllers/wifi_media_controller.py",
         "widgets/browser/downloads.py",
@@ -2243,13 +2232,75 @@ def test_media_destination_selection_stays_centralized() -> None:
         assert "MeetingDestinationTarget" not in text
 
 
-def test_live_and_headless_meeting_trees_share_one_controller_factory() -> None:
-    path = PROJECT_ROOT / "src" / "solin" / "widgets" / "meetings" / "widget.py"
-    source = path.read_text(encoding="utf-8")
+def test_media_application_flows_are_independent_of_the_desktop_ui() -> None:
+    core = PROJECT_ROOT / "src" / "solin" / "core"
+    paths = (
+        core / "media" / "destination_flow.py",
+        core / "media" / "open_files.py",
+        core / "playlists" / "destinations.py",
+        core / "playlists" / "saved.py",
+    )
+    desktop_layers = {("solin", "ui"), ("solin", "widgets"), ("solin", "controllers")}
+    violations = [
+        _display(path, node)
+        for path in paths
+        for node in _imports(path)
+        for target, _ in _dependency_targets(CODEBASES[0], path, node)
+        if target[:1] in {("PySide6",), ("shiboken6",)} or target[:2] in desktop_layers
+    ]
+    assert violations == []
 
-    assert "MeetingTreeController(" not in source
-    assert source.count("_controller_factory.create(") == 3
-    assert source.count("_tree_controller_factory.create(") == 1
+
+def test_document_conversion_service_is_independent_of_file_open_workflow() -> None:
+    codebase = CODEBASES[0]
+    path = codebase.root / "core" / "rendering" / "document_conversion.py"
+    violations = [
+        _display(path, node)
+        for node in _imports(path)
+        for target, _ in _dependency_targets(codebase, path, node)
+        if target[:4] == ("solin", "core", "media", "open_files")
+        or target[:2] in {("solin", "ui"), ("solin", "widgets"), ("solin", "controllers")}
+    ]
+    assert violations == []
+
+
+def test_meeting_destinations_depend_on_controller_ports() -> None:
+    codebase = CODEBASES[0]
+    path = codebase.root / "core" / "meetings" / "destinations.py"
+    forbidden = {"controllers", "styles", "ui", "widgets"}
+    violations = [
+        _display(path, node)
+        for node in _imports(path)
+        for target, _ in _dependency_targets(codebase, path, node)
+        if target[:2] == ("PySide6", "QtWidgets")
+        or (len(target) > 1 and target[0] == "solin" and target[1] in forbidden)
+    ]
+    assert violations == []
+
+
+def test_main_window_shares_meeting_destinations_with_the_page() -> None:
+    source = PROJECT_ROOT / "src" / "solin"
+
+    def argument(path, call_name, arg_name):
+        return next(
+            keyword.value
+            for node in ast.walk(_tree(path))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == call_name
+            for keyword in node.keywords
+            if keyword.arg == arg_name
+        )
+
+    main = source / "main_window.py"
+    presenter = argument(main, "MediaDestinationPresenter", "meetings")
+    context = argument(main, "MainWindowUiContext", "meeting_destinations")
+    assert ast.dump(presenter) == ast.dump(context) == ast.dump(
+        ast.parse("self._meeting_destinations", mode="eval").body
+    )
+    widget = argument(
+        source / "controllers" / "main_window_ui_controller.py", "MeetingsWidget", "destinations",
+    )
+    assert ast.dump(widget) == ast.dump(ast.parse("context.meeting_destinations", mode="eval").body)
 
 
 def test_meeting_preparation_is_the_only_weekly_prefetch_pipeline() -> None:
@@ -2274,13 +2325,12 @@ def test_meeting_preparation_is_the_only_weekly_prefetch_pipeline() -> None:
 
 def test_main_window_wires_media_destination_to_the_signal_graph() -> None:
     path = PROJECT_ROOT / "src" / "solin" / "main_window.py"
-    calls = {
-        node.func.id: {keyword.arg for keyword in node.keywords}
+    handlers = next(
+        node
         for node in ast.walk(_tree(path))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id in {"MediaDestinationContext", "MainWindowSignalHandlers"}
-    }
-
-    assert "media_destinations" not in calls["MediaDestinationContext"]
-    assert "media_destinations" in calls["MainWindowSignalHandlers"]
+        and node.func.id == "MainWindowSignalHandlers"
+    )
+    route = next(keyword.value for keyword in handlers.keywords if keyword.arg == "route_media_destination")
+    assert isinstance(route, ast.Attribute) and route.attr == "route"

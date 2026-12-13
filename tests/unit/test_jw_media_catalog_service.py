@@ -97,6 +97,38 @@ class JWMediaCatalogLatestDeltaTests(unittest.TestCase):
         self.assertEqual([media_item.id for media_item in items], [cached.id])
         discover.assert_not_called()
 
+    def test_forced_refresh_scans_other_categories_even_when_latest_has_known_video(self):
+        known = item("known")
+        cached = item("cached")
+        added = item("added")
+        media = {"LatestVideos": [known], "CatA": [added]}
+
+        for fresh in (False, True):
+            with self.subTest(fresh=fresh):
+                snapshot = self.stale_snapshot([known, cached])
+                if fresh:
+                    snapshot["_fetched_at"] = time.time()
+
+                with (
+                    patch.object(svc, "_load_catalog_snapshot", return_value=snapshot),
+                    patch.object(svc, "_discover_video_categories", return_value=list(media)),
+                    patch.object(
+                        svc, "_fetch_category_media", return_value=({}, time.time(), False)
+                    ),
+                    patch.object(
+                        svc, "_parse_category_media",
+                        side_effect=lambda _, query: media[query.category],
+                    ),
+                    patch.object(svc, "_save_catalog_snapshot"),
+                ):
+                    items, _fetched_at, _from_cache = svc.fetch_jw_video_catalog(
+                        "E",
+                        cache_paths=cache_paths(),
+                        force=True,
+                    )
+
+                self.assertEqual({entry.id for entry in items}, {known.id, cached.id, added.id})
+
     def test_stale_snapshot_is_published_before_refresh_discovery(self):
         cached = item("cached")
         events: list[tuple[str, int]] = []

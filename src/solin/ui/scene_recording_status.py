@@ -23,6 +23,16 @@ _SYSTEM_AUDIO_UNAVAILABLE: Final = _source(
 _AUDIO_UNAVAILABLE: Final = _source(
     "The selected audio source is unavailable. Recording silence."
 )
+_MICROPHONE_PERMISSION: Final = _source(
+    "Allow Solin to use the microphone in System Settings, then start recording again."
+)
+_SYSTEM_AUDIO_PERMISSION: Final = _source(
+    "Allow Solin to record system audio in System Settings, then start recording again."
+)
+_SYSTEM_AUDIO_PENDING: Final = _source(
+    "Waiting for system audio…"
+)
+_MICROPHONE_ACCESS_PENDING: Final = _source("Waiting for microphone permission…")
 _INTERRUPTED: Final = _source("An unfinished recording was preserved.")
 _FOLDER_UNAVAILABLE: Final = _source(
     "The recording folder is unavailable or does not have enough free space."
@@ -87,6 +97,10 @@ _FINALIZATION_CODES: Final = frozenset(
 )
 
 
+def scene_recording_microphone_access_pending() -> str:
+    return QCoreApplication.translate(_TR_CONTEXT, _MICROPHONE_ACCESS_PENDING)
+
+
 def scene_recording_audio_warning(
     warning_code: str,
     direction: Literal["microphone", "system_audio"],
@@ -95,7 +109,11 @@ def scene_recording_audio_warning(
 
     if not warning_code:
         return ""
-    if warning_code == "microphone_device_unavailable":
+    if warning_code == "permission_denied":
+        source = _MICROPHONE_PERMISSION if direction == "microphone" else _SYSTEM_AUDIO_PERMISSION
+    elif warning_code == "capture_pending" and direction == "system_audio":
+        source = _SYSTEM_AUDIO_PENDING
+    elif warning_code == "microphone_device_unavailable":
         source = _MICROPHONE_UNAVAILABLE
     elif warning_code == "system_audio_device_unavailable":
         source = _SYSTEM_AUDIO_UNAVAILABLE

@@ -76,7 +76,7 @@ def meeting_folder_ui(request):
     assert bridge is not None, [error.toString() for error in component.errors()]
     bridge.setParent(widget)
     widget.rootContext().setContextProperty("controller", bridge)
-    widget.setSource(QUrl.fromLocalFile(str(REPO_ROOT / "src/solin/qml/MeetingDetailView.qml")))
+    widget.setSource(QUrl.fromLocalFile(str(REPO_ROOT / "src/solin/qml/Solin/MeetingDetailView.qml")))
     assert widget.errors() == []
     assert widget.rootObject() is not None
     widget.resize(820, 680)
@@ -266,18 +266,6 @@ def test_folder_help_opens_the_meeting_sync_guide(meeting_folder_ui, keyboard):
         assert opened == ["https://solinav.vercel.app/guide/#linked-folder-meeting-sync"]
     finally:
         QDesktopServices.unsetUrlHandler("https")
-
-
-@pytest.fixture
-def all_controls_tab_focus():
-    """Enable full keyboard navigation for this test and restore the host preference."""
-    hints = QApplication.styleHints()
-    previous = hints.tabFocusBehavior()
-    hints.setTabFocusBehavior(Qt.TabFocusBehavior.TabFocusAllControls)
-    try:
-        yield
-    finally:
-        hints.setTabFocusBehavior(previous)
 
 
 @pytest.mark.usefixtures("all_controls_tab_focus")

@@ -41,6 +41,7 @@ DARK_THEME = AppTheme(
         accent_tint="#132a46",
         accent_text="#79c0ff",
         accent_text_hover="#cae8ff",
+        meeting_weekend="#a371f7",
         success="#3fb950",
         success_surface="#182518",
         success_surface_strong="#0f2d16",

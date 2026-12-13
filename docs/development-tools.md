@@ -37,3 +37,19 @@ the same result for another contributor or a build runner.
 On Windows, `python scripts/benchmark_zoom.py --samples 30` measures native
 meeting discovery and cached audio/video reads with P50 and P95 timings. Open
 a Zoom meeting first. The benchmark does not change meeting controls or focus.
+Add `--raised-hands` with the Participants panel open to also measure passive
+raised-hand reads, including their snapshot status and UIA queries per read.
+
+### Zoom microphone during playback
+
+With **Mute microphone during playback** enabled, Solin restores a microphone it
+muted when a local foreground file enters a confirmed quiet ending. This
+includes playback from the offline cache and respects the trim boundaries.
+Solin mutes again if playback seeks out of the quiet ending.
+
+For streams and files with inconclusive analysis, Solin restores the microphone
+after 700 ms of sustained silence and mutes again when audio returns. Pausing
+or ending playback restores the microphone immediately in either mode.
+
+Set `SOLIN_PLAYBACK_SILENCE_HOLD_MS` before launching Solin to override the
+live interval in milliseconds. Use `0` to disable both forms of silence detection.

@@ -12,7 +12,9 @@ import json
 import os
 import platform
 import plistlib
+import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -21,14 +23,16 @@ import threading
 import time
 import uuid
 import wave
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from xml.parsers.expat import ExpatError
 
 if __package__:
-    from . import _windows_pe
+    from . import _windows_pe, obs_sources
 else:
     import _windows_pe
+    import obs_sources
 
 from solin.core.foundation.constants import LIBOBS_SIDECAR_ARGUMENT
 from solin.core.scenes.content_frame_channel import SharedFrameChannelReader
@@ -62,17 +66,30 @@ _LINUX_HOST_LIBRARIES = frozenset({
     "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1",
 })
 _LINUX_DOCUMENTATION_ROOT = Path("/usr/share/doc")
-# Effects loaded by OBS 32.1.2's graphics initialization, including OpenGL.
+# Effects loaded by libobs graphics initialization, including OpenGL.
 _MACOS_LIBOBS_EFFECTS = (
     "default", "default_rect", "opaque", "solid", "repeat", "format_conversion",
     "bicubic_scale", "lanczos_scale", "area", "bilinear_lowres_scale", "premultiplied_alpha",
 )
-_MEDIA_EXTRACT_ABI = {
-    "windows": {"avcodec": 61, "avformat": 61, "avutil": 59, "swscale": 8},
-    "linux": {"avcodec": 60, "avformat": 60, "avutil": 58, "swscale": 7},
-    "macos": {"avcodec": 61, "avformat": 61, "avutil": 59, "swscale": 8},
-}
+_MEDIA_EXTRACT_ABI = {"avcodec": 62, "avformat": 62, "avutil": 60, "swscale": 9}
 _MEDIA_EXTRACT_MANIFEST = "media-extract-manifest.json"
+MEDIA_PLAYBACK_MODULE = "solin-media-source"
+MEDIA_PLAYBACK_SOURCE_ID = "solin_media_source"
+MEDIA_PLAYBACK_MANIFEST = "media-playback-manifest.json"
+MACOS_RECORDING_AUDIO_MODULE = "solin-recording-audio"
+MACOS_RECORDING_AUDIO_SOURCE_ID = "solin_macos_output_capture"
+MACOS_RECORDING_AUDIO_MANIFEST = "macos-recording-audio-manifest.json"
+_MODULE_MANIFESTS = {
+    MEDIA_PLAYBACK_MODULE: MEDIA_PLAYBACK_MANIFEST,
+    MACOS_RECORDING_AUDIO_MODULE: MACOS_RECORDING_AUDIO_MANIFEST,
+}
+_MODULE_WORK_PREFIX = ".solin-media-"
+_RUNTIME_LOCK_ANCHOR = Path("data/libobs/default.effect")
+_OBS_RUNTIME_MANIFEST = "obs-runtime-manifest.json"
+_NATIVE_SOURCE_ROOT = Path(__file__).resolve().parents[1] / "native"
+MEDIA_PLAYBACK_SOURCE_DIRECTORY = _NATIVE_SOURCE_ROOT / "media_playback"
+_OBS_RUNTIME_PATCHES = _NATIVE_SOURCE_ROOT / "obs_runtime/patches"
+_MEDIA_PLAYBACK_PATCHES = MEDIA_PLAYBACK_SOURCE_DIRECTORY / "patches"
 _WINDOWS_REDISTRIBUTABLES = frozenset({
     "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll",
 })
@@ -105,7 +122,7 @@ def _stage_windows_redists(root: Path, application_dir: Path) -> None:
 
 
 def _audit_windows_media_extract(root: Path, helper: Path, architecture: str) -> None:
-    expected = {f"{name}-{major}.dll" for name, major in _MEDIA_EXTRACT_ABI["windows"].items()}
+    expected = {f"{name}-{major}.dll" for name, major in _MEDIA_EXTRACT_ABI.items()}
     imports = {name.casefold() for name in _windows_pe.pe_imports(helper)}
     if not imports or any(name.startswith("obs") for name in imports):
         raise LibobsPackagingError("Extraction helper must run independently of OBS")
@@ -136,7 +153,7 @@ def _audit_windows_media_extract(root: Path, helper: Path, architecture: str) ->
 def stage_media_extract_dependencies(root: Path, target_platform: str) -> None:
     """Fill missing Linux dependencies from the installed archive, never replace wheel libraries."""
     if target_platform == "macos":
-        for name, major in _MEDIA_EXTRACT_ABI["macos"].items():
+        for name, major in _MEDIA_EXTRACT_ABI.items():
             alias = root / "Frameworks" / f"lib{name}.{major}.dylib"
             if not alias.exists():
                 canonical = alias.with_name(f"lib{name}.dylib")
@@ -152,7 +169,7 @@ def stage_media_extract_dependencies(root: Path, target_platform: str) -> None:
     libdir = Path(result.stdout.strip())
     pending = [
         (f"lib{name}.so.{major}", libdir / f"lib{name}.so.{major}")
-        for name, major in _MEDIA_EXTRACT_ABI["linux"].items()
+        for name, major in _MEDIA_EXTRACT_ABI.items()
     ]
     visited: set[str] = set()
     while pending:
@@ -184,7 +201,7 @@ def relocate_media_extract(root: Path, helper: Path, target_platform: str, archi
         _audit_windows_media_extract(root, helper, architecture)
     elif target_platform == "linux":
         _relocate_linux(root, binaries=[helper])
-        for name, major in _MEDIA_EXTRACT_ABI["linux"].items():
+        for name, major in _MEDIA_EXTRACT_ABI.items():
             binary = root / f"lib{name}.so.{major}"
             _require_file(binary)
             for dependency, library in _linux_linked_libraries(binary).items():
@@ -235,7 +252,7 @@ def _run_media_extract(command: list[str], *, environment: dict[str, str], cwd: 
 
 def _verify_media_extract_abi(version: dict, root: Path, target_platform: str) -> None:
     abi = version.get("abi")
-    expected = _MEDIA_EXTRACT_ABI[target_platform]
+    expected = _MEDIA_EXTRACT_ABI
     if not isinstance(abi, dict) or set(abi) != set(expected):
         raise LibobsPackagingError("Extraction helper FFmpeg ABI inventory is incomplete")
     for name, major in expected.items():
@@ -281,7 +298,7 @@ def verify_media_extract(
             output.setnchannels(1)
             output.setsampwidth(2)
             output.setframerate(8000)
-            output.writeframes(b"\x00\x00" * 16000)
+            output.writeframes(b"\x00\x40" * 14000 + b"\x00\x00" * 2000)
         tag = title.encode("utf-8") + b"\x00"
         info = b"INFOINAM" + struct.pack("<I", len(tag)) + tag
         info += b"\x00" * (len(tag) % 2)
@@ -295,6 +312,13 @@ def verify_media_extract(
         if (metadata.get("title") != title or metadata.get("duration_ms") != 2000
                 or metadata.get("has_video") is not False or pixels):
             raise LibobsPackagingError("Extraction helper did not read the smoke title and duration")
+        metadata, pixels = _run_media_extract(
+            [str(helper.resolve()), "--source", str(audio), "--image-policy", "none",
+             "--terminal-silence", "0,2000,1,-60", *options],
+            environment=environment, cwd=work,
+        )
+        if metadata.get("terminal_silence") != {"start_us": 1_750_000} or pixels:
+            raise LibobsPackagingError("Extraction helper did not confirm the smoke audio's quiet ending")
         image = work / "imagem.png"
         image.write_bytes(_smoke_png())
         metadata, pixels = _run_media_extract(
@@ -376,10 +400,23 @@ def _require_file(path: Path) -> None:
         raise LibobsPackagingError(f"Required libobs runtime file is missing or empty: {path}")
 
 
+def validate_binding_helpers(package_dir: Path, application_dir: Path) -> None:
+    """Require every installed Cocoa helper at its package-relative loading path."""
+    helpers = {path.name for path in (package_dir / "native").glob("*.dylib")}
+    if not helpers:
+        raise LibobsPackagingError("The installed pylibobs wheel has no macOS native helpers.")
+    helpers.update(("macos_camera.dylib", "macos_surfaces.dylib"))
+    for name in sorted(helpers):
+        _require_file(package_dir / "native" / name)
+        _require_file(application_dir / "pylibobs" / "native" / name)
+
+
 def _validate_macos_links(root: Path) -> None:
     """Only preserve relative, live links contained in this relocatable runtime."""
     resolved_root = root.resolve()
     for path in root.rglob("*"):
+        if path.relative_to(root).parts[0].startswith(_MODULE_WORK_PREFIX):
+            continue
         if not path.is_symlink():
             continue
         try:
@@ -478,16 +515,166 @@ def _normalize_macos_frameworks(root: Path) -> None:
         alias.symlink_to(relative, target_is_directory=canonical.is_dir())
 
 
+def _native_build_receipt(
+    root: Path, manifest_name: str, binary: Path, artifact: str, identity: dict,
+    label: str, *, rehash: bool = False,
+) -> None:
+    """Verify a built native artifact; reseal only after owned relocation."""
+    manifest = root / manifest_name
+    _require_file(manifest)
+    _require_file(binary)
+    try:
+        receipt = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise LibobsPackagingError(f"Invalid native {label} receipt") from error
+    if (
+        not isinstance(receipt, dict)
+        or type(receipt.get("schema")) is not int or receipt["schema"] != 1
+        or any(receipt.get(key) != expected for key, expected in identity.items())
+        or not isinstance(receipt.get(artifact), dict)
+        or receipt[artifact].get("path") != binary.relative_to(root).as_posix()
+    ):
+        raise LibobsPackagingError(
+            f"Native {label} receipt does not match the current build inputs or binary path. "
+            "Rebuild the native artifact."
+        )
+    digest = _native_library_digest(binary).hex()
+    if rehash:
+        receipt[artifact]["sha256"] = digest
+        manifest.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    elif receipt[artifact].get("sha256") != digest:
+        raise LibobsPackagingError(f"Native {label} binary differs from its build receipt")
+
+
+def module_binary_path(root: Path, target_platform: str, name: str) -> Path:
+    """Locate a module in the OBS 33 runtime supplied by pylibobs."""
+    return root / {
+        "windows": f"core/{name}/{name}.dll",
+        "linux": f"obs-modules/core/{name}.so",
+        "macos": f"obs-plugins/{name}.dylib",
+    }[target_platform]
+
+
+def module_data_path(root: Path, target_platform: str, name: str) -> Path:
+    """Locate resources alongside the runtime's native module layout."""
+    return root / {
+        "windows": f"core/{name}/data",
+        "linux": f"data/obs-modules/core/{name}",
+        "macos": f"data/obs-plugins/{name}",
+    }[target_platform]
+
+
+def _media_playback_receipt(root: Path, target_platform: str, *, rehash: bool = False) -> None:
+    _native_build_receipt(
+        root, MEDIA_PLAYBACK_MANIFEST, module_binary_path(root, target_platform, MEDIA_PLAYBACK_MODULE),
+        "plugin",
+        {
+            "source_id": MEDIA_PLAYBACK_SOURCE_ID,
+            "obs_version": obs_sources.OBS_VERSION,
+            "source_sha256": obs_sources.SOURCE_SHA256,
+            "patches": obs_sources.patch_receipts(_MEDIA_PLAYBACK_PATCHES),
+        },
+        "media playback", rehash=rehash,
+    )
+
+
+def _recording_audio_inputs(native_root: Path) -> dict[str, bytes]:
+    native_root = native_root.resolve()
+    audio = native_root / "macos_recording_audio"
+    inputs = audio / "build-inputs.txt"
+    recipes = {native_root / "media_playback/CMakeLists.txt", audio / "CMakeLists.txt", inputs}
+
+    try:
+        if audio.is_symlink() or audio.is_junction() or not stat.S_ISREG(inputs.lstat().st_mode):
+            raise LibobsPackagingError(f"Invalid macOS recording audio input list: {inputs}")
+        input_list = inputs.read_bytes()
+        declared = input_list.decode("utf-8").splitlines()
+        if not declared or len(set(declared)) != len(declared):
+            raise LibobsPackagingError(f"Invalid macOS recording audio input list: {inputs}")
+        files = set(recipes)
+        for entry in declared:
+            target, _, name = entry.partition(" ")
+            parts = name.split("/")
+            if not re.fullmatch(r"[a-z0-9-]+", target) or any(
+                part in {".", ".."} or not re.fullmatch(r"[\w.-]+", part, re.ASCII) for part in parts
+            ):
+                raise LibobsPackagingError(f"Invalid macOS recording audio input declaration: {entry!r}")
+            path = audio.joinpath(*parts)
+            if path in recipes or path.parent.resolve() != path.parent:
+                raise LibobsPackagingError(f"Invalid macOS recording audio input: {path}")
+            files.add(path)
+
+        contents = {}
+        for path in files:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise LibobsPackagingError(f"Invalid macOS recording audio input: {path}")
+            name = path.relative_to(native_root).as_posix()
+            contents[name] = input_list if path == inputs else path.read_bytes()
+        return contents
+    except (OSError, UnicodeError) as error:
+        raise LibobsPackagingError(f"Could not read macOS recording audio build inputs: {error}") from error
+
+
+def _recording_audio_inputs_digest(contents: dict[str, bytes]) -> str:
+    digest = hashlib.sha256()
+    for relative, content in sorted(contents.items()):
+        # Frame each name and use a fixed-width content hash to bind bytes to paths.
+        name = relative.encode("utf-8")
+        digest.update(len(name).to_bytes(8, "big"))
+        digest.update(name)
+        digest.update(hashlib.sha256(content).digest())
+    return digest.hexdigest()
+
+
+def recording_audio_inputs_sha256(native_root: Path | None = None) -> str:
+    """Hash the recording module's CMake recipes and declared target inputs."""
+    return _recording_audio_inputs_digest(
+        _recording_audio_inputs(native_root if native_root is not None else _NATIVE_SOURCE_ROOT)
+    )
+
+
+def snapshot_recording_audio_inputs(destination: Path) -> str:
+    """Write the recording inputs into a private native tree and return their digest."""
+    contents = _recording_audio_inputs(_NATIVE_SOURCE_ROOT)
+    for relative, content in contents.items():
+        path = destination / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return _recording_audio_inputs_digest(contents)
+
+
+def _macos_recording_audio_receipt(root: Path, *, rehash: bool = False) -> None:
+    _native_build_receipt(
+        root,
+        MACOS_RECORDING_AUDIO_MANIFEST,
+        module_binary_path(root, "macos", MACOS_RECORDING_AUDIO_MODULE),
+        "plugin",
+        {
+            "source_id": MACOS_RECORDING_AUDIO_SOURCE_ID,
+            "obs_version": obs_sources.OBS_VERSION,
+            "source_sha256": obs_sources.SOURCE_SHA256,
+            "local_inputs_sha256": recording_audio_inputs_sha256(),
+        },
+        "macOS recording audio",
+        rehash=rehash,
+    )
+
+
 def validate_runtime(
     root: Path, target_platform: str, *, linux_mux_helper: Path | None = None,
 ) -> None:
     """Validate resources loaded dynamically, beyond Nuitka's import graph."""
+    with _module_runtime_lock(root, target_platform):
+        _validate_runtime(root, target_platform, linux_mux_helper=linux_mux_helper)
+
+
+def _validate_runtime(
+    root: Path, target_platform: str, *, linux_mux_helper: Path | None = None,
+) -> None:
     if target_platform == "windows":
         libraries = ("obs.dll", "libobs-d3d11.dll")
-        suffix = ".dll"
     elif target_platform == "linux":
-        libraries = ("libobs.so.0", "libobs-opengl.so")
-        suffix = ".so"
+        libraries = ("libobs.so.30", "libobs-opengl.so")
     elif target_platform == "macos":
         _validate_macos_links(root)
         _macos_framework_aliases(root)
@@ -495,7 +682,6 @@ def validate_runtime(
             "Frameworks/libobs.framework/Versions/A/libobs",
             "Frameworks/libobs-opengl.dylib",
         )
-        suffix = ".dylib"
     else:
         raise LibobsPackagingError(f"Unsupported libobs platform: {target_platform}")
     _require_file(root / media_extract_name(target_platform))
@@ -504,18 +690,30 @@ def validate_runtime(
     _require_file(linux_mux_helper if linux_mux_helper is not None else _mux_helper(root, target_platform))
     for name in libraries:
         _require_file(root / name)
-    for name in ("obs-ffmpeg", "image-source", "obs-transitions"):
-        _require_file(root / "obs-plugins" / f"{name}{suffix}")
+    for name in ("obs-ffmpeg", "image-source", "obs-transitions", MEDIA_PLAYBACK_MODULE):
+        _require_file(module_binary_path(root, target_platform, name))
+    _media_playback_receipt(root, target_platform)
+    if target_platform == "macos":
+        _macos_recording_audio_receipt(root)
     if target_platform == "windows":
-        _require_file(root / "obs-plugins" / "win-wasapi.dll")
-    _require_file(root / "data" / "libobs" / "default.effect")
-    _require_file(root / "data" / "obs-plugins" / "obs-ffmpeg" / "locale" / "en-US.ini")
+        _require_file(module_binary_path(root, target_platform, "win-wasapi"))
+        _native_build_receipt(
+            root, _OBS_RUNTIME_MANIFEST, root / "obs.dll", "library",
+            {"obs_version": obs_sources.OBS_VERSION, "source_sha256": obs_sources.SOURCE_SHA256,
+             "patches": obs_sources.patch_receipts(_OBS_RUNTIME_PATCHES)},
+            "OBS core",
+        )
+        _require_file(root / "data/solin-obs-runtime/COPYING")
+    _require_file(root / _RUNTIME_LOCK_ANCHOR)
+    _require_file(module_data_path(root, target_platform, "obs-ffmpeg") / "locale/en-US.ini")
 
 
 def _native_files(root: Path) -> list[Path]:
     result: list[Path] = []
     visited: set[Path] = set()
     for path in sorted(root.rglob("*")):
+        if path.relative_to(root).parts[0].startswith(_MODULE_WORK_PREFIX):
+            continue
         if path.is_file():
             path = path.resolve()
             if path in visited:
@@ -739,13 +937,13 @@ def _native_library_digest(binary: Path) -> bytes:
 
 def _relocate_macos(root: Path, *, binaries: Sequence[Path] | None = None) -> None:
     """Resolve OBS's framework paths relative to each staged Mach-O loader."""
-    inventory = _native_files(root)
     root_resolved = root.resolve()
     frameworks = (root / "Frameworks").resolve()
-    targets = (
-        inventory if binaries is None
-        else list(dict.fromkeys(path.resolve() for path in binaries))
-    )
+    if binaries is None:
+        inventory = targets = _native_files(root)
+    else:
+        inventory = None
+        targets = list(dict.fromkeys(path.resolve() for path in binaries))
     for binary in targets:
         output = subprocess.run(
             ["otool", "-L", str(binary)],
@@ -768,6 +966,8 @@ def _relocate_macos(root: Path, *, binaries: Sequence[Path] | None = None) -> No
             else:
                 target = root / "Frameworks" / Path(dependency).name
             if not target.is_file():
+                if inventory is None:
+                    inventory = _native_files(root)
                 candidates = [p for p in inventory if p.name == Path(dependency).name]
                 if len(candidates) != 1:
                     raise LibobsPackagingError(
@@ -836,19 +1036,193 @@ def _retry_windows_sharing(operation: Callable[[], None]) -> None:
             time.sleep(delay)
 
 
+def _replace_with_retry(source: Path, destination: Path) -> None:
+    _retry_windows_sharing(lambda: os.replace(source, destination))
+
+
+def _lock_windows_file(descriptor: int, *, shared: bool) -> None:
+    """Wait for a Windows byte-range lock on a synchronous file handle."""
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    class Overlapped(ctypes.Structure):
+        _fields_ = [
+            ("internal", ctypes.c_size_t),
+            ("internal_high", ctypes.c_size_t),
+            ("offset", wintypes.DWORD),
+            ("offset_high", wintypes.DWORD),
+            ("event", wintypes.HANDLE),
+        ]
+
+    lock = ctypes.WinDLL("kernel32", use_last_error=True).LockFileEx
+    lock.argtypes = (
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD,
+        wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(Overlapped),
+    )
+    lock.restype = wintypes.BOOL
+    flags = 0 if shared else 0x2  # LOCKFILE_EXCLUSIVE_LOCK
+    # Reserve a byte well past EOF so locking an existing resource never blocks its reads.
+    region = Overlapped(offset_high=1 << 30)
+    if not lock(msvcrt.get_osfhandle(descriptor), flags, 0, 1, 0, ctypes.byref(region)):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+@contextmanager
+def _file_lock(lockfile: Path, *, create: bool = False, shared: bool = False) -> Iterator[None]:
+    """Hold a kernel lock on a persistent file until its handle closes."""
+    mode = "a+b" if create else "rb"
+    if os.name != "nt" and not create and not shared:
+        # NFS requires a writable descriptor for an exclusive flock.
+        mode = "r+b"
+    try:
+        stream = lockfile.open(mode)
+    except PermissionError:
+        if mode != "r+b":
+            raise
+        # Local flock can still lock a read-only anchor in a writable runtime.
+        stream = lockfile.open("rb")
+    with stream:
+        if os.name == "nt":
+            _lock_windows_file(stream.fileno(), shared=shared)
+        else:
+            import fcntl
+
+            fcntl.flock(stream.fileno(), fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
+        yield
+
+
+@contextmanager
+def _module_runtime_lock(
+    root: Path, target_platform: str, *, publishing: bool = False,
+) -> Iterator[None]:
+    root = root.resolve()
+    if not root.is_dir():
+        raise LibobsPackagingError(f"Required libobs runtime directory is missing: {root}")
+    # Readers and publishers lock the same resource, which survives module publication.
+    lock_anchor = root / _RUNTIME_LOCK_ANCHOR
+    _require_file(lock_anchor)
+    modules = (MEDIA_PLAYBACK_MODULE,)
+    if target_platform == "macos":
+        modules += (MACOS_RECORDING_AUDIO_MODULE,)
+    if not publishing:
+        with _file_lock(lock_anchor, shared=True):
+            if not any(_module_journal(root, module).exists(follow_symlinks=False) for module in modules):
+                yield
+                return
+        # Release the shared lock before acquiring exclusivity. Another reader
+        # or publisher may recover the journal while we wait.
+    with _file_lock(lock_anchor):
+        for module in modules:
+            _recover_module_publication(root, target_platform, module)
+        yield
+
+
+def _module_work_directory(root: Path) -> tempfile.TemporaryDirectory:
+    return tempfile.TemporaryDirectory(prefix=_MODULE_WORK_PREFIX, dir=root, ignore_cleanup_errors=True)
+
+
+def _module_journal(root: Path, module_name: str) -> Path:
+    return root / f"{_MODULE_WORK_PREFIX}{module_name}.rollback"
+
+
+def _module_targets(root: Path, target_platform: str, module_name: str) -> dict[str, Path]:
+    return {
+        "binary": module_binary_path(root, target_platform, module_name),
+        "data": module_data_path(root, target_platform, module_name),
+        "manifest": root / _MODULE_MANIFESTS[module_name],
+    }
+
+
+def _recover_module_publication(root: Path, target_platform: str, module_name: str) -> None:
+    journal = _module_journal(root, module_name)
+    if not journal.exists(follow_symlinks=False):
+        return
+    if journal.is_symlink() or journal.is_junction() or not journal.is_dir():
+        raise LibobsPackagingError(f"Invalid module publication journal: {journal}")
+    # Keep the journal until every restore succeeds. A moved backup or an absent
+    # destination can be handled again if recovery itself is interrupted.
+    try:
+        with _module_work_directory(root) as directory:
+            discarded = Path(directory)
+            for name, destination in _module_targets(root, target_platform, module_name).items():
+                saved = journal / name
+                if saved.exists():
+                    if (
+                        name == "binary" and saved.is_file() and destination.is_file()
+                        and _native_library_digest(saved) == _native_library_digest(destination)
+                    ):
+                        continue
+                    # Windows cannot replace a read-only destination. Move it aside
+                    # to restore the saved copy with its original attributes.
+                    if destination.exists() and (
+                        saved.is_dir()
+                        or (os.name == "nt" and not destination.stat().st_mode & stat.S_IWRITE)
+                    ):
+                        _replace_with_retry(destination, discarded / name)
+                    _replace_with_retry(saved, destination)
+                elif (journal / f"{name}-absent").exists() and destination.exists():
+                    _replace_with_retry(destination, discarded / name)
+            _replace_with_retry(journal, discarded / "recovered")
+    except OSError as error:
+        raise LibobsPackagingError(f"Could not restore the previous module from {journal}") from error
+
+
+def _publish_module(
+    root: Path, target_platform: str, module_name: str, *,
+    candidate: Path, candidate_hash: str, data: Path, manifest: Path,
+) -> None:
+    with _module_runtime_lock(root, target_platform, publishing=True):
+        targets = _module_targets(root, target_platform, module_name)
+        for name, target in targets.items():
+            valid_type = target.is_dir() if name == "data" else target.is_file()
+            if target.is_symlink() or target.is_junction() or (target.exists() and not valid_type):
+                raise LibobsPackagingError(f"Owned module destination must be a regular path: {target}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+        installed_binary = targets["binary"]
+        # An identical loaded DLL never needs replacement.
+        publish_binary = not installed_binary.is_file() or (
+            _native_library_digest(installed_binary).hex() != candidate_hash
+        )
+        staging = candidate.parent
+        previous = staging / "previous"
+        previous.mkdir()
+        for name, target in targets.items():
+            if name == "binary" and not publish_binary:
+                continue
+            if not target.exists():
+                (previous / f"{name}-absent").touch()
+            elif name != "data":
+                shutil.copy2(target, previous / name)
+        journal = _module_journal(root, module_name)
+        _replace_with_retry(previous, journal)
+        try:
+            if publish_binary:
+                _replace_with_retry(candidate, installed_binary)
+            installed_data = targets["data"]
+            if installed_data.exists():
+                _replace_with_retry(installed_data, journal / "data")
+            _replace_with_retry(data, installed_data)
+            _replace_with_retry(manifest, targets["manifest"])
+            _replace_with_retry(journal, staging / "committed")
+        except (OSError, KeyboardInterrupt, SystemExit):
+            _recover_module_publication(root, target_platform, module_name)
+            raise
+
+
 def _publish_runtime(staging: Path, destination: Path) -> None:
     """Replace the complete runtime, restoring the previous payload on publish failure."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     backup = destination.with_name(f".{destination.name}-{uuid.uuid4().hex}.backup")
     had_destination = destination.exists()
     if had_destination:
-        _retry_windows_sharing(lambda: os.replace(destination, backup))
+        _replace_with_retry(destination, backup)
     try:
-        _retry_windows_sharing(lambda: os.replace(staging, destination))
+        _replace_with_retry(staging, destination)
     except OSError:
         if had_destination:
             try:
-                _retry_windows_sharing(lambda: os.replace(backup, destination))
+                _replace_with_retry(backup, destination)
             except OSError as error:
                 raise LibobsPackagingError(
                     f"Runtime replacement and rollback failed; previous runtime remains at {backup}"
@@ -870,7 +1244,6 @@ def stage_runtime(
 ) -> Path:
     """Copy one installed target without leaving references to the build machine."""
     source = package_dir / "_libs" / target_platform / architecture
-    validate_runtime(source, target_platform, linux_mux_helper=linux_mux_helper)
     if not application_dir.is_dir():
         raise LibobsPackagingError(f"Application directory does not exist: {application_dir}")
     if not license_files:
@@ -887,21 +1260,40 @@ def stage_runtime(
         source.resolve()
     ):
         raise LibobsPackagingError("The runtime source must be outside the destination.")
+
+    def ignore_module_work(directory: str, names: list[str]) -> list[str]:
+        if Path(directory) != source:
+            return []
+        return [name for name in names if name.startswith(_MODULE_WORK_PREFIX)]
+
     # Stage fresh files so a repeated build cannot retain plugins from an older runtime.
     with tempfile.TemporaryDirectory(prefix=".libobs-stage-", dir=application_dir) as directory:
         staging = Path(directory) / architecture
-        shutil.copytree(source, staging, symlinks=target_platform == "macos")
+        with _module_runtime_lock(source, target_platform):
+            _validate_runtime(source, target_platform, linux_mux_helper=linux_mux_helper)
+            shutil.copytree(
+                source, staging, symlinks=target_platform == "macos",
+                ignore=ignore_module_work,
+            )
         if linux_mux_helper is not None:
             shutil.copy2(linux_mux_helper, staging / "obs-ffmpeg-mux")
         if target_platform == "linux":
             _relocate_linux(staging)
         elif target_platform == "macos":
+            _macos_recording_audio_receipt(staging)
             _normalize_macos_frameworks(staging)
             _relocate_macos(staging)
         else:
             _stage_windows_redists(staging, application_dir)
             _audit_windows_media_extract(staging, staging / media_extract_name(target_platform), architecture)
-        validate_runtime(staging, target_platform)
+        # The source receipt was verified before copying. Relocation can alter
+        # Mach-O/ELF bytes while preserving the same qualified native code.
+        _media_playback_receipt(
+            staging, target_platform, rehash=True,
+        )
+        if target_platform == "macos":
+            _macos_recording_audio_receipt(staging, rehash=True)
+        _validate_runtime(staging, target_platform)
         receipt = verify_media_extract(
             staging / media_extract_name(target_platform), target_platform=target_platform,
             qualification_fixtures=qualification_fixtures,
@@ -951,11 +1343,15 @@ def _smoke_png() -> bytes:
     )
 
 
-def _decoded_media_event(response: SceneIpcEnvelope, path: str) -> bool:
+def _decoded_media_event(response: SceneIpcEnvelope, request: SceneIpcEnvelope) -> bool:
     payload = response.payload
     return (
         response.message_type == "media_playback_state"
-        and payload.get("path") == path
+        and response.request_id == request.request_id
+        and response.session_id == request.session_id
+        and response.process_generation == request.process_generation
+        and payload.get("source_id") == request.payload["source_id"]
+        and payload.get("path") == request.payload["path"]
         and type(payload.get("slot")) is int
         and payload["slot"] == 0
         and type(payload.get("state")) is int
@@ -1002,13 +1398,13 @@ def _run_preview_smoke(
             protocol_errors: list[SceneIpcError] = []
             rejected = threading.Event()
             decoded = threading.Event()
-            media_path = str(requests[2].payload["path"])
+            media_request = requests[2]
 
             def read_protocol() -> None:
                 try:
                     while response := read_envelope(process.stdout):
                         output.append(encode_envelope(response))
-                        if _decoded_media_event(response, media_path):
+                        if _decoded_media_event(response, media_request):
                             decoded.set()
                         if response.message_type == "error" or (
                             response.message_type == "ack"
@@ -1063,8 +1459,11 @@ def _run_preview_smoke(
         preview.unlink()
 
 
-def verify_packaged_sidecar(executable: Path, *, timeout: float = 45.0) -> None:
+def verify_packaged_sidecar(
+    executable: Path, *, target_platform: str | None = None, timeout: float = 45.0,
+) -> None:
     """Exercise binary IPC, native startup, heartbeat and orderly EOF shutdown."""
+    target_platform = target_platform or _PLATFORMS.get(sys.platform)
     _require_file(executable)
     deadline = int((time.monotonic() + timeout) * 1000)
     environment = os.environ.copy()
@@ -1133,7 +1532,13 @@ def verify_packaged_sidecar(executable: Path, *, timeout: float = 45.0) -> None:
             ),
             (
                 "open_media",
-                {"path": str(media), "is_local_file": True, "autoplay": True, "volume_percent": 0},
+                {
+                    "source_id": uuid.uuid4().hex,
+                    "path": str(media),
+                    "is_local_file": True,
+                    "autoplay": True,
+                    "volume_percent": 0,
+                },
             ),
             ("ping", {}),
         )
@@ -1162,20 +1567,23 @@ def verify_packaged_sidecar(executable: Path, *, timeout: float = 45.0) -> None:
         raise LibobsPackagingError(
             f"Packaged sidecar exited with {result.returncode}:\n{diagnostics}"
         )
-    responses: dict[str, SceneIpcEnvelope] = {}
+    media_request = requests[2]
+    responses: dict[tuple[str, str], SceneIpcEnvelope] = {}
     media_decoded = False
     stream = io.BytesIO(result.stdout)
     try:
         while response := read_envelope(stream):
-            responses[response.request_id] = response
-            media_decoded = media_decoded or _decoded_media_event(response, str(media))
+            if response.message_type in {"hello_ack", "ack", "heartbeat"}:
+                responses[response.message_type, response.request_id] = response
+            elif _decoded_media_event(response, media_request):
+                media_decoded = True
     except SceneIpcError as error:
         raise LibobsPackagingError(
             f"Invalid packaged sidecar IPC: {error}\n{diagnostics}"
         ) from error
     for request, expected in zip(requests, ("hello_ack", "ack", "ack", "heartbeat"), strict=True):
-        response = responses.get(request.request_id)
-        if response is None or response.message_type != expected:
+        response = responses.get((expected, request.request_id))
+        if response is None:
             raise LibobsPackagingError(f"Missing packaged sidecar {expected}:\n{diagnostics}")
         if (response.session_id, response.process_generation, response.sequence) != (
             request.session_id,
@@ -1188,8 +1596,14 @@ def verify_packaged_sidecar(executable: Path, *, timeout: float = 45.0) -> None:
                 f"Packaged sidecar rejected {request.message_type}: "
                 f"{response.payload}\n{diagnostics}"
             )
-    if responses["hello"].payload.get("hardware_compositing") is not True:
+    capabilities = responses["hello_ack", "hello"].payload
+    if capabilities.get("hardware_compositing") is not True:
         raise LibobsPackagingError(f"Packaged libobs runtime failed to initialize:\n{diagnostics}")
+    if target_platform == "macos" and any(
+        capabilities.get(capability) is not True
+        for capability in ("audio_input_capture", "system_audio_capture")
+    ):
+        raise LibobsPackagingError(f"Packaged macOS audio capture sources are unavailable:\n{diagnostics}")
     if not media_decoded:
         raise LibobsPackagingError(
             f"Packaged media source did not decode the smoke WAV:\n{diagnostics}"
@@ -1220,6 +1634,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
             for path in distribution.files or ()
             if ".dist-info/licenses/" in str(path).replace("\\", "/")
         ]
+        if target == "macos":
+            validate_binding_helpers(Path(pylibobs.__file__).resolve().parent, options.application_dir)
         destination = stage_runtime(
             package_dir=Path(pylibobs.__file__).resolve().parent,
             application_dir=options.application_dir,
@@ -1229,8 +1645,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
             linux_mux_helper=options.linux_mux_helper,
             qualification_fixtures=options.qualification_fixtures,
         )
-        verify_packaged_sidecar(options.executable)
-    except (ImportError, OSError, LibobsPackagingError, subprocess.SubprocessError) as error:
+        verify_packaged_sidecar(options.executable, target_platform=target)
+    except (ImportError, OSError, LibobsPackagingError, obs_sources.ObsSourceError, subprocess.SubprocessError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print(f"Packaged and verified libobs runtime: {destination}")

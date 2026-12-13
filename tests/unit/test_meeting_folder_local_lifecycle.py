@@ -77,7 +77,6 @@ class _LocalMeeting:
     """Real controller policies, storage and files; queued work and no presentation I/O."""
 
     set_sync_root = MeetingTreeController.set_sync_root
-    inject_linked_folder_media = MeetingTreeController.inject_linked_folder_media
     _request_meeting_folder_scan = MeetingTreeController._request_meeting_folder_scan
     _request_sync_refresh = MeetingTreeController._request_sync_refresh
     _refresh_sync_availability = MeetingTreeController._refresh_sync_availability
@@ -205,7 +204,7 @@ class _LocalMeeting:
         self._generated_asset_roots = lambda: (str(root.parent / "generated"),)
 
     def refresh(self):
-        self.inject_linked_folder_media(self._sync_root)
+        self.set_sync_root(self._sync_root)
         self.operations.drain()
 
     def media(self):
@@ -569,7 +568,7 @@ def test_discovery_copy_rejects_content_changed_after_scan(local_meeting):
     meeting.activate(folder)
     image = folder / "photo.jpg"
     image.write_bytes(b"original")
-    meeting.inject_linked_folder_media(meeting._sync_root)
+    meeting.set_sync_root(meeting._sync_root)
     meeting.operations.finish(meeting.operations.take("meeting_sync_refresh"))
     meeting.operations.finish(meeting.operations.take("meeting_folder_scan"))
     preparation = meeting.operations.take("meeting_media_copy")

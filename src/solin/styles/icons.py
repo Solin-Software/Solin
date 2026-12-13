@@ -15,9 +15,20 @@ import sys
 from solin.styles.theme import PALETTE
 
 # Declared without eagerly constructing the SVG returned by __getattr__.
+ICON_CHECK: str
+ICON_CLAPPERBOARD: str
 ICON_CURSOR_HOVER: str
+ICON_INFO_CIRCLE: str
+ICON_MICROPHONE: str
+ICON_MICROPHONE_OFF: str
 ICON_PEOPLE: str
+ICON_PLAY: str
+ICON_RAISED_HAND: str
+ICON_RAISED_HAND_FILLED: str
+ICON_REMOTE_CONTROL: str
+ICON_SLIDERS: str
 ICON_VIDEO: str
+ICON_FILE: str
 ICON_ZOOM: str
 
 # Flag configuration
@@ -154,10 +165,13 @@ _ICON_NAMES = frozenset(
         "ICON_VIDEO",
         "ICON_CAMERA",
         "ICON_IMAGE",
+        "ICON_FILE",
         "ICON_CLOSE",
         "ICON_MORE_VERT",
+        "ICON_MORE_HORIZ",
         "ICON_MENU",
         "ICON_ARROW_LEFT",
+        "ICON_LOG_OUT",
         "ICON_IMPORT",
         "ICON_EXPORT",
         "ICON_PLUS",
@@ -230,6 +244,11 @@ _ICON_NAMES = frozenset(
         "ICON_FOLDER",
         "ICON_FOLDER_LINK",
         "ICON_ZOOM",
+        "ICON_MICROPHONE",
+        "ICON_MICROPHONE_OFF",
+        "ICON_RAISED_HAND",
+        "ICON_RAISED_HAND_FILLED",
+        "ICON_SLIDERS",
         "ICON_PEOPLE",
         "ICON_INFO_CIRCLE",
         "ICON_SPEAKER_PHONE",
@@ -249,6 +268,8 @@ _ICON_NAMES = frozenset(
         "ICON_BOUNDS",
         "ICON_CURSOR_HOVER",
         "ICON_SECTION",
+        "ICON_TIMER_SECTION",
+        "ICON_BAN",
         "ICON_MARKER",
         "ICON_PALETTE",
         "ICON_FULLSCREEN",
@@ -361,6 +382,13 @@ def _build_icon_svg(name: str) -> str:
             '<circle cx="12" cy="13" r="3.5"/>'
             "</svg>"
         )
+    elif name == "ICON_FILE":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+            ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+            '<path d="M14 2v6h6"/></svg>'
+        )
     elif name == "ICON_IMAGE":
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
@@ -386,6 +414,14 @@ def _build_icon_svg(name: str) -> str:
             '<circle cx="12" cy="19" r="2" fill="currentColor"/>'
             "</svg>"
         )
+    elif name == "ICON_MORE_HORIZ":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            '<circle cx="5" cy="12" r="2" fill="currentColor"/>'
+            '<circle cx="12" cy="12" r="2" fill="currentColor"/>'
+            '<circle cx="19" cy="12" r="2" fill="currentColor"/>'
+            "</svg>"
+        )
     elif name == "ICON_MENU":
         return (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
@@ -403,6 +439,14 @@ def _build_icon_svg(name: str) -> str:
             '<path d="M19 12H5"/>'
             '<polyline points="12,5 5,12 12,19"/>'
             "</svg>"
+        )
+    elif name == "ICON_LOG_OUT":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+            ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>'
+            '<path d="m16 17 5-5-5-5M21 12H9"/>'
+            '</svg>'
         )
     elif name == "ICON_IMPORT":
         return (
@@ -1101,6 +1145,43 @@ def _build_icon_svg(name: str) -> str:
             'V6.635c0-.86-.898-1.318-1.471-.752z"/>'
             "</svg>"
         )
+    elif name in {"ICON_MICROPHONE", "ICON_MICROPHONE_OFF"}:
+        path = (
+            '<rect x="9" y="2" width="6" height="12" rx="3"/>'
+            '<path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/>'
+            if name == "ICON_MICROPHONE"
+            else '<path d="M3 3l18 18M9 9v2a3 3 0 0 0 5 2.2M9 4.5a3 3 0 0 1 6 0V10'
+            'M5 10v1a7 7 0 0 0 11.2 5.6M19 10v1a7 7 0 0 1-.4 2.3M12 18v4"/>'
+        )
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+            'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" '
+            f'stroke-linejoin="round">{path}</svg>'
+        )
+    elif name == "ICON_RAISED_HAND":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+            'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M8 13V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-4'
+            'a1.5 1.5 0 0 1 3 0v4-1a1.5 1.5 0 0 1 3 0v5a8 8 0 0 1-8 8h-1a6 6 0 0 1-4.6-2.1L3 16'
+            'a1.7 1.7 0 0 1 2.6-2.2L8 16"/></svg>'
+        )
+    elif name == "ICON_RAISED_HAND_FILLED":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="currentColor">'
+            '<path d="M22 35V15a4 4 0 0 1 8 0v15h1V8a4 4 0 0 1 8 0v22h1V12a4 4 0 0 1 8 0v19h1V20'
+            'a4 4 0 0 1 8 0v17c0 14-8.4 23-21 23h-1c-7 0-12.4-3.5-16.6-9L8.5 38.5'
+            'a5 5 0 0 1 7.4-6.7l6.1 5.3Z"/>'
+            '<path d="M22 37c4.9.7 8.2 3.5 10 8.2" fill="none" stroke="#995810" '
+            'stroke-opacity=".35" stroke-width="2.5" stroke-linecap="round"/></svg>'
+        )
+    elif name == "ICON_SLIDERS":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+            'stroke="currentColor" stroke-width="1.6" stroke-linecap="round">'
+            '<path d="M3 5h4m4 0h10M3 12h11m4 0h3M3 19h6m4 0h8M7 2.5v5m7 2v5m-5 2v5"/>'
+            '</svg>'
+        )
     elif name == "ICON_PEOPLE":
         return (
             '<svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">'
@@ -1289,6 +1370,25 @@ def _build_icon_svg(name: str) -> str:
             ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
             '<rect x="3" y="3" width="18" height="7" rx="2"/>'
             '<rect x="3" y="14" width="18" height="7" rx="2"/>'
+            "</svg>"
+        )
+    elif name == "ICON_TIMER_SECTION":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+            ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            '<rect x="3" y="4" width="18" height="5" rx="1.75"/>'
+            '<line x1="7" y1="14" x2="20" y2="14"/>'
+            '<line x1="7" y1="19" x2="16" y2="19"/>'
+            '<circle cx="4" cy="14" r="1" fill="currentColor" stroke="none"/>'
+            '<circle cx="4" cy="19" r="1" fill="currentColor" stroke="none"/>'
+            "</svg>"
+        )
+    elif name == "ICON_BAN":
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
+            ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            '<circle cx="12" cy="12" r="9"/>'
+            '<line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>'
             "</svg>"
         )
     elif name == "ICON_MARKER":

@@ -36,6 +36,11 @@ class MediaPresentationProbeResult:
     source_signature: str = ""
     error: str = ""
 
+    def thumbnail_matches_source(self, expected_signature: str = "") -> bool:
+        if expected_signature:
+            return self.thumbnail_source_signature == expected_signature
+        return not self.source_signature or self.thumbnail_source_signature == self.source_signature
+
 
 def probe_media_presentation(
     request: MediaPresentationProbeRequest,

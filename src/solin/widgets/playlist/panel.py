@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, Property, QPropertyAnimation, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPoint, Property, QPropertyAnimation, Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -151,7 +151,11 @@ class PlaylistPanel(QWidget):
         super().__init__(parent)
         self._lang = lang
         self._items: list[_PlaylistItem] = []
-        self._anim: QPropertyAnimation | None = None
+        self._active_index: int | None = None
+        self._anim = QPropertyAnimation(self, b"panelWidth", self)
+        self._anim.setDuration(_ANIM_MS)
+        self._anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._anim.finished.connect(self._reveal_active_item)
         self._open = False
 
         self.setMaximumWidth(0)
@@ -217,6 +221,7 @@ class PlaylistPanel(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
         self._items.clear()
+        self._active_index = None
 
         self._update_count_label(len(items))
 
@@ -233,19 +238,31 @@ class PlaylistPanel(QWidget):
             self._items_lay.addWidget(row)
 
         self._items_lay.addStretch()
-        self._highlight(current_index)
+        self.set_active(current_index)
 
     def set_thumbnail(self, index: int, pixmap: QPixmap) -> None:
         if 0 <= index < len(self._items):
             self._items[index].set_thumbnail(pixmap)
 
     def set_active(self, index: int) -> None:
-        self._highlight(index)
-        if 0 <= index < len(self._items):
-            QTimer.singleShot(
-                30,
-                lambda: self._scroll.ensureWidgetVisible(self._items[index], 0, 16),
+        active_index = index if 0 <= index < len(self._items) else None
+        if self._active_index == active_index:
+            return
+        follow_active = False
+        if self._active_index is not None:
+            previous = self._items[self._active_index]
+            viewport = self._scroll.viewport()
+            follow_active = (
+                self._open
+                and self._anim.state() != QPropertyAnimation.State.Running
+                and 0 <= previous.mapTo(viewport, QPoint(0, previous.height() // 2)).y() < viewport.height()
             )
+            previous.set_active(False)
+        self._active_index = active_index
+        if active_index is not None:
+            self._items[active_index].set_active(True)
+            if follow_active:
+                self._reveal_active_item()
 
     def _get_type_label(self, media_type: str) -> str:
         if media_type == "image":
@@ -297,16 +314,13 @@ class PlaylistPanel(QWidget):
     def is_open(self) -> bool:
         return self._open
 
-    def _highlight(self, index: int) -> None:
-        for row_index, widget in enumerate(self._items):
-            widget.set_active(row_index == index)
+    def _reveal_active_item(self) -> None:
+        if self._open and self._active_index is not None:
+            self._items_lay.activate()
+            self._scroll.ensureWidgetVisible(self._items[self._active_index], 0, 16)
 
     def _animate_to(self, target: int) -> None:
-        if self._anim and self._anim.state() == QPropertyAnimation.State.Running:
-            self._anim.stop()
-        self._anim = QPropertyAnimation(self, b"panelWidth", self)
-        self._anim.setDuration(_ANIM_MS)
+        self._anim.stop()
         self._anim.setStartValue(self._get_panel_width())
         self._anim.setEndValue(target)
-        self._anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self._anim.start()

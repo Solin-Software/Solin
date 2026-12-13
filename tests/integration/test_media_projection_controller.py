@@ -1,4 +1,10 @@
-from PySide6.QtCore import QByteArray, QBuffer, QIODevice
+from contextlib import contextmanager, nullcontext
+from functools import partial
+import random
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QObject, Signal
 from PySide6.QtGui import QColor, QImage
 
 from solin.controllers.media_projection_controller import (
@@ -6,10 +12,17 @@ from solin.controllers.media_projection_controller import (
     MediaProjectionController,
     MediaProjectionHandlers,
 )
+from solin.controllers.projection_playback_operations import ProjectionPlaybackOperations
+from solin.controllers.signal_connection_controller import SignalConnectionController
+from solin.core.foundation.constants import ORDER_NEXT, ORDER_OFF, ORDER_RANDOM
 from solin.core.meetings.models import MeetingMedia
 from solin.core.projection.application import ProjectionSession
 from solin.core.projection.image_framing import ImageTransform
 from solin.core.projection.result import ProjectionResultStatus
+from solin.ui.qml.media_tree.state import MediaAvailability
+from solin.widgets.library_widget import LibraryWidget
+from solin.widgets.playlist.edit_actions import PlaylistEditActionsMixin
+from solin.widgets.playlist.widget import PlaylistWidget
 
 
 class _UncomparableBytes(bytes):
@@ -28,11 +41,30 @@ class _NavigationStub:
         self.stopped += 1
 
 
-class _ServiceStub:
+class _ServiceStub(QObject):
+    volume_changed = Signal(float)
+    duration_changed = Signal(int)
+    position_changed = Signal(int)
+
+    def set_volume(self, volume):
+        self.volume = volume
+        self.volume_changed.emit(volume)
+
+    def set_playback_rate(self, rate):
+        self.playback_rate = rate
+
+    def set_audio_suppressed(self, suppressed):
+        self.events.append(("media", "audio_suppressed", suppressed))
+
+
     def __init__(self, events=None, name="media"):
+        super().__init__()
+        self.position = 0
+        self.is_ended = False
         self.stopped = 0
         self.played = []
         self.paused = 0
+        self.resumed = 0
         self.replayed = 0
         self.requests = []
         self.events = events
@@ -42,6 +74,11 @@ class _ServiceStub:
         self.stopped += 1
         if self.events is not None:
             self.events.append((self.name, "stop"))
+
+    @contextmanager
+    def replace_playback(self):
+        self.stop()
+        yield
 
     def start_playback(self, request):
         self.requests.append(request)
@@ -54,8 +91,14 @@ class _ServiceStub:
         if self.events is not None:
             self.events.append((self.name, "pause"))
 
+    def play(self):
+        self.resumed += 1
+
     def replay(self):
         self.replayed += 1
+
+    def seek(self, position):
+        self.position = position
 
 
 class _SettingsStub:
@@ -70,8 +113,11 @@ class _SettingsStub:
         return self.start_videos_paused
 
 
-class _ProtectionStub:
+class _ProtectionStub(QObject):
+    lockedChanged = Signal()
+
     def __init__(self):
+        super().__init__()
         self.locked = False
         self.blocked = 0
 
@@ -83,44 +129,19 @@ class _ProtectionStub:
         return False
 
 
-class _PreviewContentStub:
-    def __init__(self):
-        self.image_modes = []
-
-    def set_image_mode(self, enabled):
-        self.image_modes.append(enabled)
-
-
 class _ProjectionBarStub:
     def __init__(self, events=None):
         self.events = events
-        self.playlists = []
-        self.playlist_indices = []
         self.videos = []
         self.images = []
-        self.announcement_count = 0
-        self.current_item = None
         self.expanded = False
         self.video_mode = False
         self.audio_mode = False
         self.projected_titles = []
-        self.hidden_add_to_destination = 0
-        self.live_tab_modes = []
-        self.tab_previews = []
+        self.browser_tabs = []
         self.initial_transforms = []
         self.projected_image_transforms = []
         self.image_activation_options = []
-        self.preview_content = _PreviewContentStub()
-        self._playlist_items = []
-
-    def set_playlist(self, items, playback_order=None, from_saved_playlist=False):
-        self.playlists.append((items, playback_order, from_saved_playlist))
-        self._playlist_items = items
-        if self.events is not None:
-            self.events.append(("proj_bar", "set_playlist", items))
-
-    def set_playlist_index(self, index):
-        self.playlist_indices.append(index)
 
     def activate_video(self, title, keep_expanded=False, is_audio=False):
         self.videos.append((title, keep_expanded, is_audio))
@@ -147,14 +168,6 @@ class _ProjectionBarStub:
         self.projected_image_transforms.append(transform)
         return transform
 
-    def begin_announcement_mode(self):
-        self.announcement_count += 1
-        if self.events is not None:
-            self.events.append(("proj_bar", "begin_announcement_mode"))
-
-    def current_playlist_item(self):
-        return self.current_item
-
     def is_expanded(self):
         return self.expanded
 
@@ -167,18 +180,8 @@ class _ProjectionBarStub:
     def set_projected_title(self, title):
         self.projected_titles.append(title)
 
-    def hide_add_to_destination_action(self):
-        self.hidden_add_to_destination += 1
-
-    def set_live_tab_mode(self, enabled):
-        self.live_tab_modes.append(enabled)
-
-    def update_tab_live_preview(self, frame):
-        self.tab_previews.append(frame)
-
-    def playlist_items(self):
-        return self._playlist_items
-
+    def activate_browser_tab(self, title):
+        self.browser_tabs.append(title)
 
 class _AutoKeyProjectionStub:
     def __init__(self, events=None):
@@ -192,14 +195,17 @@ class _AutoKeyProjectionStub:
 
 
 class _ProjectionIntegrationsStub:
-    def __init__(self):
+    def __init__(self, playback):
+        self.playback = playback
         self.statuses = []
         self.wait_for_auto_share = False
 
     def update_status(self, *args, **kwargs):
         self.statuses.append((args, kwargs))
 
-    def prepare_video_playback_for_auto_share(self):
+    def prepare_video_playback_for_auto_share(self, resume_on_success):
+        if self.wait_for_auto_share:
+            self.playback.begin_auto_share_wait(resume_on_success=resume_on_success)
         return self.wait_for_auto_share
 
 
@@ -262,7 +268,7 @@ class _MeetingServiceStub:
 
 
 class _WindowStub:
-    def __init__(self):
+    def __init__(self, *, playback_order=ORDER_OFF):
         self.events = []
         self.projection_session = ProjectionSession()
         self.projection_session.set_tab_projection_active(True)
@@ -272,8 +278,20 @@ class _WindowStub:
         self.proj_bar = _ProjectionBarStub(self.events)
         self.settings_widget = _SettingsStub()
         self.playback_protection = _ProtectionStub()
+        self.playback = ProjectionPlaybackOperations(
+            self.media_ctrl,
+            SimpleNamespace(
+                volume=lambda: 0.8,
+                speed=lambda: 1.0,
+                playback_order=lambda: playback_order,
+                loop_enabled=lambda: False,
+                set_loop_enabled=lambda _enabled: None,
+            ),
+            self.playback_protection,
+        )
+        self.auto_stops = 0
         self._auto_key_projection = _AutoKeyProjectionStub(self.events)
-        self._projection_integrations = _ProjectionIntegrationsStub()
+        self._projection_integrations = _ProjectionIntegrationsStub(self.playback)
         self.playlist_widget = _PlaylistWidgetStub()
         self.meeting_service = _MeetingServiceStub()
         self.windows = [
@@ -282,6 +300,9 @@ class _WindowStub:
         ]
         self.content_frames = []
 
+    def stop_projection(self):
+        self.auto_stops += 1
+
     def _all_windows(self):
         return self.windows
 
@@ -289,7 +310,7 @@ class _WindowStub:
         return text
 
 
-def _controller(window, *, content_frame_sink=None):
+def _controller(window, *, content_frame_sink=None, image_source_lease=nullcontext):
     return MediaProjectionController(
         MediaProjectionContext(
             projection_session=window.projection_session,
@@ -306,10 +327,12 @@ def _controller(window, *, content_frame_sink=None):
             dialog_parent=window,
             sjjm_announce_mode=window.settings_widget.get_sjjm_announce_mode,
             start_videos_paused=window.settings_widget.get_start_videos_paused,
-            playback_protection=window.playback_protection,
+            projection_playback=window.playback,
             content_frame_sink=content_frame_sink or window.content_frames.append,
+            image_source_lease=image_source_lease,
         ),
         MediaProjectionHandlers(
+            stop_projection=window.stop_projection,
             stop_browser_tab_projection=(window._navigation.stop_browser_tab_projection),
             update_projection_status=(window._projection_integrations.update_status),
             prepare_video_session=(window._auto_key_projection.prepare_video_session),
@@ -334,6 +357,184 @@ def _write_png(path):
     path.write_bytes(_png_bytes())
 
 
+def _library_requests(controller, section, items):
+    connections = SignalConnectionController(
+        SimpleNamespace(), SimpleNamespace(media_projection=controller)
+    )
+    library = SimpleNamespace(
+        _active_section=section,
+        _catalogs={section: SimpleNamespace(items=items)},
+        _display_title=LibraryWidget._display_title,
+        project_queue_requested=SimpleNamespace(emit=connections._project_library_queue),
+    )
+    library._ordered_items = partial(LibraryWidget._ordered_items, library)
+    library._playlist_entries = partial(LibraryWidget._playlist_entries, library)
+    library._play_catalog_queue = partial(LibraryWidget._play_catalog_queue, library)
+    library._rotated_playlist = partial(LibraryWidget._rotated_playlist, library)
+    return library
+
+
+def _playlist_requests(controller, items):
+    view = SimpleNamespace(
+        _pl={"id": "saved-list", "items": items},
+        _flush_image_framing_save=lambda: None,
+        _tree_session=SimpleNamespace(owner_id="saved-list"),
+        _media_tree_runtime=SimpleNamespace(
+            registry=SimpleNamespace(
+                state=lambda _owner, item_id: SimpleNamespace(
+                    availability=(
+                        MediaAvailability.MISSING if item_id == "missing"
+                        else MediaAvailability.AVAILABLE
+                    )
+                )
+            )
+        ),
+    )
+    playlist = SimpleNamespace(
+        _edit_view=view,
+        project_queue_requested=SimpleNamespace(emit=controller.project_saved_queue),
+    )
+    view._is_playable = partial(PlaylistEditActionsMixin._is_playable, view)
+    view._project_playable_items = partial(PlaylistEditActionsMixin._project_playable_items, view)
+    view.project_items = SimpleNamespace(emit=partial(PlaylistWidget._on_project_items, playlist))
+    return view
+
+
+@pytest.mark.parametrize("source", ["songs", "playlist"])
+def test_explicit_shuffle_keeps_queue_order_and_plays_each_occurrence_once(monkeypatch, source):
+    window = _WindowStub()
+    controller = _controller(window)
+    items = [
+        {"number": number, "id": str(number), "title": f"Song {number}", "url": f"{number}.mp4"}
+        for number in range(1, 165)
+    ]
+    items[33].update(url=items[0]["url"], start_trim_ticks=2_000_000)
+    unavailable = {"number": 0, "id": "missing", "title": "Missing", "url": ""}
+    if source == "songs":
+        library = _library_requests(controller, source, [*reversed(items), unavailable])
+        shuffle = partial(LibraryWidget._play_shuffle, library)
+    else:
+        unavailable["url"] = "missing.mp4"
+        view = _playlist_requests(controller, [unavailable, *items])
+        shuffle = partial(PlaylistEditActionsMixin._do_shuffle, view)
+    monkeypatch.setattr(random, "randrange", lambda _count: 33)
+    monkeypatch.setattr(random, "choice", lambda indices: indices[0])
+
+    shuffle()
+
+    playback = window.playback
+    expected_titles = [
+        LibraryWidget._display_title(source, item) if source == "songs" else item["title"]
+        for item in items
+    ]
+    assert [item["title"] for item in playback.queue.items] == expected_titles
+    assert playback.queue.index == 33
+    assert playback.queue.order == ORDER_RANDOM
+    assert playback.queue.from_saved_playlist
+    assert window.projection_session.state["title"] == expected_titles[33]
+    request = window.media_ctrl.requests[-1]
+    assert request.source == items[33]["url"]
+    if source == "playlist":
+        assert request.occurrence_id == "34"
+        assert request.occurrence_container_id == "saved-list"
+        assert request.trim.start_trim_ticks == 2_000_000
+
+    automatically_played = [playback.queue.index]
+    for _ in items[1:]:
+        controller.on_media_ended()
+        automatically_played.append(playback.queue.index)
+    assert len(automatically_played) == len(set(automatically_played)) == len(items)
+    controller.on_media_ended()
+    assert window.auto_stops == 1
+
+    shuffle()
+    for offset, expected_index in [(-1, 32), (1, 33), (1, 34)]:
+        assert playback.can_navigate(offset)
+        assert controller.on_playlist_navigate(playback.queue.index + offset).accepted
+        assert window.projection_session.state["title"] == expected_titles[expected_index]
+
+
+@pytest.mark.parametrize("source", ["songs", "clips", "playlist"])
+def test_play_all_and_direct_selection_keep_explicit_start_in_random_mode(monkeypatch, source):
+    window = _WindowStub(playback_order=ORDER_RANDOM)
+    controller = _controller(window)
+    items = [
+        {"id": str(number), "number": number, "title": f"Song {number}", "url": f"{number}.mp4"}
+        for number in (1, 2, 3)
+    ]
+    items[1]["url"] = items[0]["url"]
+    expected_titles = [
+        item["title"] if source == "playlist" else LibraryWidget._display_title(source, item)
+        for item in items
+    ]
+    if source == "playlist":
+        view = _playlist_requests(controller, items)
+        play_all = partial(PlaylistEditActionsMixin._do_play_all, view)
+        select = partial(PlaylistEditActionsMixin._project_by_id, view, "2")
+    else:
+        library = _library_requests(controller, source, items)
+        play_all = partial(LibraryWidget._play_all, library)
+        select = partial(LibraryWidget._play_catalog_item, library, items[1])
+    monkeypatch.setattr(random, "randrange", lambda _count: 2)
+
+    play_all()
+
+    assert window.playback.queue.order == ORDER_NEXT
+    assert [item["title"] for item in window.playback.queue.items] == expected_titles
+    assert window.media_ctrl.played == ["1.mp4"]
+
+    select()
+
+    assert window.playback.queue.order == ORDER_RANDOM
+    assert [item["title"] for item in window.playback.queue.items] == [*expected_titles[1:], expected_titles[0]]
+    assert window.projection_session.state["title"] == expected_titles[1]
+    assert window.media_ctrl.played == ["1.mp4", "1.mp4"]
+
+
+@pytest.mark.parametrize("section", ["songs", "clips"])
+def test_library_shuffle_preserves_announcement_policy(monkeypatch, section):
+    window = _WindowStub()
+    window.settings_widget.sjjm_announce_mode = True
+    items = [
+        {"number": 1, "url": "first.mp4", "title": "First"},
+        {"number": 2, "url": "second.mp4", "title": "Second"},
+    ]
+    library = _library_requests(_controller(window), section, items)
+    monkeypatch.setattr(random, "randrange", lambda _count: 1)
+
+    LibraryWidget._play_shuffle(library)
+
+    assert window.media_ctrl.played == ["second.mp4"]
+    assert (("media", "audio_suppressed", True) in window.events) == (section == "songs")
+
+
+def test_playlist_shuffle_opens_the_selected_image_with_its_framing(monkeypatch, tmp_path):
+    window = _WindowStub()
+    window.proj_bar.expanded = True
+    image_path = tmp_path / "slide.png"
+    _write_png(image_path)
+    items = [
+        {"id": "first", "url": str(image_path), "title": "First", "type": "image"},
+        {
+            "id": "second",
+            "url": str(image_path),
+            "title": "Second",
+            "type": "image",
+            "image_framing": {"version": 1, "zoom": 1.5, "norm_x": 0.2, "norm_y": 0.0},
+        },
+    ]
+    view = _playlist_requests(_controller(window), items)
+    monkeypatch.setattr(random, "randrange", lambda _count: 1)
+
+    PlaylistEditActionsMixin._do_shuffle(view)
+
+    assert [item["id"] for item in window.playback.queue.items] == ["first", "second"]
+    assert window.proj_bar.images == [("Second", image_path.read_bytes(), True)]
+    assert window.projection_session.state["origin"]["item_id"] == "second"
+    assert window.projection_session.state["transform"] == (1.5, 0.2, 0.0)
+    assert not window.media_ctrl.requests
+
+
 def test_image_identity_is_committed_before_first_frame():
     window = _WindowStub()
     events = []
@@ -350,6 +551,60 @@ def test_image_identity_is_committed_before_first_frame():
     controller.project_image_bytes(_png_bytes())
 
     assert events[-2:] == [("state", 1), ("frame", 1)]
+
+
+def test_image_file_is_leased_until_projection_ownership_is_committed(tmp_path):
+    from solin.core.media.publication_assets import PublicationAssetStore
+
+    store = PublicationAssetStore(tmp_path / "assets")
+    source = tmp_path / "source.png"
+    _write_png(source)
+    path = store.materialize(source)
+    window = _WindowStub()
+    collected = []
+
+    def commit_owner():
+        collected.extend(store.collect(set))
+        store.retain("projection", [window.projection_session.state.get("source_path", "")])
+
+    unsubscribe = window.projection_session.subscribe(commit_owner)
+    controller = _controller(window, image_source_lease=lambda path: store.lease([path]))
+    try:
+        controller._project_image_path("Slide", path)
+        assert not collected
+        assert window.projection_session.state["source_path"] == path
+        assert store.collect(set) == []
+        with pytest.raises(OSError):
+            store.remove(path)
+    finally:
+        unsubscribe()
+        store.release("projection")
+    assert store.collect(set) == [path]
+
+
+def test_reframing_identical_bytes_transfers_the_projection_source_pin(tmp_path):
+    from solin.core.media.publication_assets import PublicationAssetStore
+
+    store = PublicationAssetStore(tmp_path / "assets")
+    source = tmp_path / "source.png"
+    _write_png(source)
+    path = store.materialize(source)
+    window = _WindowStub()
+    unsubscribe = window.projection_session.subscribe(lambda: store.retain(
+        "projection", [window.projection_session.state.get("source_path", "")],
+    ))
+    controller = _controller(window, image_source_lease=lambda path: store.lease([path]))
+    try:
+        controller._project_image_path("Original", str(source))
+        controller._project_image_path("Shared", path, image_framing={
+            "version": 1, "zoom": 2.0, "norm_x": 0.0, "norm_y": 0.0,
+        })
+
+        assert window.projection_session.state["source_path"] == path
+        assert store.collect(set) == []
+    finally:
+        unsubscribe()
+        store.release("projection")
 
 
 def test_video_identity_is_committed_before_decoder_can_emit():
@@ -433,7 +688,7 @@ def test_project_video_classifies_audio_and_updates_status():
 
     controller.project_video("song.mp3", "Song")
 
-    assert window.proj_bar.playlists == [([{"url": "song.mp3", "title": "Song"}], None, False)]
+    assert window.playback.queue.items == ({"url": "song.mp3", "title": "Song", "type": "audio"},)
     assert window.proj_bar.videos == [("Song", False, True)]
     assert [projection_window.began_video for projection_window in window.windows] == [0, 0]
     assert window.media_ctrl.played == ["song.mp3"]
@@ -492,7 +747,7 @@ def test_resolved_meeting_video_preserves_catalog_origin_in_projection_queue():
 
     controller.on_meeting_media_project(item)
 
-    projected = window.proj_bar.playlists[-1][0][0]
+    projected = window.playback.queue.current_item
     assert projected["origin_kind"] == "meeting"
     assert projected["origin_container_id"] == "mwb:2026-07-13:T:20260700"
     assert projected["origin_item_id"] == "song-34"
@@ -512,7 +767,7 @@ def test_manual_projection_is_rejected_before_any_state_changes_when_locked():
 
     assert result is False
     assert window.playback_protection.blocked == 1
-    assert window.proj_bar.playlists == []
+    assert not window.playback.queue.items
     assert window.proj_bar.videos == []
     assert window.media_ctrl.stopped == 0
     assert window.media_ctrl.played == []
@@ -521,33 +776,35 @@ def test_manual_projection_is_rejected_before_any_state_changes_when_locked():
 
 def test_automatic_advance_bypasses_manual_playback_protection():
     window = _WindowStub()
-    window.playback_protection.locked = True
     controller = _controller(window)
+    window.playback.commit_queue(window.playback.new_queue([
+        {"url": "current.mp4", "title": "Current"},
+        {"url": "automatic.mp4", "title": "Automatic"},
+    ], ORDER_NEXT))
+    window.projection_session.set_state({"type": "video", "title": "Current"})
+    window.playback_protection.locked = True
 
-    controller.project_next_auto({"url": "automatic.mp4", "title": "Automatic", "type": "video"})
+    controller.on_media_ended()
 
     assert window.playback_protection.blocked == 0
     assert window.media_ctrl.played == ["automatic.mp4"]
-    assert window.proj_bar.videos == [("Automatic", False, False)]
+    assert window.proj_bar.videos == [("Automatic", True, False)]
 
 
-def test_project_video_core_uses_announcement_mode_for_sjjm_video():
+def test_project_video_uses_announcement_mode_for_sjjm_video():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = True
     window.settings_widget.start_videos_paused = True
     controller = _controller(window)
-    controller._next_is_sjjm = True
+    controller.project_video("video.mp4", "Video", keep_expanded=True, announce_song=True)
 
-    controller.project_video_core("video.mp4", "Video", keep_expanded=True)
-
-    assert controller._next_is_sjjm is False
     assert window.proj_bar.videos == [("Video", True, False)]
-    assert window.proj_bar.announcement_count == 1
+    assert window.events.count(("media", "audio_suppressed", True)) == 1
     assert window._auto_key_projection.prepared == 1
     assert window.media_ctrl.played == ["video.mp4"]
     assert window.media_ctrl.paused == 0
     assert [projection_window.began_video for projection_window in window.windows] == [1, 1]
-    assert window.events.index(("proj_bar", "begin_announcement_mode")) < (
+    assert window.events.index(("media", "audio_suppressed", True)) < (
         window.events.index(("media", "start_playback", "video.mp4"))
     )
     assert ("media", "pause") not in window.events
@@ -557,7 +814,6 @@ def test_custom_times_bypass_song_announcement_mode():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = True
     controller = _controller(window)
-    controller._next_is_sjjm = True
     item = {
         "url": "song.mp4",
         "type": "video",
@@ -566,21 +822,21 @@ def test_custom_times_bypass_song_announcement_mode():
         "base_duration_ticks": 100_000_000,
     }
 
-    controller.project_video_core("song.mp4", "Song", media_item=item)
+    controller.project_video("song.mp4", "Song", [item], announce_song=True)
 
-    assert window.proj_bar.announcement_count == 0
+    assert ("media", "audio_suppressed", True) not in window.events
     assert window.media_ctrl.requests[-1].trim is not None
     assert window.media_ctrl.requests[-1].autoplay is True
 
 
-def test_project_video_core_starts_regular_visual_videos_paused_when_enabled():
+def test_project_video_starts_regular_visual_videos_paused_when_enabled():
     window = _WindowStub()
     window.settings_widget.start_videos_paused = True
     controller = _controller(window)
 
-    controller.project_video_core("talk.mp4", "Talk")
+    controller.project_video("talk.mp4", "Talk")
 
-    assert window.proj_bar.announcement_count == 0
+    assert ("media", "audio_suppressed", True) not in window.events
     assert window.media_ctrl.played == ["talk.mp4"]
     assert window.media_ctrl.requests[-1].autoplay is False
     assert window.media_ctrl.paused == 0
@@ -588,96 +844,198 @@ def test_project_video_core_starts_regular_visual_videos_paused_when_enabled():
     assert [projection_window.began_video for projection_window in window.windows] == [1, 1]
 
 
-def test_project_video_core_starts_visual_video_paused_while_auto_share_is_pending():
+def test_project_video_starts_visual_video_paused_while_auto_share_is_pending():
     window = _WindowStub()
     window._projection_integrations.wait_for_auto_share = True
     controller = _controller(window)
 
-    controller.project_video_core("talk.mp4", "Talk")
+    controller.project_video("talk.mp4", "Talk")
 
     assert window.media_ctrl.requests[-1].autoplay is False
+    window.playback.resolve_auto_share_wait(True)
+    assert window.media_ctrl.resumed == 1
+
+
+def test_auto_share_success_respects_the_profile_pause_for_a_regular_video():
+    window = _WindowStub()
+    window.settings_widget.start_videos_paused = True
+    window._projection_integrations.wait_for_auto_share = True
+    controller = _controller(window)
+
+    assert controller.project_video("talk.mp4", "Talk")
+    assert not window.media_ctrl.requests[-1].autoplay
+    window.playback.resolve_auto_share_wait(True)
+
+    assert window.media_ctrl.resumed == 0
+    assert window.playback.resume()
+    assert window.media_ctrl.resumed == 1
 
 
 def test_auto_share_pause_does_not_override_song_announcement_mode():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = True
+    window.settings_widget.start_videos_paused = True
     window._projection_integrations.wait_for_auto_share = True
     controller = _controller(window)
-    controller._next_is_sjjm = True
+    controller.project_video("song.mp4", "Song", announce_song=True)
 
-    controller.project_video_core("song.mp4", "Song")
-
-    assert window.proj_bar.announcement_count == 1
+    assert window.events.count(("media", "audio_suppressed", True)) == 1
     assert window.media_ctrl.requests[-1].autoplay is False
+    window.playback.resolve_auto_share_wait(True)
+    assert window.media_ctrl.resumed == 1
+    assert window.playback.transport_blocked
 
 
-def test_project_video_core_pauses_sjjm_video_when_announcement_mode_is_disabled():
+@pytest.mark.parametrize("share_success", [None, False, True])
+def test_explicitly_paused_announcement_starts_only_on_operator_request(share_success):
+    window = _WindowStub()
+    window.settings_widget.sjjm_announce_mode = True
+    window._projection_integrations.wait_for_auto_share = share_success is not None
+    controller = _controller(window)
+    song = MeetingMedia(key_symbol="sjjm", track=1, file_path="song.mp4", mime_type="video/mp4")
+
+    assert controller.on_meeting_media_project(song, start_paused=True).accepted
+    assert not window.media_ctrl.requests[-1].autoplay
+    if share_success is not None:
+        window.playback.resolve_auto_share_wait(share_success)
+    assert window.media_ctrl.resumed == 0
+
+    assert window.playback.resume()
+    assert window.media_ctrl.resumed == 1
+    assert window.playback.transport_blocked
+    window.media_ctrl.position_changed.emit(3500)
+    assert window.media_ctrl.paused == 1
+    assert window.playback.resume()
+    assert ("media", "audio_suppressed", False) in window.events
+
+
+@pytest.mark.parametrize(("duration_ms", "announced"), [(5000, False), (5001, True)])
+def test_known_song_duration_determines_announcement_and_profile_priority(duration_ms, announced):
+    window = _WindowStub()
+    window.settings_widget.sjjm_announce_mode = True
+    window.settings_widget.start_videos_paused = True
+    controller = _controller(window)
+    song = {"url": "song.mp4", "base_duration_ticks": duration_ms * 10_000}
+
+    assert controller.project_video("song.mp4", "Song", [song], announce_song=True)
+
+    assert window.media_ctrl.requests[-1].autoplay is announced
+    assert (("media", "audio_suppressed", True) in window.events) is announced
+
+
+@pytest.mark.parametrize("preference_paused", [False, True])
+def test_decoder_duration_bypasses_announcement_for_an_unprobed_short_song(preference_paused):
+    window = _WindowStub()
+    window.settings_widget.sjjm_announce_mode = True
+    window.settings_widget.start_videos_paused = preference_paused
+    controller = _controller(window)
+    assert controller.project_video("song.mp4", "Song", announce_song=True)
+
+    window.media_ctrl.position = 100
+    window.media_ctrl.duration_changed.emit(2000)
+
+    assert not window.playback.transport_blocked
+    assert window.events[-1] == ("media", "audio_suppressed", False)
+    if preference_paused:
+        assert window.media_ctrl.paused == 1
+        assert window.media_ctrl.position == 0
+        assert window.media_ctrl.replayed == 0
+    else:
+        assert window.media_ctrl.paused == 0
+        assert window.media_ctrl.replayed == 1
+
+
+@pytest.mark.parametrize("loop", [False, True])
+@pytest.mark.parametrize("duration_reported_at_end", [False, True])
+def test_unprobed_song_ending_during_announcement_can_restart_with_audio(
+    loop, duration_reported_at_end
+):
+    window = _WindowStub()
+    window.settings_widget.sjjm_announce_mode = True
+    controller = _controller(window)
+    if loop:
+        window.playback.toggle_loop()
+    assert controller.project_video("song.mp4", "Song", announce_song=True)
+
+    window.media_ctrl.is_ended = True
+    if duration_reported_at_end:
+        # The first decoder sample with a duration can already be ended at position zero.
+        window.media_ctrl.duration_changed.emit(2000)
+    controller.on_media_ended()
+
+    assert window.auto_stops == 0
+    assert window.media_ctrl.replayed == 0
+    assert window.playback.resume()
+    assert ("media", "audio_suppressed", False) in window.events
+    assert window.media_ctrl.replayed == 1
+
+    controller.on_media_ended()
+
+    assert window.auto_stops == int(not loop)
+    assert window.media_ctrl.replayed == 1 + int(loop)
+
+
+def test_project_video_pauses_sjjm_video_when_announcement_mode_is_disabled():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = False
     window.settings_widget.start_videos_paused = True
     controller = _controller(window)
-    controller._next_is_sjjm = True
+    controller.project_video("song.mp4", "Song", announce_song=True)
 
-    controller.project_video_core("song.mp4", "Song")
-
-    assert controller._next_is_sjjm is False
-    assert window.proj_bar.announcement_count == 0
+    assert ("media", "audio_suppressed", True) not in window.events
     assert window.media_ctrl.played == ["song.mp4"]
     assert window.media_ctrl.requests[-1].autoplay is False
 
 
-def test_project_video_core_ignores_announcement_for_non_sjjm_videos_but_still_pauses():
+def test_project_video_ignores_announcement_for_non_sjjm_videos_but_still_pauses():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = True
     window.settings_widget.start_videos_paused = True
     controller = _controller(window)
 
-    controller.project_video_core("regular.mp4", "Regular")
+    controller.project_video("regular.mp4", "Regular")
 
-    assert window.proj_bar.announcement_count == 0
+    assert ("media", "audio_suppressed", True) not in window.events
     assert window.media_ctrl.played == ["regular.mp4"]
     assert window.media_ctrl.requests[-1].autoplay is False
 
 
-def test_project_video_core_never_start_pauses_audio_or_enters_song_announcement():
+def test_project_video_never_start_pauses_audio_or_enters_song_announcement():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = True
     window.settings_widget.start_videos_paused = True
     controller = _controller(window)
-    controller._next_is_sjjm = True
+    controller.project_video("song.mp3", "Song Audio", announce_song=True)
 
-    controller.project_video_core("song.mp3", "Song Audio", is_audio=True)
-
-    assert controller._next_is_sjjm is False
     assert window.proj_bar.videos == [("Song Audio", False, True)]
-    assert window.proj_bar.announcement_count == 0
+    assert ("media", "audio_suppressed", True) not in window.events
     assert window.media_ctrl.played == ["song.mp3"]
     assert window.media_ctrl.paused == 0
     assert window._auto_key_projection.prepared == 0
     assert [projection_window.began_video for projection_window in window.windows] == [0, 0]
 
 
-def test_on_sjjm_project_marks_only_the_next_video_for_announcement():
+def test_saved_song_queue_marks_only_the_next_video_for_announcement():
     window = _WindowStub()
     window.settings_widget.sjjm_announce_mode = True
     controller = _controller(window)
     playlist = [{"url": "song.mp4", "title": "Song", "type": "video"}]
 
-    controller.on_sjjm_project("song.mp4", "Song", playlist, "")
+    controller.project_saved_queue(playlist, 0, "", announce_song=True)
 
-    assert controller._next_is_sjjm is False
-    assert window.proj_bar.playlists == [(playlist, None, True)]
-    assert window.proj_bar.announcement_count == 1
+    assert window.playback.queue.items == tuple(playlist)
+    assert window.playback.queue.from_saved_playlist
+    assert window.events.count(("media", "audio_suppressed", True)) == 1
     assert window.media_ctrl.played == ["song.mp4"]
     assert window.media_ctrl.paused == 0
 
-    controller.project_video_core("talk.mp4", "Talk")
+    controller.project_video("talk.mp4", "Talk")
 
-    assert window.proj_bar.announcement_count == 1
+    assert window.events.count(("media", "audio_suppressed", True)) == 1
     assert window.media_ctrl.played == ["song.mp4", "talk.mp4"]
 
 
-def test_on_playlist_project_image_keeps_playlist_and_saved_source(tmp_path):
+def test_project_saved_queue_image_keeps_playlist_and_saved_source(tmp_path):
     window = _WindowStub()
     window.proj_bar.expanded = True
     controller = _controller(window)
@@ -685,9 +1043,11 @@ def test_on_playlist_project_image_keeps_playlist_and_saved_source(tmp_path):
     _write_png(image_path)
     playlist = [{"url": str(image_path), "title": "Slide", "type": "image"}]
 
-    controller.on_playlist_project(str(image_path), "Slide", playlist, "random")
+    controller.project_saved_queue(playlist, 0, "random")
 
-    assert window.proj_bar.playlists == [(playlist, "random", True)]
+    assert window.playback.queue.items == tuple(playlist)
+    assert window.playback.queue.order == ORDER_RANDOM
+    assert window.playback.queue.from_saved_playlist
     assert window.proj_bar.images == [("Slide", image_path.read_bytes(), True)]
     assert [projection_window.images for projection_window in window.windows] == [
         [image_path.read_bytes()],
@@ -699,6 +1059,7 @@ def test_on_playlist_project_image_keeps_playlist_and_saved_source(tmp_path):
         "origin": None,
         "data": image_path.read_bytes(),
         "transform": (1.0, 0.0, 0.0),
+        "source_path": str(image_path),
     }
 
 
@@ -724,7 +1085,7 @@ def test_prepared_image_framing_is_applied_instantly_and_saved_in_session(tmp_pa
         }
     ]
 
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    controller.project_saved_queue(playlist, 0, "")
 
     expected = ImageTransform(1.5, 0.2, 0.0)
     assert window.projection_session.state["transform"] == (1.5, 0.2, 0.0)
@@ -736,41 +1097,59 @@ def test_prepared_image_framing_is_applied_instantly_and_saved_in_session(tmp_pa
     assert all(surface.transforms == [] for surface in window.windows)
 
 
-def test_reprojecting_same_image_animates_only_changed_prepared_framing(tmp_path):
+@pytest.fixture(params=["playlist", "meeting", "indexed"])
+def project_prepared_image(request):
+    def project(controller, item):
+        if request.param == "meeting":
+            assert controller.on_meeting_media_project(MeetingMedia(
+                mime_type="image/png", file_path=item["url"], label=item["title"],
+                origin_kind="meeting", origin_container_id="collection",
+                origin_item_id=item["id"], image_framing=item.get("image_framing"),
+            )).accepted
+            return
+
+        record = {**item, "origin_kind": "playlist", "origin_container_id": "collection"}
+        if request.param == "indexed":
+            assert controller.project_media_at_index([record]).accepted
+        else:
+            controller.project_saved_queue([record], 0, "")
+
+    return project
+
+
+def test_reprojecting_same_image_animates_only_changed_prepared_framing(tmp_path, project_prepared_image):
     window = _WindowStub()
     controller = _controller(window)
     image_path = tmp_path / "prepared.png"
     image = QImage(1600, 900, QImage.Format.Format_ARGB32)
     image.fill(QColor("#ffffff"))
     assert image.save(str(image_path))
-    playlist = [
-        {
-            "url": str(image_path),
-            "title": "Prepared",
-            "type": "image",
-            "image_framing": {
-                "version": 1,
-                "zoom": 1.5,
-                "norm_x": 0.2,
-                "norm_y": 0.0,
-            },
-        }
-    ]
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    item = {
+        "id": "prepared",
+        "url": str(image_path),
+        "title": "Prepared",
+        "type": "image",
+        "image_framing": {"version": 1, "zoom": 1.5, "norm_x": 0.2, "norm_y": 0.0},
+    }
+    project_prepared_image(controller, item)
+    epoch = window.projection_session.presentation_session_id
 
-    playlist[0]["image_framing"] = {
+    item["image_framing"] = {
         "version": 1,
         "zoom": 2.0,
         "norm_x": -0.25,
         "norm_y": 0.1,
     }
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    project_prepared_image(controller, item)
 
     expected = ImageTransform(2.0, -0.25, 0.1)
+    assert window.projection_session.presentation_session_id == epoch
     assert window.projection_session.state["transform"] == (2.0, -0.25, 0.1)
+    assert window.projection_session.image_transform_animate
     assert window.proj_bar.projected_image_transforms == [expected]
     assert len(window.proj_bar.images) == 1
-    assert len(window.proj_bar.playlists) == 1
+    assert len(window.content_frames) == 1
+    assert window.playback.queue.current_item["image_framing"] == item["image_framing"]
     assert window._navigation.stopped == 1
     assert window.media_ctrl.stopped == 1
     assert window._ndi_service.stopped == 1
@@ -781,7 +1160,7 @@ def test_reprojecting_same_image_animates_only_changed_prepared_framing(tmp_path
         assert surface.transforms == [(2.0, -0.25, 0.1, True)]
 
 
-def test_reprojecting_same_image_with_same_framing_reloads_normally(tmp_path):
+def test_reprojecting_same_image_with_same_framing_reloads_normally(tmp_path, project_prepared_image):
     window = _WindowStub()
     controller = _controller(window)
     image_path = tmp_path / "prepared.png"
@@ -794,21 +1173,18 @@ def test_reprojecting_same_image_with_same_framing_reloads_normally(tmp_path):
         "norm_x": 0.2,
         "norm_y": 0.0,
     }
-    playlist = [
-        {
-            "url": str(image_path),
-            "title": "Prepared",
-            "type": "image",
-            "image_framing": framing,
-        }
-    ]
+    item = {
+        "id": "prepared", "url": str(image_path), "title": "Prepared", "type": "image", "image_framing": framing,
+    }
 
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    project_prepared_image(controller, item)
+    epoch = window.projection_session.presentation_session_id
+    project_prepared_image(controller, item)
 
+    assert window.projection_session.presentation_session_id != epoch
     assert window.proj_bar.projected_image_transforms == []
     assert len(window.proj_bar.images) == 2
-    assert len(window.proj_bar.playlists) == 2
+    assert len(window.content_frames) == 2
     assert window._navigation.stopped == 2
     assert len(window._projection_integrations.statuses) == 2
     for surface in window.windows:
@@ -835,40 +1211,41 @@ def test_unchanged_framing_skips_image_content_comparison():
     )
 
 
-def test_reprojecting_changed_image_content_reloads_normally(tmp_path):
+@pytest.mark.parametrize("change", ["pixels", "occurrence"])
+def test_reprojecting_different_image_reloads_normally(tmp_path, project_prepared_image, change):
     window = _WindowStub()
     controller = _controller(window)
     image_path = tmp_path / "prepared.png"
     image = QImage(1600, 900, QImage.Format.Format_ARGB32)
     image.fill(QColor("#ffffff"))
     assert image.save(str(image_path))
-    playlist = [
-        {
-            "url": str(image_path),
-            "title": "Prepared",
-            "type": "image",
-            "image_framing": {
-                "version": 1,
-                "zoom": 1.5,
-                "norm_x": 0.2,
-                "norm_y": 0.0,
-            },
-        }
-    ]
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    item = {
+        "id": "prepared",
+        "url": str(image_path),
+        "title": "Prepared",
+        "type": "image",
+        "image_framing": {"version": 1, "zoom": 1.5, "norm_x": 0.2, "norm_y": 0.0},
+    }
+    project_prepared_image(controller, item)
+    epoch = window.projection_session.presentation_session_id
 
-    image.fill(QColor("#000000"))
-    assert image.save(str(image_path))
-    playlist[0]["image_framing"] = {
+    if change == "pixels":
+        image.fill(QColor("#000000"))
+        assert image.save(str(image_path))
+    else:
+        item["id"] = "duplicate"
+    item["image_framing"] = {
         "version": 1,
         "zoom": 2.0,
         "norm_x": -0.25,
         "norm_y": 0.1,
     }
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    project_prepared_image(controller, item)
 
+    assert window.projection_session.presentation_session_id != epoch
     assert window.proj_bar.projected_image_transforms == []
     assert len(window.proj_bar.images) == 2
+    assert len(window.content_frames) == 2
     for surface in window.windows:
         assert surface.cleared == 2
         assert len(surface.images) == 2
@@ -895,10 +1272,10 @@ def test_reprojecting_same_image_without_framing_animates_back_to_identity(tmp_p
             },
         }
     ]
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    controller.project_saved_queue(playlist, 0, "")
 
     playlist[0].pop("image_framing")
-    controller.on_playlist_project(str(image_path), "Prepared", playlist, "")
+    controller.project_saved_queue(playlist, 0, "")
 
     expected = ImageTransform(1.0, 0.0, 0.0)
     assert window.projection_session.state["transform"] == (1.0, 0.0, 0.0)
@@ -916,7 +1293,8 @@ def test_automatic_replay_keeps_the_current_decoder_and_presentation():
     window.projection_session.set_state({"type": "video", "title": "Current"})
     epoch = window.projection_session.presentation_session_id
 
-    controller.project_next_auto({"url": "__replay__", "type": "video"})
+    window.playback.toggle_loop()
+    controller.on_media_ended()
 
     assert window.media_ctrl.replayed == 1
     assert window.media_ctrl.stopped == 0
@@ -932,20 +1310,26 @@ def test_automatic_advance_keeps_complete_image_item_framing(tmp_path):
     image.fill(QColor("#ffffff"))
     assert image.save(str(image_path))
 
-    controller.project_next_auto(
-        {
-            "url": str(image_path),
-            "title": "Next",
-            "type": "image",
-            "image_framing": {
-                "version": 1,
-                "zoom": 1.5,
-                "norm_x": -0.2,
-                "norm_y": 0.0,
+    controller.project_media_at_index(
+        [
+            {"url": "current.mp4", "title": "Current"},
+            {
+                "url": str(image_path),
+                "title": "Next",
+                "type": "image",
+                "image_framing": {
+                    "version": 1,
+                    "zoom": 1.5,
+                    "norm_x": -0.2,
+                    "norm_y": 0.0,
+                },
             },
-        }
+        ],
+        playback_order=ORDER_NEXT,
     )
+    controller.on_media_ended()
 
+    assert window.playback.queue.index == 1
     assert window.projection_session.state["transform"] == (1.5, -0.2, 0.0)
 
 
@@ -959,11 +1343,9 @@ def test_project_tab_frame_initializes_live_tab_once():
     controller.project_tab_frame(frame)
 
     assert window.projection_session.tab_projection_active is True
-    assert window.proj_bar.playlists == [([], None, False)]
-    assert window.proj_bar.images[0][0] == "Browser — Live Tab"
-    assert window.proj_bar.hidden_add_to_destination == 1
-    assert window.proj_bar.live_tab_modes == [True]
-    assert window.proj_bar.tab_previews == [frame, frame]
+    assert not window.playback.queue.items
+    assert window.proj_bar.browser_tabs == ["Browser — Live Tab"]
+    assert not window.proj_bar.images
     assert [projection_window.pixmaps for projection_window in window.windows] == [
         [frame, frame],
         [frame, frame],
@@ -1016,10 +1398,11 @@ def test_title_metadata_only_updates_video_mode():
     controller = _controller(window)
 
     controller.on_title_from_metadata("Ignored")
-    window.proj_bar.video_mode = True
+    window.projection_session.set_state({"type": "video", "title": "Pending"})
     controller.on_title_from_metadata("Resolved")
 
     assert window.proj_bar.projected_titles == ["Resolved"]
+    assert window.projection_session.state["title"] == "Resolved"
 
 
 def test_project_media_at_index_sets_playlist_index_for_images(tmp_path):
@@ -1034,8 +1417,8 @@ def test_project_media_at_index_sets_playlist_index_for_images(tmp_path):
 
     controller.project_media_at_index(playlist, index=1, keep_expanded=True)
 
-    assert window.proj_bar.playlists == [(playlist, None, False)]
-    assert window.proj_bar.playlist_indices == [1]
+    assert window.playback.queue.items == tuple(playlist)
+    assert window.playback.queue.index == 1
     assert window.proj_bar.images == [("Second", image_path.read_bytes(), True)]
 
 
@@ -1067,4 +1450,165 @@ def test_meeting_part_row_takes_the_part_scene_instead_of_playing_a_file():
         "item_id": "part-1",
     }
     assert window.media_ctrl.played == []
-    assert window.proj_bar.playlists[-1][0][0]["url"] == "solin-part:scene/speaker"
+    assert window.playback.queue.current_item["url"] == "solin-part:scene/speaker"
+
+
+def test_unreadable_queue_image_does_not_change_selection_or_projection(tmp_path):
+    window = _WindowStub()
+    controller = _controller(window)
+    playlist = [
+        {"url": "current.mp4", "title": "Current"},
+        {"url": str(tmp_path / "missing.png"), "title": "Next", "type": "image"},
+    ]
+    result = controller.project_media_at_index(playlist, playback_order=ORDER_NEXT)
+    assert result.accepted
+    session_id = window.projection_session.session_id
+
+    assert controller.on_playlist_navigate(1).status is ProjectionResultStatus.FAILED
+    assert controller.on_playlist_navigate(-1).status is ProjectionResultStatus.INVALID
+    assert window.playback.queue.index == 0
+    assert window.playback.queue.played == {0}
+    assert window.projection_session.session_id == session_id
+    assert not window.proj_bar.images
+
+    controller.on_media_ended()
+
+    assert window.auto_stops == 1
+
+
+def test_queue_navigation_keeps_occurrences_separate_when_source_is_reused():
+    window = _WindowStub()
+    controller = _controller(window)
+    playlist = [
+        {"url": "same.mp4", "title": "First", "id": "first", "start_trim_ticks": 1_000_000},
+        {"url": "same.mp4", "title": "Second", "id": "second", "start_trim_ticks": 2_000_000},
+    ]
+
+    assert controller.project_media_at_index(playlist, index=1).accepted
+    assert controller.on_playlist_navigate(0).accepted
+
+    first_open, second_open = window.media_ctrl.requests
+    assert (first_open.occurrence_id, first_open.trim.start_trim_ticks) == ("second", 2_000_000)
+    assert (second_open.occurrence_id, second_open.trim.start_trim_ticks) == ("first", 1_000_000)
+    assert window.playback.queue.current_item["id"] == "first"
+
+
+def test_blank_video_source_leaves_the_active_projection_alone():
+    window = _WindowStub()
+    controller = _controller(window)
+    assert controller.project_media_at_index([
+        {"url": "active.mp4", "title": "Active"},
+        {"url": "   ", "title": "Unavailable"},
+    ]).accepted
+    session_id = window.projection_session.session_id
+    queue = window.playback.queue
+    stops = window.media_ctrl.stopped
+
+    assert controller.on_playlist_navigate(1).status is ProjectionResultStatus.INVALID
+    assert not controller.project_video(" \t", "Unavailable")
+    assert window.playback.queue is queue
+    assert window.projection_session.session_id == session_id
+    assert window.media_ctrl.stopped == stops
+    assert window.media_ctrl.played == ["active.mp4"]
+
+
+def test_explicit_paused_playback_waits_for_operator_after_auto_share():
+    window = _WindowStub()
+    window._projection_integrations.wait_for_auto_share = True
+    controller = _controller(window)
+
+    result = controller.project_media_at_index(
+        [{"url": "clip.mp4", "title": "Clip"}], start_paused=True
+    )
+    assert result.accepted
+    assert not window.media_ctrl.requests[-1].autoplay
+
+    window.playback.resolve_auto_share_wait(True)
+
+    assert window.media_ctrl.resumed == 0
+    assert window.playback.resume()
+    assert window.media_ctrl.resumed == 1
+
+
+def test_unresolvable_meeting_media_leaves_previous_playback_alone():
+    window = _WindowStub()
+    controller = _controller(window)
+    assert controller.project_video("clip.mp4", "Clip")
+    session_id = window.projection_session.session_id
+
+    result = controller.on_meeting_media_project(
+        MeetingMedia(key_symbol="sjjm", track=1), notify=False, start_paused=True
+    )
+
+    assert result.status is ProjectionResultStatus.FAILED
+    assert window.projection_session.session_id == session_id
+    assert window.media_ctrl.paused == 0
+    assert window.media_ctrl.played == ["clip.mp4"]
+
+
+def test_queue_selection_reidentifies_identical_image_bytes(tmp_path):
+    window = _WindowStub()
+    controller = _controller(window)
+    image = tmp_path / "slide.png"
+    image.write_bytes(_png_bytes(1600, 900))
+    playlist = [
+        {"url": str(image), "title": "First", "type": "image"},
+        {
+            "url": str(image),
+            "title": "Second",
+            "type": "image",
+            "image_framing": {"version": 1, "zoom": 1.5, "norm_x": 0.1, "norm_y": 0},
+        },
+    ]
+    assert controller.project_media_at_index(playlist).accepted
+    before = window.projection_session.session_id
+
+    assert controller.on_playlist_navigate(1).accepted
+
+    assert window.projection_session.session_id != before
+    assert window.projection_session.state["title"] == "Second"
+    assert window.playback.queue.index == 1
+
+
+def test_synchronous_transport_failure_does_not_publish_active_projection():
+    window = _WindowStub()
+    controller = _controller(window)
+    start_playback = window.media_ctrl.start_playback
+
+    def fail_on_open(request):
+        start_playback(request)
+        window.playback.reset_projection()
+        window.projection_session.reset_state()
+
+    window.media_ctrl.start_playback = fail_on_open
+
+    result = controller.project_media_at_index([{"url": "clip.mp4", "title": "Clip"}])
+
+    assert result.status is ProjectionResultStatus.FAILED
+    assert not window.playback.queue.items
+    assert window.projection_session.state_type == "idle"
+    assert window._projection_integrations.statuses == []
+
+
+def test_manual_queue_navigation_requires_playback_protection_to_be_unlocked():
+    window = _WindowStub()
+    controller = _controller(window)
+    playlist = [
+        {"url": "first.mp4", "title": "First"},
+        {"url": "second.mp4", "title": "Second"},
+    ]
+    assert controller.project_media_at_index(playlist).accepted
+    window.playback_protection.locked = True
+
+    assert not window.playback.can_navigate(1)
+    assert controller.on_playlist_navigate(0).accepted
+    assert controller.on_playlist_navigate(1).status is ProjectionResultStatus.BLOCKED
+    assert window.playback_protection.blocked == 1
+    assert window.playback.queue.index == 0
+    assert window.media_ctrl.played == ["first.mp4"]
+
+    window.playback_protection.locked = False
+    assert window.playback.can_navigate(1)
+    assert controller.on_playlist_navigate(1).accepted
+    assert window.playback.queue.index == 1
+    assert window.media_ctrl.played == ["first.mp4", "second.mp4"]

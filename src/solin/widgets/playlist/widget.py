@@ -43,10 +43,7 @@ from solin.ui.qml.playlist.visuals import (
 from solin.ui.qml.jw_media_catalog import JWMediaCatalogBridge
 from solin.ui.qml.jw_songs import JWSongsBridge
 from ...core.foundation.exception_logging import log_ignored_exception
-from ...core.foundation.resource_keys import (
-    file_resource_key,
-    child_folder_resource_claim,
-)
+from ...core.foundation.resource_keys import child_folder_resource_claim
 from ...core.ingest.manifest import ManifestWriteError, retry_manifest_write
 from ...core.ingest.local_files import LocalFileAvailabilitySignature
 from ...core.foundation.qt_threads import stop_owned_qthread
@@ -65,8 +62,14 @@ from ...ui.media_insertion_feedback import connect_media_picker_feedback
 from ...core.media.cache import MediaCacheManager
 from ...core.media.formats import media_type_from_path
 from ...core.media.identity import PLAYLIST_MEDIA_OCCURRENCES, partition_media_items
-from ...core.media.insertion import MediaInsertResult
 from ...core.media.operations import MediaOperationPresentation, MediaOperationSpec
+from ...core.media.removal import MediaRemovalResult, select_media_ids
+from ...ui.dialogs.media_removal import (
+    ContainerRemovalChoice,
+    confirm_additional_media_removal,
+    confirm_container_removal,
+    warn_playing_media_removal,
+)
 from ...core.media.thumbnail_identity import (
     thumbnail_source_fingerprint,
     thumbnail_storage_id,
@@ -87,7 +90,7 @@ from ...core.projection.image_framing import (
     image_transform_to_record,
     prepare_image_transform_for_aspect,
 )
-from ...core.playlists.tree_editing import insert_playlist_media
+from ...core.playlists.tree_editing import build_playlist_tree
 from ...ui.media_info import MediaInfoQueue
 from .drag_drop import PlaylistDragDropMixin
 from .edit_actions import PlaylistEditActionsMixin
@@ -147,16 +150,16 @@ __all__ = (
 )
 
 if TYPE_CHECKING:
+    from ...ui.qml.jwpub_selection import JwpubSelectionFactory
     from ...core.ingest.watched_folder import WatchedFolderWatcher
     from ...core.ingest.watched_folder_files import WatchedFolderFileStore
     from ...core.ingest.watched_folder_playlists import WatchedFolderPlaylistStore
     from ...core.jw.catalog_service import JWMediaCatalogService
-    from ...core.jw.jwpub_import_thread import JwpubImportThreadFactory
     from ...core.jw.thumbnail_fetch import JWCatalogThumbnailSessionFactory
     from ...core.media.profile_store import ProfileMediaStore
     from ...core.media.thumbnail_store import ThumbnailStore
     from ...ui.notifications import NotificationCenter
-    from ...core.playlists.storage import PlaylistRepository
+    from ...core.playlists.saved import SavedPlaylists
     from ...core.playlists.cleanup import PlaylistCleanupQueue
     from ...core.rendering.document_conversion import DocumentConversionService
 
@@ -170,7 +173,7 @@ class PlaylistEditView(
     QWidget,
 ):
     back_requested = Signal()
-    project_items = Signal(list, int, str)
+    project_items = Signal(list, object, str)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
     save_temp_as_permanent = Signal(str, dict)  # name, playlist data
@@ -189,9 +192,9 @@ class PlaylistEditView(
         profile_paths: ProfilePaths,
         document_conversion_service: DocumentConversionService,
         storage_paths: PlaylistStoragePaths,
-        playlist_repository: PlaylistRepository,
+        saved_playlists: SavedPlaylists,
         profile_media_store: ProfileMediaStore,
-        jwpub_import_thread_factory: JwpubImportThreadFactory,
+        jwpub_selection_factory: JwpubSelectionFactory,
         playlist_thumbnail_store: ThumbnailStore,
         watched_folder_file_store: WatchedFolderFileStore,
         watched_folder_playlist_store: WatchedFolderPlaylistStore,
@@ -201,7 +204,6 @@ class PlaylistEditView(
         jw_catalog_thumbnail_session_factory: JWCatalogThumbnailSessionFactory,
         jw_songs_store: JWSongsStore,
         media_info_queue_factory: Callable[[QObject], MediaInfoQueue],
-        all_playlists: list[dict],
         schedule_cleanup: Callable[[list[dict]], None],
         projection_aspect_ratio_provider: Callable[[], object] | None = None,
         defer_qml: bool = False,
@@ -215,16 +217,17 @@ class PlaylistEditView(
         self._profile_paths = profile_paths
         self._document_conversion_service = document_conversion_service
         self._storage_paths = storage_paths
-        self._playlist_repository = playlist_repository
+        self._saved_playlists = saved_playlists
         self._profile_media_store = profile_media_store
-        self._jwpub_import_thread_factory = jwpub_import_thread_factory
+        self._jwpub_selection_factory = jwpub_selection_factory
+        self._jwpub_origin_generation = 0
+        self._jwpub_copy_operations: set[str] = set()
         self._playlist_thumbnail_store = playlist_thumbnail_store
         self._watched_folder_file_store = watched_folder_file_store
         self._watched_folder_playlist_store = watched_folder_playlist_store
         self._media_cache_manager = media_cache_manager
         self._media_tree_runtime = media_tree_runtime
         self._jw_songs_store = jw_songs_store
-        self._all_playlists = all_playlists
         self._schedule_cleanup = schedule_cleanup
         self._defer_qml = defer_qml
         self._pl: Optional[dict] = None
@@ -293,11 +296,6 @@ class PlaylistEditView(
             parent=self,
         )
         media_tree_runtime.registry.stateChanged.connect(self._on_presentation_state_changed)
-        media_tree_runtime.snapshots.writeFailed.connect(self._on_playlist_snapshot_write_failed)
-        media_tree_runtime.snapshots.writeCompleted.connect(
-            self._on_playlist_snapshot_write_completed
-        )
-        self._playlist_save_failure_notified = False
         self.tree_source = self._tree_session.source
         self.bridge = PlaylistEditBridge(
             projection_aspect_ratio_provider,
@@ -368,6 +366,7 @@ class PlaylistEditView(
 
     def cleanup(self) -> None:
         """Stop background work owned by the edit view before teardown."""
+        self._jwpub_origin_generation += 1
         self.qml_load_handle.cancel()
         self._wf_refresh_shutdown = True
         owner_id = self._tree_session.owner_id
@@ -438,40 +437,7 @@ class PlaylistEditView(
         if self._is_watched and self._pl is not None and self._watched_path:
             self._schedule_manifest_save(self._watched_path, self._pl)
         else:
-            snapshot = copy.deepcopy(self._all_playlists)
-            self._media_tree_runtime.snapshots.request(
-                f"playlists:{self._playlist_repository.path}",
-                lambda: self._playlist_repository.save_strict(snapshot),
-                conflict_key=file_resource_key(self._playlist_repository.path),
-            )
-
-    def _playlist_snapshot_key(self) -> str:
-        return f"playlists:{self._playlist_repository.path}"
-
-    @Slot(str, int, str)
-    def _on_playlist_snapshot_write_failed(
-        self,
-        key: str,
-        _generation: int,
-        message: str,
-    ) -> None:
-        if key != self._playlist_snapshot_key():
-            return
-        log.error("Could not persist playlist snapshot: %s", message)
-        if not self._playlist_save_failure_notified:
-            self._playlist_save_failure_notified = True
-            self._notifications.error(
-                self.tr("Could not save playlist changes. Retrying automatically.")
-            )
-
-    @Slot(str, int)
-    def _on_playlist_snapshot_write_completed(
-        self,
-        key: str,
-        _generation: int,
-    ) -> None:
-        if key == self._playlist_snapshot_key():
-            self._playlist_save_failure_notified = False
+            self._saved_playlists.persist()
 
     def _schedule_manifest_save(self, folder_path: str, playlist: dict) -> None:
         try:
@@ -695,6 +661,7 @@ class PlaylistEditView(
     def _connect_bridge_signals(self):
         self.bridge.backRequested.connect(self._on_back)
         self.bridge.addRequested.connect(self._add_dialog)
+        self.bridge.publicTalkMediaRequested.connect(self._import_public_talk_media)
         self.bridge.exportRequested.connect(self._export)
         self.bridge.saveTempRequested.connect(self._save_temp_playlist)
         self.bridge.playAllRequested.connect(self._do_play_all)
@@ -720,6 +687,7 @@ class PlaylistEditView(
 
         self.bridge.renameSectionSignal.connect(self._rename_section)
         self.bridge.deleteSectionSignal.connect(self._delete_section)
+        self.bridge.removeAdditionalMediaSignal.connect(self._confirm_remove_additional_media)
         self.bridge.recolorSectionSignal.connect(self._recolor_section)
 
         self.bridge.collapseSectionSignal.connect(self._toggle_section_collapse)
@@ -909,6 +877,7 @@ class PlaylistEditView(
     # ── Carga ──────────────────────────────────────────────────────────────
 
     def load_playlist(self, pl: dict):
+        self._jwpub_origin_generation += 1
         self._flush_image_framing_save()
         self._reset_watched_folder_refresh_retry()
         self._wf_refresh_pending = False
@@ -928,6 +897,7 @@ class PlaylistEditView(
 
     def load_watched_folder(self, folder_path: str):
         """Open a linked folder without reading cloud-backed files on the Qt thread."""
+        self._jwpub_origin_generation += 1
         self._flush_image_framing_save()
         self._reset_watched_folder_refresh_retry()
         self._wf_refresh_pending = False
@@ -1071,6 +1041,7 @@ class PlaylistEditView(
         key = os.path.normcase(os.path.abspath(self._watched_path))
         if (
             key in self._pending_manifest_saves
+            or self._jwpub_copy_operations
             or self._wf_sync_thread is not None
             or self._wf_refresh_inflight is not None
         ):
@@ -1938,23 +1909,26 @@ class PlaylistEditView(
         self._tree_session.refresh(probe_changed_sources=False)
 
     def _delete_section(self, sec_id: str):
-        """Delete a section/subsection but keep its items."""
+        """Remove container structure, optionally using normal media removal."""
         if not self._pl:
             return
         sections = self._pl.get("sections", [])
         sec = next((s for s in sections if s["id"] == sec_id), None)
         if not sec:
             return
-        reply = QMessageBox.question(
-            self,
-            self.tr("Delete section"),
-            self.tr('Delete section "{name}"?\nItems inside will be kept.').replace(
-                "{name}", sec.get("name", "")
-            ),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        playlist = self._pl
+        scope_id = f"{'subsection' if sec.get('parent_id') else 'section'}:{sec_id}"
+        selected = set(select_media_ids(build_playlist_tree(playlist), scope_id))
+        choice = confirm_container_removal(
+            self, sec.get("name", ""), subsection=bool(sec.get("parent_id")),
         )
-        if reply != QMessageBox.StandardButton.Yes:
+        if choice is ContainerRemovalChoice.CANCEL or self._pl is not playlist:
             return
+        sections = playlist.get("sections", [])
+        sec = next((s for s in sections if s["id"] == sec_id), None)
+        if sec is None:
+            return
+        selected.intersection_update(select_media_ids(build_playlist_tree(playlist), scope_id))
         parent_id = sec.get("parent_id") or None
         is_subsection = bool(parent_id)
         replacement_section_id = parent_id if is_subsection else None
@@ -1986,9 +1960,16 @@ class PlaylistEditView(
                 for marker in self._pl.get("markers", [])
                 if marker.get("subsection_id") not in removed_section_ids
             ]
+        if choice is ContainerRemovalChoice.DELETE_MEDIA:
+            result = PlaylistEditView._remove_media_ids(self, selected)
+            if result.removed_ids:
+                PlaylistEditView._warn_blocked_removal(self, result)
+                return
         self._save()
         self._publish_tree_snapshot()
         self._sync_playlist_chrome(emit_data_changed=False)
+        if choice is ContainerRemovalChoice.DELETE_MEDIA:
+            PlaylistEditView._warn_blocked_removal(self, result)
 
     def _recolor_section(self, sec_id: str):
         """Open hue picker to choose section color."""
@@ -2018,8 +1999,70 @@ class PlaylistEditView(
             self._tree_session.remove_pending(item_id)
             self._sync_playlist_chrome(emit_data_changed=False)
             return
-        item = next((it for it in self._pl.get("items", []) if it["id"] == item_id), None)
-        if item and self._media_ctrl is not None:
+        result = PlaylistEditView._remove_media_ids(self, {item_id})
+        PlaylistEditView._warn_blocked_removal(self, result)
+
+    def remove_additional_media(self, scope_id: str = "root") -> MediaRemovalResult:
+        """Remove committed media in a scope without presenting confirmation UI."""
+        if not self._pl:
+            return MediaRemovalResult()
+        return PlaylistEditView._remove_media_ids(
+            self, set(select_media_ids(build_playlist_tree(self._pl), scope_id)),
+        )
+
+    def _confirm_remove_additional_media(self, scope_id: str) -> None:
+        if not self._pl:
+            return
+        playlist = self._pl
+        selected = set(select_media_ids(build_playlist_tree(playlist), scope_id))
+        kind, _, section_id = scope_id.partition(":")
+        section = self._section_by_id(section_id) if kind in {"section", "subsection"} else None
+        if not section or not selected:
+            return
+        if not confirm_additional_media_removal(self, section.get("name", ""), len(selected)):
+            return
+        if self._pl is not playlist:
+            return
+        selected.intersection_update(select_media_ids(build_playlist_tree(playlist), scope_id))
+        result = PlaylistEditView._remove_media_ids(self, selected)
+        PlaylistEditView._warn_blocked_removal(self, result)
+
+    def _remove_media_ids(self, item_ids: set[str]) -> MediaRemovalResult:
+        """Apply occurrence protection once and publish one resulting playlist."""
+        if not self._pl or not item_ids:
+            return MediaRemovalResult()
+        items = self._pl.get("items", [])
+        selected = [item for item in items if item["id"] in item_ids]
+        blocked = [
+            item for item in selected if PlaylistEditView._is_item_playing(self, item)
+        ]
+        blocked_ids = {item["id"] for item in blocked}
+        removed = [item for item in selected if item["id"] not in blocked_ids]
+        removed_ids = {item["id"] for item in removed}
+        result = MediaRemovalResult(
+            tuple(item["id"] for item in removed),
+            tuple(item["id"] for item in blocked),
+            tuple(sorted(item_ids - {item["id"] for item in selected})),
+        )
+        if not removed:
+            return result
+        self._pl["items"] = [item for item in items if item["id"] not in removed_ids]
+        remaining_items = copy.deepcopy(self._pl["items"])
+        for item in removed:
+            self._cancel_thumbnail_requests_for_item(item["id"])
+        self._save()
+        if self._is_watched and self._watched_path:
+            self._remove_watched_items(
+                self._watched_path, removed, remaining_items=remaining_items,
+            )
+        else:
+            self._schedule_cleanup(removed)
+        self._publish_tree_snapshot()
+        self._sync_playlist_chrome(emit_data_changed=False)
+        return result
+
+    def _is_item_playing(self, item: dict) -> bool:
+        if self._media_ctrl is not None:
             item_type = item.get("type", "video")
             if item_type in ("video", "audio"):
                 item_url = item.get("url", "")
@@ -2035,7 +2078,7 @@ class PlaylistEditView(
                         )
                         or ""
                     )
-                    playing = current_occurrence_id == item_id and (
+                    playing = current_occurrence_id == item["id"] and (
                         not current_container_id
                         or current_container_id == str(self._pl.get("id") or "")
                     )
@@ -2047,43 +2090,32 @@ class PlaylistEditView(
                         playing = os.path.normpath(item_url) == os.path.normpath(
                             cur_local
                         )
-                if playing:
-                    QMessageBox.warning(
-                        self,
-                        self.tr("Media is playing"),
-                        self.tr(
-                            'Cannot remove "{title}" while it is currently playing.\nStop the projection and try again.'
-                        ).replace("{title}", str(item.get("title", item_url))),
-                    )
-                    return
-        self._pl["items"] = [it for it in self._pl["items"] if it["id"] != item_id]
-        remaining_items = copy.deepcopy(self._pl["items"])
-        self._cancel_thumbnail_requests_for_item(item_id)
-        self._save()
-        if self._is_watched and self._watched_path and item:
-            self._remove_watched_item(
-                self._watched_path,
-                item,
-                remaining_items=remaining_items,
-            )
-        elif item:
-            self._schedule_cleanup([item])
-        self._publish_tree_snapshot()
-        self._sync_playlist_chrome(emit_data_changed=False)
+                return bool(playing)
+        return False
 
-    def _remove_watched_item(
+    def _warn_blocked_removal(self, result: MediaRemovalResult) -> None:
+        if not result.blocked_ids:
+            return
+        blocked = set(result.blocked_ids)
+        titles = ", ".join(
+            str(item.get("title") or item.get("url") or "")
+            for item in self._pl.get("items", []) if item["id"] in blocked
+        )
+        warn_playing_media_removal(self, titles)
+
+    def _remove_watched_items(
         self,
         folder_path: str,
-        item: dict,
+        items: list[dict],
         *,
         remaining_items: list[dict] | None = None,
     ) -> None:
         operation_id = f"linked-remove:{uuid.uuid4().hex}"
-        item_snapshot = copy.deepcopy(item)
+        item_snapshot = copy.deepcopy(items)
         remaining_snapshot = copy.deepcopy(remaining_items or [])
 
         def run(_progress, _cancellation):
-            return self._watched_folder_playlist_store.remove_item(
+            return self._watched_folder_playlist_store.remove_items(
                 folder_path,
                 item_snapshot,
                 remaining_items=remaining_snapshot,
@@ -2093,7 +2125,7 @@ class PlaylistEditView(
             if self._warn_manifest_save_failed(folder_path, message):
                 QTimer.singleShot(
                     0,
-                    lambda: self._remove_watched_item(
+                    lambda: self._remove_watched_items(
                         folder_path,
                         item_snapshot,
                         remaining_items=remaining_snapshot,
@@ -2184,7 +2216,7 @@ class PlaylistEditView(
 
 
 class PlaylistWidget(QWidget):
-    project_video_signal = Signal(str, str, object, str)
+    project_queue_requested = Signal(list, object, str)
     project_image_signal = Signal(bytes)
     media_destination_requested = Signal(object)
     set_as_idle_requested = Signal(object)
@@ -2200,9 +2232,9 @@ class PlaylistWidget(QWidget):
         profile_paths: ProfilePaths,
         document_conversion_service: DocumentConversionService,
         storage_paths: PlaylistStoragePaths,
-        playlist_repository: PlaylistRepository,
+        saved_playlists: SavedPlaylists,
         profile_media_store: ProfileMediaStore,
-        jwpub_import_thread_factory: JwpubImportThreadFactory,
+        jwpub_selection_factory: JwpubSelectionFactory,
         playlist_thumbnail_store: ThumbnailStore,
         watched_folder_file_store: WatchedFolderFileStore,
         watched_folder_playlist_store: WatchedFolderPlaylistStore,
@@ -2227,9 +2259,9 @@ class PlaylistWidget(QWidget):
         self._profile_paths = profile_paths
         self._document_conversion_service = document_conversion_service
         self._storage_paths = storage_paths
-        self._playlist_repository = playlist_repository
+        self._saved_playlists = saved_playlists
         self._profile_media_store = profile_media_store
-        self._jwpub_import_thread_factory = jwpub_import_thread_factory
+        self._jwpub_selection_factory = jwpub_selection_factory
         self._playlist_thumbnail_store = playlist_thumbnail_store
         self._watched_folder_file_store = watched_folder_file_store
         self._watched_folder_playlist_store = watched_folder_playlist_store
@@ -2250,7 +2282,11 @@ class PlaylistWidget(QWidget):
         self._cleanup_timer.setSingleShot(True)
         self._cleanup_timer.setInterval(750)
         self._cleanup_timer.timeout.connect(self._cleanup_queue.flush)
-        self._playlists = self._playlist_repository.load()
+        self._playlist_save_failure_notified = False
+        self._disconnect_save_status = saved_playlists.subscribe_save_status(
+            self._on_saved_playlist_write,
+        )
+        self._playlists = saved_playlists.playlists
         self._watched_folder = watched_folder
         self._ui_ready = False
         self._list_view = None
@@ -2279,17 +2315,23 @@ class PlaylistWidget(QWidget):
         root.setSpacing(0)
         self._stack = QStackedWidget(self)
 
+        def persist_playlists() -> None:
+            self._saved_playlists.persist()
+
         # Index 0: list view
         self._list_view = PlaylistListView(
             self._playlists,
             self.lang,
             media_ctrl=self._media_ctrl,
             watched_folder=self._watched_folder,
-            persist_playlists=self._persist_playlists,
+            persist_playlists=persist_playlists,
             watched_folder_file_store=self._watched_folder_file_store,
             watched_folder_playlist_store=self._watched_folder_playlist_store,
             media_tree_runtime=self._media_tree_runtime,
             schedule_cleanup=self._schedule_cleanup,
+            playlist_thumbnail_store=self._playlist_thumbnail_store,
+            media_cache_dir=self._media_cache_manager.media_cache_dir,
+            defer_qml=self._defer_editor_qml,
             parent=self,
         )
         # Index 1 remains a stable slot; the heavyweight editor is created
@@ -2303,6 +2345,7 @@ class PlaylistWidget(QWidget):
 
         self._list_view.open_playlist.connect(self._open_playlist)
         self._list_view.open_watched_folder.connect(self._open_watched_folder)
+        self._list_view.watched_catalog_ready.connect(self._ensure_watched_root_subscription)
         self._list_view.import_requested.connect(self._on_playlist_import_requested)
         self._list_view.export_playlist_requested.connect(self._on_playlist_export_requested)
         self._list_view.export_watched_folder_requested.connect(
@@ -2313,8 +2356,7 @@ class PlaylistWidget(QWidget):
             parent=self,
             notifications=self._notifications,
             language_manager=self.lang,
-            playlists=self._playlists,
-            playlist_repository=self._playlist_repository,
+            saved_playlists=self._saved_playlists,
             profile_paths=self._profile_paths,
             profile_media_store=self._profile_media_store,
             media_cache_manager=self._media_cache_manager,
@@ -2323,6 +2365,11 @@ class PlaylistWidget(QWidget):
         )
 
     def _ensure_edit_view(self) -> PlaylistEditView:
+        # External opens can request the editor in the same event as navigation.
+        if not self._ui_ready and self.preparation_handle is not None:
+            self.preparation_handle.complete_now()
+        if not self._ui_ready:
+            raise RuntimeError("Playlist interface is unavailable")
         if self._edit_view is not None:
             return self._edit_view
         edit_view = PlaylistEditView(
@@ -2333,9 +2380,9 @@ class PlaylistWidget(QWidget):
             profile_paths=self._profile_paths,
             document_conversion_service=self._document_conversion_service,
             storage_paths=self._storage_paths,
-            playlist_repository=self._playlist_repository,
+            saved_playlists=self._saved_playlists,
             profile_media_store=self._profile_media_store,
-            jwpub_import_thread_factory=self._jwpub_import_thread_factory,
+            jwpub_selection_factory=self._jwpub_selection_factory,
             playlist_thumbnail_store=self._playlist_thumbnail_store,
             watched_folder_file_store=self._watched_folder_file_store,
             watched_folder_playlist_store=self._watched_folder_playlist_store,
@@ -2346,7 +2393,6 @@ class PlaylistWidget(QWidget):
             jw_songs_store=self._jw_songs_store,
             media_info_queue_factory=self._media_info_queue_factory,
             projection_aspect_ratio_provider=self._projection_aspect_ratio_provider,
-            all_playlists=self._playlists,
             schedule_cleanup=self._schedule_cleanup,
             defer_qml=self._defer_editor_qml,
             parent=self,
@@ -2385,6 +2431,11 @@ class PlaylistWidget(QWidget):
         self._wf_root_refresh_pending = False
         self._wf_pending_sub_path: str = ""
 
+    @Slot(str)
+    def _ensure_watched_root_subscription(self, path: str) -> None:
+        if self._folder_watcher is not None and path == self._watched_folder:
+            self._folder_watcher.ensure_root_watched(path)
+
     def _complete_ui_build(self) -> None:
         self._ui_ready = True
         self.update()
@@ -2419,13 +2470,13 @@ class PlaylistWidget(QWidget):
         edit_view = self._edit_view
         if edit_view is None:
             return
+        edit_view._jwpub_origin_generation += 1
         # If coming back from a watched folder, clear the watched state
         if edit_view._is_watched:
             edit_view._reset_watched_folder_refresh_retry()
             edit_view._is_watched = False
             edit_view._watched_path = ""
-        self._list_view.refresh()
-        self._list_view.refresh_watched()
+            self._list_view.refresh_watched()
         self._stack.setCurrentIndex(0)
 
     @Slot(object, str)
@@ -2591,28 +2642,16 @@ class PlaylistWidget(QWidget):
         pl.pop("_temp", None)
         pl.setdefault("items", [])
         self._playlists.append(pl)
-        self._persist_playlists()
+        self._saved_playlists.persist()
         if self._list_view is not None:
             self._list_view.refresh()
         edit_view = self._edit_view
         if edit_view is not None:
             edit_view.load_playlist(pl)
 
-    def open_pdf_as_temp_playlist(self, items: list, pdf_stem: str) -> str:
-        playlist_id = self._ensure_edit_view().load_temp_playlist(
-            items,
-            self.lang,
-            name=f"📄  {pdf_stem}",
-        )
-        self._stack.setCurrentIndex(1)
-        return playlist_id
-
-    def _on_project_items(self, items: list, start_idx: int, order: str):
+    def _on_project_items(self, items: list, start_idx: int | None, order: str) -> None:
         if not items:
             return
-        item = items[start_idx]
-        url = item.get("url", "")
-        title = item.get("title", "")
         pl = [dict(playlist_item) for playlist_item in items]
         edit_view = self._edit_view
         source = getattr(edit_view, "_pl", None) or {}
@@ -2624,7 +2663,7 @@ class PlaylistWidget(QWidget):
             playlist_item["origin_kind"] = origin_kind
             playlist_item["origin_container_id"] = container_id
             playlist_item["origin_item_id"] = str(playlist_item.get("id") or "")
-        self.project_video_signal.emit(url, title, pl, order)
+        self.project_queue_requested.emit(pl, start_idx, order)
 
     # Public API
 
@@ -2673,87 +2712,31 @@ class PlaylistWidget(QWidget):
             edit_view._reconcile_playlist()
         return True
 
-    def get_playlist_names(self) -> list[tuple[str, str]]:
-        return [(p["id"], p["name"]) for p in self._playlists]
-
-    def playlist_placement_ref(self, pl_id: str) -> dict | None:
-        playlist = next((p for p in self._playlists if p["id"] == pl_id), None)
-        return copy.deepcopy(playlist) if playlist is not None else None
-
-    def add_items_to_playlist(
-        self,
-        pl_id: str,
-        items: list[dict],
-        *,
-        list_id: str,
-        insert_index: int,
-    ) -> MediaInsertResult:
-        pl = next((p for p in self._playlists if p["id"] == pl_id), None)
-        if pl is None:
-            return MediaInsertResult(target_valid=False)
-
-        partition = partition_media_items(
-            pl.get("items", []),
-            items,
-            occurrence_policy=PLAYLIST_MEDIA_OCCURRENCES,
-        )
-        added_items = distinct_playlist_item_ids(
-            pl.get("items", []),
-            partition.unique_items,
-        )
-
-        if not added_items:
-            return MediaInsertResult(duplicate_items=partition.duplicate_items)
-        if not insert_playlist_media(
-            pl,
-            list_id,
-            insert_index,
-            added_items,
-        ):
-            return MediaInsertResult(
-                duplicate_items=partition.duplicate_items,
-                target_valid=False,
-            )
-
-        self._persist_playlists()
-        edit_view = self._edit_view
-        if (
-            edit_view is not None
-            and edit_view._pl
-            and edit_view._pl["id"] == pl_id
-            and self._stack.currentIndex() == 1
-        ):
-            edit_view._reconcile_playlist()
-        return MediaInsertResult(
-            added_items=tuple(added_items),
-            duplicate_items=partition.duplicate_items,
-        )
-
-    def create_playlist_with_items(self, name: str, items: list[dict]) -> str:
-        name = ensure_unique_playlist_name(name, self._playlists)
-        partition = partition_media_items(
-            [],
-            items,
-            occurrence_policy=PLAYLIST_MEDIA_OCCURRENCES,
-        )
-        pl = {
-            "id": str(uuid.uuid4()),
-            "name": name,
-            "items": distinct_playlist_item_ids([], partition.unique_items),
-        }
-        self._playlists.append(pl)
-        self._persist_playlists()
+    def refresh_saved_playlist(self, playlist_id: str) -> None:
+        playlist = self._saved_playlists.find(playlist_id)
         if self._list_view is not None:
-            self._list_view.refresh()
-        return pl["id"]
+            self._list_view.refresh_playlist(playlist_id, playlist)
+        edit_view = self._edit_view
+        if edit_view is None or self._stack.currentIndex() != 1:
+            return
+        if playlist is not None and edit_view._pl is playlist:
+            edit_view._reconcile_playlist()
+        elif (
+            playlist is None and not edit_view._is_temp and not edit_view._is_watched
+            and edit_view.current_playlist_id == playlist_id
+        ):
+            self._go_back()
 
-    def _persist_playlists(self) -> None:
-        snapshot = copy.deepcopy(self._playlists)
-        self._media_tree_runtime.snapshots.request(
-            f"playlists:{self._playlist_repository.path}",
-            lambda: self._playlist_repository.save_strict(snapshot),
-            conflict_key=file_resource_key(self._playlist_repository.path),
-        )
+    def _on_saved_playlist_write(self, error: str | None) -> None:
+        if error is None:
+            self._playlist_save_failure_notified = False
+            return
+        log.error("Could not persist playlist snapshot: %s", error)
+        if not self._playlist_save_failure_notified:
+            self._playlist_save_failure_notified = True
+            self._notifications.error(
+                PlaylistEditView.tr("Could not save playlist changes. Retrying automatically.")
+            )
 
     # ── i18n ──────────────────────────────────────────────────────────────
 
@@ -2776,6 +2759,7 @@ class PlaylistWidget(QWidget):
 
     def cleanup(self) -> None:
         """Stop background work owned by child views."""
+        self._disconnect_save_status()
         if self.preparation_handle is not None:
             self.preparation_handle.cancel()
         self._cleanup_timer.stop()

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import ExitStack
+from functools import partial
 import logging
-import weakref
 from typing import Any, TYPE_CHECKING
 
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
-from PySide6.QtCore import QObject, QPoint, QTimer, Signal, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, Slot, QEvent, Qt
 
 from .controllers.auto_key_projection_controller import AutoKeyProjectionController
 from .controllers.language_controller import LanguageContext, LanguageController
@@ -41,17 +41,9 @@ from .controllers.media_projection_controller import (
     MediaProjectionHandlers,
 )
 from .controllers.media_tree_runtime import MediaTreeRuntime
-from .controllers.media_destination_controller import (
-    MediaDestinationContext,
-    MediaDestinationController,
-)
+from .controllers.media_countdown_engine import MediaCountdownEngine
 from .controllers.media_countdown_automation_controller import (
     MediaCountdownAutomationController,
-)
-from .controllers.open_media_controller import (
-    OpenMediaContext,
-    OpenMediaController,
-    OpenMediaHandlers,
 )
 from .controllers.playlist_import_controller import (
     PlaylistImportContext,
@@ -61,6 +53,7 @@ from .controllers.playlist_import_controller import (
 from .controllers.playback_protection_controller import (
     PlaybackProtectionController,
 )
+from .controllers.output_surface_coordinator import OutputSurfaceCoordinator
 from .controllers.profile_switch_controller import ProfileSwitchController
 from .controllers.program_recording_controller import ProgramRecordingController
 from .controllers.scene_runtime_controller import SceneRuntimeController
@@ -68,10 +61,12 @@ from .controllers.content_frame_ingress_controller import ContentFrameIngressCon
 from .controllers.program_content_controller import ProgramContentController
 from .controllers.shared_memory_preview_egress import SharedMemoryPreviewEgressController
 from .core.media.camera_device_notifications import start_camera_device_notifications
+from .core.scenes.macos_recording_permissions import request_microphone_access
 from .controllers.projection_integration_controller import (
     ProjectionIntegrationContext,
     ProjectionIntegrationController,
 )
+from .controllers.projection_playback_operations import ProjectionPlaybackOperations
 from .controllers.projection_stop_controller import (
     ProjectionStopContext,
     ProjectionStopController,
@@ -93,9 +88,12 @@ from .controllers.signal_connection_controller import (
 )
 from .controllers.main_window_nav import MainPage
 from .controllers.timer_engine import TimerEngine
+from .controllers.timer_operations import TimerOperations
+from .controllers.timer_hand_alert_controller import TimerHandAlertController
 from .controllers.timer_monitor_controller import TimerMonitorController
 from .controllers.timer_output_controller import TimerOutputController
 from .controllers.timer_pdf_export_controller import TimerPdfExportController
+from .controllers.timer_workbook_lookup import TimerWorkbookLookup
 from .controllers.timer_projection_controller import (
     TimerProjectionContext,
     TimerProjectionController,
@@ -112,29 +110,39 @@ from .core.projection.aspect_ratio import projection_aspect_ratio_from_windows
 from .core.projection.application import (
     ObsSceneSession,
     ProjectionSession,
-    projection_presentation_type,
 )
-from .core.scenes.engine import MAXIMUM_OUTPUT_WINDOW_TARGETS, OutputWindowTarget
+from .core.remote_control.features import (
+    DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
+    TimerRemoteHandAlertPolicy,
+)
+from .core.remote_control.urls import RemoteProfileRoutes
 from .core.scenes.model import BusId, SceneDocument
 from .core.scenes.output_health import OutputHealthStatus
 from .core.scenes.recording import ProgramRecordingState, ProgramRecordingStatus
 from .core.scenes.workspace import SceneWorkspaceService
-from .core.timer.application import TimerSession
+from .core.meetings.workbook import fetch_workbook
+from .core.timer.application import DEFAULT_ASSIGNMENT_AUTOFILL_SCOPE, AssignmentAutofillScope, TimerSession
 from .core.i18n.manager import LanguageManager
+from .core.i18n.strings import tr_document_page_title
 from .core.integrations.automation.screen_share import (
     execute_start_share,
     execute_stop_share,
     macos_accessibility_trusted,
 )
+from .core.jw.language_context import JWMediaLanguageContext, jw_media_language_context
 from .core.jw.songs import JWSongsStore
 from .core.media.playback import MediaController
 from .core.media.cache import MediaCacheManager
 from .core.media.profile_store import ProfileMediaStore
 from .core.media.thumbnail_store import ThumbnailStore
 from .core.media.destinations import MediaDestinationAsset, MediaDestinationRequest
+from .core.media.open_files import OpenMediaWorkflow
+from .core.playlists.destinations import SavedPlaylistDestinations
 from .core.playlists.items import create_playlist_item
+from .core.playlists.saved import SavedPlaylists
 from .core.rendering.fonts import FontManager
 from .ui.notifications import NotificationCenter
+from .ui.open_media import OpenDocumentConversions, OpenMediaPresenter
 from .ui.scene_engine_status import scene_engine_error_summary
 from .ui.scene_output_status import virtual_camera_failure_summary, virtual_camera_title
 from .ui.screens import ScreenManager
@@ -142,46 +150,35 @@ from .styles.theme import activate_theme, app_stylesheet, apply_application_pale
 from .core.foundation.runtime_paths import ProfilePaths, RuntimePaths
 from .core.foundation.qt_threads import OwnedQThreadRegistry
 from .core.playlists.storage import PlaylistRepository, PlaylistStoragePaths
-from .core.meetings.tree_store import MeetingTreeStore
+from .core.meetings.tree_store import MeetingTreeStore, meeting_snapshot_write_key
+from .core.meetings.destinations import MeetingDestinationService
+from .core.meetings.preparation import MeetingPreparationService
 from .core.foundation.resource_lanes import ResourceLaneRegistry
 from .core.meetings.jwpub_cache import JwpubChecksumStore
 from .core.profiles.models import ProfileInfo
 from .widgets.projection.monitor_manager import MonitorManagerPopup
+from .widgets.meetings.controller_factory import (
+    MeetingTreeControllerDependencies,
+    MeetingTreeControllerFactory,
+)
+from .ui.media_insertion_feedback import (
+    connect_media_duplicate_feedback,
+    notify_meeting_tree_save_failed,
+)
+from .ui.qml.media_destination_presenter import MediaDestinationPresenter
 from .ui.qml.timer_bridge import TimerBridge
 from .ui.window_focus import raise_projection_window
+from .widgets.projection.native_surface import native_routing_supported
 
 
 _STARTUP_SCREEN_SETTLE_MS = 900
-_OPERATOR_VIDEO_OUTPUT_TARGET_ID = "media-control-video"
-
-
-def _use_native_media_presentation(
-    *,
-    native_window_routing_ready: bool,
-    raw_visual: bool,
-) -> bool:
-    """Keep every media surface on the same native routing policy."""
-    return native_window_routing_ready and raw_visual
-
-
-def _native_scene_routing_supported() -> bool:
-    """Whether the sidecar can paint scene video into shared native window handles.
-
-    Supported on platforms whose top-level window handles can be shared
-    cross-process with the libobs sidecar so it can bind an ``obs_display`` to them: X11/XWayland (``xcb``) or Windows.
-    Native Wayland cannot share a window handle, so those sessions use the
-    application's Qt presentation widgets instead of direct native painting.
-    These widgets do not reproduce the authored scene composition.
-    """
-    from PySide6.QtGui import QGuiApplication
-
-    return QGuiApplication.platformName() in ("xcb", "windows")
-
 
 log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
+    from .ui.qml.jwpub_selection import JwpubSelectionFactory
     from .bootstrap.application_window import ApplicationWindow
+    from .controllers.remote_control_controller import RemoteControlController
     from .core.ingest.watched_folder import WatchedFolderWatcher
     from .core.ingest.watched_folder_files import WatchedFolderFileStore
     from .core.ingest.watched_folder_playlists import WatchedFolderPlaylistStore
@@ -201,6 +198,7 @@ if TYPE_CHECKING:
     from .core.playlists.cleanup import PlaylistCleanupQueue
     from .core.rendering.document_conversion import DocumentConversionService
     from .ui.media_info import MediaInfoQueue, MediaInfoService
+    from .widgets.meetings.tree_controller import MeetingTreeController
 
 # ── MainWindow ────────────────────────────────────────────────────────────────
 
@@ -258,6 +256,8 @@ class MainWindow(QWidget):
         timer_session: TimerSession,
         active_profile: ProfileInfo,
         *,
+        ensure_remote_code: Callable[[], str],
+        jwpub_selection_factory: JwpubSelectionFactory,
         talk_theme_output_settings: Any,
         scene_workspace: SceneWorkspaceService,
         window_host: ApplicationWindow,
@@ -312,11 +312,13 @@ class MainWindow(QWidget):
         self._meeting_thumbnail_store = meeting_thumbnail_store
         self.timer_session = timer_session
         self.active_profile = active_profile
+        self._ensure_remote_code = ensure_remote_code
         self._app_settings = profile_settings_bundle.app
         self._obs_settings = profile_settings_bundle.obs
         self._zoom_settings = profile_settings_bundle.zoom
         self._auto_share_settings = profile_settings_bundle.auto_share
         self._auto_key_settings = profile_settings_bundle.auto_key
+        self._control_shortcut_settings = profile_settings_bundle.control_shortcut
         self._media_settings = profile_settings_bundle.media
         self._browser_settings = profile_settings_bundle.browser
         self._projection_playback_settings = profile_settings_bundle.projection_playback
@@ -324,7 +326,8 @@ class MainWindow(QWidget):
         self._media_countdown_settings = profile_settings_bundle.media_countdown
         self._watched_folder_settings = profile_settings_bundle.watched_folder
         self._remote_control_settings = profile_settings_bundle.remote_control
-        self._remote_control_credentials = profile_settings_bundle.remote_control_credentials
+        self._remote_media_credentials = profile_settings_bundle.remote_media_credentials
+        self._remote_timer_credentials = profile_settings_bundle.remote_timer_credentials
         self._yeartext_settings = profile_settings_bundle.yeartext
         self._background_song_settings = profile_settings_bundle.background_song
         self.screen_mgr = ScreenManager(self)
@@ -344,17 +347,19 @@ class MainWindow(QWidget):
         )
         # Route local media playback through the sidecar and mirror its events.
         self._unsubscribe_media_engine = None
+        foreground_media_route = None
         if scene_engine is not None:
             from .controllers.media_engine_route import SceneEngineMediaRoute
             from .core.scenes.media_control import MEDIA_SLOT_BACKGROUND
 
-            self.media_ctrl.set_engine_media_route(SceneEngineMediaRoute(
+            foreground_media_route = SceneEngineMediaRoute(
                 scene_engine,
                 presentation_id=lambda: (
                     self.projection_session.presentation_session_id
                     if not self.projection_session.state.get("is_audio", False) else None
                 ),
-            ))
+            )
+            self.media_ctrl.set_engine_media_route(foreground_media_route)
             # The background song plays through a second, monitored-only sidecar
             # audio slot (not composited into the scene).
             self._background_media_controller.set_engine_media_route(
@@ -396,6 +401,7 @@ class MainWindow(QWidget):
             self.scene_runtime,
             engine=scene_engine,
             profile_paths=profile_paths,
+            request_microphone_access=request_microphone_access,
             parent=self,
         )
         self._content_frame_ingress.descriptor_changed.connect(
@@ -419,7 +425,6 @@ class MainWindow(QWidget):
         self._first_frame_presented = False
         self._deferred_startup_started = False
         self._application_maintenance = service_factories.application_maintenance
-        self._jwl_tmp_files: set[str] = set()
         self._conversion_threads = OwnedQThreadRegistry()
         self._shutdown_controller = None
         self._auto_keys = service_factories.auto_key_dispatcher(
@@ -428,12 +433,20 @@ class MainWindow(QWidget):
         )
         self._profile_switch = ProfileSwitchController(
             self.switch_profile_requested.emit,
-            can_switch=lambda: not self._program_recording.busy,
+            can_switch=self.can_leave_profile,
             notify_blocked=self._notify_recording_blocks_profile_switch,
         )
+        self.notifications = NotificationCenter(self)
+        self._output_surfaces = OutputSurfaceCoordinator(
+            self.projection_session, self.scene_runtime, self.notifications,
+            supported=native_routing_supported(),
+        )
+        self.destroyed.connect(self._output_surfaces.close)
+        countdown = MediaCountdownEngine(self)
         self._projection_targets = ProjectionWindowController(
             ProjectionWindowContext(
                 session=self.projection_session,
+                countdown_session_id=lambda: countdown.session_id,
                 font_manager=self.font_manager,
                 secondary_screens=ScreenManager.secondary_screens,
                 sync_projection_integrations=(
@@ -447,24 +460,14 @@ class MainWindow(QWidget):
                     lambda count: self._quick_toolbar.set_screen_count(count)
                 ),
                 monitor_popup=lambda: self._monitor_popup,
-                monitor_anchor=lambda: self._quick_toolbar._monitor_btn,
                 dialog_parent=self,
                 timer_output=lambda: getattr(self, "timer_output", None),
                 timer_bridge=lambda: getattr(self, "timer_bridge", None),
-                native_outputs_changed=self._reconcile_native_scene_surfaces,
+                native_outputs_changed=self._output_surfaces.reconcile,
             )
         )
         self.scene_runtime.idle_media_applied.connect(
             self._projection_targets.on_idle_media_applied
-        )
-        self._native_window_output_suppressed = False
-        # Surfaces whose geometry_changed is already wired to the reconcile.
-        self._geometry_watched_surfaces: list[weakref.ref] = []
-        self._unsubscribe_native_projection_state = self.projection_session.subscribe(
-            self._on_projection_state_changed_for_native
-        )
-        self.destroyed.connect(
-            lambda _object=None: self._unsubscribe_native_projection_state()
         )
         if self._unsubscribe_media_engine is not None:
             self.destroyed.connect(
@@ -488,7 +491,6 @@ class MainWindow(QWidget):
             self._on_scene_document_changed_for_egress
         )
 
-        self.notifications = NotificationCenter(self)
         self._virtual_camera_failure_notified = False
         self.scene_runtime.output_health_changed.connect(self._on_scene_output_health_changed)
         self._on_scene_output_health_changed(BusId.VIRTUAL_CAMERA)
@@ -510,6 +512,9 @@ class MainWindow(QWidget):
         self.playback_protection.manualChangeBlocked.connect(
             self._notify_playback_protection_blocked
         )
+        self._projection_playback = ProjectionPlaybackOperations(
+            self.media_ctrl, self._projection_playback_settings, self.playback_protection, self
+        )
         self._media_countdown_automation = MediaCountdownAutomationController(
             settings=self._media_countdown_settings,
             schedule_source=self._meeting_schedule_settings,
@@ -525,11 +530,20 @@ class MainWindow(QWidget):
         # subsystem (media/timer) owns each monitor — consulted by both the
         # media projection controller and the timer-output controller.
         self.timer_engine = TimerEngine(self)
+        self.timer_operations = TimerOperations(
+            self.timer_engine,
+            timer_session,
+            date_format=lambda: lang_manager.date_format,
+            time_format=lambda: lang_manager.time_with_seconds_format,
+            parent=self,
+        )
+        self._timer_hand_alert = TimerHandAlertController(self._zoom_settings, self)
         self.timer_output = TimerOutputController(
             self.timer_engine,
             timer_session,
             self._monitor_allocation,
         )
+        self._timer_hand_alert.alert_changed.connect(self.timer_output.set_hand_alert)
         self._timer_output_startup_timer = QTimer(self)
         self._timer_output_startup_timer.setSingleShot(True)
         self._timer_output_startup_timer.timeout.connect(self._reconcile_timer_output_after_startup)
@@ -541,15 +555,26 @@ class MainWindow(QWidget):
             reconcile_media=self._projection_targets.reconcile_projection_windows,
             deactivate_media_screen=self.projection_session.hide_media_on_screen_name,
         )
+        assignment_scope = DEFAULT_ASSIGNMENT_AUTOFILL_SCOPE
+        workbook_lookup = (
+            None if assignment_scope is AssignmentAutofillScope.OFF
+            else TimerWorkbookLookup(fetch_workbook)
+        )
         self.timer_bridge = TimerBridge(
-            engine=self.timer_engine,
-            session=timer_session,
+            operations=self.timer_operations,
             output=self.timer_output,
             monitors=self.timer_monitors,
-            pdf_export=TimerPdfExportController(self),
+            hand_alert=self._timer_hand_alert,
+            pdf_export=TimerPdfExportController(self, self.notifications),
             media_countdown_automation=self._media_countdown_automation,
             language_manager=lang_manager,
+            workbook_lookup=workbook_lookup,
+            assignment_scope=assignment_scope,
+            notify_error=self.notifications.error,
+            notify_warning=self.notifications.warning,
         )
+        self.timer_bridge.monitorsChanged.connect(self._refresh_timer_hand_alert_outputs)
+        self._refresh_timer_hand_alert_outputs()
 
         # OBS WebSocket integration
         self._obs_service = service_factories.obs_websocket(self._obs_settings, self)
@@ -559,7 +584,21 @@ class MainWindow(QWidget):
 
 
         # Zoom Meetings integration
-        self._zoom_service = service_factories.zoom(self)
+        self._zoom_service = service_factories.zoom(self._zoom_settings, self)
+        self._zoom_service.raised_hands_changed.connect(self._timer_hand_alert.set_zoom_snapshot)
+        self.media_ctrl.playback_audio_expected_changed.connect(
+            self._zoom_service.set_playback_audio_expected
+        )
+        self._zoom_service.set_playback_audio_expected(self.media_ctrl.playback_audio_expected)
+        if foreground_media_route is not None and self._zoom_service.is_available:
+            def sync_audio_activity(_enabled: bool) -> None:
+                foreground_media_route.set_audio_activity_enabled(
+                    self._zoom_service.is_enabled and self._zoom_service.mute_during_playback,
+                )
+
+            self._zoom_service.enabled_changed.connect(sync_audio_activity)
+            self._zoom_service.mute_during_playback_changed.connect(sync_audio_activity)
+            sync_audio_activity(self._zoom_service.is_enabled)
 
         self._background_song_service = service_factories.background_song(
             self.lang,
@@ -569,6 +608,13 @@ class MainWindow(QWidget):
             background_media_controller,
             self,
         )
+        self._unsubscribe_background_song_projection = self.projection_session.subscribe(
+            self._sync_background_song_media_mute
+        )
+        self.destroyed.connect(
+            lambda _object=None: self._unsubscribe_background_song_projection()
+        )
+        self._sync_background_song_media_mute()
         self._zoom_meetings = ZoomMeetingController(
             self._zoom_service,
             self._background_song_service,
@@ -607,8 +653,107 @@ class MainWindow(QWidget):
         )
         self._media_download_notifications.start()
 
+        snapshots = self.media_tree_runtime.snapshots
+        saved_playlists = SavedPlaylists(
+            self.playlist_repository,
+            self.media_tree_runtime.resource_lanes,
+            snapshots.request,
+            snapshots.discard_failed,
+        )
+        self._saved_playlist_destinations = SavedPlaylistDestinations(
+            saved_playlists,
+            select_publications=partial(
+                jwpub_selection_factory.select,
+                parent=self,
+                operations=self.media_tree_runtime.operations,
+                dest_images_dir=str(self.profile_paths.images_dir),
+            ),
+            media_language=lambda: jw_media_language_context(self.lang).api_code,
+            cancel_publications=self.media_tree_runtime.operations.cancel_scope,
+        )
+        snapshots.writeCompleted.connect(saved_playlists.snapshot_written)
+        snapshots.writeFailed.connect(saved_playlists.snapshot_failed)
+        meeting_publications = service_factories.jwpub(self)
+        meeting_publications.asset_changed.connect(self.media_cache_manager.notify_cached_threadsafe)
+
+        tree_store_path = self.meeting_tree_store.path
+
+        def settle_meeting_edit(tree_key: str, retry: bool) -> bool:
+            return snapshots.settle_failed_write(
+                meeting_snapshot_write_key(tree_store_path, tree_key), retry=retry,
+            )
+
+        try:
+            meeting_preparation = MeetingPreparationService(
+                meeting_publications, self.meeting_tree_store, self.media_cache_manager, parent=self,
+                tree_edits_pending=partial(
+                    snapshots.has_active_writes, meeting_snapshot_write_key(tree_store_path, ""),
+                ),
+                settle_tree_edit=settle_meeting_edit,
+            )
+        except BaseException:  # noqa: BLE001 - release the publication worker after partial startup
+            meeting_publications.shutdown(delete_when_stopped=True)
+            raise
+        snapshots.writeAttemptFinished.connect(
+            meeting_preparation.resume_reconciliations, Qt.ConnectionType.QueuedConnection,
+        )
+
+        def projection_aspect_ratio():
+            return projection_aspect_ratio_from_windows(tuple(self.projection_session.projection_windows))
+
+        meeting_tree_factory = MeetingTreeControllerFactory(MeetingTreeControllerDependencies(
+            service=meeting_publications,
+            store=self.meeting_tree_store,
+            profile_media_store=profile_media_store,
+            meeting_thumbnail_store=meeting_thumbnail_store,
+            watched_folder_file_store=watched_folder_file_store,
+            jwpub_import_thread_factory=jwpub_import_thread_factory,
+            jwpub_selection_factory=jwpub_selection_factory,
+            document_conversion_service=document_conversion_service,
+            profile_paths=self.profile_paths,
+            runtime_paths=self.runtime_paths,
+            cache_manager=self.media_cache_manager,
+            media_tree_runtime=self.media_tree_runtime,
+            linked_folder_sync=self.meeting_linked_folder_sync,
+            media_info_queue_factory=media_info_queue_factory,
+            projection_aspect_ratio_provider=projection_aspect_ratio,
+            active_media_paths_provider=lambda: tuple(
+                path for path in (self.media_ctrl.current_url, self.media_ctrl.local_path) if path
+            ),
+        ))
+
+        def create_destination_controller(
+            pub_type: str, language: JWMediaLanguageContext, owner: QObject,
+        ) -> MeetingTreeController:
+            controller = meeting_tree_factory.create(pub_type, language, parent=owner)
+            connect_media_duplicate_feedback(controller, self.notifications)
+            return controller
+
+        try:
+            self._meeting_destinations = MeetingDestinationService(
+                meeting_preparation,
+                meeting_publications,
+                create_controller=create_destination_controller,
+                language_context=lambda: jw_media_language_context(self.lang, default_api_code="T"),
+                auto_download=self._media_settings.meetings_auto_download,
+                watched_folder=self._watched_folder_settings.path(),
+                watched_folder_watcher_factory=watched_folder_watcher_factory,
+                parent=self,
+            )
+        except BaseException:  # noqa: BLE001 - release the preparation workers after partial startup
+            meeting_preparation.shutdown()
+            raise
+        self._meeting_destinations.save_failed.connect(
+            partial(notify_meeting_tree_save_failed, self.notifications)
+        )
+        self.lang.language_changed.connect(self._meeting_destinations.update_language)
+        self.lang.jw_lang_service.media_language_changed.connect(
+            self._meeting_destinations.update_language
+        )
+        startup.mark("meetings_controller_factory_ready")
         self._ui_controller = MainWindowUiController(
             MainWindowUiContext(
+                projection_playback=self._projection_playback,
                 parent=self,
                 event_filter=self,
                 set_central_widget=self._set_content_widget,
@@ -631,6 +776,7 @@ class MainWindow(QWidget):
                 ndi_service=self._ndi_service,
                 zoom_service=self._zoom_service,
                 zoom_meetings=self._zoom_meetings,
+                timer_hand_alert=self._timer_hand_alert,
                 app_settings=self._app_settings,
                 about_settings_factory=service_factories.about_settings,
                 obs_settings=self._obs_settings,
@@ -638,44 +784,44 @@ class MainWindow(QWidget):
                 hosted_meeting_settings=self._hosted_meeting_settings,
                 auto_share_settings=self._auto_share_settings,
                 auto_key_settings=self._auto_key_settings,
+                control_shortcut_settings=self._control_shortcut_settings,
                 media_settings=self._media_settings,
                 playback_protection=self.playback_protection,
                 browser_settings=self._browser_settings,
                 meeting_schedule_settings=self._meeting_schedule_settings,
                 watched_folder_settings=self._watched_folder_settings,
                 remote_control_settings=self._remote_control_settings,
-                remote_control_credentials=self._remote_control_credentials,
+                remote_profile_routes=(
+                    RemoteProfileRoutes(active_profile.remote_code)
+                    if active_profile.remote_code is not None else None
+                ),
+                remote_media_credentials=self._remote_media_credentials,
+                remote_timer_credentials=self._remote_timer_credentials,
                 yeartext_settings=self._yeartext_settings,
                 yeartext_service_factory=service_factories.yeartext,
                 congregation_lookup_factory=service_factories.congregation_lookup,
-                font_manager=self.font_manager,
-                yearly_projection_text=self._current_yearly_projection_text,
                 auto_share_accessibility_trusted=lambda: bool(macos_accessibility_trusted()),
                 background_song_settings=self._background_song_settings,
                 projection_playback_settings=self._projection_playback_settings,
                 talk_theme_settings=profile_settings_bundle.talk_theme,
                 talk_theme_output_settings=talk_theme_output_settings,
                 window_geometry_settings=profile_settings_bundle.window_geometry,
-                projection_aspect_ratio_provider=(
-                    lambda: projection_aspect_ratio_from_windows(
-                        tuple(self.projection_session.projection_windows)
-                    )
-                ),
+                projection_aspect_ratio_provider=projection_aspect_ratio,
                 background_song_service=self._background_song_service,
                 timer_bridge=self.timer_bridge,
                 playlist_storage_paths=self.playlist_storage_paths,
-                playlist_repository=self.playlist_repository,
-                meeting_tree_store=self.meeting_tree_store,
-                meeting_linked_folder_sync=self.meeting_linked_folder_sync,
+                saved_playlists=saved_playlists,
+                meeting_destinations=self._meeting_destinations,
+                meeting_tree_factory=meeting_tree_factory,
                 profile_media_store=profile_media_store,
                 jwpub_import_thread_factory=jwpub_import_thread_factory,
+                jwpub_selection_factory=jwpub_selection_factory,
                 document_conversion_service=document_conversion_service,
                 clip_fetch_thread_factory=clip_fetch_thread_factory,
                 cache_scan_session_factory=cache_scan_session_factory,
                 cache_deletion_session_factory=cache_deletion_session_factory,
                 qr_generation_session_factory=qr_generation_session_factory,
                 playlist_thumbnail_store=playlist_thumbnail_store,
-                meeting_thumbnail_store=meeting_thumbnail_store,
                 watched_folder_file_store=watched_folder_file_store,
                 watched_folder_playlist_store=watched_folder_playlist_store,
                 wifi_receive_server_factory=wifi_receive_server_factory,
@@ -684,7 +830,6 @@ class MainWindow(QWidget):
                 jw_catalog_service_factory=jw_catalog_service_factory,
                 jw_catalog_thumbnail_session_factory=(jw_catalog_thumbnail_session_factory),
                 jw_songs_store=self.jw_songs_store,
-                jwpub_service_factory=service_factories.jwpub,
                 memorial_service_factory=service_factories.memorial,
             ),
             MainWindowUiHandlers(
@@ -707,23 +852,11 @@ class MainWindow(QWidget):
                         can_play,
                     )
                 ),
-                wifi_media_received=lambda path, original_name: (
-                    self._wifi_media_controller.on_wifi_media_received(
-                        path,
-                        original_name,
-                    )
-                ),
-                wifi_add_single=lambda path, title, original_name: (
-                    self._wifi_media_controller.on_wifi_request_add_single(
-                        path,
-                        title,
-                        original_name,
-                    )
+                wifi_add_single=lambda entry: self._wifi_media_controller.on_wifi_request_add_single(
+                    entry,
                 ),
                 wifi_add_all=lambda items: self._wifi_media_controller.on_wifi_add_all(items),
-                wifi_play=lambda path, title: self._wifi_media_controller.on_wifi_request_play(
-                    path, title
-                ),
+                wifi_play=lambda entry: self._wifi_media_controller.on_wifi_request_play(entry),
                 monitor_manager_requested=(self._projection_targets.on_monitor_manager_requested),
                 quick_obs_scene_change=lambda scene_name: (
                     self._live_integrations.on_quick_obs_scene_change(scene_name)
@@ -740,6 +873,7 @@ class MainWindow(QWidget):
             browser_image_fetch_service_factory=browser_image_fetch_service_factory,
         )
         self._build_ui()
+        self._saved_playlist_destinations.subscribe(self.playlist_widget.refresh_saved_playlist)
         startup.mark("main_window_tree_built")
         self._playlist_imports = PlaylistImportController(
             PlaylistImportContext(
@@ -749,27 +883,26 @@ class MainWindow(QWidget):
                 jwpub_import_thread_factory=jwpub_import_thread_factory,
                 language_manager=self.lang,
                 notifications=self.notifications,
-                playlist_widget=self.playlist_widget,
                 thread_registry=self._conversion_threads,
             ),
             PlaylistImportHandlers(
                 switch_to_playlist=lambda: self._navigation.switch_page(int(MainPage.PLAYLISTS)),
+                open_temp_playlist=lambda items: self.playlist_widget.open_temp_playlist(
+                    items, self.lang,
+                ),
             ),
         )
-        self._media_destinations = MediaDestinationController(
-            MediaDestinationContext(
-                dialog_parent=self,
-                playlist_widget=self.playlist_widget,
-                meetings_widget=self.meetings_widget,
-                playlist_imports=self._playlist_imports,
-                notifications=self.notifications,
-            ),
+        self._media_destinations = MediaDestinationPresenter(
+            playlists=self._saved_playlist_destinations,
+            meetings=self._meeting_destinations,
+            assets=self._playlist_imports,
+            notifications=self.notifications,
             parent=self,
         )
         self._wifi_media_controller = WifiMediaController(
             WifiMediaContext(
-                destination_controller=self._media_destinations,
-                wifi_receive_widget=lambda: self._lazy_pages.wifi_receive_widget,
+                route_destination=self._media_destinations.route,
+                receive_session=lambda: self._lazy_pages.wifi_receive_session,
             ),
             WifiMediaHandlers(
                 play_cached_media=lambda *args, **kwargs: self._media_projection.on_cache_play(
@@ -781,39 +914,33 @@ class MainWindow(QWidget):
             ),
         )
 
-        self._open_media_controller = OpenMediaController(
-            OpenMediaContext(
-                dialog_parent=self,
-                document_conversion_service=document_conversion_service,
-                jwpub_import_thread_factory=jwpub_import_thread_factory,
-                language_manager=self.lang,
-                notifications=self.notifications,
-                thread_registry=self._conversion_threads,
-                temp_files=self._jwl_tmp_files,
-            ),
-            OpenMediaHandlers(
+        self._open_media = OpenMediaWorkflow(
+            OpenDocumentConversions(document_conversion_service, self._conversion_threads, self),
+            OpenMediaPresenter(
+                self,
+                selector=jwpub_selection_factory,
+                operations=self.media_tree_runtime.operations,
+                dest_images_dir=str(profile_paths.images_dir),
                 switch_to_playlist=lambda: self._navigation.switch_page(int(MainPage.PLAYLISTS)),
-                project_media_at_index=lambda *args, **kwargs: (
-                    self._media_projection.project_media_at_index(*args, **kwargs)
-                ),
+                project=lambda item: self._media_projection.project_media_at_index([item]),
                 expand_projection_overlay=self.proj_bar.expand_overlay,
-                send_to_temp_playlist=self._playlist_imports.send_to_temp_playlist,
-                open_pdf_temp_playlist=(self.playlist_widget.open_pdf_as_temp_playlist),
-                open_named_temp_playlist=lambda items, name: (
-                    self.playlist_widget.open_temp_playlist(
-                        items,
-                        self.lang,
-                        name=name,
-                    )
+                open_temp_playlist=lambda items, name: self.playlist_widget.open_temp_playlist(
+                    items, self.lang, name=name,
                 ),
-                append_temp_playlist_items=(self.playlist_widget.append_temp_playlist_items),
-                import_native_playlists=self._import_native_playlists_from_shell,
+                import_native_playlists=partial(
+                    self.playlist_widget.import_native_playlists, open_after=True,
+                ),
             ),
+            language=lambda: jw_media_language_context(self.lang),
+            page_title=tr_document_page_title,
+            is_current=lambda: not getattr(self, "_closing", False),
+            queue_pending_deletion=queue_pending_deletion,
         )
         startup.mark("media_routing_controllers_ready")
         self._auto_key_projection = AutoKeyProjectionController(self._auto_keys, self.proj_bar)
         self._projection_integrations = ProjectionIntegrationController(
             ProjectionIntegrationContext(
+                projection_playback=self._projection_playback,
                 projection_session=self.projection_session,
                 obs_scene_session=self._obs_scene_session,
                 auto_key_projection=self._auto_key_projection,
@@ -833,22 +960,59 @@ class MainWindow(QWidget):
                 auto_share_workers=service_factories.auto_share_workers(),
             )
         )
-        self._media_projection = MediaProjectionController(
-            MediaProjectionContext(
+        from .core.media.publication_assets import PublicationAssetStore
+
+        publication_assets = PublicationAssetStore(runtime_paths.publication_assets_dir)
+        publication_owner = f"projection:{id(self)}"
+
+        def retain_projection_asset() -> None:
+            publication_assets.retain(publication_owner, (
+                str(self.projection_session.state.get("source_path") or ""),
+            ))
+
+        unsubscribe_publication_asset = self.projection_session.subscribe(retain_projection_asset)
+
+        def release_projection_asset(_object=None) -> None:
+            unsubscribe_publication_asset()
+            publication_assets.release(publication_owner)
+
+        self.destroyed.connect(release_projection_asset)
+        self._release_projection_asset = release_projection_asset
+        self._projection_stop = ProjectionStopController(
+            ProjectionStopContext(
+                projection_playback=self._projection_playback,
                 projection_session=self.projection_session,
                 projection_bar=self.proj_bar,
                 media_controller=self.media_ctrl,
                 ndi_service=self._ndi_service,
-                projection_windows=self._raw_projection_windows,
+                projection_windows=self._projection_targets.qt_windows,
+            ),
+            ProjectionStopHandlers(
+                has_browser_tab_projection=self._navigation.has_browser_tab_projection,
+                stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
+                integrations=self._projection_integrations,
+                set_obs_stream_active=lambda active: self._live_integrations.set_obs_stream_active(
+                    active
+                ),
+            ),
+        )
+        self._media_projection = MediaProjectionController(
+            MediaProjectionContext(
+                projection_playback=self._projection_playback,
+                projection_session=self.projection_session,
+                projection_bar=self.proj_bar,
+                media_controller=self.media_ctrl,
+                ndi_service=self._ndi_service,
+                projection_windows=self._projection_targets.qt_windows,
                 playlist_edit_is_temp=lambda: getattr(
                     self.playlist_widget, "is_temporary_edit", False
                 ),
-                meeting_service=lambda: self.meetings_widget.get_service(),
+                meeting_service=lambda: meeting_publications,
                 dialog_parent=self,
                 sjjm_announce_mode=self._media_settings.sjjm_announce_mode,
                 start_videos_paused=self._media_settings.start_videos_paused,
-                playback_protection=self.playback_protection,
                 content_frame_sink=self._program_content.submit_frame,
+                image_source_lease=lambda path: publication_assets.lease((path,)),
                 projection_aspect_ratio_provider=(
                     lambda: projection_aspect_ratio_from_windows(
                         tuple(self.projection_session.projection_windows)
@@ -856,6 +1020,7 @@ class MainWindow(QWidget):
                 ),
             ),
             MediaProjectionHandlers(
+                stop_projection=self._projection_stop.stop_any,
                 stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
                 update_projection_status=(self._projection_integrations.update_status),
                 prepare_video_session=(self._auto_key_projection.prepare_video_session),
@@ -864,33 +1029,17 @@ class MainWindow(QWidget):
                 ),
             ),
         )
-        self._projection_stop = ProjectionStopController(
-            ProjectionStopContext(
-                projection_session=self.projection_session,
-                projection_bar=self.proj_bar,
-                media_controller=self.media_ctrl,
-                ndi_service=self._ndi_service,
-                projection_windows=self._raw_projection_windows,
-                auto_share_configured=(self._projection_integrations.auto_share_configured),
-            ),
-            ProjectionStopHandlers(
-                stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
-                update_projection_status=(self._projection_integrations.update_status),
-                set_obs_stream_active=lambda active: self._live_integrations.set_obs_stream_active(
-                    active
-                ),
-            ),
-        )
         self._media_playback_notifications = MediaPlaybackNotificationController(
             self.notifications,
             self.media_ctrl,
-            current_title=self.proj_bar.current_media_title,
+            current_title=lambda: str(self.projection_session.state.get("title") or ""),
             stop_projection=self._projection_stop.stop_projection,
             parent=self,
         )
         self._media_playback_notifications.start()
         self._live_integrations = LiveIntegrationController(
             LiveIntegrationContext(
+                projection_playback=self._projection_playback,
                 projection_session=self.projection_session,
                 obs_scene_session=self._obs_scene_session,
                 obs_settings=self._obs_settings,
@@ -901,7 +1050,7 @@ class MainWindow(QWidget):
                 projection_bar=self.proj_bar,
                 media_controller=self.media_ctrl,
                 quick_toolbar=lambda: getattr(self, "_quick_toolbar", None),
-                projection_windows=self._raw_projection_windows,
+                projection_windows=self._projection_targets.qt_windows,
                 playback_protection=self.playback_protection,
                 content_frame_sink=self._program_content.submit_frame,
             ),
@@ -913,15 +1062,18 @@ class MainWindow(QWidget):
         )
         self._timer_projection_controller = TimerProjectionController(
             TimerProjectionContext(
+                projection_playback=self._projection_playback,
                 projection_session=self.projection_session,
                 projection_bar=self.proj_bar,
                 media_controller=self.media_ctrl,
                 ndi_service=self._ndi_service,
-                projection_windows=self._raw_projection_windows,
+                projection_windows=self._projection_targets.qt_windows,
+                has_native_output=self._projection_targets.has_native_output,
                 playback_protection=self.playback_protection,
-                program_content=self._program_content,
+                engine=countdown,
             ),
             TimerProjectionHandlers(
+                stop_projection=self._projection_stop.stop_projection,
                 stop_browser_tab_projection=(self._navigation.stop_browser_tab_projection),
                 update_projection_status=(self._projection_integrations.update_status),
             ),
@@ -945,7 +1097,6 @@ class MainWindow(QWidget):
                 playlist_widget=self.playlist_widget,
                 projection_bar=self.proj_bar,
                 media_controller=self.media_ctrl,
-                playback_protection=self.playback_protection,
                 screen_manager=self.screen_mgr,
                 language_manager=self.lang,
                 settings_widget=self.settings_widget,
@@ -958,7 +1109,7 @@ class MainWindow(QWidget):
                 media_projection=self._media_projection,
                 timer_projection=self._timer_projection_controller,
                 playlist_imports=self._playlist_imports,
-                media_destinations=self._media_destinations,
+                route_media_destination=self._media_destinations.route,
                 auto_key_projection=self._auto_key_projection,
                 projection_stop=self._projection_stop,
                 projection_targets=self._projection_targets,
@@ -969,16 +1120,16 @@ class MainWindow(QWidget):
                 apply_theme=self._apply_theme,
                 timer_output=self.timer_output,
                 timer_bridge=self.timer_bridge,
+                refresh_timer_meeting_schedule=self.timer_operations.on_meeting_schedule_changed,
                 open_meeting_schedule_settings=self._open_meeting_schedule_settings,
+                on_remote_control_settings_changed=self._on_remote_control_settings_changed,
+                set_meeting_watched_folder=self._meeting_destinations.set_watched_folder,
             ),
         )
         startup.mark("projection_controllers_ready")
         self._signal_connections.connect_signals()
         self.settings_widget.general.yearly_text_changed.connect(
-            self._program_content.update_yearly_text
-        )
-        self.settings_widget.remote.remote_control_settings_changed.connect(
-            self._ensure_remote_control_started
+            self._program_content.refresh_yearly_text
         )
         startup.mark("main_window_signals_connected")
 
@@ -1006,6 +1157,7 @@ class MainWindow(QWidget):
         startup_resources = self._bootstrap_controller.prepare_before_show()
         self._monitor_popup = startup_resources.monitor_popup
         self._ipc_controller = startup_resources.ipc_controller
+        self._setup_control_shortcuts()
         self._shutdown_controller = ShutdownController(
             ShutdownDependencies(
                 projection_session=self.projection_session,
@@ -1037,16 +1189,20 @@ class MainWindow(QWidget):
                     lambda: self.settings_widget,
                     lambda: self.meetings_widget,
                     lambda: self.library_widget,
-                    lambda: self._lazy_pages.wifi_receive_widget,
                     lambda: self.playlist_widget,
                     lambda: self.timer_widget,
                     lambda: self.scenes_widget,
                 ),
                 conversion_threads=self._conversion_threads,
-                jwl_temp_files=self._jwl_tmp_files,
-                queue_pending_deletion=queue_pending_deletion,
+                close_open_media=self._open_media.close,
                 cleanup_lazy_pages=self._lazy_pages.cleanup_browser,
+                cleanup_wifi_receive=self._lazy_pages.cleanup_wifi_receive,
                 cancel_ui_preparation=self._ui_preparation.cancel,
+                shutdown_meeting_destinations=self._meeting_destinations.shutdown,
+                flush_playlist_recovery=partial(
+                    saved_playlists.flush_strict_rollback,
+                    partial(snapshots.flush_pending, retry_failed=True),
+                ),
             )
         )
         startup.mark("main_window_constructor_ready")
@@ -1060,71 +1216,14 @@ class MainWindow(QWidget):
             preview_output.video_format.width,
             preview_output.video_format.height,
         )
-        self._apply_canvas_aspect_to_video_hosts(preview_output.video_format)
-        self._reconcile_native_scene_surfaces()
 
     def _on_scene_frame_egress_descriptor_changed(self, descriptor) -> None:
         self.scene_runtime.set_preview_egress(descriptor)
 
-    def _on_scene_desired_changed_for_egress(self, _scenes) -> None:
-        self._reconcile_native_scene_surfaces()
-
-    def _apply_canvas_aspect_to_video_hosts(self, video_format) -> None:
-        """Tell the operator video host what aspect to inset its native surface to.
-
-        Taken from the document rather than assumed to be 16:9, so a canvas configured
-        to another format still resizes without distorting.
-        """
-        width = int(getattr(video_format, "width", 0) or 0)
-        height = int(getattr(video_format, "height", 0) or 0)
-        if width <= 0 or height <= 0:
-            return
-        projection_bar = getattr(self, "proj_bar", None)
-        video_preview = getattr(projection_bar, "video_preview", None)
-        setter = getattr(video_preview, "set_canvas_aspect", None)
-        if callable(setter):
-            setter(width / height)
-
-    def _watch_surface_geometry(self, surface) -> None:
-        """Re-reconcile window targets when ``surface`` is resized or moved (once)."""
-        signal = getattr(surface, "geometry_changed", None)
-        if signal is None:
-            return
-        watched = self._geometry_watched_surfaces
-        if any(ref() is surface for ref in watched):
-            return
-        signal.connect(self._reconcile_native_scene_surfaces)
-        watched.append(weakref.ref(surface))
-        # Drop refs to surfaces Qt has already destroyed.
-        self._geometry_watched_surfaces = [ref for ref in watched if ref() is not None]
-
-    def _native_window_target(
-        self,
-        surface,
-        target_id: str,
-        bus_id: BusId,
-    ) -> OutputWindowTarget:
-        # A resized surface keeps its obs_display at the old size until a fresh target
-        # is sent, which stretches the letterboxed image into the new shape. Every
-        # surface that becomes a target watches its own geometry so the reconcile
-        # re-runs; connecting here covers all of them in one place.
-        self._watch_surface_geometry(surface)
-        screen = surface.screen() or QApplication.primaryScreen()
-        origin = surface.mapToGlobal(QPoint(0, 0))
-        return OutputWindowTarget(
-            bus_id=bus_id,
-            target_id=target_id,
-            screen_id=(screen.name() or "primary") if screen is not None else "primary",
-            native_handle=surface.native_handle,
-            x=origin.x(),
-            y=origin.y(),
-            width=max(1, surface.width()),
-            height=max(1, surface.height()),
-            device_pixel_ratio=surface.devicePixelRatioF(),
-        )
-
-    def _on_projection_state_changed_for_native(self) -> None:
-        self._reconcile_native_scene_surfaces()
+    def _sync_background_song_media_mute(self) -> None:
+        # Audio and video share the video transport state. Keep the mute through
+        # pause, buffering, and playlist handoffs until that session is replaced.
+        self._background_song_service.set_media_muted(self.projection_session.state_type == "video")
 
     def _on_engine_media_event(self, event: object) -> None:
         # Runs on the engine's event thread; on_engine_media_state only emits
@@ -1139,115 +1238,18 @@ class MainWindow(QWidget):
         else:
             self.media_ctrl.on_engine_media_state(event.state)
 
-    def _reconcile_native_scene_surfaces(self) -> None:
-        state = self.projection_session.state
-        raw_visual = projection_presentation_type(state) in {
-            "idle",
-            "video",
-            "image",
-            "browser",
-            "timer",
-            "obs_stream",
-            "part",
-        }
-        # Native windows follow their independent scene selections. Solin Content
-        # presents foreground visuals or idle inside the selected composition.
-        native_window_routing_ready = (
-            _native_scene_routing_supported()
-            and self.scene_runtime.native_window_routing_ready
-            and not self._native_window_output_suppressed
-        )
-        native_presentation = _use_native_media_presentation(
-            native_window_routing_ready=native_window_routing_ready,
-            raw_visual=raw_visual,
-        )
-        physical_windows = tuple(self.projection_session.projection_windows)
-        targets: list[OutputWindowTarget] = []
-        raw_fallback_windows: list[object] = []
-
-        for index, window in enumerate(physical_windows):
-            set_native_active = getattr(window, "set_native_output_active", None)
-            if callable(set_native_active):
-                was_native = bool(getattr(window, "native_output_active", False))
-                set_native_active(native_presentation)
-                if was_native and not native_presentation:
-                    raw_fallback_windows.append(window)
-            if native_presentation:
-                surface = window.native_video_surface
-                targets.append(
-                    self._native_window_target(
-                        surface,
-                        f"media-window-{index}",
-                        BusId.MEDIA_WINDOWS,
-                    )
-                )
-        for window in self.projection_session.all_windows():
-            if window in physical_windows:
-                continue
-            set_native_active = getattr(window, "set_native_output_active", None)
-            if callable(set_native_active):
-                was_native = bool(getattr(window, "native_output_active", False))
-                auxiliary_native = (
-                    native_presentation
-                    and hasattr(window, "native_video_surface")
-                )
-                set_native_active(auxiliary_native)
-                if was_native and not auxiliary_native:
-                    raw_fallback_windows.append(window)
-                if auxiliary_native:
-                    targets.append(
-                        self._native_window_target(
-                            window.native_video_surface,
-                            "media-floating-preview",
-                            BusId.MEDIA_WINDOWS,
-                        )
-                    )
-
-        projection_bar = getattr(self, "proj_bar", None)
-        if projection_bar is not None:
-            operator_video_native = (
-                native_presentation
-                and projection_bar.native_video_output_requested
-                and len(targets) < MAXIMUM_OUTPUT_WINDOW_TARGETS
-            )
-            projection_bar.set_native_video_output_active(
-                operator_video_native
-            )
-            operator_video_surface = (
-                projection_bar.native_video_output_surface
-            )
-            if operator_video_native and operator_video_surface is not None:
-                targets.append(
-                    self._native_window_target(
-                        operator_video_surface,
-                        _OPERATOR_VIDEO_OUTPUT_TARGET_ID,
-                        BusId.MEDIA_WINDOWS,
-                    )
-                )
-
-        if targets:
-            self.scene_runtime.set_window_targets(tuple(targets))
-        else:
-            self.scene_runtime.set_window_targets(())
-        for window in raw_fallback_windows:
-            self._projection_targets.restore_state_to_window(window)
-
-    def _on_native_scene_engine_ready_changed(self, ready: bool) -> None:
-        if ready:
-            self._native_window_output_suppressed = False
-        self._reconcile_native_scene_surfaces()
-
-    def _on_native_scene_engine_error(self, _message: str) -> None:
-        if self.scene_runtime.last_engine_error_code != "native_window_output_failed":
-            return
-        self._native_window_output_suppressed = True
-        self._reconcile_native_scene_surfaces()
-
     def _on_idle_media_failed(self, error_code: str) -> None:
         self.notifications.error(
             scene_engine_error_summary(error_code),
             title=self.tr("Scenes"),
             dedupe_key="idle-screen-media-failed",
+        )
+
+    def _on_media_preview_unavailable(self) -> None:
+        self.notifications.error(
+            QCoreApplication.translate("_ThemedVideoPreview", "Preview unavailable"),
+            title=self.tr("Scenes"),
+            dedupe_key="player-preview-unavailable",
         )
 
     def _on_scene_output_health_changed(self, bus_id: BusId) -> None:
@@ -1346,13 +1348,6 @@ class MainWindow(QWidget):
         # its own rendered content (text/images) here.
         self._program_content.refresh()
 
-    def _raw_projection_windows(self) -> list:
-        return [
-            window
-            for window in self.projection_session.all_windows()
-            if not getattr(window, "native_output_active", False)
-        ]
-
     def _start_deferred_startup(self) -> None:
         if self._deferred_startup_started or getattr(self, "_closing", False):
             return
@@ -1369,6 +1364,8 @@ class MainWindow(QWidget):
             self.scene_runtime.start_engine()
         self._ensure_remote_control_started()
         self._timer_output_startup_timer.start(_STARTUP_SCREEN_SETTLE_MS)
+        if self._control_shortcuts is not None:
+            self._control_shortcuts.set_suspended(not self.isEnabled())
 
         from .bootstrap.startup_timeline import startup_timeline
 
@@ -1421,13 +1418,34 @@ class MainWindow(QWidget):
             # callback with RPC_E_CANTCALLOUT_ININPUTSYNCCALL.
             self._benchmark_close_requested.emit()
 
+    def _refresh_timer_hand_alert_outputs(self) -> None:
+        settings = self._remote_control_settings
+        policy = DEFAULT_TIMER_REMOTE_FEATURE_FLAGS.hand_alert_policy
+        remote = settings.enabled() and settings.timer_enabled()
+        self._timer_hand_alert.set_outputs(
+            available=(
+                self.timer_monitors.has_reserved_screen()
+                or (remote and policy is not TimerRemoteHandAlertPolicy.DISABLED)
+            ),
+        )
+
+    @Slot()
+    def _on_remote_control_settings_changed(self) -> None:
+        if getattr(self, "_closing", False):
+            return
+        self._refresh_timer_hand_alert_outputs()
+        if self._remote_control is None:
+            self._ensure_remote_control_started()
+        else:
+            self._remote_control.reconfigure()
+
     def _ensure_remote_control_started(self) -> None:
         if self._remote_control is not None or not self._remote_control_settings.enabled():
             return
         self._remote_control = self._create_remote_control()
         self._remote_control.start()
 
-    def _create_remote_control(self):
+    def _create_remote_control(self) -> RemoteControlController:
         from .controllers.remote_control_controller import (
             RemoteControlController,
             RemoteControlDependencies,
@@ -1435,6 +1453,7 @@ class MainWindow(QWidget):
         from .controllers.remote_media_thumbnail_extractor import (
             RemoteMediaThumbnailExtractor,
         )
+        from .controllers.remote_scenes_adapter import RemoteScenesDependencies
 
         extractor = RemoteMediaThumbnailExtractor(
             self._media_info_queue_factory,
@@ -1443,12 +1462,16 @@ class MainWindow(QWidget):
         self._remote_media_thumbnail_extractor = extractor
         controller = RemoteControlController(
             RemoteControlDependencies(
+                projection_playback=self._projection_playback,
                 runtime_paths=self.runtime_paths,
                 active_profile_id=self.active_profile.id,
                 active_profile_name=self.active_profile.name,
                 active_profile_locale=lambda: self.lang.current_code,
+                profile_remote_code=self.active_profile.remote_code,
+                ensure_remote_code=self._ensure_remote_code,
                 settings=self._remote_control_settings,
-                credentials=self._remote_control_credentials,
+                media_credentials=self._remote_media_credentials,
+                timer_credentials=self._remote_timer_credentials,
                 playlist_repository=self.playlist_repository,
                 meeting_tree_store=self.meeting_tree_store,
                 watched_folder_settings=self._watched_folder_settings,
@@ -1457,17 +1480,28 @@ class MainWindow(QWidget):
                 meeting_thumbnail_store=self._meeting_thumbnail_store,
                 media_thumbnail_extractor=extractor,
                 projection_session=self.projection_session,
-                projection_bar=self.proj_bar,
                 media_controller=self.media_ctrl,
                 media_projection=self._media_projection,
                 projection_stop=self._projection_stop,
-                playback_protection=self.playback_protection,
-                settings_widget=self.settings_widget,
+                timer_operations=self.timer_operations,
+                timer_feature_flags=DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
+                scenes=RemoteScenesDependencies(self.scene_runtime, self._program_recording),
             ),
             self,
         )
+        remote_settings = self.settings_widget.remote
+        remote_settings.remote_media_credentials_changed.connect(controller.media_credentials_changed)
+        remote_settings.remote_timer_credentials_changed.connect(controller.timer_credentials_changed)
+        self.settings_widget.general.watched_folder_changed.connect(
+            controller.invalidate_media_catalog
+        )
+        self._timer_hand_alert.alert_changed.connect(controller.set_timer_hand_alert)
+        controller.set_timer_hand_alert(self._timer_hand_alert.alert)
         controller.runtime_status_reported.connect(self._quick_toolbar.set_remote_control_status)
+        controller.runtime_status_reported.connect(remote_settings.set_remote_control_runtime_status)
+        remote_settings.location_name_changed.connect(controller.on_location_name_changed)
         controller.session_inventory_reported.connect(self._quick_toolbar.set_remote_sessions)
+        controller.public_viewers_reported.connect(self._quick_toolbar.set_remote_public_viewers)
         controller.session_revocation_reported.connect(
             self._quick_toolbar.set_remote_session_revocation_result
         )
@@ -1549,7 +1583,9 @@ class MainWindow(QWidget):
                 can_play=can_play,
             )
         if not prepared:
-            return MediaDestinationRequest(title=title, can_play=can_play)
+            return MediaDestinationRequest(
+                title=title, can_play=can_play, select_import_contents=kind == "jwpub",
+            )
         return MediaDestinationRequest(
             title=title,
             assets=(
@@ -1561,6 +1597,7 @@ class MainWindow(QWidget):
                 ),
             ),
             can_play=can_play,
+            select_import_contents=kind == "jwpub",
         )
 
     # ── UI Build ──────────────────────────────────────────────────────────
@@ -1617,20 +1654,8 @@ class MainWindow(QWidget):
         self._ui_preparation.completed.connect(self._on_ui_preparation_completed)
         self.right_col = resources.right_col
         self.proj_bar = resources.projection_bar
-        self.proj_bar.video_output_target_changed.connect(
-            self._reconcile_native_scene_surfaces
-        )
-        self.scene_runtime.engine_ready_changed.connect(
-            self._on_native_scene_engine_ready_changed
-        )
-        self.scene_runtime.operational_state_changed.connect(
-            self._reconcile_native_scene_surfaces
-        )
-        self.scene_runtime.engine_error.connect(self._on_native_scene_engine_error)
-        self.scene_runtime.desired_scenes_changed.connect(
-            self._on_scene_desired_changed_for_egress
-        )
-        self._reconcile_native_scene_surfaces()
+        self.scene_runtime.media_preview_unavailable.connect(self._on_media_preview_unavailable)
+        self._output_surfaces.start(self.proj_bar, self._projection_targets.restore_state_to_window)
         self.library_widget = resources.library_widget
         self.settings_widget = resources.settings_widget
         self.settings_widget.about.update_channel_changed.connect(self._request_update_check)
@@ -1782,6 +1807,8 @@ class MainWindow(QWidget):
             style.unpolish(widget)
             style.polish(widget)
             widget.update()
+        if getattr(self, "_remote_control", None) is not None:
+            self._remote_control.on_theme_changed()
         self.update()
 
     # Signal emitted when user wants to return to profile selector.
@@ -1790,8 +1817,7 @@ class MainWindow(QWidget):
     # ── Projection ────────────────────────────────────────────────────────
 
     def _current_yearly_projection_text(self) -> tuple[str, str, str]:
-        quote, reference = self.settings_widget.general.get_yearly_text()
-        return quote, reference, self.settings_widget.general.media_api_code
+        return self.settings_widget.general.projected_yeartext
 
     def _notify_playback_protection_blocked(self) -> None:
         self.notifications.warning(
@@ -1810,16 +1836,6 @@ class MainWindow(QWidget):
     def _edit_view_is_temp(self) -> bool:
         return self._media_projection.edit_view_is_temp()
 
-    def _project_video_core(
-        self, url: str, title: str, keep_expanded: bool = False, is_audio: bool = False
-    ):
-        self._media_projection.project_video_core(
-            url,
-            title,
-            keep_expanded=keep_expanded,
-            is_audio=is_audio,
-        )
-
     def _stop_projection(self):
         self._projection_stop.stop_projection()
 
@@ -1833,13 +1849,14 @@ class MainWindow(QWidget):
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.LanguageChange:
             self.retranslateUi()
+        elif event.type() == QEvent.Type.EnabledChange and getattr(self, "_deferred_startup_started", False):
+            control_shortcuts = getattr(self, "_control_shortcuts", None)
+            if control_shortcuts is not None:
+                control_shortcuts.set_suspended(not self.isEnabled())
         super().changeEvent(event)
 
     def retranslateUi(self) -> None:
         self._language_controller.retranslate_ui()
-
-    def _all_windows(self) -> list:
-        return self.projection_session.all_windows()
 
     # ── IPC — single instance ─────────────────────────────────────────────
 
@@ -1848,30 +1865,8 @@ class MainWindow(QWidget):
 
     # ── Open-with / Drag-to-exe ───────────────────────────────────────────
 
-    def open_media_files(self, paths: list):
-        self._open_media_controller.open_media_files(paths)
-
-    def _import_native_playlists_from_shell(
-        self,
-        paths: list[str],
-        open_after: bool,
-    ) -> None:
-        self._navigation.switch_page(int(MainPage.PLAYLISTS))
-        self.playlist_widget.import_native_playlists(paths, open_after=open_after)
-
-    def _project_media_at_index(
-        self,
-        playlist: list,
-        index: int = 0,
-        keep_expanded: bool = False,
-        playback_order: str | None = None,
-    ):
-        self._media_projection.project_media_at_index(
-            playlist,
-            index=index,
-            keep_expanded=keep_expanded,
-            playback_order=playback_order,
-        )
+    def open_media_files(self, paths: list[str]) -> None:
+        self._open_media.open_media_files(paths)
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -1895,8 +1890,77 @@ class MainWindow(QWidget):
             except Exception:  # noqa: BLE001 - shutdown must continue
                 log.warning("hosted meeting shutdown failed", exc_info=True)
 
+        self._close_projection_outputs()
+        self._shutdown_control_shortcuts()
+        self._close_media_destinations()
         if self._shutdown_controller is not None:
             self._shutdown_controller.shutdown()
+        release_asset = getattr(self, "_release_projection_asset", None)
+        if release_asset is not None:
+            release_asset()
+
+    def _close_projection_outputs(self) -> None:
+        self._partial_cleanup_method(
+            "media countdown", getattr(self, "_timer_projection_controller", None), "shutdown",
+        )
+        self._partial_cleanup_method(
+            "output surfaces", getattr(self, "_output_surfaces", None), "close",
+        )
+
+    def _shutdown_control_shortcuts(self) -> None:
+        self._partial_cleanup_method(
+            "control shortcuts", getattr(self, "_control_shortcuts", None), "shutdown",
+        )
+
+    def _setup_control_shortcuts(self) -> None:
+        self._control_shortcuts = None
+        if self._control_shortcut_settings is None:
+            return
+        from .controllers.control_shortcut_controller import (
+            ControlActionExecutor,
+            ControlActionTargets,
+            ControlShortcutController,
+        )
+        from .controllers.gamepad_input import create_gamepad_reader
+
+        executor = ControlActionExecutor(
+            ControlActionTargets(
+                projection_session=self.projection_session,
+                projection_playback=self._projection_playback,
+                media_projection=self._media_projection,
+                projection_stop=self._projection_stop,
+                projection_screens=self._projection_targets,
+                timer_operations=self.timer_operations,
+                has_visible_timer_schedule=self.timer_bridge.has_visible_schedule,
+                scene_runtime=self.scene_runtime,
+            )
+        )
+        integrations = self.settings_widget.integrations
+        gamepad = create_gamepad_reader(self)
+        controller = ControlShortcutController(
+            self._control_shortcut_settings,
+            executor.execute,
+            self,
+            self,
+            capture_gamepad=integrations.capture_controller_button,
+            gamepad=gamepad,
+            action_available=executor.action_available,
+        )
+        self._control_shortcuts = controller
+        controller.set_suspended(True)
+
+        def publish_scenes(*_args) -> None:
+            integrations.set_control_scenes(
+                self.scene_runtime.workspace.catalog.active_collection_id,
+                [(scene.id, scene.name) for scene in self.scene_runtime.document.scenes],
+            )
+
+        controller.status_changed.connect(integrations.set_control_shortcut_status)
+        integrations.bind_control_shortcut_runtime(controller.refresh, gamepad_available=gamepad is not None)
+        integrations.shortcut_recording_changed.connect(controller.set_keyboard_recording)
+        integrations.control_editor_open_changed.connect(controller.set_controller_editor_open)
+        self.scene_runtime.document_changed.connect(publish_scenes)
+        publish_scenes()
 
     def commit_construction(self) -> None:
         if self._construction_finalized:
@@ -1910,7 +1974,30 @@ class MainWindow(QWidget):
         self._construction_cleanup.close()
         self._construction_finalized = True
 
+    def _close_media_destinations(self) -> None:
+        presenter = getattr(self, "_media_destinations", None)
+        if presenter is not None:
+            presenter.close()
+        self._partial_cleanup_method(
+            "meeting destination sessions",
+            getattr(self, "_meeting_destinations", None),
+            "close",
+        )
+        destinations = getattr(self, "_saved_playlist_destinations", None)
+        if destinations is not None:
+            self._partial_cleanup_call(
+                "saved playlist destinations",
+                destinations.close,
+                self.media_tree_runtime.snapshots.flush_pending,
+            )
+
     def _abort_partial_resources(self) -> None:
+        self._close_projection_outputs()
+        self._shutdown_control_shortcuts()
+        self._close_media_destinations()
+        release_asset = getattr(self, "_release_projection_asset", None)
+        if release_asset is not None:
+            self._partial_cleanup_call("publication projection lease", release_asset)
         shutdown_controller = getattr(self, "_shutdown_controller", None)
         if shutdown_controller is not None:
             self._partial_cleanup_call(
@@ -1988,6 +2075,11 @@ class MainWindow(QWidget):
                 getattr(self, attribute, None),
                 "cleanup",
             )
+        self._partial_cleanup_method(
+            "meeting destination service",
+            getattr(self, "_meeting_destinations", None),
+            "shutdown",
+        )
         lazy_pages = getattr(self, "_lazy_pages", None)
         self._partial_cleanup_method("lazy browser", lazy_pages, "cleanup_browser")
 
@@ -2071,6 +2163,11 @@ class MainWindow(QWidget):
             getattr(self, "_ipc_controller", None),
             "close",
         )
+        self._partial_cleanup_method(
+            "file-open workflow",
+            getattr(self, "_open_media", None),
+            "close",
+        )
 
     @staticmethod
     def _partial_cleanup_method(
@@ -2109,13 +2206,31 @@ class MainWindow(QWidget):
         self.shutdown()
         super().closeEvent(event)
 
+    def can_leave_profile(self) -> bool:
+        """Recheck volatile transition guards without reopening editor dialogs."""
+        return not getattr(self, "_closing", False) and not self._program_recording.busy
+
+    def notify_profile_transition_failed(self) -> None:
+        self.notifications.error(
+            self.tr("Could not switch profiles. Please try again."),
+            dedupe_key="profile-transition-failed",
+        )
+
     def confirm_close(self) -> bool:
-        if self._program_recording.busy:
-            self.notifications.warning(
-                self.tr("Stop recording before closing Solin."),
-                dedupe_key="program-recording-blocks-close",
-            )
-            return False
-        widget = getattr(self, "talk_theme_widget", None)
-        callback = getattr(widget, "confirm_close", None)
-        return bool(callback()) if callable(callback) else True
+        recording = self._program_recording
+        if not recording.busy or recording.state.waiting_for_microphone_access:
+            widget = getattr(self, "talk_theme_widget", None)
+            callback = getattr(widget, "confirm_close", None)
+            if callable(callback) and not callback():
+                return False
+            # The editor can run a nested event loop while authorization is pending.
+            if not recording.busy:
+                return True
+            if recording.state.waiting_for_microphone_access:
+                recording.stop()
+                return True
+        self.notifications.warning(
+            self.tr("Stop recording before closing Solin."),
+            dedupe_key="program-recording-blocks-close",
+        )
+        return False

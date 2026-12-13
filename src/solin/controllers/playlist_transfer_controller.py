@@ -19,6 +19,7 @@ from PySide6.QtCore import (
 
 from solin.core.foundation.thread_workers import CancellationFlag
 from solin.core.playlists.native_types import NativePlaylistTransferCancelled
+from solin.core.playlists.saved import PlaylistRollbackUnconfirmed
 from solin.ui.dialogs.playlist_transfer import PlaylistTransferDialog
 
 log = logging.getLogger(__name__)
@@ -26,6 +27,11 @@ log = logging.getLogger(__name__)
 _TR_CONTEXT = "PlaylistTransfer"
 _CANCELLED_SOURCE = QT_TRANSLATE_NOOP("PlaylistTransfer", "Operation cancelled")
 _PROCESSING_SOURCE = QT_TRANSLATE_NOOP("PlaylistTransfer", "Processing…")
+_ROLLBACK_FAILED_SOURCE = QT_TRANSLATE_NOOP(
+    "PlaylistTransfer",
+    "Could not save the playlist file.\n{save_error}\n\n"
+    "Could not restore the previous playlist file.\n{rollback_error}",
+)
 
 
 def _tr(text: str) -> str:
@@ -189,7 +195,14 @@ class PlaylistTransferController(QObject):
             job.completed(result)
         except Exception as exc:  # noqa: BLE001 - UI commit boundary
             log.exception("Playlist transfer commit failed")
-            self._dialog.show_error(str(exc) or type(exc).__name__)
+            if isinstance(exc, PlaylistRollbackUnconfirmed):
+                detail = _tr(_ROLLBACK_FAILED_SOURCE).format(
+                    save_error=str(exc.write_error) or type(exc.write_error).__name__,
+                    rollback_error=str(exc.rollback_error) or type(exc.rollback_error).__name__,
+                )
+            else:
+                detail = str(exc) or type(exc).__name__
+            self._dialog.show_error(detail)
             self._start_next_after_finish = False
             self._queue.clear()
             self._queued_keys.clear()

@@ -1,11 +1,16 @@
 #include "extractor.hpp"
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <new>
+#include <thread>
 #include <vector>
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace {
@@ -28,8 +33,22 @@ bool write_output(std::string_view header, const solin::media::Image* image = nu
 int run(const std::vector<std::string>& arguments) {
     using namespace solin::media;
     try {
-        Deadline deadline;
         const auto options = parse_options(arguments);
+        if (options.parent_pipe) {
+            // The parent owns the write end. Even forced termination closes it.
+            std::thread([] {
+                char byte{};
+#ifdef _WIN32
+                DWORD received{};
+                ReadFile(GetStdHandle(STD_INPUT_HANDLE), &byte, 1, &received, nullptr);
+#else
+                while (::read(STDIN_FILENO, &byte, 1) < 0 && errno == EINTR) {}
+#endif
+                std::_Exit(EXIT_FAILURE);
+            }).detach();
+        }
+        Deadline deadline(Deadline::Clock::now(),
+                          std::chrono::seconds(options.terminal_silence ? 2 : 35));
         FFmpeg api(runtime_directory());
         deadline.check();
         if (options.version)

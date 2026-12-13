@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import random
 import uuid
 from dataclasses import dataclass, field
 from collections.abc import Callable
@@ -11,6 +10,7 @@ from PySide6.QtCore import QEvent, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QMessageBox, QVBoxLayout, QWidget
 
+from solin.core.foundation.constants import ORDER_NEXT, ORDER_RANDOM
 from solin.core.foundation.exception_logging import log_ignored_exception
 from solin.core.foundation.qt_threads import stop_owned_qthread
 from solin.core.i18n.manager import LanguageManager
@@ -65,7 +65,7 @@ class _CatalogState:
 class LibraryWidget(QWidget):
     """One production UI for JW catalogs and locally downloaded media."""
 
-    project_media_signal = Signal(str, str, str, object, str)
+    project_queue_requested = Signal(str, list, object, str)
     play_cached_media_signal = Signal(str, str, str, str)
 
     def __init__(
@@ -514,64 +514,36 @@ class LibraryWidget(QWidget):
         section = self._active_section
         if section not in _CATALOG_SECTIONS:
             return
-        url = str(item.get("url", ""))
-        if not url:
+        if not item.get("url"):
             return
-        title = self._display_title(section, item)
         playlist = self._rotated_playlist(section, item)
-        self.project_media_signal.emit(section, url, title, playlist, "")
+        self.project_queue_requested.emit(section, playlist, 0, "")
 
     def _play_all(self) -> None:
-        section = self._active_section
-        if section not in _CATALOG_SECTIONS:
-            return
-        ordered = self._ordered_items(section)
-        if not ordered:
-            return
-        playlist = [
-            {"url": item["url"], "title": self._display_title(section, item)}
-            for item in ordered
-            if item.get("url")
-        ]
-        if not playlist:
-            return
-        self.project_media_signal.emit(
-            section, playlist[0]["url"], playlist[0]["title"], playlist, "next"
-        )
+        self._play_catalog_queue(0, ORDER_NEXT)
 
     def _play_shuffle(self) -> None:
+        self._play_catalog_queue(None, ORDER_RANDOM)
+
+    def _play_catalog_queue(self, start_index: int | None, order: str) -> None:
         section = self._active_section
         if section not in _CATALOG_SECTIONS:
             return
-        ordered = self._ordered_items(section)
-        if not ordered:
-            return
-        start_index = random.randrange(len(ordered))
-        rotated = ordered[start_index:] + ordered[:start_index]
-        playlist = [
-            {"url": item["url"], "title": self._display_title(section, item)}
-            for item in rotated
-            if item.get("url")
-        ]
+        playlist = self._playlist_entries(section, self._ordered_items(section))
         if playlist:
-            self.project_media_signal.emit(
-                section,
-                playlist[0]["url"],
-                playlist[0]["title"],
-                playlist,
-                "random",
-            )
+            self.project_queue_requested.emit(section, playlist, start_index, order)
 
     def _rotated_playlist(self, section: str, start_item: dict) -> list[dict]:
         ordered = self._ordered_items(section)
-        try:
-            start_index = next(index for index, item in enumerate(ordered) if item is start_item)
-        except StopIteration:
-            start_index = 0
-        rotated = ordered[start_index:] + ordered[:start_index]
+        for index, item in enumerate(ordered):
+            if item is start_item:
+                return self._playlist_entries(section, ordered[index:] + ordered[:index])
+        return self._playlist_entries(section, [start_item])
+
+    def _playlist_entries(self, section: str, items: list[dict]) -> list[dict]:
         return [
             {"url": item["url"], "title": self._display_title(section, item)}
-            for item in rotated
+            for item in items
             if item.get("url")
         ]
 

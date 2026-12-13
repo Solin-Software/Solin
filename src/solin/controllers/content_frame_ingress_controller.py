@@ -4,32 +4,24 @@ import logging
 import threading
 import time
 from collections.abc import Buffer, Callable
-from dataclasses import dataclass
 from typing import Protocol, cast
 
 from PySide6.QtCore import (
     QObject,
-    QRectF,
     QSize,
     QThread,
     Qt,
     Signal,
     Slot,
 )
-from PySide6.QtGui import QImage, QPainter, QPixmap
+from PySide6.QtGui import QImage, QPixmap
 
+from solin.core.scenes.content_frame_channel import ContentImageFraming
 from solin.core.scenes.engine import FrameChannelDescriptor
 from solin.core.scenes.content_frame_publisher import SharedMemoryContentPublisher
 from solin.core.projection.image_framing import (
     ImageTransform,
     normalize_image_transform,
-)
-from solin.core.projection.image_framing import (
-    IDENTITY_IMAGE_TRANSFORM,
-    is_identity_image_transform,
-)
-from solin.core.projection.transform_animation import (
-    ProjectionTransformAnimation,
 )
 
 
@@ -38,17 +30,6 @@ _DEFAULT_MAXIMUM_FPS = 30
 _DEFAULT_CANVAS_WIDTH = 1920
 _DEFAULT_CANVAS_HEIGHT = 1080
 _SHUTDOWN_BUDGET_SECONDS = 0.5
-# Redraw rate while a zoom/pan is in flight; the sidecar polls at 1/60.
-_ANIMATION_INTERVAL = 1.0 / 60.0
-
-
-@dataclass(frozen=True, slots=True)
-class _ImageTransformRequest:
-    transform: ImageTransform | None
-    media_epoch: int
-    canvas_width: int
-    canvas_height: int
-    animate: bool
 
 
 class _StaleContentFrameError(RuntimeError):
@@ -69,6 +50,8 @@ class _FramePublisher(Protocol):
     ) -> int: ...
 
     def close(self) -> None: ...
+
+    def set_image_framing(self, framing: ContentImageFraming) -> None: ...
 
 
 class ContentFrameIngressController(QObject):
@@ -117,13 +100,10 @@ class ContentFrameIngressController(QObject):
             Qt.ConnectionType.QueuedConnection,
         )
         self._pending_frame: tuple[QImage, int] | None = None
-        self._pending_image_transform: _ImageTransformRequest | None = None
-        # Worker-thread only: interpolates zoom/pan so a reframe glides.
-        self._animation = ProjectionTransformAnimation()
-        self._animation_media_epoch = 0
+        self._pending_image_transform: ContentImageFraming | None = None
         self._retained_frame: tuple[QImage, int] | None = None
         self._media_epoch = 0
-        self._image_transform = _ImageTransformRequest(
+        self._image_transform = ContentImageFraming(
             transform=None,
             media_epoch=0,
             canvas_width=canvas_width,
@@ -186,13 +166,13 @@ class ContentFrameIngressController(QObject):
                 self._pending_frame = None
             if self._retained_frame is not None and self._retained_frame[1] < media_epoch:
                 self._retained_frame = None
-            if (
-                self._pending_image_transform is not None
-                and self._pending_image_transform.media_epoch < media_epoch
-            ):
-                self._pending_image_transform = None
-            if self._image_transform.media_epoch == media_epoch:
-                self._pending_image_transform = self._image_transform
+            self._pending_image_transform = (
+                self._image_transform
+                if self._image_transform.media_epoch == media_epoch
+                else ContentImageFraming(
+                    media_epoch, self._canvas_size.width(), self._canvas_size.height(), None, False,
+                )
+            )
             self._condition.notify_all()
 
     def set_image_transform(
@@ -219,7 +199,7 @@ class ContentFrameIngressController(QObject):
             or not 1 <= canvas_height <= self._canvas_size.height()
         ):
             raise ValueError("Content transform canvas exceeds the ingress capacity")
-        request = _ImageTransformRequest(
+        request = ContentImageFraming(
             transform=(normalize_image_transform(transform) if transform is not None else None),
             media_epoch=media_epoch,
             canvas_width=canvas_width,
@@ -233,8 +213,9 @@ class ContentFrameIngressController(QObject):
             ):
                 return
             self._image_transform = request
-            self._pending_image_transform = request
-            self._condition.notify_all()
+            if media_epoch == self._media_epoch:
+                self._pending_image_transform = request
+                self._condition.notify_all()
 
     def submit_frame(self, frame: object) -> None:
         owned_frame = _owned_frame(frame)
@@ -268,37 +249,27 @@ class ContentFrameIngressController(QObject):
         try:
             while True:
                 with self._condition:
-                    if self._animation_media_epoch != self._media_epoch:
-                        self._animation.reset()
                     while (
                         not self._closed
                         and self._pending_frame is None
                         and self._pending_image_transform is None
-                        and not (self._enabled and self._animation.is_active)
                     ):
                         self._condition.wait()
                     if self._closed:
                         return
                     remaining = next_publish_at - time.monotonic()
-                    if remaining > 0:
+                    if remaining > 0 and self._pending_image_transform is None:
                         self._condition.wait(timeout=remaining)
                         continue
-                    pending = self._pending_frame
-                    self._pending_frame = None
+                    pending = None
+                    if remaining <= 0:
+                        pending, self._pending_frame = self._pending_frame, None
                     pending_image_transform = self._pending_image_transform
                     self._pending_image_transform = None
                 publish_started_at = time.monotonic()
                 if pending_image_transform is not None:
                     try:
-                        applied = self._apply_image_transform(pending_image_transform)
-                        if applied and pending is None:
-                            with self._condition:
-                                retained = self._retained_frame
-                                if (
-                                    self._enabled and retained is not None
-                                    and retained[1] == self._media_epoch
-                                ):
-                                    pending = retained
+                        self._publish_image_transform(pending_image_transform)
                     except Exception:  # noqa: BLE001 - shared-memory transport boundary
                         log.warning("Could not prepare the content image transform", exc_info=True)
                         self._reset_publisher()
@@ -325,21 +296,6 @@ class ContentFrameIngressController(QObject):
                         log.warning("Could not publish a content frame", exc_info=True)
                         self._reset_publisher()
                         self.descriptor_changed.emit(None)
-                if self._animation.is_active:
-                    # A framed still has no next frame of its own: redraw the
-                    # retained one so the move is animated rather than a jump.
-                    with self._condition:
-                        retained = self._retained_frame
-                        if (
-                            not self._closed
-                            and self._enabled
-                            and retained is not None
-                            and self._pending_frame is None
-                        ):
-                            self._pending_frame = retained
-                            self._condition.notify()
-                    next_publish_at = publish_started_at + _ANIMATION_INTERVAL
-                else:
                     next_publish_at = publish_started_at + self._minimum_interval
         finally:
             self._reset_publisher()
@@ -350,17 +306,12 @@ class ContentFrameIngressController(QObject):
             return
         with self._condition:
             self._require_current_frame(media_epoch)
-            framing = (
-                self._animation.sample()
-                if self._animation_media_epoch == media_epoch
-                else IDENTITY_IMAGE_TRANSFORM
-            )
-        if not is_identity_image_transform(framing):
-            # Bake the operator's zoom/pan into the frame. Only when it is actually
-            # framed: with no transform the raw image is published as before and the
-            # scene item letterboxes it, which is one less copy per frame.
-            image = _framed_for_canvas(image, framing, self._canvas_size)
-        bgra = _prepare_bgra_for_capacity(image, self._canvas_size)
+            request = self._image_transform
+        framing = request if request.media_epoch == media_epoch and request.transform is not None else None
+        bgra = (
+            image.convertToFormat(QImage.Format.Format_ARGB32)
+            if framing is not None else _prepare_bgra_for_capacity(image, self._canvas_size)
+        )
         with self._condition:
             self._require_current_frame(media_epoch)
         pixels = _packed_bgra(bgra)
@@ -376,6 +327,8 @@ class ContentFrameIngressController(QObject):
                     descriptor = publisher.descriptor
                 with self._condition:
                     self._require_current_frame(media_epoch)
+                if framing is not None:
+                    publisher.set_image_framing(framing)
                 publisher.publish(
                     pixels, frame_width=bgra.width(), frame_height=bgra.height(),
                     media_epoch=media_epoch,
@@ -392,30 +345,27 @@ class ContentFrameIngressController(QObject):
         if self._closed or not self._enabled or media_epoch != self._media_epoch:
             raise _StaleContentFrameError
 
-    def _apply_image_transform(self, request: _ImageTransformRequest) -> bool:
+    def _publish_image_transform(self, request: ContentImageFraming) -> None:
         with self._condition:
             if (
                 self._closed or request.media_epoch != self._media_epoch
-                or request != self._image_transform
+                or self._image_transform.media_epoch == request.media_epoch and request != self._image_transform
             ):
-                return False
-            if self._animation_media_epoch != request.media_epoch:
-                self._animation.reset()
-            self._animation.set_target(
-                request.transform or IDENTITY_IMAGE_TRANSFORM, animate=request.animate,
-            )
-            self._animation_media_epoch = request.media_epoch
+                return
         descriptor: FrameChannelDescriptor | None = None
         with self._publisher_lock:
-            if self._publisher is None:
+            publisher = self._publisher
+            if publisher is None:
+                if request.transform is None:
+                    return
                 publisher = self._create_publisher()
                 if publisher is None:
-                    return True
+                    return
                 self._publisher = publisher
                 descriptor = publisher.descriptor
+            publisher.set_image_framing(request)
         if descriptor is not None:
             self._request_descriptor_change(descriptor)
-        return True
 
     def _request_descriptor_change(
         self,
@@ -480,42 +430,6 @@ def _packed_bgra(image: QImage) -> memoryview | bytearray:
             source_start : source_start + width_bytes
         ]
     return packed
-
-
-def _framed_for_canvas(
-    image: QImage,
-    transform: ImageTransform,
-    canvas: QSize,
-) -> QImage:
-    """Draw ``image`` into a canvas-sized frame at ``transform``'s zoom and pan.
-
-    The maths mirrors the operator's own preview so the two agree: fit the image to
-    the canvas, scale by zoom about the centre, then offset by a pan expressed as a
-    fraction of the canvas.
-    """
-    width = max(1, image.width())
-    height = max(1, image.height())
-    canvas_width = max(1, canvas.width())
-    canvas_height = max(1, canvas.height())
-    base_scale = min(canvas_width / width, canvas_height / height)
-    scale = base_scale * max(0.0, float(transform.zoom))
-    drawn_width = width * scale
-    drawn_height = height * scale
-    left = (canvas_width - drawn_width) / 2.0 + transform.norm_x * canvas_width
-    top = (canvas_height - drawn_height) / 2.0 + transform.norm_y * canvas_height
-
-    target = QImage(canvas_width, canvas_height, QImage.Format.Format_ARGB32)
-    target.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(target)
-    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-    painter.setClipRect(QRectF(0, 0, canvas_width, canvas_height))
-    painter.drawImage(
-        QRectF(left, top, drawn_width, drawn_height),
-        image,
-        QRectF(0, 0, width, height),
-    )
-    painter.end()
-    return target
 
 
 def _prepare_bgra_for_capacity(image: QImage, capacity: QSize) -> QImage:

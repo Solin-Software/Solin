@@ -7,6 +7,7 @@ from PySide6.QtCore import QEvent, QObject, QUrl
 from PySide6.QtQuickWidgets import QQuickWidget
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from solin.core.remote_control.urls import RemoteProfileRoutes
 from solin.styles import icons
 from solin.styles.theme import PALETTE
 from solin.ui.qml.host import apply_qml_theme, configure_qml_host
@@ -28,11 +29,13 @@ class SettingsWidget(QWidget):
         auto_share_settings, auto_key_settings, media_settings,
         playback_protection, meeting_schedule_settings, watched_folder_settings,
         yeartext_settings, background_song_settings, remote_control_settings,
-        remote_control_credentials, qr_generation_session_factory,
+        remote_media_credentials, remote_timer_credentials, qr_generation_session_factory,
+        remote_profile_routes: RemoteProfileRoutes | None,
         yeartext_service_factory, congregation_lookup_factory,
         auto_share_accessibility_trusted,
         about_settings_factory: Callable[[QObject], AboutSettings],
         hosted_meeting_settings=None,
+        control_shortcut_settings=None,
         defer_build=False, parent=None,
     ):
         super().__init__(parent)
@@ -54,11 +57,12 @@ class SettingsWidget(QWidget):
             zoom_settings=zoom_settings, auto_share_settings=auto_share_settings,
             auto_key_settings=auto_key_settings,
             auto_share_accessibility_trusted=auto_share_accessibility_trusted,
-            target_picker_factory=ScreenPickerOverlay, parent=self,
+            target_picker_factory=ScreenPickerOverlay,
+            control_shortcut_settings=control_shortcut_settings, parent=self,
         )
         self.remote = RemoteSettings(
-            remote_control_settings, remote_control_credentials,
-            qr_generation_session_factory, dialog_parent=self, parent=self,
+            remote_control_settings, remote_media_credentials, remote_timer_credentials,
+            qr_generation_session_factory, dialog_parent=self, parent=self, routes=remote_profile_routes,
         )
         if hosted_meeting_settings is None:
             from solin.core.foundation.settings_store import SettingsStore

@@ -8,24 +8,32 @@ the full handshake end-to-end.
 
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import io
 import os
 import sys
-import tempfile
 import threading
 import time
 import types
+import weakref
 from dataclasses import replace
+from concurrent.futures import Future
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
-from solin.core.scenes.engine import FrameEgressReadyEvent, SceneEngineStatus, SceneSourcePreview
+from solin.core.scenes.engine import (
+    FrameEgressReadyEvent, MediaPreviewUnavailableEvent, SceneEngineStatus,
+    SceneSourcePreview, WindowTargetLostEvent,
+)
 from solin.core.scenes.recording import (
     AudioDeviceSelection,
     AudioSelectionMode,
     ProgramRecordingStatus,
 )
+from solin.core.scenes.idle import IdleScreenState
 from solin.core.scenes.ipc_protocol import (
     PROTOCOL_VERSION,
     SceneIpcEnvelope,
@@ -44,10 +52,12 @@ from solin.core.scenes.libobs_sidecar import (
 )
 from solin.core.scenes.media_control import (
     ContentSourceKind,
+    MediaControlAction,
     MediaPlaybackState,
 )
 from solin.core.scenes.process_engine import (
     SceneEngineProcessConfig,
+    SceneEngineProcessError,
     SceneEngineCommandRejectedError,
     SubprocessSceneEngine,
     _ack_from_envelope,
@@ -59,23 +69,21 @@ from solin.core.scenes.process_engine import (
     _heartbeat_from_envelope,
     _local_camera_discovery_from_envelope,
     _media_playback_event_from_envelope,
-    _media_video_ready_from_envelope,
+    _media_presentation_event_from_envelope,
     _program_recording_event_from_envelope,
 )
+from tests._paths import REPO_ROOT
 
 _SIDECAR_MODULE = "solin.core.scenes.libobs_sidecar"
+_RECORDING_MP4 = (REPO_ROOT / "tests/fixtures/media_extract/video.mp4").read_bytes()
 
 
-# The engine only accepts an absolute .mp4 recording path (see recording.py's
-# ProgramRecordingNativeState). A POSIX literal is not absolute on Windows —
-# Path("/tmp/x.mp4").is_absolute() is False there — so build the fixtures from the
-# platform's temp directory instead, which is absolute on every host.
-_RECORDING_DIR = Path(tempfile.gettempdir())
+@pytest.fixture
+def recording_path(tmp_path):
+    def for_name(name: str) -> str:
+        return str(tmp_path / name)
 
-
-def _recording_path(name: str) -> str:
-    """An absolute, platform-valid .mp4 path for recording fixtures."""
-    return str(_RECORDING_DIR / name)
+    return for_name
 
 
 def _request(
@@ -86,6 +94,9 @@ def _request(
     sequence: int = 0,
     document_revision: int = 0,
 ) -> SceneIpcEnvelope:
+    payload = payload or {}
+    if message_type == "open_media":
+        payload = {"source_id": uuid4().hex, **payload}
     return SceneIpcEnvelope(
         message_type=message_type,
         request_id=request_id,
@@ -94,7 +105,7 @@ def _request(
         sequence=sequence,
         document_revision=document_revision,
         deadline_monotonic_ms=int(time.monotonic() * 1000) + 60_000,
-        payload=payload or {},
+        payload=payload,
     )
 
 
@@ -387,6 +398,20 @@ class _FakeColorSource:
     def update(self, settings: dict) -> None:
         self.settings = dict(settings)
 
+    def get_properties(self):
+        source = self
+
+        class Properties:
+            @staticmethod
+            def get(name):
+                value = source.settings.get(name)
+                return types.SimpleNamespace(description=value) if value is not None else None
+
+            def release(self):
+                pass
+
+        return Properties()
+
     def release(self) -> None:
         self.released += 1
 
@@ -421,7 +446,7 @@ class _FakeMediaSource:
 
     def media_restart(self) -> None:
         self.restarts += 1
-        self.media_time = 0
+        self.media_time = self.settings.get("start_offset_ms", 0)
         self._state = 1
 
     @property
@@ -436,6 +461,7 @@ class _FakeMediaSource:
         self.settings.update(settings)
         if self.readiness is not None and (settings.get("local_file") or settings.get("input")):
             # Model the decoder's successful first native upload explicitly.
+            self.media_time = self.settings.get("start_offset_ms", 0)
             self.readiness.ready = True
             self._state = 1  # The native input update starts playback.
 
@@ -480,6 +506,7 @@ class _FakeEncoder:
         # virtual camera outputs.
         self.attach_global = attach_global
         self.mixer_idx: int | None = None  # audio encoders only: the mix track encoded
+        self.scaled_size: tuple[int, int] | None = None
         self.released = 0
 
     def release(self) -> None:
@@ -501,6 +528,8 @@ class _FakeOutput:
         self.failing_encoders: set[str] = set()
         self.active = False
         self.total_frames = 0
+        self.stop_code = 0
+        self.on_stop = None
 
     def set_media(self, video, audio) -> None:
         self.media = (video, audio)
@@ -523,7 +552,16 @@ class _FakeOutput:
 
     def stop(self, *args, **kwargs) -> None:
         self.stopped += 1
+        if self.kind in {"mp4_output", "ffmpeg_muxer"}:
+            path = Path(self.settings["path"])
+            if not path.exists():
+                path.write_bytes(_RECORDING_MP4)
+        self.finish(self.stop_code)
+
+    def finish(self, code) -> None:
         self.active = False
+        if self.on_stop is not None:
+            self.on_stop(code)
 
     def release(self) -> None:
         self.released += 1
@@ -610,11 +648,12 @@ class _CompositingRuntime:
         self.fail_encoder_kinds: set[str] = set()
         self.failing_video_encoders: set[str] = set()
         self.source_types = [
-            "color_source_v3", "ffmpeg_source", "solin_frame_source",
+            "color_source_v3", "ffmpeg_source", "solin_media_source", "solin_frame_source",
             "pulse_input_capture", "pulse_output_capture",
         ]
         # Failure-injection hooks for the audio-mixer tests.
         self.fail_source_kinds: set[str] = set()  # Source.create -> None for these
+        self.macos_capture_error = ""
         self.enum_source_types_raises = False     # enum_source_types() raises
         self.fail_set_channel_once = False         # next set_channel_source raises
         # device_id property items per capture kind: (display_name, device_id).
@@ -647,10 +686,12 @@ class _CompositingRuntime:
             def create(kind: str, name: str, settings: dict):
                 if kind in runtime.fail_source_kinds:
                     return None  # simulate a plugin refusing the device
-                if kind == "ffmpeg_source":
+                if kind == "solin_media_source":
                     source = _FakeMediaSource(kind, name, settings)
                 else:
                     source = _FakeColorSource(kind, name, settings)
+                    if kind == "solin_macos_output_capture":
+                        source.settings["solin_capture_error"] = runtime.macos_capture_error
                 runtime.sources.append(source)
                 return source
 
@@ -761,11 +802,11 @@ class _CompositingRuntime:
 
     # shared camera source (runtime-owned)
     def camera_source(self, device_id: str, name: str = "", *,
-                      pixel_format: str = "", width: int = 0, height: int = 0,
+                      pixel_format: str = "", native_format: str = "", width: int = 0, height: int = 0,
                       fps_numerator: int = 0, fps_denominator: int = 1,
                       media_type: str = ""):
         self.camera_sources.append((device_id, name))
-        self.camera_modes.append(dict(pixel_format=pixel_format, width=width, height=height,
+        self.camera_modes.append(dict(pixel_format=pixel_format, native_format=native_format, width=width, height=height,
                                       fps_numerator=fps_numerator, fps_denominator=fps_denominator,
                                       media_type=media_type))
         return types.SimpleNamespace(kind="camera", device_id=device_id, name=name)
@@ -801,9 +842,19 @@ class _CompositingRuntime:
         else:
             self.channels[channel] = source
 
+    def scale_video_encoder(self, encoder, *, width: int, height: int) -> None:
+        encoder.scaled_size = (width, height)
+
     def release_channel(self, channel: int) -> None:
         self.released_channels.append(channel)
         self.channels.pop(channel, None)
+
+    def stop_recording_audio_capture(self, source) -> None:
+        pass
+
+    def observe_recording_stop(self, output, callback):
+        output.on_stop = callback
+        return callback
 
 
 _DOCUMENT = {
@@ -1055,6 +1106,28 @@ def test_window_output_draws_a_specific_scene_when_scene_id_is_set(monkeypatch):
     assert calls == [("source", "PTR-edit")]  # the selected scene, not the main mix
 
 
+def test_window_output_draws_the_player_preview_beside_projection(monkeypatch):
+    rendered: list = []
+    monkeypatch.setattr(
+        "pylibobs.display.render_source_letterboxed",
+        lambda pointer, *size: rendered.append(pointer),
+    )
+    output, displays = _window_output_with_recorder()
+    output.set_projection_resolver(lambda: "projection")
+    try:
+        output.set_targets([
+            _window_target(1, bus_id="media_windows"),
+            _window_target(2, bus_id="preview"),
+        ])
+        output.set_media_preview_resolver(lambda _width, _height: types.SimpleNamespace(_ptr="content"))
+        for display in displays:
+            display.draw_callbacks[0](640, 360)
+
+        assert rendered == ["projection", "content"]
+    finally:
+        output.shutdown()
+
+
 def test_window_output_scene_change_needs_no_new_display(monkeypatch):
     resolved: list = []
     monkeypatch.setattr("pylibobs.display.render_source_letterboxed",
@@ -1124,6 +1197,9 @@ def test_window_output_draw_never_blocks_on_the_reconcile_lock(monkeypatch):
 
 
 class _RecordingWindowOutput:
+    render_targets = ()
+    preview_bindings = frozenset()
+
     def __init__(self) -> None:
         import threading
 
@@ -1154,6 +1230,187 @@ def test_engine_set_window_targets_routes_to_the_window_output_and_acks():
     assert response is not None and response.message_type == "ack"
     assert response.payload["applied"] is True
     assert recorder.calls == [[_window_target(101)]]
+
+
+def test_engine_failed_window_connection_is_not_acknowledged_as_applied():
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    recorder = _RecordingWindowOutput()
+    engine._window_output = recorder
+    recorder.set_targets = Mock(side_effect=RuntimeError("Cannot connect surface targets: projection"))
+
+    response = engine.handle(_request("set_window_targets", {"window_targets": [_window_target(101)]}))
+
+    assert response is not None and response.message_type == "ack"
+    assert response.payload["applied"] is False
+    assert response.payload["error_code"] == "window_targets_failed"
+
+
+def test_window_target_failure_ack_identifies_the_failed_window():
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+
+    def bind(handle, width, height, background):
+        if handle == 2:
+            raise OSError("Presenter unavailable")
+        return _FakeDisplay(handle, width, height, background)
+
+    try:
+        engine.handle(_request("hello"))
+        output = engine._window_output
+        assert output is not None
+        output._display_factory = bind
+        ack = _ack_from_envelope(engine.handle(_request("set_window_targets", {"window_targets": [
+            _window_target(1, bus_id="media_windows"), _window_target(2, bus_id="preview"),
+        ]})))
+
+        assert not ack.applied and ack.failed_target_ids == ack.unbound_target_ids == ("t2",)
+        assert output.handles == (1,)
+    finally:
+        engine.shutdown()
+
+
+def test_window_resize_failure_ack_preserves_display_and_allows_retry():
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    try:
+        engine.handle(_request("hello"))
+        output = engine._window_output
+        assert output is not None
+        factory = Mock(side_effect=_FakeDisplay)
+        output._display_factory = factory
+        targets = [_window_target(1, bus_id="media_windows"), _window_target(2, bus_id="preview")]
+        engine.handle(_request("set_window_targets", {"window_targets": targets}))
+        preview = output._displays[2]
+        resize = Mock(side_effect=[OSError("resize unavailable"), None])
+        preview.resize = resize
+        targets[1]["width"] += 100
+
+        rejected = _ack_from_envelope(engine.handle(_request("set_window_targets", {"window_targets": targets})))
+        assert not rejected.applied and rejected.failed_target_ids == ("t2",)
+        assert not rejected.unbound_target_ids
+        assert engine.handle(_request("set_window_targets", {"window_targets": targets})).payload["applied"]
+        assert output._displays[2] is preview
+        assert factory.call_count == resize.call_count == 2
+    finally:
+        engine.shutdown()
+
+
+def test_surface_disconnect_reaches_the_engine_client_without_a_window_update(monkeypatch):
+    runtime = _CompositingRuntime()
+    sidecar = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    client = create_libobs_scene_engine()
+    client._session_id, client._process_generation = "sess-1", "gen-1"
+    events = []
+    unsubscribe = client.subscribe(events.append)
+    sidecar.set_event_sink(lambda envelope: client._receive(envelope, "gen-1"))
+    endpoint = "org.pylibobs.surfaces.preview"
+    try:
+        sidecar.handle(_request("hello"))
+        monkeypatch.setattr(sidecar._window_output, "poll", Mock(side_effect=[(("operator", endpoint, 7),), ()]))
+        sidecar.poll_outputs()
+        sidecar.poll_outputs()
+
+        assert events == [WindowTargetLostEvent("sess-1", "gen-1", "operator", endpoint, 7)]
+    finally:
+        unsubscribe()
+        sidecar.shutdown()
+
+
+@pytest.mark.parametrize("reconcile", ["on_control_loop", "on_same_publication", "exhausted", "exhausted_resize", "closed"])
+def test_preview_rebind_failure_keeps_previous_scene_and_retries_committed_content(monkeypatch, reconcile):
+    runtime = _CompositingRuntime()
+    monkeypatch.setattr(runtime, "retain_source_showing", Mock(return_value=Mock()), raising=False)
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    client = create_libobs_scene_engine()
+    client._session_id, client._process_generation = "sess-1", "gen-1"
+    events = []
+    target = {**_window_target(1, bus_id="preview"), "surface_binding_id": 7}
+    unsubscribe = client.subscribe(events.append)
+    engine.set_event_sink(lambda envelope: client._receive(envelope, "gen-1"))
+    try:
+        engine.handle(_request("hello"))
+        graph, output = engine._scene_graph, engine._window_output
+        assert graph is not None and output is not None
+        output._display_factory = _FakeDisplay
+        assert _ack_from_envelope(engine.handle(_request("hydrate", {
+            "document": {"scenes": [{"id": "camera", "layers": []}]},
+            "active_scenes": {"media_windows": "camera", "virtual_camera": "camera"},
+            "window_targets": [target],
+        }))).applied
+        media = {epoch: runtime.ob.Source.create("color_source_v3", str(epoch), {})
+                 for epoch in (1, 2)}
+        monkeypatch.setattr(engine, "_resolve_content_source", lambda binding, **_: media[binding[1]])
+        monkeypatch.setattr(engine, "_current_content_source", lambda binding: media[binding[1]])
+
+        def publish(epoch):
+            return _ack_from_envelope(engine.handle(_request("set_content_presentation", {
+                "content_media_epoch": epoch, "content_source_kind": "native_media",
+            })))
+
+        assert publish(1).applied
+        previous = graph.media_preview_source
+        assert previous is not None
+        now = time.monotonic()
+        with monkeypatch.context() as failing:
+            failing.setattr("solin.core.scenes.libobs_sidecar.time.monotonic", lambda: now)
+            allocation = Mock(side_effect=OSError("busy"))
+            failing.setattr(runtime.ob.Scene, "create_private", allocation)
+            assert publish(2).applied
+            if reconcile == "closed":
+                assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+                    "window_targets": [],
+                }))).applied
+                now += 10
+                engine.poll_outputs()
+                assert allocation.call_count == 1
+                assert graph.media_preview_source is None
+                assert events == []
+                return
+            if reconcile != "on_same_publication":
+                engine.poll_outputs()
+                assert allocation.call_count == 1
+                now += 2
+                engine.poll_outputs()
+                if reconcile in {"exhausted", "exhausted_resize"}:
+                    for _ in range(3):
+                        now += 2
+                        engine.poll_outputs()
+                    assert graph.media_preview_source is None
+                    attempts = allocation.call_count
+                    now += 10
+                    engine.poll_outputs()
+                    assert allocation.call_count == attempts
+                    assert events == [MediaPreviewUnavailableEvent("sess-1", "gen-1", 7)]
+        assert graph.media_only_source is media[2]
+        if reconcile not in {"exhausted", "exhausted_resize"}:
+            assert graph.media_preview_source is previous
+
+        if reconcile == "on_control_loop":
+            now += 2
+            monkeypatch.setattr("solin.core.scenes.libobs_sidecar.time.monotonic", lambda: now)
+            engine.poll_outputs()
+        elif reconcile == "exhausted_resize":
+            assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+                "window_targets": [target, _window_target(2, bus_id="media_windows")],
+            }))).applied
+            assert graph.media_preview_source is None
+            resize_request = _request("set_window_targets", {
+                "window_targets": [{**target, "width": target["width"] + 200}],
+            })
+            with monkeypatch.context() as failing:
+                failing.setattr(_FakeDisplay, "resize", Mock(side_effect=OSError("busy")))
+                ack = _ack_from_envelope(engine.handle(resize_request))
+                assert ack.failed_target_ids == (target["target_id"],)
+                assert graph.media_preview_source is None
+            assert _ack_from_envelope(engine.handle(resize_request)).applied
+        else:
+            assert publish(2).applied
+        assert graph.media_preview_source is not None and graph.media_preview_source is not previous
+    finally:
+        unsubscribe()
+        engine.shutdown()
 
 
 def test_engine_set_window_targets_without_runtime_acks_not_applied():
@@ -1195,9 +1452,9 @@ def test_camera_layer_uses_the_shared_runtime_source_and_is_not_released():
 
 @pytest.mark.parametrize("mode", [
     {"width": 1920, "height": 1080, "fps_numerator": 30000, "fps_denominator": 1001,
-     "media_type": "image/jpeg", "pixel_format": "400"},
+     "media_type": "image/jpeg", "pixel_format": "400", "native_format": ""},
     {"width": 0, "height": 0, "fps_numerator": 0, "fps_denominator": 1,
-     "media_type": "", "pixel_format": ""},
+     "media_type": "", "pixel_format": "", "native_format": ""},
 ])
 def test_camera_document_forwards_full_capture_mode_to_runtime(mode):
     from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph
@@ -1215,6 +1472,221 @@ def test_camera_document_forwards_full_capture_mode_to_runtime(mode):
         assert runtime.camera_modes == [mode]
     finally:
         graph.clear()
+
+
+@pytest.mark.parametrize("reason", [
+    "device_unavailable", "permission_denied", "capability_query_failed",
+    "format_unavailable", "ambiguous_format",
+])
+def test_saved_macos_camera_failure_is_local_and_arrival_rebinds_existing_scenes(monkeypatch, reason):
+    import base64
+
+    from solin.core.media.obs_camera_capture import CameraCaptureState
+    from solin.core.media.obs_runtime import ObsRuntime
+    from solin.core.scenes import avfoundation_camera_discovery as discovery
+
+    runtime = _CompositingRuntime()
+    capture = ObsRuntime()
+    capture._pylibobs = runtime.ob
+    monkeypatch.setattr(capture, "ensure_started", lambda: None)
+    monkeypatch.setattr(capture, "watch_camera_video", lambda _source, **values:
+        types.SimpleNamespace(state=CameraCaptureState(values["initial_generation"], "starting"), close=lambda: None))
+    monkeypatch.setattr(runtime, "camera_source", capture.camera_source)
+    monkeypatch.setattr(runtime, "camera_capture_state", capture.camera_capture_state, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+    def unavailable(*_args):
+        raise discovery.AVFoundationDiscoveryError(reason)
+
+    monkeypatch.setattr(discovery, "resolve_avfoundation_format", unavailable)
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    document = {
+        "sources": [
+            {"id": "camera", "type": "local_camera", "configuration": {
+                "device_id": "saved-camera", "width": 1920, "height": 1080,
+                "fps_numerator": 30, "fps_denominator": 1,
+                "media_type": "video/x-raw", "pixel_format": "420v", "native_format": "",
+            }},
+            {"id": "color", "type": "color", "configuration": {"color": "#123456"}},
+        ],
+        "scenes": [{"id": scene, "layers": [
+            {"id": "camera-layer", "source_id": "camera", "visible": True,
+             "rect": {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5},
+             "rotation_degrees": 45, "mirror_x": True, "crop": {"left": 0.1}},
+            {"id": "color-layer", "source_id": "color", "visible": True},
+        ]} for scene in ("active", "inactive")],
+    }
+    try:
+        ack = engine.handle(_request("hydrate", {
+            "document": document, "active_scenes": {"virtual_camera": "active"},
+        }))
+        assert ack.payload["applied"] and not ack.payload.get("error_code")
+        graph = engine._scene_graph
+        scenes = tuple(graph._scenes.values())
+        placeholders = [graph._layer_items[(scene, "camera-layer")]["item"]
+                        for scene in ("active", "inactive")]
+        colors = [graph._layer_items[(scene, "color-layer")]["item"]
+                  for scene in ("active", "inactive")]
+        failed = capture.camera_capture_state("saved-camera")
+        assert failed.status == "failed"
+        # No unrelated device or stale generation may activate this source.
+        assert not engine._reconnect_local_camera("other-device", failed.generation)
+        assert not engine._reconnect_local_camera("saved-camera", failed.generation - 1)
+        assert all(not item.removed for item in placeholders)
+        identity = base64.b64encode(b"1920x1080 30.000-30.000 2 875704438").decode()
+        monkeypatch.setattr(discovery, "resolve_avfoundation_format", lambda *_: identity)
+        assert engine._reconnect_local_camera("saved-camera", failed.generation)
+        assert tuple(graph._scenes.values()) == scenes
+        source = capture.camera_source("saved-camera", **{
+            key: value for key, value in document["sources"][0]["configuration"].items()
+            if key != "device_id"
+        })
+        for scene, old, color in zip(("active", "inactive"), placeholders, colors, strict=True):
+            item = graph._layer_items[(scene, "camera-layer")]["item"]
+            assert item.source is source and item is not old and old.removed
+            assert item.order_position == old.order_position
+            assert item.pos == old.pos and item.bounds == old.bounds
+            assert item.rotation == 45 and item.scale == (-1.0, 1.0)
+            assert item.crop == (192, 0, 0, 0)
+            assert not color.removed
+            assert id(old) not in graph._cropped_items
+        recovered = capture.camera_capture_state("saved-camera")
+        assert recovered.status == "starting" and recovered.generation > failed.generation
+        assert not engine._reconnect_local_camera("saved-camera", failed.generation)
+    finally:
+        engine.shutdown()
+        capture._release_camera_sources()
+
+
+@pytest.fixture
+def unavailable_camera_content_graph(monkeypatch):
+    from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph
+
+    runtime = _CompositingRuntime()
+    monkeypatch.setattr(runtime, "camera_source", Mock(return_value=None))
+    graph = LibobsSceneGraph(runtime)
+    document = {
+        "sources": [
+            {"id": "camera", "type": "local_camera", "configuration": {"device_id": "device"}},
+            {"id": "content", "type": "solin_content", "configuration": {}},
+        ],
+        "scenes": [{"id": "scene", "layers": [
+            {"id": "camera-layer", "source_id": "camera",
+             "rect": {"x": 0.1, "y": 0.2, "width": 0.5, "height": 0.5},
+             "rotation_degrees": 45, "mirror_x": True, "crop": {"left": 0.1}},
+            {"id": "content-layer", "source_id": "content"},
+        ]}],
+    }
+    try:
+        graph.hydrate(document, {"virtual_camera": "scene"}, object())
+        yield graph, runtime
+    finally:
+        graph.shutdown()
+
+
+def test_camera_arrival_recovers_retained_output_compositions_and_retires_their_crops(
+    unavailable_camera_content_graph,
+):
+    graph, runtime = unavailable_camera_content_graph
+    origin = graph._scenes["scene"]
+    original_content = origin.items[1].source
+    replacement_content = object()
+    with graph.content_presentation(replacement_content) as presentation:
+        presentation.commit()
+    current = graph._scenes["scene"]
+    placeholders = [scene.items[0] for scene in (origin, current)]
+    camera = _FakeColorSource("camera", "shared-camera", {"width": 0, "height": 0})
+    runtime.camera_source.reset_mock()
+    runtime.camera_source.return_value = camera
+
+    assert graph.retry_unavailable_camera("device")
+    assert graph.active_scene_source is origin.as_source()
+    assert origin.items[1].source is camera
+    assert current.items[1].source is camera
+    assert origin.items[0].source is original_content
+    assert current.items[0].source is replacement_content
+    assert runtime.camera_source.call_count == 1
+    assert not graph.has_unavailable_camera("device")
+    for scene, placeholder in zip((origin, current), placeholders, strict=True):
+        item = scene.items[1]
+        assert placeholder.removed
+        assert item.pos == placeholder.pos and item.bounds == placeholder.bounds
+        assert item.rotation == placeholder.rotation and item.scale == placeholder.scale
+        assert item.order_position == placeholder.order_position
+        assert id(placeholder) not in graph._cropped_items
+
+    camera.width, camera.height = 1920, 1080
+    assert graph.refresh_source_crops()
+    assert origin.items[1].crop == current.items[1].crop == (192, 0, 0, 0)
+    graph.collect_retired_scenes((origin.as_source(),))
+    assert origin.released == 0
+    retired_item = origin.items[1]
+    prepared = graph.prepare("scene", "cut", 0)
+    assert graph.take(prepared["token"])
+    assert graph.active_scene_source is current.as_source()
+    graph.collect_retired_scenes(())
+    assert origin.released == 1 and current.released == 0
+    assert id(retired_item) not in graph._cropped_items
+    assert id(current.items[1]) in graph._cropped_items
+    assert graph.refresh_source_crops()
+
+
+@pytest.mark.parametrize("fault", ["add", "geometry"])
+def test_camera_install_failure_recovers_retired_placeholder_after_capture_is_ready(
+    unavailable_camera_content_graph, monkeypatch, fault,
+):
+    from solin.core.media.obs_camera_capture import CameraCaptureState
+
+    graph, runtime = unavailable_camera_content_graph
+    origin = graph._scenes["scene"]
+    placeholder = origin.items[0]
+    with graph.content_presentation(object()) as presentation:
+        presentation.commit()
+    current = graph._scenes["scene"]
+    camera = _FakeColorSource("camera", "shared-camera", {})
+    state = [CameraCaptureState(1, "failed", "camera_create_failed")]
+
+    def resolve_camera(*_args, **_kwargs):
+        if state[0].generation == 1:
+            state[0] = CameraCaptureState(2, "starting")
+        return camera
+
+    runtime.camera_source.side_effect = resolve_camera
+    monkeypatch.setattr(runtime, "camera_capture_state", lambda _device: state[0], raising=False)
+    reconnect = Mock(return_value=False)
+    monkeypatch.setattr(runtime, "reconnect_camera", reconnect, raising=False)
+    engine = LibobsSidecarEngine()
+    engine._runtime = runtime
+    engine._scene_graph = graph
+    apply_geometry = graph._apply_item_geometry
+
+    def reject_retired_geometry(item, *args):
+        apply_geometry(item, *args)
+        if item.scene is origin:
+            raise RuntimeError("native camera installation failed")
+
+    with monkeypatch.context() as failure:
+        if fault == "add":
+            failure.setattr(origin, "add", Mock(side_effect=RuntimeError("native camera installation failed")))
+        else:
+            failure.setattr(graph, "_apply_item_geometry", reject_retired_geometry)
+        with pytest.raises(RuntimeError, match="native camera installation failed"):
+            engine._reconnect_local_camera("device", 1)
+    assert current.items[1].source is camera
+    assert origin.items[0] is placeholder and not placeholder.removed
+    assert len(origin.items) == 2
+    assert graph.has_unavailable_camera("device")
+    assert not graph.has_unavailable_camera("other-device")
+    assert all(not item.removed for item, _crop, _size in graph._cropped_items.values())
+
+    state[0] = CameraCaptureState(2, "ready", width=1920, height=1080, frame_sequence=1)
+    assert engine._reconnect_local_camera("device", 2)
+    assert placeholder.removed and origin.items[1].source is camera
+    assert state[0].status == "ready"
+    reconnect.assert_not_called()
+    assert not graph.has_unavailable_camera("device")
+    assert not graph.retry_unavailable_camera("device")
 
 
 def test_color_source_uses_the_configured_color():
@@ -1267,10 +1739,13 @@ def test_rtsp_layer_creates_an_ffmpeg_source():
     assert source.settings["is_local_file"] is False
     assert source.settings["input"] == "rtsp://host/stream"
     # The model's defaults: TCP, 200 ms buffer.
-    assert source.settings["ffmpeg_options"] == "rtsp_transport=tcp max_delay=200000"
+    assert source.settings["ffmpeg_options"] == "rtsp_transport=tcp max_delay=200000 allowed_media_types=video"
     # Shown in the preview or a projection without being on an output channel,
     # the camera must still play: activation never comes there.
     assert source.settings["restart_on_activate"] is False
+    # No network buffer: the probe-time backlog would trail the room's audio.
+    assert source.settings["buffering_mb"] == 0
+    assert source.settings["live_video_only"] is True
 
 
 def test_remote_participant_layers_share_one_source_per_slot():
@@ -1302,9 +1777,9 @@ def test_remote_participant_layers_share_one_source_per_slot():
 @pytest.mark.parametrize(
     ("configuration", "options"),
     [
-        ({"transport": "tcp", "latency_ms": 500}, "rtsp_transport=tcp max_delay=500000"),
-        ({"transport": "udp", "latency_ms": 0}, "rtsp_transport=udp max_delay=0"),
-        ({"transport": "bogus", "latency_ms": "x"}, "rtsp_transport=tcp max_delay=200000"),
+        ({"transport": "tcp", "latency_ms": 500}, "rtsp_transport=tcp max_delay=500000 allowed_media_types=video"),
+        ({"transport": "udp", "latency_ms": 0}, "rtsp_transport=udp max_delay=0 allowed_media_types=video"),
+        ({"transport": "bogus", "latency_ms": "x"}, "rtsp_transport=tcp max_delay=200000 allowed_media_types=video"),
     ],
 )
 def test_rtsp_layer_forwards_transport_and_network_buffer(configuration, options):
@@ -1642,10 +2117,10 @@ def test_readback_prepares_geometry_inside_the_graphics_context(monkeypatch, pre
     library = types.SimpleNamespace(
         obs_enter_graphics=lambda: calls.append("enter"),
         obs_leave_graphics=lambda: calls.append("leave"),
+        gs_texrender_create=fail_allocation,
     )
     monkeypatch.setattr(obs_source_render, "_bind", lambda: (None, library))
     monkeypatch.setattr(obs_source_render, "_texrender", None)
-    monkeypatch.setattr(obs_source_render, "_casts", {"texrender_create": fail_allocation})
     render = obs_source_render.resolve_render_source_to_bgra(before_render=prepare)
     assert render(types.SimpleNamespace(_ptr=object()), 640, 360,
                   canvas_width=1920, canvas_height=1080) is None
@@ -1675,10 +2150,10 @@ def test_readback_cannot_invert_a_native_callback_and_competing_graphics_owner()
                 contender.set()
             graphics.acquire()
 
-        library = SimpleNamespace(obs_enter_graphics=enter, obs_leave_graphics=graphics.release)
+        library = SimpleNamespace(obs_enter_graphics=enter, obs_leave_graphics=graphics.release,
+                                  gs_texrender_create=lambda *_args: None)
         rendering._bind = lambda: (None, library)
         rendering._texrender = None
-        rendering._casts = {'texrender_create': lambda *_args: None}
         source = SimpleNamespace(_ptr=object())
 
         def render():
@@ -1893,7 +2368,7 @@ def test_live_prepare_and_take_borrow_preprimed_transition_resources(
     live_program = runtime.channels[0]
     live_projection = route._transition
     resources = tuple(runtime.transitions)
-    assert len(resources) == 6
+    assert len(resources) == 8
 
     def unexpected_creation(*_args, **_kwargs):
         raise AssertionError("Live Prepare and Take must not allocate a native transition")
@@ -2045,7 +2520,7 @@ def test_transition_priming_failure_aborts_activation_cleans_up_and_allows_retry
     assert runtime.channels == {}
     assert engine._projection_route._transition is None
     retained = tuple(transition for transition in runtime.transitions if transition.released == 0)
-    assert len(retained) == (1 if bus_id == "virtual_camera" else 4)
+    assert len(retained) == (1 if bus_id == "virtual_camera" else 5)
     if failure_stage == "size":
         assert runtime.transitions[-1].released == 1
 
@@ -2073,7 +2548,7 @@ def test_transition_priming_failure_aborts_activation_cleans_up_and_allows_retry
     if retry:
         assert _ack_from_envelope(engine.handle(_request("hydrate", hydrate_payload))).applied
         ready = tuple(transition for transition in runtime.transitions if transition.released == 0)
-        assert len(ready) == 6
+        assert len(ready) == 8
         assert all(transition in ready for transition in retained)
         assert runtime.channels[0].current_source == "scene-source:solin-scene-a"
         assert engine._projection_route._transition.current_source == "scene-source:solin-scene-a"
@@ -2094,7 +2569,7 @@ def test_repeated_transition_kinds_reuse_resources_and_rehydrate_drops_scene_ref
     }
     assert _ack_from_envelope(engine.handle(_request("hydrate", payload))).applied
     resources = tuple(runtime.transitions)
-    assert len(resources) == 6
+    assert len(resources) == 8
 
     def unexpected_creation(*_args, **_kwargs):
         raise AssertionError("Prepared transitions must remain reusable until shutdown")
@@ -2462,8 +2937,8 @@ def test_control_traffic_recovers_output_even_when_no_heartbeat_is_sent(monkeypa
     requests = [_request("hello"), _request("set_output_enabled", {
         "bus_id": "virtual_camera", "enabled": True,
     }, sequence=2)]
-    requests.extend(_request("set_output_enabled", {
-        "bus_id": "media_windows", "enabled": True,
+    requests.extend(_request("set_window_targets", {
+        "window_targets": [],
     }, sequence=sequence) for sequence in range(3, 25))
     source = io.BytesIO(b"".join(encode_envelope(request) for request in requests))
     sink = io.BytesIO()
@@ -2580,14 +3055,14 @@ def test_output_health_delivery_failure_is_retried_without_failing_ping(monkeypa
         engine.shutdown()
 
 
-def test_engine_set_output_enabled_other_bus_is_a_noop_ack():
+def test_engine_rejects_explicit_activation_of_media_windows():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
 
     response = engine.handle(_request("set_output_enabled", {"bus_id": "media_windows", "enabled": True}))
-    assert response is not None and response.payload["applied"] is True
-    assert runtime.outputs == []  # media_windows doesn't create a vcam output
+    assert response is not None and response.payload["applied"] is False
+    assert runtime.outputs == []
 
 
 def test_hello_advertises_virtual_camera_when_booted():
@@ -2603,88 +3078,375 @@ def test_hello_advertises_virtual_camera_when_booted():
 # ── program recording: libobs ffmpeg_muxer + encoders ────────────────────────
 
 
-def test_recorder_start_creates_muxer_and_encoders_then_stops():
+def test_recorder_start_creates_muxer_and_encoders_then_stops(recording_path, monkeypatch):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("solin-test.mp4")) is True
-    assert recorder.active is True and recorder.path == _recording_path("solin-test.mp4")
+    assert recorder.start(recording_path("solin-test.mp4")) is True
+    assert recorder.active is True and recorder.path == recording_path("solin-test.mp4")
     output = runtime.outputs[-1]
     assert output.kind == "mp4_output"  # the in-process muxer is preferred
-    assert output.settings["path"] == _recording_path("solin-test.mp4")
+    assert not Path(recorder.path).exists()
     assert output.video_encoder is not None and output.audio_encoder is not None
     assert output.started == 1
     # a video + an audio encoder were attached to the global mix
     assert len(runtime.encoders) == 2
 
+    staging = Path(output.settings["path"])
+    staging.touch()
+    release = output.release
+
+    def flush_on_release():
+        staging.write_bytes(_RECORDING_MP4)
+        release()
+
+    monkeypatch.setattr(output, "release", flush_on_release)
     recorder.stop()
+    assert Path(recording_path("solin-test.mp4")).read_bytes() == _RECORDING_MP4
     assert output.stopped == 1 and output.released == 1
     assert recorder.active is False and recorder.path == ""
     assert all(encoder.released == 1 for encoder in runtime.encoders)
 
 
-def test_recorder_encodes_the_recording_track_not_the_meeting_track():
+def test_recording_preserves_an_existing_destination_before_start(tmp_path):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    destination = tmp_path / "existing.mp4"
+    destination.write_bytes(b"existing recording")
+    runtime = _CompositingRuntime()
+    recorder = LibobsRecorder(runtime)
+
+    assert not recorder.start(str(destination))
+    assert not runtime.outputs
+    assert destination.read_bytes() == b"existing recording"
+
+
+@pytest.mark.parametrize("stop_code", [0, -4], ids=["success", "muxer-error"])
+def test_recording_observes_the_muxer_result_from_native_release(tmp_path, monkeypatch, stop_code):
+    from solin.core.scenes import libobs_recorder
+
+    monkeypatch.setattr(libobs_recorder, "_MUXER_STOP_TIMEOUT", 0.01)
+    destination = tmp_path / "late-stop.mp4"
+    runtime = _CompositingRuntime()
+    recorder = libobs_recorder.LibobsRecorder(runtime)
+    assert recorder.start(str(destination))
+    output = runtime.outputs[-1]
+    staging = Path(output.settings["path"])
+    release = output.release
+
+    def force_stop_on_release():
+        assert output.active
+        staging.write_bytes(_RECORDING_MP4)
+        output.finish(stop_code)
+        release()
+
+    monkeypatch.setattr(output, "stop", lambda **kwargs: None)
+    monkeypatch.setattr(output, "release", force_stop_on_release)
+    if stop_code == 0:
+        recorder.stop()
+        assert destination.read_bytes() == _RECORDING_MP4
+        assert not staging.exists()
+    else:
+        with pytest.raises(OSError):
+            recorder.stop()
+        assert not destination.exists()
+        assert staging.read_bytes() == _RECORDING_MP4
+    assert output.released == 1
+
+
+def test_recording_preserves_both_files_when_destination_appears_during_capture(tmp_path):
+    destination = tmp_path / "collision.mp4"
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        response = engine.handle(_request("start_program_recording", {
+            "path": str(destination), "width": 1280, "height": 720,
+        }))
+        assert response.payload["applied"]
+        muxer_path = Path(runtime.outputs[-1].settings["path"])
+        muxer_path.write_bytes(_RECORDING_MP4)
+        destination.write_bytes(b"existing recording")
+
+        response = engine.handle(_request("stop_program_recording"))
+
+        assert not response.payload["applied"]
+        assert muxer_path != destination
+        assert destination.read_bytes() == b"existing recording"
+        assert muxer_path.read_bytes() == _RECORDING_MP4
+        assert runtime.outputs[-1].released == 1
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize(("code", "emits_stop"), [(-4, True), (None, True), (None, False)])
+def test_recording_keeps_partial_if_muxer_never_confirms_success(recording_path, code, emits_stop, monkeypatch):
+    from solin.core.scenes import libobs_recorder
+
+    monkeypatch.setattr(libobs_recorder, "_MUXER_STOP_TIMEOUT", 0.01)
+    destination = Path(recording_path("failed.mp4"))
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        response = engine.handle(_request("start_program_recording", {
+            "path": str(destination), "width": 1280, "height": 720,
+        }))
+        assert response.payload["applied"]
+        output = runtime.outputs[-1]
+        output.stop_code = code
+        if not emits_stop:
+            output.on_stop = None
+        partial = Path(output.settings["path"])
+
+        response = engine.handle(_request("stop_program_recording"))
+
+        assert not response.payload["applied"]
+        assert not destination.exists()
+        assert partial.read_bytes() == _RECORDING_MP4
+        assert output.released == 1
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize(
+    "payload", [b"", _RECORDING_MP4[:-1], _RECORDING_MP4 + b"\0\0\0\x08moof"],
+    ids=["empty", "truncated", "still-fragmented"],
+)
+def test_recording_keeps_unfinished_mp4_even_after_muxer_success(tmp_path, payload):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    destination = tmp_path / "flush-failed.mp4"
+    runtime = _CompositingRuntime()
+    recorder = LibobsRecorder(runtime)
+    assert recorder.start(str(destination))
+    output = runtime.outputs[-1]
+    partial = Path(output.settings["path"])
+    partial.write_bytes(payload)
+
+    with pytest.raises(OSError):
+        recorder.stop()
+
+    assert output.released == 1
+    assert not destination.exists()
+    assert partial.read_bytes() == payload
+
+
+def test_muxer_failure_is_reported_and_audio_released_without_a_stop_request(recording_path):
+    destination = Path(recording_path("interrupted.mp4"))
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+    try:
+        response = engine.handle(_request("start_program_recording", {
+            "path": str(destination), "width": 1280, "height": 720,
+        }))
+        assert response.payload["applied"]
+        output = runtime.outputs[-1]
+        partial = Path(output.settings["path"])
+        partial.write_bytes(b"partial frames")
+        assert len(runtime.channels) == 2
+        output.finish(-4)
+
+        engine.poll_outputs()
+
+        event = _program_recording_event_from_envelope(events[-1])
+        assert event.state.status is ProgramRecordingStatus.FAILED
+        assert not runtime.channels
+        assert output.stopped == 0 and output.released == 1
+        assert not destination.exists()
+        assert partial.read_bytes() == b"partial frames"
+    finally:
+        engine.shutdown()
+
+
+def test_recorder_encodes_the_recording_track_not_the_meeting_track(recording_path):
     from solin.core.media.obs_runtime import RECORDING_MIX_INDEX
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
-    assert LibobsRecorder(runtime).start(_recording_path("solin-test.mp4")) is True
+    assert LibobsRecorder(runtime).start(recording_path("solin-test.mp4")) is True
 
     audio = runtime.outputs[-1].audio_encoder
     assert audio.mixer_idx == RECORDING_MIX_INDEX == 0
     assert audio.mixer_idx != 5  # track 6 carries the hosted-meeting mix
 
 
-def test_recorder_double_start_is_rejected():
+def test_recorder_uses_bounded_quality_instead_of_fixed_streaming_bitrate(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     recorder = LibobsRecorder(runtime)
-    assert recorder.start(_recording_path("a.mp4")) is True
-    assert recorder.start(_recording_path("b.mp4")) is False  # already recording
+    assert recorder.start(recording_path("compact.mp4"))
+    settings = runtime.outputs[-1].video_encoder.settings
+    assert settings["rate_control"] == "CRF"
+    assert 20 <= settings["crf"] <= 23
+    assert "vbv-maxrate=" in settings["x264opts"]
+    assert "vbv-bufsize=" in settings["x264opts"]
+    assert runtime.outputs[-1].audio_encoder.settings["bitrate"] <= 160
+
+
+@pytest.mark.parametrize("height", [360, 540, 720, 1080])
+def test_engine_applies_recording_resolution_without_changing_program_canvas(recording_path, height):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    width = height * 16 // 9
+    response = engine.handle(_request("start_program_recording", {
+        "path": recording_path("scaled.mp4"), "width": width, "height": height,
+        "fps_numerator": 30, "fps_denominator": 1,
+        "microphone": {}, "system_audio": {},
+    }))
+    assert _ack_from_envelope(response).applied
+    assert runtime.outputs[-1].video_encoder.scaled_size == (width, height)
+    assert (runtime.video.width, runtime.video.height) == (1920, 1080)
+
+
+@pytest.mark.parametrize("width,height", [
+    (None, None), (True, 360), (1280, "720"), (1280, 720.0),
+    (1920, 720), (640, 0), (3840, 2160),
+])
+def test_engine_rejects_invalid_recording_size_before_opening_audio(recording_path, width, height):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    response = engine.handle(_request("start_program_recording", {
+        "path": recording_path("invalid.mp4"), "width": width, "height": height,
+        "microphone": {"mode": "system_default"},
+        "system_audio": {"mode": "system_default"},
+    }))
+    ack = _ack_from_envelope(response)
+    assert not ack.applied and ack.error_code == "recording_video_format_unsupported"
+    assert not runtime.outputs and not runtime.encoders
+    assert not _audio_sources(runtime, "pulse_input_capture")
+
+
+@pytest.mark.parametrize("encoder_id", [
+    "obs_nvenc_h264_tex", "jim_nvenc", "obs_qsv11", "h264_texture_amf", "ffmpeg_vaapi",
+])
+@pytest.mark.parametrize("height", [360, 540, 720, 1080])
+def test_hardware_recording_profiles_have_bounded_variable_bitrate(recording_path, encoder_id, height):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    runtime = _CompositingRuntime()
+    runtime.encoder_types = [encoder_id, "obs_x264"]
+    recorder = LibobsRecorder(runtime)
+    assert recorder.start(recording_path("hw.mp4"), width=height * 16 // 9, height=height)
+    encoder = runtime.outputs[-1].video_encoder
+    assert encoder.kind == encoder_id
+    assert encoder.scaled_size == (height * 16 // 9, height)
+    settings = encoder.settings
+    assert settings["rate_control"] == "VBR"
+    if encoder_id == "h264_texture_amf":
+        maximum = settings["bitrate"] * 1.5
+    else:
+        maximum = settings["maxrate" if encoder_id == "ffmpeg_vaapi" else "max_bitrate"]
+    assert 0 < settings["bitrate"] <= maximum < 6000
+
+
+def test_recording_scaling_failure_releases_encoder_before_software_fallback(recording_path):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    runtime = _CompositingRuntime()
+    runtime.encoder_types = ["obs_nvenc_h264_tex", "obs_x264"]
+    scale = runtime.scale_video_encoder
+
+    def scale_software_only(encoder, *, width, height):
+        if encoder.kind == "obs_nvenc_h264_tex":
+            raise RuntimeError("hardware scaling unavailable")
+        scale(encoder, width=width, height=height)
+
+    runtime.scale_video_encoder = scale_software_only
+    recorder = LibobsRecorder(runtime)
+    assert recorder.start(recording_path("fallback.mp4"), width=960, height=540)
+    assert runtime.encoders[0].released == 1
+    assert runtime.outputs[-1].video_encoder.kind == "obs_x264"
+    assert runtime.outputs[-1].video_encoder.scaled_size == (960, 540)
+
+
+def test_recording_bitrate_budget_scales_with_frame_rate(recording_path):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    settings = []
+    for fps in (30, 60):
+        runtime = _CompositingRuntime()
+        runtime.video.fps = fps
+        runtime.encoder_types = ["obs_nvenc_h264_tex", "obs_x264"]
+        recorder = LibobsRecorder(runtime)
+        assert recorder.start(recording_path(f"{fps}fps.mp4"))
+        settings.append(runtime.outputs[-1].video_encoder.settings)
+    assert settings[1]["bitrate"] == settings[0]["bitrate"] * 2
+    assert settings[1]["max_bitrate"] == settings[0]["max_bitrate"] * 2
+
+
+def test_duplicate_recording_start_preserves_live_output_and_audio(recording_path):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    payload = {
+        "path": recording_path("active.mp4"), "width": 1280, "height": 720,
+        "microphone": {"mode": "system_default"}, "system_audio": {"mode": "none"},
+    }
+    assert _ack_from_envelope(engine.handle(_request("start_program_recording", payload))).applied
+    microphone = _audio_sources(runtime, "pulse_input_capture")[0]
+    response = engine.handle(_request("start_program_recording", payload))
+    assert not _ack_from_envelope(response).applied
+    assert microphone.released == 0
+    assert runtime.outputs[-1].active
+
+
+def test_recorder_double_start_is_rejected(recording_path):
+    from solin.core.scenes.libobs_recorder import LibobsRecorder
+
+    runtime = _CompositingRuntime()
+    recorder = LibobsRecorder(runtime)
+    assert recorder.start(recording_path("a.mp4")) is True
+    assert recorder.start(recording_path("b.mp4")) is False  # already recording
     assert len(runtime.outputs) == 1  # no second output created
 
 
-def test_recorder_start_failure_releases_everything():
+def test_recorder_start_failure_releases_everything(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     runtime.output_start_ok = False  # output.start() returns False
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("nope.mp4")) is False
+    assert recorder.start(recording_path("nope.mp4")) is False
     assert recorder.active is False
     # the output and both encoders were released on the failed path
     assert runtime.outputs[-1].released == 1
     assert all(encoder.released == 1 for encoder in runtime.encoders)
 
 
-def test_recorder_unavailable_when_muxer_missing():
+def test_recorder_unavailable_when_muxer_missing(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     runtime.output_types = ["virtualcam_output"]  # no ffmpeg_muxer
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("x.mp4")) is False
+    assert recorder.start(recording_path("x.mp4")) is False
     assert runtime.outputs == [] and runtime.encoders == []
 
 
-def test_recorder_prefers_a_hardware_encoder_when_available():
+def test_recorder_prefers_a_hardware_encoder_when_available(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
     runtime.encoder_types = ["obs_x264", "obs_qsv11", "obs_nvenc_h264_tex"]
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("hw.mp4")) is True
+    assert recorder.start(recording_path("hw.mp4")) is True
     # NVENC outranks QSV outranks x264, so the NVENC encoder is chosen.
     assert runtime.outputs[-1].video_encoder.kind == "obs_nvenc_h264_tex"
 
 
-def test_recorder_falls_back_to_software_when_hardware_fails_to_start():
+def test_recorder_falls_back_to_software_when_hardware_fails_to_start(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
@@ -2692,7 +3454,7 @@ def test_recorder_falls_back_to_software_when_hardware_fails_to_start():
     runtime.failing_video_encoders = {"obs_nvenc_h264_tex"}  # creates, won't start
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("fallback.mp4")) is True
+    assert recorder.start(recording_path("fallback.mp4")) is True
     assert recorder.active is True
     # Two outputs were attempted: the NVENC one failed+released, x264 records.
     assert len(runtime.outputs) == 2
@@ -2702,7 +3464,7 @@ def test_recorder_falls_back_to_software_when_hardware_fails_to_start():
     assert recorder._video_encoder.kind == "obs_x264"
 
 
-def test_recorder_falls_back_when_hardware_encoder_cannot_be_created():
+def test_recorder_falls_back_when_hardware_encoder_cannot_be_created(recording_path):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     runtime = _CompositingRuntime()
@@ -2710,11 +3472,11 @@ def test_recorder_falls_back_when_hardware_encoder_cannot_be_created():
     runtime.fail_encoder_kinds = {"obs_nvenc_h264_tex"}  # create() raises
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("fallback2.mp4")) is True
+    assert recorder.start(recording_path("fallback2.mp4")) is True
     assert recorder._video_encoder.kind == "obs_x264"
 
 
-def test_recorder_hardware_encode_can_be_disabled_by_env(monkeypatch):
+def test_recorder_hardware_encode_can_be_disabled_by_env(recording_path, monkeypatch):
     from solin.core.scenes.libobs_recorder import LibobsRecorder
 
     monkeypatch.setenv("SOLIN_RECORD_HW_ENCODE", "0")
@@ -2722,13 +3484,13 @@ def test_recorder_hardware_encode_can_be_disabled_by_env(monkeypatch):
     runtime.encoder_types = ["obs_x264", "obs_nvenc_h264_tex"]
     recorder = LibobsRecorder(runtime)
 
-    assert recorder.start(_recording_path("sw.mp4")) is True
+    assert recorder.start(recording_path("sw.mp4")) is True
     assert recorder._video_encoder.kind == "obs_x264"
     # the hardware encoder was never even created
     assert all(enc.kind != "obs_nvenc_h264_tex" for enc in runtime.encoders)
 
 
-def test_engine_start_and_stop_recording_acks_and_emits_state():
+def test_engine_start_and_stop_recording_acks_and_emits_state(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
@@ -2736,7 +3498,7 @@ def test_engine_start_and_stop_recording_acks_and_emits_state():
     engine.handle(_request("hello"))
 
     start = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"), "width": 1920, "height": 1080,
+        "path": recording_path("rec.mp4"), "width": 1920, "height": 1080,
         "fps_numerator": 30, "fps_denominator": 1,
         "microphone": {}, "system_audio": {},
     }))
@@ -2746,7 +3508,7 @@ def test_engine_start_and_stop_recording_acks_and_emits_state():
     # the sidecar emitted a "recording" state the client can parse
     recording_event = _program_recording_event_from_envelope(events[-1])
     assert recording_event.state.status is ProgramRecordingStatus.RECORDING
-    assert recording_event.state.path == _recording_path("rec.mp4")
+    assert recording_event.state.path == recording_path("rec.mp4")
 
     stop = engine.handle(_request("stop_program_recording", {}))
     assert _ack_from_envelope(stop).applied is True
@@ -2766,7 +3528,7 @@ def test_engine_start_recording_without_a_path_fails():
     assert runtime.outputs == []
 
 
-def test_engine_start_recording_failure_emits_failed_state():
+def test_engine_start_recording_failure_emits_failed_state(recording_path):
     runtime = _CompositingRuntime()
     runtime.output_start_ok = False
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
@@ -2774,17 +3536,17 @@ def test_engine_start_recording_failure_emits_failed_state():
     engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
 
-    response = engine.handle(_request("start_program_recording", {"path": _recording_path("r.mp4")}))
+    response = engine.handle(_request("start_program_recording", {"path": recording_path("r.mp4"), "width": 1280, "height": 720}))
     assert _ack_from_envelope(response).applied is False
     failed = _program_recording_event_from_envelope(events[-1])
     assert failed.state.status is ProgramRecordingStatus.FAILED
     assert failed.state.error_code == "recording_start_failed"
 
 
-def test_engine_start_recording_without_runtime_fails():
+def test_engine_start_recording_without_runtime_fails(recording_path):
     engine = LibobsSidecarEngine()  # protocol-only, no runtime
     engine.handle(_request("hello"))
-    response = engine.handle(_request("start_program_recording", {"path": _recording_path("r.mp4")}))
+    response = engine.handle(_request("start_program_recording", {"path": recording_path("r.mp4"), "width": 1280, "height": 720}))
     ack = _ack_from_envelope(response)
     assert ack.applied is False and ack.error_code == "runtime_unavailable"
 
@@ -2856,11 +3618,11 @@ def test_hello_advertises_program_recording_when_booted():
     assert caps.program_recording is False
 
 
-def test_shutdown_stops_an_active_recording():
+def test_shutdown_stops_an_active_recording(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
-    engine.handle(_request("start_program_recording", {"path": _recording_path("r.mp4")}))
+    engine.handle(_request("start_program_recording", {"path": recording_path("r.mp4"), "width": 1280, "height": 720}))
     output = runtime.outputs[-1]
 
     engine.shutdown()
@@ -2872,6 +3634,136 @@ def test_shutdown_stops_an_active_recording():
 
 def _audio_sources(runtime, kind: str) -> list:
     return [s for s in runtime.sources if s.kind == kind]
+
+
+@pytest.mark.parametrize("select_output", [False, True])
+def test_macos_audio_capture_uses_registered_native_sources(monkeypatch, select_output):
+    from solin.core.scenes import libobs_audio_sources
+
+    monkeypatch.setattr(libobs_audio_sources, "microphone_access", lambda: "granted")
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["coreaudio_input_capture", "solin_macos_output_capture"]
+    runtime.audio_devices_by_kind = {
+        "coreaudio_input_capture": [("USB Microphone", "mac-mic-1")],
+        "solin_macos_output_capture": [("USB Output", "mac-output-1")] if select_output else [],
+    }
+    mixer = libobs_audio_sources.LibobsAudioMixer(runtime)
+
+    assert mixer.available() == (True, True)
+    devices = mixer.list_devices()["devices"]
+    assert {device["device_id"] for device in devices} == (
+        {"mac-mic-1", "mac-output-1"} if select_output else {"mac-mic-1"}
+    )
+    output = (
+        {"mode": "device", "device_id": "mac-output-1"} if select_output
+        else {"mode": "system_default"}
+    )
+    assert mixer.apply({"mode": "device", "device_id": "mac-mic-1"}, output) == {
+        "microphone": "", "system_audio": "",
+    }
+    assert len(runtime.channels) == 2
+    system, = _audio_sources(runtime, "solin_macos_output_capture")
+    assert system.settings["device_id"] == ("mac-output-1" if select_output else "default")
+
+
+def test_macos_audio_permission_warnings_do_not_interrupt_recording(recording_path, monkeypatch):
+    from solin.core.scenes import libobs_audio_sources
+
+    monkeypatch.setattr(libobs_audio_sources, "microphone_access", lambda: "denied")
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["coreaudio_input_capture", "solin_macos_output_capture"]
+    runtime.macos_capture_error = "permission_denied"
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events: list[SceneIpcEnvelope] = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+
+    response = engine.handle(_request("start_program_recording", {
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
+    }))
+
+    assert _ack_from_envelope(response).applied
+    state = _program_recording_event_from_envelope(events[-1]).state
+    assert (state.microphone_warning, state.system_audio_warning) == (
+        "permission_denied", "permission_denied",
+    )
+    assert not _audio_sources(runtime, "coreaudio_input_capture")
+    system, = _audio_sources(runtime, "solin_macos_output_capture")
+    assert system.released == 1 and system not in runtime.channels.values()
+
+
+@pytest.mark.parametrize("new_warning", ["", "permission_denied", "device_unavailable", "capture_stopped"])
+def test_macos_system_audio_reports_changes_while_recording(recording_path, new_warning):
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["solin_macos_output_capture"]
+    runtime.macos_capture_error = "capture_pending"
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events: list[SceneIpcEnvelope] = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+    engine.handle(_request("start_program_recording", {
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
+        "microphone": {"mode": "none"},
+    }))
+    system, = _audio_sources(runtime, "solin_macos_output_capture")
+    assert system in runtime.channels.values()
+    assert _program_recording_event_from_envelope(events[-1]).state.system_audio_warning == (
+        "capture_pending"
+    )
+
+    system.settings["solin_capture_error"] = new_warning
+    engine.poll_outputs()
+
+    state = _program_recording_event_from_envelope(events[-1]).state
+    assert state.status is ProgramRecordingStatus.RECORDING
+    assert state.system_audio_warning == new_warning
+    engine.shutdown()
+
+
+def test_macos_system_audio_keeps_a_disconnected_output_bound_for_recovery():
+    from solin.core.scenes.libobs_audio_sources import LibobsAudioMixer
+
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["solin_macos_output_capture"]
+    runtime.macos_capture_error = "device_recovering"
+    mixer = LibobsAudioMixer(runtime)
+    microphone = {"mode": "none"}
+    output = {"mode": "device", "device_id": "usb-output"}
+
+    try:
+        assert mixer.apply(microphone, output)["system_audio"] == "device_unavailable"
+        source, = _audio_sources(runtime, "solin_macos_output_capture")
+        assert source in runtime.channels.values()
+        assert mixer.system_audio_warning() == "device_unavailable"
+
+        source.settings["solin_capture_error"] = ""
+        assert mixer.system_audio_warning() == ""
+        assert mixer.apply(microphone, output)["system_audio"] == ""
+        assert _audio_sources(runtime, "solin_macos_output_capture") == [source]
+    finally:
+        mixer.clear()
+
+
+def test_macos_system_audio_stops_submitting_before_releasing_the_source(monkeypatch):
+    from solin.core.scenes.libobs_audio_sources import LibobsAudioMixer
+
+    runtime = _CompositingRuntime()
+    runtime.source_types = ["solin_macos_output_capture"]
+    mixer = LibobsAudioMixer(runtime)
+    mixer.apply({"mode": "none"}, {"mode": "system_default"})
+    source, = _audio_sources(runtime, "solin_macos_output_capture")
+    stopped = []
+
+    def stop(capture):
+        assert capture in runtime.channels.values()
+        assert not capture.released
+        stopped.append(capture)
+
+    monkeypatch.setattr(runtime, "stop_recording_audio_capture", stop)
+    mixer.clear()
+
+    assert stopped == [source]
+    assert source.released == 1 and source not in runtime.channels.values()
 
 
 def test_audio_mixer_lists_input_and_output_devices():
@@ -3010,7 +3902,7 @@ def test_audio_mixer_unavailable_kind_creates_nothing():
     assert mixer.available() == (False, False)
 
 
-def test_engine_set_program_recording_audio_applies_selection():
+def test_engine_set_program_recording_audio_while_idle_does_not_open_devices():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
@@ -3022,10 +3914,8 @@ def test_engine_set_program_recording_audio_applies_selection():
         "system_audio": AudioDeviceSelection().to_engine_record(),  # system default
     }))
     assert _ack_from_envelope(response).applied is True
-    mic = _audio_sources(runtime, "pulse_input_capture")[0]
-    assert mic.settings["device_id"] == "usb-mic-1"
-    system = _audio_sources(runtime, "pulse_output_capture")[0]
-    assert system.settings["device_id"] == "default"
+    assert not _audio_sources(runtime, "pulse_input_capture")
+    assert not _audio_sources(runtime, "pulse_output_capture")
 
 
 def test_engine_set_program_recording_audio_without_runtime_fails():
@@ -3039,13 +3929,13 @@ def test_engine_set_program_recording_audio_without_runtime_fails():
     assert ack.applied is False and ack.error_code == "runtime_unavailable"
 
 
-def test_engine_start_recording_applies_audio_before_start():
+def test_engine_start_recording_applies_audio_before_start(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
 
     start = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"),
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "none"},
     }))
@@ -3056,12 +3946,12 @@ def test_engine_start_recording_applies_audio_before_start():
     assert runtime.outputs[-1].started == 1  # recording actually started
 
 
-def test_engine_stop_recording_clears_audio_sources():
+def test_engine_stop_recording_clears_audio_sources(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
     engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"),
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "system_default"},
     }))
@@ -3072,14 +3962,14 @@ def test_engine_stop_recording_clears_audio_sources():
     assert not any(s.kind.startswith("pulse") for s in runtime.channels.values())
 
 
-def test_engine_failed_recording_start_clears_audio_sources():
+def test_engine_failed_recording_start_clears_audio_sources(recording_path):
     runtime = _CompositingRuntime()
     runtime.output_start_ok = False  # recorder.start() will fail
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
 
     response = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"),
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "none"},
     }))
@@ -3109,16 +3999,18 @@ def test_hello_advertises_audio_capture_when_kinds_available():
     assert caps.audio_input_capture is False  # no runtime at all
 
 
-def test_engine_shutdown_releases_audio_sources():
+def test_engine_shutdown_releases_audio_sources(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.handle(_request("hello"))
-    engine.handle(_request("set_program_recording_audio", {
+    engine.handle(_request("start_program_recording", {
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "system_default"},
         "system_audio": {"mode": "system_default"},
     }))
     engine.shutdown()
-    assert all(s.released == 1 for s in runtime.sources if s.kind.startswith("pulse"))
+    captures = [source for source in runtime.sources if source.kind.startswith("pulse")]
+    assert len(captures) == 2 and all(source.released == 1 for source in captures)
 
 
 def test_audio_mixer_missing_device_warns_but_still_binds():
@@ -3183,7 +4075,7 @@ def test_audio_mixer_keeps_live_source_when_enumeration_transiently_fails():
     assert live in runtime.channels.values()
 
 
-def test_engine_start_recording_with_missing_device_warns_but_records():
+def test_engine_start_recording_with_missing_device_warns_but_records(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
@@ -3191,7 +4083,7 @@ def test_engine_start_recording_with_missing_device_warns_but_records():
     engine.handle(_request("hello"))
 
     start = engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"),
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "ghost-mic"},
         "system_audio": {"mode": "none"},
     }))
@@ -3202,14 +4094,14 @@ def test_engine_start_recording_with_missing_device_warns_but_records():
     assert runtime.outputs[-1].started == 1
 
 
-def test_engine_live_device_switch_replaces_source_and_emits_state():
+def test_engine_live_device_switch_replaces_source_and_emits_state(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
     engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
     engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"),
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "device", "device_id": "usb-mic-1"},
         "system_audio": {"mode": "none"},
     }))
@@ -3229,14 +4121,14 @@ def test_engine_live_device_switch_replaces_source_and_emits_state():
     assert latest.state.status is ProgramRecordingStatus.RECORDING
 
 
-def test_engine_set_recording_audio_missing_device_emits_warning():
+def test_engine_set_recording_audio_missing_device_emits_warning(recording_path):
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events: list[SceneIpcEnvelope] = []
     engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
     engine.handle(_request("start_program_recording", {
-        "path": _recording_path("rec.mp4"),
+        "path": recording_path("rec.mp4"), "width": 1280, "height": 720,
         "microphone": {"mode": "system_default"},
         "system_audio": {"mode": "none"},
     }))
@@ -3289,7 +4181,7 @@ _MEDIA_DOC = {
 
 
 def _media_sources(runtime):
-    return [s for s in runtime.sources if s.kind == "ffmpeg_source"]
+    return [s for s in runtime.sources if s.kind == "solin_media_source"]
 
 
 def _hydrate_media_graph(engine, content_source):
@@ -3327,7 +4219,7 @@ def test_clearing_content_publishes_empty_composition_without_mutating_outputs()
     overlay = old_scene.items[1].source
     engine._content_presentation_epoch = 1
     try:
-        response = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        response = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert _ack_from_envelope(response).applied
         empty = graph.content_source
         assert graph.media_only_source.settings["color"] == 0
@@ -3338,7 +4230,7 @@ def test_clearing_content_publishes_empty_composition_without_mutating_outputs()
         assert graph._scenes["s1"].items[1].source is overlay
         assert engine._effective_content_source() is empty
         scenes_after_clear = len(runtime.scenes)
-        response = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        response = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert _ack_from_envelope(response).applied
         assert len(runtime.scenes) == scenes_after_clear
         # Full-state synchronization must keep empty, not resurrect ingress.
@@ -3368,7 +4260,7 @@ def test_empty_source_allocation_failure_preserves_committed_content(monkeypatch
     engine._empty_content_source = None
     monkeypatch.setattr(runtime.ob.Source, "create", fail)
     try:
-        response = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        response = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert not _ack_from_envelope(response).applied
         assert response.payload["error_code"] == "source_unavailable"
         assert graph.scene_source("s1") is before
@@ -3385,7 +4277,7 @@ def test_clear_content_validates_epoch_before_native_mutation(invalid):
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC, "active_scenes": {}}))
     try:
         with pytest.raises(SceneIpcError):
-            engine.handle(_request("clear_content_presentation", {"content_media_epoch": invalid}))
+            engine.handle(_request("set_content_presentation", {"content_media_epoch": invalid, "content_source_kind": "idle"}))
         assert engine._empty_content_source is not None
     finally:
         engine.shutdown()
@@ -3400,9 +4292,9 @@ def test_clear_content_rejects_stale_identity_without_replacing_current_presenta
     engine.handle(_request("hello"))
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC, "active_scenes": {}}))
     engine._content_presentation_epoch = 3
-    request = _request("clear_content_presentation", {"content_media_epoch": 3})
+    request = _request("set_content_presentation", {"content_media_epoch": 3, "content_source_kind": "idle"})
     if stale == "epoch":
-        request = replace(request, payload={"content_media_epoch": 2})
+        request = replace(request, payload={**request.payload, "content_media_epoch": 2})
     elif stale == "revision":
         request = replace(request, document_revision=1)
     elif stale == "session":
@@ -3432,7 +4324,7 @@ def test_content_prepared_before_a_clear_cannot_restore_the_retired_presentation
             "bus_id": "virtual_camera", "scene_id": "s1", "content_media_epoch": 1,
         }))
         assert prepared.message_type == "scene_prepared"
-        cleared = engine.handle(_request("clear_content_presentation", {"content_media_epoch": 2}))
+        cleared = engine.handle(_request("set_content_presentation", {"content_media_epoch": 2, "content_source_kind": "idle"}))
         assert _ack_from_envelope(cleared).applied
         empty = engine._scene_graph.content_source
         taken = engine.handle(_request("take_prepared", {
@@ -3650,11 +4542,11 @@ def test_engine_open_media_decodes_privately_without_changing_the_live_content()
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC,
                                         "active_scenes": {"virtual_camera": "s1"}}))
 
-    ack = _ack_from_envelope(engine.handle(_request("open_media", {
+    opening = _request("open_media", {
         "path": "/clip.mp4", "is_local_file": True, "autoplay": True,
         "volume_percent": 80, "speed_percent": 100, "trim_start_ms": 0, "trim_end_ms": 0,
-    })))
-    assert ack.applied is True
+    })
+    assert _ack_from_envelope(engine.handle(opening)).applied
     media = _media_sources(runtime)[-1]
     assert media.settings["local_file"] == "/clip.mp4"
     assert media.play_pause_calls == []  # Input update starts playback, without an early action.
@@ -3665,18 +4557,69 @@ def test_engine_open_media_decodes_privately_without_changing_the_live_content()
     event = _media_playback_event_from_envelope(events[-1])
     assert event.state.path == "/clip.mp4"
     assert event.state.state is MediaPlaybackState.PLAYING
+    assert event.state.source_request_id == opening.request_id
+    assert event.state.source_id == opening.payload["source_id"]
     engine.shutdown()
 
 
-@pytest.mark.parametrize("prepare_first", [True, False])
-def test_native_readiness_notifies_once_after_upload_and_transport_ack(monkeypatch, prepare_first):
+@pytest.mark.parametrize("has_video", [False, True], ids=["audio-only", "video"])
+def test_native_track_selection_without_requested_frame(monkeypatch, has_video):
+    from solin.core.media.obs_runtime import MediaTrackSelection
+
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     events = []
     engine.set_event_sink(events.append)
     monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    selection = MediaTrackSelection.UNKNOWN
+    monkeypatch.setattr(runtime, "media_track_selection", lambda _source: lambda: selection, raising=False)
     engine.handle(_request("hello"))
-    _hydrate_media_graph(engine, object())
+    try:
+        engine.handle(_request("open_media", {
+            "path": "/video.mp4", "content_media_epoch": 7, "autoplay": False,
+        }))
+        source = engine._media_source.source
+        source.readiness.ready = False
+        source.media_time = 40
+        engine._emit_media_presentation()
+        presentation_events = {"media_track_selected", "media_presentation_ready"}
+        assert not any(event.message_type in presentation_events for event in events)
+
+        selection = MediaTrackSelection.VIDEO if has_video else MediaTrackSelection.AUDIO_ONLY
+        engine._emit_media_presentation()
+        engine._emit_media_presentation()
+        selected = [event for event in events if event.message_type == "media_track_selected"]
+        assert len(selected) == 1, "A camera-only Take never hears that the video track was selected"
+        assert selected[0].payload == {"content_media_epoch": 7, "has_video": has_video}
+        assert not any(event.message_type == "media_presentation_ready" for event in events)
+        engine._sample_media()
+        engine._sample_media()
+        assert source.play_pause_calls == [True]
+        assert not source.readiness.ready
+        engine._emit_media_presentation()
+        ready = [event for event in events if event.message_type == "media_presentation_ready"]
+        assert len(ready) == (0 if has_video else 1)
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("visual_consumer", ["take_before", "take_after", "preview", None])
+def test_native_readiness_notifies_visual_consumers_after_upload_and_replay(monkeypatch, visual_consumer):
+    runtime = _CompositingRuntime()
+    if visual_consumer == "preview":
+        update = _FakeVideoReadiness.update
+
+        def update_before_first_upload(watch, settings):
+            update(watch, settings)
+            watch.ready = False
+
+        monkeypatch.setattr(_FakeVideoReadiness, "update", update_before_first_upload)
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    _hydrate_media_graph(engine, None)
 
     def prepare():
         engine.handle(_request("prepare_scene", {
@@ -3685,34 +4628,53 @@ def test_native_readiness_notifies_once_after_upload_and_transport_ack(monkeypat
         }))
 
     try:
-        if prepare_first:
+        if visual_consumer == "take_before":
             prepare()
         engine.handle(_request("open_media", {
             "path": "/video.mp4", "content_media_epoch": 7, "autoplay": False,
         }))
-        if not prepare_first:
-            prepare()
         source = engine._media_source.source
         source.readiness.ready = False
-        engine._emit_video_ready()
-        assert not any(event.message_type == "media_video_ready" for event in events)
+        if visual_consumer == "take_after":
+            prepare()
+        if visual_consumer == "preview":
+            engine._window_output._display_factory = _FakeDisplay
+            assert _ack_from_envelope(engine.handle(_request("set_window_targets", {
+                "window_targets": [_window_target(1, bus_id="preview")],
+            }))).applied
+            source.media_time = 40
+            engine._sample_media()
+            engine._sample_media()
+            assert source.play_pause_calls == []
+        engine._emit_media_presentation()
+        assert not any(event.message_type == "media_presentation_ready" for event in events)
         source.readiness.ready = True
         source._state = 1
         engine._sample_media()
-        engine._emit_video_ready()
-        assert not any(event.message_type == "media_video_ready" for event in events)
+        if visual_consumer == "preview":
+            assert source.play_pause_calls == [True]
+        engine._emit_media_presentation()
+        assert not any(event.message_type == "media_presentation_ready" for event in events)
         source._state = 4
         engine._sample_media()
-        engine._emit_video_ready()
-        engine._emit_video_ready()
-        ready = [event for event in events if event.message_type == "media_video_ready"]
+        engine._emit_media_presentation()
+        engine._emit_media_presentation()
+        ready = [event for event in events if event.message_type == "media_presentation_ready"]
         assert len(ready) == 1
-        decoded = _media_video_ready_from_envelope(ready[0])
+        decoded = _media_presentation_event_from_envelope(ready[0])
         assert decoded.content_media_epoch == 7
+        assert decoded.has_video
         assert decoded.session_id == "sess-1" and decoded.process_generation == "gen-1"
+        source._state = 6  # ended
+        engine.handle(_request("control_media", {"action": "restart"}))
+        engine._emit_media_presentation()
+        assert len([event for event in events if event.message_type == "media_presentation_ready"]) == 1
+        source.readiness.ready = True
+        engine._emit_media_presentation()
+        assert len([event for event in events if event.message_type == "media_presentation_ready"]) == 2
         engine.handle(_request("control_media", {"action": "close"}))
-        engine._emit_video_ready()
-        assert len([event for event in events if event.message_type == "media_video_ready"]) == 1
+        engine._emit_media_presentation()
+        assert len([event for event in events if event.message_type == "media_presentation_ready"]) == 2
     finally:
         engine.shutdown()
 
@@ -3720,27 +4682,36 @@ def test_native_readiness_notifies_once_after_upload_and_transport_ack(monkeypat
 @pytest.mark.parametrize("epoch", [True, -1, 2**64, "7", None])
 def test_media_video_readiness_rejects_invalid_epochs(epoch):
     with pytest.raises(ValueError):
-        _media_video_ready_from_envelope(_request("media_video_ready", {"content_media_epoch": epoch}))
+        _media_presentation_event_from_envelope(_request(
+            "media_presentation_ready", {"content_media_epoch": epoch, "has_video": True},
+        ))
 
 
-@pytest.mark.parametrize("payload", [{}, {"content_media_epoch": 7, "extra": True}])
-def test_media_video_readiness_rejects_invalid_payload_fields(payload):
+@pytest.mark.parametrize("payload", [
+    {},
+    {"content_media_epoch": 7},
+    {"content_media_epoch": 7, "has_video": 1},
+    {"content_media_epoch": 7, "has_video": False, "extra": True},
+])
+@pytest.mark.parametrize("message_type", ["media_track_selected", "media_presentation_ready"])
+def test_media_video_readiness_rejects_invalid_payload_fields(payload, message_type):
     with pytest.raises(ValueError):
-        _media_video_ready_from_envelope(_request("media_video_ready", payload))
+        _media_presentation_event_from_envelope(_request(message_type, payload))
 
 
-def test_media_video_ready_is_an_unsolicited_event_from_only_the_current_sidecar():
+@pytest.mark.parametrize("message_type", ["media_track_selected", "media_presentation_ready"])
+def test_media_presentation_is_an_unsolicited_event_from_only_the_current_sidecar(message_type):
     engine = create_libobs_scene_engine()
     engine._session_id, engine._process_generation = "sess-1", "gen-1"
     events = []
     unsubscribe = engine.subscribe(events.append)
-    event = _request("media_video_ready", {"content_media_epoch": 7})
+    event = _request(message_type, {"content_media_epoch": 7, "has_video": False})
     try:
         engine._receive(replace(event, process_generation="old-generation"), "old-generation")
         engine._receive(replace(event, session_id="another-session"), "gen-1")
         assert events == []
         engine._receive(event, "gen-1")
-        assert events == [_media_video_ready_from_envelope(event)]
+        assert events == [_media_presentation_event_from_envelope(event)]
         assert engine._pending == {}
     finally:
         unsubscribe()
@@ -3809,11 +4780,16 @@ def test_native_content_take_failure_never_replaces_the_live_image(failure, monk
             engine.handle(_request("control_media", {"action": "close"}))
         else:
             monkeypatch.setattr(graph._transition, "start", lambda *_: False)
-        response = engine.handle(_request("take_prepared", {
+        take = _request("take_prepared", {
             "preparation_token": prepared.payload["preparation_token"],
             "bus_id": "virtual_camera", "scene_id": "s1",
-        }))
-        assert not _ack_from_envelope(response).applied
+        })
+        if failure == "unready":
+            take = replace(take, deadline_monotonic_ms=int(time.monotonic() * 1000))
+        ack = _ack_from_envelope(engine.handle(take))
+        assert not ack.applied
+        if failure == "unready":
+            assert ack.error_code == "source_unavailable"
         assert graph.content_source is image and graph._scenes["s1"] is origin
         assert graph.active_scene_source is origin.as_source()
         assert origin.items[0].source is image and origin.released == 0
@@ -3960,10 +4936,9 @@ def test_engine_control_media_drives_transport_with_trim_offset():
     engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True,
                                           "trim_start_ms": 2000}))
     media = _media_sources(runtime)[-1]
-    assert media.media_time == 2000  # opened → seeked to trim start
-    # Model the requested trim frame arriving after the queued seek.
+    assert media.media_time == 2000  # the native decoder opens at the trim start
     media.readiness.ready = True
-    engine._media_source.apply_pending_resume()
+    engine._media_source.apply_startup_transport()
 
     engine.handle(_request("control_media", {"action": "pause"}))
     assert media.play_pause_calls[-1] is True
@@ -3972,18 +4947,93 @@ def test_engine_control_media_drives_transport_with_trim_offset():
     engine.handle(_request("control_media", {"action": "seek", "position_ms": 5000}))
     assert media.media_time == 7000  # trim-relative 5000 → absolute 5000+2000
     engine.handle(_request("control_media", {"action": "restart"}))
-    assert media.restarts == 1 and media.media_time == 2000  # restart re-seeks trim start
+    assert media.restarts == 1 and media.media_time == 2000
     engine.shutdown()
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("duration", [0, 140_000])
+@pytest.mark.parametrize("terminal_state", [MediaPlaybackState.ENDED, MediaPlaybackState.ERROR])
+def test_native_terminal_state_survives_a_decoder_position_reset(slot, duration, terminal_state):
+    """Completion and failure come from the decoder, not a duration estimate."""
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        response = engine.handle(_request("open_media", {
+            "path": "https://cdn.example/media.mp3", "is_local_file": False, "slot": slot,
+        }))
+        assert _ack_from_envelope(response).applied
+        engine._stop_media_poller()
+        media = _media_sources(runtime)[-1]
+        media.media_time = 30_000
+        media._duration = duration
+        engine._sample_media(slot)
+        media._state = terminal_state
+        media.media_time = 0
+        snapshot = engine._sample_media(slot)
+        assert snapshot.state == terminal_state
+        assert snapshot.position_ms == 0
+        assert snapshot.duration_ms == duration
+        assert snapshot.path == "https://cdn.example/media.mp3"
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("slot, retire", [(0, "detach_presentation"), (1, "close")])
+def test_failed_retirement_releases_only_the_open_that_never_started(monkeypatch, slot, retire):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+
+    def released_ids():
+        return [
+            event.request_id for event in events
+            if event.message_type == "media_playback_state"
+            and event.payload["state"] == MediaPlaybackState.STOPPED
+            and not event.payload["path"]
+        ]
+
+    try:
+        original = _request("open_media", {"path": "/first.mp4", "slot": slot}, request_id="first")
+        assert _ack_from_envelope(engine.handle(original)).applied
+        decoder = _media_sources(runtime)[-1]
+        decoder.showing = False  # No scene has taken the decoder in this test.
+
+        def fail_detach():
+            raise RuntimeError("native presentation could not detach")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(engine._media_for_slot(slot), retire, fail_detach)
+            rejected = _request("open_media", {"path": "/second.mp4", "slot": slot}, request_id="second")
+            assert not _ack_from_envelope(engine.handle(rejected)).applied
+            engine.handle(_request("ping"))
+            assert _media_sources(runtime)[-1] is decoder and decoder.released == 0
+            assert released_ids() == [rejected.request_id]
+
+        close = _request("control_media", {"action": "close", "slot": slot})
+        assert _ack_from_envelope(engine.handle(close)).applied
+        engine.handle(_request("ping"))
+        assert released_ids() == [rejected.request_id, original.request_id]
+    finally:
+        engine.shutdown()
 
 
 def test_engine_control_media_close_retires_a_silent_picture_and_stops_poller():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
-    engine.set_event_sink(lambda _e: None)
+    events = []
+    engine.set_event_sink(events.append)
     engine.handle(_request("hello"))
     engine.handle(_request("hydrate", {"document": _MEDIA_DOC,
                                         "active_scenes": {"virtual_camera": "s1"}}))
-    engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True, "content_media_epoch": 1}))
+    opened = _request(
+        "open_media", {"path": "/c.mp4", "is_local_file": True, "content_media_epoch": 1},
+        request_id="original-video",
+    )
+    engine.handle(opened)
     _take_native_content(engine)
     media = _media_sources(runtime)[-1]
     assert engine._media_poller is not None  # poller running while media is open
@@ -3993,20 +5043,30 @@ def test_engine_control_media_close_retires_a_silent_picture_and_stops_poller():
     assert media.stops == media.released == 0
     assert media.volume == 0.0 and media.play_pause_calls[-1] is True
     assert engine._media_source.source is None
-    assert media in engine._retired_media_sources
+    assert any(source is media for source, _ in engine._retired_media_sources)
     assert engine._media_poller is None  # poller stopped
     assert any(i.source is media for i in engine._scene_graph._scenes["s1"].items)
     engine.handle(_request("control_media", {"action": "close"}))
-    assert media in engine._retired_media_sources  # repeated close preserves the picture
+    assert any(source is media for source, _ in engine._retired_media_sources)  # repeated close preserves the picture
     engine.handle(_request("ping"))
     assert media.stops == media.released == 0  # at least one output still shows it
     media.showing = False
     engine.handle(_request("ping"))
     assert media.stops == media.released == 0  # committed composition still owns it
-    assert media in engine._retired_media_sources
-    engine.handle(_request("ping"))
+    assert any(source is media for source, _ in engine._retired_media_sources)
+    def releases():
+        return [
+            event for event in events
+            if event.message_type == "media_playback_state"
+            and event.request_id == opened.request_id
+            and event.payload["state"] == MediaPlaybackState.STOPPED
+            and not event.payload["path"]
+        ]
+
+    assert releases() == []
     engine.shutdown()
     assert media.released == 1
+    assert len(releases()) == 1
 
 
 class _PreparedContentConsumer:
@@ -4252,7 +5312,7 @@ def test_retired_media_never_restores_stale_ingress_and_releases_on_replacement(
                 engine._preview_egress.set_scene_source(None)
                 engine.handle(_request("ping"))
         assert media.stops == media.released == 1
-        assert engine._retired_media_sources == []
+        assert not engine._retired_media_sources
     finally:
         engine.shutdown()
 
@@ -4426,10 +5486,475 @@ def test_background_close_does_not_retire_or_replace_foreground_content():
         engine.handle(_request("control_media", {"action": "close", "slot": 1}))
         assert background.stops == background.released == 1
         assert engine._media_source.source is foreground
-        assert engine._retired_media_sources == []
+        assert not engine._retired_media_sources
         assert engine._effective_content_source() is None  # decoder was never taken
     finally:
         engine.shutdown()
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("reuse_request_id", [False, True], ids=["new-id", "reused-id"])
+def test_close_retries_native_watch_removal_and_ignores_a_late_close(
+    monkeypatch, slot, reuse_request_id,
+):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        opening = _request("open_media", {"path": "/first.mp4", "slot": slot}, request_id="first")
+        assert _ack_from_envelope(engine.handle(opening)).applied
+        first = _media_sources(runtime)[-1]
+        first.showing = False
+        close = _request("control_media", {
+            "action": "close", "slot": slot, "source_id": opening.payload["source_id"],
+        })
+        with monkeypatch.context() as patch:
+            def fail_close():
+                raise RuntimeError("watch removal failed")
+
+            patch.setattr(first.readiness, "close", fail_close)
+            rejected = _ack_from_envelope(engine.handle(close))
+            assert not rejected.applied and rejected.error_code == "media_close_failed"
+            assert first.released == 0
+
+        assert _ack_from_envelope(engine.handle(close)).applied
+        assert first.released == 1
+        next_id = "first" if reuse_request_id else "next"
+        next_open = _request("open_media", {"path": "/next.mp4", "slot": slot}, request_id=next_id)
+        assert _ack_from_envelope(engine.handle(next_open)).applied
+        replacement = _media_sources(runtime)[-1]
+        assert _ack_from_envelope(engine.handle(close)).applied
+        assert engine._media_for_slot(slot).source is replacement
+        assert replacement.stops == replacement.released == 0
+
+        replacement.showing = False
+        close_next = _request("control_media", {
+            "action": "close", "slot": slot, "source_id": next_open.payload["source_id"],
+        })
+        assert _ack_from_envelope(engine.handle(close_next)).applied
+        assert replacement.released == 1
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("observed", [True, False], ids=["native-marker", "unobserved"])
+def test_media_release_follows_an_in_flight_playing_snapshot(monkeypatch, slot, observed):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    native_destroy_callbacks = []
+    destroy_markers = []
+
+    def observe_destruction(_source, callback):
+        native_destroy_callbacks.append(callback)
+        return callback
+
+    if observed:
+        monkeypatch.setattr(runtime, "observe_source_destruction", observe_destruction, raising=False)
+        monkeypatch.setattr(runtime, "after_source_destruction", destroy_markers.append, raising=False)
+    start_poller = engine._ensure_media_poller
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    path = "/playing.mp4"
+    opening = _request("open_media", {"path": path, "slot": slot}, request_id="playing")
+    assert _ack_from_envelope(engine.handle(opening)).applied
+    _media_sources(runtime)[-1].showing = False
+    # Keep the poll worker running when the target slot closes.
+    assert _ack_from_envelope(engine.handle(_request(
+        "open_media", {"path": "/other.mp4", "slot": 1 - slot}, request_id="other",
+    ))).applied
+
+    sample_in_flight = threading.Event()
+    resume_sample = threading.Event()
+    decoded_states = []
+    control_thread = threading.current_thread()
+    event_lock = engine._media_event_lock
+
+    class ObservableEventLock:
+        def __enter__(self):
+            if threading.current_thread() is control_thread:
+                # Release must queue behind the in-flight sample without owning the decoder lock.
+                assert engine._media_lock.acquire(blocking=False)
+                engine._media_lock.release()
+                resume_sample.set()
+            event_lock.acquire()
+
+        def __exit__(self, *_exc):
+            event_lock.release()
+
+    def sink(event):
+        if event.message_type != "media_playback_state" or event.request_id != opening.request_id:
+            return
+        state = _media_playback_event_from_envelope(event).state
+        if state.state is MediaPlaybackState.PLAYING:
+            sample_in_flight.set()
+            if not resume_sample.wait(timeout=5):
+                return
+        decoded_states.append((state.state, state.path))
+        if state.source_released:
+            # Before the fix, release enters the sink without taking the lock.
+            resume_sample.set()
+
+    monkeypatch.setattr(engine, "_media_event_lock", ObservableEventLock())
+    engine.set_event_sink(sink)
+    try:
+        start_poller()
+        assert sample_in_flight.wait(timeout=5)
+        close = _request("control_media", {"action": "close", "slot": slot})
+        assert _ack_from_envelope(engine.handle(close)).applied
+        if observed:
+            native_destroy_callbacks[0]()
+            engine.poll_outputs()
+            assert len(destroy_markers) == 1
+            destroy_markers.pop()()
+            engine.poll_outputs()
+        engine._stop_media_poller()
+        assert decoded_states == [
+            (MediaPlaybackState.PLAYING, path),
+            (MediaPlaybackState.STOPPED, ""),
+        ]
+    finally:
+        resume_sample.set()
+        engine.shutdown()
+
+
+def test_reused_media_request_id_keeps_both_native_destroy_callbacks_alive():
+    class Runtime(_CompositingRuntime):
+        def __init__(self):
+            super().__init__()
+            self.callbacks = []
+            self.markers = []
+
+        def observe_source_destruction(self, _source, callback):
+            self.callbacks.append(weakref.ref(callback))  # libobs borrows the trampoline
+            return callback
+
+        def after_source_destruction(self, callback):
+            self.markers.append(callback)
+
+        def shutdown(self):
+            assert self.callbacks[-1]() is not None
+            super().shutdown()
+
+    runtime = Runtime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+
+    def releases():
+        return [
+            (event.request_id, event.payload["source_id"]) for event in events
+            if event.message_type == "media_playback_state"
+            and _media_playback_event_from_envelope(event).state.source_released
+        ]
+
+    try:
+        first_open = _request("open_media", {"path": "/first.mp4"}, request_id="reused")
+        next_open = _request("open_media", {"path": "/next.mp4"}, request_id=first_open.request_id)
+        for opening in (first_open, next_open):
+            assert _ack_from_envelope(engine.handle(opening)).applied
+        first_release = (first_open.request_id, first_open.payload["source_id"])
+        next_release = (next_open.request_id, next_open.payload["source_id"])
+        first, next_callback = runtime.callbacks
+        assert first() is not None and next_callback() is not None
+        old_source, current_source = _media_sources(runtime)
+        old_source.showing = False
+        engine.handle(_request("ping"))
+        assert old_source.released == 1
+        first()()
+        engine.poll_outputs()
+        assert first() is not None and releases() == []
+        runtime.markers.pop(0)()
+        engine.poll_outputs()
+        assert first() is None and next_callback() is not None
+        assert releases() == [first_release]
+        assert current_source.released == 0
+
+        current_source.showing = False
+        assert _ack_from_envelope(engine.handle(_request("control_media", {"action": "close"}))).applied
+        assert current_source.released == 1
+        next_callback()()
+        engine.poll_outputs()
+        assert next_callback() is not None and releases() == [first_release]
+        runtime.markers.pop(0)()
+        engine.poll_outputs()
+        assert next_callback() is None and releases() == [first_release, next_release]
+        assert _ack_from_envelope(engine.handle(_request("open_media", {"path": "/shutdown.mp4"}))).applied
+        shutdown_callback = runtime.callbacks[-1]
+    finally:
+        engine.shutdown()
+    assert shutdown_callback() is None
+
+
+@pytest.mark.parametrize("slot", [0, 1])
+@pytest.mark.parametrize("cleanup_failure", ["release", "unwatch"])
+@pytest.mark.parametrize("observed", [False, True], ids=["unobserved", "native-marker"])
+def test_failed_open_ack_preserves_candidate_until_targeted_close(
+    monkeypatch, slot, cleanup_failure, observed,
+):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    destruction_callbacks = []
+    destroy_markers = []
+
+    def observe_destruction(_source, callback):
+        destruction_callbacks.append(callback)
+        return callback
+
+    if observed:
+        monkeypatch.setattr(runtime, "observe_source_destruction", observe_destruction, raising=False)
+        monkeypatch.setattr(runtime, "after_source_destruction", destroy_markers.append, raising=False)
+
+    watch_source = runtime.watch_source_video
+
+    def watch_with_failed_update(source):
+        watch = watch_source(source)
+
+        def fail_update(_settings):
+            raise RuntimeError("update failed")
+
+        owner, method = (source, "release") if cleanup_failure == "release" else (watch, "close")
+        cleanup = getattr(owner, method)
+
+        def fail_cleanup_once():
+            setattr(owner, method, cleanup)
+            raise RuntimeError("candidate cleanup failed")
+
+        monkeypatch.setattr(watch, "update", fail_update)
+        monkeypatch.setattr(owner, method, fail_cleanup_once)
+        return watch
+
+    monkeypatch.setattr(runtime, "watch_source_video", watch_with_failed_update)
+    hello = _request("hello", request_id="hello")
+    opening = _request("open_media", {"path": "/candidate.mp4", "slot": slot}, request_id="candidate")
+    close = _request("control_media", {
+        "action": "close", "slot": slot, "source_id": opening.payload["source_id"],
+    }, request_id="close-candidate")
+    play = _request("control_media", {"action": "play", "slot": slot}, request_id="play")
+    before_play = b"".join(map(encode_envelope, (hello, opening)))
+    before_close = before_play + encode_envelope(play)
+    wire = before_close + encode_envelope(close)
+    sink = io.BytesIO()
+
+    def replies():
+        stream = io.BytesIO(sink.getvalue())
+        return list(iter(lambda: read_envelope(stream), None))
+
+    release_identity = (opening.request_id, opening.payload["source_id"])
+
+    def releases():
+        return [
+            (event.request_id, event.payload["source_id"]) for event in replies()
+            if event.message_type == "media_playback_state"
+            and _media_playback_event_from_envelope(event).state.source_released
+        ]
+
+    class Source(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() == len(before_play):
+                ack, = (
+                    item for item in replies()
+                    if item.request_id == opening.request_id and item.message_type in {"ack", "error"}
+                )
+                assert ack.message_type == "ack"
+                outcome = _ack_from_envelope(ack)
+                assert not outcome.applied and outcome.error_code == "media_open_failed"
+                failure, = (
+                    item for item in replies() if item.message_type == "media_playback_state"
+                )
+                assert (failure.request_id, failure.payload["source_id"]) == release_identity
+                assert failure.payload["state"] == MediaPlaybackState.ERROR
+                decoder, = _media_sources(runtime)
+                assert decoder.released == 0 and releases() == []
+            elif self.tell() == len(before_close):
+                decoder, = _media_sources(runtime)
+                assert not decoder.play_pause_calls
+                assert engine._sample_media(slot) is None
+            elif self.tell() == len(wire):
+                decoder, = _media_sources(runtime)
+                assert decoder.released == 1
+                if observed:
+                    assert releases() == []
+                    destroyed, = destruction_callbacks
+                    destroyed()
+                    engine.poll_outputs()
+                    assert releases() == []
+                    marker, = destroy_markers
+                    marker()
+                    engine.poll_outputs()
+                assert releases() == [release_identity]
+            return super().read(size)
+
+    serve(Source(wire), sink, engine=engine)
+    ack, = (item for item in replies() if item.request_id == close.request_id)
+    assert _ack_from_envelope(ack).applied
+    assert _media_sources(runtime)[0].stops == 1
+
+
+def test_serve_filters_only_idle_worker_events_when_media_reuses_idle_id(monkeypatch):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    engine._idle_definitions = ("idle-source",)
+    old_idle = _request(
+        "set_idle_screen", {"idle_screen": IdleScreenState(revision=1).to_record()},
+        request_id="reused", sequence=1,
+    )
+    opening = _request("open_media", {"path": "/clip.mp4", "slot": 1}, request_id=old_idle.request_id)
+    new_idle = _request(
+        "set_idle_screen", {"idle_screen": IdleScreenState(revision=2).to_record()},
+        request_id="new-idle", sequence=2,
+    )
+    close = _request("control_media", {
+        "action": "close", "slot": 1, "source_id": opening.payload["source_id"],
+    }, request_id="close")
+    worker_waiting = threading.Event()
+    resume_worker = threading.Event()
+    worker_drained = threading.Event()
+    idle = engine._idle_source
+    apply = idle.apply
+    cancel = engine.cancel_idle_preparation
+
+    def apply_then_wait(state, deadline):
+        apply(state, deadline)
+        if state.revision == 1:
+            worker_waiting.set()
+            assert resume_worker.wait(5)
+
+    def cancel_idle():
+        resume_worker.set()
+        cancel()
+
+    monkeypatch.setattr(idle, "apply", apply_then_wait)
+    monkeypatch.setattr(engine, "cancel_idle_preparation", cancel_idle)
+
+    # A separate producer may also send source_health. Its type and ID are
+    # identical to the obsolete worker's event, but its message must get through.
+    reconcile = _request("ping", request_id=old_idle.request_id, sequence=3)
+    handle = engine.handle
+
+    def handle_with_health(request):
+        if request == reconcile:
+            engine._publish_idle_health(request, "")
+        return handle(request)
+
+    monkeypatch.setattr(engine, "handle", handle_with_health)
+    first = encode_envelope(old_idle)
+    wire = b"".join((first, *map(encode_envelope, (opening, new_idle, reconcile, close))))
+
+    class Source(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() == len(first):
+                assert worker_waiting.wait(5)
+            elif self.tell() == len(wire):
+                resume_worker.set()
+                assert worker_drained.wait(5)
+            return super().read(size)
+
+    class Sink(io.BytesIO):
+        def write(self, data):
+            event = read_envelope(io.BytesIO(data))
+            size = super().write(data)
+            if event.message_type == "ack" and event.request_id == new_idle.request_id:
+                worker_drained.set()
+            return size
+
+    sink = Sink()
+    serve(Source(wire), sink, engine=engine)
+    stream = io.BytesIO(sink.getvalue())
+    replies = list(iter(lambda: read_envelope(stream), None))
+    release, = [
+        _media_playback_event_from_envelope(item) for item in replies
+        if item.message_type == "media_playback_state"
+        and _media_playback_event_from_envelope(item).state.source_released
+    ]
+    assert release.state.source_request_id == old_idle.request_id and release.state.slot == 1
+    assert release.state.source_id == opening.payload["source_id"]
+    assert [(item.request_id, item.sequence) for item in replies if item.message_type == "source_health"] == [
+        (reconcile.request_id, reconcile.sequence),
+        (new_idle.request_id, new_idle.sequence),
+    ]
+    old_reply, = (
+        item for item in replies
+        if item.message_type == "ack" and item.request_id == old_idle.request_id
+        and item.sequence == old_idle.sequence
+    )
+    assert _ack_from_envelope(old_reply).error_code == "stale_revision"
+
+
+def test_subprocess_close_target_survives_native_rejection_and_replacement():
+    # Run the production framing, supervisor, and dispatch with a controllable
+    # native boundary. No OBS install or graphics session is required.
+    script = """
+import runpy
+import sys
+
+from solin.core.scenes.libobs_sidecar import LibobsSidecarEngine, serve
+
+Runtime = runpy.run_path(sys.argv[1])["_CompositingRuntime"]
+
+class FailFirstWatchClose(Runtime):
+    def watch_source_video(self, source):
+        watch = super().watch_source_video(source)
+        if not hasattr(self, "first_watch"):
+            self.first_watch = watch
+            original = watch.close
+
+            def close_once():
+                watch.close = original
+                raise RuntimeError("watch removal failed")
+
+            watch.close = close_once
+        return watch
+
+serve(sys.stdin.buffer, sys.stdout.buffer, engine=LibobsSidecarEngine(FailFirstWatchClose))
+"""
+    client = SubprocessSceneEngine(SceneEngineProcessConfig(
+        executable=Path(sys.executable),
+        arguments=("-c", script, str(Path(__file__).resolve())),
+    ))
+    first_release = threading.Event()
+    next_release = threading.Event()
+
+    def open_media(path, released):
+        return client.open_media(
+            path, is_local_file=True, slot=1,
+            request_id="reused-open", deadline_ms=2000, source_released=released.set,
+        )
+
+    def close_media(request_id, source_id):
+        return client.control_media(
+            MediaControlAction.CLOSE, slot=1, source_id=source_id,
+            request_id=request_id, deadline_ms=2000,
+        ).result(3)
+
+    try:
+        client.start(session_id="close-target", deadline_ms=5000).result(6)
+        first_source_id, first_open = open_media("/first.mp4", first_release)
+        assert first_open.result(3).applied
+        duplicate_release = threading.Event()
+        _, duplicate_open = open_media("/duplicate.mp4", duplicate_release)
+        with pytest.raises(SceneEngineProcessError, match="Duplicate scene engine request id"):
+            duplicate_open.result(3)
+        assert duplicate_release.is_set()
+
+        rejected = close_media("close-first", first_source_id)
+        assert not rejected.applied and rejected.error_code == "media_close_failed"
+        assert not first_release.is_set()
+
+        assert close_media("retire-first", first_source_id).applied
+        assert first_release.wait(2)
+        next_source_id, next_open = open_media("/replacement.mp4", next_release)
+        assert next_open.result(3).applied
+        assert first_source_id != next_source_id
+        assert close_media("retry-first", first_source_id).applied
+        assert not next_release.is_set()
+
+        assert close_media("close-replacement", next_source_id).applied
+        assert next_release.wait(2)
+    finally:
+        client.stop()
 
 
 def test_engine_set_media_properties_updates_volume_and_speed():
@@ -4448,8 +5973,82 @@ def test_engine_set_media_properties_updates_volume_and_speed():
     engine.shutdown()
 
 
-def test_engine_off_normal_speed_moves_the_audio_off_the_media_source():
-    """The rate change is carried by a pitch-preserving stretch playing alongside."""
+@pytest.mark.parametrize("retirement", ["close", "replace", "disable-then-replace"])
+def test_audio_activity_is_requested_and_running_analysis_holds_file_lease(monkeypatch, retirement):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+    from solin.core.media.terminal_silence import TerminalSilenceAnalyzer, TerminalSilenceJob
+
+    monkeypatch.setenv("SOLIN_PLAYBACK_SILENCE_HOLD_MS", "700")
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    events = []
+    jobs = []
+    meters = []
+
+    def create_meter():
+        meter = Mock()
+        meters.append(meter)
+        return meter
+
+    def submit(_analyzer, path, window):
+        completion = Future()
+        assert completion.set_running_or_notify_cancel()
+        job = TerminalSilenceJob(window, completion, threading.Event())
+        jobs.append((path, job))
+        return job
+
+    monkeypatch.setattr(runtime.ob, "VolumeMeter", types.SimpleNamespace(create=create_meter), raising=False)
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: 0, lambda: None), raising=False,
+    )
+    monkeypatch.setattr(TerminalSilenceAnalyzer, "submit", submit)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.set_event_sink(events.append)
+
+    def send(kind, payload=None, *, request_id="request"):
+        reply = engine.handle(_request(kind, payload, request_id=request_id))
+        assert reply is not None and reply.payload.get("applied", True), reply
+
+    def releases():
+        return [
+            state for event in events
+            if event.message_type == "media_playback_state" and event.request_id == "original"
+            and (state := _media_playback_event_from_envelope(event).state).source_released
+        ]
+
+    try:
+        send("hello")
+        foreground = engine._media_for_slot(0)
+        assert not foreground.monitors_audio_activity
+        send("open_media", {"path": "/original.mp4"}, request_id="original")
+        assert not jobs and not meters and not foreground.monitors_audio_activity
+        source = _media_sources(runtime)[-1]
+        source.showing = False
+        send("set_media_audio_activity", {"enabled": True})
+        engine._sample_media()
+        assert foreground.monitors_audio_activity and len(meters) == 1 and len(jobs) == 1
+        path, job = jobs[0]
+        assert path == "/original.mp4"
+        if retirement == "disable-then-replace":
+            send("set_media_audio_activity", {"enabled": False})
+            assert not foreground.monitors_audio_activity
+        if retirement == "close":
+            send("control_media", {"action": "close"})
+        else:
+            send("open_media", {"path": "/next.mp4"}, request_id="next")
+        engine.poll_outputs()
+        meters[0].release.assert_called_once()
+        assert source.released == 1 and not releases()
+        assert not foreground.monitors_audio_activity
+        job.result.set_result(None)
+        engine.poll_outputs()
+        assert len(releases()) == 1 and len(jobs) == 1
+    finally:
+        engine.shutdown()
+
+
+def test_engine_off_normal_speed_keeps_audio_on_the_media_source():
     runtime = _CompositingRuntime()
     engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
     engine.set_event_sink(lambda _e: None)
@@ -4463,7 +6062,7 @@ def test_engine_off_normal_speed_moves_the_audio_off_the_media_source():
 
     assert ack.applied is True
     assert media.settings["speed_percent"] == 150
-    assert media.volume == 0.0  # silenced; the stretch is heard instead
+    assert media.volume == 0.5
     engine.shutdown()
 
 
@@ -4498,22 +6097,178 @@ def test_engine_media_trim_end_latches_ended_state():
     engine.set_event_sink(lambda _e: None)
     engine.handle(_request("hello"))
     engine.handle(_request("open_media", {"path": "/c.mp4", "is_local_file": True,
-                                          "trim_end_ms": 20000}))
+                                          "trim_start_ms": 2000, "trim_end_ms": 57000}))
     media = _media_sources(runtime)[-1]
-    media.media_time = 40000  # at the trim end (duration 60000 - 20000)
+    media.media_time = 3300  # A late sample has already crossed the 3000 ms trim end.
     media._state = 1  # PLAYING
 
-    state, _pos, _dur, _path = engine._sample_media()
-    assert state == int(MediaPlaybackState.ENDED)
+    ended = engine._sample_media()
+    assert ended.state is MediaPlaybackState.ENDED
+    assert ended.position_ms == ended.duration_ms == 1000
     assert media.play_pause_calls[-1] is True  # paused at the trim end
     # the source now reads PAUSED, but ENDED stays latched across ticks
-    assert engine._sample_media()[0] == int(MediaPlaybackState.ENDED)
+    assert engine._sample_media().state is MediaPlaybackState.ENDED
 
     engine.handle(_request("control_media", {"action": "restart"}))
     media._state = 1
     media.media_time = 0
-    assert engine._sample_media()[0] != int(MediaPlaybackState.ENDED)  # latch cleared
+    assert engine._sample_media().state is not MediaPlaybackState.ENDED  # latch cleared
     engine.shutdown()
+
+
+@pytest.mark.parametrize("native_eof", [False, True], ids=["trim-end", "file-end"])
+def test_engine_trim_replay_reports_a_new_pass_before_rearming_end(monkeypatch, native_eof):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+
+    runtime = _CompositingRuntime()
+    presentation_us = None
+
+    def begin_time_change():
+        nonlocal presentation_us
+        presentation_us = None
+
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: presentation_us, begin_time_change),
+        raising=False,
+    )
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    try:
+        engine.handle(_request("open_media", {
+            "path": "/c.mp4", "is_local_file": True, "trim_start_ms": 2000,
+            "trim_end_ms": 0 if native_eof else 20000,
+        }))
+        source = _media_sources(runtime)[-1]
+        end = 60000 if native_eof else 40000
+        presentation_us = end * 1000
+        source.media_time = end
+        source._state = MediaPlaybackState.ENDED if native_eof else MediaPlaybackState.PLAYING
+        assert engine._sample_media().state is MediaPlaybackState.ENDED
+
+        # The trim end's internal pause can still be visible before OBS applies
+        # the restart, and PLAYING can be acknowledged before the decoder moves.
+        monkeypatch.setattr(source, "media_restart", lambda: None)
+        pauses = len(source.play_pause_calls)
+        for turn in range(2):
+            engine.handle(_request("control_media", {"action": "restart"}))
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+            if not native_eof:
+                # A native paused snapshot at the old boundary is not an operator Pause.
+                presentation_us = end * 1000
+                assert engine._sample_media().state is MediaPlaybackState.ENDED
+                presentation_us = None
+            source._state = MediaPlaybackState.PLAYING
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+            assert len(source.play_pause_calls) == pauses + turn * (not native_eof)
+
+            # A short pass may already be over when we next sample the decoder.
+            presentation_us = end * 1000
+            source._state = MediaPlaybackState.ENDED if native_eof else MediaPlaybackState.PLAYING
+            assert engine._sample_media().state is MediaPlaybackState.PLAYING
+            assert len(source.play_pause_calls) == pauses + (turn + 1) * (not native_eof)
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("seek_mode", ["none", "paused", "playing", "pause-only"])
+def test_engine_trim_replay_retains_transport_until_presentation_or_operator_pause(monkeypatch, seek_mode):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+
+    runtime = _CompositingRuntime()
+    presentation_us = None
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: presentation_us, lambda: None),
+        raising=False,
+    )
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    engine.handle(_request("hello"))
+    try:
+        engine.handle(_request("open_media", {"path": "/c.mp4", "trim_start_ms": 2000}))
+        source = _media_sources(runtime)[-1]
+        source.media_time = 10000
+        playing = engine._sample_media()
+        assert playing.state is MediaPlaybackState.PLAYING
+
+        engine.handle(_request("control_media", {"action": "restart"}))
+        assert engine._sample_media() == playing
+        source._state = MediaPlaybackState.BUFFERING
+        assert engine._sample_media() == playing
+
+        engine.handle(_request("control_media", {"action": "pause"}))
+        paused = engine._sample_media()
+        assert paused.state is MediaPlaybackState.PAUSED
+        assert paused.position_ms == playing.position_ms
+
+        if seek_mode == "pause-only":
+            source.media_time = 2000
+            presentation_us = 2_000_000
+            restarted = engine._sample_media()
+            assert restarted.state is MediaPlaybackState.PAUSED
+            assert restarted.position_ms == 0
+            return
+
+        if seek_mode == "paused":
+            engine.handle(_request("control_media", {"action": "seek", "position_ms": 3000}))
+            assert source.media_time == 5000
+            presentation_us = 5_000_000
+            sought = engine._sample_media()
+            assert sought.state is MediaPlaybackState.PAUSED
+            assert sought.position_ms == 3000
+            return
+
+        engine.handle(_request("control_media", {"action": "play"}))
+        assert engine._sample_media() == paused
+        if seek_mode == "playing":
+            engine.handle(_request("control_media", {"action": "seek", "position_ms": 3000}))
+            assert engine._sample_media() == paused
+            presentation_us = 5_000_000
+        else:
+            presentation_us = 2_000_000
+        restarted = engine._sample_media()
+        assert restarted.state is MediaPlaybackState.PLAYING
+        assert restarted.position_ms == (3000 if seek_mode == "playing" else 0)
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("phase", ["opening", "trim-end", "replay"])
+def test_engine_reports_native_media_error_with_a_reason(monkeypatch, phase):
+    from solin.core.media.obs_runtime import MediaPresentationClock
+
+    runtime = _CompositingRuntime()
+    monkeypatch.setattr(
+        runtime, "media_presentation_clock",
+        lambda _source: MediaPresentationClock(lambda: None, lambda: None),
+        raising=False,
+    )
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    monkeypatch.setattr(engine, "_ensure_media_poller", lambda: None)
+    events = []
+    engine.set_event_sink(events.append)
+    engine.handle(_request("hello"))
+    try:
+        ack = _ack_from_envelope(engine.handle(_request("open_media", {
+            "path": "/c.mp4", "trim_start_ms": 2000, "trim_end_ms": 20000,
+        })))
+        assert ack.applied  # Allocation and asynchronous decode have separate outcomes.
+        source = _media_sources(runtime)[-1]
+        if phase != "opening":
+            source.media_time = 40000
+            assert engine._sample_media().state is MediaPlaybackState.ENDED
+        if phase == "replay":
+            engine.handle(_request("control_media", {"action": "restart"}))
+        source._state = MediaPlaybackState.ERROR
+        engine._emit_media_state_now()
+        event = _media_playback_event_from_envelope(events[-1]).state
+        assert event.state is MediaPlaybackState.ERROR
+        assert event.error_code == "media_playback_failed"
+    finally:
+        engine.shutdown()
 
 
 def test_engine_media_oversized_trim_end_does_not_end_early():
@@ -4528,9 +6283,9 @@ def test_engine_media_oversized_trim_end_does_not_end_early():
     media.media_time = 1000
     media._state = 1  # PLAYING
 
-    state, _pos, duration, _path = engine._sample_media()
-    assert state == int(MediaPlaybackState.PLAYING)  # no spurious instant end
-    assert duration == 60000  # natural duration, not a collapsed 0
+    snapshot = engine._sample_media()
+    assert snapshot.state is MediaPlaybackState.PLAYING
+    assert snapshot.duration_ms == 60000
     engine.shutdown()
 
 
@@ -4542,6 +6297,63 @@ def test_engine_open_media_missing_path_fails():
         "path": "", "is_local_file": True,
     })))
     assert ack.applied is False and ack.error_code == "invalid_path"
+
+
+@pytest.mark.parametrize("source_fields", [
+    pytest.param({}, id="missing"),
+    pytest.param({"source_id": None}, id="null"),
+    pytest.param({"source_id": 7}, id="non-string"),
+    pytest.param({"source_id": ""}, id="empty"),
+    pytest.param({"source_id": "two words"}, id="space"),
+    pytest.param({"source_id": "id\x7f"}, id="non-printable"),
+    pytest.param({"source_id": "x" * 257}, id="too-long"),
+])
+def test_invalid_open_source_id_leaves_current_source_open(source_fields):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        assert _ack_from_envelope(engine.handle(_request("open_media", {
+            "path": "/current.mp4", "slot": 1, "source_id": "x" * 256,
+        }))).applied
+        current, = _media_sources(runtime)
+        replacement = replace(
+            _request("open_media", request_id="replacement"),
+            payload={"path": "/replacement.mp4", "slot": 1, **source_fields},
+        )
+        rejected = _ack_from_envelope(engine.handle(replacement))
+        assert not rejected.applied and rejected.error_code == "invalid_media_source_id"
+        assert _media_sources(runtime) == [current]
+        assert current.released == 0
+    finally:
+        engine.shutdown()
+
+
+@pytest.mark.parametrize("target_fields, error_code", [
+    pytest.param({"source_request_id": "current"}, "invalid_media_control", id="legacy-target"),
+    pytest.param({"source-id": "decoding"}, "invalid_media_control", id="unknown-field"),
+    pytest.param({"source_id": None}, "invalid_media_source_id", id="null-target"),
+    pytest.param({"source_id": ""}, "invalid_media_source_id", id="empty-target"),
+    pytest.param({"source_id": "x" * 257}, "invalid_media_source_id", id="overlong-target"),
+])
+def test_invalid_close_target_never_becomes_an_untargeted_close(target_fields, error_code):
+    runtime = _CompositingRuntime()
+    engine = LibobsSidecarEngine(runtime_factory=lambda: runtime)
+    engine.handle(_request("hello"))
+    try:
+        opening = _request("open_media", {"path": "/current.mp4", "slot": 1}, request_id="current")
+        assert _ack_from_envelope(engine.handle(opening)).applied
+        current, = _media_sources(runtime)
+        close = _request("control_media", {"action": "close", "slot": 1, **target_fields})
+        rejected = _ack_from_envelope(engine.handle(close))
+        assert not rejected.applied and rejected.error_code == error_code
+        assert current.released == 0
+
+        untargeted = _request("control_media", {"action": "close", "slot": 1})
+        assert _ack_from_envelope(engine.handle(untargeted)).applied
+        assert current.released == 1
+    finally:
+        engine.shutdown()
 
 
 def test_engine_control_media_unknown_action_is_rejected():
@@ -5522,7 +7334,7 @@ def test_process_editor_preview_roundtrip_and_cancelled_late_response(editor_sou
     client._session_id = "sess-1"
     client._process_generation = "gen-1"
     requests = []
-    monkeypatch.setattr(client, "_write", requests.append)
+    monkeypatch.setattr(client, "_write", lambda envelope, _process: requests.append(envelope))
     begin = client.set_editor_source_preview(
         "edit", "layer", document_revision=7, request_id="begin", sequence=10, deadline_ms=2000,
     )
@@ -5554,7 +7366,7 @@ def test_process_editor_preview_roundtrip_and_cancelled_late_response(editor_sou
 def test_process_editor_preview_rejects_invalid_identities_before_writing(scene_id, layer_id, monkeypatch):
     client = SubprocessSceneEngine(SceneEngineProcessConfig(executable=Path(sys.executable)))
     requests = []
-    monkeypatch.setattr(client, "_write", requests.append)
+    monkeypatch.setattr(client, "_write", lambda envelope, _process: requests.append(envelope))
     result = client.set_editor_source_preview(
         scene_id, layer_id, document_revision=7, request_id="request", sequence=1, deadline_ms=2000,
     )
@@ -5878,7 +7690,7 @@ def test_factory_is_resilient_to_transient_engine_stalls():
 # ── end-to-end: real subprocess under the real supervisor ────────────────────
 
 
-def test_handshake_end_to_end_over_subprocess(monkeypatch):
+def test_real_sidecar_handshakes_and_exits_gracefully(monkeypatch):
     # Exercise the real subprocess + supervisor + IPC, but without booting libobs
     # (GPU/display dependent) — that keeps the wire/supervision contract
     # deterministic on any machine. The boot lifecycle is covered above.
@@ -5894,11 +7706,14 @@ def test_handshake_end_to_end_over_subprocess(monkeypatch):
         while engine.health.status != SceneEngineStatus.READY and time.monotonic() < deadline:
             time.sleep(0.02)
         assert engine.health.status == SceneEngineStatus.READY
+        process = engine._current_process()
+        assert process is not None
     finally:
         engine.stop()
+    assert process.returncode == 0
 
 
-def test_recording_captures_the_same_main_mix_the_virtual_camera_outputs():
+def test_recording_captures_the_same_main_mix_the_virtual_camera_outputs(recording_path):
     # The recording must always be the virtual-camera output, not some other view.
     # Both ride libobs' global mix: the vcam output binds context.get_video()/
     # get_audio(), and the recorder's encoders attach to that same global mix
@@ -5907,7 +7722,7 @@ def test_recording_captures_the_same_main_mix_the_virtual_camera_outputs():
 
     runtime = _CompositingRuntime()
     recorder = LibobsRecorder(runtime)
-    assert recorder.start(_recording_path("solin-mix.mp4")) is True
+    assert recorder.start(recording_path("solin-mix.mp4")) is True
 
     video, audio = runtime.encoders[-2], runtime.encoders[-1]
     assert video.attach_global is True  # the program composite, not a private view

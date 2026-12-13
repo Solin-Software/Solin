@@ -38,6 +38,7 @@ while True:
         with open(report_path + ".tmp", "w") as handle:
             json.dump(counts, handle)
         os.replace(report_path + ".tmp", report_path)
-if report_path:
-    with open(report_path, "w") as handle:
+if report_path:   # atomically: the test may read it while this process is still exiting
+    with open(report_path + ".tmp", "w") as handle:
         json.dump(counts, handle)
+    os.replace(report_path + ".tmp", report_path)

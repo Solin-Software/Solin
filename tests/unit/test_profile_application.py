@@ -4,33 +4,37 @@ from pathlib import Path
 
 import pytest
 
+from solin.core.profiles import application as profile_application
 from solin.core.foundation.runtime_paths import ProfilePaths
 from solin.core.onboarding.application import (
-    OBSOnboardingConfiguration,
     OnboardingService,
     ProfileOnboardingCommand,
     ZoomShareOnboardingConfiguration,
 )
-from solin.core.profiles.application import ProfileService
+from solin.core.profiles.application import ProfileRegistryState, ProfileService
 from solin.core.profiles.models import ProfileInfo
 from solin.core.profiles.settings import ProfileSettings
 
 
 class _Registry:
     def __init__(self, profiles=()):
-        self.current = list(profiles)
+        self.state = ProfileRegistryState(tuple(profiles))
         self.saved = []
         self.fail_next_save = False
 
-    def load(self):
-        return list(self.current)
+    @property
+    def current(self):
+        return list(self.state.profiles)
 
-    def save(self, profiles):
+    def load(self):
+        return self.state
+
+    def save(self, state):
         if self.fail_next_save:
             self.fail_next_save = False
             raise OSError("registry unavailable")
-        self.current = list(profiles)
-        self.saved.append([profile.id for profile in profiles])
+        self.state = state
+        self.saved.append([profile.id for profile in state.profiles])
 
 
 class _Storage:
@@ -145,6 +149,36 @@ def test_create_profile_uses_unique_slug_and_persists_after_storage_is_ready(
     assert registry.saved == [["main_hall", "main_hall_2"]]
 
 
+def test_remote_code_is_allocated_on_demand_and_stays_with_its_profile(tmp_path, monkeypatch):
+    profile = ProfileInfo("main_hall", "Main Hall")
+    service, registry, storage, preferences = _service(tmp_path, [profile])
+    other = service.create_profile("東京")
+    assert all(entry.remote_code is None for entry in registry.current)
+
+    draws = iter("K7M4K7M4T3Q9")
+    monkeypatch.setattr(profile_application, "choice", lambda alphabet: next(draws))
+    assert service.ensure_remote_code(profile.id) == "K7M4"
+    assert service.ensure_remote_code(other.id) == "T3Q9"
+
+    assert service.rename_profile(profile.id, "New Name")
+    restarted = ProfileService(registry, storage, preferences)
+    assert restarted.ensure_remote_code(profile.id) == "K7M4"
+    assert restarted.ensure_remote_code(other.id) == "T3Q9"
+
+
+def test_remote_code_is_only_exposed_after_the_registry_save(tmp_path):
+    profile = ProfileInfo("main_hall", "Main Hall")
+    service, registry, _, _ = _service(tmp_path, [profile])
+    registry.fail_next_save = True
+
+    with pytest.raises(OSError, match="registry unavailable"):
+        service.ensure_remote_code(profile.id)
+
+    assert service.get_profile(profile.id) == profile
+    assert registry.current == [profile]
+    assert service.ensure_remote_code(profile.id) == registry.current[0].remote_code
+
+
 def test_complete_onboarding_applies_settings_then_activates_profile(tmp_path):
     profiles, _, storage, preferences = _service(tmp_path)
     setup = _Setup()
@@ -153,13 +187,11 @@ def test_complete_onboarding_applies_settings_then_activates_profile(tmp_path):
         name="Central Hall",
         interface_language="pt_BR",
         media_language="T",
-        obs=OBSOnboardingConfiguration(
+        zoom_share=ZoomShareOnboardingConfiguration(
             enabled=True,
-            port=4455,
-            password="secret",
-            automatic_scene_switching=True,
-            default_scene="Default",
-            media_scene="Media",
+            hotkey="Ctrl+Shift+S",
+            click_x=300,
+            click_y=250,
         ),
     )
 
@@ -205,66 +237,29 @@ def test_deleting_active_profile_selects_replacement(tmp_path):
     assert service.active_id == "first"
 
 
-def test_delete_rolls_back_staged_data_when_registry_save_fails(tmp_path):
+@pytest.mark.parametrize("failure", ["registry", "settings"])
+def test_delete_rolls_back_staged_data_and_remote_code(tmp_path, monkeypatch, failure):
     profiles = [
         ProfileInfo("first", "First", created_at=1.0),
-        ProfileInfo("second", "Second", created_at=2.0),
+        ProfileInfo("second", "Second", created_at=2.0, remote_code="K7M4"),
     ]
-    service, registry, storage, _ = _service(tmp_path, profiles)
-    registry.fail_next_save = True
+    service, registry, storage, preferences = _service(tmp_path, profiles)
+    if failure == "registry":
+        registry.fail_next_save = True
+    else:
+        def fail_settings(_profile_id):
+            raise OSError("settings unavailable")
 
-    with pytest.raises(OSError, match="registry unavailable"):
+        monkeypatch.setattr(preferences, "clear_profile_settings", fail_settings)
+
+    with pytest.raises(OSError, match=f"{failure} unavailable"):
         service.delete_profile("second")
 
-    assert [profile.id for profile in service.profiles] == ["first", "second"]
+    assert service.profiles == profiles
+    restarted = ProfileService(registry, storage, preferences)
+    assert restarted.ensure_remote_code("second") == "K7M4"
     assert storage.rolled_back == ["second"]
     assert storage.deleted == []
-
-
-def test_relaunch_selection_does_not_mutate_active_runtime_profile(tmp_path):
-    profiles = [
-        ProfileInfo("first", "First", created_at=1.0),
-        ProfileInfo("second", "Second", created_at=2.0),
-    ]
-    service, _, _, preferences = _service(tmp_path, profiles)
-    service.set_active("first")
-
-    service.remember_profile_for_next_launch("second")
-
-    assert service.active_id == "first"
-    assert preferences.last_active == "second"
-
-
-def test_enabled_obs_configuration_rejects_invalid_port():
-    with pytest.raises(ValueError, match="between 1 and 65535"):
-        OBSOnboardingConfiguration(enabled=True, port=0)
-
-
-@pytest.mark.parametrize(
-    ("default_scene", "media_scene", "message"),
-    [
-        ("", "Media", "requires both scenes"),
-        ("Default", "", "requires both scenes"),
-        ("Same", "Same", "must be different"),
-    ],
-)
-def test_automatic_obs_configuration_requires_distinct_scenes(
-    default_scene,
-    media_scene,
-    message,
-):
-    with pytest.raises(ValueError, match=message):
-        OBSOnboardingConfiguration(
-            enabled=True,
-            automatic_scene_switching=True,
-            default_scene=default_scene,
-            media_scene=media_scene,
-        )
-
-
-def test_automatic_obs_configuration_requires_obs():
-    with pytest.raises(ValueError, match="requires OBS"):
-        OBSOnboardingConfiguration(automatic_scene_switching=True)
 
 
 @pytest.mark.parametrize(
@@ -299,3 +294,47 @@ def test_zoom_share_configuration_normalizes_hotkey():
     )
 
     assert configuration.hotkey == "Ctrl+Shift+S"
+
+
+def test_onboarding_can_retry_after_settings_failure_without_duplicate_profile(tmp_path):
+    setup = _Setup(fail=True)
+    profiles, registry, storage, preferences = _service(tmp_path)
+    onboarding = OnboardingService(profiles, setup)
+    command = ProfileOnboardingCommand("Main Hall", "en")
+
+    with pytest.raises(RuntimeError, match="setup failed"):
+        onboarding.complete(command)
+
+    assert profiles.active_id == ""
+    assert preferences.last_active == ""
+    setup.fail = False
+    profile = onboarding.complete(command)
+
+    assert profile.id == "main_hall"
+    assert [item.id for item in profiles.profiles] == [profile.id]
+    assert setup.commands == [(profile.id, command), (profile.id, command)]
+    assert registry.current == [profile]
+    assert storage.deleted == [profile.id]
+    assert preferences.last_active == profile.id
+
+
+def test_onboarding_command_normalizes_profile_choices_without_integration_opt_in():
+    command = ProfileOnboardingCommand(
+        name="  Main Hall  ",
+        interface_language="  ",
+        media_language=" E ",
+    )
+
+    assert command.name == "Main Hall"
+    assert command.interface_language == "en"
+    assert command.media_language == "E"
+    assert command.zoom_share.enabled is False
+    assert not hasattr(command, "obs")
+
+
+def test_disabled_zoom_share_allows_unconfigured_target():
+    configuration = ZoomShareOnboardingConfiguration()
+
+    assert configuration.enabled is False
+    assert configuration.hotkey == ""
+    assert configuration.click_x == configuration.click_y == -1

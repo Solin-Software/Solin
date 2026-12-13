@@ -133,7 +133,6 @@ class _Window:
         self._media_countdown_automation = _Startable(self, "media-countdown")
         self.projection_session = ProjectionSession()
         self.obs_scene_session = ObsSceneSession()
-        self._jwl_tmp_files = set()
         self.stylesheets = []
 
     def setStyleSheet(self, stylesheet):
@@ -195,7 +194,6 @@ def test_startup_phases_preserve_order_and_initialize_state():
     assert window.projection_session.floating_preview_window is None
     assert window.projection_session.state == {"type": "idle"}
     assert window.projection_session.tab_projection_active is False
-    assert window._jwl_tmp_files == set()
     assert window.obs_scene_session.pre_media_scene == ""
     assert prepared.ipc_controller.obs_scene_memory_at_start == ""
     assert prepared.monitor_popup is not None

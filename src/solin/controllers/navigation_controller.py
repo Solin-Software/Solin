@@ -51,5 +51,9 @@ class NavigationController:
             quick_toolbar.raise_()
             quick_toolbar.reposition()
 
+    def has_browser_tab_projection(self) -> bool:
+        browser = self._lazy_pages.browser_widget
+        return browser is not None and browser.has_pinned_tab()
+
     def stop_browser_tab_projection(self) -> None:
         self._lazy_pages.stop_browser_tab_projection()

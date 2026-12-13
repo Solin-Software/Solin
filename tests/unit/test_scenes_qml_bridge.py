@@ -254,6 +254,10 @@ class _Recording(QObject):
         )
         self.configuration_changed.emit(self.configuration)
 
+    def set_resolution(self, resolution: int) -> None:
+        self.configuration = replace(self.configuration, resolution=resolution)
+        self.configuration_changed.emit(self.configuration)
+
     def effective_output_directory(self) -> Path:
         return (
             Path(self.configuration.output_directory)
@@ -557,6 +561,24 @@ def test_recording_bridge_projects_one_controller_and_applies_live_settings(
     assert recording.refresh_count == 1
 
     del workspace
+
+
+def test_recording_resolution_choices_selection_and_busy_guard(scene_bridge_factory, tmp_path) -> None:
+    recording = _Recording(tmp_path / "recordings")
+    _workspace, _controller, bridge, _preview = scene_bridge_factory(recording=recording)
+    assert [choice["value"] for choice in bridge.recordingResolutionChoices] == [360, 540, 720, 1080]
+    assert bridge.recordingResolution == 720
+    changed = QSignalSpy(bridge.changed)
+    bridge.setRecordingResolution(1080)
+    assert recording.configuration.resolution == 1080
+    assert bridge.recordingResolution == 1080
+    assert changed.count() > 0
+    bridge.toggleProgramRecording()
+    bridge.setRecordingResolution(360)
+    assert bridge.recordingResolution == 1080
+    bridge.toggleProgramRecording()
+    bridge.setRecordingResolution(540)
+    assert bridge.recordingResolution == 540
 
 
 def test_camera_source_health_surfaces_an_actionable_layer_warning(scene_bridge_factory) -> None:
@@ -1345,6 +1367,82 @@ def test_bridge_geometry_preview_commits_exactly_one_revision(scene_bridge_facto
     bridge.commitLayerGeometry(geometry)
 
     assert controller.document.revision == revision + 1
+
+
+def test_bridge_exposes_constant_normalized_rect_limits(scene_bridge_factory) -> None:
+    _, controller, bridge, _ = scene_bridge_factory()
+    limits = bridge.property("normalizedRectLimits")
+    assert limits == {
+        "minimumPosition": NormalizedRect.MINIMUM_POSITION,
+        "maximumPosition": NormalizedRect.MAXIMUM_POSITION,
+        "minimumSize": NormalizedRect.MINIMUM_SIZE,
+        "maximumSize": NormalizedRect.MAXIMUM_SIZE,
+    }
+    meta = bridge.metaObject()
+    prop = meta.property(meta.indexOfProperty("normalizedRectLimits"))
+    assert prop.isConstant()
+    assert prop.typeName() == "QVariantMap"
+
+    layer = controller.document.scene(bridge.selectedSceneId).layers[0]
+    for minimum, maximum in [("minimumPosition", "maximumPosition"),
+                             ("maximumPosition", "minimumPosition")]:
+        bridge.applyPreciseTransform(layer.id, {
+            "x": limits[minimum], "y": limits[maximum],
+            "width": limits["minimumSize"], "height": limits["maximumSize"],
+        })
+        rect = controller.document.scene(bridge.selectedSceneId).layers[0].rect
+        assert rect == NormalizedRect(
+            x=limits[minimum], y=limits[maximum],
+            width=limits["minimumSize"], height=limits["maximumSize"],
+        )
+
+
+@pytest.mark.parametrize("values", [
+    {"x": NormalizedRect.MINIMUM_POSITION - 0.001},
+    {"y": NormalizedRect.MAXIMUM_POSITION + 0.001},
+    {"width": NormalizedRect.MINIMUM_SIZE / 2},
+    {"height": NormalizedRect.MAXIMUM_SIZE + 0.001},
+    {"x": float("nan")},
+    {"width": float("inf")},
+])
+def test_bridge_rejects_invalid_precise_transform_without_partial_changes(
+    scene_bridge_factory, values,
+) -> None:
+    notifications = _Notifications()
+    _, controller, bridge, _ = scene_bridge_factory(notifications=notifications)
+    original = controller.document
+    layer = original.scene(bridge.selectedSceneId).layers[0]
+
+    bridge.applyPreciseTransform(layer.id, {"rotation": 45.0, **values})
+
+    assert controller.document == original
+    assert notifications.errors
+
+
+def test_bridge_move_and_precise_transform_accept_negative_position(
+    scene_bridge_factory,
+) -> None:
+    _workspace, controller, bridge, _preview_store = scene_bridge_factory()
+    layer = controller.document.scene(bridge.selectedSceneId).layers[0]
+    controller.documents.update_layer(
+        bridge.selectedSceneId,
+        layer.id,
+        replace(layer, rect=NormalizedRect(x=0.1, y=0.1, width=0.5, height=0.5)),
+    )
+
+    geometry = bridge.calculateLayerGeometry(
+        layer.id, "move", "", -0.3, -0.25, 960.0, 540.0, False, False, True
+    )
+    assert geometry["x"] == pytest.approx(-0.2)
+    assert geometry["y"] == pytest.approx(-0.15)
+    bridge.commitLayerGeometry(geometry)
+    rect = controller.document.scene(bridge.selectedSceneId).layers[0].rect
+    assert (rect.x, rect.y) == (pytest.approx(-0.2), pytest.approx(-0.15))
+
+    bridge.selectLayer(layer.id)
+    bridge.applyPreciseTransform(layer.id, {"x": -0.5, "y": -0.25})
+    rect = controller.document.scene(bridge.selectedSceneId).layers[0].rect
+    assert (rect.x, rect.y) == (-0.5, -0.25)
 
 
 def test_bridge_only_media_scene_role_is_removable(scene_bridge_factory) -> None:
@@ -3003,3 +3101,90 @@ def test_onvif_address_search_explains_an_unusable_target(scene_bridge_factory, 
     _wait_for(lambda: not bridge.onvifDiscoveryRunning)
 
     assert bridge.onvifDiscoveryStatus.startswith(status)
+
+
+@pytest.mark.parametrize("status,expected", [
+    (Qt.PermissionStatus.Granted, "granted"), (Qt.PermissionStatus.Denied, "denied"),
+])
+def test_local_camera_access_only_requests_undetermined_permission(
+    monkeypatch, scene_bridge_factory, status, expected,
+):
+    from solin.ui.qml import scenes_bridge as module
+    _, _, bridge, _ = scene_bridge_factory()
+    app = SimpleNamespace(checkPermission=lambda _: status)
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module, "QCoreApplication", SimpleNamespace(instance=lambda: app))
+    assert bridge.requestLocalCameraAccess() == expected
+
+
+def test_local_camera_permission_is_single_pending_user_action(monkeypatch, scene_bridge_factory):
+    from solin.ui.qml import scenes_bridge as module
+    delivered, queued, requested = [], [], []
+    _, _, owner, _ = scene_bridge_factory()
+    owner.localCameraAccessResolved.connect(delivered.append)
+    app = SimpleNamespace(checkPermission=lambda _: Qt.PermissionStatus.Undetermined,
+        requestPermission=lambda permission, context, callback: requested.append(callback))
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module, "QCoreApplication", SimpleNamespace(instance=lambda: app))
+    monkeypatch.setattr(module, "QTimer", SimpleNamespace(singleShot=lambda _, context, callback: queued.append(callback)))
+    assert module.ScenesBridge.requestLocalCameraAccess(owner) == "pending"
+    assert module.ScenesBridge.requestLocalCameraAccess(owner) == "pending"
+    assert len(queued) == 1 and not requested
+    queued[0]()
+    assert len(requested) == 1 and not delivered
+    requested[0](SimpleNamespace(status=lambda: Qt.PermissionStatus.Granted))
+    assert delivered == [True] and not owner._camera_permission_pending
+
+
+def test_camera_permission_callback_uses_the_real_pyside_overload(
+    monkeypatch, scene_bridge_factory,
+):
+    from PySide6.QtCore import QCameraPermission
+    from solin.ui.qml import scenes_bridge as module
+
+    qt_app = QCoreApplication.instance()
+    if qt_app.checkPermission(QCameraPermission()) == Qt.PermissionStatus.Undetermined:
+        pytest.skip("This binding regression must not trigger an interactive OS permission dialog")
+    _, _, bridge, _ = scene_bridge_factory()
+    resolved = QSignalSpy(bridge.localCameraAccessResolved)
+    # Force the user-action branch while keeping the real PySide callback
+    # conversion. A Python-only mock cannot expose its bound-method contract.
+    app = SimpleNamespace(
+        checkPermission=lambda _: Qt.PermissionStatus.Undetermined,
+        requestPermission=qt_app.requestPermission,
+    )
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module, "QCoreApplication", SimpleNamespace(instance=lambda: app))
+    assert bridge.requestLocalCameraAccess() == "pending"
+    _wait_for(lambda: resolved.count() == 1)
+    assert not bridge._camera_permission_pending
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_camera_permission_queue_handles_closed_editor_and_native_failure(
+    monkeypatch, scene_bridge_factory, closed,
+):
+    from solin.ui.qml import scenes_bridge as module
+
+    _, _, bridge, _ = scene_bridge_factory()
+    queued, requested, delivered = [], [], []
+    bridge.localCameraAccessResolved.connect(delivered.append)
+
+    def request(*args):
+        requested.append(args)
+        raise RuntimeError("Native permission service failed")
+
+    app = SimpleNamespace(checkPermission=lambda _: Qt.PermissionStatus.Undetermined,
+                          requestPermission=request)
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module, "QCoreApplication", SimpleNamespace(instance=lambda: app))
+    monkeypatch.setattr(module, "QTimer", SimpleNamespace(
+        singleShot=lambda _, context, callback: queued.append(callback),
+    ))
+    assert bridge.requestLocalCameraAccess() == "pending"
+    if closed:
+        bridge.close()
+    queued[0]()
+    assert len(requested) == (0 if closed else 1)
+    assert delivered == ([] if closed else [False])
+    assert not bridge._camera_permission_pending

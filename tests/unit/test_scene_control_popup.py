@@ -2,16 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QRect, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, QRect, Signal
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider, QWidget
 
 from solin.controllers.scene_runtime_controller import SceneRuntimeController
 from solin.core.foundation.runtime_paths import ProfilePaths
@@ -252,6 +252,29 @@ def test_scene_toolbar_popup_uses_the_shared_program_recording_state(
 
     popup.deleteLater()
     QCoreApplication.processEvents()
+
+
+def test_scene_toolbar_can_cancel_while_waiting_for_microphone(
+    controller_factory, recording_factory, tmp_path,
+):
+    controller = controller_factory()
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    recording = recording_factory(tmp_path)
+    recording.state = ProgramRecordingState(
+        status=ProgramRecordingStatus.STARTING,
+        active_config=recording.configuration,
+        waiting_for_microphone_access=True,
+    )
+    popup = SceneControlPopup(controller, recording=recording)
+    try:
+        button = popup._recording_button
+        assert button.isEnabled()
+        assert button.accessibleName() == "Cancel"
+        assert not popup._recording_clock.isActive()
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        assert recording.state.status is ProgramRecordingStatus.IDLE
+    finally:
+        popup.close()
 
 
 def test_recording_controls_never_show_as_a_standalone_window_during_build(
@@ -635,6 +658,30 @@ def test_scene_strip_scrolls_sideways_and_never_exceeds_the_screen(controller_fa
     QCoreApplication.processEvents()
 
 
+@pytest.mark.parametrize("screen_width", [None, 500, 1920])
+def test_scene_popup_caps_its_width_and_scrolls_excess_scenes(
+    controller_factory, screen_width,
+) -> None:
+    controller = controller_factory()
+    for index in range(10):
+        controller.documents.create_scene(f"Scene {index}", scene_id=f"capped-{index}")
+    popup = SceneControlPopup(controller)
+    try:
+        popup.show()
+        if screen_width is not None:
+            popup._available_rect = QRect(0, 0, screen_width, 1080)
+        popup._sync_geometry()
+        QCoreApplication.processEvents()
+
+        assert popup.width() <= SceneControlPopup._MAX_POPUP_WIDTH
+        if screen_width is not None:
+            assert popup.width() <= screen_width - 2 * popup._SCREEN_MARGIN
+        assert popup._cards_scroll.horizontalScrollBar().maximum() > 0
+    finally:
+        popup.close()
+        popup.deleteLater()
+
+
 def test_scene_strip_hides_the_scrollbar_when_the_cards_all_fit(controller_factory) -> None:
     # Regression: the panel width ignored the card frame's 1px borders, so it came
     # out 2px short of its own content — showing a scrollbar and clipping the last
@@ -659,6 +706,8 @@ def test_scene_strip_hides_the_scrollbar_when_the_cards_all_fit(controller_facto
     )
     # no wasted strip height reserved for a scrollbar that is not there
     assert popup._cards_scroll.height() == SceneControlPopup._SCENE_CARD_HEIGHT
+    _wheel(popup._cards_scroll.viewport(), angle=QPoint(0, -120))
+    assert bar.value() == bar.minimum()
 
     # Squeeze the work area until the cards overflow: the scrollbar comes back.
     for index in range(8):
@@ -675,6 +724,195 @@ def test_scene_strip_hides_the_scrollbar_when_the_cards_all_fit(controller_facto
     popup.close()
     popup.deleteLater()
     QCoreApplication.processEvents()
+
+
+@pytest.fixture(params=[False, True], ids=["popup", "docked"])
+def overflowing_scene_panel(request, controller_factory):
+    controller = controller_factory()
+    for index in range(8):
+        controller.documents.create_scene(f"Scene {index}", scene_id=f"scroll-{index}")
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    host = _DockHost()
+    popup = SceneControlPopup(controller, host)
+    try:
+        host.resize(700, 600)
+        show_and_activate(host)
+        popup.set_docked(request.param)
+        popup._available_rect = QRect(0, 0, 700, 600)
+        popup.show()
+        popup._sync_geometry()
+        wait_until(
+            lambda: popup._cards_scroll.horizontalScrollBar().isVisible()
+            and popup._cards_scroll.horizontalScrollBar().maximum() > 0,
+            description="overflowing scene strip layout",
+        )
+        yield popup
+    finally:
+        popup.close()
+        popup.deleteLater()
+        host.close()
+        host.deleteLater()
+
+
+def _wheel(target: QWidget, *, angle: QPoint | None = None, pixels: QPoint | None = None) -> None:
+    position = target.rect().center()
+    window = target.window().windowHandle()
+    assert window is not None
+    wait_until(window.isExposed, description="scene strip input window exposure")
+    global_position = target.mapToGlobal(position)
+    QTest.wheelEvent(
+        window, window.mapFromGlobal(global_position),
+        angle if angle is not None else QPoint(),
+        pixelDelta=pixels if pixels is not None else QPoint(),
+    )
+
+
+def test_scene_panel_width_limit_only_applies_while_floating(overflowing_scene_panel) -> None:
+    popup = overflowing_scene_panel
+    host = popup._floating_parent
+    host.resize(SceneControlPopup._MAX_POPUP_WIDTH + 100, host.height())
+    popup.set_docked(True)
+    wait_until(
+        lambda: popup.width() == host.width(),
+        description="scene dock filling the window width",
+    )
+    assert popup.width() > SceneControlPopup._MAX_POPUP_WIDTH
+
+    popup.set_docked(False)
+    popup.show()
+    popup._sync_geometry()
+    QCoreApplication.processEvents()
+    assert popup.width() <= SceneControlPopup._MAX_POPUP_WIDTH
+    assert popup._cards_scroll.horizontalScrollBar().maximum() > 0
+
+
+@pytest.mark.parametrize("target_name", ["viewport", "preview", "routing", "expand"])
+def test_scene_strip_mouse_wheel_scrolls_over_cards_without_routing(
+    overflowing_scene_panel, target_name,
+) -> None:
+    popup = overflowing_scene_panel
+    controller = popup._controller
+    card = next(iter(popup._scene_cards.values()))
+    targets = {
+        "viewport": popup._cards_scroll.viewport(),
+        "preview": card._preview,
+        "routing": card._program,
+        "expand": card.expand_button,
+    }
+    bar = popup._cards_scroll.horizontalScrollBar()
+    before = controller.runtime.state
+    assert bar.value() == bar.minimum()
+
+    _wheel(targets[target_name], angle=QPoint(0, -120))
+    assert bar.value() > bar.minimum()
+    _wheel(popup._cards_scroll.viewport(), angle=QPoint(0, 120))
+    assert bar.value() == bar.minimum()
+    assert controller.runtime.state == before
+
+
+@pytest.mark.parametrize(
+    "angle",
+    [
+        QPoint(-1, -120), QPoint(1, -120), QPoint(-120, -1), QPoint(-120, 1),
+        QPoint(-120, -120), QPoint(120, -120),
+    ],
+    ids=[
+        "vertical", "vertical-mixed-sign", "horizontal", "horizontal-mixed-sign",
+        "equal-axes", "equal-axes-mixed-sign",
+    ],
+)
+def test_scene_strip_scrolls_with_angle_only_diagonal_gestures(
+    overflowing_scene_panel, angle,
+) -> None:
+    popup = overflowing_scene_panel
+    viewport = popup._cards_scroll.viewport()
+    bar = popup._cards_scroll.horizontalScrollBar()
+
+    _wheel(viewport, angle=angle)
+    assert bar.value() > bar.minimum()
+    _wheel(viewport, angle=-angle)
+    assert bar.value() == bar.minimum()
+
+
+@pytest.mark.parametrize(
+    ("pixels", "angle"),
+    [
+        (QPoint(0, -25), QPoint(0, -120)),
+        (QPoint(-25, 0), QPoint(-120, 0)),
+        (QPoint(-25, -10), QPoint(-120, -120)),
+    ],
+    ids=["vertical", "horizontal", "diagonal"],
+)
+def test_scene_strip_preserves_touchpad_pixel_distance(
+    overflowing_scene_panel, pixels, angle,
+) -> None:
+    popup = overflowing_scene_panel
+    bar = popup._cards_scroll.horizontalScrollBar()
+    _wheel(popup._cards_scroll.viewport(), pixels=pixels, angle=angle)
+    assert bar.value() == 25
+
+
+def test_scene_strip_natural_scrolling_uses_the_delivered_direction(
+    overflowing_scene_panel,
+) -> None:
+    popup = overflowing_scene_panel
+    viewport = popup._cards_scroll.viewport()
+    position = viewport.rect().center()
+    event = QWheelEvent(
+        QPointF(position), QPointF(viewport.mapToGlobal(position)),
+        QPoint(0, -25), QPoint(0, -120), Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, True,
+    )
+    QCoreApplication.sendEvent(viewport, event)
+    assert popup._cards_scroll.horizontalScrollBar().value() == 25
+
+
+@pytest.mark.parametrize(
+    "delta", [QPoint(0, -1), QPoint(-1, 0), QPoint(1, -1)],
+    ids=["vertical", "horizontal", "diagonal"],
+)
+def test_scene_strip_wheel_accumulates_small_steps_and_stays_within_bounds(
+    overflowing_scene_panel, delta,
+) -> None:
+    popup = overflowing_scene_panel
+    viewport = popup._cards_scroll.viewport()
+    bar = popup._cards_scroll.horizontalScrollBar()
+    for _ in range(120):
+        _wheel(viewport, angle=delta)
+    assert bar.value() > bar.minimum()
+
+    bar.setValue(bar.maximum())
+    _wheel(viewport, angle=delta * 120)
+    assert bar.value() == bar.maximum()
+    _wheel(viewport, angle=-delta * 120)
+    assert bar.value() < bar.maximum()
+
+    bar.setValue(bar.minimum())
+    _wheel(viewport, pixels=QPoint(0, 25))
+    assert bar.value() == bar.minimum()
+    _wheel(viewport, pixels=QPoint(0, -25))
+    assert bar.value() > bar.minimum()
+
+
+def test_scene_strip_scrollbar_has_a_draggable_target(overflowing_scene_panel) -> None:
+    popup = overflowing_scene_panel
+    bar = popup._cards_scroll.horizontalScrollBar()
+    option = QStyleOptionSlider()
+    bar.initStyleOption(option)
+    handle = bar.style().subControlRect(
+        QStyle.ComplexControl.CC_ScrollBar, option,
+        QStyle.SubControl.SC_ScrollBarSlider, bar,
+    )
+    assert 8 <= handle.height() <= 10
+    assert handle.width() >= 48
+    assert popup._cards_scroll.viewport().height() >= SceneControlPopup._SCENE_CARD_HEIGHT
+    start = handle.center()
+    QTest.mousePress(bar, Qt.MouseButton.LeftButton, pos=start)
+    try:
+        QTest.mouseMove(bar, start + QPoint(80, 0))
+    finally:
+        QTest.mouseRelease(bar, Qt.MouseButton.LeftButton, pos=start + QPoint(80, 0))
+    assert bar.value() > bar.minimum()
 
 
 def test_panel_never_uses_a_graphics_effect_and_reopens_visible(controller_factory) -> None:
@@ -708,38 +946,6 @@ def test_panel_never_uses_a_graphics_effect_and_reopens_visible(controller_facto
     QCoreApplication.processEvents()
 
 
-def test_panel_reports_a_just_dismissed_close_so_the_toolbar_can_toggle(
-    controller_factory,
-) -> None:
-    # Qt closes a popup on the click that lands outside it, so the click that
-    # reaches the toolbar button arrives after the dismissal. Without this the
-    # button always reopened the panel instead of toggling it shut.
-    controller = controller_factory()
-    popup = SceneControlPopup(controller)
-    anchor = QWidget()
-    anchor.resize(40, 40)
-    anchor.show()
-    QCoreApplication.processEvents()
-
-    assert popup.dismissed_within(40) is False  # never shown yet
-
-    popup.show_above(anchor)
-    QCoreApplication.processEvents()
-    popup.hide()  # the outside click Qt delivers first
-    assert popup.dismissed_within(40) is True  # so the button leaves it closed
-
-    # The window must stay tight: a human's next deliberate click is far slower
-    # than the same-click dismissal, and suppressing it stopped the panel from
-    # ever reappearing when clicking at a normal pace.
-    time.sleep(0.08)
-    assert popup.dismissed_within(40) is False  # an 80ms-later click reopens it
-
-    popup.deleteLater()
-    anchor.close()
-    anchor.deleteLater()
-    QCoreApplication.processEvents()
-
-
 def test_undocking_restores_translucency_before_the_window_is_recreated(
     controller_factory,
 ) -> None:
@@ -765,7 +971,6 @@ def test_undocking_restores_translucency_before_the_window_is_recreated(
     QCoreApplication.processEvents()
     assert not popup.docked
     assert popup.testAttribute(translucent)  # and translucent again once floating
-    assert popup.windowFlags() & Qt.WindowType.Popup
 
     # Reopening still works after the round trip.
     anchor = QWidget()
@@ -895,18 +1100,9 @@ def test_single_output_card_is_its_routing_button(
     popup = SceneControlPopup(controller, host)
     try:
         popup.projection_controls_button.setChecked(projection_visible)
-        # Cocoa popups receive input through the active owner without becoming
-        # the active native window themselves. Activate the real window first.
         show_and_activate(host)
         popup.set_docked(docked)
-        popup.show()
-        if not docked:
-            wait_until(
-                lambda: QApplication.activePopupWidget() is popup
-                and popup.windowHandle() is not None
-                and popup.windowHandle().isExposed(),
-                description="scene popup exposure and input ownership",
-            )
+        show_and_activate(popup)
         card = next(iter(popup._scene_cards.values()))
         button = card._program if role == "program" else card._projection
         assert button.geometry() == card.rect()
@@ -926,7 +1122,7 @@ def test_single_output_card_is_its_routing_button(
         assert button.isChecked()
         button.setFocus()
         wait_until(button.hasFocus, description="scene routing button focus")
-        QTest.keyClick(host.windowHandle(), Qt.Key.Key_Space)
+        QTest.keyClick(popup.window().windowHandle(), Qt.Key.Key_Space)
         assert routed == [(card.scene_id, role)] * 3
         assert button.hasFocus()
         popup.projection_controls_button.setChecked(True)
@@ -978,13 +1174,17 @@ def test_scene_card_without_visible_outputs_does_not_route(controller_factory) -
         popup.deleteLater()
 
 
-def test_panel_requests_thumbnails_only_while_it_is_on_screen(controller_factory) -> None:
+@pytest.mark.parametrize("docked", [False, True])
+def test_panel_requests_thumbnails_only_while_it_is_on_screen(controller_factory, docked) -> None:
     # Thumbnails cost GPU renders in the sidecar, so a closed panel must not ask
     # for them.
     controller = controller_factory()
     asked: list[tuple] = []
     controller.set_thumbnail_egress = lambda d, ids, w, h: asked.append((d, ids, w, h))
-    popup = SceneControlPopup(controller)
+    host = _DockHost()
+    host.show()
+    popup = SceneControlPopup(controller, host)
+    popup.set_docked(docked)
     popup.show()
     QCoreApplication.processEvents()
     popup._sync_geometry()
@@ -1004,6 +1204,8 @@ def test_panel_requests_thumbnails_only_while_it_is_on_screen(controller_factory
     assert asked[-1] == (None, (), 0, 0)  # released on hide
 
     popup.deleteLater()
+    host.close()
+    host.deleteLater()
     QCoreApplication.processEvents()
 
 
@@ -1060,6 +1262,13 @@ def test_thumbnail_request_is_retried_until_the_engine_hears_it(controller_facto
     before = len(calls)
     popup._sync_thumbnail_feed()
     assert len(calls) == before  # and not re-sent forever afterwards
+
+    ready["value"] = False
+    controller.engine_ready_changed.emit(False)
+    ready["value"] = True
+    before_ready = len(calls)
+    controller.engine_ready_changed.emit(True)
+    assert calls[before_ready:] == [calls[before - 1]]
 
     popup.close()
     popup.deleteLater()
@@ -1410,7 +1619,6 @@ def test_disabled_projection_card_allows_return_override_only_from_content(
 ) -> None:
     projection = _Projection()
     controller = controller_factory(projection=projection)
-    controller.set_output_enabled(BusId.MEDIA_WINDOWS, False)
     controller.documents.create_scene("Lectern", scene_id="lectern")
     _add_camera_pip_scene(controller, "camera-pip")
     selected_scene = "camera-pip" if has_content else "lectern"
@@ -1701,43 +1909,6 @@ def test_choosing_a_scene_from_a_card_keeps_media_auto_switch_working(
     QCoreApplication.processEvents()
     assert controller.desired_scene(BusId.MEDIA_WINDOWS) == camera_scene  # and returns
 
-    popup.deleteLater()
-    QCoreApplication.processEvents()
-
-
-def test_idle_media_slot_shows_a_faded_glyph_instead_of_pure_black(
-    controller_factory,
-) -> None:
-    projection = _Projection()
-    controller = controller_factory(projection=projection)
-    popup = SceneControlPopup(controller)
-    popup.show()
-    QCoreApplication.processEvents()
-    popup._render()
-
-    content_scene = controller.documents.program_media_scene_id
-    camera_scene = next(
-        scene.id for scene in controller.document.scenes if scene.name == "Camera"
-    )
-    # only the scene that actually holds the media slot is marked
-    assert popup._scene_cards[content_scene]._preview._placeholder
-    assert not popup._scene_cards[camera_scene]._preview._placeholder
-
-    # Something really is painted: the same preview differs with the hint off.
-    # (Comparing whole renders rather than one pixel — the glyph is an outline,
-    # so its exact centre is hollow.)
-    preview = popup._scene_cards[content_scene]._preview
-    with_hint = preview.grab().toImage()
-    preview.set_placeholder(False)
-    without_hint = preview.grab().toImage()
-    assert with_hint != without_hint
-    preview.set_placeholder(True)
-
-    projection.set_type("video")
-    popup._render()
-    assert not popup._scene_cards[content_scene]._preview._placeholder
-
-    popup.close()
     popup.deleteLater()
     QCoreApplication.processEvents()
 

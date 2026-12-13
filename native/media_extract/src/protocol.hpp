@@ -11,6 +11,13 @@ namespace solin::media {
 
 enum class ImagePolicy { none, cover, frame };
 
+struct SilenceWindow {
+    std::int64_t start_ms;
+    std::int64_t end_ms;
+    bool to_eof;
+    int peak_dbfs;
+};
+
 struct Options {
     std::string source;
     ImagePolicy image_policy = ImagePolicy::none;
@@ -19,6 +26,8 @@ struct Options {
     bool title = true;
     bool duration = true;
     bool version = false;
+    bool parent_pipe = false;
+    std::optional<SilenceWindow> terminal_silence;
 };
 
 class Failure : public std::runtime_error {
@@ -50,6 +59,11 @@ struct Result {
     std::int64_t duration_ms = 0;
     bool has_video = false;
     std::optional<Image> image;
+    bool analyzed_silence = false;
+    struct Silence {
+        std::optional<std::int64_t> start_us;
+    };
+    std::optional<Silence> terminal_silence;
 };
 
 // Headers omit the newline delimiter and binary image payload.

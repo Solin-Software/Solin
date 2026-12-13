@@ -6,20 +6,41 @@ from pathlib import Path
 from types import SimpleNamespace
 import time
 from contextlib import ExitStack
+from unittest.mock import Mock
 
 import pytest
 
-from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, QPoint, QPointF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent
+from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QObject, QPoint, QPointF, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QImage, QMouseEvent
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickWidgets import QQuickWidget
+from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from solin.controllers.scene_runtime_controller import SceneRuntimeController
 from solin.core.foundation.runtime_paths import ProfilePaths
-from solin.core.scenes.engine import LocalCameraDevice, LocalCameraDiscovery, LocalCameraProbe, LocalCameraProbeStatus, LocalVideoFormat, LocalVideoFrameInterval, LocalVideoFrameRateRange, LocalVideoResolutionRange, SceneSourcePreview, SourceHealthEvent, SourceHealthStatus
-from solin.core.scenes.model import BusId, CameraMediaType, DEFAULT_CAMERA_SOURCE_ID, LocalCameraConfig, NormalizedRect, SceneLayer, SourceDefinition, SourceKind, TransitionKind
+from solin.core.scenes.engine import (
+    EngineHealthEvent,
+    LocalCameraDevice,
+    LocalCameraDiscovery,
+    LocalCameraProbe,
+    LocalCameraProbeStatus,
+    LocalVideoFormat,
+    LocalVideoFrameInterval,
+    LocalVideoFrameRateRange,
+    LocalVideoResolutionRange,
+    SceneEngine,
+    SceneEngineAck,
+    SceneEngineCapabilities,
+    SceneEngineHealth,
+    SceneEngineStatus,
+    SceneSourcePreview,
+    SourceHealthEvent,
+    SourceHealthStatus,
+)
+from solin.core.scenes.ipc_protocol import PROTOCOL_VERSION
+from solin.core.scenes.model import BusId, CameraMediaType, Crop, DEFAULT_CAMERA_SOURCE_ID, LocalCameraConfig, NormalizedRect, SceneLayer, SourceDefinition, SourceKind, TransitionKind
 from solin.core.scenes.onvif_discovery import (
     OnvifDeviceDetails,
     OnvifDiscoveredCamera,
@@ -27,7 +48,7 @@ from solin.core.scenes.onvif_discovery import (
     OnvifMediaProfile,
 )
 from solin.core.scenes.output_health import OutputHealth, OutputHealthStatus
-from solin.core.scenes.presets import CAMERA_SCENE_ID, SceneSeedNames
+from solin.core.scenes.presets import CAMERA_SCENE_ID, CONTENT_SCENE_ID, SceneSeedNames
 from solin.core.scenes.workspace import LocalCameraConflictError
 from solin.core.scenes.recording import (
     AudioDevice,
@@ -39,8 +60,10 @@ from solin.core.scenes.recording import (
     SceneRecordingConfig,
 )
 from solin.ui.qml.scenes import ScenesEditorWidget
+from solin.ui.qml.host import configure_qml_controls_style
 from tests.fixtures.editor_source_preview import EditorSourcePreview
 from tests._qt import mouse_move, mouse_press, mouse_release, show_and_activate, wait_until
+from tests._paths import REPO_ROOT
 
 
 class _Projection:
@@ -123,6 +146,10 @@ class _Recording(QObject):
         )
         self.configuration_changed.emit(self.configuration)
 
+    def set_resolution(self, resolution: int) -> None:
+        self.configuration = replace(self.configuration, resolution=resolution)
+        self.configuration_changed.emit(self.configuration)
+
     def effective_output_directory(self) -> Path:
         return Path(self.configuration.output_directory) if self.configuration.output_directory else self.directory
 
@@ -153,9 +180,12 @@ def _seed_names() -> SceneSeedNames:
 
 
 @pytest.fixture
-def scene_editor_factory(request, scene_workspace_factory):
+def scene_editor_factory(request, scene_workspace_factory, monkeypatch):
+    # Synthetic camera workflows must never trigger OS permission dialogs.
+    from solin.ui.qml.scenes_bridge import ScenesBridge
+    monkeypatch.setattr(ScenesBridge, "requestLocalCameraAccess", lambda self: "granted")
     def create(paths: ProfilePaths, *, recording=None, engine_ready=False, source_preview=None,
-               camera_device_notifications=None):
+               camera_device_notifications=None, engine=None):
         cleanup = ExitStack()
         request.addfinalizer(cleanup.close)
         workspace = scene_workspace_factory(paths, seed_names=_seed_names())
@@ -169,7 +199,8 @@ def scene_editor_factory(request, scene_workspace_factory):
                 id="configured-camera-layer", source_id=camera.id, name="Camera",
             ))
         controller = SceneRuntimeController(
-            workspace, _Projection(), camera_device_notifications=camera_device_notifications,
+            workspace, _Projection(), engine=engine,
+            camera_device_notifications=camera_device_notifications,
         )
         controller.set_editor_source_preview = source_preview or EditorSourcePreview()
         cleanup.callback(controller.close)
@@ -194,6 +225,20 @@ def scene_editor_factory(request, scene_workspace_factory):
     return create
 
 
+@pytest.fixture
+def native_editor_factory(scene_editor_factory, monkeypatch):
+    monkeypatch.setattr("solin.ui.qml.scenes.native_editor_preview_enabled", lambda: True)
+
+    def create(paths, *, engine=None):
+        workspace, controller, widget, cleanup = scene_editor_factory(paths, engine=engine)
+        if engine is None:
+            controller._set_applied_scenes(controller.desired_scenes)
+            controller._set_engine_ready(True)
+        return workspace, controller, widget, cleanup
+
+    return create
+
+
 def _find_quick_item(root: QQuickItem, object_name: str) -> QQuickItem | None:
     if root.objectName() == object_name:
         return root
@@ -213,6 +258,230 @@ def _wait_until(predicate, timeout_ms: int = 1000) -> bool:
         QTest.qWait(10)
         elapsed += 10
     return bool(predicate())
+
+
+def test_native_editor_preview_accepts_cocoa_when_enabled(monkeypatch):
+    from solin.ui.qml.scenes import native_editor_preview_enabled
+
+    monkeypatch.setenv("SOLIN_NATIVE_EDITOR_PREVIEW", "1")
+    monkeypatch.setattr("PySide6.QtGui.QGuiApplication.platformName", lambda: "cocoa")
+    assert native_editor_preview_enabled()
+
+
+def test_native_editor_routes_endpoint_and_reconnects_after_presenter_replacement(
+    native_editor_factory, tmp_path, monkeypatch,
+):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    endpoint = "org.pylibobs.surfaces.editor-first"
+    recoveries = []
+
+    def recover(_surface, lost_endpoint):
+        nonlocal endpoint
+        recoveries.append(lost_endpoint)
+        endpoint = "org.pylibobs.surfaces.editor-replacement"
+        return True
+
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda self: endpoint))
+    monkeypatch.setattr(NativeVideoSurface, "recover_surface_connection", recover)
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
+    widget.resize(1280, 760)
+    widget.show()
+    widget._on_preview_canvas_rect(30, 40, 640, 360)
+    widget._on_preview_scene(CAMERA_SCENE_ID)
+    surface = widget._preview_surface
+    assert surface is not None
+    target = controller._editor_preview_target
+    assert target is not None and target.surface_endpoint == endpoint
+    assert target.native_handle == 0
+    assert target.scene_id == CAMERA_SCENE_ID
+
+    controller.window_target_failed.emit(replace(target, target_id="media-window-0"))
+    assert recoveries == []
+    controller.window_target_failed.emit(target)
+    assert recoveries == [target.surface_endpoint]
+    surface.geometry_changed.emit()
+    target = controller._editor_preview_target
+    assert target is not None and target.surface_endpoint == endpoint
+    widget.hide()
+    assert controller._editor_preview_target is None
+
+
+def test_native_editor_allocation_failure_keeps_image_preview_and_allows_recovery(
+    native_editor_factory, tmp_path, monkeypatch,
+):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    unavailable = True
+
+    def endpoint(_surface):
+        if unavailable:
+            raise RuntimeError("Cannot allocate native presenter")
+        return "org.pylibobs.surfaces.editor-recovered"
+
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(endpoint))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
+    widget.resize(1280, 760)
+    widget.show()
+    widget._on_preview_canvas_rect(30, 40, 640, 360)
+    widget._on_preview_scene(CAMERA_SCENE_ID)
+    assert controller._editor_preview_target is None
+    assert not widget._preview_surface.isVisible()
+    assert widget._qml.isVisible()
+
+    unavailable = False
+    widget._on_preview_canvas_rect(30, 40, 640, 360)
+    target = controller._editor_preview_target
+    assert target is not None and target.surface_endpoint.endswith("editor-recovered")
+
+
+def test_native_editor_recovers_from_invalid_handle(native_editor_factory, tmp_path, monkeypatch):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    handle = 0
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda _: ""))
+    monkeypatch.setattr(NativeVideoSurface, "native_handle", property(lambda _: handle))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
+    widget.resize(1280, 760)
+    widget.show()
+    widget._on_preview_canvas_rect(30, 40, 640, 360)
+    widget._on_preview_scene(CAMERA_SCENE_ID)
+    QTest.qWait(180)
+    surface = widget._preview_surface
+    assert controller._editor_preview_target is None and surface.isHidden()
+
+    handle = 42
+    QApplication.sendEvent(surface, QEvent(QEvent.Type.WinIdChange))
+    assert _wait_until(lambda: controller._editor_preview_target is not None)
+    assert controller._editor_preview_target.native_handle == handle
+    assert surface.isVisible()
+
+
+def test_native_editor_recovers_when_reopened(native_editor_factory, tmp_path, monkeypatch):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda self: ""))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path))
+    widget.resize(1280, 760)
+    widget.show()
+    widget._on_preview_canvas_rect(30, 40, 640, 360)
+    target = controller._editor_preview_target
+    assert target is not None
+
+    controller.window_target_failed.emit(target)
+    widget._on_preview_canvas_rect(30, 40, 640.2, 360)
+    assert controller._editor_preview_target is None
+    assert not widget._preview_surface.isVisible() and widget._qml.isVisible()
+
+    widget.hide()
+    widget.show()
+    assert controller._editor_preview_target is not None
+    assert widget._preview_surface.isVisible()
+
+
+@pytest.mark.parametrize("restart_host", ["visible", "hidden", "empty_canvas"])
+def test_native_editor_recovers_after_rehydration(
+    native_editor_factory, tmp_path, monkeypatch, restart_host,
+):
+    from solin.widgets.projection.native_surface import NativeVideoSurface
+
+    engine = Mock(spec=SceneEngine)
+    startup = Future()
+    engine.start.return_value = startup
+    generation = "original"
+    revision = 0
+    reject_bind = True
+
+    def ack_window_targets(targets, *, request_id, sequence, deadline_ms):
+        target_ids = tuple(target.target_id for target in targets) if reject_bind else ()
+        future = Future()
+        future.set_result(SceneEngineAck(
+            request_id, session_id, generation, sequence, revision, not target_ids,
+            error_code="window_targets_failed" if target_ids else "",
+            failed_target_ids=target_ids, unbound_target_ids=target_ids,
+        ))
+        return future
+
+    def engine_status(status):
+        listener(EngineHealthEvent(SceneEngineHealth(
+            status, session_id, generation, None, None, int(generation == "restarted"),
+        )))
+
+    def acknowledge_hydration():
+        nonlocal revision
+        # Hold the hydrate future so READY and a usable graph are separate steps.
+        snapshot, = engine.hydrate.call_args.args
+        revision = snapshot.document.revision
+        hydration.set_result(SceneEngineAck(
+            engine.hydrate.call_args.kwargs["request_id"], session_id,
+            generation, snapshot.sequence, revision, True,
+        ))
+
+    engine.set_window_targets.side_effect = ack_window_targets
+    monkeypatch.setattr(NativeVideoSurface, "surface_endpoint", property(lambda self: ""))
+    _, controller, widget, _ = native_editor_factory(_profile_paths(tmp_path), engine=engine)
+    listener, = engine.subscribe.call_args.args
+    widget.resize(1280, 760)
+    widget.show()
+    assert _wait_until(lambda: widget._qml.rootObject() is not None)
+    widget.bridge.reportCanvasRect(30, 40, 640, 360)
+    controller.start_engine()
+    session_id = engine.start.call_args.kwargs["session_id"]
+
+    hydration = Future()
+    engine.hydrate.return_value = hydration
+    terminal_failure = Mock()
+    controller.window_target_failed.connect(terminal_failure)
+    startup.set_result(SceneEngineCapabilities(
+        protocol_version=PROTOCOL_VERSION, process_generation=generation,
+        local_cameras=False, rtsp_cameras=False, hardware_compositing=True,
+        virtual_camera=False, program_recording=False, audio_input_capture=False,
+        system_audio_capture=False,
+    ))
+    acknowledge_hydration()
+    assert any(call.args[0] for call in engine.set_window_targets.call_args_list)
+    terminal_failure.assert_called_once()
+    assert controller._editor_preview_target is None
+    assert not widget._preview_surface.isVisible()
+
+    fallback = QImage(2, 2, QImage.Format.Format_RGB32)
+    fallback.fill(QColor("red"))
+    controller.preview_frame_changed.emit(controller.preview_scene_id, fallback)
+    assert widget.bridge.previewAvailable and widget._qml.isVisible()
+
+    engine.set_window_targets.reset_mock()
+    controller.operational_state_changed.emit()
+    widget._preview_surface.geometry_changed.emit()
+    assert not engine.set_window_targets.called
+
+    engine_status(SceneEngineStatus.DEGRADED)
+    if restart_host == "hidden":
+        widget.hide()
+    elif restart_host == "empty_canvas":
+        widget.bridge.reportCanvasRect(30, 40, 0, 0)
+    generation = "restarted"
+    reject_bind = False
+    hydration = Future()
+    engine.hydrate.return_value = hydration
+    engine.set_window_targets.reset_mock()
+    engine_status(SceneEngineStatus.READY)
+    assert not engine.set_window_targets.called
+    assert not widget._preview_surface.isVisible()
+
+    acknowledge_hydration()
+    if restart_host == "empty_canvas":
+        assert controller._editor_preview_target is None
+        widget.bridge.reportCanvasRect(30, 40, 640, 360)
+    requested = restart_host != "hidden"
+    assert (controller._editor_preview_target is not None) is requested
+    assert widget._preview_surface.isVisible() is requested
+
+    # Unrelated lifecycle and geometry notifications must leave the binding alone.
+    engine_status(SceneEngineStatus.READY)
+    widget._preview_surface.geometry_changed.emit()
+    updates = [call.args[0] for call in engine.set_window_targets.call_args_list]
+    assert sum(bool(targets) for targets in updates) == int(requested)
+    assert not requested or updates[-1]
 
 
 def test_output_button_tracks_delivery_health_while_toggle_remains_requested(
@@ -244,6 +513,16 @@ def test_output_button_tracks_delivery_health_while_toggle_remains_requested(
     assert button.property("stateLabel") == widget.bridge.tr("Off")
 
 
+def test_macos_output_menu_names_the_existing_obs_camera(
+    scene_editor_factory, tmp_path, monkeypatch,
+):
+    monkeypatch.setattr("solin.ui.qml.scenes_bridge.sys.platform", "darwin")
+    _, _, widget, _ = scene_editor_factory(_profile_paths(tmp_path))
+    menu = widget._qml.rootObject().findChild(QObject, "scenesVirtualCameraMenuItem")
+    assert menu is not None
+    assert menu.property("text") == "OBS Virtual Camera"
+
+
 def test_scenes_qml_editor_loads_with_the_real_workspace(
     scene_editor_factory, tmp_path: Path
 ) -> None:
@@ -261,10 +540,6 @@ def test_scenes_qml_editor_loads_with_the_real_workspace(
     assert widget.bridge.outputFormatLabel == "1920 × 1080"
 
     root = widget._qml.rootObject()
-    beta_badge = root.findChild(QQuickItem, "scenesBetaBadge")
-    assert beta_badge is not None
-    assert beta_badge.property("label") == "Beta"
-    assert beta_badge.isVisible()
     profile_button = root.findChild(QQuickItem, "scenesHeaderProfileButton")
     profile_menu = root.findChild(QObject, "scenesProfileMenu")
     assert profile_button is not None
@@ -325,6 +600,149 @@ def test_scenes_qml_editor_loads_with_the_real_workspace(
     assert canvas.property("width") > 300
 
 
+def test_precise_transform_constructs_without_bridge_warnings(qt_object_owner) -> None:
+    configure_qml_controls_style()
+    engine = QQmlEngine(qt_object_owner)
+    engine.setOutputWarningsToStandardError(False)
+    warnings = []
+    engine.warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))
+    component = QQmlComponent(engine, QUrl.fromLocalFile(str(
+        REPO_ROOT / "src/solin/qml/Solin/ScenesTransformDialog.qml",
+    )), engine)
+    assert component.status() == QQmlComponent.Status.Ready, component.errorString()
+    dialog = component.create()
+    assert dialog is not None, component.errorString()
+    dialog.setParent(engine)
+    QCoreApplication.processEvents()
+    assert not warnings, "\n".join(warnings)
+
+
+@pytest.fixture
+def precise_transform_editor(scene_editor_factory, tmp_path):
+    _, controller, widget, _close = scene_editor_factory(_profile_paths(tmp_path))
+    layer = controller.document.scene(widget.bridge.selectedSceneId).layers[0]
+    widget.bridge.selectLayer(layer.id)
+    widget.resize(1000, 760)
+    widget.show()
+    QCoreApplication.processEvents()
+    assert widget._qml.status() is QQuickWidget.Status.Ready
+    dialog = widget._qml.rootObject().findChild(QObject, "scenesTransformDialog")
+    assert dialog is not None
+    return controller, widget, dialog
+
+
+@pytest.mark.parametrize("rect", [
+    NormalizedRect(x=-1.48, y=-0.25, width=1.5, height=0.5),
+    NormalizedRect(x=0.123456789, y=-0.000012345, width=0.001234567, height=0.009876543),
+    NormalizedRect(x=NormalizedRect.MINIMUM_POSITION, y=NormalizedRect.MAXIMUM_POSITION,
+                   width=NormalizedRect.MINIMUM_SIZE, height=NormalizedRect.MAXIMUM_SIZE),
+    NormalizedRect(x=NormalizedRect.MAXIMUM_POSITION, y=NormalizedRect.MINIMUM_POSITION,
+                   width=NormalizedRect.MAXIMUM_SIZE, height=NormalizedRect.MINIMUM_SIZE),
+], ids=["off-canvas", "sub-percent", "model-limits", "opposite-model-limits"])
+def test_precise_transform_open_save_preserves_unedited_geometry(
+    precise_transform_editor, rect: NormalizedRect,
+) -> None:
+    controller, widget, dialog = precise_transform_editor
+    bridge = widget.bridge
+    layer = controller.document.scene(bridge.selectedSceneId).layers[0]
+    original = replace(layer, rect=rect, rotation_degrees=12.3456789,
+                       crop=Crop(left=0.49996, top=0.123456789, right=0.5))
+    controller.documents.update_layer(bridge.selectedSceneId, layer.id, original)
+    bridge.selectLayer(layer.id)
+
+    for _ in range(2):
+        assert QMetaObject.invokeMethod(dialog, "openForLayer")
+        assert dialog.property("visible")
+        assert QMetaObject.invokeMethod(dialog, "save")
+        assert not dialog.property("visible")
+        assert controller.document.scene(bridge.selectedSceneId).layers[0] == original
+
+
+@pytest.mark.parametrize(("field_name", "text", "expected"), [
+    ("X", "-148.25", {"rect": {"x": -1.4825}}),
+    ("Y", f"{NormalizedRect.MAXIMUM_POSITION * 100:.2f}",
+     {"rect": {"y": NormalizedRect.MAXIMUM_POSITION}}),
+    ("Width", f"{NormalizedRect.MINIMUM_SIZE * 100:.2f}",
+     {"rect": {"width": NormalizedRect.MINIMUM_SIZE}}),
+    ("Height", f"{NormalizedRect.MAXIMUM_SIZE * 100:.2f}",
+     {"rect": {"height": NormalizedRect.MAXIMUM_SIZE}}),
+    ("CropLeft", "12.36", {"crop": {"left": 0.1236}}),
+    ("Rotation", "45.67", {"rotation_degrees": 45.67}),
+])
+def test_precise_transform_saves_pending_edit_and_preserves_other_fields(
+    precise_transform_editor, field_name, text, expected,
+) -> None:
+    controller, widget, dialog = precise_transform_editor
+    bridge = widget.bridge
+    layer = controller.document.scene(bridge.selectedSceneId).layers[0]
+    original = replace(
+        layer,
+        rect=NormalizedRect(x=-1.480012345, y=0.123456789,
+                            width=0.001234567, height=1.500000123),
+        crop=Crop(left=0.123456789, top=0.234567891,
+                  right=0.000012345, bottom=0.000023456),
+        rotation_degrees=12.3456789,
+    )
+    controller.documents.update_layer(bridge.selectedSceneId, layer.id, original)
+    revision = controller.document.revision
+    assert QMetaObject.invokeMethod(dialog, "openForLayer")
+    field = dialog.findChild(QQuickItem, "scenesTransform" + field_name)
+    assert field is not None
+    assert field.scale() == 1.0
+    editor = field.property("contentItem")
+    editor.forceActiveFocus()
+    QTest.keyClick(widget._qml, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClicks(widget._qml, text)
+    # Save before focus loss/Enter commits the SpinBox value.
+    assert QMetaObject.invokeMethod(dialog, "save")
+
+    changes = dict(expected)
+    for name in ("rect", "crop"):
+        if name in changes:
+            changes[name] = replace(getattr(original, name), **changes[name])
+    assert controller.document.scene(bridge.selectedSceneId).layers[0] == replace(
+        original, **changes,
+    )
+    assert controller.document.revision == revision + 1
+    bridge.undo()
+    assert controller.document.scene(bridge.selectedSceneId).layers[0] == original
+
+
+@pytest.mark.parametrize("commit_key", [Qt.Key.Key_Return, Qt.Key.Key_Tab], ids=["enter", "tab"])
+def test_precise_transform_edits_displayed_percentage_in_place(
+    precise_transform_editor, commit_key,
+) -> None:
+    controller, widget, dialog = precise_transform_editor
+    bridge = widget.bridge
+    layer = controller.document.scene(bridge.selectedSceneId).layers[0]
+    original = replace(layer, rect=NormalizedRect(x=0.125))
+    controller.documents.update_layer(bridge.selectedSceneId, layer.id, original)
+    assert QMetaObject.invokeMethod(dialog, "openForLayer")
+    field = dialog.findChild(QQuickItem, "scenesTransformX")
+    field.property("contentItem").forceActiveFocus()
+    QTest.keyClick(widget._qml, Qt.Key.Key_End)
+    QTest.keyClick(widget._qml, Qt.Key.Key_Backspace)
+    QTest.keyClicks(widget._qml, "6")
+    QTest.keyClick(widget._qml, commit_key)
+    assert QMetaObject.invokeMethod(dialog, "save")
+    assert controller.document.scene(bridge.selectedSceneId).layers[0] == replace(
+        original, rect=replace(original.rect, x=0.1256),
+    )
+
+
+def test_precise_transform_cancel_discards_pending_input(precise_transform_editor) -> None:
+    controller, widget, dialog = precise_transform_editor
+    original = controller.document
+    assert QMetaObject.invokeMethod(dialog, "openForLayer")
+    field = dialog.findChild(QQuickItem, "scenesTransformX")
+    _set_edited_text(field.property("contentItem"), "-148.00")
+    assert QMetaObject.invokeMethod(dialog, "close")
+    assert controller.document == original
+    assert QMetaObject.invokeMethod(dialog, "openForLayer")
+    assert QMetaObject.invokeMethod(dialog, "save")
+    assert controller.document.scene(widget.bridge.selectedSceneId).layers[0].rect.x == 0
+
+
 def test_program_recording_control_and_settings_share_the_injected_state(
     scene_editor_factory,
     tmp_path: Path,
@@ -342,6 +760,7 @@ def test_program_recording_control_and_settings_share_the_injected_state(
     recording_button = root.findChild(QQuickItem, "scenesProgramRecordingButton")
     recording_popover = root.findChild(QObject, "scenesRecordingPopover")
     microphone = root.findChild(QQuickItem, "scenesRecordingMicrophone")
+    resolution = root.findChild(QQuickItem, "scenesRecordingResolution")
     system_audio = root.findChild(QQuickItem, "scenesRecordingSystemAudio")
     choose_folder = root.findChild(QQuickItem, "scenesRecordingChooseFolder")
     audio_warning = root.findChild(QQuickItem, "scenesRecordingAudioWarning")
@@ -351,6 +770,15 @@ def test_program_recording_control_and_settings_share_the_injected_state(
     assert recording_button.property("expanded") is True
     assert recording_popover is not None
     assert microphone is not None
+    assert resolution is not None
+    assert resolution.property("count") == 4
+    assert resolution.property("currentValue") == 720
+    assert resolution.property("enabled") is True
+    resolution.setProperty("currentIndex", 3)
+    resolution.activated.emit(3)
+    assert recording.configuration.resolution == 1080
+    recording.set_resolution(540)
+    assert _wait_until(lambda: resolution.property("currentValue") == 540)
     assert system_audio is not None
     assert choose_folder is not None
     assert audio_warning is not None and not audio_warning.isVisible()
@@ -367,6 +795,7 @@ def test_program_recording_control_and_settings_share_the_injected_state(
     assert microphone.property("count") == 3
     assert system_audio.property("count") == 3
     assert choose_folder.property("enabled") is False
+    assert resolution.property("enabled") is False
     recording.state = replace(
         recording.state,
         system_audio_warning="System audio unavailable; recording silence.",
@@ -391,9 +820,39 @@ def test_program_recording_control_and_settings_share_the_injected_state(
 
     recording_button.toggleRequested.emit()
     assert _wait_until(lambda: widget.bridge.recordingStatus == "idle")
+    assert resolution.property("enabled") is True
     assert widget.bridge.profileChangesBlocked
     controller.set_output_enabled(BusId.VIRTUAL_CAMERA, False)
     assert not widget.bridge.profileChangesBlocked
+
+
+def test_qml_header_and_popover_can_cancel_while_waiting_for_microphone(
+    scene_editor_factory, tmp_path,
+):
+    recording = _Recording(tmp_path)
+    _workspace, controller, widget, _close_editor = scene_editor_factory(
+        _profile_paths(tmp_path), recording=recording, engine_ready=True,
+    )
+    controller.set_output_enabled(BusId.VIRTUAL_CAMERA, True)
+    show_and_activate(widget, size=QSize(1280, 760))
+    assert _wait_until(lambda: widget._qml.status() is QQuickWidget.Status.Ready)
+    root = widget._qml.rootObject()
+    header = root.findChild(QQuickItem, "scenesProgramRecordingButton")
+    popover_button = root.findChild(QQuickItem, "scenesRecordingPopoverToggle")
+    assert header is not None and popover_button is not None
+    waiting = ProgramRecordingState(
+        status=ProgramRecordingStatus.STARTING,
+        active_config=recording.configuration,
+        waiting_for_microphone_access=True,
+    )
+    for cancel in (header.toggleRequested.emit, popover_button.clicked.emit):
+        recording.state = waiting
+        recording.state_changed.emit(waiting)
+        assert _wait_until(lambda: header.property("canToggle"))
+        assert popover_button.property("enabled")
+        assert header.property("actionLabel") == popover_button.property("text") == "Cancel"
+        cancel()
+        assert recording.state.status is ProgramRecordingStatus.IDLE
 
 
 def test_canvas_framing_shortcuts_overlay_and_responsive_actions(
@@ -607,6 +1066,26 @@ def test_responsive_drawer_toggle_reflects_the_drawer_state(
     assert str(toggle_icon.property("source")) != closed_icon_source
 
 
+def test_merge_transition_can_be_chosen_in_the_program_popover(
+    scene_editor_factory,
+    tmp_path: Path,
+) -> None:
+    _workspace, _controller, widget, _close_editor = scene_editor_factory(_profile_paths(tmp_path))
+    widget.resize(1280, 760)
+    widget.show()
+    QCoreApplication.processEvents()
+    root = widget._qml.rootObject()
+    assert root is not None
+
+    root.findChild(QQuickItem, "scenesProgramTransitionButton").clicked.emit()
+    QCoreApplication.processEvents()
+    root.findChild(QQuickItem, "scenesProgramTransitionMergeChoice").clicked.emit()
+    root.findChild(QQuickItem, "scenesProgramTransitionApply").clicked.emit()
+
+    assert _wait_until(lambda: widget.bridge.programTransitionKind == "merge")
+    assert widget.bridge.programTransitionLabel == "Merge · 350 ms"
+
+
 def test_transition_duration_fields_apply_uncommitted_text_and_persist(
     scene_editor_factory,
     scene_workspace_factory,
@@ -696,7 +1175,7 @@ def test_transition_duration_fields_apply_uncommitted_text_and_persist(
 
 
 def test_scene_qml_sources_describe_both_reorder_ghosts_and_responsive_drawer() -> None:
-    qml_dir = Path("src/solin/qml")
+    qml_dir = Path("src/solin/qml/Solin")
     scene_panel = (qml_dir / "ScenesScenePanel.qml").read_text(encoding="utf-8")
     source_panel = (qml_dir / "ScenesSourcePanel.qml").read_text(encoding="utf-8")
     workspace = (qml_dir / "ScenesWorkspace.qml").read_text(encoding="utf-8")
@@ -817,7 +1296,7 @@ def test_scene_and_source_drag_handles_update_the_native_cursor(
 
 
 def test_scene_qml_attaches_ptz_keys_to_an_item() -> None:
-    ptz_popup = Path("src/solin/qml/ScenesPtzPopup.qml").read_text(encoding="utf-8")
+    ptz_popup = Path("src/solin/qml/Solin/ScenesPtzPopup.qml").read_text(encoding="utf-8")
 
     assert "contentItem: FocusScope" in ptz_popup
     assert "Keys.onPressed" in ptz_popup
@@ -1112,6 +1591,51 @@ def _set_edited_text(field, text: str) -> None:
     field.setProperty("text", text)
     assert QMetaObject.invokeMethod(field, "textEdited")
     QCoreApplication.processEvents()
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_new_local_camera_waits_for_permission_before_saving(
+    scene_editor_factory, tmp_path, monkeypatch, allowed,
+):
+    from solin.ui.qml.scenes_bridge import ScenesBridge
+
+    workspace, controller, widget, _ = scene_editor_factory(_profile_paths(tmp_path))
+    access = {"granted": False}
+    monkeypatch.setattr(ScenesBridge, "requestLocalCameraAccess",
+                        lambda self: "granted" if access["granted"] else "pending")
+    camera = LocalCameraDevice(
+        "native-pc-camera-id", "PC Camera", False,
+        (LocalVideoFormat(CameraMediaType.RAW, "NV12", 640, 480, 30, 1),),
+        LocalCameraProbe(LocalCameraProbeStatus.READY, "avfoundation"),
+    )
+    controller._set_local_cameras(LocalCameraDiscovery(
+        supported=True, ready=True, generation=1, devices=(camera,),
+    ))
+    monkeypatch.setattr(controller, "refresh_local_cameras", lambda force=True: None)
+    widget.bridge.selectScene(CONTENT_SCENE_ID)
+    widget.resize(1100, 760)
+    widget.show()
+    QCoreApplication.processEvents()
+    dialog = widget._qml.rootObject().findChild(QObject, "scenesCameraDialog")
+    assert QMetaObject.invokeMethod(dialog, "openForCamera", Q_ARG("QVariant", "local_camera"))
+    _choose_local_device(dialog, camera.device_id)
+    before = workspace.configured_cameras
+    assert QMetaObject.invokeMethod(dialog, "save")
+    assert dialog.property("visible") and dialog.property("cameraAccessPending")
+    assert workspace.configured_cameras == before
+
+    access["granted"] = allowed
+    widget.bridge.localCameraAccessResolved.emit(allowed)
+    QCoreApplication.processEvents()
+    assert not dialog.property("cameraAccessPending")
+    if allowed:
+        assert not dialog.property("visible")
+        saved = next(item for item in workspace.configured_cameras
+                     if item.configuration.device_id == camera.device_id)
+        assert saved.name == camera.display_name
+    else:
+        assert dialog.property("visible") and dialog.property("validationError")
+        assert workspace.configured_cameras == before
 
 
 @pytest.mark.parametrize("physical_device", [False, True])

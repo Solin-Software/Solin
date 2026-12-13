@@ -7,169 +7,12 @@ import pytest
 import solin.main_window as main_window
 from solin.core.scenes.model import BusId
 from solin.core.scenes.output_health import OutputHealth, OutputHealthStatus
-from solin.core.scenes.recording import ProgramRecordingState, ProgramRecordingStatus
-from solin.main_window import (
-    MainWindow,
-    _native_scene_routing_supported,
-    _use_native_media_presentation,
+from solin.core.scenes.recording import (
+    ProgramRecordingState,
+    ProgramRecordingStatus,
+    SceneRecordingConfig,
 )
-
-
-@pytest.mark.parametrize(
-    ("platform", "supported"),
-    [("windows", True), ("xcb", True), ("wayland", False), ("cocoa", False), ("offscreen", False)],
-)
-def test_native_routing_depends_on_shared_window_handles(monkeypatch, platform, supported):
-    monkeypatch.setattr(
-        "PySide6.QtGui.QGuiApplication.platformName", staticmethod(lambda: platform)
-    )
-    assert _native_scene_routing_supported() is supported
-
-
-def test_every_media_surface_uses_native_presentation_for_visual_content() -> None:
-    assert _use_native_media_presentation(
-        native_window_routing_ready=True,
-        raw_visual=True,
-    )
-    assert not _use_native_media_presentation(
-        native_window_routing_ready=True,
-        raw_visual=False,
-    )
-    assert not _use_native_media_presentation(
-        native_window_routing_ready=False,
-        raw_visual=True,
-    )
-
-
-class _ProjectionBar:
-    def __init__(self, *, requested: bool) -> None:
-        self.native_video_output_requested = requested
-        self.native_video_output_surface = object()
-        self.active_states: list[bool] = []
-
-    def set_native_video_output_active(self, active: bool) -> None:
-        self.active_states.append(active)
-
-
-class _SceneRuntime:
-    native_window_routing_ready = True
-
-    def __init__(self) -> None:
-        self.targets = ()
-
-    def set_window_targets(self, targets) -> None:
-        self.targets = targets
-
-
-def _native_preview_host(*, requested: bool):
-    projection_bar = _ProjectionBar(requested=requested)
-    runtime = _SceneRuntime()
-    host = SimpleNamespace(
-        _native_window_output_suppressed=False,
-        projection_session=SimpleNamespace(
-            state={"type": "video", "is_audio": False},
-            projection_windows=(),
-            all_windows=lambda: (),
-        ),
-        proj_bar=projection_bar,
-        scene_runtime=runtime,
-        _native_window_target=(
-            lambda surface, target_id, bus_id: (surface, target_id, bus_id)
-        ),
-        _projection_targets=SimpleNamespace(
-            restore_state_to_window=lambda _window: None,
-        ),
-    )
-    return host, projection_bar, runtime
-
-
-def test_operator_video_output_uses_the_raw_native_bus(monkeypatch) -> None:
-    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
-    host, projection_bar, runtime = _native_preview_host(requested=True)
-
-    MainWindow._reconcile_native_scene_surfaces(cast(MainWindow, host))
-
-    assert projection_bar.active_states == [True]
-    assert runtime.targets == (
-        (
-            projection_bar.native_video_output_surface,
-            "media-control-video",
-            BusId.MEDIA_WINDOWS,
-        ),
-    )
-
-
-def test_operator_video_output_keeps_qt_fallback_without_native_routing(
-    monkeypatch,
-) -> None:
-    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: False)
-    host, projection_bar, runtime = _native_preview_host(requested=True)
-
-    MainWindow._reconcile_native_scene_surfaces(cast(MainWindow, host))
-
-    assert projection_bar.active_states == [False]
-    assert runtime.targets == ()
-
-
-def test_losing_native_routing_restores_the_existing_window_in_place(monkeypatch) -> None:
-    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
-    host, _projection_bar, runtime = _native_preview_host(requested=False)
-    runtime.native_window_routing_ready = False
-    restored: list[object] = []
-
-    class Window:
-        native_output_active = True
-        native_video_surface = object()
-
-        def set_native_output_active(self, active: bool) -> None:
-            self.native_output_active = active
-
-    window = Window()
-    host.projection_session = SimpleNamespace(
-        state={"type": "image"},
-        projection_windows=(window,),
-        all_windows=lambda: (window,),
-    )
-    host._projection_targets = SimpleNamespace(
-        restore_state_to_window=restored.append,
-    )
-
-    MainWindow._reconcile_native_scene_surfaces(cast(MainWindow, host))
-
-    assert not window.native_output_active
-    assert runtime.targets == ()
-    assert restored == [window]
-
-
-def test_audio_only_projection_keeps_the_native_idle_route_stable(monkeypatch) -> None:
-    monkeypatch.setattr(main_window, "_native_scene_routing_supported", lambda: True)
-    host, _projection_bar, runtime = _native_preview_host(requested=False)
-    restored: list[object] = []
-
-    class Window:
-        native_output_active = True
-        native_video_surface = object()
-
-        def set_native_output_active(self, active: bool) -> None:
-            self.native_output_active = active
-
-    window = Window()
-    host.projection_session = SimpleNamespace(
-        state={"type": "video", "is_audio": True},
-        projection_windows=(window,),
-        all_windows=lambda: (window,),
-    )
-    host._projection_targets = SimpleNamespace(
-        restore_state_to_window=restored.append,
-    )
-
-    MainWindow._reconcile_native_scene_surfaces(cast(MainWindow, host))
-
-    assert window.native_output_active
-    assert runtime.targets == (
-        (window.native_video_surface, "media-window-0", BusId.MEDIA_WINDOWS),
-    )
-    assert restored == []
+from solin.main_window import MainWindow
 
 
 def test_audio_only_demand_does_not_republish_a_stale_video_frame() -> None:
@@ -204,7 +47,9 @@ def test_audio_only_demand_does_not_republish_a_stale_video_frame() -> None:
 def test_active_program_recording_blocks_normal_window_close() -> None:
     warnings: list[tuple[str, str]] = []
     host = SimpleNamespace(
-        _program_recording=SimpleNamespace(busy=True),
+        _program_recording=SimpleNamespace(
+            busy=True, state=SimpleNamespace(waiting_for_microphone_access=False),
+        ),
         notifications=SimpleNamespace(
             warning=lambda message, *, dedupe_key: warnings.append(
                 (message, dedupe_key)
@@ -229,6 +74,35 @@ def test_idle_program_recording_does_not_block_normal_window_close() -> None:
     )
 
     assert MainWindow.confirm_close(cast(MainWindow, host)) is True
+
+
+@pytest.mark.parametrize("editor_result", ["approved", "vetoed", "recording_started"])
+def test_window_close_cancels_only_an_approved_microphone_wait(editor_result) -> None:
+    recording = SimpleNamespace(
+        busy=True,
+        state=ProgramRecordingState(
+            status=ProgramRecordingStatus.STARTING,
+            active_config=SceneRecordingConfig(),
+            waiting_for_microphone_access=True,
+        ),
+        stop=Mock(),
+    )
+
+    def confirm_editor():
+        if editor_result == "recording_started":
+            recording.state = SimpleNamespace(waiting_for_microphone_access=False)
+        return editor_result != "vetoed"
+
+    host = SimpleNamespace(
+        _program_recording=recording,
+        talk_theme_widget=SimpleNamespace(confirm_close=confirm_editor),
+        notifications=SimpleNamespace(warning=Mock()),
+        tr=lambda text: text,
+    )
+
+    assert MainWindow.confirm_close(cast(MainWindow, host)) is (editor_result == "approved")
+    assert recording.stop.call_count == (editor_result == "approved")
+    assert host.notifications.warning.call_count == (editor_result == "recording_started")
 
 
 def test_recording_failure_only_claims_a_partial_file_when_one_exists(

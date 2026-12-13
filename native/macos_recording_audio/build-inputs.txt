@@ -1,0 +1,10 @@
+solin-recording-audio audio_packet_queue.h
+solin-recording-audio coreaudio_tap.m
+solin-recording-audio module.m
+solin-recording-audio recording_audio.h
+solin-recording-audio screen_capture.m
+solin-recording-audio screen_recovery.h
+solin-recording-audio tap_delivery.h
+solin-recording-audio tap_delivery.m
+solin-recording-audio-queue-tests tests/audio_packet_queue_tests.c
+solin-recording-audio-screen-recovery-tests tests/screen_recovery_tests.c

@@ -9,6 +9,11 @@ from solin.core.foundation.settings_store import SettingsStore
 from solin.core.profiles.settings import ProfileSettings
 
 from .auto_key_actions import AutoKeyAction, parse_actions, serialize_actions
+from .control_shortcuts import (
+    ControlShortcut,
+    parse_control_shortcuts,
+    serialize_control_shortcuts,
+)
 
 
 def _as_int(value: object, default: int) -> int:
@@ -116,6 +121,24 @@ class ZoomSettingsStore(_ProfilePrefsSettings):
     def set_background_song_linked(self, linked: bool) -> None:
         self.settings.set_value(SettingsKey.ZOOM_BACKGROUND_SONG_LINK, bool(linked))
 
+    def mute_during_playback(self) -> bool:
+        return bool(self.settings.value(SettingsKey.ZOOM_MUTE_DURING_PLAYBACK, False, bool))
+
+    def set_mute_during_playback(self, enabled: bool) -> None:
+        self.settings.set_value(SettingsKey.ZOOM_MUTE_DURING_PLAYBACK, enabled)
+
+    def raised_hands_monitoring_enabled(self) -> bool:
+        return bool(self.settings.value(SettingsKey.ZOOM_RAISED_HANDS_MONITORING, False, bool))
+
+    def set_raised_hands_monitoring_enabled(self, enabled: bool) -> None:
+        self.settings.set_value(SettingsKey.ZOOM_RAISED_HANDS_MONITORING, bool(enabled))
+
+    def raised_hands_timer_integration_enabled(self) -> bool:
+        return bool(self.settings.value(SettingsKey.ZOOM_RAISED_HANDS_TIMER_INTEGRATION, False, bool))
+
+    def set_raised_hands_timer_integration_enabled(self, enabled: bool) -> None:
+        self.settings.set_value(SettingsKey.ZOOM_RAISED_HANDS_TIMER_INTEGRATION, bool(enabled))
+
 
 @dataclass(frozen=True, slots=True)
 class AutoKeySettingsStore(_ProfilePrefsSettings):
@@ -136,6 +159,28 @@ class AutoKeySettingsStore(_ProfilePrefsSettings):
             1
             for action in self.actions()
             if action.enabled and action.event == event
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ControlShortcutSettingsStore(_ProfilePrefsSettings):
+    """Keys (usually sent by a game-controller mapper) that trigger Solin actions."""
+
+    def background_enabled(self) -> bool:
+        return bool(self.settings.value(SettingsKey.CONTROL_KEYS_BACKGROUND, True, bool))
+
+    def set_background_enabled(self, enabled: bool) -> None:
+        self.settings.set_value(SettingsKey.CONTROL_KEYS_BACKGROUND, bool(enabled))
+
+    def shortcuts(self) -> list[ControlShortcut]:
+        return parse_control_shortcuts(
+            self.settings.string(SettingsKey.CONTROL_KEYS_SHORTCUTS, "[]")
+        )
+
+    def save_shortcuts(self, shortcuts: list[ControlShortcut]) -> None:
+        self.settings.set_value(
+            SettingsKey.CONTROL_KEYS_SHORTCUTS,
+            serialize_control_shortcuts(shortcuts),
         )
 
 

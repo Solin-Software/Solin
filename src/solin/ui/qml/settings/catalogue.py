@@ -21,6 +21,8 @@ class Setting:
     visible_when: str = ""
     enabled_when: str = ""
     description_key: str = ""
+    secondary_enabled_when: str = ""
+    preview_key: str = ""
 
 
 @dataclass(frozen=True)
@@ -168,23 +170,58 @@ SECTIONS = (
             Setting("autoKeysEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Automatic Shortcuts"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Sends keyboard shortcuts when selected app events occur.")),
             Setting("shortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Add shortcut"), "shortcuts", action="addShortcut"),
         ), True),
+        Group("controlKeys", QT_TRANSLATE_NOOP("SettingsWidget", "Control Shortcuts"), "integrations", (
+            Setting("controlShortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Add control shortcut"), "shortcuts", description=QT_TRANSLATE_NOOP("SettingsWidget", "Run Solin actions with a game controller or keyboard shortcuts."), action="addControlShortcut"),
+            Setting("controlKeysBackground", QT_TRANSLATE_NOOP("SettingsWidget", "Keyboard shortcuts in the background"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Keyboard shortcuts also work when another app is in front. Other apps cannot use these keys while Solin is open. Controller buttons always work in the background."), visible_when="controlKeysBackgroundAvailable"),
+        ), True, visible_when="controlKeysAvailable"),
     )),
     Section("remote", QT_TRANSLATE_NOOP("SettingsWidget", "Remote access"),
             QT_TRANSLATE_NOOP("SettingsWidget", "Control over your local network"), "remote", (
         Group("remote", QT_TRANSLATE_NOOP("SettingsWidget", "Remote control"), "remote", (
             Setting("enabled", QT_TRANSLATE_NOOP("SettingsWidget", "Remote control"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Control Solin securely from another device on this local network.")),
             Setting("network", QT_TRANSLATE_NOOP("SettingsWidget", "Network interface"), "select", options="networkOptions"),
-            Setting("endpoint", QT_TRANSLATE_NOOP("SettingsWidget", "Copy address"), "action", action="copyAddress", enabled_when="endpoint"),
-        ), status_key="statusMessage"),
-        Group("credentials", QT_TRANSLATE_NOOP("SettingsWidget", "Access credentials"), "remote", (
-            Setting("username", QT_TRANSLATE_NOOP("SettingsWidget", "Username"), "input"),
-            Setting("password", QT_TRANSLATE_NOOP("SettingsWidget", "New password"), "password", description_key="passwordHint"),
-            Setting("passwordConfirmation", QT_TRANSLATE_NOOP("SettingsWidget", "Confirm password"), "password"),
-            Setting("saveCredentials", QT_TRANSLATE_NOOP("SettingsWidget", "Save credentials"), "action", action="saveCredentials", secondary_action="cancelCredentials", secondary_label=QT_TRANSLATE_NOOP("SettingsWidget", "Cancel")),
-        ), collapsible=True, status_key="credentialsSummary"),
-        Group("devices", QT_TRANSLATE_NOOP("SettingsWidget", "Devices"), "remote", (
-            Setting("setupEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Set up a device"), "action", action="openSetup", enabled_when="setupEnabled"),
-        )),
+            Setting("setupEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Set up a device"), "action", action="openSetup", enabled_when="setupEnabled", description=QT_TRANSLATE_NOOP("SettingsWidget", "Install the certificate to add remote controls as apps without browser warnings.")),
+        ), feedback_key="remoteFeedback", error_key="remoteError"),
+        Group("remoteNames", QT_TRANSLATE_NOOP("SettingsWidget", "App names"), "remote", (
+            Setting(
+                "locationName", QT_TRANSLATE_NOOP("SettingsWidget", "Location name"), "input",
+                description=QT_TRANSLATE_NOOP("SettingsWidget", "Used in the names of installed remote apps. Leave blank to use the default names."),
+                preview_key="locationNamePreview",
+            ),
+            Setting("locationNameDirty", QT_TRANSLATE_NOOP("SettingsWidget", "Save changes"), "action", action="saveLocationName", enabled_when="locationNameDirty"),
+        ), feedback_key="locationNameFeedback", error_key="locationNameError"),
+        Group("remoteMedia", QT_TRANSLATE_NOOP("SettingsWidget", "Media"), "remote", (
+            Setting("mediaEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Media"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Browse meetings and playlists and control media projection remotely."), enabled_when="enabled"),
+            Setting(
+                "mediaEndpoint", QT_TRANSLATE_NOOP("SettingsWidget", "Copy address"), "copy",
+                enabled_when="mediaEndpoint", secondary_action="openMediaQr",
+                secondary_label=QT_TRANSLATE_NOOP("SettingsWidget", "QR code"),
+                secondary_enabled_when="mediaQrEnabled",
+            ),
+        ), children=(
+            Group("mediaCredentials", QT_TRANSLATE_NOOP("SettingsWidget", "Access credentials"), "remote", (
+                Setting("mediaUsername", QT_TRANSLATE_NOOP("SettingsWidget", "Username"), "input"),
+                Setting("mediaPassword", QT_TRANSLATE_NOOP("SettingsWidget", "New password"), "password", description_key="passwordHint"),
+                Setting("mediaPasswordConfirmation", QT_TRANSLATE_NOOP("SettingsWidget", "Confirm password"), "password"),
+                Setting("saveMediaCredentials", QT_TRANSLATE_NOOP("SettingsWidget", "Save credentials"), "action", action="saveMediaCredentials", secondary_action="cancelMediaCredentials", secondary_label=QT_TRANSLATE_NOOP("SettingsWidget", "Cancel")),
+            ), collapsible=True, status_key="mediaCredentialsSummary", feedback_key="mediaCredentialsFeedback", error_key="mediaCredentialsError"),
+        ), error_key="mediaError"),
+        Group("remoteTimer", QT_TRANSLATE_NOOP("SettingsWidget", "Timer"), "remote", (
+            Setting("timerEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Timer"), description=QT_TRANSLATE_NOOP("SettingsWidget", "View the meeting timer in fullscreen without signing in, or sign in to control parts."), enabled_when="enabled"),
+            Setting(
+                "timerEndpoint", QT_TRANSLATE_NOOP("SettingsWidget", "Copy address"), "copy",
+                enabled_when="timerEndpoint", secondary_action="openTimerQr",
+                secondary_label=QT_TRANSLATE_NOOP("SettingsWidget", "QR code"),
+                secondary_enabled_when="timerQrEnabled",
+            ),
+        ), children=(
+            Group("timerCredentials", QT_TRANSLATE_NOOP("SettingsWidget", "Access credentials"), "remote", (
+                Setting("timerUsername", QT_TRANSLATE_NOOP("SettingsWidget", "Username"), "input"),
+                Setting("timerPassword", QT_TRANSLATE_NOOP("SettingsWidget", "New password"), "password", description_key="passwordHint"),
+                Setting("timerPasswordConfirmation", QT_TRANSLATE_NOOP("SettingsWidget", "Confirm password"), "password"),
+                Setting("saveTimerCredentials", QT_TRANSLATE_NOOP("SettingsWidget", "Save credentials"), "action", action="saveTimerCredentials", secondary_action="cancelTimerCredentials", secondary_label=QT_TRANSLATE_NOOP("SettingsWidget", "Cancel")),
+            ), collapsible=True, status_key="timerCredentialsSummary", feedback_key="timerCredentialsFeedback", error_key="timerCredentialsError"),
+        ), error_key="timerError"),
     )),
     Section("about", QT_TRANSLATE_NOOP("SettingsWidget", "About"),
             QT_TRANSLATE_NOOP("SettingsWidget", "Version and information"), "about", (
@@ -214,8 +251,10 @@ def translated_catalogue(capabilities: dict[str, dict[str, Any]]) -> list[dict[s
             "description": tr(row.description), "options": row.options,
             "action": row.action, "secondaryAction": row.secondary_action,
             "secondaryLabel": tr(row.secondary_label),
+            "secondaryEnabledWhen": row.secondary_enabled_when,
             "visibleWhen": row.visible_when, "enabledWhen": row.enabled_when,
             "descriptionKey": row.description_key,
+            "previewKey": row.preview_key,
         } for row in group.rows]
         children = [translated for child in group.children
                     if (translated := translate_group(child)) is not None]

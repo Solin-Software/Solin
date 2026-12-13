@@ -1,6 +1,8 @@
 import os
 import logging
 import sys
+from functools import partial
+from uuid import uuid4
 
 from solin.core.foundation.qt_logging import (
     configure_qt_logging_rules,
@@ -24,7 +26,8 @@ from solin.bootstrap.file_open import (
 log = logging.getLogger(__name__)
 from solin.core.foundation.resources import application_asset_path
 from solin.bootstrap.profile_flow import wire_profile_switch
-from solin.bootstrap.runtime_args import parse_runtime_args
+from solin.bootstrap.profile_handoff import wait_for_profile_handoff
+from solin.bootstrap.runtime_args import RuntimeArgs, parse_runtime_args
 from solin.bootstrap.single_instance import (
     SingleInstanceServer,
     try_forward_to_running,
@@ -56,6 +59,7 @@ def _build_main_window_profile_settings(profile_settings):
     from solin.core.integrations.automation.settings import (
         AutoKeySettingsStore,
         AutoShareSettingsStore,
+        ControlShortcutSettingsStore,
         OBSSettingsStore,
         ZoomSettingsStore,
     )
@@ -98,9 +102,13 @@ def _build_main_window_profile_settings(profile_settings):
         notification=NotificationSettingsStore.for_profile_settings(profile_settings),
         talk_theme=TalkThemeSettingsStore.for_profile_settings(profile_settings),
         remote_control=RemoteControlSettingsStore.create(profile_settings.app_settings()),
-        remote_control_credentials=RemoteControlCredentialsStore.create(
+        remote_media_credentials=RemoteControlCredentialsStore.for_media(
             profile_settings.app_settings()
         ),
+        remote_timer_credentials=RemoteControlCredentialsStore.for_timer(
+            profile_settings.app_settings()
+        ),
+        control_shortcut=ControlShortcutSettingsStore.for_profile_settings(profile_settings),
     )
 
 
@@ -157,10 +165,18 @@ def _import_main_window_class():
     return MainWindow
 
 
-def _prepare_profile_main_window(profile_paths, cancellation=None):
+def _prepare_profile_main_window(profile_paths, cancellation=None, *, asset_lifecycle=None):
     """Prepare code and fail-closed housekeeping before profile UI is mutable."""
 
     main_window_class = _import_main_window_class()
+    if asset_lifecycle is not None:
+        try:
+            if cancellation is None:
+                asset_lifecycle.maintain()
+            else:
+                cancellation.run_if_active(asset_lifecycle.maintain)
+        except (OSError, UnicodeError, ValueError):
+            log.warning("Publication image migration/collection deferred", exc_info=True)
     from solin.core.playlists.cleanup import (
         ProfileMaintenanceCancelled,
         ProfileMaintenanceService,
@@ -227,6 +243,11 @@ def _build_main_window_service_factories(
     jwpub_checksum_store,
     installation_settings,
     application_maintenance,
+    *,
+    publication_assets,
+    meeting_content_policy,
+    meeting_asset_lifecycle,
+    meeting_tree_store,
 ):
     startup_timeline().mark("service_factories_started")
     from solin.controllers.main_window_service_factories import (
@@ -249,6 +270,7 @@ def _build_main_window_service_factories(
     def create_about_settings(parent):
         from solin.core.foundation.constants import APP_VERSION
         from solin.core.remote.github_updates import GitHubReleases
+        from solin.core.remote.release_target import current_release_target
         from solin.ui.qml.settings.about import AboutSettings
 
         return AboutSettings(
@@ -258,6 +280,7 @@ def _build_main_window_service_factories(
             ),
             language_code_provider=lambda: lang_manager.current_code,
             installed_version=APP_VERSION,
+            target_provider=current_release_target,
             parent=parent,
         )
 
@@ -348,27 +371,44 @@ def _build_main_window_service_factories(
             update_dialog_factory=create_update_dialog,
         )
 
+    def create_publication_service(parent):
+        service = JwpubService(
+            runtime_paths.jwpub_cache_dir,
+            jwpub_checksum_store,
+            parent,
+            asset_store=publication_assets,
+            content_policy=meeting_content_policy,
+            protected_publication_sources=meeting_asset_lifecycle.protected_publication_sources,
+        )
+        service.content_settled.connect(meeting_asset_lifecycle.request_collection)
+        return service
+
+    def create_memorial_service(parent):
+        service = MemorialService(
+            runtime_paths.jwpub_cache_dir,
+            jwpub_checksum_store,
+            parent,
+            asset_store=publication_assets,
+            content_policy=meeting_content_policy,
+            protected_publication_sources=meeting_asset_lifecycle.protected_publication_sources,
+            tree_store=meeting_tree_store,
+        )
+        service.content_settled.connect(meeting_asset_lifecycle.request_collection)
+        return service
+
     factories = MainWindowServiceFactories(
         auto_key_dispatcher=AutoKeyDispatcher,
         obs_websocket=OBSWebSocketService,
         ndi_receiver=NDIReceiverService,
-        zoom=ZoomService,
+        zoom=partial(ZoomService, raised_hands_enabled=True),
         background_song=BackgroundSongService,
         yeartext=lambda parent: YeartextService(
             cache_file=runtime_paths.cache_dir / "yeartext_cache.json",
             parent=parent,
         ),
         congregation_lookup=CongregationLookupService,
-        jwpub=lambda parent: JwpubService(
-            runtime_paths.jwpub_cache_dir,
-            jwpub_checksum_store,
-            parent,
-        ),
-        memorial=lambda parent: MemorialService(
-            runtime_paths.jwpub_cache_dir,
-            jwpub_checksum_store,
-            parent,
-        ),
+        jwpub=create_publication_service,
+        memorial=create_memorial_service,
         remote_services=create_remote_services,
         about_settings=create_about_settings,
         auto_share_workers=ThreadedWorkerPool,
@@ -393,9 +433,13 @@ def _build_main_window_runtime(
     timer_session,
     active_profile,
     *,
+    ensure_remote_code,
     talk_theme_output_settings,
     window_host,
     main_window_class=None,
+    publication_assets,
+    meeting_content_policy,
+    meeting_asset_lifecycle,
 ):
     """Build application content for an already visible native window host."""
     timeline = startup_timeline()
@@ -463,6 +507,12 @@ def _build_main_window_runtime(
     jwpub_import_thread_factory = JwpubImportThreadFactory(
         profile_paths.images_dir,
     )
+    from solin.core.jw.public_talk_settings import PublicTalkSettingsStore
+    from solin.ui.qml.jwpub_selection import JwpubSelectionFactory
+
+    jwpub_selection_factory = JwpubSelectionFactory(
+        PublicTalkSettingsStore.for_profile_settings(profile_settings),
+    )
     document_conversion_service = DocumentConversionService(
         pdf_pages_dir=profile_paths.pdf_pages_dir,
         pptx_pages_dir=profile_paths.pptx_pages_dir,
@@ -476,8 +526,24 @@ def _build_main_window_runtime(
         jw_catalog_cache_paths,
     )
     clip_fetch_thread_factory = ClipFetchThreadFactory()
-    cache_scan_session_factory = CacheScanSessionFactory()
-    cache_deletion_session_factory = CacheDeletionSessionFactory()
+    cache_scan_session_factory = CacheScanSessionFactory(
+        additional_items=(
+            publication_assets.list_items
+            if meeting_content_policy.keep_images_for_manual_cleanup else None
+        ),
+    )
+
+    def remove_publication_asset(path: str) -> bool | None:
+        if not publication_assets.owns(path):
+            return None
+        return publication_assets.remove(path)
+
+    cache_deletion_session_factory = CacheDeletionSessionFactory(
+        additional_remover=(
+            remove_publication_asset
+            if meeting_content_policy.keep_images_for_manual_cleanup else None
+        ),
+    )
     qr_generation_session_factory = QrGenerationSessionFactory()
     playlist_thumbnail_store = ThumbnailStore(profile_paths.thumb_cache_dir)
     meeting_thumbnail_store = ThumbnailStore(
@@ -505,6 +571,10 @@ def _build_main_window_runtime(
         jwpub_checksum_store,
         installation_settings,
         application_maintenance,
+        publication_assets=publication_assets,
+        meeting_content_policy=meeting_content_policy,
+        meeting_asset_lifecycle=meeting_asset_lifecycle,
+        meeting_tree_store=meeting_tree_store,
     )
     media_controller = media.create_playback(main_window_profile_settings.media)
     background_media_controller = media.create_playback(main_window_profile_settings.media)
@@ -553,7 +623,9 @@ def _build_main_window_runtime(
             PlaylistCleanupQueue,
             timer_session,
             active_profile,
+            ensure_remote_code=ensure_remote_code,
             talk_theme_output_settings=talk_theme_output_settings,
+            jwpub_selection_factory=jwpub_selection_factory,
             scene_workspace=scene_workspace,
             scene_engine=scene_engine,
             ptz_executor=ptz_services.executor,
@@ -594,16 +666,10 @@ def _run_zoom_poll_standalone(app, filepath: str, lang_manager) -> int:
 
 
 def _create_profile_screen(container, lang_manager):
-    from solin.controllers.onboarding_obs_probe import OnboardingOBSProbe
-    from solin.core.integrations.automation.obs import OBSWebSocketService
     from solin.core.jw.congregation_lookup_service import CongregationLookupService
     from solin.ui.profile_screen import ProfileScreen
     from solin.widgets.screen_picker_overlay import ScreenPickerOverlay
 
-    obs_probe = OnboardingOBSProbe(
-        lambda settings, parent: OBSWebSocketService(settings, parent=parent)
-    )
-    container.lifecycle.register_cleanup(obs_probe.shutdown)
     congregation_lookup = CongregationLookupService()
     container.lifecycle.register_cleanup(congregation_lookup.shutdown)
     return ProfileScreen(
@@ -613,7 +679,6 @@ def _create_profile_screen(container, lang_manager):
             container.profile_runtime.create(profile_id).settings
         ),
         onboarding_service=container.onboarding_service,
-        obs_probe=obs_probe,
         congregation_lookup=congregation_lookup,
         target_picker_factory=ScreenPickerOverlay,
     )
@@ -658,12 +723,23 @@ def _launch_profile_window(
 
     def build_main_window(main_window_class=None):
         from solin.core.meetings.meeting_weeks import current_monday
+        from solin.core.meetings.schedule_settings import MeetingScheduleSettingsStore
         from solin.core.timer.application import TimerSession
-        from solin.core.timer.infrastructure import QSettingsTimerRepository
+        from solin.core.timer.infrastructure import JsonCustomTimerRepository, QSettingsTimerRepository
 
+        release_profile_owner = container.meeting_asset_lifecycle.register_profile_owner(profile_id)
+
+        def close_profile_owner() -> None:
+            container.meeting_asset_lifecycle.shutdown()
+            release_profile_owner()
+
+        container.lifecycle.register_cleanup(close_profile_owner)
         timer_session = TimerSession(
             QSettingsTimerRepository.for_profile_settings(profile_context.settings),
             current_week_monday=current_monday(),
+            custom_repository=JsonCustomTimerRepository(profile_context.paths.timer_schedules_dir),
+            meeting_schedule=MeetingScheduleSettingsStore.for_profile_settings(profile_context.settings).load,
+            current_week=current_monday,
         )
         runtime = _build_main_window_runtime(
             lang_manager,
@@ -679,15 +755,21 @@ def _launch_profile_window(
             container.deferred_maintenance.start,
             timer_session,
             active_profile,
+            ensure_remote_code=lambda: container.profile_service.ensure_remote_code(profile_id),
             talk_theme_output_settings=container.talk_theme_output_settings,
             window_host=window,
             main_window_class=main_window_class,
+            publication_assets=container.publication_assets,
+            meeting_content_policy=container.meeting_content_policy,
+            meeting_asset_lifecycle=container.meeting_asset_lifecycle,
         )
         window.install_runtime(runtime)
         wire_profile_switch(
             container.app,
             container.window_ref,
             container.profile_service,
+            shutdown=container.lifecycle.shutdown,
+            notify_failure=runtime.notify_profile_transition_failed,
         )
         return runtime
 
@@ -716,6 +798,7 @@ def _launch_profile_window(
             lambda: _prepare_profile_main_window(
                 profile_context.paths,
                 startup_cancellation,
+                asset_lifecycle=container.meeting_asset_lifecycle,
             ),
             install_main_window,
             window,
@@ -743,9 +826,53 @@ def _launch_profile_window(
     return window
 
 
-def main():
-    catalog_directory = prepare_application_catalogs()
+def _start_profile_flow(container, lang_manager, runtime_args: RuntimeArgs, file_args) -> None:
+    profiles = container.profile_service
+    if not runtime_args.show_profile_selector and not runtime_args.create_profile:
+        profile_id = runtime_args.requested_profile_id
+        if profile_id and profiles.get_profile(profile_id) is not None:
+            pass
+        elif len(profiles.profiles) == 1:
+            profile_id = profiles.restore_last_active()
+            if profile_id is None:
+                raise RuntimeError("Profile selection returned no active profile.")
+        else:
+            profile_id = ""
+        if profile_id:
+            profiles.set_active(profile_id)
+            _launch_profile_window(container, lang_manager, file_args, profile_id)
+            return
 
+    screen = _create_profile_screen(container, lang_manager)
+    container.window_ref[0] = screen
+    screen.setWindowTitle("Solin")
+    screen.setMinimumSize(860, 580)
+    screen.resize(960, 640)
+
+    from PySide6.QtGui import QGuiApplication
+
+    primary = QGuiApplication.primaryScreen()
+    if primary is not None:
+        geometry = primary.availableGeometry()
+        screen.move(
+            geometry.center().x() - screen.width() // 2,
+            geometry.center().y() - screen.height() // 2,
+        )
+    screen.show()
+
+    def on_profile_ready(profile_id: str) -> None:
+        screen.hide()
+        _launch_profile_window(container, lang_manager, file_args, profile_id)
+        QTimer.singleShot(400, screen.close)
+
+    screen.profile_ready.connect(on_profile_ready)
+    if runtime_args.create_profile and not runtime_args.show_profile_selector:
+        screen.start_new_profile()
+    else:
+        screen.start(force_selector=runtime_args.show_profile_selector)
+
+
+def main():
     # High-DPI support
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
 
@@ -759,11 +886,51 @@ def main():
     app = QApplication(sys.argv)
     startup_timeline().mark("qt_application_created")
     config.apply_to(app)
+    runtime_args = parse_runtime_args(sys.argv)
+    file_args = list(runtime_args.media_files)
+    accepted_request_ids = []
+    if runtime_args.profile_handoff is not None:
+        handoff_files = wait_for_profile_handoff(runtime_args.profile_handoff)
+        if handoff_files is None:
+            log.error("Profile handoff was not released; startup was cancelled.")
+            return
+        file_args.extend(path for path in handoff_files.pending_files if path not in file_args)
+        accepted_request_ids = handoff_files.accepted_request_ids
+
+    # Admit this process before constructing any shared/profile services. The
+    # selector and onboarding retain the same app-owned endpoint as the runtime.
+    window_ref = [None]
+    file_open_router = ApplicationFileOpenRouter(app, window_ref, file_args)
+    csv_args = [
+        path for path in runtime_args.media_files
+        if os.path.isfile(path) and os.path.splitext(path)[1].lower() == ".csv"
+    ]
+    single_instance = None
+    if not csv_args:
+        ipc_name = os.environ.get("SOLIN_IPC_SERVER_NAME", "").strip() or IPC_SERVER_NAME
+        request_id = uuid4().hex
+        if try_forward_to_running(file_args, server_name=ipc_name, request_id=request_id):
+            file_open_router.close()
+            return
+        single_instance = SingleInstanceServer(app, window_ref, file_args, server_name=ipc_name)
+        single_instance.restore_request_ids(accepted_request_ids)
+        if not single_instance.start():
+            forwarded = try_forward_to_running(
+                file_args, server_name=ipc_name, request_id=request_id, wait_for_owner=True,
+            )
+            if not forwarded:
+                log.error("Could not acquire single-instance IPC; startup was cancelled.")
+            file_open_router.close()
+            return
     try:
+        catalog_directory = prepare_application_catalogs()
         container = initialize_application_container(app, config)
     except ProfileRegistryLoadError as exc:
         from PySide6.QtWidgets import QMessageBox
 
+        file_open_router.close()
+        if single_instance is not None:
+            single_instance.close()
         QMessageBox.critical(
             None,
             "Solin",
@@ -772,9 +939,18 @@ def main():
             f"{exc}",
         )
         return
+    except BaseException:  # noqa: BLE001 - release admitted IPC and file routing on any startup failure, then re-raise
+        file_open_router.close()
+        if single_instance is not None:
+            single_instance.close()
+        raise
+    container.window_ref = window_ref
+    # Native file capture must outlive synchronous lifecycle teardown while a
+    # profile successor acknowledges the final queued files.
+    app.aboutToQuit.connect(file_open_router.close)
+    if single_instance is not None:
+        container.lifecycle.register_single_instance(single_instance)
     startup_timeline().mark("container_ready")
-    profile_service = container.profile_service
-
     # Path-dependent imports
     from solin.core.i18n.manager import LanguageManager
 
@@ -785,15 +961,6 @@ def main():
 
         app.setWindowIcon(QIcon(str(icon_path)))
 
-    # Command-line arguments
-    runtime_args = parse_runtime_args(sys.argv)
-    requested_profile_id = runtime_args.requested_profile_id
-    create_profile_mode = runtime_args.create_profile
-    file_args = list(runtime_args.media_files)
-    _main_window_ref = container.window_ref
-    file_open_router = ApplicationFileOpenRouter(app, _main_window_ref, file_args)
-    container.lifecycle.register_cleanup(file_open_router.close)
-
     # ── LanguageManager ───────────────────────────────────────────────────────
     lang_manager = LanguageManager(
         catalog_directory=catalog_directory,
@@ -803,127 +970,11 @@ def main():
     )
     container.lifecycle.register_cleanup(lang_manager.shutdown)
 
-    # Zoom CSV: standalone window
-    csv_args = [
-        a for a in file_args if os.path.isfile(a) and os.path.splitext(a)[1].lower() == ".csv"
-    ]
+    # Zoom CSV remains a separate, standalone window.
     if csv_args:
         sys.exit(_run_zoom_poll_standalone(app, csv_args[0], lang_manager))
 
-    # ── Single-instance ───────────────────────────────────────────────────────
-    ipc_server_name = os.environ.get("SOLIN_IPC_SERVER_NAME", "").strip() or IPC_SERVER_NAME
-    if try_forward_to_running(file_args, server_name=ipc_server_name):
-        sys.exit(0)
-    single_instance = SingleInstanceServer(
-        app,
-        _main_window_ref,
-        file_args,
-        server_name=ipc_server_name,
-    )
-    single_instance_started = single_instance.start()
-    if not single_instance_started and try_forward_to_running(
-        file_args,
-        server_name=ipc_server_name,
-    ):
-        sys.exit(0)
-    if single_instance_started:
-        container.lifecycle.register_single_instance(single_instance)
-
-    # Choose between opening a profile directly and showing the profile selector.
-    #
-    # • 0  profiles + no legacy data → Full onboarding
-    # • 0  profiles + legacy data    → Migration screen
-    # • 1  profile                   → Open directly (skip the selector)
-    # • 2+ profiles                  → Selector
-
-    if create_profile_mode:
-        screen = _create_profile_screen(container, lang_manager)
-        _main_window_ref[0] = screen
-        screen.setWindowTitle("Solin")
-        screen.setMinimumSize(860, 580)
-        screen.resize(960, 640)
-
-        from PySide6.QtGui import QGuiApplication
-
-        geo = QGuiApplication.primaryScreen().availableGeometry()
-        screen.move(
-            geo.center().x() - screen.width() // 2,
-            geo.center().y() - screen.height() // 2,
-        )
-        screen.show()
-
-        def _on_profile_ready(profile_id: str):
-            screen.hide()
-            _launch_profile_window(
-                container,
-                lang_manager,
-                file_args,
-                profile_id,
-            )
-            QTimer.singleShot(400, screen.close)
-
-        screen.profile_ready.connect(_on_profile_ready)
-        _pm_screen = screen
-        screen.start_new_profile()
-
-    elif requested_profile_id and profile_service.get_profile(requested_profile_id):
-        # Controlled relaunch: open directly into the requested profile.
-        profile_service.set_active(requested_profile_id)
-        _launch_profile_window(
-            container,
-            lang_manager,
-            file_args,
-            requested_profile_id,
-        )
-
-    elif profile_service.has_profiles() and len(profile_service.profiles) == 1:
-        # Fast path: a single profile skips the selector.
-        last_id = profile_service.restore_last_active()
-        if last_id is not None:
-            profile_service.set_active(last_id)
-        if last_id is None:
-            raise RuntimeError("Profile selection returned no active profile.")
-        _launch_profile_window(
-            container,
-            lang_manager,
-            file_args,
-            last_id,
-        )
-
-    else:
-        # Show ProfileScreen
-        screen = _create_profile_screen(container, lang_manager)
-        _main_window_ref[0] = screen
-        screen.setWindowTitle("Solin")
-        screen.setMinimumSize(860, 580)
-        screen.resize(960, 640)
-
-        # Center on the screen.
-        from PySide6.QtGui import QGuiApplication
-
-        geo = QGuiApplication.primaryScreen().availableGeometry()
-        screen.move(
-            geo.center().x() - screen.width() // 2,
-            geo.center().y() - screen.height() // 2,
-        )
-        screen.show()
-
-        def _on_profile_ready(profile_id: str):
-            screen.hide()
-            _launch_profile_window(
-                container,
-                lang_manager,
-                file_args,
-                profile_id,
-            )
-            # Close the profile screen permanently after the animation.
-            QTimer.singleShot(400, screen.close)
-
-        screen.profile_ready.connect(_on_profile_ready)
-        _pm_screen = screen
-
-        # Start the appropriate flow.
-        screen.start()
+    _start_profile_flow(container, lang_manager, runtime_args, file_args)
 
     sys.exit(app.exec())
 

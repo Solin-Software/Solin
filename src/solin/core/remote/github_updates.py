@@ -15,6 +15,8 @@ from pathlib import Path
 from threading import Event, Lock, RLock
 from weakref import WeakValueDictionary
 
+from packaging.version import Version
+
 from solin.core.network.http import (
     HttpDecodeError,
     HttpError,
@@ -27,12 +29,15 @@ from solin.core.releases.manifest import (
     MAX_MANIFEST_BYTES,
     MANIFEST_FILENAME,
     RELEASE_REPOSITORY,
+    REQUIRED_ASSETS,
     ReleaseManifest,
     release_asset_url,
 )
 from solin.core.releases.version import ReleaseVersion
-from solin.core.remote.release_history import ReleaseHistoryCursorError, ReleaseHistoryPage
-from solin.core.remote.update_policy import ReleaseNote, is_update_candidate
+from solin.core.remote.release_history import (
+    ReleaseHistoryCursorError, ReleaseHistoryEntry, ReleaseHistoryPage,
+)
+from solin.core.remote.update_policy import is_update_candidate
 from solin.core.storage.json_files import write_json_atomic
 
 _LOGGER = logging.getLogger(__name__)
@@ -301,13 +306,13 @@ class GitHubReleases:
             if query.backed_off():
                 return []
             result = []
+            uncovered_targets = set(REQUIRED_ASSETS)
             for release in query.releases():
                 if not is_update_candidate(release.version, current_version=current, channel=channel):
                     continue
-                # Validated manifests share the complete package inventory and
-                # OS floors. Once a target exists, older versions cannot improve
-                # compatibility or contribute to an upgrade's incremental notes.
-                if release.version < current and result:
+                # Older manifests can declare lower OS requirements. Stop only
+                # once every currently supported target has a compatible option.
+                if release.version < current and not uncovered_targets:
                     break
                 try:
                     manifest = query.manifest(release)
@@ -320,6 +325,10 @@ class GitHubReleases:
                     continue
                 if manifest is not None:
                     result.append(manifest)
+                    for asset in manifest.assets:
+                        key = (asset.platform, asset.architecture, asset.kind)
+                        if Version(asset.minimum_os) <= Version(REQUIRED_ASSETS[key][1]):
+                            uncovered_targets.discard(key)
             return result
 
     def history(
@@ -363,7 +372,7 @@ class GitHubReleases:
             releases = [release for release in releases if include_beta or not release.version.is_beta]
             if offset > len(releases):
                 raise ReleaseHistoryCursorError("Invalid release-history cursor offset")
-            items: list[ReleaseNote] = []
+            items: list[ReleaseHistoryEntry] = []
             for index in range(offset, len(releases)):
                 try:
                     manifest = query.manifest(releases[index])
@@ -386,5 +395,7 @@ class GitHubReleases:
                     )
                 note = next(note for note in manifest.notes if note.version == manifest.version)
                 locale = language if language in note.translations else "en"
-                items.append(ReleaseNote(note.version, note.translations[locale], locale))
+                items.append(ReleaseHistoryEntry(
+                    note.version, note.translations[locale], locale, manifest.assets,
+                ))
             return ReleaseHistoryPage(tuple(items))

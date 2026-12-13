@@ -68,13 +68,34 @@ def test_projection_session_notifies_observers_in_subscription_order() -> None:
     session = ProjectionSession()
     notifications: list[str] = []
 
-    session.subscribe(lambda: notifications.append("content"))
+    session.subscribe(lambda: notifications.append("content"), state_only=True)
     session.subscribe(lambda: notifications.append("scenes"))
     session.subscribe(lambda: notifications.append("surfaces"))
 
     session.set_state({"type": "image"})
 
     assert notifications == ["content", "scenes", "surfaces"]
+
+    notifications.clear()
+    session.set_idle_media_path("idle.png")
+    assert notifications == ["scenes", "surfaces"]
+
+
+def test_countdown_frames_only_notify_active_content_consumers():
+    session = ProjectionSession()
+    activity, content = [], []
+    session.subscribe(lambda: activity.append(session.state_type))
+    session.subscribe(lambda: content.append(dict(session.state)), state_only=True)
+    session.set_state({"type": "timer", "remaining": 1})
+    session.update_state(remaining=0)
+    session.update_state(blink_on=True)
+    session.update_state(blink_on=True)
+    session.update_state(title="Updated")
+    session.reset_state()
+
+    assert activity == ["timer", "timer", "idle"]
+    assert [frame.get("remaining") for frame in content] == [1, 0, 0, 0, None]
+    assert content[2]["blink_on"]
 
 
 def test_projection_session_identity_excludes_incremental_state_updates() -> None:

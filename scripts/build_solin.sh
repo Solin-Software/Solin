@@ -11,10 +11,10 @@ elif grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
 else
     WORK_ROOT="${OUTPUT_ROOT}"
 fi
-QML_CACHE_ROOT="${WORK_ROOT}/qmlcache"
-QML_APP_DIR="${QML_CACHE_ROOT}/solin/qml/Solin"
-QML_QT_DIR="${QML_CACHE_ROOT}/PySide6/qml"
-QT_LIBRARY_DIR="${QML_CACHE_ROOT}/qt-libs"
+QML_STAGE_ROOT="${WORK_ROOT}/qml-runtime"
+QML_ARCHIVE="${QML_STAGE_ROOT}/solin-qml.rcc"
+QML_QT_DIR="${QML_STAGE_ROOT}/PySide6/qml"
+QT_LIBRARY_DIR="${QML_STAGE_ROOT}/qt-libs"
 TRANSLATIONS_DIR="${WORK_ROOT}/translations/linux"
 DIST_DIR="${WORK_ROOT}/main.dist"
 FINAL_DIST_DIR="${OUTPUT_ROOT}/main.dist"
@@ -25,13 +25,15 @@ fail() {
 }
 
 # Direct DT_NEEDED providers for the pinned pylibobs Linux wheel and OBS mux.
-# Apt supplies their transitive dependencies from the same Ubuntu archive.
+# Verified against the official OBS 33 Ubuntu 26.04 asset and published wheel.
+# Apt supplies transitive dependencies; libavfilter also serves Solin playback.
 libobs_runtime_packages=(
     libasound2t64
-    libavcodec60
-    libavdevice60
-    libavformat60
-    libavutil58
+    libavcodec62
+    libavdevice62
+    libavfilter11
+    libavformat62
+    libavutil60
     libc6
     libcurl4t64
     libdrm2
@@ -41,9 +43,9 @@ libobs_runtime_packages=(
     libgcc-s1
     libglib2.0-0t64
     libjansson4
-    libmbedcrypto7t64
-    libmbedtls14t64
-    libmbedx509-1t64
+    libmbedcrypto16
+    libmbedtls21
+    libmbedx509-7
     libpci3
     libpipewire-0.3-0t64
     libpulse0
@@ -51,8 +53,8 @@ libobs_runtime_packages=(
     libspeexdsp1
     libsrt1.5-openssl
     libstdc++6
-    libswresample4
-    libswscale7
+    libswresample6
+    libswscale9
     libudev1
     libuuid1
     libv4l-0t64
@@ -63,7 +65,7 @@ libobs_runtime_packages=(
     libwayland-egl1
     libx11-6
     libx11-xcb1
-    libx264-164
+    libx264-165
     libxcb-composite0
     libxcb-randr0
     libxcb-shm0
@@ -73,14 +75,17 @@ libobs_runtime_packages=(
     libxkbcommon0
     zlib1g
 )
-media_extract_build_packages=(
+media_build_packages=(
     libavcodec-dev
+    libavdevice-dev
+    libavfilter-dev
     libavformat-dev
     libavutil-dev
     libswscale-dev
+    libsimde-dev
 )
 if [[ "${1:-}" == "--print-native-packages" && "$#" == 1 ]]; then
-    printf '%s\n' "${libobs_runtime_packages[@]}" "${media_extract_build_packages[@]}"
+    printf '%s\n' "${libobs_runtime_packages[@]}" "${media_build_packages[@]}"
     exit 0
 fi
 [[ "$#" == 0 ]] || fail "Usage: $0 [--print-native-packages]"
@@ -138,10 +143,10 @@ if sys.version_info < (3, 13):
 if platform.machine() != "x86_64":
     raise SystemExit("Solin Linux builds require x86_64.")
 libc, version = platform.libc_ver()
-if libc != "glibc" or tuple(map(int, version.split("."))) < (2, 38):
+if libc != "glibc" or tuple(map(int, version.split("."))) < (2, 43):
     raise SystemExit(
-        "The Ubuntu 24.04 libobs dependency runtime requires glibc 2.38 or newer. "
-        "Use Ubuntu 24.04 x86_64 (including WSL 2). Ubuntu 22.04 is unsupported."
+        "The Ubuntu 26.04 libobs dependency runtime requires glibc 2.43 or newer. "
+        "Use Ubuntu 26.04 x86_64 (including WSL 2). Ubuntu 24.04 and older are unsupported."
     )
 PY
 
@@ -151,12 +156,13 @@ for command_name in cmake curl dpkg-deb gcc patchelf pkg-config readelf sha256su
 done
 
 "${PYTHON}" scripts/build_media_extract.py --build-dir "${WORK_ROOT}/native/media-extract"
+"${PYTHON}" scripts/build_media_playback.py --build-dir "${WORK_ROOT}/native/media-playback"
 
-# The published Linux wheel omits usr/local/bin/obs-ffmpeg-mux. Extract the
+# The Linux runtime excludes usr/local/bin/obs-ffmpeg-mux. Extract the
 # matching official release without installing OBS or changing apt sources.
-OBS_RUNTIME_VERSION="32.1.2"
-OBS_RUNTIME_SHA256="a3bb1b0176604dad9e22710e057f0fdd76e8afb600e0e1914c30464ae49908e8"
-OBS_RUNTIME_NAME="OBS-Studio-${OBS_RUNTIME_VERSION}-Ubuntu-24.04-x86_64.deb"
+OBS_RUNTIME_VERSION="33.0.0"
+OBS_RUNTIME_SHA256="f5844914eadd560314f3a9db020afa7a8afbefb67a26c488f2956dc339704918"
+OBS_RUNTIME_NAME="OBS-Studio-${OBS_RUNTIME_VERSION}-Ubuntu-26.04-x86_64.deb"
 OBS_RUNTIME_URL="https://github.com/obsproject/obs-studio/releases/download/${OBS_RUNTIME_VERSION}/${OBS_RUNTIME_NAME}"
 OBS_CACHE_ROOT="${WORK_ROOT}/dependencies/libobs"
 OBS_RUNTIME_ARCHIVE="${OBS_CACHE_ROOT}/${OBS_RUNTIME_NAME}"
@@ -204,11 +210,11 @@ if ldd "${SIDEVIEW_NATIVE}" | grep -q 'not found'; then
     fail "The installed SideView backend has unresolved shared-library dependencies."
 fi
 
-rm -rf "${QML_CACHE_ROOT}" "${DIST_DIR}" "${WORK_ROOT}/main.build"
+rm -rf "${QML_STAGE_ROOT}" "${DIST_DIR}" "${WORK_ROOT}/main.build"
 
-"${PYTHON}" scripts/compile_qml_cache.py \
+"${PYTHON}" scripts/package_qml_runtime.py \
     --source-dir src/solin/qml \
-    --output-dir "${QML_APP_DIR}" \
+    --archive "${QML_ARCHIVE}" \
     --qt-qml-output-dir "${QML_QT_DIR}" \
     --qt-library-output-dir "${QT_LIBRARY_DIR}" \
     --qt-qml-module QtQuick/Controls/impl \
@@ -253,7 +259,7 @@ fi
     --include-data-dir=src/solin/resources/remote_control=solin/resources/remote_control \
     --include-data-dir=src/solin/resources/hosted_meeting_web=solin/resources/hosted_meeting_web \
     --include-data-dir=src/solin/resources/translations/locales=solin/resources/translations/locales \
-    --include-data-dir="${QML_APP_DIR}=solin/qml/Solin" \
+    --include-data-files="${QML_ARCHIVE}=solin/qml/solin-qml.rcc" \
     --include-data-dir="${QML_QT_DIR}=PySide6/qml" \
     "${qml_binary_args[@]}" \
     --include-data-files="${TRANSLATIONS_DIR}/*.qm=solin/resources/translations/" \
@@ -264,22 +270,16 @@ fi
 [[ -x "${DIST_DIR}/Solin.bin" ]] || fail "Nuitka did not produce ${DIST_DIR}/Solin.bin."
 [[ -f "${DIST_DIR}/sideview/libsideview_native.so" ]] || fail \
     "The SideView Linux backend was not packaged."
-[[ -f "${DIST_DIR}/solin/qml/Solin/qmldir" ]] || fail \
-    "Compiled app QML metadata was not packaged."
-find "${DIST_DIR}/solin/qml/Solin" -maxdepth 1 -name '*.qmlc' -print -quit | grep -q . || fail \
-    "No compiled app QML cache was packaged."
+[[ -f "${DIST_DIR}/solin/qml/solin-qml.rcc" ]] || fail \
+    "The Solin QML resource archive was not packaged."
+if find "${DIST_DIR}/solin/qml" -type f ! -name 'solin-qml.rcc' -print -quit | grep -q .; then
+    fail "Unexpected loose Solin QML files in the standalone distribution."
+fi
 
-find "${DIST_DIR}/solin/qml" -maxdepth 1 -type f \
-    \( -name '*.qml' -o -name '*.qmlc' -o -name qmldir \) -delete
-find "${DIST_DIR}/solin/qml/Solin" -maxdepth 1 -type f -name '*.qml' -delete
-
-# PySide6 6.10 currently ships a TIFF image plugin linked against libtiff.so.5.
-# Ubuntu 24.04 provides libtiff.so.6; omitting the optional plugin avoids an
-# invalid ABI shim and keeps startup free of a misleading loader warning.
+# Omit the optional TIFF plugin: some PySide6 wheels require libtiff.so.5,
+# while Ubuntu 26.04 supplies libtiff.so.6. Never alias incompatible ABIs.
 rm -f "${DIST_DIR}/PySide6/qt-plugins/imageformats/libqtiff.so"
 
-find "${DIST_DIR}/solin/qml/Solin" -maxdepth 1 -name '*.qml' -print -quit | grep -q . && fail \
-    "Raw app QML source remained in the standalone distribution."
 [[ -f "${DIST_DIR}/PySide6/qml/QtQuick/qmldir" ]] || fail "QtQuick QML runtime is missing."
 [[ -f "${DIST_DIR}/PySide6/qml/QtQml/qmldir" ]] || fail "QtQml QML runtime is missing."
 [[ -f "${DIST_DIR}/PySide6/qml/QtQuick/Controls/libqtquickcontrols2plugin.so" ]] || fail \

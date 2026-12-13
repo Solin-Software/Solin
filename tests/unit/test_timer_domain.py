@@ -9,26 +9,24 @@ import pytest
 from PySide6.QtCore import QCoreApplication
 
 from solin.core.timer.models import (
+    MAX_PLANNED_PART_SECONDS,
     AnalogClockStyle,
     ClockConfig,
     ClockMode,
     Direction,
-    MeetingPart,
+    TimerPart,
     MeetingSchedule,
     MeetingType,
     PartKind,
     PartState,
     PartTimerDisplay,
     Section,
-    FIXED_TOTAL_SECONDS,
 )
 from solin.core.timer.schedule_factory import (
-    adjust_part,
     build_default_schedule,
     configurable_count_for,
-    configurable_total_seconds,
     normalize_schedule,
-    redistribute_section,
+    set_part_seconds,
     schedule_has_timing_data,
     set_section_part_count,
 )
@@ -72,6 +70,7 @@ def _timer_repository(
 
 # ── Schedule defaults ─────────────────────────────────────────────────────────
 
+
 def test_midweek_default_section_totals():
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
     assert [p.section for p in sch.parts] == [
@@ -91,8 +90,7 @@ def test_midweek_default_section_totals():
     assert sch.parts[0].planned_seconds == 60
     assert sch.parts[-1].title == CONCLUDING_COMMENTS_TITLE
     assert sch.parts[-1].planned_seconds == 3 * 60
-    assert sch.section_total_seconds(Section.MINISTRY) == FIXED_TOTAL_SECONDS[Section.MINISTRY]
-    assert configurable_total_seconds(sch, Section.LIVING) == FIXED_TOTAL_SECONDS[Section.LIVING]
+    assert sch.section_total_seconds(Section.MINISTRY) == 12 * 60
     assert sch.section_total_seconds(Section.LIVING) == 45 * 60
     assert sch.count_for(Section.TREASURES) == 3
     assert [p.title for p in sch.parts_in(Section.TREASURES)] == [
@@ -127,7 +125,7 @@ def test_weekend_default_parts():
 def test_timer_section_palette_uses_meeting_section_hues():
     from solin.core.meetings.section_meta import SECTION_META
     from solin.core.meetings.colors import section_colors
-    from solin.ui.qml.timer_bridge import section_palette
+    from solin.core.i18n.timer_schedule_view import section_palette
 
     section_codes = {
         Section.OPENING_COMMENTS: "opening_comments",
@@ -150,12 +148,12 @@ def test_timer_section_palette_uses_meeting_section_hues():
 
 def test_timer_parts_model_uses_global_display_numbers():
     _app()
-    from solin.ui.qml.timer_bridge import parts_model_for_schedule
+    from solin.core.i18n.timer_schedule_view import parts_model_for_schedule
 
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
     rows = parts_model_for_schedule(sch)
 
-    assert [row["displayNumber"] for row in rows] == list(range(1, len(rows) + 1))
+    assert [row["displayNumber"] for row in rows] == [None, *range(1, len(rows) - 1), None]
     assert rows[0]["section"] == Section.OPENING_COMMENTS.value
     assert rows[0]["title"] == QCoreApplication.translate(
         "_TimerPart",
@@ -179,12 +177,11 @@ def test_timer_parts_model_uses_global_display_numbers():
         CONCLUDING_COMMENTS_TITLE,
     )
     assert not rows[-1]["showSectionHeader"]
-    assert rows[-1]["displayNumber"] == len(rows)
 
 
 def test_timer_parts_model_formats_default_timer_part_titles():
     _app()
-    from solin.ui.qml.timer_bridge import parts_model_for_schedule
+    from solin.core.i18n.timer_schedule_view import parts_model_for_schedule
 
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
     set_section_part_count(sch, Section.TREASURES, 4)
@@ -209,7 +206,7 @@ def test_timer_part_i18n_sources_cover_canonical_titles():
 
 def test_timer_parts_model_formats_started_time_with_locale_pattern():
     import time
-    from solin.ui.qml.timer_bridge import parts_model_for_schedule
+    from solin.core.i18n.timer_schedule_view import parts_model_for_schedule
 
     epoch = time.mktime((2026, 1, 1, 5, 4, 3, 0, 0, -1))
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
@@ -249,10 +246,13 @@ def test_timer_pdf_rows_hide_section_headers_for_standalone_midweek_comments():
 
     assert rows[0].section is Section.OPENING_COMMENTS
     assert not rows[0].show_section_header
+    assert rows[0].number is None
     assert rows[1].section is Section.TREASURES
     assert rows[1].show_section_header
+    assert rows[1].number == 1
     assert rows[-1].section is Section.CONCLUDING_COMMENTS
     assert not rows[-1].show_section_header
+    assert rows[-1].number is None
 
 
 def test_timer_pdf_summary_counts_completed_parts_by_time_accuracy():
@@ -322,73 +322,38 @@ def test_time_formatting_does_not_hide_unexpected_errors(monkeypatch):
         date_i18n.format_time_with_seconds(0, "HH:mm:ss")
 
 
-# ── Redistribution ────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("section", [Section.MINISTRY, Section.LIVING, Section.PUBLIC_TALK])
+def test_planned_duration_only_changes_the_selected_part(section):
+    meeting_type = MeetingType.WEEKEND if section is Section.PUBLIC_TALK else MeetingType.MIDWEEK
+    schedule = build_default_schedule(_WEEK, meeting_type)
+    part = schedule.parts_in(section)[0]
+    others = {item.id: item.planned_seconds for item in schedule.parts if item is not part}
 
-def test_redistribute_keeps_ministry_total():
-    sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
-    first = sch.parts_in(Section.MINISTRY)[0]
-    redistribute_section(sch, first.id, first.planned_seconds + 120)
-    assert sch.section_total_seconds(Section.MINISTRY) == FIXED_TOTAL_SECONDS[Section.MINISTRY]
-    # The following part absorbed the +120s.
-    assert first.planned_seconds == _ministry_first_default() + 120
-
-
-def test_adjust_last_part_borrows_backward():
-    sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
-    living = [p for p in sch.parts_in(Section.LIVING) if p.kind is PartKind.STANDARD]
-    last = living[-1]
-    adjust_part(sch, last.id, +180)
-    assert configurable_total_seconds(sch, Section.LIVING) == FIXED_TOTAL_SECONDS[Section.LIVING]
-    assert last.planned_seconds == _living_last_default() + 180
+    assert set_part_seconds(part, 20 * 60)
+    assert part.planned_seconds == 20 * 60
+    assert {item.id: item.planned_seconds for item in schedule.parts if item is not part} == others
+    assert set_part_seconds(part, 1)
+    assert part.planned_seconds == 60
+    assert set_part_seconds(part, MAX_PLANNED_PART_SECONDS + 60)
+    assert part.planned_seconds == MAX_PLANNED_PART_SECONDS
 
 
-def test_cbs_is_not_part_of_living_redistribution():
-    sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
-    cbs = sch.parts_in(Section.LIVING)[-1]
-    first_living = sch.parts_in(Section.LIVING)[0]
+def test_set_part_count_preserves_existing_parts_and_times():
+    schedule = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
+    first, second, third = schedule.parts_in(Section.MINISTRY)
+    assert set_part_seconds(second, 7 * 60)
+    set_section_part_count(schedule, Section.MINISTRY, 5)
+    ministry = schedule.parts_in(Section.MINISTRY)
 
-    redistribute_section(sch, first_living.id, first_living.planned_seconds + 120)
-    assert cbs.kind is PartKind.CBS
-    assert cbs.planned_seconds == 30 * 60
-    assert configurable_total_seconds(sch, Section.LIVING) == FIXED_TOTAL_SECONDS[Section.LIVING]
+    assert len(ministry) == 5
+    assert ministry[:3] == [first, second, third]
+    assert [part.planned_seconds for part in ministry] == [240, 420, 240, 240, 240]
+    assert all(part.title == GENERIC_INDEXED_PART_TITLE for part in ministry)
 
-    redistribute_section(sch, cbs.id, 25 * 60)
-    assert cbs.planned_seconds == 25 * 60
-    assert configurable_total_seconds(sch, Section.LIVING) == FIXED_TOTAL_SECONDS[Section.LIVING]
-
-
-def test_redistribute_respects_minimum_floor():
-    sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
-    parts = sch.parts_in(Section.MINISTRY)
-    # Grow the first part beyond the section total; others clamp at the floor
-    # but the section total is still preserved.
-    redistribute_section(sch, parts[0].id, FIXED_TOTAL_SECONDS[Section.MINISTRY])
-    assert sch.section_total_seconds(Section.MINISTRY) == FIXED_TOTAL_SECONDS[Section.MINISTRY]
-    assert all(p.planned_seconds >= 60 for p in parts)
-
-
-def test_non_fixed_section_sets_directly():
-    sch = build_default_schedule(_WEEK, MeetingType.WEEKEND)
-    talk = sch.parts_in(Section.PUBLIC_TALK)[0]
-    redistribute_section(sch, talk.id, 20 * 60)
-    assert talk.planned_seconds == 20 * 60
-
-
-def test_set_part_count_preserves_fixed_total():
-    sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
-    set_section_part_count(sch, Section.MINISTRY, 5)
-    assert sch.count_for(Section.MINISTRY) == 5
-    assert sch.section_total_seconds(Section.MINISTRY) == FIXED_TOTAL_SECONDS[Section.MINISTRY]
-    assert [p.title for p in sch.parts_in(Section.MINISTRY)] == [
-        GENERIC_INDEXED_PART_TITLE,
-        GENERIC_INDEXED_PART_TITLE,
-        GENERIC_INDEXED_PART_TITLE,
-        GENERIC_INDEXED_PART_TITLE,
-        GENERIC_INDEXED_PART_TITLE,
-    ]
-    # Canonical ordering preserved: treasures, then ministry, then living.
-    order = [p.section for p in sch.parts]
-    assert order.index(Section.TREASURES) < order.index(Section.MINISTRY) < order.index(Section.LIVING)
+    set_section_part_count(schedule, Section.MINISTRY, 2)
+    assert schedule.parts_in(Section.MINISTRY) == [first, second]
+    assert second.planned_seconds == 420
+    assert schedule.parts_in(Section.LIVING)[-1].kind is PartKind.CBS
 
 
 def test_set_living_part_count_preserves_cbs():
@@ -405,7 +370,6 @@ def test_set_living_part_count_preserves_cbs():
         PartKind.CBS,
     ]
     assert configurable_count_for(sch, Section.LIVING) == 4
-    assert configurable_total_seconds(sch, Section.LIVING) == FIXED_TOTAL_SECONDS[Section.LIVING]
     assert [p.title for p in living if p.kind is PartKind.STANDARD] == [
         GENERIC_INDEXED_PART_TITLE,
         GENERIC_INDEXED_PART_TITLE,
@@ -445,17 +409,6 @@ def test_set_weekend_part_count_uses_translatable_indexed_titles():
         WATCHTOWER_STUDY_INDEXED_PART_TITLE,
     ]
 
-
-def _ministry_first_default() -> int:
-    return build_default_schedule(_WEEK, MeetingType.MIDWEEK).parts_in(Section.MINISTRY)[0].planned_seconds
-
-
-def _living_last_default() -> int:
-    living = build_default_schedule(_WEEK, MeetingType.MIDWEEK).parts_in(Section.LIVING)
-    return [p for p in living if p.kind is PartKind.STANDARD][-1].planned_seconds
-
-
-# ── Engine lifecycle ──────────────────────────────────────────────────────────
 
 def test_state_machine_transitions_are_deterministic():
     state = TimerStateMachine()
@@ -531,6 +484,33 @@ def test_elapsed_adjustments_correct_start_and_preserve_plan_across_overrun():
     assert state.snapshot(now=140.0).elapsed_seconds == 0.0
 
 
+@pytest.mark.parametrize("legacy_result", [False, True])
+def test_elapsed_adjustment_cannot_cross_latest_recorded_end(legacy_result):
+    schedule = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
+    current, earlier, previous = schedule.parts[:3]
+    machine = TimerStateMachine()
+    machine.set_schedule(schedule)
+    assert machine.start_part(earlier.id, now=100.0)
+    assert machine.stop_part(earlier.id, now=120.0)
+    assert machine.start_part(previous.id, now=130.0)
+    assert machine.stop_part(previous.id, now=160.0)
+    if legacy_result:
+        previous.actual_started_epoch = previous.actual_stopped_epoch = None
+
+    # Chronology follows the recorded parts, even when a part is run out of order.
+    assert machine.start_part(current.id, now=220.0)
+    assert not machine.adjust_elapsed(current.id, 61, now=230.0)
+    assert machine.adjust_elapsed(current.id, 60, now=230.0)
+    assert current.first_started_epoch == 160.0
+
+    restored = MeetingSchedule.from_dict(schedule.to_dict())
+    machine.set_schedule(restored)
+    assert not machine.adjust_elapsed(current.id, 1, now=240.0)
+    assert machine.adjust_elapsed(current.id, -1, now=240.0)
+    assert machine.adjust_elapsed(current.id, 1, now=241.0)
+    assert machine.snapshot(now=242.0).elapsed_seconds == 82.0
+
+
 @pytest.mark.parametrize("delta", [-60, 60])
 def test_elapsed_adjustment_ignores_non_running_parts_and_missing_schedule(delta):
     state = TimerStateMachine()
@@ -566,7 +546,7 @@ def test_elapsed_adjustment_noops_and_floor_do_not_delay_the_next_tick():
 
 
 @pytest.mark.parametrize("delta", [-1, 1])
-def test_adjusted_duration_preserves_actual_finish_time_in_saved_reports(delta):
+def test_adjusted_duration_preserves_legacy_boundaries_in_saved_reports(delta):
     from solin.core.i18n.date import format_time_with_seconds
     from solin.core.rendering.timer_report_pdf import build_timer_pdf_rows
 
@@ -705,8 +685,8 @@ def test_engine_revert_cancelled_when_new_part_starts():
     p1, p2 = sch.parts[0], sch.parts[1]
     engine.start_part(p1.id)
     engine.stop_part(p1.id)
-    engine.start_part(p2.id)        # supersedes the pending revert
-    engine._on_revert_timeout()     # stale fire — must be a no-op
+    engine.start_part(p2.id)  # supersedes the pending revert
+    engine._on_revert_timeout()  # stale fire — must be a no-op
     assert engine.snapshot().active_part_id == p2.id
 
 
@@ -734,7 +714,7 @@ def test_engine_zero_freeze_reverts_immediately():
     part = sch.parts[0]
     engine.start_part(part.id)
     engine.stop_part(part.id)
-    assert not engine.snapshot().active   # no hold → straight to wall clock
+    assert not engine.snapshot().active  # no hold → straight to wall clock
     assert part.state is PartState.STOPPED
 
 
@@ -765,8 +745,9 @@ def test_engine_restores_running_part_from_schedule():
 
 # ── Serialization round-trips ─────────────────────────────────────────────────
 
+
 def test_part_roundtrip_preserves_runstate():
-    part = MeetingPart.new(
+    part = TimerPart.new(
         Section.LIVING,
         CBS_TITLE,
         30 * 60,
@@ -775,26 +756,30 @@ def test_part_roundtrip_preserves_runstate():
     part.state = PartState.RUNNING
     part.started_at_epoch = 123456.0
     part.accumulated_seconds = 12.0
-    restored = MeetingPart.from_dict(part.to_dict())
+    restored = TimerPart.from_dict(part.to_dict())
     assert restored == part
     assert restored.kind is PartKind.CBS
 
 
 def test_part_roundtrip_defaults_missing_kind_to_standard():
-    part = MeetingPart.new(Section.LIVING, "Part 1", 300)
+    part = TimerPart.new(Section.LIVING, "Part 1", 300)
     raw = part.to_dict()
     raw.pop("kind")
 
-    restored = MeetingPart.from_dict(raw)
+    restored = TimerPart.from_dict(raw)
 
     assert restored.kind is PartKind.STANDARD
 
 
 def test_clock_config_roundtrip():
     cfg = ClockConfig(
-        mode=ClockMode.ANALOG, analog_style=AnalogClockStyle.CLASSIC,
-        hour_format_24h=False, show_ampm=True, show_seconds=False,
-        direction=Direction.UP, part_timer_display=PartTimerDisplay.CLOCK_TIMER,
+        mode=ClockMode.ANALOG,
+        analog_style=AnalogClockStyle.CLASSIC,
+        hour_format_24h=False,
+        show_ampm=True,
+        show_seconds=False,
+        direction=Direction.UP,
+        part_timer_display=PartTimerDisplay.CLOCK_TIMER,
         text_scale_pct=75,
     )
     assert ClockConfig.from_dict(cfg.to_dict()) == cfg
@@ -820,7 +805,8 @@ def test_schedule_roundtrip():
 def test_normalize_schedule_adds_current_midweek_parts_to_unused_saved_schedule():
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
     sch.parts = [
-        p for p in sch.parts
+        p
+        for p in sch.parts
         if p.section not in {Section.OPENING_COMMENTS, Section.CONCLUDING_COMMENTS}
         and p.kind is not PartKind.CBS
     ]
@@ -844,7 +830,8 @@ def test_normalize_schedule_adds_current_midweek_parts_to_unused_saved_schedule(
 def test_normalize_schedule_does_not_insert_current_midweek_parts_into_used_schedule():
     sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
     sch.parts = [
-        p for p in sch.parts
+        p
+        for p in sch.parts
         if p.section not in {Section.OPENING_COMMENTS, Section.CONCLUDING_COMMENTS}
         and p.kind is not PartKind.CBS
     ]
@@ -924,6 +911,7 @@ def test_snapshot_roundtrip_preserves_canonical_display_fields():
 
 
 # ── Store persistence ─────────────────────────────────────────────────────────
+
 
 def test_render_idle_digital_matches_wall_clock():
     import time
@@ -1007,9 +995,15 @@ def test_render_active_countdown_and_overrun():
     from solin.core.timer.models import TimerSnapshot
 
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=0.0, direction=Direction.DOWN,
-        active_part_title="Part 1", planned_seconds=300,
-        elapsed_seconds=330, remaining_seconds=-30, overrun=True, state=PartState.RUNNING,
+        active=True,
+        wall_clock_epoch=0.0,
+        direction=Direction.DOWN,
+        active_part_title="Part 1",
+        planned_seconds=300,
+        elapsed_seconds=330,
+        remaining_seconds=-30,
+        overrun=True,
+        state=PartState.RUNNING,
     )
     cfg = ClockConfig(direction=Direction.DOWN, analog_style=AnalogClockStyle.CLASSIC)
     model = build_render_model(snap, cfg)
@@ -1031,6 +1025,7 @@ def test_render_active_countdown_and_overrun():
         (90, 90, "01:30"),
         (55, 90, "00:55"),
         (3599, 5400, "00:59:59"),
+        (3600, 3599, "60:00"),  # Clock moved back during an MM:SS countdown.
         (3600, 5400, "01:00:00"),
         (359_999, 360_000, "099:59:59"),
         (0, 90, "00:00"),
@@ -1044,6 +1039,16 @@ def test_fixed_media_countdown_keeps_its_initial_field_shape(
     from solin.core.timer.render import format_fixed_countdown
 
     assert format_fixed_countdown(remaining, total) == expected
+
+
+@pytest.mark.parametrize(
+    ("remaining", "expected"),
+    [(-1, "00:00"), (3599, "59:59"), (3600, "01:00:00"), (360_001, "100:00:01")],
+)
+def test_circular_countdown_drops_the_hour_field_below_one_hour(remaining, expected):
+    from solin.core.timer.render import format_circular_countdown
+
+    assert format_circular_countdown(remaining) == expected
 
 
 def test_media_countdown_presentation_order_matches_the_qml_selector():
@@ -1065,9 +1070,15 @@ def test_render_active_can_show_clock_only_with_configured_clock_face():
 
     epoch = time.mktime((2026, 6, 1, 12, 34, 10, 0, 0, -1))
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=epoch, direction=Direction.DOWN,
-        active_part_title="Part 1", planned_seconds=300,
-        elapsed_seconds=120, remaining_seconds=180, overrun=False, state=PartState.RUNNING,
+        active=True,
+        wall_clock_epoch=epoch,
+        direction=Direction.DOWN,
+        active_part_title="Part 1",
+        planned_seconds=300,
+        elapsed_seconds=120,
+        remaining_seconds=180,
+        overrun=False,
+        state=PartState.RUNNING,
     )
     cfg = ClockConfig(
         mode=ClockMode.ANALOG_DIGITAL,
@@ -1093,9 +1104,15 @@ def test_render_active_can_show_configured_clock_with_timer():
 
     epoch = time.mktime((2026, 6, 1, 12, 34, 10, 0, 0, -1))
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=epoch, direction=Direction.DOWN,
-        active_part_title="Part 1", planned_seconds=300,
-        elapsed_seconds=120, remaining_seconds=180, overrun=False, state=PartState.RUNNING,
+        active=True,
+        wall_clock_epoch=epoch,
+        direction=Direction.DOWN,
+        active_part_title="Part 1",
+        planned_seconds=300,
+        elapsed_seconds=120,
+        remaining_seconds=180,
+        overrun=False,
+        state=PartState.RUNNING,
     )
     cfg = ClockConfig(
         mode=ClockMode.ANALOG,
@@ -1118,9 +1135,15 @@ def test_render_active_analog_clock_sector_marks_remaining_time():
 
     epoch = time.mktime((2026, 6, 1, 12, 34, 10, 0, 0, -1))
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=epoch, direction=Direction.DOWN,
-        active_part_title="Part 1", planned_seconds=300,
-        elapsed_seconds=120, remaining_seconds=180, overrun=False, state=PartState.RUNNING,
+        active=True,
+        wall_clock_epoch=epoch,
+        direction=Direction.DOWN,
+        active_part_title="Part 1",
+        planned_seconds=300,
+        elapsed_seconds=120,
+        remaining_seconds=180,
+        overrun=False,
+        state=PartState.RUNNING,
     )
     cfg = ClockConfig(
         mode=ClockMode.ANALOG,
@@ -1144,9 +1167,15 @@ def test_render_active_analog_clock_sector_marks_overrun_trail():
 
     epoch = time.mktime((2026, 6, 1, 12, 34, 10, 0, 0, -1))
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=epoch, direction=Direction.DOWN,
-        active_part_title="Part 1", planned_seconds=300,
-        elapsed_seconds=330, remaining_seconds=-30, overrun=True, state=PartState.RUNNING,
+        active=True,
+        wall_clock_epoch=epoch,
+        direction=Direction.DOWN,
+        active_part_title="Part 1",
+        planned_seconds=300,
+        elapsed_seconds=330,
+        remaining_seconds=-30,
+        overrun=True,
+        state=PartState.RUNNING,
     )
     cfg = ClockConfig(
         mode=ClockMode.ANALOG,
@@ -1168,9 +1197,15 @@ def test_render_active_analog_clock_sector_stays_hidden_when_clock_is_not_visibl
     from solin.core.timer.models import TimerSnapshot
 
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=0.0, direction=Direction.DOWN,
-        active_part_title="Part 1", planned_seconds=300,
-        elapsed_seconds=120, remaining_seconds=180, overrun=False, state=PartState.RUNNING,
+        active=True,
+        wall_clock_epoch=0.0,
+        direction=Direction.DOWN,
+        active_part_title="Part 1",
+        planned_seconds=300,
+        elapsed_seconds=120,
+        remaining_seconds=180,
+        overrun=False,
+        state=PartState.RUNNING,
     )
     cfg = ClockConfig(
         mode=ClockMode.ANALOG,
@@ -1187,9 +1222,15 @@ def test_render_active_duration_splits_seconds_only_when_hours_are_visible():
     from solin.core.timer.models import TimerSnapshot
 
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=0.0, direction=Direction.DOWN,
-        active_part_title="Long Part", planned_seconds=7200,
-        elapsed_seconds=3540, remaining_seconds=3661, overrun=False, state=PartState.RUNNING,
+        active=True,
+        wall_clock_epoch=0.0,
+        direction=Direction.DOWN,
+        active_part_title="Long Part",
+        planned_seconds=7200,
+        elapsed_seconds=3540,
+        remaining_seconds=3661,
+        overrun=False,
+        state=PartState.RUNNING,
     )
 
     model = build_render_model(snap, ClockConfig(direction=Direction.DOWN))
@@ -1203,9 +1244,15 @@ def test_render_stopped_countdown_shows_elapsed_result():
     from solin.core.timer.models import TimerSnapshot
 
     snap = TimerSnapshot(
-        active=True, wall_clock_epoch=0.0, direction=Direction.DOWN,
-        active_part_title="Short Part", planned_seconds=5,
-        elapsed_seconds=3, remaining_seconds=2, overrun=False, state=PartState.STOPPED,
+        active=True,
+        wall_clock_epoch=0.0,
+        direction=Direction.DOWN,
+        active_part_title="Short Part",
+        planned_seconds=5,
+        elapsed_seconds=3,
+        remaining_seconds=2,
+        overrun=False,
+        state=PartState.STOPPED,
     )
     model = build_render_model(snap, ClockConfig(direction=Direction.DOWN))
 
@@ -1246,7 +1293,8 @@ def test_store_load_normalizes_unused_midweek_missing_current_parts(tmp_path):
     try:
         sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
         sch.parts = [
-            p for p in sch.parts
+            p
+            for p in sch.parts
             if p.section not in {Section.OPENING_COMMENTS, Section.CONCLUDING_COMMENTS}
             and p.kind is not PartKind.CBS
         ]
@@ -1274,7 +1322,8 @@ def test_store_load_preserves_used_midweek_missing_current_parts(tmp_path):
     try:
         sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
         sch.parts = [
-            p for p in sch.parts
+            p
+            for p in sch.parts
             if p.section not in {Section.OPENING_COMMENTS, Section.CONCLUDING_COMMENTS}
             and p.kind is not PartKind.CBS
         ]
@@ -1296,3 +1345,130 @@ def test_store_load_preserves_used_midweek_missing_current_parts(tmp_path):
         assert all(p["section"] != Section.CONCLUDING_COMMENTS.value for p in saved["parts"])
     finally:
         settings.clear()
+
+
+def test_is_part_duration_editable_respects_part_state_even_for_single_part_sections():
+    from solin.core.timer.schedule_factory import is_part_duration_editable
+
+    sch = build_default_schedule(_WEEK, MeetingType.MIDWEEK)
+    opening = sch.parts[0]
+    ministry_parts = sch.parts_in(Section.MINISTRY)
+    living_parts = sch.parts_in(Section.LIVING)
+    cbs = next(p for p in living_parts if p.kind is PartKind.CBS)
+
+    assert is_part_duration_editable(opening) is True
+    assert all(is_part_duration_editable(p) for p in ministry_parts)
+    assert is_part_duration_editable(cbs) is True
+
+    # Running and stopped parts cannot have their planned duration altered.
+    opening.state = PartState.RUNNING
+    assert is_part_duration_editable(opening) is False
+    opening.state = PartState.STOPPED
+    assert is_part_duration_editable(opening) is False
+    opening.state = PartState.IDLE
+    assert is_part_duration_editable(opening) is True
+
+    set_section_part_count(sch, Section.LIVING, 1)
+    living_after = sch.parts_in(Section.LIVING)
+    single_living = next(p for p in living_after if p.kind is not PartKind.CBS)
+    cbs_after = next(p for p in living_after if p.kind is PartKind.CBS)
+    assert is_part_duration_editable(single_living) is True
+    assert is_part_duration_editable(cbs_after) is True
+
+    set_section_part_count(sch, Section.MINISTRY, 1)
+    assert is_part_duration_editable(sch.parts_in(Section.MINISTRY)[0]) is True
+    set_section_part_count(sch, Section.MINISTRY, 2)
+    assert all(is_part_duration_editable(p) for p in sch.parts_in(Section.MINISTRY))
+
+
+def test_normalize_timer_title_rejects_unicode_line_separators():
+    from solin.core.timer.models import normalize_timer_title
+
+    assert normalize_timer_title("  Opening Remarks  ") == "Opening Remarks"
+    for bad in ("Line\nBreak", "Line\rBreak", "Line\u2028Break", "Line\u2029Break", "Line\u0085Break"):
+        with pytest.raises(ValueError):
+            normalize_timer_title(bad)
+
+
+def test_timing_settings_validate_before_mutating_and_honor_optional_updates():
+    from solin.core.timer.custom_schedule import (
+        TimerOperationError,
+        edit_custom_schedule,
+        replace_custom_timing_settings,
+    )
+    from solin.core.timer.models import CustomTimerSchedule
+
+    schedule = CustomTimerSchedule.new("Schedule")
+    edit_custom_schedule(schedule, "add_part", title="Part", planned_seconds=300)
+    part = schedule.parts[0]
+    with pytest.raises(TimerOperationError):
+        replace_custom_timing_settings(
+            schedule, start_time="19:30", end_time=None, weights={part.id: 50},
+        )
+    assert part.adjustment_weight == 0
+    assert schedule.pacing_window is None
+
+    replace_custom_timing_settings(
+        schedule, start_time="19:30", end_time="20:00",
+        untracked_seconds=120, update_untracked=True,
+    )
+    replace_custom_timing_settings(
+        schedule, start_time="19:30", end_time="20:05",
+        untracked_seconds=999999, update_untracked=False,
+    )
+    assert schedule.pacing_window.untracked_seconds == 120
+    replace_custom_timing_settings(
+        schedule, start_time="19:30", end_time="20:05", update_untracked=True,
+    )
+    assert schedule.pacing_window.untracked_seconds is None
+
+
+@pytest.mark.parametrize("edit_mode", ["part", "structure"])
+def test_shortened_custom_part_keeps_weight_when_timing_settings_are_saved(edit_mode):
+    from solin.core.timer.custom_schedule import (
+        edit_custom_schedule,
+        replace_custom_schedule_entries,
+        replace_custom_timing_settings,
+    )
+    from solin.core.timer.models import CustomTimerSchedule
+
+    schedule = CustomTimerSchedule.new("Schedule")
+    edit_custom_schedule(schedule, "add_part", title="Part", planned_seconds=300)
+    part_id = schedule.parts[0].id
+    edit_custom_schedule(schedule, "set_adjustment_weight", part_id=part_id, adjustment_weight=50)
+
+    def change_duration(seconds):
+        if edit_mode == "part":
+            edit_custom_schedule(schedule, "set_part_seconds", part_id=part_id, planned_seconds=seconds)
+        else:
+            replace_custom_schedule_entries(schedule, [{
+                "type": "part", "id": part_id, "title": "Part", "plannedSeconds": seconds,
+            }])
+
+    change_duration(60)
+    assert schedule.parts[0].adjustment_weight == 50
+    change_duration(30)
+    part = schedule.parts[0]
+    assert part.planned_seconds == 30
+    assert part.adjustment_weight == 50
+    replace_custom_timing_settings(
+        schedule, start_time=None, end_time=None, weights={part_id: part.adjustment_weight},
+    )
+    assert schedule.parts[0].adjustment_weight == 50
+
+
+def test_custom_schedule_load_preserves_ineligible_weight_without_adjusting_the_part():
+    from solin.core.timer.custom_schedule import edit_custom_schedule
+    from solin.core.timer.models import CustomTimerSchedule
+    from solin.core.timer.pacing import adjustment_weights
+
+    schedule = CustomTimerSchedule.new("Schedule")
+    edit_custom_schedule(schedule, "add_part", title="Short", planned_seconds=30)
+    edit_custom_schedule(schedule, "add_part", title="Eligible", planned_seconds=60)
+    saved = schedule.to_dict()
+    for entry in saved["entries"]:
+        entry["adjustment_weight"] = 50
+
+    loaded = CustomTimerSchedule.from_dict(saved)
+    assert [part.adjustment_weight for part in loaded.parts] == [50, 50]
+    assert adjustment_weights(loaded, loaded.parts) == {loaded.parts[1].id: 50}

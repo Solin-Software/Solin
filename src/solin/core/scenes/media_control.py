@@ -45,6 +45,9 @@ class MediaPlaybackState(IntEnum):
     ERROR = 7
 
 
+MEDIA_PLAYBACK_FAILED = "media_playback_failed"
+
+
 class MediaControlAction(StrEnum):
     """Transport verbs carried by a ``control_media`` request."""
 
@@ -62,6 +65,11 @@ MEDIA_SLOT_FOREGROUND = 0
 MEDIA_SLOT_BACKGROUND = 1
 
 
+def normalize_media_slot(slot: int) -> int:
+    """Map legacy nonzero slot values to the background player."""
+    return MEDIA_SLOT_BACKGROUND if slot else MEDIA_SLOT_FOREGROUND
+
+
 @dataclass(frozen=True, slots=True)
 class MediaPlaybackNativeState:
     """A snapshot of a sidecar media source's playback state."""
@@ -72,6 +80,14 @@ class MediaPlaybackNativeState:
     path: str = ""
     error_code: str = ""
     slot: int = MEDIA_SLOT_FOREGROUND
+    audio_silent: bool = False
+    source_request_id: str = ""
+    source_id: str = ""
+
+    @property
+    def source_released(self) -> bool:
+        """The sidecar retired the source identified by this snapshot."""
+        return self.state is MediaPlaybackState.STOPPED and not self.path
 
     def __post_init__(self) -> None:
         if not isinstance(self.state, MediaPlaybackState):
@@ -84,6 +100,8 @@ class MediaPlaybackNativeState:
                 raise ValueError(f"Invalid {name}")
         _bounded_text(self.path, MAXIMUM_MEDIA_PATH_LENGTH, "media path")
         _bounded_text(self.error_code, 128, "media error code")
+        if type(self.audio_silent) is not bool:
+            raise ValueError("Invalid media audio silence state")
 
 
 def _bounded_text(value: object, maximum: int, field_name: str) -> None:

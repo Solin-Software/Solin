@@ -13,16 +13,35 @@ from typing import Protocol
 
 from PySide6.QtCore import (
     QObject,
+    Qt,
     QTimer,
 )
+from PySide6.QtGui import QKeySequence
 
 from .auto_key_actions import (
     AutoKeyAction,
     available_auto_key_events,
     first_shortcut_chord,
 )
+from .control_shortcuts import gamepad_button_trigger, parse_gamepad_trigger
 
 log = logging.getLogger(__name__)
+
+
+def canonical_keyboard_shortcut(text: str) -> str:
+    sequence = QKeySequence.fromString(text, QKeySequence.SequenceFormat.PortableText)
+    if sequence.isEmpty() or sequence[0].key() == Qt.Key.Key_unknown:
+        return ""
+    return QKeySequence(sequence[0]).toString(QKeySequence.SequenceFormat.PortableText)
+
+
+def canonical_control_trigger(text: str) -> str:
+    trigger = parse_gamepad_trigger(text)
+    if trigger is None:
+        return canonical_keyboard_shortcut(text)
+    kind, number = trigger
+    return gamepad_button_trigger(number) if kind == "button" else text
+
 
 _MODIFIER_ALIASES = {
     "ctrl": "ctrl",
@@ -162,6 +181,56 @@ def _vk_for_key(key: str) -> int:
             if vk != -1:
                 return vk & 0xFF
     return 0
+
+
+_HOTKEY_MODIFIER_FLAGS = {
+    "alt": 0x0001,
+    "ctrl": 0x0002,
+    "shift": 0x0004,
+    "meta": 0x0008,
+}
+
+
+def _scan_hotkey_character(key: str) -> int:
+    if sys.platform != "win32":
+        return ord(key.upper()) if key.isascii() and key.isalnum() else -1
+    if ord(key) > 0xFFFF:
+        return -1
+    # Indexing produces a separate ctypes function, so dispatch's binding is
+    # unaffected by the incoming hotkey conversion.
+    scan = ctypes.windll.user32["VkKeyScanW"]
+    scan.argtypes = (wintypes.WCHAR,)
+    scan.restype = ctypes.c_short
+    return scan(key)
+
+
+def windows_hotkey_for_sequence(sequence: str) -> tuple[int, int] | None:
+    """Translate a Qt sequence into ``RegisterHotKey`` (modifier flags, virtual key)."""
+    chord = first_shortcut_chord(sequence)
+    if not chord:
+        return None
+    modifiers, key = _parse_chord(chord)
+    if not key:
+        return None
+    flags = 0
+    for modifier in modifiers:
+        flags |= _HOTKEY_MODIFIER_FLAGS.get(modifier, 0)
+    if key == "Plus":
+        key = "+"
+    if len(key) != 1:
+        vk = _vk_for_key(key)
+        return (flags, vk) if vk else None
+
+    # Portable Qt renders letter names in upper case regardless of Shift.
+    character = key.lower()
+    scan = _scan_hotkey_character(character if len(character) == 1 else key)
+    shift_state = scan >> 8
+    if scan == -1 or shift_state & ~0x07:
+        return None
+    for bit, modifier in enumerate(("shift", "ctrl", "alt")):
+        if shift_state & (1 << bit):
+            flags |= _HOTKEY_MODIFIER_FLAGS[modifier]
+    return flags, scan & 0xFF
 
 
 def _send_chord_windows(modifiers: list[str], key: str) -> bool:

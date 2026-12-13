@@ -10,12 +10,21 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from threading import RLock
+from itertools import chain
+from threading import RLock, Thread
+import time
 from urllib.parse import quote, urlsplit, urlunsplit
 from typing import Any, Protocol
 
+from solin.core.media.camera_identity import local_camera_device_key
 from solin.core.scenes.model import DEFAULT_LAYER_FIT_MODE, BusId, Crop, NormalizedRect
 from solin.core.scenes.engine import SceneSourcePreview
+from solin.core.scenes.libobs_scene_morph import (
+    MERGE_TRANSITION_KIND,
+    LibobsSceneMorph,
+    MorphRole,
+    plan_scene_morph,
+)
 from solin.core.scenes.libobs_transitions import (
     FALLBACK_TRANSITION_KIND,
     TRANSITION_SOURCE_IDS,
@@ -26,6 +35,7 @@ log = logging.getLogger(__name__)
 
 # Neutral-gray placeholder for sources whose real pixels aren't wired yet.
 _PLACEHOLDER_COLOR = 0xFF404040
+_MORPH_TICK_SECONDS = 1 / 60
 
 
 class _SceneTransition(Protocol):
@@ -49,6 +59,23 @@ class PreparedContentPresentation:
         return scene.as_source() if scene is not None else None
 
 
+@dataclass(slots=True, eq=False)
+class _RetiredPresentation:
+    scenes: dict[str, Any]
+    content_sources: tuple[Any, ...]
+    layers: dict[str, list[dict[str, Any]]]
+
+
+@dataclass(slots=True)
+class _MediaPreview:
+    scene: Any
+    item: Any
+    source: Any
+    media_source: Any
+    release_showing: Callable[[], None]
+    viewport: tuple[int, int] = (0, 0)
+
+
 def _parse_color(hex_color: str) -> int:
     """Parse ``#RRGGBB`` into libobs' color_source uint32 (0xAABBGGRR)."""
     text = hex_color.lstrip("#")
@@ -69,13 +96,18 @@ def _rtsp_ffmpeg_options(config: dict) -> str:
     Without ``rtsp_transport`` FFmpeg tries UDP first, and over Wi-Fi a
     high-resolution stream loses enough RTP packets that no frame ever decodes.
     The network buffer is the RTP reorder window, which FFmpeg takes in µs.
+    Request only video media sections; the shared source also disables audio
+    mixers because MPEG-TS can carry audio inside a video section.
     """
     transport = "udp" if str(config.get("transport", "tcp")) == "udp" else "tcp"
     try:
         latency_ms = max(0, int(config.get("latency_ms", 200)))
     except (TypeError, ValueError):
         latency_ms = 200
-    return f"rtsp_transport={transport} max_delay={latency_ms * 1000}"
+    return (
+        f"rtsp_transport={transport} max_delay={latency_ms * 1000} "
+        "allowed_media_types=video"
+    )
 
 
 # libobs centres bounded content when no edge flag is set; there is no CENTER member.
@@ -104,6 +136,7 @@ class LibobsSceneGraph:
         self._scenes: dict[str, Any] = {}
         self._editor_preview_scene: Any | None = None
         self._editor_preview_layer: tuple[str, str] | None = None
+        self._media_preview: _MediaPreview | None = None
         # Private scenes showing one camera fitted to the frame, for preset stills.
         self._camera_stills: dict[str, Any] = {}
         self._document_record: dict = {}
@@ -120,7 +153,7 @@ class LibobsSceneGraph:
         # updated live (obs_sceneitem transform) without rebuilding the graph.
         self._layer_items: dict[tuple[str, str], Any] = {}
         self._scene_layers: dict[str, list[dict[str, Any]]] = {}
-        self._retired_presentations: list[tuple[dict[str, Any], tuple[Any, ...]]] = []
+        self._retired_presentations: list[_RetiredPresentation] = []
         self._content_generation = 0
         # source id -> {"username", "password"}; never persisted, see hydrate().
         self._source_credentials: dict[str, Any] = {}
@@ -140,6 +173,15 @@ class LibobsSceneGraph:
         self._active_scene_source: Any = None
         self._pending: dict[str, tuple[str, str, int, str]] = {}
         self._token_seq = 0
+        # Merges in flight, per output. The ticker thread and the control thread
+        # share them; rendering never touches this lock.
+        self._morphs: dict[str, LibobsSceneMorph] = {}
+        self._morph_lock = RLock()
+        self._morph_thread: Thread | None = None
+        self._morph_seq = 0
+        self._stranded_morphs: list[LibobsSceneMorph] = []
+        # Layers of the scenes a content Take is staging, until it commits.
+        self._staged_scene_layers: dict[str, list[dict[str, Any]]] = {}
 
     def scene_uses_presentation_source(self, scene_id: str) -> bool:
         """Constant-time demand lookup, including visible nested scene layers."""
@@ -189,14 +231,70 @@ class LibobsSceneGraph:
         return self._media_only_source
 
     @property
+    def media_preview_source(self) -> Any | None:
+        preview = self._media_preview
+        return preview.source if preview is not None else None
+
+    def media_preview_source_for_viewport(self, width: int, height: int) -> Any | None:
+        """Resolve the fixed scene in destination coordinates under the window guard.
+
+        SCALE_INNER uses the media item's effective dimensions, including changes
+        reported by libobs after the source has been published.
+        """
+        preview = self._media_preview
+        if preview is None or width <= 0 or height <= 0:
+            return None
+        if preview.viewport != (width, height):
+            ob = self._runtime.ob
+            preview.item.set_transform(ob.TransformInfo(
+                pos=(width / 2, height / 2),
+                bounds=(width, height),
+                bounds_type=int(ob.BoundsType.SCALE_INNER),
+                bounds_alignment=_CENTER_ALIGNMENT,
+                alignment=_CENTER_ALIGNMENT,
+            ))
+            preview.viewport = width, height
+        return preview.source
+
+    def set_media_preview_enabled(self, enabled: bool) -> None:
+        """Bind the fixed preview to committed Solin Content under the window guard."""
+        source = self._media_only_source if enabled else None
+        previous = self._media_preview
+        if previous is not None and previous.media_source is source:
+            return
+        replacement = None
+        if source is not None:
+            scene = self._runtime.ob.Scene.create_private("solin-media-preview")
+            try:
+                item = scene.add(source)
+                preview_source = scene.as_source()
+                release_showing = self._runtime.retain_source_showing(preview_source)
+            except Exception:  # noqa: BLE001 - release the new media preview scene before re-raising
+                scene.release()
+                raise
+            replacement = _MediaPreview(scene, item, preview_source, source, release_showing)
+        self._media_preview = replacement
+        if previous is not None:
+            try:
+                previous.release_showing()
+            finally:
+                previous.scene.release()
+
+    @property
     def content_sources(self) -> tuple[Any, ...]:
         """Borrowed content references, including partially committed replacements."""
+        with self._morph_lock:
+            morphing = tuple(
+                source for morph in self._morphs.values() for source in morph.content_sources
+            )
+        preview = self._media_preview
         return tuple(
             record["content_source"] for record in self._content_items
             if record["content_source"] is not None
         ) + ((self._content_source,) if self._content_source is not None else ()) + tuple(
-            source for _scenes, sources in self._retired_presentations for source in sources
-        )
+            source for presentation in self._retired_presentations
+            for source in presentation.content_sources
+        ) + ((preview.media_source,) if preview is not None else ()) + morphing
 
     @property
     def active_scene_source(self) -> Any:
@@ -207,7 +305,8 @@ class LibobsSceneGraph:
         def same_source(left, right):
             return getattr(left, "_ptr", left) == getattr(right, "_ptr", right)
 
-        for scenes, sources in tuple(self._retired_presentations):
+        for presentation in tuple(self._retired_presentations):
+            scenes = presentation.scenes
             views = [scene.as_source() for scene in scenes.values()]
             if any(
                 source.showing or any(same_source(source, borrowed) for borrowed in borrowed_sources)
@@ -215,9 +314,13 @@ class LibobsSceneGraph:
             ):
                 continue
             for scene_id, scene in tuple(scenes.items()):
-                scene.release()
-                del scenes[scene_id]
-            self._retired_presentations.remove((scenes, sources))
+                with self._crop_lock:
+                    for record in presentation.layers[scene_id]:
+                        self._cropped_items.pop(id(record["item"]), None)
+                    scene.release()
+                    del scenes[scene_id]
+                    del presentation.layers[scene_id]
+            self._retired_presentations.remove(presentation)
 
     def scene_source(self, scene_id: str) -> Any | None:
         """Borrowed source of a built scene (for off-screen preview readback)."""
@@ -318,14 +421,10 @@ class LibobsSceneGraph:
                 return SceneSourcePreview(error_code="source_unavailable")
             if self._editor_preview_scene is not None and self._editor_preview_layer == key:
                 return dimensions
-            candidate = self._runtime.ob.Scene.create_private("solin-editor-source-preview")
-            item = candidate.add(source)
-            self._apply_item_geometry(
-                item,
+            candidate = self._create_fitted_preview_scene(
+                "solin-editor-source-preview", source,
                 {"fit_mode": "contain", "mirror_x": record["layer"].get("mirror_x", False),
                  "mirror_y": record["layer"].get("mirror_y", False)},
-                self._runtime.video,
-                self._runtime.ob,
             )
             self.clear_editor_source_preview()
             self._editor_preview_scene = candidate
@@ -337,6 +436,16 @@ class LibobsSceneGraph:
             self.clear_editor_source_preview()
             log.warning("Could not build editor source preview", exc_info=True)
             return SceneSourcePreview(error_code="source_unavailable")
+
+    def _create_fitted_preview_scene(self, name: str, source: Any, geometry: dict) -> Any:
+        ob = self._runtime.ob
+        scene = ob.Scene.create_private(name)
+        try:
+            self._apply_item_geometry(scene.add(source), geometry, self._runtime.video, ob)
+        except Exception:  # noqa: BLE001 - release the scene if fitting fails, then re-raise
+            scene.release()
+            raise
+        return scene
 
     def hydrate(
         self,
@@ -460,6 +569,62 @@ class LibobsSceneGraph:
             self._layer_items[(scene_id, layer_id)] = record
         if is_content:
             self._content_items.append(record)
+
+    def _unavailable_camera_layers(self, device_id: str) -> dict[str, list[dict[str, Any]]]:
+        definitions = {source["id"]: source for source in self._document_record.get("sources", ())}
+        pending: dict[str, list[dict[str, Any]]] = {}
+        device_key = local_camera_device_key(device_id)
+        for records in chain(
+            self._scene_layers.values(),
+            *(presentation.layers.values() for presentation in self._retired_presentations),
+        ):
+            for record in records:
+                source_id = record["layer"].get("source_id", "")
+                definition = definitions.get(source_id, {})
+                config = definition.get("configuration") or {}
+                if (not record["source_available"] and definition.get("type") == "local_camera"
+                        and local_camera_device_key(str(config.get("device_id", "")))
+                        == device_key):
+                    pending.setdefault(source_id, []).append(record)
+        return pending
+
+    def has_unavailable_camera(self, device_id: str) -> bool:
+        """Whether a current or retained composition still needs this camera."""
+        return bool(self._unavailable_camera_layers(device_id))
+
+    def retry_unavailable_camera(self, device_id: str) -> bool:
+        """Retry missing camera layers in current and retained compositions.
+
+        Return whether a retry was attempted, including an unavailable result.
+        The caller holds the window-output hydrate lock on the control thread.
+        Existing capture sources retain their native reconnection ownership.
+        """
+        pending = self._unavailable_camera_layers(device_id)
+        if not pending:
+            return False
+        definitions = {source["id"]: source for source in self._document_record.get("sources", ())}
+        for records in pending.values():
+            source, _owned = self._resolve_source(
+                self._runtime.ob, records[0]["layer"], self._runtime.video,
+                definitions, self._content_source,
+            )
+            if source is None:
+                continue
+            with self._crop_lock:
+                for record in records:
+                    old = record["item"]
+                    item = record["scene"].add(source)
+                    try:
+                        self._apply_item_geometry(item, record["layer"], self._runtime.video, self._runtime.ob)
+                        item.order_position = old.order_position
+                    except Exception:  # noqa: BLE001 - leave the placeholder intact if installation fails
+                        self._cropped_items.pop(id(item), None)
+                        item.remove()
+                        raise
+                    old.remove()
+                    self._cropped_items.pop(id(old), None)
+                    record.update(item=item, source_available=True)
+        return True
 
     def apply_layer_geometry(self, scene_id: str, layer_id: str, layer: dict) -> bool:
         """Update one layer's geometry on the live scene item (no rebuild).
@@ -592,6 +757,7 @@ class LibobsSceneGraph:
                 self._runtime.camera_source(
                     device, name,
                     pixel_format=str(config.get("pixel_format", "")),
+                    native_format=str(config.get("native_format", "")),
                     width=int(config.get("width", 0) or 0),
                     height=int(config.get("height", 0) or 0),
                     fps_numerator=int(config.get("fps_numerator", 0) or 0),
@@ -618,6 +784,10 @@ class LibobsSceneGraph:
                         "input": uri,
                         "ffmpeg_options": _rtsp_ffmpeg_options(config),
                         "reconnect_delay_sec": 2,
+                        # Discard probe packets and let incoming video pace capture.
+                        # Sender timestamps can drift from the room's clock.
+                        "buffering_mb": 0,
+                        "live_video_only": True,
                         # ffmpeg_source otherwise starts only from `activate`, which
                         # fires for sources on an output channel. The editor preview,
                         # the projection route, and thumbnails only *show* the camera,
@@ -810,11 +980,13 @@ class LibobsSceneGraph:
                         for record in self._scene_layers.get(scene_id, [])
                         if record["content_source"] is not None
                     )
-                    self._retired_presentations.append((retired, retired_sources))
+                    self._retired_presentations.append(_RetiredPresentation(
+                        retired, retired_sources,
+                        {scene_id: self._scene_layers[scene_id] for scene_id in candidates},
+                    ))
                     for scene_id in candidates:
                         records = self._scene_layers.get(scene_id, [])
                         for record in records:
-                            self._cropped_items.pop(id(record["item"]), None)
                             if record["is_content"]:
                                 self._content_items.remove(record)
                         for record in candidate_records[scene_id]:
@@ -829,8 +1001,10 @@ class LibobsSceneGraph:
                     self._media_only_source = media_only_source
                     committed = True
 
+            self._staged_scene_layers = candidate_records
             yield PreparedContentPresentation({**self._scenes, **candidates}, commit)
         finally:
+            self._staged_scene_layers = {}
             if not committed:
                 with self._crop_lock:
                     for records in candidate_records.values():
@@ -911,10 +1085,18 @@ class LibobsSceneGraph:
         scene = self._scenes.get(scene_id)
         if scene is None:
             return False
-        return bool(route.start(
-            scene_id, scene_source if scene_source is not None else scene.as_source(),
-            model_kind, duration_ms,
-        ))
+        source = scene_source if scene_source is not None else scene.as_source()
+        with self._morph_lock:
+            if self._continues_morph(BusId.MEDIA_WINDOWS.value, model_kind, source):
+                return True
+            self._finish_morph(BusId.MEDIA_WINDOWS.value)
+            if model_kind == MERGE_TRANSITION_KIND and self._begin_morph(
+                BusId.MEDIA_WINDOWS.value, scene_id, route.scene_id, route.scene_source, source, duration_ms,
+                show=lambda morph_source: route.show_morph(scene_id, morph_source, source),
+                complete=route.complete_morph,
+            ):
+                return True
+        return bool(route.start(scene_id, source, model_kind, duration_ms))
 
     def take(self, token: str, *, scene_source: Any = None) -> bool:
         """Execute a prepared switch, animating the program transition."""
@@ -925,9 +1107,22 @@ class LibobsSceneGraph:
         scene = self._scenes.get(scene_id)
         if scene is None or self._transition is None:
             return False
+        source = scene_source if scene_source is not None else scene.as_source()
+        with self._morph_lock:
+            if self._continues_morph(BusId.VIRTUAL_CAMERA.value, model_kind, source):
+                return True
+            self._finish_morph(BusId.VIRTUAL_CAMERA.value)
+            if model_kind == MERGE_TRANSITION_KIND and self._begin_morph(
+                BusId.VIRTUAL_CAMERA.value, scene_id, self._active_scene_id, self._active_scene_source,
+                source, duration_ms,
+                show=self._show_program_morph,
+                complete=lambda: self._complete_program_morph(source),
+            ):
+                self._active_scene_id = scene_id
+                self._active_scene_source = source
+                return True
         if model_kind != self._transition_kind:
             self._swap_transition(model_kind)
-        source = scene_source if scene_source is not None else scene.as_source()
         if not self._transition.start(source, duration_ms):
             if getattr(source, "_ptr", source) != getattr(
                 self._active_scene_source, "_ptr", self._active_scene_source,
@@ -946,6 +1141,151 @@ class LibobsSceneGraph:
         :meth:`take`. Returns ``False`` for an unknown token, matching
         :meth:`take`."""
         return self._pending.pop(token, None) is not None
+
+    def _continues_morph(self, bus_id: str, model_kind: str, destination: Any) -> bool:
+        """A repeated Take of the scene a merge is already heading to changes nothing."""
+        morph = self._morphs.get(bus_id)
+        return (
+            morph is not None
+            and model_kind == MERGE_TRANSITION_KIND
+            and getattr(morph.destination_source, "_ptr", morph.destination_source)
+            == getattr(destination, "_ptr", destination)
+        )
+
+    def _layers_for_morph(self, scene_id: str, *, staged: bool) -> list[dict[str, Any]]:
+        committed = self._scene_layers.get(scene_id, ())
+        records = self._staged_scene_layers.get(scene_id, committed) if staged else committed
+        return [self._layer_with_morph_fit(record) for record in records]
+
+    def _layer_with_morph_fit(self, record: dict[str, Any]) -> dict[str, Any]:
+        # A color source is sized for its own layer, so only stretching keeps it
+        # filling the rectangle on the way to another layer's shape.
+        source_id = record["layer"].get("source_id")
+        definition = next(
+            (
+                source for source in self._document_record.get("sources") or ()
+                if isinstance(source, dict) and source.get("id") == source_id
+            ),
+            {},
+        )
+        if definition.get("type") != "color":
+            return record
+        return dict(record, layer=dict(record["layer"], fit_mode="stretch"))
+
+    def _begin_morph(
+        self,
+        bus_id: str,
+        scene_id: str,
+        origin_scene_id: str | None,
+        origin_source: Any,
+        destination_source: Any,
+        duration_ms: int,
+        *,
+        show: Callable[[Any], None],
+        complete: Callable[[], None],
+    ) -> bool:
+        """Route a morph onto the output. False means the caller should dissolve.
+
+        That covers scenes with nothing in common, and an origin whose layers are
+        not known any more: the output may still be showing an older generation of
+        the scene after another output's content Take rebuilt it.
+        """
+        if not origin_scene_id:
+            return False
+        known_origin = self.scene_source(origin_scene_id)
+        if known_origin is None or origin_source is None or (
+            getattr(known_origin, "_ptr", known_origin)
+            != getattr(origin_source, "_ptr", origin_source)
+        ):
+            return False
+        plan = plan_scene_morph(
+            # The origin is on screen, so a staged content Take must not stand in for it.
+            self._layers_for_morph(origin_scene_id, staged=False),
+            self._layers_for_morph(scene_id, staged=True),
+        )
+        if not any(entry.role is MorphRole.MOVE for entry in plan):
+            return False
+        self._morph_seq += 1
+        morph = LibobsSceneMorph(
+            self._runtime,
+            f"solin-morph-{self._morph_seq}",
+            plan,
+            destination_source,
+            duration_ms,
+            self._apply_morph_geometry,
+            self._forget_morph_item,
+            complete,
+        )
+        try:
+            morph.build()
+        except Exception:  # noqa: BLE001 - libobs boundary; a dissolve still reaches the scene
+            log.warning("Could not build the merge transition", exc_info=True)
+            return False
+        try:
+            show(morph.source)
+        except Exception:  # noqa: BLE001 - libobs boundary; a dissolve still reaches the scene
+            log.warning("Could not route the merge transition", exc_info=True)
+            morph.release()
+            return False
+        try:
+            morph.start()
+        except Exception:  # noqa: BLE001 - libobs boundary; the destination must still show
+            log.warning("Could not start the merge transition", exc_info=True)
+            self._morphs[bus_id] = morph
+            self._finish_morph(bus_id)
+            return True
+        self._morphs[bus_id] = morph
+        if self._morph_thread is None:
+            self._morph_thread = Thread(target=self._run_morphs, name="solin-scene-morph", daemon=True)
+            self._morph_thread.start()
+        return True
+
+    def _apply_morph_geometry(self, item: Any, layer: dict) -> None:
+        self._apply_item_geometry(item, layer, self._runtime.video, self._runtime.ob)
+
+    def _forget_morph_item(self, item: Any) -> None:
+        with self._crop_lock:
+            self._cropped_items.pop(id(item), None)
+
+    def _show_program_morph(self, morph_source: Any) -> None:
+        if self._transition_kind != FALLBACK_TRANSITION_KIND:
+            self._swap_transition(FALLBACK_TRANSITION_KIND)
+        assert self._transition is not None  # take() checked before routing a morph
+        self._transition.set_source(morph_source)
+
+    def _complete_program_morph(self, destination: Any) -> None:
+        if self._transition is not None:
+            self._transition.set_source(destination)
+
+    def _run_morphs(self) -> None:
+        while True:
+            with self._morph_lock:
+                if not self._morphs:
+                    self._morph_thread = None
+                    return
+                self._tick_morphs(time.monotonic())
+            time.sleep(_MORPH_TICK_SECONDS)
+
+    def _tick_morphs(self, now: float) -> None:
+        for bus_id, morph in tuple(self._morphs.items()):
+            try:
+                finished = morph.tick(now)
+            except Exception:  # noqa: BLE001 - libobs boundary; never strand an output mid-morph
+                log.warning("Could not animate the merge transition", exc_info=True)
+                finished = True
+            if finished:
+                self._finish_morph(bus_id)
+
+    def _finish_morph(self, bus_id: str) -> None:
+        morph = self._morphs.pop(bus_id, None)
+        if morph is None:
+            return
+        try:
+            morph.finish()
+        except Exception:  # noqa: BLE001 - libobs boundary
+            # The output is still showing it, so keep it until the next rebuild.
+            self._stranded_morphs.append(morph)
+            log.warning("Could not finish the merge transition", exc_info=True)
 
     def _swap_transition(self, model_kind: str) -> None:
         # Carry the live scene into the prepared transition before routing it.
@@ -971,10 +1311,18 @@ class LibobsSceneGraph:
         A failed detachment propagates without releasing or mutating the graph.
         Its sources may still be rendered by the active output channel.
         """
+        with self._morph_lock:
+            for bus_id in tuple(self._morphs):
+                self._finish_morph(bus_id)
         if self._program_channel is not None:
             self._runtime.set_channel_source(self._program_channel, None)
         self._transitions.reset_sources()
+        with self._morph_lock:
+            stranded, self._stranded_morphs = self._stranded_morphs, []
+            for morph in stranded:
+                morph.release()
         self.clear_editor_source_preview()
+        self.set_media_preview_enabled(False)
         # Feeds rendering these are suspended before any rebuild; they rebuild
         # their stills on resume.
         for camera_source_id in tuple(self._camera_stills):
@@ -1002,8 +1350,8 @@ class LibobsSceneGraph:
                 scene.release()
             except Exception:  # noqa: BLE001 - libobs boundary
                 log.debug("scene release errored", exc_info=True)
-        for scenes, _sources in self._retired_presentations:
-            for scene in scenes.values():
+        for presentation in self._retired_presentations:
+            for scene in presentation.scenes.values():
                 try:
                     scene.release()
                 except Exception:  # noqa: BLE001 - libobs boundary

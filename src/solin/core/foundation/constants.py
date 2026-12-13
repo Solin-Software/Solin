@@ -104,11 +104,6 @@ ORDER_OFF: str = "off"
 ORDER_NEXT: str = "next"
 ORDER_RANDOM: str = "random"
 
-# Projection features
-# If True, enable interactive zoom/pan when projecting a live browser tab.
-# If False (the default), disable this feature for live projections.
-ALLOW_ZOOM_PAN_ON_LIVE_TAB: bool = False
-
 # Return after a media scene
 # Shared contract for native Scenes and the OBS integration. If True
 # (the default), the previous base scene remains the destination when media ends. If
@@ -116,6 +111,16 @@ ALLOW_ZOOM_PAN_ON_LIVE_TAB: bool = False
 # entering a new media session. An explicit operator override can still
 # select a different return destination for the current session.
 MEMORIZE_PRE_MEDIA_SCENE: bool = True
+
+# Prepared meetings have a lifecycle independent of initial automatic preparation.
+# These installation-wide policies also govern images shared by several profiles.
+KEEP_MEETING_IMAGES_FOR_MANUAL_CLEANUP: bool = False
+AUTO_RECOVER_PREPARED_MEETING_IMAGES: bool = True
+AUTO_UPDATE_PREPARED_MEETINGS: bool = True
+
+# Offer deletion of contained media when removing sections or subsections.
+# Independent of the additional-media action, which is always available.
+CONFIRM_CONTAINER_MEDIA_DELETION: bool = True
 
 JWL_PLAYLIST_EXTS: frozenset[str] = frozenset({".jwlplaylist"})
 SOLIN_PLAYLIST_EXTS: frozenset[str] = frozenset({".solinplaylist"})

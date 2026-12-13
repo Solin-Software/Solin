@@ -23,7 +23,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 from solin.core.hosted_meeting.service import HostedMeetingService
 from solin.styles.theme import PALETTE
 from solin.ui.qml.host import configure_qml_controls_style, current_qml_theme
-from solin.ui.qml.loader import QmlLoadHandle
+from solin.ui.qml.loader import QML_MODULE_URI, QmlLoadHandle
 from solin.ui.qml.meeting_console_bridge import MeetingConsoleBridge
 
 
@@ -57,7 +57,7 @@ class MeetingConsoleWindow(QWidget):
         context = self._view.rootContext()
         context.setContextProperty("appTheme", current_qml_theme())
         context.setContextProperty("meeting", self.bridge)
-        self.qml_load_handle = QmlLoadHandle(self._view, "MeetingConsoleView", asynchronous=False)
+        self.qml_load_handle = QmlLoadHandle(self._view, QML_MODULE_URI, "MeetingConsoleView", asynchronous=False)
         self._body = QWidget(self)
         container = QWidget.createWindowContainer(self._view, self._body)
         container.setFocusPolicy(Qt.FocusPolicy.StrongFocus)

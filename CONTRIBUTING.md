@@ -2,9 +2,8 @@
 
 ## Before starting
 
-Use Python 3.13 or newer. On macOS, first follow the
-[macOS binding bootstrap](docs/building.md#macos) before installing dependencies.
-On Linux, first install the
+Use Python 3.13 or newer. On macOS, install the toolchain and review the
+[macOS development requirements](docs/building.md#macos). On Linux, first install the
 [native dependencies](docs/building.md#linux-development). Then activate an
 isolated environment and install the locked development dependencies:
 
@@ -14,7 +13,7 @@ python -m pip install -e .
 ```
 
 The repository does not depend on a specific environment manager or Python
-launcher.
+launcher. See [Dependencies](#dependencies) for the manifest and lockfile contract.
 
 ## Run from source
 
@@ -34,21 +33,22 @@ Runtime mode is defined in [constants.py](src/solin/core/foundation/constants.py
 local services. Wheels and standalone executables use production settings.
 `IS_COMPILED` identifies Nuitka executables for process launching.
 
-Build the metadata and thumbnail helper after installing Python and native
+Build the metadata helper and native playback module after installing Python and native
 dependencies, using the same interpreter as the application:
 
 ```text
 python scripts/build_media_extract.py
+python scripts/build_media_playback.py
 ```
 
-The script compiles and qualifies `solin-media-extract`, then installs only that
-executable beside the installed `pylibobs` runtime. Windows and macOS use
-checksum-pinned OBS FFmpeg SDK headers; Linux uses matching Ubuntu development
-packages and stages missing native dependencies without replacing wheel libraries.
-Rebuild after changing the helper or upgrading native dependencies. Media
-extraction requires no `ffmpeg` or `ffprobe` executable. Playback and scene
-composition use the supervised libobs process. See
-[Building and platform requirements](docs/building.md) for toolchains and packaging.
+These scripts qualify and install the extraction helper and patched playback
+module in the installed `pylibobs` runtime. Rebuild after changing their sources,
+patches or native dependencies. See [Building and platform requirements](docs/building.md)
+for toolchains, SDK selection and packaging.
+
+On Windows, also run `python scripts/build_obs_runtime.py`. It builds the matching
+OBS core with the WASAPI monitoring correction described in
+[`native/obs_runtime`](native/obs_runtime/README.md), using CMake 3.28+ and MSVC x64.
 
 ## Change workflow
 
@@ -97,13 +97,18 @@ Use pytest's per-invocation temporary directories; concurrent invocations must
 not share a fixed `--basetemp`. Passing a rerun does not establish a correction.
 
 Application changes run tests on Windows, Linux, Intel macOS, and Apple Silicon.
+Each platform runs a general suite and a suite for integrations under
+`tests/integration/native/`. Put cases that exercise the real native media,
+projection, or camera runtime in that directory. Keep helper checks in the
+general suite and shared fixtures under `tests/fixtures/`.
+Platform build workflows run packaged-app E2E with the artifacts they produce.
 Documentation-only changes and verified version-only increases use static checks;
 version increases also validate release metadata and the matching release notes.
 Release tags always run the complete platform suite.
 Portable virtual-camera transport tests run on the Linux reference runner;
 Windows builds qualify both DirectShow architectures and gate the Release
-frame-adapter benchmark. Lint, locale validation,
-release-note validation, and workflow validation run once. Branch protection should require the aggregate
+frame-adapter benchmark. Lint, locale validation, release-note validation, and
+workflow validation run once. Branch protection should require the aggregate
 `Quality Gate` result.
 
 Release preparation is a separate pull request. Use an explicit
@@ -112,6 +117,11 @@ English notes; do not create or move a release tag from an unreviewed commit.
 For betas, leave the generated `en.md` empty to use automatic PR and issue notes
 in GitHub and the application. Stable releases still require written, reviewed
 notes. See [release preparation](docs/releases.md#preparing-a-release-pull-request).
+
+## Public documentation
+
+The site publishes the [guide and FAQ](docs/public/README.md) from this repository.
+Update their Markdown alongside changes to the workflows they describe.
 
 ## Repository hygiene
 

@@ -14,9 +14,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13.12"
+          python-version: "3.13.18"
       - run: python -m pip install packaging==26.0 requests==2.32.5
       - name: Validate tag and approved commit
         env:
@@ -54,6 +54,8 @@ jobs:
   publish:
     needs: [quality, windows, linux, macos]
     runs-on: ubuntu-24.04
+    outputs:
+      published_latest: ${{ steps.publication.outputs.published_latest }}
     # Builds may run concurrently, while the final latest decision is serialized.
     concurrency:
       group: solin-release-publication
@@ -67,9 +69,9 @@ jobs:
         with:
           fetch-depth: 0
       - run: git fetch origin main
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13.12"
+          python-version: "3.13.18"
       - run: python -m pip install packaging==26.0 requests==2.32.5
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -77,9 +79,18 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Assemble and atomically publish complete release
+        id: publication
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/release.py publish --artifacts dist --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"
+          python scripts/release.py publish --artifacts dist --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" --github-output
+
+  publish_docs:
+    name: Publish public documentation
+    needs: publish
+    if: needs.publish.outputs.published_latest == 'true'
+    uses: ./.github/workflows/publish-public-docs.yml
+    secrets:
+      VERCEL_DOCS_DEPLOY_HOOK: ${{ secrets.VERCEL_DOCS_DEPLOY_HOOK }}

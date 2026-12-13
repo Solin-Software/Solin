@@ -11,7 +11,10 @@ import pytest
 
 from solin.core.media import obs_source_render
 from solin.core.scenes import content_frame_channel, libobs_thumbnail_egress
+from solin.core.scenes.content_frame_channel import SharedFrameChannelReader, SharedFrameChannelWriter
 from solin.core.scenes.content_frame_consumer import SHARED_MEMORY_BGRA
+from solin.core.scenes.libobs_scene_builder import LibobsSceneGraph
+from solin.core.scenes.libobs_sidecar import _REMOTE_PREVIEW_RENDER_INTERVAL_S
 
 
 class _Callbacks:
@@ -137,7 +140,16 @@ def thumbnails(monkeypatch):
     )
     monkeypatch.setattr("pylibobs._ffi.get_lib", lambda: showing)
     renderer = Mock(return_value=(bytes(range(16)), 8))
-    resolve = Mock(return_value=renderer)
+
+    def resolve_renderer(*, before_render=None, **_options):
+        def readback(*args, **kwargs):
+            if before_render is not None and not before_render():
+                return None
+            return renderer(*args, **kwargs)
+
+        return readback
+
+    resolve = Mock(side_effect=resolve_renderer)
     monkeypatch.setattr(obs_source_render, "resolve_render_source_to_bgra", resolve)
     worker = Mock(side_effect=AssertionError("Thumbnails must use native render callbacks"))
     monkeypatch.setattr(
@@ -165,7 +177,7 @@ def thumbnails(monkeypatch):
     harness = SimpleNamespace(
         egress=egress, callbacks=callbacks, showing=showing, writers=writers, events=events,
         renderer=renderer, resolve=resolve, worker=worker, clock=clock, sources=sources,
-        resolver=resolver, before_render=before_render, descriptor=descriptor,
+        resolver=resolver, before_render=before_render, descriptor=descriptor, runtime=runtime,
         configure=lambda descriptor=descriptor, scene_ids=("a", "b"), width=2, height=2:
             egress.configure(descriptor, scene_ids, width, height),
     )
@@ -176,6 +188,39 @@ def thumbnails(monkeypatch):
         showing.on_show = None
         egress.shutdown()
         assert all(count == 0 for count in showing.counts.values())
+
+
+@pytest.fixture
+def remote_atlas(thumbnails, monkeypatch):
+    monkeypatch.setattr(libobs_thumbnail_egress, "SharedFrameChannelWriter", SharedFrameChannelWriter)
+    graph = LibobsSceneGraph(thumbnails.runtime)
+    on_frame = Mock()
+    egress = libobs_thumbnail_egress.LibobsThumbnailEgress(
+        thumbnails.runtime, thumbnails.resolver, before_render=graph.refresh_source_crops,
+        cadence=libobs_thumbnail_egress.ThumbnailRenderCadence(
+            _REMOTE_PREVIEW_RENDER_INTERVAL_S, reset_on_reconfigure=False,
+        ),
+        fit_canvas=True, on_frame=on_frame, max_cells_per_frame=16,
+    )
+    scene_ids = tuple(f"scene-{index}" for index in range(18))
+    thumbnails.sources.update({
+        scene_id: SimpleNamespace(_ptr=scene_id, sample=index + 1)
+        for index, scene_id in enumerate(scene_ids) if index != 16
+    })
+    thumbnails.renderer.side_effect = lambda source, *_args, **_kwargs: (bytes([source.sample]) * 16, 8)
+    mapping = SharedFrameChannelWriter(2, 32)
+    reader = SharedFrameChannelReader(mapping.name, 2, 32)
+    try:
+        descriptor = dict(
+            thumbnails.descriptor, handle_token=mapping.name, height=32, channel_id="remote", generation=1,
+        )
+        assert egress.configure(descriptor, scene_ids, 2, 2)
+        yield SimpleNamespace(reader=reader, graph=graph, on_frame=on_frame)
+    finally:
+        egress.shutdown()
+        reader.close()
+        mapping.close()
+        mapping.unlink()
 
 
 def test_configuration_registers_one_native_callback_and_show_refs_without_worker(thumbnails):
@@ -197,9 +242,8 @@ def test_atlas_keeps_scene_and_row_order_and_uses_runtime_canvas(thumbnails, pad
 
     thumbnails.callbacks.render(320, 180)
 
-    thumbnails.resolve.assert_called_once_with(
-        before_render=thumbnails.before_render, opaque_background=True,
-    )
+    assert thumbnails.resolve.call_args.kwargs["opaque_background"] is True
+    thumbnails.before_render.assert_called_once()
     assert thumbnails.renderer.call_args_list == [
         call(thumbnails.sources[sid], 2, 2, canvas_width=1920, canvas_height=1080)
         for sid in ("a", "b")
@@ -312,7 +356,7 @@ def test_removal_failure_preserves_callback_writer_and_show_refs_for_retry(thumb
         assert thumbnails.writers[0].close_count == 0
         assert thumbnails.showing.counts == {"ptr-a": 1, "ptr-b": 1}
         thumbnails.callbacks.render()
-        assert len(thumbnails.writers[0].frames) == 1
+        assert len(thumbnails.writers[0].frames) == (0 if operation == "shutdown" else 1)
     finally:
         thumbnails.callbacks.on_remove = None
     thumbnails.egress.shutdown()
@@ -328,6 +372,24 @@ def _stop(thumbnails, operation):
             None if operation == "detach" else
             {**thumbnails.descriptor, "handle_token": "replacement"},
         )
+
+
+def test_failed_shutdown_does_not_reacquire_borrowed_sources_after_a_graph_rebuild(thumbnails):
+    thumbnails.configure()
+    thumbnails.callbacks.on_remove = Mock(side_effect=RuntimeError("native removal failed"))
+    with pytest.raises(RuntimeError, match="native removal failed"):
+        thumbnails.egress.shutdown()
+
+    thumbnails.egress.suspend()
+    thumbnails.sources.update(a=SimpleNamespace(_ptr="rebuilt-a"), b=SimpleNamespace(_ptr="rebuilt-b"))
+    thumbnails.resolver.reset_mock()
+    thumbnails.egress.resume()
+    thumbnails.egress.refresh_scene_sources()
+    thumbnails.callbacks.render()
+
+    thumbnails.resolver.assert_not_called()
+    assert not any(thumbnails.showing.counts.values())
+    assert not thumbnails.writers[0].frames
 
 
 @pytest.mark.parametrize("boundary", ["resolve", "register"])
@@ -431,6 +493,79 @@ def test_callback_skips_busy_borrower_guard_and_retries_without_consuming_cadenc
     assert len(thumbnails.writers[0].frames) == 1
 
 
+def test_crop_contention_keeps_last_atlas_and_retries_same_slice(thumbnails, remote_atlas):
+    reader = remote_atlas.reader
+    thumbnails.callbacks.render()
+    frame = reader.read_latest(atlas=True)
+    assert frame is not None and frame.atlas_start_index == 0
+    assert frame.atlas_valid_cells == 0xFFFF
+
+    thumbnails.clock.now += 0.5
+    render_task = _Task(thumbnails.callbacks.render)
+    try:
+        with remote_atlas.graph._crop_lock:
+            render_task.start()
+            assert render_task.done.wait(1), "Graphics callback waited for the crop lock"
+    finally:
+        render_task.join()
+
+    assert reader.read_latest(atlas=True) is None
+    assert remote_atlas.on_frame.call_count == 1
+    thumbnails.clock.now += 0.25
+    thumbnails.callbacks.render()
+    assert reader.read_latest(atlas=True) is None
+
+    thumbnails.clock.now += 0.25
+    thumbnails.callbacks.render()
+    frame = reader.read_latest(atlas=True)
+    assert frame is not None and frame.atlas_start_index == 16
+    assert frame.atlas_valid_cells == 0b10
+    assert remote_atlas.on_frame.call_count == 2
+
+
+def test_bounded_atlas_wraps_after_publishing_partial_tail(thumbnails, remote_atlas, monkeypatch):
+    reader = remote_atlas.reader
+    thumbnails.callbacks.render()
+    first = reader.read_latest(atlas=True)
+    assert first is not None and (first.atlas_start_index, first.height) == (0, 16)
+    assert first.data == b"".join(bytes([value]) * 8 for value in range(1, 17))
+    assert thumbnails.showing.counts["scene-17"] == 1
+
+    thumbnails.clock.now += 0.5
+    with monkeypatch.context() as patch:
+        patch.setattr(SharedFrameChannelWriter, "write", Mock(side_effect=OSError("write failed")))
+        thumbnails.callbacks.render()
+    assert reader.read_latest(atlas=True) is None
+    assert remote_atlas.on_frame.call_count == 1
+
+    thumbnails.clock.now += 0.5
+    thumbnails.callbacks.render()
+    tail = reader.read_latest(atlas=True)
+    assert tail is not None and (tail.atlas_start_index, tail.height) == (16, 2)
+    assert tail.atlas_valid_cells == 0b10
+    assert tail.data == bytes(8) + bytes([18]) * 8
+
+    thumbnails.clock.now += 0.5
+    thumbnails.callbacks.render()
+    assert reader.read_latest(atlas=True) == first
+    assert remote_atlas.on_frame.call_count == 3
+
+
+def test_remote_atlas_publishes_at_most_two_samples_per_second(thumbnails, remote_atlas):
+    thumbnails.callbacks.render()
+    first = remote_atlas.reader.read_latest(atlas=True)
+    assert first is not None and first.atlas_start_index == 0
+
+    thumbnails.clock.now += 0.49
+    thumbnails.callbacks.render()
+    assert remote_atlas.reader.read_latest(atlas=True) is None
+
+    thumbnails.clock.now += 0.02
+    thumbnails.callbacks.render()
+    tail = remote_atlas.reader.read_latest(atlas=True)
+    assert tail is not None and tail.atlas_start_index == 16
+
+
 def test_control_handoff_finishes_while_native_graphics_is_owned_before_callback(thumbnails):
     thumbnails.configure()
     thumbnails.sources["a"] = SimpleNamespace(_ptr="new-a")
@@ -527,13 +662,13 @@ def test_missing_shared_block_never_registers_or_borrows_sources_and_can_recover
         libobs_thumbnail_egress, "SharedFrameChannelWriter",
         Mock(side_effect=FileNotFoundError("atlas block missing")),
     )
-    thumbnails.configure()
+    assert not thumbnails.configure()
 
     assert not thumbnails.callbacks.callbacks
     assert thumbnails.writers == []
     assert thumbnails.showing.counts == {}
     monkeypatch.setattr(libobs_thumbnail_egress, "SharedFrameChannelWriter", writer_factory)
-    thumbnails.configure()
+    assert thumbnails.configure()
     assert len(thumbnails.callbacks.callbacks) == 1
     assert thumbnails.showing.counts == {"ptr-a": 1, "ptr-b": 1}
 

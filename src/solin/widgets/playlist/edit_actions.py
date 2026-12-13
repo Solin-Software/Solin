@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import copy
 import os
-import random
 import uuid
 from pathlib import Path
 from typing import Any
@@ -12,6 +11,8 @@ from PySide6.QtWidgets import QDialog, QFileDialog
 
 from ...core.foundation.constants import (
     JWPUB_EXTS,
+    ORDER_NEXT,
+    ORDER_RANDOM,
     PDF_EXTS,
     PLAYLIST_EXTS,
 )
@@ -512,22 +513,17 @@ class PlaylistEditActionsMixin:
         }
 
     def _do_play_all(self) -> None:
-        self._flush_image_framing_save()
-        if not self._pl:
-            return
-        items = [it for it in self._pl.get("items", []) if self._is_playable(it)]
-        if items:
-            self.project_items.emit(items, 0, "next")
+        self._project_playable_items(0, ORDER_NEXT)
 
     def _do_shuffle(self) -> None:
+        self._project_playable_items(None, ORDER_RANDOM)
+
+    def _project_playable_items(self, start_idx: int | None, order: str) -> None:
         self._flush_image_framing_save()
-        if not self._pl:
-            return
-        items = [it for it in self._pl.get("items", []) if self._is_playable(it)]
-        if not items:
-            return
-        s = random.randrange(len(items))
-        self.project_items.emit(items[s:] + items[:s], 0, "random")
+        if self._pl:
+            items = [item for item in self._pl.get("items", []) if self._is_playable(item)]
+            if items:
+                self.project_items.emit(items, start_idx, order)
 
     def _export(self, playlist_format: str) -> None:
         if not self._pl:

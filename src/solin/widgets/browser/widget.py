@@ -816,11 +816,13 @@ class BrowserWidget(
         # QShortcut with WidgetWithChildrenShortcut fires even when Chromium has
         # keyboard focus (unlike keyPressEvent which never fires for NativeWebView).
         from PySide6.QtGui import QKeySequence, QShortcut
-        sc_f5 = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
+        from solin.ui.keyboard_shortcuts import BROWSER_RELOAD, BROWSER_RELOAD_CLEAR_COOKIES
+
+        sc_f5 = QShortcut(QKeySequence(BROWSER_RELOAD), self)
         sc_f5.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         sc_f5.activated.connect(self._reload)
 
-        sc_ctrlf5 = QShortcut(QKeySequence("Ctrl+F5"), self)
+        sc_ctrlf5 = QShortcut(QKeySequence(BROWSER_RELOAD_CLEAR_COOKIES), self)
         sc_ctrlf5.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         sc_ctrlf5.activated.connect(self._clear_cookies_and_reload)
 

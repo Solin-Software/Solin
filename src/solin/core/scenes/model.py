@@ -8,12 +8,12 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from collections.abc import Collection, Iterable
-from typing import Any, Final, TypeAlias, TypeVar
+from typing import Any, ClassVar, Final, TypeAlias, TypeVar
 from urllib.parse import SplitResult, parse_qsl, urlsplit
 
 from solin.core.media.camera_identity import local_camera_device_key
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 MAXIMUM_CAMERA_SOURCE_DIMENSION = 3_840
 MAXIMUM_CAMERA_SOURCE_SHORT_EDGE = 2_160
 MAXIMUM_CAMERA_SOURCE_PIXELS = 3_840 * 2_160
@@ -129,6 +129,7 @@ class TransitionKind(StrEnum):
     CUT = "cut"
     DISSOLVE = "dissolve"
     FADE_TO_BLACK = "fade_to_black"
+    MERGE = "merge"
 
 
 @dataclass(frozen=True, slots=True)
@@ -813,10 +814,14 @@ class LocalCameraConfig:
     media_type: CameraMediaType | None = None
     pixel_format: str = ""
     ptz_binding: PtzBinding | None = None
+    native_format: str = ""
 
     def __post_init__(self) -> None:
         if (
-            not isinstance(self.device_id, str)
+            not isinstance(self.native_format, str)
+            or len(self.native_format) > 4096
+            or _contains_control_character(self.native_format)
+            or not isinstance(self.device_id, str)
             or not isinstance(self.pixel_format, str)
             or _contains_control_character(self.device_id)
             or _contains_control_character(self.pixel_format)
@@ -867,6 +872,7 @@ class LocalCameraConfig:
             and self.fps_numerator == 0
             and self.media_type is None
             and self.pixel_format == ""
+            and self.native_format == ""
         )
         exact_format = (
             self.width > 0
@@ -886,6 +892,7 @@ class LocalCameraConfig:
             "fps_denominator": self.fps_denominator,
             "media_type": self.media_type.value if self.media_type is not None else "",
             "pixel_format": self.pixel_format,
+            "native_format": self.native_format,
             "ptz_binding": (self.ptz_binding.to_record() if self.ptz_binding is not None else None),
         }
 
@@ -902,6 +909,7 @@ class LocalCameraConfig:
                 "fps_denominator",
                 "media_type",
                 "pixel_format",
+                "native_format",
                 "ptz_binding",
             },
         )
@@ -948,6 +956,10 @@ class LocalCameraConfig:
                 data.get("pixel_format", ""),
                 field_name="source.configuration.pixel_format",
                 maximum=80,
+            ),
+            native_format=_optional_string(
+                data.get("native_format", ""),
+                field_name="source.configuration.native_format", maximum=4096,
             ),
             ptz_binding=(
                 None
@@ -1251,16 +1263,27 @@ def camera_source_from_legacy_record(raw: object) -> SourceDefinition:
 
 @dataclass(frozen=True, slots=True)
 class NormalizedRect:
+    MINIMUM_POSITION: ClassVar[float] = -2.0
+    MAXIMUM_POSITION: ClassVar[float] = 2.0
+    MINIMUM_SIZE: ClassVar[float] = 0.001
+    MAXIMUM_SIZE: ClassVar[float] = 4.0
+
     x: float = 0.0
     y: float = 0.0
     width: float = 1.0
     height: float = 1.0
 
     def __post_init__(self) -> None:
-        _validate_number(self.x, field_name="rect.x", minimum=-2.0, maximum=2.0)
-        _validate_number(self.y, field_name="rect.y", minimum=-2.0, maximum=2.0)
-        _validate_number(self.width, field_name="rect.width", minimum=0.001, maximum=4.0)
-        _validate_number(self.height, field_name="rect.height", minimum=0.001, maximum=4.0)
+        for name, value in (("x", self.x), ("y", self.y)):
+            _validate_number(
+                value, field_name=f"rect.{name}",
+                minimum=self.MINIMUM_POSITION, maximum=self.MAXIMUM_POSITION,
+            )
+        for name, value in (("width", self.width), ("height", self.height)):
+            _validate_number(
+                value, field_name=f"rect.{name}",
+                minimum=self.MINIMUM_SIZE, maximum=self.MAXIMUM_SIZE,
+            )
 
     def to_record(self) -> dict[str, float]:
         return {"x": self.x, "y": self.y, "width": self.width, "height": self.height}
@@ -1732,15 +1755,19 @@ class OutputRoute:
             raise SceneValidationError("Invalid output bus")
         if not isinstance(self.start_with_solin, bool):
             raise SceneValidationError("Output startup state must be a boolean")
+        if self.start_with_solin and self.bus_id is not BusId.VIRTUAL_CAMERA:
+            raise SceneValidationError("Only the virtual camera has a startup setting")
         if not isinstance(self.video_format, VideoFormat):
             raise SceneValidationError("Invalid output video format")
 
     def to_record(self) -> dict[str, object]:
-        return {
+        record: dict[str, object] = {
             "bus_id": self.bus_id.value,
-            "start_with_solin": self.start_with_solin,
             "video_format": self.video_format.to_record(),
         }
+        if self.bus_id is BusId.VIRTUAL_CAMERA:
+            record["start_with_solin"] = self.start_with_solin
+        return record
 
     @classmethod
     def from_record(cls, raw: object) -> OutputRoute:
@@ -1753,12 +1780,16 @@ class OutputRoute:
                 "video_format",
             },
         )
-        return cls(
-            bus_id=_enum(BusId, data.get("bus_id"), field_name="output route.bus_id"),
-            start_with_solin=_boolean(
+        bus_id = _enum(BusId, data.get("bus_id"), field_name="output route.bus_id")
+        start_with_solin = False
+        if bus_id is BusId.VIRTUAL_CAMERA:
+            start_with_solin = _boolean(
                 data.get("start_with_solin", False),
                 field_name="output route.start_with_solin",
-            ),
+            )
+        return cls(
+            bus_id=bus_id,
+            start_with_solin=start_with_solin,
             video_format=VideoFormat.from_record(data.get("video_format")),
         )
 
@@ -2504,6 +2535,10 @@ def _migrate_scene_document_record(
                 for source in sources
             ]
             current_version = 13
+            migrated["schema_version"] = current_version
+            continue
+        if current_version == 13:
+            current_version = 14
             migrated["schema_version"] = current_version
             continue
         raise UnsupportedSceneSchemaError(current_version)

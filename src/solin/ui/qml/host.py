@@ -15,7 +15,7 @@ from shiboken6 import isValid
 
 from solin.styles.theme import PALETTE, QML_THEME
 from solin.ui.helpers import QmlPointerCursorState
-from solin.ui.qml.loader import QmlLoadHandle
+from solin.ui.qml.loader import QML_MODULE_URI, QmlLoadHandle
 
 _QML_CONTROLS_STYLE = "Basic"
 
@@ -156,9 +156,27 @@ class _TextFocusDismissFilter(QObject):
         local_point = boundary.mapFromScene(event.position())
         if boundary.contains(local_point):
             return
+        # Clear focus on the text boundary first so modal Popup FocusScopes
+        # (in Overlay.overlay) do not immediately restore focus back into it.
+        if isinstance(focus_item, QQuickItem):
+            focus_item.setFocus(False)
+        boundary.setFocus(False)
+        scope = cls._enclosing_focus_scope(boundary)
+        if scope is not None:
+            scope.forceActiveFocus(Qt.FocusReason.MouseFocusReason)
+            return
         root = widget.rootObject()
         if isinstance(root, QQuickItem):
             root.forceActiveFocus(Qt.FocusReason.MouseFocusReason)
+
+    @staticmethod
+    def _enclosing_focus_scope(boundary: QQuickItem) -> QQuickItem | None:
+        current = boundary.parentItem()
+        while isinstance(current, QQuickItem):
+            if current.isFocusScope():
+                return current
+            current = current.parentItem()
+        return None
 
     @staticmethod
     def _focus_boundary(item: QQuickItem | None) -> QQuickItem | None:
@@ -231,6 +249,7 @@ def configure_qml_host(
     *,
     type_name: str,
     clear_color: QColor | str,
+    module_uri: str = QML_MODULE_URI,
     context_properties: Mapping[str, Any] | None = None,
     image_providers: Mapping[str, Any] | None = None,
     mouse_tracking: bool = False,
@@ -273,7 +292,7 @@ def configure_qml_host(
 
     if resize_to_root:
         widget.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
-    handle = QmlLoadHandle(widget, type_name, asynchronous=defer_load)
+    handle = QmlLoadHandle(widget, module_uri, type_name, asynchronous=defer_load)
     if not defer_load:
         handle.start()
     return handle

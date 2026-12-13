@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+
+from solin.core.media.destinations import RouteMediaDestination
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +18,6 @@ class MainWindowSignalSources:
     playlist_widget: Any
     projection_bar: Any
     media_controller: Any
-    playback_protection: Any
     screen_manager: Any
     language_manager: Any
     settings_widget: Any
@@ -32,7 +34,7 @@ class MainWindowSignalHandlers:
     media_projection: Any
     timer_projection: Any
     playlist_imports: Any
-    media_destinations: Any
+    route_media_destination: RouteMediaDestination
     auto_key_projection: Any
     projection_stop: Any
     projection_targets: Any
@@ -41,9 +43,12 @@ class MainWindowSignalHandlers:
     background_song_service: Any
     projection_integrations: Any
     open_meeting_schedule_settings: Any
+    on_remote_control_settings_changed: Callable[[], None]
+    set_meeting_watched_folder: Callable[[str], None]
     apply_theme: Any | None = None
     timer_output: Any | None = None
     timer_bridge: Any | None = None
+    refresh_timer_meeting_schedule: Callable[[], None] | None = None
 
 
 class SignalConnectionController:
@@ -71,11 +76,11 @@ class SignalConnectionController:
         media_controller = sources.media_controller
         live_integrations = handlers.live_integrations
 
-        sources.library_widget.project_media_signal.connect(self._project_library_media)
+        sources.library_widget.project_queue_requested.connect(self._project_library_queue)
         sources.library_widget.play_cached_media_signal.connect(media_projection.on_cache_play)
         sources.meetings_widget.project_media.connect(media_projection.on_meeting_media_project)
         sources.meetings_widget.media_destination_requested.connect(
-            handlers.media_destinations.route
+            handlers.route_media_destination
         )
         sources.meetings_widget.set_as_idle_requested.connect(
             handlers.projection_targets.request_idle_media
@@ -92,9 +97,9 @@ class SignalConnectionController:
         )
         sources.talk_theme_widget.set_projection_handler(media_projection.project_generated_image)
 
-        sources.playlist_widget.project_video_signal.connect(media_projection.on_playlist_project)
+        sources.playlist_widget.project_queue_requested.connect(media_projection.project_saved_queue)
         sources.playlist_widget.media_destination_requested.connect(
-            handlers.media_destinations.route
+            handlers.route_media_destination
         )
         sources.playlist_widget.set_as_idle_requested.connect(
             handlers.projection_targets.request_idle_media
@@ -106,7 +111,7 @@ class SignalConnectionController:
         )
 
         projection_bar.add_to_destination_requested.connect(
-            handlers.media_destinations.route_projected_media
+            handlers.route_media_destination
         )
         projection_bar.send_to_temp_playlist_requested.connect(
             handlers.playlist_imports.send_to_temp_playlist
@@ -117,12 +122,7 @@ class SignalConnectionController:
         media_controller.title_from_metadata.connect(media_projection.on_title_from_metadata)
 
         projection_bar.stop_requested.connect(handlers.projection_stop.stop_any)
-        projection_bar.seek_requested.connect(sources.playback_protection.request_seek)
-        projection_bar.toggle_requested.connect(media_controller.toggle_play_pause)
-        projection_bar.volume_changed.connect(media_controller.set_volume)
-        projection_bar.timer_updated.connect(timer_projection.on_timer_update_proj)
-        projection_bar.timer_blink.connect(timer_projection.on_timer_blink_proj)
-        projection_bar.play_next_requested.connect(media_projection.project_next_auto)
+        media_controller.media_ended.connect(media_projection.on_media_ended)
         projection_bar.playlist_navigate.connect(media_projection.on_playlist_navigate)
         projection_bar.image_apply_transform.connect(media_projection.on_image_apply_transform)
         projection_bar.image_apply_transform_instant.connect(
@@ -141,10 +141,12 @@ class SignalConnectionController:
             handlers.language_controller.change_language
         )
         settings = sources.settings_widget
+        settings.remote.remote_control_settings_changed.connect(
+            handlers.on_remote_control_settings_changed
+        )
         settings.general.yearly_text_changed.connect(handlers.projection_targets.apply_yearly_text)
-        settings.general.yearly_text_changed.connect(projection_bar.set_yearly_text)
         settings.general.watched_folder_changed.connect(sources.playlist_widget.set_watched_folder)
-        settings.general.watched_folder_changed.connect(sources.meetings_widget.set_watched_folder)
+        settings.general.watched_folder_changed.connect(handlers.set_meeting_watched_folder)
         settings.integrations.zoom_enabled_toggled.connect(live_integrations.on_zoom_settings_enabled_toggled)
         settings.integrations.obs_stream_config_changed.connect(
             live_integrations.refresh_obs_stream_availability
@@ -158,6 +160,8 @@ class SignalConnectionController:
         settings.general.meeting_schedule_changed.connect(
             sources.media_countdown_automation.reload_schedule
         )
+        if handlers.refresh_timer_meeting_schedule is not None:
+            settings.general.meeting_schedule_changed.connect(handlers.refresh_timer_meeting_schedule)
         if handlers.apply_theme is not None:
             settings.general.theme_changed.connect(handlers.apply_theme)
 
@@ -178,16 +182,14 @@ class SignalConnectionController:
         )
         sources.auto_share_finished.connect(handlers.projection_integrations.on_auto_share_finished)
 
-    def _project_library_media(
+    def _project_library_queue(
         self,
         section: str,
-        url: str,
-        title: str,
-        playlist: object,
+        items: list,
+        start_index: int | None,
         playback_order: str,
     ) -> None:
-        media_projection = self._handlers.media_projection
-        if section == "songs":
-            media_projection.on_sjjm_project(url, title, playlist, playback_order)
-        elif section == "clips":
-            media_projection.on_song_project(url, title, playlist, playback_order)
+        if section in ("songs", "clips"):
+            self._handlers.media_projection.project_saved_queue(
+                items, start_index, playback_order, announce_song=section == "songs"
+            )

@@ -11,11 +11,12 @@ import logging
 from urllib.parse import unquote, urlsplit, urlunsplit
 import math
 import re
+import sys
 from pathlib import Path
 import time
 from typing import Any, Protocol
 
-from PySide6.QtCore import QObject, Property, Qt, Signal, Slot
+from PySide6.QtCore import QCameraPermission, QCoreApplication, QObject, Property, QPermission, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QImage
 
 from solin.controllers.program_recording_controller import ProgramRecordingController
@@ -23,6 +24,7 @@ from solin.controllers.scene_runtime_controller import SceneRuntimeController
 from solin.core.media.camera_identity import local_camera_device_key
 from solin.core.scenes.application import DuplicateLayerNameError
 from solin.core.scenes.composition import scene_ptz_camera_ids
+from solin.core.scenes.virtual_camera_identity import virtual_camera_device_name
 from solin.core.scenes.editor_geometry import (
     FramingRect,
     MINIMUM_LAYER_SIZE,
@@ -33,6 +35,7 @@ from solin.core.scenes.editor_geometry import (
     fill_crop_to_canvas,
     inscribed_aspect_rect,
     move_framing_rect,
+    move_rect,
     resize_framing_rect,
     resize_rect,
     scale_framing_rect,
@@ -82,6 +85,8 @@ from solin.core.scenes.model import (
     new_identity,
 )
 from solin.core.scenes.recording import (
+    DEFAULT_RECORDING_RESOLUTION,
+    RECORDING_RESOLUTIONS,
     AudioDeviceDirection,
     AudioDeviceSelection,
     AudioSelectionMode,
@@ -105,12 +110,14 @@ from solin.core.scenes.ptz import (
 )
 from solin.core.scenes.workspace import LocalCameraConflictError, SceneCameraApplyError, SceneWorkspaceBusyError
 from solin.core.scenes.resources import camera_credential_references
+from solin.ui.keyboard_shortcuts import SCENES_RENAME_LAYER, SCENES_RESET_LAYER_TRANSFORM
 from solin.ui.qml.scenes_models import SceneLayerListModel, SceneListModel
 from solin.ui.scene_engine_status import scene_engine_error_summary
 from solin.ui.scene_output_status import scene_output_state_label
 from solin.ui.scene_recording_status import (
     scene_recording_audio_warning,
     scene_recording_error_summary,
+    scene_recording_microphone_access_pending,
 )
 
 
@@ -193,6 +200,7 @@ class ScenesBridge(QObject):
     pointerOverrideEnded = Signal(str)
     ptzResult = Signal(str, bool, str)
     localCameraModesReady = Signal(str, int, int, bool)
+    localCameraAccessResolved = Signal(bool)
     _camera_modes_result = Signal(object)
     onvifDiscoveryChanged = Signal()
     onvifCameraQueried = Signal(int, dict)
@@ -228,6 +236,7 @@ class ScenesBridge(QObject):
         self._layers = SceneLayerListModel(self)
         self._active = False
         self._closed = False
+        self._camera_permission_pending = False
         self._selected_scene_id = controller.document.scenes[0].id
         self._selected_layer_id = ""
         self._preview_url = preview_store.clear()
@@ -338,6 +347,23 @@ class ScenesBridge(QObject):
         layer = self._selected_layer()
         return {} if layer is None else self._layer_record(layer)
 
+    @Property(str, constant=True)
+    def renameLayerShortcut(self) -> str:
+        return SCENES_RENAME_LAYER
+
+    @Property(str, constant=True)
+    def resetLayerTransformShortcut(self) -> str:
+        return SCENES_RESET_LAYER_TRANSFORM
+
+    @Property("QVariantMap", constant=True)  # type: ignore[arg-type]
+    def normalizedRectLimits(self) -> dict[str, float]:
+        return {
+            "minimumPosition": NormalizedRect.MINIMUM_POSITION,
+            "maximumPosition": NormalizedRect.MAXIMUM_POSITION,
+            "minimumSize": NormalizedRect.MINIMUM_SIZE,
+            "maximumSize": NormalizedRect.MAXIMUM_SIZE,
+        }
+
     @Property(bool, notify=framingChanged)
     def framingActive(self) -> bool:
         return self._framing_session is not None
@@ -443,6 +469,10 @@ class ScenesBridge(QObject):
     def virtualCameraEnabled(self) -> bool:
         return self._controller.runtime.state.output(BusId.VIRTUAL_CAMERA).enabled
 
+    @Property(str, constant=True)
+    def virtualCameraDeviceName(self) -> str:
+        return virtual_camera_device_name(sys.platform)
+
     @Property(bool, notify=changed)
     def virtualCameraReady(self) -> bool:
         return (
@@ -528,11 +558,15 @@ class ScenesBridge(QObject):
         return bool(self._recording and self._recording.busy)
 
     @Property(bool, notify=changed)
+    def recordingWaitingForMicrophone(self) -> bool:
+        return bool(self._recording and self._recording.state.waiting_for_microphone_access)
+
+    @Property(bool, notify=changed)
     def recordingCanToggle(self) -> bool:
         if self._recording is None:
             return False
         status = self._recording.state.status
-        return status is ProgramRecordingStatus.RECORDING or (
+        return self._recording.state.can_stop or (
             self._controller.engine_ready
             and self._recording.supported
             and status in {
@@ -566,6 +600,8 @@ class ScenesBridge(QObject):
 
     @Property(str, notify=changed)
     def recordingStatusLabel(self) -> str:
+        if self.recordingWaitingForMicrophone:
+            return scene_recording_microphone_access_pending()
         if self._recording is not None and not self._recording.supported:
             return self.tr("Recording is unavailable")
         labels = {
@@ -646,6 +682,18 @@ class ScenesBridge(QObject):
         if self._recording is None:
             return ""
         return self._recording_selection_key(self._recording.configuration.system_audio)
+
+    @Property("QVariantList", constant=True)  # type: ignore[arg-type]
+    def recordingResolutionChoices(self) -> list[dict[str, object]]:
+        return [{"value": resolution, "name": f"{resolution}p"} for resolution in RECORDING_RESOLUTIONS]
+
+    @Property(int, notify=changed)
+    def recordingResolution(self) -> int:
+        return (
+            self._recording.configuration.resolution
+            if self._recording is not None
+            else DEFAULT_RECORDING_RESOLUTION
+        )
 
     @Property(str, notify=changed)
     def recordingOutputDirectory(self) -> str:
@@ -978,6 +1026,13 @@ class ScenesBridge(QObject):
             recording.configuration.system_audio,
         )
         self._run_recording(lambda: recording.set_system_audio_selection(selection))
+
+    @Slot(int)
+    def setRecordingResolution(self, resolution: int) -> None:
+        recording = self._recording
+        if recording is None or recording.busy:
+            return
+        self._run_recording(lambda: recording.set_resolution(resolution))
 
     @Slot()
     def chooseRecordingDirectory(self) -> None:
@@ -1644,14 +1699,8 @@ class ScenesBridge(QObject):
         rect = layer.rect
         updated_crop = layer.crop
         if mode == "move":
-            moved = NormalizedRect(
-                x=min(1.0 - rect.width, max(0.0, rect.x + dx)),
-                y=min(1.0 - rect.height, max(0.0, rect.y + dy)),
-                width=rect.width,
-                height=rect.height,
-            )
             rect, self._active_guides = snap_move_rect(
-                moved,
+                move_rect(rect, dx, dy),
                 viewport_width=viewport_width,
                 viewport_height=viewport_height,
                 disabled=disable_snap,
@@ -2195,6 +2244,61 @@ class ScenesBridge(QObject):
         except SceneValidationError:
             return {}
 
+    @Slot(result=str)
+    def requestLocalCameraAccess(self) -> str:
+        """Request access only from an explicit capture action on the GUI thread."""
+        if self._closed:
+            return "denied"
+        if sys.platform != "darwin":
+            return "granted"
+        app = QCoreApplication.instance()
+        if app is None:
+            return "denied"
+        permission = QCameraPermission()
+        status = app.checkPermission(permission)
+        if status == Qt.PermissionStatus.Granted:
+            return "granted"
+        if status == Qt.PermissionStatus.Denied:
+            return "denied"
+        if not self._camera_permission_pending:
+            self._camera_permission_pending = True
+            # Return the pending state before delivering a possibly synchronous
+            # platform failure. The dialog owns the pending submission context.
+            QTimer.singleShot(0, self, self._request_local_camera_permission)
+        return "pending"
+
+    @Slot()
+    def _request_local_camera_permission(self) -> None:
+        if self._closed or not self._camera_permission_pending:
+            return
+        app = QCoreApplication.instance()
+        if app is None:
+            self._camera_permission_pending = False
+            self.localCameraAccessResolved.emit(False)
+            return
+        try:
+            # PySide's context overload requires a bound QObject method. Keep
+            # its receiver alive through the same context as the native request.
+            app.requestPermission(QCameraPermission(), self, self._local_camera_permission_resolved)
+        except Exception:  # noqa: BLE001 - native permission/event-loop boundary
+            log.exception("Could not request camera permission")
+            self._camera_permission_pending = False
+            self.localCameraAccessResolved.emit(False)
+
+    @Slot(QPermission)
+    def _local_camera_permission_resolved(self, permission: QPermission) -> None:
+        if self._closed or not self._camera_permission_pending:
+            return
+        self._camera_permission_pending = False
+        self.localCameraAccessResolved.emit(permission.status() == Qt.PermissionStatus.Granted)
+
+    @Slot(result=str)
+    def localCameraAccessError(self) -> str:
+        return self.tr(
+            "Camera unavailable. Check its connection, privacy permissions, "
+            "or whether another application is using it."
+        )
+
     @Slot(str, result=str)
     def cameraCurrentStatus(self, camera_id: str) -> str:
         health = self._controller.source_health(camera_id)
@@ -2223,10 +2327,7 @@ class ScenesBridge(QObject):
                 "The camera capture could not be checked. Reconnect the device."
             ),
         }
-        return messages.get(health.error_code, self.tr(
-            "Camera unavailable. Check its connection, privacy permissions, "
-            "or whether another application is using it."
-        ))
+        return messages.get(health.error_code, self.localCameraAccessError())
 
     @Slot(str, float, float, float, float)
     def movePtz(
@@ -2480,6 +2581,7 @@ class ScenesBridge(QObject):
         if self._closed:
             return
         self._closed = True
+        self._camera_permission_pending = False
         self._onvif_cancellation.cancel()
         if self._onvif_executor is not None:
             self._onvif_executor.shutdown(wait=False, cancel_futures=True)
@@ -2617,6 +2719,7 @@ class ScenesBridge(QObject):
             TransitionKind.CUT: self.tr("Cut"),
             TransitionKind.DISSOLVE: self.tr("Dissolve"),
             TransitionKind.FADE_TO_BLACK: self.tr("Fade through black"),
+            TransitionKind.MERGE: self.tr("Merge"),
         }
         label = labels[spec.kind]
         if include_duration and spec.kind is not TransitionKind.CUT:
@@ -2917,6 +3020,7 @@ class ScenesBridge(QObject):
             fps_denominator=selected_format.fps_denominator if selected_format is not None else 1,
             media_type=selected_format.media_type if selected_format is not None else None,
             pixel_format=selected_format.pixel_format if selected_format is not None else "",
+            native_format=selected_format.native_format if selected_format is not None else "",
             ptz_binding=ptz_binding,
         )
 
@@ -2925,6 +3029,7 @@ class ScenesBridge(QObject):
         return (
             video_format.media_type is item.media_type
             and video_format.pixel_format == item.pixel_format
+            and video_format.native_format == item.native_format
             and video_format.width == item.width and video_format.height == item.height
             and item.supports(video_format.fps_numerator, video_format.fps_denominator)
         )
@@ -2943,7 +3048,7 @@ class ScenesBridge(QObject):
                 if item.supports(rate.numerator, rate.denominator):
                     modes[LocalVideoFormat(
                         item.media_type, item.pixel_format, item.width, item.height,
-                        rate.numerator, rate.denominator,
+                        rate.numerator, rate.denominator, item.native_format,
                     )] = None
         return tuple(modes)
 
@@ -2953,7 +3058,7 @@ class ScenesBridge(QObject):
         return json.dumps([
             video_format.media_type.value, video_format.pixel_format,
             video_format.width, video_format.height,
-            video_format.fps_numerator, video_format.fps_denominator,
+            video_format.fps_numerator, video_format.fps_denominator, video_format.native_format,
         ], separators=(",", ":"))
 
     def _local_format_record(
@@ -2991,12 +3096,13 @@ class ScenesBridge(QObject):
         if device is None:
             raise SceneValidationError("Local camera format is unavailable")
         try:
-            if len(format_id) > 512:
+            if len(format_id) > 8192:
                 raise ValueError("Mode identifier is too long")
             parts = json.loads(format_id)
             if (
-                not isinstance(parts, list) or len(parts) != 6
-                or not all(type(part) is int for part in parts[2:])
+                not isinstance(parts, list) or len(parts) != 7
+                or not all(type(part) is int for part in parts[2:6])
+                or not isinstance(parts[6], str)
             ):
                 raise ValueError("Invalid camera mode tuple")
             candidate = LocalVideoFormat(CameraMediaType(parts[0]), *parts[1:])
@@ -3077,7 +3183,7 @@ class ScenesBridge(QObject):
                 video_format = LocalVideoFormat(
                     configuration.media_type, configuration.pixel_format,
                     configuration.width, configuration.height,
-                    configuration.fps_numerator, configuration.fps_denominator,
+                    configuration.fps_numerator, configuration.fps_denominator, configuration.native_format,
                 )
                 values["format"] = self._local_format_record(
                     video_format, available=device is not None and (

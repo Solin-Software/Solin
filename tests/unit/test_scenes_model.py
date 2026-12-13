@@ -138,6 +138,11 @@ def test_transition_spec_enforces_cut_and_animated_duration_contracts() -> None:
     assert TransitionSpec(TransitionKind.CUT, 0).duration_ms == 0
     assert TransitionSpec(TransitionKind.DISSOLVE, 50).duration_ms == 50
     assert TransitionSpec(TransitionKind.FADE_TO_BLACK, 10_000).duration_ms == 10_000
+    assert TransitionSpec(TransitionKind.MERGE, 350).to_record() == {
+        "kind": "merge",
+        "duration_ms": 350,
+    }
+    assert TransitionSpec.from_record({"kind": "merge", "duration_ms": 350}).kind is TransitionKind.MERGE
 
     with pytest.raises(SceneValidationError, match="Cut transition duration"):
         TransitionSpec(TransitionKind.CUT, 50)
@@ -210,6 +215,18 @@ def test_schema_version_eight_migrates_program_transition_policy(
         "transition" not in route and "transition_duration_ms" not in route
         for route in restored.to_record()["outputs"]
     )
+
+
+def test_scene_document_ignores_legacy_media_window_startup() -> None:
+    record = _document().to_record()
+    for route in record["outputs"]:
+        route["start_with_solin"] = True
+
+    restored = SceneDocument.from_record(record)
+
+    assert restored.output(BusId.VIRTUAL_CAMERA).start_with_solin
+    assert not restored.output(BusId.MEDIA_WINDOWS).start_with_solin
+    assert "start_with_solin" not in restored.output(BusId.MEDIA_WINDOWS).to_record()
 
 
 def test_schema_version_eight_uses_virtual_camera_as_transition_source_of_truth() -> None:
@@ -494,7 +511,7 @@ def test_schema_twelve_removes_legacy_camera_flag_without_mutating_input(kind, f
 
     restored = SceneDocument.from_record(record)
 
-    assert restored.schema_version == 13
+    assert restored.schema_version == SCHEMA_VERSION
     assert restored.source(DEFAULT_CAMERA_SOURCE_ID).configuration == config
     assert (
         "keep_active" not in restored.source(DEFAULT_CAMERA_SOURCE_ID).to_record()["configuration"]

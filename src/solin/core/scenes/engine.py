@@ -14,6 +14,7 @@ from solin.core.scenes.model import (
     MAXIMUM_CAMERA_SOURCE_FPS,
     MAXIMUM_CAMERA_SOURCE_PIXELS,
     MAXIMUM_CAMERA_SOURCE_SHORT_EDGE,
+    MAX_SCENES,
     BusId,
     CameraMediaType,
     SceneDocument,
@@ -159,8 +160,10 @@ class LocalVideoFormat:
     height: int
     fps_numerator: int
     fps_denominator: int
+    native_format: str = ""
 
     def __post_init__(self) -> None:
+        _bounded_text(self.native_format, 4096, "local video native format")
         if not isinstance(self.media_type, CameraMediaType):
             raise ValueError("Invalid local video media type")
         if not self.pixel_format:
@@ -229,10 +232,11 @@ class LocalVideoFrameRateRange:
     min_interval: LocalVideoFrameInterval
     max_interval: LocalVideoFrameInterval
     step_interval: LocalVideoFrameInterval | None = None
+    native_format: str = ""
 
     def __post_init__(self) -> None:
         # Reuse exact-mode validation for the shared format and dimension contract.
-        LocalVideoFormat(self.media_type, self.pixel_format, self.width, self.height, 1, 1)
+        LocalVideoFormat(self.media_type, self.pixel_format, self.width, self.height, 1, 1, self.native_format)
         if not isinstance(self.min_interval, LocalVideoFrameInterval) or not isinstance(
             self.max_interval, LocalVideoFrameInterval
         ):
@@ -406,9 +410,13 @@ class LocalCameraDiscovery:
             raise ValueError("Pending local camera discovery cannot contain results")
 
 
-# Scene-render feeds the engine keeps by channel: the scenes panel's card atlas,
-# plus one per open scene window (``scene_window_channel``).
+# Scene-render feeds are independent of the graph snapshot.
 SCENE_THUMBNAILS_CHANNEL = "scene-thumbnails"
+REMOTE_SCENE_PREVIEWS_CHANNEL = "remote-scene-previews"
+MAX_REMOTE_SCENE_PREVIEW_WIDTH = 256
+MAX_REMOTE_SCENE_PREVIEW_HEIGHT = 144
+MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE = 16
+THUMBNAIL_FEED_CLOSING = "thumbnail_feed_closing"
 _SCENE_WINDOW_CHANNEL_PREFIX = "scene-window:"
 # A camera's own picture, fitted to the frame, for a preset's still image.
 _CAMERA_STILL_CHANNEL_PREFIX = "camera-still:"
@@ -438,10 +446,22 @@ def is_scene_render_channel(channel_id: object) -> bool:
     """Whether ``channel_id`` names a render feed the engine may keep."""
     if not isinstance(channel_id, str) or not 0 < len(channel_id) <= 160:
         return False
-    if channel_id == SCENE_THUMBNAILS_CHANNEL or camera_still_camera_id(channel_id):
+    if channel_id in (SCENE_THUMBNAILS_CHANNEL, REMOTE_SCENE_PREVIEWS_CHANNEL) or camera_still_camera_id(channel_id):
         return True
     scene_id = channel_id.removeprefix(_SCENE_WINDOW_CHANNEL_PREFIX)
     return scene_id != channel_id and bool(scene_id) and scene_id.isprintable()
+
+
+def is_remote_scene_preview_layout(count: int, cell_width: int, cell_height: int) -> bool:
+    return (
+        type(count) is int and 0 < count <= MAX_SCENES
+        and type(cell_width) is int and 0 < cell_width <= MAX_REMOTE_SCENE_PREVIEW_WIDTH
+        and type(cell_height) is int and 0 < cell_height <= MAX_REMOTE_SCENE_PREVIEW_HEIGHT
+    )
+
+
+def remote_scene_preview_atlas_height(scene_count: int, cell_height: int) -> int:
+    return min(scene_count, MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE) * cell_height
 
 
 @dataclass(frozen=True, slots=True)
@@ -477,9 +497,19 @@ class FrameChannelDescriptor:
             raise ValueError("Invalid frame color range")
 
 
+class WindowOutputBus(StrEnum):
+    """Internal buses available only to native window targets."""
+
+    PREVIEW = "preview"
+
+
+def require_window_target_id(value: object) -> str:
+    return _identity(value, "window target id")
+
+
 @dataclass(frozen=True, slots=True)
 class OutputWindowTarget:
-    bus_id: BusId
+    bus_id: BusId | WindowOutputBus
     target_id: str
     screen_id: str
     native_handle: int
@@ -489,16 +519,29 @@ class OutputWindowTarget:
     height: int
     device_pixel_ratio: float
     visible: bool = True
-    scene_id: str = ""  # render this one scene directly ("" = the composited main mix)
+    scene_id: str = ""  # render this scene directly, or use the bus's default source
+    surface_endpoint: str = ""  # a native GPU transport endpoint, never a foreign NSView
+    surface_binding_id: int = 0  # identifies a live registration across geometry updates
 
     def __post_init__(self) -> None:
-        if not isinstance(self.bus_id, BusId):
+        if not isinstance(self.bus_id, (BusId, WindowOutputBus)):
             raise ValueError("Invalid window render bus")
-        _identity(self.target_id, "window target id")
+        require_window_target_id(self.target_id)
         _identity(self.screen_id, "screen id")
         if self.scene_id:
+            if self.bus_id is WindowOutputBus.PREVIEW:
+                raise ValueError("The player preview has a fixed source")
             _bounded_text(self.scene_id, 256, "window target scene id")
-        _bounded_int(self.native_handle, 1, 2**64 - 1, "window native handle")
+        # Loss and preview failure events carry the binding ID in the envelope sequence.
+        _non_negative_int(self.surface_binding_id, "surface binding id")
+        if self.surface_endpoint:
+            _bounded_text(self.surface_endpoint, 120, "surface endpoint")
+            if not self.surface_endpoint.startswith("org.pylibobs.surfaces.") or self.native_handle != 0:
+                raise ValueError("Surface targets require a binding endpoint and no native handle")
+        else:
+            if self.surface_binding_id and self.bus_id is not WindowOutputBus.PREVIEW:
+                raise ValueError("A surface binding id requires a surface endpoint")
+            _bounded_int(self.native_handle, 1, 2**64 - 1, "window native handle")
         _bounded_int(self.x, -(2**31), 2**31 - 1, "window x")
         _bounded_int(self.y, -(2**31), 2**31 - 1, "window y")
         _bounded_int(self.width, 1, 32_768, "window width")
@@ -597,6 +640,8 @@ class SceneEngineAck:
     applied: bool
     error_code: str = ""
     error_message: str = ""
+    failed_target_ids: tuple[str, ...] = ()
+    unbound_target_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _identity(self.request_id, "request id")
@@ -612,6 +657,17 @@ class SceneEngineAck:
             raise ValueError("A successful ack cannot contain an error")
         if not self.applied and not self.error_code:
             raise ValueError("A rejected ack must contain an error code")
+        for targets in (self.failed_target_ids, self.unbound_target_ids):
+            if not isinstance(targets, tuple) or len(targets) > MAXIMUM_OUTPUT_WINDOW_TARGETS:
+                raise ValueError("Invalid window target failures")
+            for target_id in targets:
+                require_window_target_id(target_id)
+            if len(set(targets)) != len(targets):
+                raise ValueError("Duplicate failed window target ids")
+        if self.failed_target_ids and self.error_code != "window_targets_failed":
+            raise ValueError("Failed window target ids require a window target failure")
+        if not set(self.unbound_target_ids).issubset(self.failed_target_ids):
+            raise ValueError("Unbound window targets must be among the failed targets")
 
 
 @dataclass(frozen=True, slots=True)
@@ -767,7 +823,7 @@ class EngineHealthEvent:
 
 @dataclass(frozen=True, slots=True)
 class FrameEgressReadyEvent:
-    """A frame egress published its first frame for one channel generation."""
+    """A frame egress published a frame for one channel generation."""
 
     channel_id: str
     generation: int
@@ -847,17 +903,75 @@ class MediaPlaybackEvent:
 
 
 @dataclass(frozen=True, slots=True)
-class MediaVideoReadyEvent:
-    """An opened media presentation has an uploaded frame and acknowledged transport."""
+class MediaTrackSelectedEvent:
+    """The decoder selected tracks for this epoch. Rendering may still be pending."""
 
     session_id: str
     process_generation: str
     content_media_epoch: int
+    has_video: bool
 
     def __post_init__(self) -> None:
-        _identity(self.session_id, "media video session id")
-        _identity(self.process_generation, "media video process generation")
-        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media video epoch")
+        _identity(self.session_id, "media track session id")
+        _identity(self.process_generation, "media track process generation")
+        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media track epoch")
+        if type(self.has_video) is not bool:
+            raise ValueError("Invalid media track video state")
+
+
+@dataclass(frozen=True, slots=True)
+class MediaPresentationReadyEvent:
+    """A native video frame or confirmed audio-only presentation is ready.
+
+    `has_video` is true for an uploaded frame and false for acknowledged
+    audio-only playback. Both refer to the current presentation epoch.
+    """
+
+    session_id: str
+    process_generation: str
+    content_media_epoch: int
+    has_video: bool
+
+    def __post_init__(self) -> None:
+        _identity(self.session_id, "media presentation session id")
+        _identity(self.process_generation, "media presentation process generation")
+        _bounded_int(self.content_media_epoch, 0, 2**64 - 1, "media presentation epoch")
+        if type(self.has_video) is not bool:
+            raise ValueError("Invalid media presentation video state")
+
+
+@dataclass(frozen=True, slots=True)
+class WindowTargetLostEvent:
+    """A bound surface was disconnected after a successful window update."""
+
+    session_id: str
+    process_generation: str
+    target_id: str
+    surface_endpoint: str
+    surface_binding_id: int
+
+    def __post_init__(self) -> None:
+        _identity(self.session_id, "window target session id")
+        _identity(self.process_generation, "window target process generation")
+        require_window_target_id(self.target_id)
+        _bounded_text(self.surface_endpoint, 120, "window surface endpoint")
+        if not self.surface_endpoint.startswith("org.pylibobs.surfaces."):
+            raise ValueError("Invalid window surface endpoint")
+        _non_negative_int(self.surface_binding_id, "surface binding id")
+
+
+@dataclass(frozen=True, slots=True)
+class MediaPreviewUnavailableEvent:
+    """The current player preview binding exhausted its recovery attempts."""
+
+    session_id: str
+    process_generation: str
+    surface_binding_id: int
+
+    def __post_init__(self) -> None:
+        _identity(self.session_id, "media preview session id")
+        _identity(self.process_generation, "media preview process generation")
+        _non_negative_int(self.surface_binding_id, "preview binding id")
 
 
 SceneEngineEvent: TypeAlias = (
@@ -869,7 +983,10 @@ SceneEngineEvent: TypeAlias = (
     | MeetingOutputEvent
     | MeetingAudioLevelsEvent
     | MediaPlaybackEvent
-    | MediaVideoReadyEvent
+    | MediaTrackSelectedEvent
+    | MediaPresentationReadyEvent
+    | WindowTargetLostEvent
+    | MediaPreviewUnavailableEvent
 )
 
 
@@ -928,16 +1045,17 @@ class SceneEngine(Protocol):
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
 
-    def clear_content_presentation(
+    def set_content_presentation(
         self,
         content_media_epoch: int,
         *,
+        source_kind: ContentSourceKind,
         document_revision: int,
         request_id: str,
         sequence: int,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]:
-        """Publish empty content while retaining presentations borrowed by outputs."""
+        """Publish a content presentation without taking a bus to another scene."""
         ...
 
     def prepare_scene(
@@ -1096,11 +1214,15 @@ class SceneEngine(Protocol):
         speed_percent: int = 100,
         trim_start_ms: int = 0,
         trim_end_ms: int = 0,
+        monitor_audio_activity: bool = False,
         slot: int = 0,
         content_media_epoch: int | None = None,
         request_id: str,
         deadline_ms: int,
-    ) -> Future[SceneEngineAck]: ...
+        source_released: Callable[[], None] | None = None,
+    ) -> tuple[str, Future[SceneEngineAck]]:
+        """Return the opening identity immediately alongside its acknowledgement."""
+        ...
 
     def control_media(
         self,
@@ -1108,6 +1230,7 @@ class SceneEngine(Protocol):
         *,
         position_ms: int = 0,
         slot: int = 0,
+        source_id: str | None = None,
         request_id: str,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
@@ -1120,6 +1243,10 @@ class SceneEngine(Protocol):
         slot: int = 0,
         request_id: str,
         deadline_ms: int,
+    ) -> Future[SceneEngineAck]: ...
+
+    def set_media_audio_activity(
+        self, enabled: bool, *, request_id: str, deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
 
     def stop(self) -> None: ...
@@ -1145,7 +1272,7 @@ def _validate_bus_pairs(
         raise ValueError(f"{field_name} must define every output bus once")
 
 
-def _identity(value: object, field_name: str) -> None:
+def _identity(value: object, field_name: str) -> str:
     if (
         not isinstance(value, str)
         or not value
@@ -1153,6 +1280,7 @@ def _identity(value: object, field_name: str) -> None:
         or any(ord(character) < 32 or ord(character) == 127 for character in value)
     ):
         raise ValueError(f"Invalid {field_name}")
+    return value
 
 
 def _bounded_text(value: object, maximum: int, field_name: str) -> None:

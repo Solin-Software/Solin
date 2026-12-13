@@ -61,20 +61,40 @@ def wait_for_geometry(widget: QWidget, *, size: QSize) -> None:
     wait_until(matches, description=diagnostic)
 
 
-def _cocoa_window_exposed(widget: QWidget) -> bool:
+def _cocoa_window(widget: QWidget):
     from ctypes import c_void_p
 
-    import AppKit
     import objc
 
     # Read the existing NSView without promoting an alien QWidget to native.
     handle = int(widget.internalWinId())
     assert handle, "Visible Cocoa widget has no native view"
     view = objc.objc_object(c_void_p=c_void_p(handle))
-    window = view.window()
+    return view.window()
+
+
+def _cocoa_window_exposed(widget: QWidget) -> bool:
+    import AppKit
+
+    window = _cocoa_window(widget)
     return window is not None and bool(
         window.isVisible() and window.occlusionState() & AppKit.NSWindowOcclusionStateVisible
     )
+
+
+def wait_for_cocoa_minimization(widget: QWidget, *, minimized: bool) -> None:
+    if QGuiApplication.platformName() != "cocoa":
+        return
+
+    def settled() -> bool:
+        window = _cocoa_window(widget)
+        return window is not None and (
+            window.isMiniaturized() if minimized else _cocoa_window_exposed(widget)
+        )
+
+    # QWidget reports its requested state before the Cocoa transition finishes.
+    transition = "miniaturization" if minimized else "window exposure"
+    wait_until(settled, description=f"native Cocoa {transition}")
 
 
 def show_and_activate(widget: QWidget, *, size: QSize | None = None) -> None:
@@ -106,6 +126,24 @@ def _native_host(widget: QWidget) -> QWidget:
     while native_host.windowHandle() is None and native_host.parentWidget() is not None:
         native_host = native_host.parentWidget()
     return native_host
+
+
+def wait_for_input_exposure(*widgets: QWidget) -> None:
+    """Wait for the current native receivers of window-system input."""
+    cocoa = QGuiApplication.platformName() == "cocoa"
+
+    def is_exposed(widget: QWidget) -> bool:
+        host = _native_host(widget)
+        window = host.windowHandle()
+        return window is not None and window.isExposed() and (
+            not cocoa or _cocoa_window_exposed(host)
+        )
+
+    names = ", ".join(type(widget).__name__ for widget in widgets)
+    wait_until(
+        lambda: all(is_exposed(widget) for widget in widgets),
+        description=f"native input exposure for {names}",
+    )
 
 
 def _window_position(widget: QWidget, pos: QPoint) -> tuple[QWindow, QPoint]:

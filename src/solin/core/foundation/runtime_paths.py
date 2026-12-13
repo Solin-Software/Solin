@@ -17,6 +17,11 @@ class RuntimePaths:
     pptx_pages_dir: Path
     docx_pages_dir: Path
 
+    @property
+    def publication_assets_dir(self) -> Path:
+        """Completed publication images shared by all profiles."""
+        return self.data_dir / "media_assets"
+
     @classmethod
     def from_roots(
         cls,
@@ -93,6 +98,10 @@ class ProfilePaths:
     @property
     def talk_theme_assets_dir(self) -> Path:
         return self.profile_dir / "talk_theme_assets"
+
+    @property
+    def timer_schedules_dir(self) -> Path:
+        return self.profile_dir / "timer_schedules"
 
     @property
     def scenes_file(self) -> Path:

@@ -7,11 +7,10 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QUrl
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QUrl, Slot
 from PySide6.QtGui import (
     QCursor,
     QDesktopServices,
-    QGuiApplication,
     QHideEvent,
     QImage,
     QShowEvent,
@@ -22,6 +21,9 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QVBoxLayout, QWidget
 
 from solin.controllers.program_recording_controller import ProgramRecordingController
 from solin.core.foundation.exception_logging import log_ignored_exception
+from solin.core.scenes.engine import OutputWindowTarget
+from solin.core.scenes.model import BusId
+from solin.widgets.projection.native_surface import NativeVideoSurface, native_routing_supported
 from solin.styles import icons
 from solin.styles.theme import PALETTE
 from solin.ui.helpers import QmlPointerCursorState
@@ -31,7 +33,7 @@ from solin.ui.qml.svg_icons import SvgIconProvider
 
 
 class ScenePreviewImageProvider(QQuickImageProvider):
-    """Thread-safe fallback preview provider for non-DXGI Qt Quick backends."""
+    """Thread-safe image preview provider when native presentation is inactive."""
 
     def __init__(self) -> None:
         super().__init__(QQuickImageProvider.ImageType.Image)
@@ -60,19 +62,20 @@ class ScenePreviewImageProvider(QQuickImageProvider):
 
 
 _NATIVE_EDITOR_PREVIEW_ENV = "SOLIN_NATIVE_EDITOR_PREVIEW"
+_NATIVE_EDITOR_PREVIEW_TARGET_ID = "editor-preview"
 
 
 def native_editor_preview_enabled() -> bool:
     """Whether the experimental direct-GPU editor preview is active.
 
-    Opt-in via ``SOLIN_NATIVE_EDITOR_PREVIEW=1`` and only where a native window
-    handle can be shared cross-process with the sidecar: X11/XWayland (xcb) or
-    Windows. Wayland/macOS keep the CPU-readback preview.
+    Opt-in via ``SOLIN_NATIVE_EDITOR_PREVIEW=1`` on Windows, X11/XWayland
+    (xcb), and Cocoa. Cocoa uses a shared-surface endpoint instead of passing
+    a process-local view pointer to the sidecar. Native Wayland uses images.
     """
     flag = os.environ.get(_NATIVE_EDITOR_PREVIEW_ENV, "").strip().lower()
     if flag not in ("1", "true", "on", "yes"):
         return False
-    return QGuiApplication.platformName() in ("xcb", "windows")
+    return native_routing_supported()
 
 
 class ScenesEditorWidget(QWidget):
@@ -160,14 +163,18 @@ class ScenesEditorWidget(QWidget):
         # Experimental direct-GPU preview: a native surface pinned over the QML
         # canvas frame, into which the sidecar renders the selected scene directly.
         self._controller = controller
-        self._preview_surface: Any | None = None
+        self._preview_surface: NativeVideoSurface | None = None
+        self._native_preview_graph_ready = False
+        self._native_preview_failed = False
         self._preview_canvas_rect = QRect()
         self._preview_scene_id = str(getattr(controller, "preview_scene_id", "") or "")
         if native_editor_preview_enabled() and hasattr(controller, "set_editor_preview_target"):
-            from solin.widgets.projection.native_surface import NativeVideoSurface
-
             self._preview_surface = NativeVideoSurface(self)
+            self._preview_surface.geometry_changed.connect(self._reconcile_preview_surface)
             self.bridge.canvasRectChanged.connect(self._on_preview_canvas_rect)
+            controller.window_target_failed.connect(self._on_preview_target_failed)
+            controller.operational_state_changed.connect(self._on_preview_runtime_changed)
+            self._on_preview_runtime_changed()
             scene_changed = getattr(controller, "preview_scene_changed", None)
             if scene_changed is not None:
                 scene_changed.connect(self._on_preview_scene)
@@ -212,59 +219,73 @@ class ScenesEditorWidget(QWidget):
 
     def _on_preview_canvas_rect(self, x: float, y: float, width: float, height: float) -> None:
         self._preview_canvas_rect = QRect(round(x), round(y), round(width), round(height))
-        self._position_preview_surface()
-        self._update_preview_target()
+        self._reconcile_preview_surface()
 
     def _on_preview_scene(self, scene_id: str) -> None:
         self._preview_scene_id = scene_id or ""
-        self._update_preview_target()
+        self._reconcile_preview_surface()
 
-    def _position_preview_surface(self) -> None:
+    @Slot()
+    def _on_preview_runtime_changed(self) -> None:
+        # READY arrives before hydration; unrelated runtime changes may also emit this signal.
+        ready = self._controller.native_window_routing_ready
+        if ready == self._native_preview_graph_ready:
+            return
+        self._native_preview_graph_ready = ready
+        if ready:
+            self._renew_native_preview_recovery()
+        self._reconcile_preview_surface()
+
+    def _renew_native_preview_recovery(self) -> None:
+        self._native_preview_failed = False
+        if self._preview_surface is not None:
+            self._preview_surface.renew_surface_recovery()
+
+    def _reconcile_preview_surface(self) -> None:
         surface = self._preview_surface
         if surface is None:
             return
         rect = self._preview_canvas_rect
-        if self.isVisible() and rect.width() > 0 and rect.height() > 0:
+        if (
+            self._native_preview_graph_ready and not self._native_preview_failed
+            and self.isVisible() and self._preview_scene_id and not rect.isEmpty()
+        ):
             surface.setGeometry(rect)
             surface.show()
             surface.raise_()  # above the QML content
         else:
             surface.hide()
-
-    def _update_preview_target(self) -> None:
-        surface = self._preview_surface
-        if surface is None:
-            return
-        rect = self._preview_canvas_rect
-        ready = (
-            self.isVisible() and surface.isVisible()
-            and rect.width() > 0 and rect.height() > 0 and bool(self._preview_scene_id)
-        )
-        if not ready:
+        if not surface.isVisible():
             self._controller.set_editor_preview_target(None)
             return
-        from solin.core.scenes.engine import BusId, OutputWindowTarget
+        try:
+            target = surface.window_target(
+                _NATIVE_EDITOR_PREVIEW_TARGET_ID, BusId.MEDIA_WINDOWS,
+                scene_id=self._preview_scene_id, size=self._preview_canvas_rect.size(),
+            )
+        except (OSError, RuntimeError, ValueError):
+            log_ignored_exception(__name__, "Could not create native editor preview presenter")
+            surface.hide()
+            self._controller.set_editor_preview_target(None)
+            return
+        self._controller.set_editor_preview_target(target)
 
-        origin = surface.mapToGlobal(QPoint(0, 0))
-        screen = surface.screen() or QApplication.primaryScreen()
-        self._controller.set_editor_preview_target(OutputWindowTarget(
-            bus_id=BusId.MEDIA_WINDOWS,
-            target_id="editor-preview",
-            screen_id=(screen.name() or "primary") if screen is not None else "primary",
-            native_handle=surface.native_handle,
-            x=origin.x(),
-            y=origin.y(),
-            width=max(1, rect.width()),
-            height=max(1, rect.height()),
-            device_pixel_ratio=surface.devicePixelRatioF(),
-            scene_id=self._preview_scene_id,
-        ))
+    @Slot(object)
+    def _on_preview_target_failed(self, target: OutputWindowTarget) -> None:
+        surface = self._preview_surface
+        if target.target_id != _NATIVE_EDITOR_PREVIEW_TARGET_ID or surface is None or not surface.isVisible():
+            return
+        if target.surface_endpoint and surface.recover_surface_connection(target.surface_endpoint):
+            return
+        self._native_preview_failed = True
+        surface.hide()
+        self._controller.set_editor_preview_target(None)
 
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
+        self._renew_native_preview_recovery()
         self.bridge.setActive(True)
-        self._position_preview_surface()
-        self._update_preview_target()
+        self._reconcile_preview_surface()
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         self._release_pointer_override()

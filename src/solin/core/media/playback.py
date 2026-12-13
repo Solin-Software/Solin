@@ -11,22 +11,24 @@ Remote URLs stream through the sidecar directly; an already-cached copy is
 preferred, and (per cache policy) a background download populates the cache for
 offline reuse on the next play.
 """
-import logging
-from typing import Callable
+from __future__ import annotations
 
-from PySide6.QtCore import QObject, Signal
+import logging
+from collections.abc import Iterator
+from concurrent.futures import Future
+from contextlib import contextmanager
+from dataclasses import dataclass
+from functools import partial
+from typing import TYPE_CHECKING, Callable
+
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QPixmap  # noqa: F401 - part of the cover_art_changed contract
 
+from solin.core.scenes.media_control import MediaPlaybackNativeState, MediaPlaybackState
+
 from .cache import MediaCacheManager
-from .playback_state import (
-    ENGINE_STATE_BUFFERING,
-    ENGINE_STATE_ENDED,
-    ENGINE_STATE_PAUSED,
-    ENGINE_STATE_PLAYING,
-    ENGINE_STATE_TO_SOLIN,
-    SolinPlaybackState,
-)
-from .qt_contracts import MediaMetadataExtractor, MediaPlaybackRoute, PlaybackDownloaderFactory
+from .playback_state import ENGINE_STATE_TO_SOLIN, SolinPlaybackState
+from .qt_contracts import MediaCloseResult, MediaMetadataExtractor, MediaPlaybackRoute, PlaybackDownloaderFactory
 from .playback_session import MediaPlaybackSession
 from .playback_request import (
     TICKS_PER_MILLISECOND,
@@ -35,17 +37,28 @@ from .playback_request import (
 )
 from .settings import MediaPlaybackSettings
 
+if TYPE_CHECKING:
+    from solin.core.scenes.engine import SceneEngineAck
+
 log = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class _EngineSource:
+    route: MediaPlaybackRoute
+    close_completion: Future[MediaCloseResult] | None = None
 
 
 class MediaController(QObject):
     # SolinPlaybackState (Qt-free). Signal(object) because a Python enum is not a
     # registered Qt metatype; consumers compare against SolinPlaybackState members.
     state_changed     = Signal(object)
+    playback_audio_expected_changed = Signal(bool)
     duration_changed  = Signal(int)
     position_changed  = Signal(int)
     error_occurred    = Signal(str)
     media_ended       = Signal()
+    volume_changed    = Signal(float)
     cover_art_changed    = Signal(object)   # QPixmap | None
     title_from_metadata  = Signal(str)
 
@@ -66,6 +79,8 @@ class MediaController(QObject):
     # (AutoConnection → QueuedConnection), serialising engine state with the
     # GUI-thread transport methods that touch the same fields.
     _engine_media_state_received = Signal(object)
+    _engine_open_finished = Signal(str, object)
+    _engine_close_finished = Signal(str, bool, object)
 
     def __init__(
         self,
@@ -91,6 +106,9 @@ class MediaController(QObject):
         self._request: MediaPlaybackRequest | None = None
         self._playback_rate = 1.0
         self._volume = 1.0  # 0.0–1.0; forwarded to the sidecar as a percent
+        self._audio_suppressed = False
+        self._last_playback_audio_expected = False
+        self._replacing_playback = False
         # True while a background cache copy is downloading behind a stream.
         self._caching_remote = False
         # True while the engine reports the stream re-establishing itself.
@@ -98,12 +116,21 @@ class MediaController(QObject):
 
         # libobs sidecar route: the only decode path.
         self._engine_route: MediaPlaybackRoute | None = None
-        self._engine_route_active = False
-        self._engine_state = 0
+        self._engine_source_id: str | None = None
+        self._engine_source_leased = False
+        self._engine_sources: dict[str, _EngineSource] = {}
+        self._engine_audio_silent = False
+        self._engine_state: MediaPlaybackState | None = None
         self._engine_position_ms = 0
         self._engine_duration_ms = 0
         self._engine_media_ended_emitted = False
         self._engine_media_state_received.connect(self._apply_engine_media_state)
+        self._engine_open_finished.connect(
+            self._apply_engine_open_result, Qt.ConnectionType.QueuedConnection,
+        )
+        self._engine_close_finished.connect(
+            self._apply_engine_close_result, Qt.ConnectionType.QueuedConnection,
+        )
 
         # Title and embedded cover come from the isolated media extractor,
         # since the sidecar does not surface container tags.
@@ -146,12 +173,34 @@ class MediaController(QObject):
         return self._volume
 
     @property
+    def playback_rate(self) -> float:
+        return self._playback_rate
+
+    @property
     def is_playing(self) -> bool:
-        return self._engine_route_active and self._engine_state == ENGINE_STATE_PLAYING
+        return self._engine_route_active and self._engine_state == MediaPlaybackState.PLAYING
+
+    @property
+    def playback_audio_expected(self) -> bool:
+        """Whether foreground transport can currently send audio to the room."""
+        if self._replacing_playback:
+            return self._last_playback_audio_expected
+        if not self._engine_route_active or not self._output_volume_percent():
+            return False
+        if self._engine_state in (None, MediaPlaybackState.OPENING):
+            # A newly opened source has yet to report its playback audio.
+            return self._session.requested_playing and self._last_playback_audio_expected
+        if self._engine_state == MediaPlaybackState.BUFFERING:
+            return self._session.requested_playing
+        return self.is_playing and not self._engine_audio_silent
 
     @property
     def is_paused(self) -> bool:
-        return self._engine_route_active and self._engine_state == ENGINE_STATE_PAUSED
+        return self._engine_route_active and self._engine_state == MediaPlaybackState.PAUSED
+
+    @property
+    def is_ended(self) -> bool:
+        return self._engine_route_active and self._engine_state == MediaPlaybackState.ENDED
 
     @property
     def duration(self) -> int:
@@ -162,6 +211,10 @@ class MediaController(QObject):
         return self._engine_position_ms if self._engine_route_active else 0
 
     # ── Engine routing ───────────────────────────────────────────────────────
+
+    @property
+    def _engine_route_active(self) -> bool:
+        return self._engine_source_id is not None
 
     def set_engine_media_route(self, route: MediaPlaybackRoute | None) -> None:
         """Install (or clear with ``None``) the libobs sidecar media route."""
@@ -174,8 +227,14 @@ class MediaController(QObject):
         is_ready = getattr(route, "is_ready", None)
         return bool(is_ready()) if callable(is_ready) else True
 
-    def _volume_percent(self) -> int:
-        return max(0, round(self._volume * 100))
+    def _output_volume_percent(self) -> int:
+        return 0 if self._audio_suppressed else round(self._volume * 100)
+
+    def _publish_playback_audio_expected(self) -> None:
+        expected = self.playback_audio_expected
+        if expected != self._last_playback_audio_expected:
+            self._last_playback_audio_expected = expected
+            self.playback_audio_expected_changed.emit(expected)
 
     def _speed_percent(self) -> int:
         return max(1, round(self._playback_rate * 100))
@@ -191,30 +250,57 @@ class MediaController(QObject):
             trim.end_trim_ticks // TICKS_PER_MILLISECOND,
         )
 
-    def _begin_engine_playback(self, request: MediaPlaybackRequest, url: str) -> None:
+    def _begin_engine_playback(
+        self,
+        request: MediaPlaybackRequest,
+        url: str,
+        source_lease: Callable[[], Callable[[], None] | None] | None,
+    ) -> None:
         route = self._engine_route
         if route is None:
             raise RuntimeError("Media engine route is unavailable")
         start_ms, end_trim_ms = self._trim_offsets(request)
         is_remote = MediaCacheManager.is_remote(url)
-        self._engine_route_active = True
-        self._engine_state = 0
+        self._engine_state = None
+        self._engine_audio_silent = False
         self._engine_position_ms = 0
         self._engine_duration_ms = 0
         self._engine_media_ended_emitted = False
         self._session.set_cached_local(url)
         self._session.set_stream_persist(False)
-        route.open(
-            url,
-            is_local_file=not is_remote,  # libobs ffmpeg_source streams remote URLs
-            autoplay=request.autoplay,
-            volume_percent=self._volume_percent(),
-            speed_percent=self._speed_percent(),
-            trim_start_ms=start_ms,
-            trim_end_ms=end_trim_ms,
-        )
+        release_decoder = source_lease() if source_lease is not None else None
+        release_metadata = None
+        lease_options = {"source_released": release_decoder} if release_decoder is not None else {}
+        try:
+            if source_lease is not None and release_decoder is not None:
+                release_metadata = source_lease()
+            source_id, completion = route.open(
+                url,
+                is_local_file=not is_remote,  # libobs ffmpeg_source streams remote URLs
+                autoplay=request.autoplay,
+                volume_percent=self._output_volume_percent(),
+                speed_percent=self._speed_percent(),
+                trim_start_ms=start_ms,
+                trim_end_ms=end_trim_ms,
+                **lease_options,
+            )
+        except BaseException:  # noqa: BLE001 - release leases if opening is interrupted
+            if release_decoder is not None:
+                release_decoder()
+            if release_metadata is not None:
+                release_metadata()
+            raise
+        self._engine_source_id = source_id
+        self._engine_source_leased = release_decoder is not None
+        self._engine_sources[source_id] = _EngineSource(route)
+        completion.add_done_callback(partial(self._engine_open_finished.emit, source_id))
         # The sidecar decodes the media; read its title + cover here for the UI.
-        self._metadata_extractor.request(self._session.session_id, url)
+        if release_metadata is not None:
+            self._metadata_extractor.request(
+                self._session.session_id, url, source_released=release_metadata,
+            )
+        else:
+            self._metadata_extractor.request(self._session.session_id, url)
         # The badge means "playing from a local copy", so it must follow the source.
         # Emitting True unconditionally lit it for streamed media too, telling the
         # operator a network item was safe to run offline.
@@ -236,54 +322,113 @@ class MediaController(QObject):
         elif not self._session.cover_emitted:
             self.cover_art_changed.emit(None)
 
-    def on_engine_media_state(self, state) -> None:
+    def on_engine_media_state(self, state: MediaPlaybackNativeState) -> None:
         """Entry from the engine's event thread; hop to the GUI thread to apply."""
         self._engine_media_state_received.emit(state)
 
-    def _apply_engine_media_state(self, state) -> None:
-        if not self._engine_route_active:
+    def _apply_engine_media_state(self, state: MediaPlaybackNativeState) -> None:
+        if state.source_released:
+            self._engine_sources.pop(state.source_id, None)
             return
+        if state.source_id != self._engine_source_id:
+            return
+        # Publish a coherent sample to duration and position listeners.
+        engine_state = state.state
+        state_changed = engine_state != self._engine_state
+        entered_error = state_changed and engine_state is MediaPlaybackState.ERROR
+        self._engine_state = engine_state
+        if entered_error and self._engine_source_leased:
+            self._close_engine_source(state.source_id)
+        self._engine_audio_silent = state.audio_silent
+        self._engine_position_ms = max(0, int(state.position_ms))
+        if engine_state == MediaPlaybackState.PLAYING:
+            # A restart uses the same source ID. Ignore queued EOF samples
+            # until the decoder confirms that a new playback pass has started.
+            self._engine_media_ended_emitted = False
         duration = max(0, int(state.duration_ms))
         if duration != self._engine_duration_ms:
             self._engine_duration_ms = duration
             self.duration_changed.emit(duration)
-        self._engine_position_ms = max(0, int(state.position_ms))
         self.position_changed.emit(self._engine_position_ms)
-        raw_state = int(state.state)
-        if raw_state != self._engine_state:
-            self._engine_state = raw_state
+        if state_changed:
             self.state_changed.emit(
-                ENGINE_STATE_TO_SOLIN.get(raw_state, SolinPlaybackState.STOPPED)
+                ENGINE_STATE_TO_SOLIN.get(engine_state, SolinPlaybackState.STOPPED)
             )
-        # The sidecar reports a dropped stream as buffering rather than ended, so
-        # this is the operator's cue that it is coming back rather than stuck.
-        recovering = raw_state == ENGINE_STATE_BUFFERING
+        self._publish_playback_audio_expected()
+        # Reflect the decoder's recovery state in the transport UI.
+        recovering = engine_state == MediaPlaybackState.BUFFERING
         if recovering != self._engine_recovering:
             self._engine_recovering = recovering
             self.playback_recovery_changed.emit(recovering)
-        if raw_state == ENGINE_STATE_ENDED and not self._engine_media_ended_emitted:
+        if engine_state == MediaPlaybackState.ENDED and not self._engine_media_ended_emitted:
             self._engine_media_ended_emitted = True
             self._session.mark_media_ended()
             self.media_ended.emit()
-        error_code = getattr(state, "error_code", "")
-        if error_code:
-            self.error_occurred.emit(str(error_code))
+        if entered_error and state.error_code and state.source_id == self._engine_source_id:
+            self.error_occurred.emit(state.error_code)
+
+    def _apply_engine_open_result(self, source_id: str, completion: Future[SceneEngineAck]) -> None:
+        try:
+            ack = completion.result()
+        except Exception:  # noqa: BLE001 - IPC can fail before the sidecar sends a state
+            log.debug("engine media open request failed", exc_info=True)
+            error_code = "media_open_failed"
+        else:
+            if ack.applied:
+                source = self._engine_sources.get(source_id)
+                if source is not None:
+                    # An applied OPEN retired every earlier source on this route.
+                    for previous_id, previous in tuple(self._engine_sources.items()):
+                        if previous_id == source_id:
+                            break
+                        if previous.route is source.route:
+                            del self._engine_sources[previous_id]
+                return
+            error_code = ack.error_code
+        if (
+            source_id != self._engine_source_id
+            or self._engine_state not in (None, MediaPlaybackState.OPENING)
+        ):
+            return
+        self._apply_engine_media_state(MediaPlaybackNativeState(
+            MediaPlaybackState.ERROR, self.position, self.duration,
+            error_code=error_code, source_id=source_id,
+        ))
 
     # ── Playback control ─────────────────────────────────────────────────────
 
-    def start_playback(self, request: MediaPlaybackRequest) -> None:
+    @contextmanager
+    def replace_playback(self) -> Iterator[None]:
+        """Stop the old transport while keeping its audio policy through a replacement."""
+        replacing = self._replacing_playback
+        self._replacing_playback = True
+        try:
+            self.stop()
+            yield
+        finally:
+            self._replacing_playback = replacing
+            self._publish_playback_audio_expected()
+
+    def start_playback(
+        self,
+        request: MediaPlaybackRequest,
+        *,
+        source_lease: Callable[[], Callable[[], None] | None] | None = None,
+    ) -> None:
         """Start one playback request through the libobs sidecar."""
         if not isinstance(request, MediaPlaybackRequest):
             raise TypeError("request must be a MediaPlaybackRequest")
         url = request.source
         self._request = request
         self._session.begin_playback(url, requested_playing=request.autoplay)
-        self._engine_route_active = False
+        self._engine_source_id = None
+        self._engine_source_leased = False
 
         if not self._route_should_handle(url):
             # libobs is the only engine; without a ready route there is nothing to
             # decode. Surface it rather than fail silently.
             log.warning("libobs engine route unavailable; cannot play %r", url)
+            self._publish_playback_audio_expected()
             self.error_occurred.emit("engine_unavailable")
             return
 
@@ -299,7 +444,8 @@ class MediaController(QObject):
         else:
             self._caching_remote = False
             self._downloader.cancel()
-        self._begin_engine_playback(request, target)
+        self._begin_engine_playback(request, target, source_lease)
+        self._publish_playback_audio_expected()
 
     def _on_cache_progress(self, downloaded: int, total: int) -> None:
         """Forward the background cache download's progress to the transport.
@@ -324,34 +470,66 @@ class MediaController(QObject):
     def play(self):
         self._session.set_requested_playing(True)
         if self._engine_route_active and self._engine_route is not None:
+            self._publish_playback_audio_expected()
             self._engine_route.play()
 
     def pause(self):
         self._session.set_requested_playing(False)
         if self._engine_route_active and self._engine_route is not None:
+            self._publish_playback_audio_expected()
             self._engine_route.pause()
+
+    def _close_engine_source(self, source_id: str, *, retry: bool = True) -> None:
+        source = self._engine_sources.get(source_id)
+        if source is None or source.close_completion is not None:
+            return
+        completion = source.route.close(source_id)
+        source.close_completion = completion
+        completion.add_done_callback(partial(self._engine_close_finished.emit, source_id, retry))
+
+    def _apply_engine_close_result(
+        self, source_id: str, retry: bool, completion: Future[MediaCloseResult],
+    ) -> None:
+        source = self._engine_sources.get(source_id)
+        if source is None or source.close_completion is not completion:
+            return
+        result = completion.result()
+        if not result.error_code:
+            del self._engine_sources[source_id]
+            return
+        # Retain the target after a terminal failure so a later Stop can retry.
+        source.close_completion = None
+        if retry and result.retryable:
+            self._close_engine_source(source_id, retry=False)
+        else:
+            log.warning("Could not close engine media source %s: %s", source_id, result.error_code)
 
     def stop(self):
         self._metadata_extractor.cancel()
         self._caching_remote = False
         self._downloader.cancel()
+        for source_id in tuple(self._engine_sources):
+            self._close_engine_source(source_id)
         if not self._engine_route_active and self._request is None:
             return
-        if self._engine_route_active and self._engine_route is not None:
-            self._engine_route.close()
-        self._engine_route_active = False
+        self._engine_source_id = None
+        self._engine_source_leased = False
         self._session.begin_stop()
         self._session.finish_stop()
         self._request = None
-        self._engine_state = 0
+        self._engine_state = None
+        self._engine_audio_silent = False
         self._engine_position_ms = 0
         self._engine_duration_ms = 0
         self._engine_media_ended_emitted = False
         self.state_changed.emit(SolinPlaybackState.STOPPED)
+        self._publish_playback_audio_expected()
         self.playback_source_changed.emit(False)
 
     def toggle_play_pause(self):
-        if self._engine_state == ENGINE_STATE_PLAYING:
+        if self._engine_state == MediaPlaybackState.PLAYING or (
+            self._engine_state == MediaPlaybackState.BUFFERING and self._session.requested_playing
+        ):
             self.pause()
         else:
             self.play()
@@ -359,7 +537,6 @@ class MediaController(QObject):
     def replay(self):
         """Restart from the effective beginning without replacing the source."""
         if self._engine_route_active and self._engine_route is not None:
-            self._engine_media_ended_emitted = False
             self._session.set_requested_playing(True)
             self._engine_route.restart()
 
@@ -368,17 +545,27 @@ class MediaController(QObject):
             self._engine_route.seek(max(0, int(ms)))
 
     def set_volume(self, value: float):
+        previous = self._volume
         self._volume = max(0.0, min(1.0, float(value)))
-        if self._engine_route_active and self._engine_route is not None:
-            self._engine_route.set_properties(
-                volume_percent=self._volume_percent(),
-                speed_percent=self._speed_percent(),
-            )
+        self._apply_playback_properties()
+        self._publish_playback_audio_expected()
+        if self._volume != previous:
+            self.volume_changed.emit(self._volume)
+
+    def set_audio_suppressed(self, suppressed: bool) -> None:
+        """Temporarily silence output while keeping the configured volume."""
+        if suppressed != self._audio_suppressed:
+            self._audio_suppressed = suppressed
+            self._apply_playback_properties()
+            self._publish_playback_audio_expected()
 
     def set_playback_rate(self, rate: float):
         self._playback_rate = max(0.1, rate)
+        self._apply_playback_properties()
+
+    def _apply_playback_properties(self) -> None:
         if self._engine_route_active and self._engine_route is not None:
             self._engine_route.set_properties(
-                volume_percent=self._volume_percent(),
+                volume_percent=self._output_volume_percent(),
                 speed_percent=self._speed_percent(),
             )

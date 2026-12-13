@@ -33,11 +33,11 @@ from PySide6.QtCore import (
     Slot,
 )
 from PySide6.QtGui import QDesktopServices, QImage, QPixmap
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QDialog
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QDialog, QWidget
 
 from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from ...core.media.cache import MediaCacheManager
-from ...core.media.destinations import create_media_destination_request
+from ...core.media.destinations import MediaDestinationOutcome, create_media_destination_request
 from ...core.i18n.strings import tr_document_page_title, tr_item_count
 from ...core.media.profile_store import ProfileMediaStore
 from ...core.media.thumbnail_store import ThumbnailStore
@@ -62,6 +62,13 @@ from ...core.media.operations import (
     MediaOperationProgress,
     MediaOperationSpec,
     MediaOperationState,
+)
+from ...core.media.removal import (
+    MediaRemovalResult, select_media_ids, without_media,
+)
+from ...ui.dialogs.media_removal import (
+    ContainerRemovalChoice, confirm_additional_media_removal, confirm_container_removal,
+    warn_playing_media_removal,
 )
 from ...core.media.playback_request import MediaTrim
 from ...core.foundation.exception_logging import log_ignored_exception
@@ -110,6 +117,7 @@ from ...core.meetings.canonical_restore import (
     restore_canonical_tree,
 )
 from ...core.meetings.media_nodes import (
+    additional_meeting_media,
     create_jw_media_node,
     create_manual_media_node,
     create_part_media_node,
@@ -147,6 +155,7 @@ from ...core.meetings.tree_store import (
     MeetingTreeOverview,
     MeetingTreeSnapshot,
     MeetingTreeStore,
+    meeting_snapshot_write_key,
 )
 from ...core.meetings.thumbnails import meeting_thumb_storage_id
 from ...core.meetings.tree_types import Node, clone_nodes, count_media, iter_nodes, new_node_id
@@ -173,6 +182,7 @@ from ...ui.qml.media_tree.meeting_session import MeetingTreeSession
 from ...ui.qml.media_tree.state import MediaAvailability
 
 if TYPE_CHECKING:
+    from ...ui.qml.jwpub_selection import JwpubSelectionFactory
     from ...core.jw.jwpub_import_thread import JwpubImportThreadFactory
     from ...core.rendering.document_conversion import DocumentConversionService
 
@@ -286,9 +296,24 @@ class _PreparedMeetingNodes:
 
 
 @dataclass(frozen=True, slots=True)
+class _PendingExternalWrite:
+    key: str
+    generation: int
+    node_ids: frozenset[str]
+    complete: Callable[[Sequence[Node], bool, bool], None]
+    staged_for_sync: bool
+
+
+@dataclass(frozen=True, slots=True)
 class _JwlMeetingImport:
     nodes: list[Node]
     created_paths: tuple[Path, ...]
+
+
+def _dialog_parent(parent: QObject | None) -> QWidget | None:
+    while parent is not None and not isinstance(parent, QWidget):
+        parent = parent.parent()
+    return parent
 
 
 def _reset_media_requests(controller: Any) -> None:
@@ -318,14 +343,10 @@ _RESTORE_TITLE_SOURCE = QT_TRANSLATE_NOOP(
     "MeetingCanonicalRestore",
     "Restore official meeting content",
 )
-_CANNOT_DELETE_OFFICIAL_SECTION_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistEditView",
-    "Cannot delete section",
-)
-_MOVE_MANUAL_STRUCTURE_SOURCE = QT_TRANSLATE_NOOP(
-    "PlaylistEditView",
-    "Move or delete the manually added subsections and markers first.",
-)
+
+
+class _SyncRecoveryPending(Exception):
+    """An edit may be published, but neither durable copy can be confirmed yet."""
 
 
 class MeetingTreeController(QObject):
@@ -361,6 +382,7 @@ class MeetingTreeController(QObject):
         meeting_thumbnail_store: ThumbnailStore,
         watched_folder_file_store: WatchedFolderFileStore,
         jwpub_import_thread_factory: JwpubImportThreadFactory,
+        jwpub_selection_factory: JwpubSelectionFactory,
         document_conversion_service: DocumentConversionService,
         profile_paths: ProfilePaths,
         runtime_paths: RuntimePaths,
@@ -383,6 +405,8 @@ class MeetingTreeController(QObject):
         self._meeting_thumbnail_store = meeting_thumbnail_store
         self._watched_folder_file_store = watched_folder_file_store
         self._jwpub_import_thread_factory = jwpub_import_thread_factory
+        self._jwpub_selection_factory = jwpub_selection_factory
+        self._jwpub_origin_generation = 0
         self._document_conversion_service = document_conversion_service
         self._profile_paths = profile_paths
         self._runtime_paths = runtime_paths
@@ -423,6 +447,12 @@ class MeetingTreeController(QObject):
         media_tree_runtime.operations.operationChanged.connect(self._on_modal_operation_changed)
         self._sync_revision = 0
         self._sync_snapshot = ReplicaSnapshot()
+        # Keep activation barriers per local snapshot, including when the user
+        # navigates away while a write is still in flight.
+        self._sync_binding_writes: dict[str, int] = {}
+        self._unstaged_sync_edits: set[str] = set()
+        self._sync_recovery_bases: dict[str, ReplicaSnapshot] = {}
+        self._deferred_media_cleanup: list[tuple[str, str | None, str, str, str]] = []
         self._sync_refresh_generation = 0
         self._sync_refresh_operation_id = ""
         self._local_snapshot_generation = 0
@@ -479,6 +509,8 @@ class MeetingTreeController(QObject):
         self._meeting_folder_scan_generation = 0
         self._meeting_folder_scan_operation_id = ""
         self._local_edit_revision = 0
+        self._external_write_receipts: list[_PendingExternalWrite] = []
+        self._latest_snapshot_generation = 0
         self._detach_pending_persistence: set[str] = set()
         self._overview: MeetingTreeOverview | None = None
         self._connect_services()
@@ -639,33 +671,88 @@ class MeetingTreeController(QObject):
         *,
         list_id: str = "root",
         insert_index: int = _BIG_INDEX,
-    ) -> MediaInsertResult:
+        is_current: Callable[[], bool],
+        completed: Callable[[MediaInsertResult], None],
+    ) -> None:
         """Insert prepared playlist-shaped media through the meeting save path."""
 
-        if self._children_for_target(*self._parse_list_id(list_id)) is None:
-            return MediaInsertResult(target_valid=False)
-        candidates = [
-            item for item in items if isinstance(item, dict) and playlist_item_media_url(item)
+        if not is_current() or self._children_for_target(*self._parse_list_id(list_id)) is None:
+            completed(MediaInsertResult(target_valid=False))
+            return
+        candidate_indices = [
+            index for index, item in enumerate(items) if isinstance(item, dict) and playlist_item_media_url(item)
         ]
-        partition = partition_media_items(self._media_identity_records(), candidates)
+        candidates = [items[index] for index in candidate_indices]
+        existing = _media_identity_records_for_nodes(self._nodes)
+        partition = partition_media_items(existing, candidates)
+        # Pending copies reserve a placement but may still fail. They cannot
+        # acknowledge another route's source files as duplicates.
+        reservations = partition_media_items(
+            self._media_identity_records(), partition.unique_items, match_within_batch=False,
+        )
         nodes = [
             self._node_from_playlist_item(
                 item,
                 str(item.get("title") or QCoreApplication.translate("_MediaRow", "Media")),
             )
-            for item in partition.unique_items
+            for item in reservations.unique_items
         ]
-        if not nodes:
-            return MediaInsertResult(duplicate_items=partition.duplicate_items)
-        if not self._insert_nodes(list_id, insert_index, nodes):
-            return MediaInsertResult(
-                duplicate_items=partition.duplicate_items,
-                target_valid=False,
+
+        def inserted(committed: list[Node] | None) -> None:
+            if committed is None:
+                completed(MediaInsertResult(target_valid=False))
+                return
+
+            def settle(saved_nodes: Sequence[Node], storage_failed: bool, retain_pending: bool) -> None:
+                committed_ids = {node["id"] for node in committed}
+                candidate_by_node = {
+                    node["id"]: partition.unique_indices[index]
+                    for node, index in zip(nodes, reservations.unique_indices, strict=True)
+                    if node["id"] in committed_ids
+                }
+                added = {}
+                for node in iter_nodes(saved_nodes):
+                    if (index := candidate_by_node.get(node["id"])) is not None:
+                        ref = node.get("media_ref") or {}
+                        added[index] = dict(candidates[index], url=str(
+                            ref.get("file_path") or ref.get("jworg_url") or playlist_item_media_url(candidates[index])
+                        ))
+                stored_refs = _media_identity_records_for_nodes(saved_nodes)
+                duplicates = partition_media_items(
+                    [*stored_refs, *(candidates[index] for index in added)],
+                    candidates,
+                    match_within_batch=False,
+                )
+                duplicate_indices = [index for index in duplicates.duplicate_indices if index not in added]
+                saved_paths = {str(ref.get("file_path") or ref.get("jworg_url") or "") for ref in stored_refs}
+                completed(MediaInsertResult(
+                    added_items=tuple(added[index] for index in sorted(added)),
+                    duplicate_items=tuple(candidates[index] for index in duplicate_indices),
+                    target_valid=not storage_failed and len(added) == len(candidate_by_node),
+                    retained_items=tuple(
+                        candidates[index] for index in candidate_by_node.values()
+                        if retain_pending and index not in added
+                    ),
+                    storage_failed=storage_failed,
+                    confirmed_item_indices=tuple(candidate_indices[index] for index in (*added, *duplicate_indices)),
+                    existing_reference_urls=tuple(
+                        url for index in duplicate_indices
+                        if (url := playlist_item_media_url(candidates[index])) in saved_paths
+                    ),
+                ))
+
+            MeetingTreeController._await_inserted_snapshot(self, committed, settle)
+
+        if nodes:
+            self._insert_nodes(
+                list_id, insert_index, nodes, on_completed=inserted, is_current=is_current,
+                report_duplicates=False,
             )
-        return MediaInsertResult(
-            added_items=partition.unique_items,
-            duplicate_items=partition.duplicate_items,
-        )
+        else:
+            inserted([])
+
+    def has_pending_snapshot_write(self) -> bool:
+        return self._media_tree_runtime.snapshots.has_pending_write(self._snapshot_storage_key())
 
     @Slot(str)
     def set_sync_root(self, watched_folder_path: str) -> None:
@@ -743,6 +830,7 @@ class MeetingTreeController(QObject):
         else:
             MeetingTreeController._restore_local_sync_binding(self, snapshot)
             self._nodes = clone_nodes(snapshot.nodes)
+            MeetingTreeController._stage_recovered_local_edit(self)
         self._meeting_folder_pending_sources.clear()
         if start_media_requests:
             MeetingTreeController.start_media_enrichment(self)
@@ -910,6 +998,55 @@ class MeetingTreeController(QObject):
         )
         self._sync_revision = len(self._sync_snapshot.operation_ids)
         self._sync_transport_pending = self._sync_enabled
+        if self._sync_enabled and binding.get("staging_pending"):
+            edits = getattr(self, "_unstaged_sync_edits", None)
+            if edits is None:
+                edits = self._unstaged_sync_edits = set()
+            key = self._snapshot_storage_key()
+            edits.add(key)
+            bases = getattr(self, "_sync_recovery_bases", None)
+            if bases is None:
+                bases = self._sync_recovery_bases = {}
+            bases[key] = self._sync_snapshot
+
+    def _persist_sync_binding(self) -> None:
+        """Keep edits behind a barrier until activation is saved on this device."""
+        bindings = getattr(self, "_sync_binding_writes", None)
+        if bindings is None:
+            bindings = self._sync_binding_writes = {}
+        bindings[self._snapshot_storage_key()] = 0
+        try:
+            queued = self._save_local_cache()
+        except OSError as exc:
+            log.warning("Could not queue meeting sync binding: %s", exc)
+            self.storageSaveFailed.emit(self._tree_key, str(exc))
+        else:
+            if not queued:
+                self.storageSaveFailed.emit(
+                    self._tree_key, "Could not queue meeting sync binding persistence",
+                )
+
+    def _stage_recovered_local_edit(self, *, persist: bool = True) -> None:
+        """Replay a locally saved edit once its sync binding is recoverable."""
+        if not self._sync_enabled or not getattr(self, "_unstaged_sync_edits", None):
+            return
+        key = self._snapshot_storage_key()
+        if key not in self._unstaged_sync_edits:
+            return
+        if key in getattr(self, "_sync_binding_writes", {}):
+            return
+        try:
+            staged = self._schedule_sync_manifest_save()
+        except (MeetingSyncError, OSError) as exc:
+            # The sync queue owns retrying the locally persisted edit.
+            log.warning("Could not stage locally recovered meeting edit: %s", exc)
+            self.storageSaveFailed.emit(self._tree_key, str(exc))
+            return
+        if staged and not self._sync_snapshot.durability_pending:
+            self._unstaged_sync_edits.discard(key)
+            getattr(self, "_sync_recovery_bases", {}).pop(key, None)
+            if persist:
+                self._save_local_cache()
 
     def _request_local_snapshot(self, canonical: list[Node]) -> None:
         self._local_snapshot_generation += 1
@@ -1172,18 +1309,42 @@ class MeetingTreeController(QObject):
         if not discovery.available and discovery.record is None:
             MeetingTreeController._mark_sync_transport_pending(self)
             return
+        pending_lookup = getattr(self, "_pending_sync_save_for_identity", None)
+        if callable(pending_lookup) and pending_lookup(self._sync_identity) is not None:
+            return  # A local intent arrived while the background read was running.
+        unstaged_edits = getattr(self, "_unstaged_sync_edits", None)
+        if self._sync_enabled and unstaged_edits:
+            storage_key = self._snapshot_storage_key()
+            if storage_key in unstaged_edits:
+                binding_pending = storage_key in getattr(self, "_sync_binding_writes", {})
+                if discovery.active and not binding_pending:
+                    MeetingTreeController._stage_recovered_local_edit(self)
+                if discovery.active or binding_pending:
+                    # A stale discovery must not replace an edit awaiting its journal.
+                    MeetingTreeController._mark_sync_transport_pending(self)
+                    return
         if not discovery.active:
             folder = discovery.folder or (Path(self._sync_folder) if self._sync_folder else None)
             if folder is not None:
                 key = os.path.normcase(os.path.abspath(folder))
                 self._pending_sync_saves.pop(key, None)
             self._sync_enabled = False
+            if getattr(self, "_unstaged_sync_edits", None):
+                self._unstaged_sync_edits.discard(self._snapshot_storage_key())
+            if getattr(self, "_sync_recovery_bases", None):
+                self._sync_recovery_bases.pop(self._snapshot_storage_key(), None)
             if discovery.detached_state is not None:
                 self._nodes = discovery.detached_state.nodes
                 self._hidden_canonical_media = (
                     discovery.detached_state.hidden_canonical_media
                 )
                 self._linked_folder_files = discovery.detached_state.linked_folder_files
+            if discovery.detached_state is not None or any(
+                tree_key == self._tree_key
+                for tree_key, *_rest in getattr(self, "_deferred_media_cleanup", [])
+            ):
+                # Deactivation may arrive without a detached copy. Persist the
+                # accepted logical deletion before releasing its owned files.
                 self._detach_pending_persistence.add(self._tree_key)
             self._sync_folder = str(discovery.folder or "")
             self._sync_revision = 0
@@ -1207,14 +1368,17 @@ class MeetingTreeController(QObject):
             _emit_controller_state_changed(self)
             return
         if discovery.record is None:
+            newly_bound = not self._sync_enabled or self._sync_folder != str(
+                discovery.folder or self._sync_folder
+            )
             self._sync_enabled = True
             self._sync_folder = str(discovery.folder or self._sync_folder)
             MeetingTreeController._mark_sync_transport_pending(self)
-            self._save_local_cache()
+            if newly_bound:
+                MeetingTreeController._persist_sync_binding(self)
+            else:
+                self._save_local_cache()
             return
-        pending_lookup = getattr(self, "_pending_sync_save_for_identity", None)
-        if callable(pending_lookup) and pending_lookup(self._sync_identity) is not None:
-            return  # A local intent arrived while the background read was running.
         record = discovery.record
         assert record is not None
         MeetingTreeController._update_sync_transport_state(self, record)
@@ -1224,15 +1388,27 @@ class MeetingTreeController(QObject):
                 MeetingTreeController._mark_sync_transport_pending(self)
             elif self._sync_root:
                 self._request_meeting_folder_scan(self._sync_root)
+            if not (record.pending_count or record.waiting_count or record.resource_error):
+                MeetingTreeController._release_deferred_media_cleanup(
+                    self, published_document_id=record.snapshot.document_id,
+                )
             return
         # Pending local edits are durably staged before a refresh can start.
         # The journal has already reconciled them; unioning cached nodes here
         # would turn a remote deletion into a fresh local insertion.
+        newly_bound = not self._sync_enabled or getattr(self, "_sync_folder", "") != str(record.folder)
         MeetingTreeController._apply_sync_record(self, record)
+        if not (record.pending_count or record.waiting_count or record.resource_error):
+            MeetingTreeController._release_deferred_media_cleanup(
+                self, published_document_id=record.snapshot.document_id,
+            )
         if not discovery.available:
             MeetingTreeController._mark_sync_transport_pending(self)
         self._meeting_folder_pending_sources.clear()
-        self._save_local_cache()
+        if newly_bound:
+            MeetingTreeController._persist_sync_binding(self)
+        else:
+            self._save_local_cache()
         self._start_media_requests()
         self.chromeChanged.emit()
         self.syncStateChanged.emit()
@@ -1290,10 +1466,6 @@ class MeetingTreeController(QObject):
         return nodes, deleted
 
     # ── Meeting-folder autoimport ────────────────────────────────────────────
-
-    def inject_linked_folder_media(self, watched_folder_path: str) -> None:
-        """Refresh activation first, then discover sources in the resolved mode."""
-        self.set_sync_root(watched_folder_path)
 
     def _request_meeting_folder_scan(self, watched_folder_path: str) -> None:
         """Scan meeting-targeted subfolders and import direct source files.
@@ -1799,7 +1971,13 @@ class MeetingTreeController(QObject):
                     return node
         return None
 
-    def cleanup(self) -> None:
+    def queue_pending_edits(self) -> bool:
+        framing_queued = self._flush_image_framing_save()
+        derived_queued = self._flush_derived_media_patches()
+        return framing_queued and derived_queued
+
+    def cleanup(self, *, flush: bool = False) -> None:
+        self._jwpub_origin_generation += 1
         self._folder_delete_timer.stop()
         self._pending_folder_delete = None
         self._folder_mutation_pending = False
@@ -1816,13 +1994,16 @@ class MeetingTreeController(QObject):
             self._media_tree_runtime.operations.cancel(self._meeting_folder_scan_operation_id)
             self._meeting_folder_scan_operation_id = ""
         self._tree_session.close()
-        self._flush_image_framing_save()
-        self._flush_derived_media_patches()
+        self.queue_pending_edits()
         self._sync_save_timer.stop()
+        snapshots = self._media_tree_runtime.snapshots
+        pending_keys = [self._snapshot_storage_key()]
         for request in self._pending_sync_saves.values():
             pending = copy.deepcopy(request)
-            self._media_tree_runtime.snapshots.request(
-                f"meeting-manifest:{os.path.normcase(os.path.abspath(pending.folder))}",
+            key = f"meeting-manifest:{os.path.normcase(os.path.abspath(pending.folder))}"
+            pending_keys.append(key)
+            snapshots.request(
+                key,
                 lambda current=pending: retry_manifest_write(
                     lambda: self._sync_service.save_tree(
                         current.folder,
@@ -1843,6 +2024,14 @@ class MeetingTreeController(QObject):
             self._sync_save_future.cancel()
         self._sync_save_executor.shutdown(wait=False, cancel_futures=True)
         self._pending_sync_saves.clear()
+        if flush or self._external_write_receipts:
+            for key in pending_keys:
+                snapshots.flush_pending(key, retry_failed=True)
+        receipts, self._external_write_receipts = self._external_write_receipts, []
+        for receipt in receipts:
+            receipt.complete((), True, True)
+        snapshots.writeCompleted.disconnect(self._on_snapshot_write_completed)
+        snapshots.writeFailed.disconnect(self._on_snapshot_write_failed)
         _reset_media_requests(self)
         for threads in (
             self._pdf_threads,
@@ -1886,7 +2075,7 @@ class MeetingTreeController(QObject):
         self._thumb_cache[item_id] = QPixmap.fromImage(image)
 
     def add_files(
-        self, paths: list[str], list_id: str = "root", insert_index: int = _BIG_INDEX
+        self, paths: list[str], list_id: str | None = None, insert_index: int = _BIG_INDEX
     ) -> None:
         if getattr(self, "_folder_mutation_pending", False):
             return
@@ -1933,7 +2122,7 @@ class MeetingTreeController(QObject):
         if pdf_paths:
             self._import_pdfs(pdf_paths, list_id or "root", cursor)
         if jwpub_paths:
-            self._import_jwpubs(jwpub_paths, list_id or "root", cursor)
+            self._import_jwpubs(jwpub_paths, list_id, cursor)
         if jwl_paths:
             self._import_jwlplaylists(jwl_paths, list_id or "root", cursor)
         if lo_paths:
@@ -2130,26 +2319,151 @@ class MeetingTreeController(QObject):
         if nodes:
             self._insert_nodes(list_id or "root", insert_index, nodes)
 
-    def _import_jwpubs(self, paths: list[str], list_id: str, insert_index: int) -> None:
-        for path in paths:
-            stem = Path(path).stem
-            thread = self._jwpub_import_thread_factory.create(
-                path,
-                lang=self._language_code,
-                dest_images_dir=self._jwpub_image_dir(),
-                parent=self,
+    def import_publications(
+        self,
+        paths: list[str],
+        *,
+        is_current: Callable[[], bool] | None = None,
+    ) -> MediaDestinationOutcome | None:
+        """Import selected publication contents using the manual placement workflow."""
+        if not paths:
+            return None
+        return self._import_jwpubs(paths, origin_is_current=is_current)
+
+    def _import_jwpubs(
+        self,
+        paths: list[str],
+        list_id: str | None = None,
+        insert_index: int = _BIG_INDEX,
+        *,
+        public_talk: bool = False,
+        origin_is_current: Callable[[], bool] | None = None,
+    ) -> MediaDestinationOutcome | None:
+        session = self._tree_session
+        owner_id, generation = session.owner_id, session.generation
+        tree_key, language = self._tree_key, self._language_code
+        origin_generation = self._jwpub_origin_generation
+        inserted_count = 0
+        committed_refs: list[dict[str, Any]] = []
+        if not owner_id or not tree_key or self._folder_mutation_pending:
+            return None
+
+        def is_current() -> bool:
+            return (
+                (origin_is_current is None or origin_is_current())
+                and self._jwpub_origin_generation == origin_generation
+                and self._tree_session is session
+                and session.owner_id == owner_id
+                and session.generation == generation
+                and self._tree_key == tree_key
+                and self._language_code == language
             )
-            self._jwpub_threads.append(thread)
-            thread.items_ready.connect(
-                lambda items, file_stem, _list=list_id, _index=insert_index: (
-                    self._on_playlist_items_ready(items, file_stem, _list, _index)
+
+        def insert(items, target_list_id, target_index, completed) -> None:
+            acknowledged = False
+            submitted_items = [dict(item) for item in items]
+
+            def finish(committed: list[Node] | None) -> None:
+                nonlocal acknowledged
+                if acknowledged:
+                    return
+                acknowledged = True
+                if committed is None:
+                    completed(MediaInsertResult(target_valid=False))
+                    return
+
+                def settled(saved_nodes: Sequence[Node], storage_failed: bool, retain_pending: bool) -> None:
+                    nonlocal inserted_count
+                    ids = {node["id"] for node in committed}
+                    references = {
+                        node["id"]: dict(node.get("media_ref") or {})
+                        for node in iter_nodes(saved_nodes) if node["id"] in ids
+                    }
+                    inserted_count += len(references)
+                    committed_refs.extend(references.values())
+                    completed(MediaInsertResult(
+                        added_items=tuple(references.values()),
+                        target_valid=not storage_failed and len(references) == len(ids),
+                        retained_items=tuple(
+                            dict(node.get("media_ref") or {}) for node in committed
+                            if retain_pending and node["id"] not in references
+                        ),
+                        storage_failed=storage_failed,
+                    ))
+
+                if origin_is_current is not None:
+                    MeetingTreeController._await_inserted_snapshot(self, committed, settled)
+                else:
+                    settled(committed, False, False)
+
+            if not is_current():
+                finish(None)
+                return
+            try:
+                nodes = [
+                    self._node_from_playlist_item(item, str(item.get("title") or ""))
+                    for item in submitted_items
+                ]
+                if (
+                    list_id is not None
+                    and target_list_id == list_id
+                    and target_index == insert_index
+                    and target_index < _BIG_INDEX
+                ):
+                    target_index += inserted_count
+                accepted = self._insert_nodes(
+                    target_list_id,
+                    target_index,
+                    nodes,
+                    on_completed=finish,
+                    is_current=is_current,
                 )
-            )
-            thread.failed.connect(lambda error, _name=stem: self._warn_import_failed(_name, error))
-            thread.finished.connect(
-                lambda t=thread: self._jwpub_threads.remove(t) if t in self._jwpub_threads else None
-            )
-            thread.start()
+                if not accepted:
+                    finish(None)
+            except Exception:  # noqa: BLE001 - complete the selector's origin insertion boundary
+                log_ignored_exception(__name__, "Could not insert selected publication media")
+                finish(None)
+
+        if not is_current():
+            return None
+        self._jwpub_selection_factory.select(
+            paths,
+            parent=_dialog_parent(self.parent()),
+            operations=self._media_tree_runtime.operations,
+            language=language,
+            dest_images_dir=self._jwpub_image_dir(),
+            scope_id=owner_id,
+            is_current=is_current,
+            placement_ref=lambda: self.placement_playlist_ref() if is_current() else None,
+            insert=insert,
+            list_id=list_id,
+            insert_index=insert_index,
+            public_talk=public_talk,
+            auto_target=self._public_talk_target if public_talk else None,
+        )
+        if not committed_refs:
+            return None
+        urls = (str(ref.get("file_path") or "") for ref in committed_refs)
+        return MediaDestinationOutcome(
+            inserted_count,
+            tuple(dict.fromkeys(url for url in urls if url)),
+        )
+
+    def _public_talk_target(self) -> tuple[str, int] | None:
+        if self._meeting_type != "wt":
+            return None
+        for node in iter_nodes(self._nodes):
+            if (
+                node.get("type") == "section"
+                and node.get("meeting_source_key") == "section:wt:public_talk"
+                and node.get("id")
+            ):
+                return f"section:{node['id']}", _BIG_INDEX
+        return None
+
+    @Slot()
+    def publicTalkMediaClicked(self) -> None:
+        self._import_jwpubs([], public_talk=True)
 
     def _import_jwlplaylists(
         self,
@@ -2371,7 +2685,7 @@ class MeetingTreeController(QObject):
     def _warn_import_failed(self, name: str, error: str) -> None:
         if getattr(self, "_folder_mutation_pending", False):
             return
-        parent = self.parent()
+        parent = _dialog_parent(self.parent())
         QMessageBox.warning(
             parent,
             QCoreApplication.translate("_PlaylistEditView", "Add Media"),
@@ -2385,7 +2699,7 @@ class MeetingTreeController(QObject):
 
     @Slot()
     def addClicked(self):
-        parent = self.parent()
+        parent = _dialog_parent(self.parent())
         filter_text = (
             "Media, PDF & Publication "
             "(*.mp4 *.mkv *.mov *.avi *.webm *.mp3 *.m4a *.wav "
@@ -2485,7 +2799,7 @@ class MeetingTreeController(QObject):
 
     def _warn_folder_failed(self, message: str) -> None:
         QMessageBox.warning(
-            self.parent(), QCoreApplication.translate("MeetingSync", "Meeting folder"),
+            _dialog_parent(self.parent()), QCoreApplication.translate("MeetingSync", "Meeting folder"),
             QCoreApplication.translate("MeetingSync", "Could not update the meeting folder.") + "\n\n" + message,
         )
 
@@ -2502,7 +2816,7 @@ class MeetingTreeController(QObject):
         return False
 
     def _confirm_folder_deletion(self, folder: Path) -> bool:
-        dialog = QMessageBox(self.parent())
+        dialog = QMessageBox(_dialog_parent(self.parent()))
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.setTextFormat(Qt.TextFormat.PlainText)
         dialog.setWindowTitle(QCoreApplication.translate("MeetingSync", "Delete folder"))
@@ -2662,7 +2976,7 @@ class MeetingTreeController(QObject):
             _RESTORE_CONFIRM_SOURCE,
         )
         reply = QMessageBox.question(
-            self.parent(),
+            _dialog_parent(self.parent()),
             QCoreApplication.translate(_CANONICAL_RESTORE_CONTEXT, _RESTORE_TITLE_SOURCE),
             message,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -2800,7 +3114,9 @@ class MeetingTreeController(QObject):
                 raise RuntimeError("Meeting changed while sync was being enabled")
             self._apply_sync_record(value)
             self._folder_state = "present"
-            self._save_local_cache()
+            # Activation is already published. Until its local binding reaches
+            # disk, an offline restart cannot discover newly staged edits.
+            MeetingTreeController._persist_sync_binding(self)
             self._start_media_requests()
             self.chromeChanged.emit()
             _emit_controller_state_changed(self)
@@ -2862,7 +3178,7 @@ class MeetingTreeController(QObject):
         if current_key in self._pending_sync_saves:
             return
         reply = QMessageBox.question(
-            self.parent(),
+            _dialog_parent(self.parent()),
             QCoreApplication.translate("MeetingSync", "Meeting sync"),
             QCoreApplication.translate(
                 "MeetingSync",
@@ -2925,6 +3241,10 @@ class MeetingTreeController(QObject):
             self._sync_enabled = False
             self._sync_revision = 0
             self._sync_snapshot = ReplicaSnapshot()
+            if getattr(self, "_unstaged_sync_edits", None):
+                self._unstaged_sync_edits.discard(self._snapshot_storage_key())
+            if getattr(self, "_sync_recovery_bases", None):
+                self._sync_recovery_bases.pop(self._snapshot_storage_key(), None)
             self._detach_pending_persistence.add(tree_key)
             self._sync_transport_pending = True
             self._sync_busy_message = (
@@ -3038,7 +3358,7 @@ class MeetingTreeController(QObject):
         *,
         folder_path: str | None = None,
     ) -> bool:
-        dialog = QMessageBox(self.parent())
+        dialog = QMessageBox(_dialog_parent(self.parent()))
         dialog.setIcon(QMessageBox.Icon.Warning)
         dialog.setWindowTitle(QCoreApplication.translate("MeetingSync", "Meeting sync"))
         dialog.setText(QCoreApplication.translate("MeetingSync", "Could not update meeting sync."))
@@ -3068,7 +3388,7 @@ class MeetingTreeController(QObject):
     @Slot()
     def newSectionClicked(self):
         dlg = NameDialog(
-            parent=self.parent(),
+            parent=_dialog_parent(self.parent()),
             lang=True,
             label=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Section name:"),
             placeholder=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "E.g.: Introduction"),
@@ -3097,7 +3417,7 @@ class MeetingTreeController(QObject):
         if not parent_node or parent_node.get("type") != "section":
             return
         dlg = NameDialog(
-            parent=self.parent(),
+            parent=_dialog_parent(self.parent()),
             lang=True,
             label=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Subsection name:"),
             placeholder=QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "E.g.: Part 1"),
@@ -3341,53 +3661,203 @@ class MeetingTreeController(QObject):
             return
         if self._tree_session.remove_pending_node(item_id):
             return
-        node = self._find_node(item_id)
-        if not node:
+        result = MeetingTreeController._remove_media_ids(self, {item_id})
+        MeetingTreeController._warn_blocked_removal(self, result)
+
+    def remove_additional_media(self, scope_id: str = "root") -> MediaRemovalResult:
+        """Remove additional committed occurrences, without confirmation UI."""
+        return MeetingTreeController._remove_media_ids(self, set(select_media_ids(
+            self._nodes, scope_id, eligible=additional_meeting_media,
+        )))
+
+    @Slot(str)
+    def removeAdditionalMedia(self, scope_id: str) -> None:
+        if getattr(self, "_folder_mutation_pending", False):
             return
-        self._cancel_media_info_requests_for_item(item_id)
-        MeetingTreeController._remember_hidden_canonical_media(self, node)
-        # Official meeting media is recoverable canonical content. Its linked
-        # copy must remain available. A manual item only owns a source file when
-        # that file was imported directly by the meeting-folder workflow.
-        linked_source = node.get("linked_folder_source", "")
-        if linked_source and not node.get("meeting_generated"):
-            file_path = self._url_for_node(node)
-            if MeetingTreeController._is_direct_meeting_folder_media(
-                self,
-                item_id,
-                file_path,
-            ):
-                self._queue_linked_media_removal(node, file_path, linked_source)
-                return
-            self._linked_folder_files.pop(file_path, None)
-            self._cleanup_meeting_folder_import_for_removed_node(
-                item_id,
-                file_path,
-                source_removed=False,
+        kind, _, node_id = scope_id.partition(":")
+        node = self._find_node(node_id)
+        if kind not in {"section", "subsection"} or not node or node.get("type") != kind:
+            return
+        selected = set(select_media_ids(
+            self._nodes, scope_id, eligible=additional_meeting_media,
+        ))
+        if not selected:
+            return
+        context = (self._tree_key, self._tree_session.generation)
+        if not confirm_additional_media_removal(
+            _dialog_parent(self.parent()), display_meeting_section_title(node), len(selected),
+        ):
+            return
+        if context != (self._tree_key, self._tree_session.generation):
+            return
+        selected.intersection_update(select_media_ids(
+            self._nodes, scope_id, eligible=additional_meeting_media,
+        ))
+        result = MeetingTreeController._remove_media_ids(self, selected)
+        MeetingTreeController._warn_blocked_removal(self, result)
+
+    def _warn_blocked_removal(self, result: MediaRemovalResult) -> None:
+        if not result.blocked_ids:
+            return
+        blocked = set(result.blocked_ids)
+        titles = ", ".join(
+            str(node.get("title") or self._url_for_node(node))
+            for node in iter_nodes(self._nodes)
+            if node.get("type") == "media" and node.get("id") in blocked
+        )
+        warn_playing_media_removal(_dialog_parent(self.parent()), titles)
+
+    def _remove_media_ids(
+        self, item_ids: set[str], *, container_id: str = "",
+    ) -> MediaRemovalResult:
+        """Commit one logical edit before scheduling owned-file cleanup."""
+        if getattr(self, "_folder_mutation_pending", False):
+            return MediaRemovalResult(failed_ids=tuple(sorted(item_ids)))
+        selected = [
+            node for node in iter_nodes(self._nodes)
+            if node.get("type") == "media" and node.get("id") in item_ids
+        ]
+        active_sources = tuple(
+            QUrl(source).toLocalFile() if QUrl(source).isLocalFile() else source
+            for source in getattr(self, "_active_media_paths_provider", lambda: ())()
+            if source
+        )
+        blocked_ids = tuple(
+            str(node["id"]) for node in selected
+            if any(
+                same_local_source(self._url_for_node(node), source)
+                for source in active_sources
             )
-        self._remember_deleted_sources(node, include_media=True)
-        if self._replace_node(item_id, []):
-            self._save_and_emit_replace(item_id, [])
+        )
+        blocked = set(blocked_ids)
+        selected = [node for node in selected if str(node["id"]) not in blocked]
+        removed_ids = {str(node["id"]) for node in selected}
+        container = self._find_node(container_id) if container_id else None
+        if not selected and container is None:
+            return MediaRemovalResult(
+                blocked_ids=blocked_ids,
+                missing_ids=tuple(sorted(item_ids - blocked)),
+            )
+        previous_nodes = self._nodes
+        previous_deleted = set(self._deleted_source_keys)
+        previous_linked = dict(self._linked_folder_files)
+        previous_imports = copy.deepcopy(self._meeting_folder_imports)
+        previous_hidden = copy.deepcopy(getattr(self, "_hidden_canonical_media", {}))
+        previous_framing_pending = getattr(self, "_image_framing_save_pending", False)
+        cleanup = []
+        for node in selected:
+            item_id = str(node["id"])
+            MeetingTreeController._remember_hidden_canonical_media(self, node)
+            linked_source = node.get("linked_folder_source", "")
+            if linked_source and not node.get("meeting_generated"):
+                file_path = self._url_for_node(node)
+                if MeetingTreeController._is_direct_meeting_folder_media(self, item_id, file_path):
+                    cleanup.append((item_id, file_path, linked_source))
+                self._linked_folder_files.pop(file_path, None)
+                self._cleanup_meeting_folder_import_for_removed_node(
+                    item_id, file_path, source_removed=False,
+                )
+            self._remember_deleted_sources(node, include_media=True)
+        self._nodes = without_media(self._nodes, removed_ids)
+        if container is not None:
+            self._remember_deleted_sources(container, include_media=False)
+            surviving = self._find_node(container_id)
+            replace_tree_node(self._nodes, container_id, media_descendants(surviving))
+        saved = False
+        durability_pending = False
+        try:
+            try:
+                saved = self._save(require_staged_sync=True)
+            except _SyncRecoveryPending:
+                # A published journal operation cannot safely be rolled back.
+                # Keep its logical state for retry but report it as pending.
+                saved = True
+                durability_pending = True
+        finally:
+            if not saved:
+                self._nodes = previous_nodes
+                self._deleted_source_keys = previous_deleted
+                self._linked_folder_files = previous_linked
+                self._meeting_folder_imports = previous_imports
+                self._hidden_canonical_media = previous_hidden
+                MeetingTreeController._refresh_canonical_restore_state(self)
+                if previous_framing_pending:
+                    self._schedule_image_framing_save()
+        if not saved:
+            return MediaRemovalResult(
+                blocked_ids=blocked_ids,
+                failed_ids=tuple(str(node["id"]) for node in selected),
+            )
+        for node in selected:
+            self._cancel_media_info_requests_for_item(str(node["id"]))
+        self._emit_section_counts()
+        if getattr(getattr(self, "_sync_snapshot", None), "durability_pending", False):
+            # Leave owned files in place until the journal edit reaches durable
+            # sync storage. The normal sync retry will finish this cleanup.
+            document_id = self._sync_snapshot.document_id
+            self._deferred_media_cleanup.extend(
+                (self._tree_key, document_id, item_id, file_path, source)
+                for item_id, file_path, source in cleanup
+            )
+        else:
+            MeetingTreeController._schedule_linked_media_cleanup(self, cleanup)
+        return MediaRemovalResult(
+            removed_ids=(
+                () if durability_pending else tuple(str(node["id"]) for node in selected)
+            ),
+            blocked_ids=blocked_ids,
+            missing_ids=tuple(sorted(item_ids - removed_ids - blocked)),
+            pending_ids=(
+                tuple(str(node["id"]) for node in selected) if durability_pending else ()
+            ),
+        )
+
+    def _schedule_linked_media_cleanup(self, cleanup: list[tuple[str, str, str]]) -> None:
+        scheduled_sources = set()
+        for item_id, file_path, linked_source in cleanup:
+            source = os.path.normcase(os.path.normpath(file_path))
+            if source not in scheduled_sources:
+                scheduled_sources.add(source)
+                self._queue_linked_media_removal(item_id, file_path, linked_source)
+
+    def _release_deferred_media_cleanup(
+        self, *, published_document_id: str | None = None, detached: bool = False,
+    ) -> None:
+        """Retire owned files only after the matching deletion has a durable owner."""
+        if detached and self._sync_enabled:
+            return
+        folder = os.path.normcase(os.path.abspath(self._sync_folder)) if self._sync_folder else ""
+        retained = []
+        ready = []
+        for tree_key, document_id, item_id, file_path, source in getattr(
+            self, "_deferred_media_cleanup", [],
+        ):
+            matches = (
+                tree_key == self._tree_key
+                and folder
+                and os.path.normcase(os.path.abspath(source)) == folder
+                and (
+                    detached
+                    or (document_id is not None and document_id == published_document_id)
+                )
+            )
+            if matches:
+                ready.append((item_id, file_path, source))
+            else:
+                retained.append((tree_key, document_id, item_id, file_path, source))
+        self._deferred_media_cleanup = retained
+        MeetingTreeController._schedule_linked_media_cleanup(self, ready)
 
     def _queue_linked_media_removal(
         self,
-        node: Node,
+        item_id: str,
         file_path: str,
         linked_source: str,
     ) -> None:
-        item_id = str(node.get("id") or "")
         owner_id = self._tree_session.owner_id
         if not item_id or not owner_id:
             return
-        # The durable logical deletion is accepted before touching source bytes.
-        self._linked_folder_files.pop(file_path, None)
-        self._cleanup_meeting_folder_import_for_removed_node(
-            item_id, file_path, source_removed=False,
-        )
-        self._remember_deleted_sources(node, include_media=True)
-        if not self._replace_node(item_id, []):
-            return
-        self._save_and_emit_replace(item_id, [])
+        # Logical removal has been accepted by the local store or sync journal.
         referenced = any(
             other.get("type") == "media" and same_local_source(self._url_for_node(other), file_path)
             for other in iter_nodes(self._nodes)
@@ -3509,7 +3979,7 @@ class MeetingTreeController(QObject):
         node = self._find_node(item_id)
         if not node or node.get("type") != "media":
             return
-        dlg = NameDialog(node.get("title", ""), lang=True, parent=self.parent())
+        dlg = NameDialog(node.get("title", ""), lang=True, parent=_dialog_parent(self.parent()))
         dlg.setWindowTitle(QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Rename media"))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -3567,7 +4037,7 @@ class MeetingTreeController(QObject):
             if node.get("type") == "subsection"
             else QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Section name:")
         )
-        dlg = NameDialog(initial_title, lang=True, parent=self.parent(), label=label)
+        dlg = NameDialog(initial_title, lang=True, parent=_dialog_parent(self.parent()), label=label)
         dlg.setWindowTitle(QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Rename section"))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -3593,47 +4063,39 @@ class MeetingTreeController(QObject):
 
     @Slot(str)
     def deleteSection(self, section_id: str):
+        if getattr(self, "_folder_mutation_pending", False):
+            return
         node = self._find_node(section_id)
         if not node or node.get("type") not in ("section", "subsection"):
             return
-        has_manual_structure = any(
-            not child.get("meeting_generated") and child.get("type") != "media"
-            for child in iter_nodes(node.get("children", []))
+        scope_id = f"{node['type']}:{section_id}"
+        selected = set(select_media_ids(self._nodes, scope_id))
+        context = (self._tree_key, self._tree_session.generation)
+        choice = confirm_container_removal(
+            _dialog_parent(self.parent()), display_meeting_section_title(node),
+            subsection=node.get("type") == "subsection",
         )
-        if node.get("meeting_generated") and has_manual_structure:
-            QMessageBox.warning(
-                self.parent(),
-                QCoreApplication.translate(
-                    _PLAYLIST_EDIT_CONTEXT,
-                    _CANNOT_DELETE_OFFICIAL_SECTION_SOURCE,
-                ),
-                QCoreApplication.translate(
-                    _PLAYLIST_EDIT_CONTEXT,
-                    _MOVE_MANUAL_STRUCTURE_SOURCE,
-                ),
-            )
+        if choice is ContainerRemovalChoice.CANCEL:
             return
-        reply = QMessageBox.question(
-            self.parent(),
-            QCoreApplication.translate(_PLAYLIST_EDIT_CONTEXT, "Delete section"),
-            QCoreApplication.translate(
-                _PLAYLIST_EDIT_CONTEXT, 'Delete section "{name}"?\nItems inside will be kept.'
-            ).replace("{name}", display_meeting_section_title(node)),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        if context != (self._tree_key, self._tree_session.generation):
+            return
+        node = self._find_node(section_id)
+        if not node or node.get("type") not in ("section", "subsection"):
+            return
+        selected.intersection_update(select_media_ids(self._nodes, scope_id))
+        result = MeetingTreeController._remove_media_ids(
+            self,
+            selected if choice is ContainerRemovalChoice.DELETE_MEDIA else set(),
+            container_id=section_id,
         )
-        if reply != QMessageBox.StandardButton.Yes:
-            return
-        self._remember_deleted_sources(node, include_media=False)
-        replacement = self._media_descendants(node)
-        if self._replace_node(section_id, replacement):
-            self._save_and_emit_replace(section_id, replacement)
+        MeetingTreeController._warn_blocked_removal(self, result)
 
     @Slot(str)
     def recolorSection(self, section_id: str):
         node = self._find_node(section_id)
         if not node or node.get("type") not in ("section", "subsection"):
             return
-        dlg = HuePickerDialog(int(node.get("color_hue", 215)), parent=self.parent())
+        dlg = HuePickerDialog(int(node.get("color_hue", 215)), parent=_dialog_parent(self.parent()))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         node["color_hue"] = dlg.selected_hue()
@@ -3718,7 +4180,7 @@ class MeetingTreeController(QObject):
         mgr.prefetch_progress.connect(self._on_prefetch_progress)
         mgr.prefetch_error.connect(self._on_prefetch_error)
 
-    def _save(self) -> bool:
+    def _save(self, *, require_staged_sync: bool = False) -> bool:
         self._image_framing_save_timer.stop()
         self._image_framing_save_pending = False
         MeetingTreeController._prune_deleted_source_keys(self)
@@ -3726,10 +4188,82 @@ class MeetingTreeController(QObject):
         if not self._tree_key:
             return True
         if self._sync_enabled:
-            self._schedule_sync_manifest_save()
-        return self._save_local_cache()
+            storage_key = self._snapshot_storage_key()
+            binding_pending = storage_key in getattr(
+                self, "_sync_binding_writes", {},
+            )
+            if require_staged_sync:
+                if binding_pending:
+                    self.storageSaveFailed.emit(
+                        self._tree_key, "Meeting sync binding is still being saved",
+                    )
+                    return False
+                try:
+                    if not self._schedule_sync_manifest_save(
+                        require_staged=True, persist_recovery=False,
+                    ):
+                        log.warning("Cannot save meeting edit without a durable sync journal")
+                        self.storageSaveFailed.emit(
+                            self._tree_key, "Meeting sync journal is unavailable",
+                        )
+                        return False
+                except (MeetingSyncError, OSError) as exc:
+                    log.warning("Could not stage meeting edit: %s", exc)
+                    self.storageSaveFailed.emit(self._tree_key, str(exc))
+                    return False
+                if getattr(self._sync_snapshot, "durability_pending", False):
+                    self.storageSaveFailed.emit(
+                        self._tree_key,
+                        "Meeting sync journal durability is pending verification",
+                    )
+            else:
+                if binding_pending:
+                    # Ordinary edits have no transaction rollback. Persist the
+                    # binding and current tree before sending an edit to a
+                    # journal that a fresh offline process could not discover.
+                    self._unstaged_sync_edits.add(storage_key)
+                    try:
+                        self._binding_save_inline = True
+                        local_saved = self._save_local_cache(durable=True)
+                    except OSError as exc:
+                        self.storageSaveFailed.emit(self._tree_key, str(exc))
+                        return False
+                    finally:
+                        self._binding_save_inline = False
+                    if not local_saved:
+                        return False
+                    MeetingTreeController._stage_recovered_local_edit(self, persist=False)
+                else:
+                    self._schedule_sync_manifest_save(persist_recovery=False)
+        # Once a synced edit is staged, its journal is authoritative.
+        # A rejected local cache request cannot undo the durable edit.
+        pending_durability = bool(
+            self._sync_enabled
+            and getattr(self._sync_snapshot, "durability_pending", False)
+        )
+        try:
+            local_saved = (
+                self._save_local_cache(durable=True)
+                if pending_durability else self._save_local_cache()
+            )
+        except OSError as exc:
+            if not (self._sync_enabled and (require_staged_sync or pending_durability)):
+                raise
+            log.warning("Could not queue local snapshot for staged meeting edit: %s", exc)
+            if pending_durability:
+                self.storageSaveFailed.emit(self._tree_key, str(exc))
+                if require_staged_sync:
+                    raise _SyncRecoveryPending from exc
+            return True
+        if not local_saved and self._sync_enabled and (require_staged_sync or pending_durability):
+            log.debug("Recovery snapshot is queued while meeting sync is pending")
+            if pending_durability:
+                if require_staged_sync:
+                    raise _SyncRecoveryPending
+            return True
+        return local_saved
 
-    def _save_local_cache(self) -> bool:
+    def _save_local_cache(self, *, durable: bool = False) -> bool:
         self._local_edit_revision = getattr(self, "_local_edit_revision", 0) + 1
         MeetingTreeController._cancel_local_snapshot(self)
         if not self._tree_key:
@@ -3750,6 +4284,11 @@ class MeetingTreeController(QObject):
             "snapshot": getattr(self, "_sync_snapshot", ReplicaSnapshot()).to_dict(),
         }
         storage_key = self._snapshot_storage_key(tree_key)
+        recovery_base = getattr(self, "_sync_recovery_bases", {}).get(storage_key)
+        if recovery_base is not None:
+            linked_sync["snapshot"] = recovery_base.to_dict()
+        if storage_key in getattr(self, "_unstaged_sync_edits", set()):
+            linked_sync["staging_pending"] = True
         deletion = getattr(self, "_folder_deletion_persistence", {}).get(tree_key)
 
         def persist_snapshot() -> None:
@@ -3769,25 +4308,107 @@ class MeetingTreeController(QObject):
             if deletion is not None:
                 deletion.acknowledge()
 
-        generation = self._media_tree_runtime.snapshots.request(
-            storage_key,
-            persist_snapshot,
-        )
+        snapshots = self._media_tree_runtime.snapshots
+        try:
+            receipt = snapshots.request_critical(storage_key, persist_snapshot) if durable else None
+            generation = receipt.generation if receipt else snapshots.request(
+                storage_key, persist_snapshot,
+            )
+        except OSError:
+            # An immediate recovery write may fail while background retries
+            # remain viable. Replace any older pending body with this snapshot.
+            retry_generation = snapshots.request(storage_key, persist_snapshot)
+            self._latest_snapshot_generation = retry_generation
+            binding_writes = getattr(self, "_sync_binding_writes", {})
+            if retry_generation > 0 and storage_key in binding_writes:
+                binding_writes[storage_key] = retry_generation
+            raise
         if generation <= 0:
+            if durable:
+                raise OSError("Meeting recovery snapshot writer is unavailable")
             return False
+        self._latest_snapshot_generation = generation
+        binding_writes = getattr(self, "_sync_binding_writes", {})
+        if durable and receipt is not None and receipt.durable:
+            binding_writes.pop(storage_key, None)
+        elif storage_key in binding_writes:
+            binding_writes[storage_key] = generation
         derived_timer = getattr(self, "_derived_media_save_timer", None)
         if derived_timer is not None:
             derived_timer.stop()
         derived_patches = getattr(self, "_derived_media_patches", None)
         if derived_patches is not None:
             derived_patches.clear()
+        if durable and receipt is not None and not receipt.durable:
+            return False
         return True
 
     def _snapshot_storage_key(self, tree_key: str | None = None) -> str:
-        return f"meeting:{self._store.path}:{tree_key or self._tree_key}"
+        return meeting_snapshot_write_key(self._store.path, tree_key or self._tree_key)
+
+    def _await_inserted_snapshot(
+        self,
+        committed: Sequence[Node],
+        complete: Callable[[Sequence[Node], bool, bool], None],
+    ) -> None:
+        if self._sync_enabled and not getattr(getattr(self, "_sync_snapshot", None), "durability_pending", False):
+            complete(self._nodes, False, False)
+        elif committed and self.has_pending_snapshot_write():
+            self._external_write_receipts.append(_PendingExternalWrite(
+                self._snapshot_storage_key(),
+                self._latest_snapshot_generation,
+                frozenset(node["id"] for node in committed),
+                complete,
+                staged_for_sync=self._sync_enabled,
+            ))
+        else:
+            saved = self._store.cached_snapshot(self._tree_key)
+            complete(saved.nodes if saved is not None else (), False, False)
+
+    def _finish_external_writes(self, key: str, generation: int, *, failed: bool = False) -> None:
+        receipts = [
+            receipt for receipt in self._external_write_receipts
+            if receipt.key == key and receipt.generation <= generation
+        ]
+        if not receipts:
+            return
+        self._external_write_receipts = [
+            receipt for receipt in self._external_write_receipts if receipt not in receipts
+        ]
+        saved = self._store.cached_snapshot(self._tree_key)
+        saved_nodes = saved.nodes if saved is not None else ()
+        persisted_ids = {node["id"] for node in iter_nodes(saved_nodes)}
+        if failed:
+            rejected_ids = {
+                node_id for receipt in receipts if not receipt.staged_for_sync
+                for node_id in receipt.node_ids if node_id not in persisted_ids
+            }
+            if rejected_ids:
+                self._media_tree_runtime.snapshots.discard_failed(key, generation)
+                for node_id in rejected_ids:
+                    self._replace_node(node_id, [])
+                self._emit_section_counts()
+                if (
+                    saved is None or self._nodes != saved_nodes
+                    or self._deleted_source_keys != saved.deleted_source_keys
+                    or self._tree_key in self._detach_pending_persistence
+                    or self._tree_key in self._folder_deletion_persistence
+                ):
+                    # Requeue unrelated edits and pending binding changes.
+                    self._save_local_cache()
+        for receipt in receipts:
+            rejected = failed and bool(receipt.node_ids - persisted_ids)
+            receipt.complete(saved_nodes, rejected, failed and receipt.staged_for_sync)
 
     @Slot(str, int)
     def _on_snapshot_write_completed(self, key: str, _generation: int) -> None:
+        binding_writes = getattr(self, "_sync_binding_writes", {})
+        if key in binding_writes and _generation >= binding_writes[key] > 0:
+            binding_writes.pop(key)
+            if key == self._snapshot_storage_key() and not getattr(
+                self, "_binding_save_inline", False,
+            ):
+                MeetingTreeController._stage_recovered_local_edit(self)
         pending_deletions = getattr(self, "_folder_deletion_persistence", {})
         for tree_key in tuple(pending_deletions):
             if key == self._snapshot_storage_key(tree_key):
@@ -3799,9 +4420,12 @@ class MeetingTreeController(QObject):
             if key == self._snapshot_storage_key(tree_key):
                 pending_detach.remove(tree_key)
                 if tree_key == self._tree_key and not self._sync_enabled:
+                    MeetingTreeController._release_deferred_media_cleanup(self, detached=True)
                     self._request_sync_refresh()
         if key == self._snapshot_storage_key():
             self.storageSaved.emit(self._tree_key)
+            if getattr(self, "_external_write_receipts", None):
+                self._finish_external_writes(key, _generation)
 
     @Slot(str, int, str)
     def _on_snapshot_write_failed(
@@ -3811,6 +4435,8 @@ class MeetingTreeController(QObject):
         message: str,
     ) -> None:
         if key == self._snapshot_storage_key():
+            if getattr(self, "_external_write_receipts", None):
+                self._finish_external_writes(key, _generation, failed=True)
             self.storageSaveFailed.emit(self._tree_key, message)
 
     def _current_overview(self) -> MeetingTreeOverview | None:
@@ -3822,17 +4448,19 @@ class MeetingTreeController(QObject):
             cover_bytes=self._overview.cover_bytes,
         )
 
-    def _schedule_sync_manifest_save(self, *, delay_ms: int = _SYNC_SAVE_DEBOUNCE_MS) -> None:
+    def _schedule_sync_manifest_save(
+        self, *, delay_ms: int = _SYNC_SAVE_DEBOUNCE_MS,
+        require_staged: bool = False,
+        persist_recovery: bool = True,
+    ) -> bool:
         if not self._sync_identity or not self._sync_folder:
-            return
+            return False
         cancel_refresh = getattr(self, "_cancel_sync_refresh", None)
-        if callable(cancel_refresh):
-            cancel_refresh()
         folder = Path(self._sync_folder)
         key = os.path.normcase(os.path.abspath(folder))
         now = time.monotonic()
         previous = self._pending_sync_saves.get(key)
-        self._pending_sync_saves[key] = _PendingSyncSave(
+        request = _PendingSyncSave(
             folder=folder,
             identity=self._sync_identity,
             nodes=clone_nodes(self._nodes),
@@ -3852,23 +4480,59 @@ class MeetingTreeController(QObject):
             first_attempt_at=previous.first_attempt_at if previous else None,
             retry_index=previous.retry_index if previous else 0,
         )
-        request = self._pending_sync_saves[key]
         service = getattr(self, "_sync_service", None)
+        staged_successfully = False
         if isinstance(service, MeetingLinkedFolderSync):
-            staged = service.save_tree(
-                request.folder, request.identity, nodes=request.nodes,
-                deleted_source_keys=request.deleted_source_keys,
-                linked_folder_files=request.linked_folder_files,
-                meeting_folder_imports=request.meeting_folder_imports,
-                canonical_reset_generation=request.canonical_reset_generation,
-                hidden_canonical_media=request.hidden_canonical_media,
-                base_snapshot=request.snapshot, stage_only=True,
-            )
+            recovery_base = request.snapshot
+            try:
+                staged = service.save_tree(
+                    request.folder, request.identity, nodes=request.nodes,
+                    deleted_source_keys=request.deleted_source_keys,
+                    linked_folder_files=request.linked_folder_files,
+                    meeting_folder_imports=request.meeting_folder_imports,
+                    canonical_reset_generation=request.canonical_reset_generation,
+                    hidden_canonical_media=request.hidden_canonical_media,
+                    base_snapshot=request.snapshot, stage_only=True,
+                )
+            except (MeetingSyncError, OSError):
+                if not require_staged:
+                    self._pending_sync_saves[key] = request
+                    if callable(cancel_refresh):
+                        cancel_refresh()
+                    self._arm_sync_save_timer()
+                    self.syncStateChanged.emit()
+                raise
             request.snapshot = staged.snapshot
             request.nodes = clone_nodes(staged.nodes)
             self._sync_snapshot = staged.snapshot
+            staged_successfully = True
+            if staged.snapshot.durability_pending:
+                # The operation may not exist after restart. Keep the desired
+                # tree against a confirmed causal base until replay is safe.
+                storage_key = self._snapshot_storage_key()
+                edits = getattr(self, "_unstaged_sync_edits", None)
+                if edits is None:
+                    edits = self._unstaged_sync_edits = set()
+                edits.add(storage_key)
+                bases = getattr(self, "_sync_recovery_bases", None)
+                if bases is None:
+                    bases = self._sync_recovery_bases = {}
+                if isinstance(recovery_base, ReplicaSnapshot):
+                    bases.setdefault(storage_key, recovery_base)
+                if persist_recovery:
+                    try:
+                        self._save_local_cache(durable=True)
+                    except OSError as exc:
+                        log.warning("Could not persist uncertain meeting sync edit: %s", exc)
+                        self.storageSaveFailed.emit(self._tree_key, str(exc))
+        if require_staged and not staged_successfully:
+            return False
+        self._pending_sync_saves[key] = request
+        if callable(cancel_refresh):
+            cancel_refresh()
         self._arm_sync_save_timer()
         self.syncStateChanged.emit()
+        return staged_successfully
 
     def _arm_sync_save_timer(self) -> None:
         if self._sync_save_inflight is not None:
@@ -3994,7 +4658,15 @@ class MeetingTreeController(QObject):
                     self,
                     pending_framing,
                 )
+                if not transport_pending and getattr(self, "_unstaged_sync_edits", None):
+                    self._unstaged_sync_edits.discard(self._snapshot_storage_key())
+                if not transport_pending and getattr(self, "_sync_recovery_bases", None):
+                    self._sync_recovery_bases.pop(self._snapshot_storage_key(), None)
                 self._save_local_cache()
+                if not transport_pending:
+                    MeetingTreeController._release_deferred_media_cleanup(
+                        self, published_document_id=saved_record.snapshot.document_id,
+                    )
             elif key == current_key:
                 self._sync_revision = saved_record.revision
         elif isinstance(error, MeetingSyncInactive):
@@ -4002,6 +4674,14 @@ class MeetingTreeController(QObject):
             self._request_sync_refresh()
         elif not is_latest:
             request.next_attempt_at = now
+        elif isinstance(error, MeetingSyncPending):
+            request.next_attempt_at = now + 2.0
+            if (
+                self._sync_enabled
+                and key == os.path.normcase(os.path.abspath(self._sync_folder))
+                and self._sync_identity == request.identity
+            ):
+                MeetingTreeController._mark_sync_transport_pending(self)
         elif isinstance(error, ManifestWriteError):
             elapsed = now - (request.first_attempt_at or now)
             if error.retryable and elapsed < _SYNC_SAVE_RETRY_BUDGET_SECONDS:
@@ -4096,6 +4776,7 @@ class MeetingTreeController(QObject):
             root
             for root in (
                 os.fspath(self._runtime_paths.cache_dir),
+                os.fspath(self._runtime_paths.publication_assets_dir),
                 os.fspath(self._profile_paths.images_dir),
                 os.fspath(self._profile_paths.embedded_dir),
                 os.fspath(self._meeting_thumbnail_store.root),
@@ -4114,8 +4795,10 @@ class MeetingTreeController(QObject):
         *,
         signal_name: str = "media",
         on_completed: Callable[[list[Node] | None], None] | None = None,
+        is_current: Callable[[], bool] | None = None,
+        report_duplicates: bool = True,
     ) -> bool:
-        if getattr(self, "_folder_mutation_pending", False):
+        if (is_current is not None and not is_current()) or getattr(self, "_folder_mutation_pending", False):
             if on_completed is not None:
                 on_completed(None)
             return False
@@ -4129,7 +4812,8 @@ class MeetingTreeController(QObject):
             self._media_identity_records(),
             nodes,
         )
-        MeetingTreeController._emit_duplicate_media_nodes(self, duplicates)
+        if report_duplicates:
+            MeetingTreeController._emit_duplicate_media_nodes(self, duplicates)
         if not nodes:
             if on_completed is not None:
                 on_completed([])
@@ -4142,6 +4826,8 @@ class MeetingTreeController(QObject):
                 nodes,
                 signal_name=signal_name,
                 on_completed=on_completed,
+                is_current=is_current,
+                report_duplicates=report_duplicates,
             )
         committed = self._commit_inserted_nodes(
             list_id,
@@ -4161,6 +4847,8 @@ class MeetingTreeController(QObject):
         *,
         signal_name: str,
         on_completed: Callable[[list[Node] | None], None] | None = None,
+        is_current: Callable[[], bool] | None = None,
+        report_duplicates: bool = True,
     ) -> bool:
         owner_id = self._tree_session.owner_id
         sync_folder = self._sync_folder
@@ -4173,6 +4861,7 @@ class MeetingTreeController(QObject):
             return False
         operation_id = f"meeting-copy:{uuid.uuid4().hex}"
         pending_nodes = clone_nodes(nodes)
+        prepared_result: list[_PreparedMeetingNodes] = []
         stage = QCoreApplication.translate("MediaDestinationDialog", "Preparing media")
         self._tree_session.add_pending(
             operation_id,
@@ -4199,11 +4888,13 @@ class MeetingTreeController(QObject):
             if cancellation.is_set():
                 self._sync_service.rollback_materialized_files(Path(sync_folder), created_files)
                 raise MediaOperationCancelled("Meeting media copy cancelled")
-            return _PreparedMeetingNodes(
+            value = _PreparedMeetingNodes(
                 prepared,
                 linked_files,
                 tuple(created_files),
             )
+            prepared_result.append(value)
+            return value
 
         def commit(value: object) -> None:
             if not isinstance(value, _PreparedMeetingNodes):
@@ -4212,6 +4903,7 @@ class MeetingTreeController(QObject):
                 self._tree_key != tree_key
                 or self._sync_folder != sync_folder
                 or self._tree_session.generation != session_generation
+                or (is_current is not None and not is_current())
             ):
                 discard(value)
                 return
@@ -4220,7 +4912,8 @@ class MeetingTreeController(QObject):
                 # shared bytes until this separate local insertion is durable.
                 self._queue_detached_meeting_nodes(
                     list_id, insert_index, value.nodes, Path(sync_folder),
-                    signal_name=signal_name, on_completed=on_completed,
+                    signal_name=signal_name, on_completed=on_completed, is_current=is_current,
+                    report_duplicates=report_duplicates,
                 )
                 self._tree_session.remove_pending(operation_id)
                 return
@@ -4228,7 +4921,8 @@ class MeetingTreeController(QObject):
                 self._tree_session.remove_pending(operation_id)
                 self._insert_nodes(
                     list_id, insert_index, pending_nodes,
-                    signal_name=signal_name, on_completed=on_completed,
+                    signal_name=signal_name, on_completed=on_completed, is_current=is_current,
+                    report_duplicates=report_duplicates,
                 )
                 return
             suppressions = ResourceSuppressions(self._sync_snapshot.entities)
@@ -4243,7 +4937,8 @@ class MeetingTreeController(QObject):
                 _media_identity_records_for_nodes(self._nodes),
                 value.nodes,
             )
-            MeetingTreeController._emit_duplicate_media_nodes(self, duplicates)
+            if report_duplicates:
+                MeetingTreeController._emit_duplicate_media_nodes(self, duplicates)
             accepted_node_ids = {
                 str(node.get("id") or "")
                 for node in iter_nodes(accepted_nodes)
@@ -4265,21 +4960,30 @@ class MeetingTreeController(QObject):
                 ):
                     self._linked_folder_files = previous_linked_files
                     raise RuntimeError("Meeting insertion target is no longer available")
+            prepared_result.clear()
+            self._tree_session.remove_pending(operation_id)
             if on_completed is not None:
                 on_completed(accepted_nodes)
-            self._tree_session.remove_pending(operation_id)
 
         def discard(value: object | None) -> None:
+            if value is None and prepared_result:
+                value = prepared_result.pop()
+            else:
+                prepared_result.clear()
             self._tree_session.remove_pending(operation_id)
             if on_completed is not None:
                 on_completed(None)
             if not isinstance(value, _PreparedMeetingNodes):
                 return
-            self._media_tree_runtime.snapshots.request(
+            def rollback() -> None:
+                self._sync_service.rollback_materialized_files(Path(sync_folder), value.created_files)
+
+            if not self._media_tree_runtime.snapshots.request(
                 f"meeting-copy-rollback:{uuid.uuid4().hex}",
-                lambda: self._sync_service.rollback_materialized_files(Path(sync_folder), value.created_files),
+                rollback,
                 conflict_key=child_folder_resource_claim(sync_folder),
-            )
+            ):
+                rollback()
 
         submitted = self._media_tree_runtime.operations.submit(
             MediaOperationSpec(
@@ -4292,7 +4996,8 @@ class MeetingTreeController(QObject):
                 commit=commit,
                 priority=100,
                 initial_stage=stage,
-                retryable=True,
+                retryable=on_completed is None,
+                failed=(lambda *_args: discard(None)) if on_completed is not None else None,
                 discarded=discard,
                 cancelled=lambda: discard(None),
             )
@@ -4312,6 +5017,8 @@ class MeetingTreeController(QObject):
         *,
         signal_name: str,
         on_completed: Callable[[list[Node] | None], None] | None,
+        is_current: Callable[[], bool] | None = None,
+        report_duplicates: bool = True,
     ) -> bool:
         """Finish a prepared insertion locally when activation disappeared."""
         operation_id = f"meeting-local-copy:{uuid.uuid4().hex}"
@@ -4337,7 +5044,11 @@ class MeetingTreeController(QObject):
         def commit(value: object) -> None:
             if not isinstance(value, list):
                 raise TypeError("Meeting local insertion returned an invalid result")
-            if self._tree_key != tree_key or self._tree_session.generation != generation:
+            if (
+                self._tree_key != tree_key
+                or self._tree_session.generation != generation
+                or (is_current is not None and not is_current())
+            ):
                 discard()
                 return
             self._tree_session.remove_pending(operation_id)
@@ -4345,6 +5056,7 @@ class MeetingTreeController(QObject):
                 self._detach_pending_persistence.add(tree_key)
             self._insert_nodes(
                 list_id, insert_index, value, signal_name=signal_name, on_completed=on_completed,
+                is_current=is_current, report_duplicates=report_duplicates,
             )
             if not self._sync_enabled:
                 # Duplicate-only and rejected insertions also release the barrier.
@@ -4360,7 +5072,8 @@ class MeetingTreeController(QObject):
                 runner=run,
                 commit=commit,
                 priority=100,
-                retryable=True,
+                retryable=on_completed is None,
+                failed=(lambda *_args: discard()) if on_completed is not None else None,
                 discarded=discard,
                 cancelled=discard,
             )
@@ -4382,9 +5095,30 @@ class MeetingTreeController(QObject):
         if target_children is None:
             return False
         index = max(0, min(insert_index, len(target_children)))
+        previous_children = list(target_children)
+        previous_framing_pending = getattr(self, "_image_framing_save_pending", False)
         for offset, node in enumerate(nodes):
             target_children.insert(index + offset, node)
-        saved = self._save()
+        saved = False
+        try:
+            # Prepared inserts can be rolled back (and their copied files
+            # removed). Stage their intent before considering the edit accepted.
+            if getattr(self, "_sync_enabled", False):
+                try:
+                    saved = self._save(require_staged_sync=True)
+                except _SyncRecoveryPending:
+                    # Copied bytes must remain available while an uncertain
+                    # journal publication is reconciled.
+                    saved = True
+            else:
+                saved = self._save()
+        finally:
+            if not saved:
+                target_children[:] = previous_children
+                if previous_framing_pending:
+                    self._schedule_image_framing_save()
+        if not saved:
+            return False
         self._start_media_requests(nodes)
         self._emit_section_counts()
         return saved
@@ -4414,9 +5148,6 @@ class MeetingTreeController(QObject):
 
     def _replace_node(self, node_id: str, replacement: list[Node]) -> bool:
         return replace_tree_node(self._nodes, node_id, replacement)
-
-    def _media_descendants(self, node: Node) -> list[Node]:
-        return media_descendants(node)
 
     def _save_and_emit_replace(self, node_id: str, replacement: list[Node]) -> None:
         self._save()
@@ -4743,6 +5474,15 @@ class MeetingTreeController(QObject):
 
     def _canonical_media_recovery_key(self, node: Node) -> tuple[str, str]:
         source = self._url_for_node(node)
+        ref = node.get("media_ref") or {}
+        publication = ref.get("publication_source") or {}
+        if publication:
+            return (
+                ":".join(str(publication.get(field) or "") for field in (
+                    "pub", "language", "issue", "checksum",
+                )),
+                source,
+            )
         source_key = str(node.get("meeting_source_key") or node.get("id") or "")
         if source and not source.startswith(NON_FILE_URL_PREFIXES):
             for parent in Path(source).parents:
@@ -5039,6 +5779,10 @@ class MeetingTreeController(QObject):
             if node.get("type") != "media":
                 continue
             url = self._url_for_node(node)
+            if url and not MediaCacheManager.is_remote(url):
+                if os.path.normcase(os.path.abspath(url)) == removed:
+                    self._tree_session.request_source(url)
+                continue
             if not MediaCacheManager.is_remote(url):
                 continue
             cached_path = cached_path_for(

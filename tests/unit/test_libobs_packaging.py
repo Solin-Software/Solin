@@ -1,16 +1,26 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import io
+import hashlib
 import json
 import os
 import plistlib
 import shutil
+import stat
 import subprocess
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from PIL import Image
 
+from scripts import build_media_playback as builder
 from scripts import package_libobs_runtime as packaging
 from solin.core.scenes.ipc_protocol import SceneIpcEnvelope, encode_envelope, read_envelope
 
@@ -52,6 +62,8 @@ def test_smoke_png_checksums_and_decoded_pixels_are_valid():
         {"state": 2},
         {"state": 7},
         {"slot": 1},
+        {"source_id": "unrelated"},
+        {"source_id": None},
         {"path": "other.wav"},
         {"error_code": "media_open_failed"},
         {"duration_ms": True},
@@ -60,17 +72,20 @@ def test_smoke_png_checksums_and_decoded_pixels_are_valid():
     ],
 )
 def test_decode_confirmation_rejects_placeholders_errors_or_unrelated_media(changes):
+    source_id = uuid4().hex
     state = {
+        "source_id": source_id,
         "state": 1,
         "position_ms": 250,
         "duration_ms": 2000,
         "path": "smoke.wav",
         "slot": 0,
         "error_code": "",
+        "audio_silent": True,
     }
     response = SceneIpcEnvelope(
         message_type="media_playback_state",
-        request_id="event-media",
+        request_id="open_media",
         session_id="smoke",
         process_generation="smoke",
         sequence=0,
@@ -78,14 +93,47 @@ def test_decode_confirmation_rejects_placeholders_errors_or_unrelated_media(chan
         deadline_monotonic_ms=0,
         payload=state,
     )
-    assert packaging._decoded_media_event(response, "smoke.wav")
-    state.update(changes)
-    assert not packaging._decoded_media_event(response, "smoke.wav")
+    request = replace(
+        response, message_type="open_media", sequence=1,
+        payload={"path": "smoke.wav", "source_id": source_id},
+    )
+    assert packaging._decoded_media_event(response, request)
+    assert not packaging._decoded_media_event(replace(response, payload=state | changes), request)
 
 
 def _touch(path: Path, value: bytes = b"fixture") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(value)
+
+
+@pytest.mark.parametrize("missing", ["macos_camera.dylib", "macos_surfaces.dylib"])
+@pytest.mark.parametrize("content", [None, b""])
+@pytest.mark.parametrize("location", ["source", "application"])
+def test_macos_binding_inventory_rejects_missing_or_empty_helpers(tmp_path, missing, content, location):
+    package, application = tmp_path / "installed", tmp_path / "application"
+    for name in ("macos_camera.dylib", "macos_surfaces.dylib"):
+        paths = {"source": package / "native" / name,
+                 "application": application / "pylibobs/native" / name}
+        for key, path in paths.items():
+            if name != missing or key != location:
+                _touch(path)
+            elif content is not None:
+                _touch(path, content)
+    with pytest.raises(packaging.LibobsPackagingError, match=missing):
+        packaging.validate_binding_helpers(package, application)
+
+
+def test_macos_binding_inventory_requires_helpers_in_the_installed_wheel(tmp_path):
+    with pytest.raises(packaging.LibobsPackagingError, match="installed pylibobs wheel"):
+        packaging.validate_binding_helpers(tmp_path / "installed", tmp_path / "application")
+
+
+def test_macos_binding_inventory_accepts_the_complete_package_relative_layout(tmp_path):
+    package, application = tmp_path / "installed", tmp_path / "application"
+    for name in ("macos_camera.dylib", "macos_surfaces.dylib"):
+        _touch(package / "native" / name)
+        _touch(application / "pylibobs/native" / name)
+    packaging.validate_binding_helpers(package, application)
 
 
 def _framework(root: Path, name: str = "libobs") -> Path:
@@ -125,26 +173,191 @@ def _runtime(package: Path, target: str) -> Path:
     root = package / "_libs" / target / "x86_64"
     names = {
         "windows": ("obs.dll", "libobs-d3d11.dll", "obs-ffmpeg-mux.exe"),
-        "linux": ("libobs.so.0", "libobs-opengl.so", "obs-ffmpeg-mux"),
+        "linux": ("libobs.so.30", "libobs-opengl.so", "obs-ffmpeg-mux"),
         "macos": (
             "Frameworks/libobs.framework/Versions/A/libobs",
             "Frameworks/libobs-opengl.dylib",
             "obs-ffmpeg-mux",
         ),
     }
-    suffix = {"windows": ".dll", "linux": ".so", "macos": ".dylib"}[target]
     for name in names[target]:
         _touch(root / name)
     _touch(root / packaging.media_extract_name(target))
     if target == "macos":
         _framework(root)
-    for name in ("obs-ffmpeg", "image-source", "obs-transitions"):
-        _touch(root / "obs-plugins" / f"{name}{suffix}")
+        audio = packaging.module_binary_path(root, target, packaging.MACOS_RECORDING_AUDIO_MODULE)
+        _touch(audio)
+        (root / packaging.MACOS_RECORDING_AUDIO_MANIFEST).write_text(json.dumps({
+            "schema": 1, "source_id": packaging.MACOS_RECORDING_AUDIO_SOURCE_ID,
+            "obs_version": packaging.obs_sources.OBS_VERSION,
+            "source_sha256": packaging.obs_sources.SOURCE_SHA256,
+            "local_inputs_sha256": packaging.recording_audio_inputs_sha256(),
+            "plugin": {"path": audio.relative_to(root).as_posix(),
+                       "sha256": hashlib.sha256(audio.read_bytes()).hexdigest()},
+        }))
+    for name in ("obs-ffmpeg", "image-source", "obs-transitions", "solin-media-source"):
+        _touch(root / ({"windows": f"core/{name}/{name}.dll", "linux": f"obs-modules/core/{name}.so", "macos": f"obs-plugins/{name}.dylib"}[target]))
     if target == "windows":
-        _touch(root / "obs-plugins" / "win-wasapi.dll")
+        _touch(root / "core/win-wasapi/win-wasapi.dll")
+        _touch(root / "data/solin-obs-runtime/COPYING")
+        (root / "obs-runtime-manifest.json").write_text(json.dumps({
+            "schema": 1, "obs_version": packaging.obs_sources.OBS_VERSION,
+            "source_sha256": packaging.obs_sources.SOURCE_SHA256,
+            "patches": packaging.obs_sources.patch_receipts(packaging._OBS_RUNTIME_PATCHES),
+            "library": {"path": "obs.dll", "sha256": hashlib.sha256((root / "obs.dll").read_bytes()).hexdigest()},
+        }))
     _touch(root / "data/libobs/default.effect")
-    _touch(root / "data/obs-plugins/obs-ffmpeg/locale/en-US.ini")
+    _touch(root / {"windows": "core/obs-ffmpeg/data/locale/en-US.ini", "linux": "data/obs-modules/core/obs-ffmpeg/locale/en-US.ini", "macos": "data/obs-plugins/obs-ffmpeg/locale/en-US.ini"}[target])
+    plugin = root / {"windows": "core/solin-media-source/solin-media-source.dll", "linux": "obs-modules/core/solin-media-source.so", "macos": "obs-plugins/solin-media-source.dylib"}[target]
+    (root / "media-playback-manifest.json").write_text(json.dumps({
+        "schema": 1, "source_id": "solin_media_source",
+        "obs_version": packaging.obs_sources.OBS_VERSION,
+        "source_sha256": packaging.obs_sources.SOURCE_SHA256,
+        "patches": packaging.obs_sources.patch_receipts(packaging._MEDIA_PLAYBACK_PATCHES),
+        "plugin": {"path": plugin.relative_to(root).as_posix(),
+                   "sha256": hashlib.sha256(plugin.read_bytes()).hexdigest()},
+    }))
     return root
+
+
+def test_macos_runtime_rejects_recording_module_changed_after_qualification(tmp_path):
+    root = _runtime(tmp_path, "macos")
+    packaging.validate_runtime(root, "macos")
+    audio = packaging.module_binary_path(root, "macos", packaging.MACOS_RECORDING_AUDIO_MODULE)
+    audio.write_bytes(b"different build")
+
+    with pytest.raises(packaging.LibobsPackagingError, match="macOS recording audio"):
+        packaging.validate_runtime(root, "macos")
+
+
+def test_macos_runtime_rejects_recording_receipt_without_local_inputs(tmp_path):
+    root = _runtime(tmp_path, "macos")
+    manifest = root / packaging.MACOS_RECORDING_AUDIO_MANIFEST
+    receipt = json.loads(manifest.read_text())
+    del receipt["local_inputs_sha256"]
+    manifest.write_text(json.dumps(receipt))
+
+    with pytest.raises(packaging.LibobsPackagingError, match="macOS recording audio"):
+        packaging.validate_runtime(root, "macos")
+
+
+def test_runtime_accepts_recording_receipt_with_unrelated_checkout_files(tmp_path, monkeypatch):
+    native = tmp_path / "native"
+    (native / "media_playback").mkdir(parents=True)
+    shutil.copy2(packaging.MEDIA_PLAYBACK_SOURCE_DIRECTORY / "CMakeLists.txt", native / "media_playback")
+    shutil.copytree(packaging._NATIVE_SOURCE_ROOT / "macos_recording_audio", native / "macos_recording_audio")
+    monkeypatch.setattr(packaging, "_NATIVE_SOURCE_ROOT", native)
+    root = _runtime(tmp_path, "macos")
+
+    for name in (".DS_Store", "module.m.orig", "local_probe.m", "nested/generated.h"):
+        _touch(native / "macos_recording_audio" / name, b"local metadata")
+
+    packaging.validate_runtime(root, "macos")
+
+
+@pytest.mark.parametrize("change", ["parent_recipe", "module_recipe", "header", "add", "remove", "rename"])
+def test_macos_runtime_rejects_stale_recording_build_inputs(tmp_path, monkeypatch, change):
+    native = tmp_path / "native"
+    parent_recipe = native / "media_playback/CMakeLists.txt"
+    module_recipe = native / "macos_recording_audio/CMakeLists.txt"
+    header = module_recipe.parent / "backend/detail/capture.h"
+    inputs = module_recipe.with_name("build-inputs.txt")
+    for path in (parent_recipe, module_recipe, header):
+        _touch(path, b"original")
+    inputs.write_text("solin-recording-audio backend/detail/capture.h\n")
+    monkeypatch.setattr(packaging, "_NATIVE_SOURCE_ROOT", native)
+    root = _runtime(tmp_path, "macos")
+    packaging.validate_runtime(root, "macos")
+
+    edited = {"parent_recipe": parent_recipe, "module_recipe": module_recipe, "header": header}
+    if change in edited:
+        edited[change].write_bytes(b"modified")
+    elif change == "add":
+        (header.parent / "capture.m").write_bytes(b"new source")
+        inputs.write_text(
+            "solin-recording-audio backend/detail/capture.h\n"
+            "solin-recording-audio backend/detail/capture.m\n"
+        )
+    elif change == "remove":
+        header.unlink()
+    else:
+        header.rename(header.with_name("renamed.h"))
+        inputs.write_text("solin-recording-audio backend/detail/renamed.h\n")
+
+    with pytest.raises(packaging.LibobsPackagingError, match="macOS recording audio"):
+        packaging.validate_runtime(root, "macos")
+
+
+def test_recording_input_digest_is_independent_of_checkout_path_and_creation_order(tmp_path):
+    files = {
+        "media_playback/CMakeLists.txt": b"parent recipe",
+        "macos_recording_audio/CMakeLists.txt": b"target recipe",
+        "macos_recording_audio/build-inputs.txt": (
+            b"solin-recording-audio backend/capture.m\nsolin-recording-audio backend/capture.h\n"
+        ),
+        "macos_recording_audio/backend/capture.m": b"source",
+        "macos_recording_audio/backend/capture.h": b"header",
+    }
+    first, second = tmp_path / "first", tmp_path / "second"
+    for name, contents in files.items():
+        _touch(first / name, contents)
+    for name, contents in reversed(files.items()):
+        _touch(second / name, contents)
+    assert packaging.recording_audio_inputs_sha256(first) == packaging.recording_audio_inputs_sha256(second)
+
+
+@pytest.mark.parametrize("failure", [
+    "corrupt_json", "wrong_source", "escaping_path", "changed_binary", "missing_patches", "stale_patch",
+])
+def test_playback_receipt_rejects_unqualified_modules_before_staging(tmp_path, failure):
+    package = tmp_path / "installed"
+    root = _runtime(package, "windows")
+    manifest = root / "media-playback-manifest.json"
+    receipt = json.loads(manifest.read_text())
+    if failure == "corrupt_json":
+        manifest.write_text("{")
+    elif failure == "changed_binary":
+        (root / "core/solin-media-source/solin-media-source.dll").write_bytes(b"different build")
+    else:
+        if failure == "wrong_source":
+            receipt["source_id"] = "ffmpeg_source"
+        elif failure == "missing_patches":
+            receipt.pop("patches")
+        elif failure == "stale_patch":
+            receipt["patches"][0]["sha256"] = "0" * 64
+        else:
+            receipt["plugin"]["path"] = "../solin-media-source.dll"
+        manifest.write_text(json.dumps(receipt))
+    with pytest.raises(packaging.LibobsPackagingError, match="playback"):
+        packaging.validate_runtime(root, "windows")
+
+
+@pytest.mark.parametrize("failure", [
+    "corrupt_json", "wrong_version", "wrong_source", "escaping_path", "changed_binary",
+    "missing_patches", "stale_patch",
+])
+def test_core_receipt_rejects_unqualified_windows_runtime(tmp_path, failure):
+    root = _runtime(tmp_path / "installed", "windows")
+    manifest = root / "obs-runtime-manifest.json"
+    receipt = json.loads(manifest.read_text())
+    if failure == "corrupt_json":
+        manifest.write_text("{")
+    elif failure == "changed_binary":
+        (root / "obs.dll").write_bytes(b"different build")
+    else:
+        if failure == "wrong_version":
+            receipt["obs_version"] = "0.0.0"
+        elif failure == "wrong_source":
+            receipt["source_sha256"] = "0" * 64
+        elif failure == "missing_patches":
+            receipt.pop("patches")
+        elif failure == "stale_patch":
+            receipt["patches"][-1]["sha256"] = "0" * 64
+        else:
+            receipt["library"]["path"] = "../obs.dll"
+        manifest.write_text(json.dumps(receipt))
+    with pytest.raises(packaging.LibobsPackagingError, match="core"):
+        packaging.validate_runtime(root, "windows")
 
 
 @pytest.mark.parametrize("missing", [
@@ -479,6 +692,279 @@ def test_staging_replaces_old_plugins_and_never_keeps_stale_runtime_files(tmp_pa
     assert not (destination / "old-plugin.dll").exists()
 
 
+def _playback_candidate(root):
+    binary = root / "candidate.dll"
+    sources = root / "sources"
+    _touch(binary, b"new qualified module")
+    _touch(sources / "plugins/obs-ffmpeg/data/locale/en-US.ini", b"new locale")
+    _touch(sources / "COPYING", b"new license")
+    return binary, sources
+
+
+def test_staging_reads_a_prepared_runtime_without_opening_it_for_write(tmp_path, monkeypatch):
+    package, app = tmp_path / "installed", tmp_path / "application"
+    source = _runtime(package, "windows")
+    notice = tmp_path / "LICENSE"
+    _touch(notice)
+    app.mkdir()
+    path_open = Path.open
+
+    def open_readonly(path, mode="r", *args, **kwargs):
+        if path.is_relative_to(source.parent) and any(flag in mode for flag in "wax+"):
+            raise PermissionError(f"Read-only runtime volume: {path}")
+        return path_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_readonly)
+    packaged = packaging.stage_runtime(
+        package_dir=package, application_dir=app, target_platform="windows",
+        architecture="x86_64", license_files=[notice],
+    )
+    packaging.validate_runtime(packaged, "windows")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="models Linux NFS flock semantics")
+def test_module_staging_publication_and_recovery_with_nfs_locking(tmp_path, monkeypatch):
+    import errno
+    import fcntl
+
+    flock = fcntl.flock
+
+    def nfs_flock(descriptor, operation):
+        access = fcntl.fcntl(descriptor, fcntl.F_GETFL) & os.O_ACCMODE
+        if operation & fcntl.LOCK_EX and access == os.O_RDONLY:
+            raise OSError(errno.EBADF, "NFS requires a writable descriptor for an exclusive lock")
+        flock(descriptor, operation)
+
+    monkeypatch.setattr(fcntl, "flock", nfs_flock)
+    monkeypatch.setattr(builder, "verify_module", lambda *_: None)
+    monkeypatch.setattr(packaging, "_relocate_linux", lambda _root, **_kwargs: None)
+    package, app = tmp_path / "installed", tmp_path / "application"
+    runtime = _runtime(package, "linux")
+    binary, sources = _playback_candidate(tmp_path)
+    notice = tmp_path / "LICENSE"
+    _touch(notice)
+    app.mkdir()
+    packaged = packaging.stage_runtime(
+        package_dir=package, application_dir=app, target_platform="linux",
+        architecture="x86_64", license_files=[notice],
+    )
+    packaging.validate_runtime(packaged, "linux")
+
+    patches = packaging.obs_sources.patch_receipts(packaging._MEDIA_PLAYBACK_PATCHES)
+    installed = builder.install_module(binary, sources, runtime, "linux", applied_patches=patches)
+    assert installed.read_bytes() == binary.read_bytes()
+    manifest = runtime / packaging.MEDIA_PLAYBACK_MANIFEST
+    previous = manifest.read_bytes()
+    journal = packaging._module_journal(runtime, packaging.MEDIA_PLAYBACK_MODULE)
+    journal.mkdir()
+    shutil.copy2(manifest, journal / "manifest")
+    manifest.write_bytes(b"incomplete publication")
+
+    packaging.validate_runtime(runtime, "linux")
+
+    assert manifest.read_bytes() == previous
+    assert not journal.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires the Windows read-only file attribute")
+@pytest.mark.parametrize("failure_step", ["data", "committed"])
+def test_failed_module_publication_recovers_windows_read_only_receipt(
+    tmp_path, monkeypatch, failure_step
+):
+    runtime = _runtime(tmp_path / "installed", "windows")
+    binary, sources = _playback_candidate(tmp_path)
+    module = packaging.MEDIA_PLAYBACK_MODULE
+    manifest = runtime / packaging.MEDIA_PLAYBACK_MANIFEST
+    previous = manifest.read_bytes()
+    patches = packaging.obs_sources.patch_receipts(packaging._MEDIA_PLAYBACK_PATCHES)
+    monkeypatch.setattr(builder, "verify_module", lambda *_: None)
+    replace = packaging._replace_with_retry
+    journal = packaging._module_journal(runtime, module)
+    data = packaging.module_data_path(runtime, "windows", module)
+    read_only_before = failure_step == "data"
+    if read_only_before:
+        manifest.chmod(stat.S_IREAD)
+
+    def fail_publication(source, destination):
+        if read_only_before and destination == data and source != journal / "data":
+            raise OSError("failed to publish module data")
+        if not read_only_before and destination.name == "committed":
+            manifest.chmod(stat.S_IREAD)
+            raise OSError("failed to commit publication")
+        return replace(source, destination)
+
+    monkeypatch.setattr(packaging, "_replace_with_retry", fail_publication)
+    try:
+        with pytest.raises(OSError, match="failed to (publish|commit)"):
+            builder.install_module(binary, sources, runtime, "windows", applied_patches=patches)
+        assert manifest.read_bytes() == previous
+        assert bool(manifest.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY) == read_only_before
+        assert not journal.exists()
+        packaging.validate_runtime(runtime, "windows")
+    finally:
+        if manifest.exists():
+            manifest.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="requires POSIX mode bits")
+def test_failed_module_publication_restores_identical_receipt_permissions(tmp_path, monkeypatch):
+    runtime = _runtime(tmp_path / "installed", "windows")
+    binary, sources = _playback_candidate(tmp_path)
+    manifest = runtime / packaging.MEDIA_PLAYBACK_MANIFEST
+    patches = packaging.obs_sources.patch_receipts(packaging._MEDIA_PLAYBACK_PATCHES)
+    monkeypatch.setattr(builder, "verify_module", lambda *_: None)
+    builder.install_module(binary, sources, runtime, "windows", applied_patches=patches)
+    manifest.chmod(0o644)
+    previous = manifest.read_bytes()
+    replace = packaging._replace_with_retry
+
+    def fail_after_publishing_receipt(source, destination):
+        if destination.name == "committed":
+            assert manifest.read_bytes() == previous
+            manifest.chmod(0o600)
+            raise OSError("failed to commit publication")
+        return replace(source, destination)
+
+    monkeypatch.setattr(packaging, "_replace_with_retry", fail_after_publishing_receipt)
+    with pytest.raises(OSError, match="failed to commit publication"):
+        builder.install_module(binary, sources, runtime, "windows", applied_patches=patches)
+    assert manifest.read_bytes() == previous
+    assert stat.S_IMODE(manifest.stat().st_mode) == 0o644
+
+
+def test_packaging_cli_reports_missing_playback_patch(tmp_path, monkeypatch, capsys):
+    package, app = tmp_path / "installed", tmp_path / "application"
+    _runtime(package, "windows")
+    notice = tmp_path / "pylibobs.dist-info/licenses/LICENSE"
+    _touch(notice)
+    app.mkdir()
+    patches = tmp_path / "patches"
+    shutil.copytree(packaging._MEDIA_PLAYBACK_PATCHES, patches)
+    missing = packaging.obs_sources.patch_series(patches)[0]["file"]
+    (patches / missing).unlink()
+    monkeypatch.setattr(packaging, "_MEDIA_PLAYBACK_PATCHES", patches)
+    monkeypatch.setitem(packaging._PLATFORMS, sys.platform, "windows")
+    monkeypatch.setattr(packaging.platform, "machine", lambda: "x86_64")
+    monkeypatch.setitem(sys.modules, "pylibobs", SimpleNamespace(__file__=str(package / "__init__.py")))
+    monkeypatch.setattr(
+        packaging.importlib.metadata, "distribution",
+        lambda _: SimpleNamespace(files=[notice.relative_to(tmp_path)], locate_file=tmp_path.joinpath),
+    )
+
+    assert packaging.main(["--application-dir", str(app), "--executable", "solin.exe"]) == 1
+    message = capsys.readouterr().err
+    assert message.startswith("error:")
+    assert missing in message
+
+
+def test_packaging_snapshots_validated_module_before_concurrent_install(tmp_path, monkeypatch):
+    package, app = tmp_path / "installed", tmp_path / "application"
+    source = _runtime(package, "windows")
+    installed = packaging.module_binary_path(source, "windows", packaging.MEDIA_PLAYBACK_MODULE)
+    previous = installed.read_bytes()
+    candidate, sources = _playback_candidate(tmp_path)
+    applied_patches = packaging.obs_sources.patch_receipts(packaging._MEDIA_PLAYBACK_PATCHES)
+    notice = tmp_path / "LICENSE"
+    _touch(notice)
+    app.mkdir()
+    copying, resume_copy, publish_lock_attempt, publish_lock_acquired = (threading.Event() for _ in range(4))
+    copytree = shutil.copytree
+    lock = packaging._file_lock
+
+    @contextmanager
+    def observe_lock(*args, **kwargs):
+        publisher = copying.is_set()
+        if publisher:
+            publish_lock_attempt.set()
+        with lock(*args, **kwargs):
+            if publisher:
+                publish_lock_acquired.set()
+            yield
+
+    def pause_copytree(source_path, destination, *args, **kwargs):
+        if source_path == source:
+            copying.set()
+            assert resume_copy.wait(10)
+        return copytree(source_path, destination, *args, **kwargs)
+
+    monkeypatch.setattr(shutil, "copytree", pause_copytree)
+    monkeypatch.setattr(builder, "verify_module", lambda *_: None)
+    monkeypatch.setattr(packaging, "_file_lock", observe_lock)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        stage = pool.submit(
+            packaging.stage_runtime, package_dir=package, application_dir=app,
+            target_platform="windows", architecture="x86_64", license_files=[notice],
+        )
+        try:
+            assert copying.wait(10)
+            build = pool.submit(
+                builder.install_module, candidate, sources, source, "windows", applied_patches=applied_patches,
+            )
+            assert publish_lock_attempt.wait(10)
+            assert not publish_lock_acquired.wait(0.5)
+        finally:
+            resume_copy.set()
+        assert build.result() == installed
+        packaged = stage.result()
+
+    assert (packaged / installed.relative_to(source)).read_bytes() == previous
+    assert installed.read_bytes() == candidate.read_bytes()
+    assert publish_lock_acquired.is_set()
+    assert not list(packaged.glob(".solin-media-*"))
+    packaging.validate_runtime(packaged, "windows")
+
+
+@pytest.mark.parametrize("has_previous", [False, True])
+def test_packaging_recovers_module_after_publisher_process_exits(tmp_path, has_previous):
+    source = _runtime(tmp_path / "installed", "windows")
+    installed = packaging.module_binary_path(source, "windows", packaging.MEDIA_PLAYBACK_MODULE)
+    data = packaging.module_data_path(source, "windows", packaging.MEDIA_PLAYBACK_MODULE)
+    previous = installed.read_bytes()
+    if has_previous:
+        _touch(data / "COPYING", b"previous license")
+    else:
+        installed.unlink()
+        (source / packaging.MEDIA_PLAYBACK_MANIFEST).unlink()
+    candidate, sources = _playback_candidate(tmp_path)
+    child = subprocess.run(
+        [sys.executable, "-c", """
+import os
+import sys
+from pathlib import Path
+from scripts import build_media_playback as builder
+from scripts.package_libobs_runtime import MEDIA_PLAYBACK_MANIFEST, _MEDIA_PLAYBACK_PATCHES
+
+binary, sources, runtime = map(Path, sys.argv[1:])
+replace = os.replace
+
+def abort_before_receipt(source, destination):
+    if destination == runtime / MEDIA_PLAYBACK_MANIFEST:
+        os._exit(19)
+    replace(source, destination)
+
+os.replace = abort_before_receipt
+builder.verify_module = lambda *_: None
+applied_patches = builder.obs_sources.patch_receipts(_MEDIA_PLAYBACK_PATCHES)
+builder.install_module(binary, sources, runtime, "windows", applied_patches=applied_patches)
+""", str(candidate), str(sources), str(source)],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert child.returncode == 19, child.stderr
+    assert installed.read_bytes() == candidate.read_bytes()
+    assert (data / "COPYING").read_bytes() == b"new license"
+
+    if has_previous:
+        packaging.validate_runtime(source, "windows")
+        assert installed.read_bytes() == previous
+        assert (data / "COPYING").read_bytes() == b"previous license"
+    else:
+        with pytest.raises(packaging.LibobsPackagingError, match="missing"):
+            packaging.validate_runtime(source, "windows")
+        assert not installed.exists()
+        assert not data.exists()
+        assert not (source / packaging.MEDIA_PLAYBACK_MANIFEST).exists()
+
+
 def test_failed_extraction_qualification_preserves_the_previous_packaged_runtime(tmp_path, monkeypatch):
     package, app = tmp_path / "installed", tmp_path / "application"
     _runtime(package, "windows")
@@ -565,10 +1051,14 @@ def test_runtime_publish_retries_transient_windows_sharing_violation(tmp_path, m
         "obs.dll",
         "solin-media-extract.exe",
         "obs-ffmpeg-mux.exe",
-        "obs-plugins/obs-ffmpeg.dll",
-        "obs-plugins/win-wasapi.dll",
+        "core/obs-ffmpeg/obs-ffmpeg.dll",
+        "core/solin-media-source/solin-media-source.dll",
+        "media-playback-manifest.json",
+        "obs-runtime-manifest.json",
+        "data/solin-obs-runtime/COPYING",
+        "core/win-wasapi/win-wasapi.dll",
         "data/libobs/default.effect",
-        "data/obs-plugins/obs-ffmpeg/locale/en-US.ini",
+        "core/obs-ffmpeg/data/locale/en-US.ini",
     ],
 )
 def test_incomplete_runtime_fails_before_touching_an_existing_package(tmp_path, missing):
@@ -1047,9 +1537,12 @@ def test_linux_dependency_notices_accept_pre_usr_merge_package_records(tmp_path,
 
 
 def _mock_sidecar(
-    monkeypatch, payload=None, returncode=0, corrupt=False, rejected=None, decoded=True
+    monkeypatch, payload=None, returncode=0, corrupt=False, rejected=None, decoded=True,
+    event_first=False, missing_ack=None, media_event_identity=None, media_event_source_id=None,
 ):
     calls = []
+    if payload is None:
+        payload = {"hardware_compositing": True, "audio_input_capture": True, "system_audio_capture": True}
 
     def run(command, **kwargs):
         calls.append((command, kwargs))
@@ -1066,33 +1559,31 @@ def _mock_sidecar(
                 sequence=request.sequence,
                 document_revision=0,
                 deadline_monotonic_ms=request.deadline_monotonic_ms,
-                payload=({"hardware_compositing": True} if payload is None else payload)
-                if request.message_type == "hello"
+                payload=payload if request.message_type == "hello"
                 else {"monotonic_ms": 100}
                 if request.message_type == "ping"
                 else {"applied": request.message_type != rejected},
             )
-            output += encode_envelope(response)
+            event = b""
             if decoded and request.message_type == "open_media":
-                output += encode_envelope(
-                    SceneIpcEnvelope(
-                        message_type="media_playback_state",
-                        request_id="event-media",
-                        session_id=request.session_id,
-                        process_generation=request.process_generation,
-                        sequence=0,
-                        document_revision=0,
-                        deadline_monotonic_ms=request.deadline_monotonic_ms,
-                        payload={
-                            "state": 1,
-                            "position_ms": 250,
-                            "duration_ms": 2000,
-                            "path": request.payload["path"],
-                            "slot": 0,
-                            "error_code": "",
-                        },
-                    )
+                playback_event = replace(
+                    response,
+                    message_type="media_playback_state",
+                    sequence=0,
+                    payload={
+                        "source_id": media_event_source_id or request.payload["source_id"],
+                        "state": 1,
+                        "position_ms": 250,
+                        "duration_ms": 2000,
+                        "path": request.payload["path"],
+                        "slot": 0,
+                        "error_code": "",
+                        "audio_silent": True,
+                    },
                 )
+                event = encode_envelope(replace(playback_event, **(media_event_identity or {})))
+            ack = b"" if request.message_type == missing_ack else encode_envelope(response)
+            output += event + ack if event_first else ack + event
         return subprocess.CompletedProcess(
             command, returncode, b"native log\n" if corrupt else output, b"runtime diagnostics"
         )
@@ -1123,6 +1614,61 @@ def test_smoke_requires_real_runtime_ignores_source_overrides_and_uses_binary_ip
     assert "SOLIN_LIBOBS_SIDECAR_NO_RUNTIME" not in options["env"]
     assert options["requests"][0].message_type == "hello"
     assert options["requests"][1].payload["document"]["sources"][0]["type"] == "image"
+    opening = next(request for request in options["requests"] if request.message_type == "open_media")
+    assert opening.payload["source_id"] != opening.request_id
+
+
+@pytest.mark.parametrize("missing", ["audio_input_capture", "system_audio_capture"])
+def test_macos_smoke_requires_both_recording_capture_capabilities(tmp_path, monkeypatch, missing):
+    executable = tmp_path / "Solin"
+    _touch(executable)
+    _mock_sidecar(monkeypatch, payload={
+        "hardware_compositing": True,
+        "audio_input_capture": missing != "audio_input_capture",
+        "system_audio_capture": missing != "system_audio_capture",
+    })
+
+    with pytest.raises(packaging.LibobsPackagingError, match="macOS audio capture sources"):
+        packaging.verify_packaged_sidecar(executable, target_platform="macos")
+
+
+@pytest.mark.parametrize("identity_field", ["request_id", "source_id", "session_id", "process_generation"])
+def test_smoke_requires_progress_from_the_open_media_source(tmp_path, monkeypatch, identity_field):
+    executable = tmp_path / "Solin.exe"
+    _touch(executable)
+    if identity_field == "source_id":
+        _mock_sidecar(monkeypatch, media_event_source_id=uuid4().hex)
+    else:
+        _mock_sidecar(monkeypatch, media_event_identity={identity_field: "unrelated"})
+
+    with pytest.raises(packaging.LibobsPackagingError, match="did not decode the smoke WAV"):
+        packaging.verify_packaged_sidecar(executable)
+
+
+@pytest.mark.parametrize("event_first", [True, False])
+def test_smoke_accepts_media_event_and_ack_in_either_order(tmp_path, monkeypatch, event_first):
+    executable = tmp_path / "Solin.exe"
+    _touch(executable)
+    _mock_sidecar(monkeypatch, event_first=event_first)
+    packaging.verify_packaged_sidecar(executable)
+
+
+@pytest.mark.parametrize("event_first", [True, False])
+@pytest.mark.parametrize(
+    "parameters, message",
+    [
+        ({"missing_ack": "open_media"}, "Missing packaged sidecar ack"),
+        ({"rejected": "open_media"}, "rejected open_media"),
+    ],
+)
+def test_smoke_requires_accepted_media_ack_even_when_decoded(
+    tmp_path, monkeypatch, event_first, parameters, message
+):
+    executable = tmp_path / "Solin.exe"
+    _touch(executable)
+    _mock_sidecar(monkeypatch, event_first=event_first, **parameters)
+    with pytest.raises(packaging.LibobsPackagingError, match=message):
+        packaging.verify_packaged_sidecar(executable)
 
 
 @pytest.mark.parametrize(

@@ -16,15 +16,9 @@ extern "C" {
 
 namespace solin::media {
 
-#if defined(__linux__)
 constexpr std::array<unsigned, 4> minimum_versions = {
-    AV_VERSION_INT(60, 16, 100), AV_VERSION_INT(60, 31, 102), AV_VERSION_INT(58, 29, 100),
-    AV_VERSION_INT(7, 5, 100)};
-#else
-constexpr std::array<unsigned, 4> minimum_versions = {
-    AV_VERSION_INT(61, 7, 100), AV_VERSION_INT(61, 19, 100), AV_VERSION_INT(59, 39, 100),
-    AV_VERSION_INT(8, 3, 100)};
-#endif
+    AV_VERSION_INT(62, 3, 100), AV_VERSION_INT(62, 11, 100), AV_VERSION_INT(60, 8, 100),
+    AV_VERSION_INT(9, 1, 100)};
 constexpr std::array<unsigned, 4> compiled_versions = {
     LIBAVFORMAT_VERSION_INT, LIBAVCODEC_VERSION_INT, LIBAVUTIL_VERSION_INT, LIBSWSCALE_VERSION_INT};
 constexpr bool valid_sdk() {
@@ -37,7 +31,7 @@ constexpr bool valid_sdk() {
 }
 static_assert(
     valid_sdk(),
-    "FFmpeg SDK must match platform ABI and minimum FFmpeg 6.1 (Linux) / 7.1 (Windows/macOS)");
+    "FFmpeg SDK must match the FFmpeg 8 ABI and minimum versions");
 
 // Function pointer types come exclusively from the public SDK declarations.
 #define SOLIN_FORMAT_FUNCTIONS(X)                                                                  \
@@ -46,7 +40,8 @@ static_assert(
     X(avformat_open_input)                                                                         \
     X(avformat_find_stream_info)                                                                   \
     X(avformat_close_input) X(av_read_frame) X(avformat_seek_file) X(avformat_network_init)        \
-        X(avformat_network_deinit) X(av_guess_sample_aspect_ratio)
+        X(avformat_network_deinit) X(av_guess_sample_aspect_ratio) X(av_find_best_stream)          \
+        X(avio_alloc_context) X(avio_context_free)
 #define SOLIN_CODEC_FUNCTIONS(X)                                                                   \
     X(avcodec_version)                                                                             \
     X(avcodec_find_decoder)                                                                        \
@@ -60,7 +55,9 @@ static_assert(
     X(av_dict_get)                                                                                 \
     X(av_dict_free)                                                                                \
     X(av_frame_alloc) X(av_frame_free) X(av_frame_unref) X(av_frame_get_side_data) X(av_rescale_q) \
-        X(av_log_set_callback) X(av_strerror) X(av_image_check_size2) X(av_pix_fmt_desc_get)
+        X(av_log_set_callback) X(av_strerror) X(av_image_check_size2) X(av_pix_fmt_desc_get)         \
+        X(av_malloc) X(av_free) X(av_get_packed_sample_fmt) X(av_get_bytes_per_sample)               \
+        X(av_sample_fmt_is_planar)
 #define SOLIN_SCALE_FUNCTIONS(X)                                                                   \
     X(swscale_version)                                                                             \
     X(sws_getContext)                                                                              \
@@ -90,5 +87,19 @@ class FFmpeg final {
 
 std::filesystem::path executable_directory();
 std::filesystem::path runtime_directory();
+
+template <typename T> class AvOwner final {
+  public:
+    AvOwner(T* value, void (*release)(T**)) : value_(value), release_(release) {}
+    ~AvOwner() { release_(&value_); }
+    AvOwner(const AvOwner&) = delete;
+    AvOwner& operator=(const AvOwner&) = delete;
+    T* get() const noexcept { return value_; }
+    T** address() noexcept { return &value_; }
+
+  private:
+    T* value_;
+    void (*release_)(T**);
+};
 
 } // namespace solin::media

@@ -7,7 +7,7 @@ Responsibilities:
   - Scan the configured root folder and return immediate subfolders as playlists.
   - Scan a subfolder and return its media files as playlist items.
   - Convert documents (PDF/PPTX/DOCX), saving JPEGs in the subfolder cache.
-  - Process .jwpub files (extract images and resolve videos).
+  - Process .jwpub files (publish embedded media and resolve remote references).
   - Process .jwlplaylist files (extract embedded media and resolve URLs).
   - Watch filesystem changes with QFileSystemWatcher.
   - Record imports and organization in the shared journal.
@@ -27,7 +27,7 @@ Journal (.solin_sync/playlist/):
 
 Cache (.solin_cache/):
   - A subdirectory within each watched subfolder.
-  - Stores generated outputs (PDF JPEGs, JWPUB images, embedded JWLPLAYLIST media).
+  - Stores generated outputs (PDF JPEGs and embedded JWPUB/JWLPLAYLIST media).
 """
 from __future__ import annotations
 
@@ -176,9 +176,10 @@ def scan_root(folder_path: str) -> list[dict]:
     Scan the root folder and return immediate subfolders as virtual playlists.
     Exclude subfolders matching the meeting pattern (YYYY-MM-DD MW|WE);
     meeting auto-assignment handles them.
-    Returns a list of dicts: {id, name, path, item_count}.
+    Include the first media in presentation order for catalog covers.
     """
     from solin.core.meetings.folder_matcher import is_meeting_folder
+    from solin.core.playlists.tree_editing import first_playlist_media
 
     root = Path(folder_path)
     if not root.is_dir():
@@ -195,6 +196,7 @@ def scan_root(folder_path: str) -> list[dict]:
             "name":       sub.name,
             "path":       str(sub),
             "item_count": len(playlist["items"]),
+            "first_media": first_playlist_media(playlist),
         })
     return result
 
@@ -265,7 +267,7 @@ def _scan_subfolder(sub: Path, manifest: dict) -> list[dict]:
                     item["_source"], item["_source_output"] = sources[0]
                 items.append(item)
 
-    # 3. Manifest-backed occurrences (remote media and embedded JWL assets).
+    # 3. Manifest-backed occurrences (remote media and embedded archive assets).
     for src_name, entry in manifest.get("processed", {}).items():
         for occurrence_index, vi in enumerate(entry.get("virtual_items", [])):
             vid = vi.get("id") or _path_id(
@@ -423,56 +425,64 @@ def _manifest_resource_key(url: str, folder: Path) -> str:
     return os.path.normcase(os.path.normpath(os.path.abspath(resolved)))
 
 
-def remove_item_from_manifest(
+def remove_items_from_manifest(
     subfolder_path: str,
-    item: Mapping[str, Any],
+    items: Iterable[Mapping[str, Any]],
     *,
     remaining_items: Iterable[Mapping[str, Any]] = (),
 ) -> bool:
-    """
-    Remove one playlist occurrence from a watched folder's manifest. Delete
-    its physical file only when no remaining occurrence references the media
-    and the file resides inside the watched folder.
-    
-    If the item is a virtual item (e.g. from a `.jwlplaylist`), it is removed
-    specifically from the `virtual_items` list of its source file, ensuring
-    it doesn't reappear unless the user re-adds the source file.
-
-    Returns True if something was actually cleaned up.
-    """
+    """Remove occurrences in one manifest edit and reconcile shared resources once."""
+    removed = tuple(items)
+    if not removed:
+        return False
     sub = Path(subfolder_path)
+
+    def resource_key(candidate: Mapping[str, Any]) -> str:
+        url = str(candidate.get("url") or "")
+        return portable_resource_key(url, sub) if url else ""
+
+    item_ids = {str(item["id"]) for item in removed if item.get("id")}
+    anonymous_keys = {
+        key for item in removed if not item.get("id")
+        if (key := resource_key(item))
+    }
+    keys = {resource_key(item) for item in removed} - {""}
     service = playlist_sync(sub)
     with service.lock:
         playlist = load_manifest_playlist(subfolder_path)
-        item_id = str(item.get("id") or "")
-        key = portable_resource_key(str(item.get("url") or ""), sub)
         before = playlist["items"]
+        existing_ids = {str(item.get("id") or "") for item in before}
         playlist["items"] = [candidate for candidate in before if (
-            str(candidate.get("id") or "") != item_id if item_id
-            else portable_resource_key(str(candidate.get("url") or ""), sub) != key
+            str(candidate.get("id") or "") not in item_ids
+            and resource_key(candidate) not in anonymous_keys
         )]
         changed = len(playlist["items"]) != len(before)
         snapshot = service.save(playlist)
-        # A stale UI occurrence can already have been deleted remotely. Persist
-        # resource suppression as well so remaining bytes cannot reimport it.
-        if not changed and key:
-            desired = dict(snapshot.entities)
-            deletion_id, deletion = suppression_record(item_id, key)
-            desired[deletion_id] = deletion
+        # Persist suppression for stale UI occurrences as well, so remaining
+        # source bytes cannot turn a completed deletion into a fresh import.
+        desired = dict(snapshot.entities)
+        for item in removed:
+            item_id = str(item.get("id") or "")
+            key = resource_key(item)
+            if item_id not in existing_ids and key:
+                deletion_id, deletion = suppression_record(item_id, key)
+                desired[deletion_id] = deletion
+        if desired != snapshot.entities:
             snapshot = service.replica.commit(snapshot, desired)
-        if item.get("_virtual") and item.get("_source"):
-            source = str(item["_source"])
+        virtual_sources = {
+            str(item["_source"]) for item in removed
+            if item.get("_virtual") and item.get("_source")
+        }
+        for source in virtual_sources:
             entry = service.manifest(snapshot)["processed"].get(source)
             if entry:
                 entry["virtual_items"] = [candidate for candidate in entry.get("virtual_items", [])
-                                          if str(candidate.get("id") or "") != item_id]
+                                          if str(candidate.get("id") or "") not in item_ids]
                 snapshot = service.update_processed(snapshot, source, entry)
-        # Preserve references inserted locally but not yet published by the UI.
-        remaining_keys = {portable_resource_key(str(other.get("url") or ""), sub)
-                          for other in remaining_items}
-        if key not in remaining_keys:
+        remaining_keys = {resource_key(other) for other in remaining_items}
+        if keys - remaining_keys:
             service.reconcile_resources(snapshot)
-        return changed or bool(key)
+        return changed or bool(keys)
 
 
 def _document_cache_key(doc_path: str | Path) -> str:
@@ -948,37 +958,41 @@ class WatchedFolderSyncThread(QThread):
                     resolve_urls=True,
                 )
             )
-            outputs = []
+            staged_assets: dict[str, str] = {}
             virtuals = []
             ordinals: dict[str, int] = {}
             for item in items:
                 self._check_interrupted()
-                if item.get("type") == "image" and item.get("url"):
-                    image_path = Path(item["url"])
-                    if image_path.parent != staging_dir or not image_path.is_file():
-                        raise RuntimeError(
-                            f"JWPUB image was not staged correctly: '{image_path.name}'"
-                        )
-                    digest = content_signature(image_path)["sha256"]
-                    name = f"image_{digest}{image_path.suffix.lower()}"
-                    target = staging_dir / name
-                    if not target.exists():
-                        os.replace(image_path, target)
-                    if name not in outputs:
-                        outputs.append(name)
-                else:
-                    virtuals.append({
-                        "id":            _imported_occurrence_id(jwpub_path, item, ordinals),
-                        "title":         item.get("title", stem),
-                        "url":           item.get("url", ""),
-                        "type":          item.get("type", "video"),
-                        "key_symbol":    item.get("key_symbol"),
-                        "track":         item.get("track"),
-                        "issue_tag":     item.get("issue_tag"),
-                        "doc_id":        item.get("doc_id"),
-                        "meps_language": item.get("meps_language", 0),
-                    })
+                url = item.get("url") or ""
+                if url and not url.startswith(("http://", "https://")):
+                    name = staged_assets.get(url)
+                    if name is None:
+                        media_path = Path(url)
+                        if media_path.parent != staging_dir or not media_path.is_file():
+                            raise RuntimeError(
+                                f"JWPUB media was not staged correctly: '{media_path.name}'"
+                            )
+                        digest = content_signature(media_path)["sha256"]
+                        prefix = "image" if item.get("type") == "image" else "embedded"
+                        name = f"{prefix}_{digest}{media_path.suffix.lower()}"
+                        target = staging_dir / name
+                        if not target.exists():
+                            os.replace(media_path, target)
+                        staged_assets[url] = name
+                    url = (Path(CACHE_DIR_NAME) / name).as_posix()
+                virtuals.append({
+                    "id":            _imported_occurrence_id(jwpub_path, dict(item, url=url), ordinals),
+                    "title":         item.get("title", stem),
+                    "url":           url,
+                    "type":          item.get("type", "video"),
+                    "key_symbol":    item.get("key_symbol"),
+                    "track":         item.get("track"),
+                    "issue_tag":     item.get("issue_tag"),
+                    "doc_id":        item.get("doc_id"),
+                    "meps_language": item.get("meps_language", 0),
+                })
             self._check_interrupted()
+            outputs = list(dict.fromkeys(staged_assets.values()))
             return _publish_staged_outputs(staging_dir, cache, outputs), virtuals
 
     def _process_jwlplaylist(self, jwl_path: Path, cache: Path) -> tuple[list[str], list[dict]]:
@@ -1113,6 +1127,11 @@ class WatchedFolderWatcher(QObject):
             if sub.is_dir() and not sub.name.startswith("."):
                 paths_to_watch.extend(self._document_watch_paths(sub))
         self._watcher.addPaths(paths_to_watch)
+
+    def ensure_root_watched(self, path: str) -> None:
+        """Restore subscriptions when the configured folder becomes available again."""
+        if path == self._root_path and path not in self._watcher.directories():
+            self.set_root(path)
 
     @staticmethod
     def _document_watch_paths(folder: Path) -> list[str]:

@@ -41,6 +41,7 @@ LIGHT_THEME = AppTheme(
         accent_tint="#edf5ff",
         accent_text="#164fb3",
         accent_text_hover="#123f8f",
+        meeting_weekend="#6845a2",
         success="#16723a",
         success_surface="#dcf0e3",
         success_surface_strong="#bce1c9",

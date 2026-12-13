@@ -44,14 +44,18 @@ class OutputRuntimeState:
             raise SceneValidationError("Invalid runtime base scene id")
         if not isinstance(self.enabled, bool):
             raise SceneValidationError("Runtime output enabled must be a boolean")
+        if self.enabled and self.bus_id is not BusId.VIRTUAL_CAMERA:
+            raise SceneValidationError("Only the virtual camera can be enabled explicitly")
 
     def to_record(self) -> dict[str, object]:
-        return {
+        record: dict[str, object] = {
             "bus_id": self.bus_id.value,
             "mode": self.mode.value,
             "base_scene_id": self.base_scene_id,
-            "enabled": self.enabled,
         }
+        if self.bus_id is BusId.VIRTUAL_CAMERA:
+            record["enabled"] = self.enabled
+        return record
 
     @classmethod
     def from_record(cls, raw: object) -> OutputRuntimeState:
@@ -66,7 +70,7 @@ class OutputRuntimeState:
         except (TypeError, ValueError) as exc:
             raise SceneValidationError("Invalid runtime output enum") from exc
         base_scene_id = data.get("base_scene_id", "")
-        enabled = data.get("enabled", False)
+        enabled = data.get("enabled", False) if bus_id is BusId.VIRTUAL_CAMERA else False
         if not isinstance(base_scene_id, str) or not isinstance(enabled, bool):
             raise SceneValidationError("Invalid runtime output value")
         return cls(
@@ -301,6 +305,8 @@ class SceneRuntimeService:
         )
 
     def set_output_enabled(self, bus_id: BusId, enabled: bool) -> SceneRuntimeState:
+        if bus_id is not BusId.VIRTUAL_CAMERA:
+            raise SceneValidationError("Only the virtual camera can be enabled explicitly")
         if not isinstance(enabled, bool):
             raise SceneValidationError("Output enabled must be a boolean")
         current = self._state.output(bus_id)
