@@ -12772,10 +12772,6 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
         <translation>%1 · %2 · Passwort: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Passwort: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12890,14 +12886,6 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
     <message>
         <source>Password</source>
         <translation>Passwort</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Bühnenseite</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Einladung und Passwort kopieren</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13166,6 +13154,10 @@ Zum Projizieren die Wiedergabetaste verwenden · Zum Umsortieren den Griff ⠿ z
     <message>
         <source>Rename attendee</source>
         <translation>Teilnehmer umbenennen</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Offline</translation>
     </message>
 </context>
 <context>

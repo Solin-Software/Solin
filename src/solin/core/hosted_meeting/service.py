@@ -69,6 +69,7 @@ PROGRAM_USERNAME = "Solin program"
 HALL_LISTENER_USERNAME = "Solin hall"
 _LONG_TOKEN_TTL = 24 * 3600
 _AUTO_START_TICK_MS = 30_000
+_OUTPUT_RETRY_MS = 5_000   # the program output failed to start: try again
 _HUB_SYNC_DELAY_MS = 300   # changes come in bursts (a dialog saves, then the list refreshes)
 # Solin restarted after the count time: give people a moment to reconnect first.
 _LATE_COUNT_DELAY = timedelta(minutes=2)
@@ -190,6 +191,16 @@ class HostedMeetingService(QObject):
         self._count_timer = QTimer(self)
         self._count_timer.setSingleShot(True)
         self._count_timer.timeout.connect(self._take_official_count)
+        # The program sent to the meeting: started when the scene engine is ready, again after
+        # the engine restarts, and retried while it fails (a meeting reopened as Solin starts
+        # comes before the engine; it must not stay without its program).
+        self._output_slug = ""
+        self._output_pending = False
+        self._output_warned = False
+        self._output_retry = QTimer(self)
+        self._output_retry.setSingleShot(True)
+        self._output_retry.setInterval(_OUTPUT_RETRY_MS)
+        self._output_retry.timeout.connect(self._request_output)
         self._call_on_main.connect(self._run_on_main, Qt.ConnectionType.QueuedConnection)
         # Talking to the meeting server: one exchange at a time; the last state it accepted.
         self._hub_client = hub_client
@@ -897,15 +908,46 @@ class HostedMeetingService(QObject):
         self._remember_current_scenes()
         self._push_stage_slots()
         runtime = self._scene_runtime
-        engine = getattr(runtime, "scene_engine", None) if runtime is not None else None
-        bridge = find_helper(Helper.BRIDGE)
-        if engine is None or bridge is None or self._galene is None:
+        if runtime is None or not hasattr(runtime, "scene_engine") or find_helper(Helper.BRIDGE) is None \
+                or self._galene is None:
             self._warn("The program cannot be sent to the meeting (scene engine or bridge unavailable).")
             self._update(output="failed")
             return
-        from solin.core.scenes.engine import MeetingAudioLevelsEvent, MeetingOutputEvent, MeetingOutputSettings
+        from solin.core.scenes.engine import MeetingAudioLevelsEvent, MeetingOutputEvent
+
+        def on_event(event: object) -> None:
+            if isinstance(event, MeetingOutputEvent):
+                self._update(output=event.state)
+                if event.state == "failed":
+                    self._main(self._output_retry.start)
+            elif isinstance(event, MeetingAudioLevelsEvent):
+                self.levels_changed.emit({"hall": event.hall_db, "program": event.program_db, "gain": event.gain_db})
+
+        def on_ready(ready: bool) -> None:
+            if ready:
+                self._request_output()      # (re)started engine: it has no meeting output yet
+            else:
+                self._output_pending = False
+                self._update(output="starting")
+
+        unsubscribers: list[Callable[[], None]] = []
+        for name, slot in (("engine_event", on_event), ("engine_ready_changed", on_ready)):
+            signal = getattr(runtime, name, None)
+            if signal is not None:
+                signal.connect(slot)
+                unsubscribers.append(lambda signal=signal, slot=slot: signal.disconnect(slot))
+        self._unsubscribe_engine = lambda: [unsubscribe() for unsubscribe in unsubscribers]
+        runtime.set_meeting_output_required(True)
+        self._output_slug = slug
+        self._output_warned = False
+        self._update(output="starting")
+        self._request_output()
+
+    def _output_settings(self, slug: str) -> Any:
+        from solin.core.scenes.engine import MeetingOutputSettings
         from solin.core.scenes.recording import AudioDeviceSelection, AudioSelectionMode
 
+        assert self._galene is not None
         quality = self._settings.quality()
         video = quality.video
         feed = self._settings.hall_feed()
@@ -917,37 +959,50 @@ class HostedMeetingService(QObject):
             hall_feed = AudioDeviceSelection()
         token = sign_token(self._group_key, username=PROGRAM_USERNAME, audience=self._audience(slug),
                            permissions=PRESENT, ttl_seconds=_LONG_TOKEN_TTL)
-        settings = MeetingOutputSettings(
-            bridge=str(bridge), whip_url=f"http://127.0.0.1:{self._galene.port}/group/{slug}/.whip", token=token,
-            width=video[0] if video else 640, height=video[1] if video else 360,
+        return MeetingOutputSettings(
+            bridge=str(find_helper(Helper.BRIDGE)), whip_url=f"http://127.0.0.1:{self._galene.port}/group/{slug}/.whip",
+            token=token, width=video[0] if video else 640, height=video[1] if video else 360,
             video_kbps=video[2] if video else 0, audio_only=quality is MeetingQuality.AUDIO, hall_feed=hall_feed,
             hall_feed_delay_ms=self._settings.hall_feed_delay_ms(), hall_level=self._settings.hall_level(),
             echo_ref_port=self._echo_port,
         )
 
-        def on_event(event: object) -> None:
-            if isinstance(event, MeetingOutputEvent):
-                self._update(output=event.state)
-            elif isinstance(event, MeetingAudioLevelsEvent):
-                self.levels_changed.emit({"hall": event.hall_db, "program": event.program_db, "gain": event.gain_db})
+    def _request_output(self) -> None:
+        """Ask the scene engine for the meeting's program, once it can take it (main thread)."""
 
-        if hasattr(runtime, "engine_event"):
-            runtime.engine_event.connect(on_event)
-            self._unsubscribe_engine = lambda: runtime.engine_event.disconnect(on_event)
-        runtime.set_meeting_output_required(True)
-        self._update(output="starting")
-        future = engine.start_meeting_output(settings, request_id=f"meeting-{secrets.token_hex(4)}",
-                                             deadline_ms=10_000)
+        slug = self._output_slug
+        runtime = self._scene_runtime
+        if not slug or self._output_pending or self._galene is None or runtime is None \
+                or self.state not in (MeetingState.STARTING, MeetingState.LIVE):
+            return
+        engine = getattr(runtime, "scene_engine", None)
+        if engine is None or not getattr(runtime, "engine_ready", True):
+            return                          # engine_ready_changed(True) asks again
+        self._output_retry.stop()
+        self._output_pending = True
+        future = engine.start_meeting_output(self._output_settings(slug),
+                                             request_id=f"meeting-{secrets.token_hex(4)}", deadline_ms=10_000)
 
         def done(f: Any) -> None:
+            error = ""
             try:
                 ack = f.result()
                 if not getattr(ack, "applied", False):
-                    self._update(output="failed")
-                    self._warn(f"The program output did not start: {getattr(ack, 'error_message', '')}")
-            except Exception as error:  # noqa: BLE001 - engine boundary
+                    error = getattr(ack, "error_message", "") or "refused"
+            except Exception as failure:  # noqa: BLE001 - engine boundary
+                error = str(failure) or type(failure).__name__
+
+            def settle() -> None:
+                self._output_pending = False
+                if not error or slug != self._output_slug:
+                    return
                 self._update(output="failed")
-                self._warn(f"The program output did not start: {error}")
+                if not self._output_warned:
+                    self._output_warned = True
+                    self._warn(f"The program output did not start: {error}. Trying again.")
+                self._output_retry.start()
+
+            self._main(settle)
 
         future.add_done_callback(done)
 
@@ -975,6 +1030,9 @@ class HostedMeetingService(QObject):
         self._main(self.refresh_links)
 
     def _stop_output(self) -> None:
+        self._output_slug = ""
+        self._output_pending = False
+        self._output_retry.stop()
         self._clear_participant_video()
         runtime = self._scene_runtime
         engine = getattr(runtime, "scene_engine", None) if runtime is not None else None

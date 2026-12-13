@@ -136,19 +136,19 @@ def test_meeting_information_folds_away_during_a_meeting():
         _pump(0.4)
         root = window.view.rootObject()
         assert root.property("infoExpanded") is True
-        assert "Stage page" in _visible_texts(root)
+        assert "Stage" in _visible_texts(root)
 
         service.info_changed.emit(dict(links, state="live"))
         _pump(0.4)
         assert root.property("infoExpanded") is False
         texts = _visible_texts(root)
-        assert "Stage page" not in texts
+        assert "Stage" not in texts
         assert root.findChild(QQuickItem, "openInfo").isVisible() and "\u25B4" not in texts  # only (i) is left
 
         root.setProperty("infoExpanded", True)   # what a click on (i) does
         _pump(0.2)
         texts = _visible_texts(root)
-        assert "Stage page" in texts
+        assert "Stage" in texts
         assert "\u25B4" in texts and not root.findChild(QQuickItem, "openInfo").isVisible()  # ▴ folds it again
         assert window.view.errors() == []
     finally:
@@ -344,6 +344,30 @@ def test_moderators_and_stage_come_after_the_attendees():
                 for item in _all_items(root) if item.isVisible() and item.property("text") in ("Ana", "Bia", "Lima")}
         assert set(tops) == {"Ana", "Bia", "Lima"}, tops
         assert tops["Lima"] > tops["Ana"] and tops["Lima"] > tops["Bia"], tops
+    finally:
+        window.close()
+        window.deleteLater()
+        _pump(0.1)
+
+
+def test_disconnected_attendees_are_tagged():
+    service = FakeService()
+    window = MeetingConsoleWindow(service)
+    try:
+        window.resize(1080, 680)
+        window.show()
+        service.info_changed.emit({"state": "live", "linkMode": "same", "upcoming": [], "warnings": [],
+                                   "invitationUrl": "https://meet.solin.run/k7m4p2", "password": "482913"})
+        row = {"device": "d1", "name": "Ana", "state": "admitted", "count": 1, "connected": True, "live": False,
+               "partHolder": False, "hand": False}
+        service.snapshot_changed.emit({"attendees": [row, dict(row, device="d2", name="Bia", connected=False),
+                                                     dict(row, device="d3", name="Caio", connected=False, partHolder=True)],
+                                       "hands": [], "lobby": [], "staff": []})
+        _pump(0.6)
+        texts = _visible_texts(window.view.rootObject())
+        assert texts.count("Disconnected") == 1, texts          # Bia
+        assert "Part \u00b7 Disconnected" in texts, texts       # Caio, a part-holder
+        assert "Copy invitation and password" not in texts
     finally:
         window.close()
         window.deleteLater()

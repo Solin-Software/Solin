@@ -12772,10 +12772,6 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
         <translation>%1 · %2 · Wachtwoord: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Wachtwoord: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12890,14 +12886,6 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
     <message>
         <source>Password</source>
         <translation>Wachtwoord</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Podiumpagina</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Uitnodiging en wachtwoord kopiëren</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13166,6 +13154,10 @@ Gebruik de afspeelknop om te projecteren · Sleep de greep ⠿ om de volgorde te
     <message>
         <source>Rename attendee</source>
         <translation>Deelnemer hernoemen</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Offline</translation>
     </message>
 </context>
 <context>

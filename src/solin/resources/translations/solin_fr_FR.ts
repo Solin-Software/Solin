@@ -12772,10 +12772,6 @@ Utilisez le bouton de lecture pour projeter · Faites glisser la poignée ⠿ po
         <translation>%1 · %2 · Mot de passe : %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Mot de passe : %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12890,14 +12886,6 @@ Utilisez le bouton de lecture pour projeter · Faites glisser la poignée ⠿ po
     <message>
         <source>Password</source>
         <translation>Mot de passe</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Page du plateau</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Copier l’invitation et le mot de passe</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13166,6 +13154,10 @@ Utilisez le bouton de lecture pour projeter · Faites glisser la poignée ⠿ po
     <message>
         <source>Rename attendee</source>
         <translation>Renommer le participant</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Déconnecté</translation>
     </message>
 </context>
 <context>

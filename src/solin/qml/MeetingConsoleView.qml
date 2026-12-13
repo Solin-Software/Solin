@@ -90,9 +90,6 @@ Rectangle {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 26 26">' + (shapes[name] || "").split("%C%").join(color) + '</svg>'
         return "data:image/svg+xml;utf8," + encodeURIComponent(svg)
     }
-    function shareSame() {
-        return qsTr("%1 · Password: %2").arg(info.invitationUrl || "").arg(info.password || "")
-    }
     component Badge: Rectangle {
         property string role
         implicitWidth: badgeText.implicitWidth + 12; implicitHeight: 18; radius: 9
@@ -560,7 +557,7 @@ Rectangle {
                             // The invitation carries the password (after '#'): it fills in the join page.
                             { label: qsTr("Invitation"), value: root.linkWithPassword(info.invitationUrl, info.password) },
                             { label: qsTr("Password"), value: info.password || "" },
-                            { label: qsTr("Stage page"), value: info.stageUrl || "" },
+                            { label: qsTr("Stage"), value: info.stageUrl || "" },
                             { label: qsTr("Moderator"), value: info.moderatorUrl || "" }
                         ] : []
                         RowLayout {
@@ -592,7 +589,6 @@ Rectangle {
                     Flow {
                         Layout.fillWidth: true; spacing: 8
                         visible: !root.perMeeting && !!info.invitationUrl
-                        ActionButton { text: qsTr("Copy invitation and password"); visible: !root.perMeeting; onClicked: meeting.copy(root.shareSame()) }
                         ActionButton { text: qsTr("Change password…"); visible: !root.perMeeting; onClicked: { passwordDialog.meetingId = ""; passwordField.text = info.password || ""; passwordDialog.open() } }
                         ActionButton { text: qsTr("New link"); visible: !root.perMeeting && !root.live && !root.busy; onClicked: { newLinkDialog.meetingId = ""; newLinkDialog.open() } }
                     }
@@ -871,6 +867,8 @@ Rectangle {
                         width: attendanceColumn.width
                         visible: !model.connected && !model.hand && !model.live
                         name: model.name; count: model.count; partHolder: model.partHolder
+                        // closed the meeting page, or lost the connection
+                        tag: model.partHolder ? qsTr("Part") + " · " + qsTr("Disconnected") : qsTr("Disconnected")
                         nameColor: appTheme.textMuted
                     }
                 }

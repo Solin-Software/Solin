@@ -12805,10 +12805,6 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
         <translation>%1 · %2 · Senha: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Senha: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12923,14 +12919,6 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
     <message>
         <source>Password</source>
         <translation>Senha</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Página do palco</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Copiar convite e senha</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13199,6 +13187,10 @@ Use o botão de reprodução para projetar · Arraste a alça ⠿ para reordenar
     <message>
         <source>Rename attendee</source>
         <translation>Renomear participante</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Desconectado</translation>
     </message>
 </context>
 <context>

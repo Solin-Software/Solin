@@ -12772,10 +12772,6 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
         <translation>%1 · %2 · Salasana: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Salasana: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12890,14 +12886,6 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
     <message>
         <source>Password</source>
         <translation>Salasana</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Lavasivu</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Kopioi kutsu ja salasana</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13166,6 +13154,10 @@ Käytä toistopainiketta esittämiseen · Muuta järjestystä vetämällä kahva
     <message>
         <source>Rename attendee</source>
         <translation>Nimeä osallistuja uudelleen</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Ei yhteyttä</translation>
     </message>
 </context>
 <context>

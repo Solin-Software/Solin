@@ -12772,10 +12772,6 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
         <translation>%1 · %2 · Contraseña: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Contraseña: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>Aceptar</translation>
     </message>
@@ -12890,14 +12886,6 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
     <message>
         <source>Password</source>
         <translation>Contraseña</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Página del escenario</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Copiar invitación y contraseña</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13166,6 +13154,10 @@ Use el botón de reproducción para proyectar · Arrastre el control ⠿ para re
     <message>
         <source>Rename attendee</source>
         <translation>Renombrar asistente</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Desconectado</translation>
     </message>
 </context>
 <context>

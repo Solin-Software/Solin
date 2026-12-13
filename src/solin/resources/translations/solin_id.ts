@@ -12730,10 +12730,6 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
         <translation>%1 · %2 · Kata sandi: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Kata sandi: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OKE</translation>
     </message>
@@ -12848,14 +12844,6 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
     <message>
         <source>Password</source>
         <translation>Kata sandi</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Halaman panggung</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Salin undangan dan kata sandi</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13124,6 +13112,10 @@ Gunakan tombol putar untuk memproyeksikan · Seret pegangan ⠿ untuk mengubah u
     <message>
         <source>Rename attendee</source>
         <translation>Ganti nama peserta</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Terputus</translation>
     </message>
 </context>
 <context>

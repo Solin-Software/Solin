@@ -12814,10 +12814,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>%1 · %2 · Пароль: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Пароль: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12932,14 +12928,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Password</source>
         <translation>Пароль</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Сторінка сцени</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Копіювати запрошення й пароль</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13208,6 +13196,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Rename attendee</source>
         <translation>Перейменувати учасника</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Відключений</translation>
     </message>
 </context>
 <context>

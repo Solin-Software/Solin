@@ -12814,10 +12814,6 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
         <translation>%1 · %2 · Hasło: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Hasło: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12932,14 +12928,6 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     <message>
         <source>Password</source>
         <translation>Hasło</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Strona podium</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Kopiuj zaproszenie i hasło</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13208,6 +13196,10 @@ Użyj przycisku odtwarzania, aby rozpocząć projekcję · Przeciągnij uchwyt �
     <message>
         <source>Rename attendee</source>
         <translation>Zmień nazwę uczestnika</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Rozłączony</translation>
     </message>
 </context>
 <context>

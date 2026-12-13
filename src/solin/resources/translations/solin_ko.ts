@@ -12730,10 +12730,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>%1 · %2 · 비밀번호: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · 비밀번호: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>확인</translation>
     </message>
@@ -12848,14 +12844,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Password</source>
         <translation>비밀번호</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>스테이지 페이지</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>초대 및 비밀번호 복사</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13124,6 +13112,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Rename attendee</source>
         <translation>참석자 이름 바꾸기</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>연결 끊김</translation>
     </message>
 </context>
 <context>

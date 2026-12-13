@@ -333,6 +333,7 @@ try {
   const profile = JSON.parse(localStorage.getItem('solin-meeting:profile') || 'null');
   if (profile && profile.name) $('name').value = profile.name;
 } catch (e) { /* ignore */ }
+if (!$('name').value) $('name').value = T.title;   // suggested; the moderator may type their own
 $('login-form').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('name').value.trim(), password = $('password').value.trim();

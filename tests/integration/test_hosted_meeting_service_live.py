@@ -133,6 +133,77 @@ def test_meeting_lifecycle(store, tmp_path):
     assert not list((tmp_path / "hosted_meeting").glob("admitted-*.json"))  # ended: nobody is let back
 
 
+class FlakyEngine(FakeEngine):
+    """Refuses the next ``failures`` starts, as an engine that is not ready yet would."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.failures = 0
+
+    def start_meeting_output(self, settings, *, request_id, deadline_ms):
+        self.started.append(settings)
+        future: Future = Future()
+        if self.failures:
+            self.failures -= 1
+            future.set_exception(TimeoutError("engine not ready"))
+        else:
+            future.set_result(SimpleNamespace(applied=True, error_message=""))
+        return future
+
+
+class StartingRuntime(FakeRuntime):
+    engine_ready_changed = Signal(bool)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.scene_engine = FlakyEngine()
+        self.engine_ready = False
+
+    def set_ready(self, ready: bool) -> None:
+        self.engine_ready = ready
+        self.engine_ready_changed.emit(ready)
+
+
+def test_program_output_waits_for_the_engine_restarts_and_retries(store, tmp_path, monkeypatch):
+    # A meeting reopened as Solin starts (Solin closed mid-meeting) comes before the scene
+    # engine is ready: the program must still reach the meeting once it is.
+    import solin.core.hosted_meeting.service as service_module
+
+    monkeypatch.setattr(service_module, "_OUTPUT_RETRY_MS", 50)
+    runtime = StartingRuntime()
+    engine = runtime.scene_engine
+    service = HostedMeetingService(store, tmp_path, scene_runtime=runtime)
+    assert service.start_meeting()
+    assert pump_until(lambda: service.state is MeetingState.LIVE)
+    pump_until(lambda: False, timeout=0.3)
+    assert engine.started == [] and service.info["output"] == "starting"   # waits for the engine
+
+    runtime.set_ready(True)
+    assert pump_until(lambda: len(engine.started) == 1)
+
+    # The engine restarts (a crash, or Solin's supervisor): the new one gets the output again.
+    runtime.set_ready(False)
+    assert service.info["output"] == "starting"
+    runtime.set_ready(True)
+    assert pump_until(lambda: len(engine.started) == 2)
+
+    # Starts that fail are retried until one works; the operator is told once.
+    engine.failures = 2
+    runtime.set_ready(False)
+    runtime.set_ready(True)
+    assert pump_until(lambda: len(engine.started) == 5)
+    pump_until(lambda: False, timeout=0.3)
+    assert len(engine.started) == 5
+    assert sum("program output did not start" in w for w in service.info["warnings"]) == 1
+
+    service.end_meeting()
+    assert pump_until(lambda: service.state is MeetingState.IDLE)
+    runtime.set_ready(False)
+    runtime.set_ready(True)
+    pump_until(lambda: False, timeout=0.3)
+    assert len(engine.started) == 5   # ended: nothing asks for the output any more
+
+
 def test_start_fails_cleanly_without_galene(store, tmp_path, monkeypatch):
     monkeypatch.setenv("SOLIN_GALENE", str(tmp_path / "missing-galene"))
     import solin.core.hosted_meeting.galene_server as galene_server

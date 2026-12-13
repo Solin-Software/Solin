@@ -12730,10 +12730,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>%1 · %2 · パスワード: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · パスワード: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12848,14 +12844,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Password</source>
         <translation>パスワード</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>ステージページ</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>招待とパスワードをコピー</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13124,6 +13112,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Rename attendee</source>
         <translation>出席者の名前を変更</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>切断</translation>
     </message>
 </context>
 <context>

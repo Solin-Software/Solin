@@ -4,19 +4,19 @@
 'use strict';
 
 const STRINGS = {
-  en: { yourName: 'Your name', password: 'Meeting password', continue: 'Continue',
+  en: { yourName: 'Your name', defaultName: 'Platform', password: 'Meeting password', continue: 'Continue',
         pending: 'Waiting for the operator to approve this device…', hands: 'Raised hands',
         empty: 'No hands raised.', lost: 'Reconnecting…',
         ended: 'The meeting has ended.', refused: 'The operator did not approve this device.',
         removed: 'This device is no longer approved.', wrongPassword: 'Wrong password. Check it and try again.',
         tooMany: 'Too many attempts. Wait a few minutes and try again.', needBoth: 'Type your name and the password.' },
-  pt: { yourName: 'Seu nome', password: 'Senha da reunião', continue: 'Continuar',
+  pt: { yourName: 'Seu nome', defaultName: 'Tribuna', password: 'Senha da reunião', continue: 'Continuar',
         pending: 'Aguardando o operador aprovar este aparelho…', hands: 'Mãos levantadas',
         empty: 'Nenhuma mão levantada.', lost: 'Reconectando…',
         ended: 'A reunião terminou.', refused: 'O operador não aprovou este aparelho.',
         removed: 'Este aparelho não está mais aprovado.', wrongPassword: 'Senha incorreta. Confira e tente de novo.',
         tooMany: 'Tentativas demais. Aguarde alguns minutos e tente de novo.', needBoth: 'Digite seu nome e a senha.' },
-  es: { yourName: 'Su nombre', password: 'Contraseña de la reunión', continue: 'Continuar',
+  es: { yourName: 'Su nombre', defaultName: 'Plataforma', password: 'Contraseña de la reunión', continue: 'Continuar',
         pending: 'Esperando que el operador apruebe este dispositivo…', hands: 'Manos levantadas',
         empty: 'Ninguna mano levantada.', lost: 'Reconectando…',
         ended: 'La reunión ha terminado.', refused: 'El operador no aprobó este dispositivo.',
@@ -58,10 +58,9 @@ const session = StaffSession.start('stage', {
   offline() { $('state').textContent = T.lost; },
 });
 
-try {
-  const profile = JSON.parse(localStorage.getItem('solin-meeting:profile') || 'null');
-  if (profile && profile.name) $('name').value = profile.name;
-} catch (e) { /* ignore */ }
+// This device is the platform's, not a person's: suggest that name (an attendee name saved on
+// the device would be the wrong one here).
+$('name').value = T.defaultName;
 $('login-form').addEventListener('submit', e => {
   e.preventDefault();
   const name = $('name').value.trim(), password = $('password').value.trim();

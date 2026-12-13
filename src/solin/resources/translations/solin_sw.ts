@@ -12772,10 +12772,6 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
         <translation>%1 · %2 · Nenosiri: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Nenosiri: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>Sawa</translation>
     </message>
@@ -12890,14 +12886,6 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
     <message>
         <source>Password</source>
         <translation>Nenosiri</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Ukurasa wa jukwaa</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Nakili mwaliko na nenosiri</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13166,6 +13154,10 @@ Tumia kitufe cha kucheza ili kuonyesha · Buruta kishikio ⠿ ili kupanga upya</
     <message>
         <source>Rename attendee</source>
         <translation>Badilisha jina la mhudhuriaji</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Ametenganishwa</translation>
     </message>
 </context>
 <context>

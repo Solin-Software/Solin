@@ -12730,10 +12730,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <translation>%1 · %2 · 密码：%3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · 密码：%2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>确定</translation>
     </message>
@@ -12848,14 +12844,6 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Password</source>
         <translation>密码</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>舞台页面</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>复制邀请和密码</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13124,6 +13112,10 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
     <message>
         <source>Rename attendee</source>
         <translation>重命名出席者</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>已断开</translation>
     </message>
 </context>
 <context>

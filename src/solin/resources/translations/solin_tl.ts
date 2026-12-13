@@ -12772,10 +12772,6 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
         <translation>%1 · %2 · Password: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Password: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12890,14 +12886,6 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     <message>
         <source>Password</source>
         <translation>Password</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Stage page</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Kopyahin ang imbitasyon at password</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13166,6 +13154,10 @@ Gamitin ang play button para mag-project · I-drag ang grip ⠿ para ayusin ang 
     <message>
         <source>Rename attendee</source>
         <translation>Palitan ang pangalan ng dumadalo</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Nadiskonekta</translation>
     </message>
 </context>
 <context>

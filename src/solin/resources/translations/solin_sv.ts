@@ -12771,10 +12771,6 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
         <translation>%1 · %2 · Lösenord: %3</translation>
     </message>
     <message>
-        <source>%1 · Password: %2</source>
-        <translation>%1 · Lösenord: %2</translation>
-    </message>
-    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -12889,14 +12885,6 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
     <message>
         <source>Password</source>
         <translation>Lösenord</translation>
-    </message>
-    <message>
-        <source>Stage page</source>
-        <translation>Podiumsida</translation>
-    </message>
-    <message>
-        <source>Copy invitation and password</source>
-        <translation>Kopiera inbjudan och lösenord</translation>
     </message>
     <message>
         <source>Change password…</source>
@@ -13165,6 +13153,10 @@ Använd uppspelningsknappen för att projicera · Dra handtaget ⠿ för att än
     <message>
         <source>Rename attendee</source>
         <translation>Byt namn på deltagare</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Frånkopplad</translation>
     </message>
 </context>
 <context>
