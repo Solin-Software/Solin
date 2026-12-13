@@ -39,7 +39,11 @@ form button { margin-top: 16px; width: 100%; }
   aspect-ratio: var(--self-ratio, 16 / 9); object-fit: cover; transform: scaleX(-1); border-radius: 8px; border: 2px solid rgba(255,255,255,.7);
   box-shadow: 0 2px 10px rgba(0,0,0,.5); background: #111; }
 .stage #self-view[hidden] { display: none; }
-.overlay { position: absolute; inset: auto 50% 16px auto; transform: translateX(50%); }
+/* "Tap for sound" is the one thing to do while it shows: in the middle of the video, clear of the
+   hand and the other buttons along the bottom edge. */
+.overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  padding: 12px 24px; border-radius: 999px; font-size: 1.05rem; font-weight: 600; white-space: nowrap;
+  background: var(--accent, #2f81f7); color: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
 .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 12px 0; }
 .controls button { padding: 12px 28px; }
 button.with-icon { display: inline-flex; align-items: center; gap: 10px; }
