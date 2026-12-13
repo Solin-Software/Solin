@@ -639,6 +639,15 @@ function updatePartControls() {
   selfView.hidden = !showing;
   if (showing) selfView.play().catch(() => {});
 }
+// The corner takes the camera's own shape, and changes with it when the phone is turned.
+function fitSelfView() {
+  const v = $('self-view');
+  if (!v.videoWidth || !v.videoHeight) return;
+  v.style.setProperty('--self-ratio', `${v.videoWidth} / ${v.videoHeight}`);
+  v.classList.toggle('portrait', v.videoHeight > v.videoWidth);
+}
+$('self-view').addEventListener('loadedmetadata', fitSelfView);
+$('self-view').addEventListener('resize', fitSelfView);
 $('part-mic').addEventListener('click', () => { upMic ? stopMic() : startMic(); });
 $('part-cam').addEventListener('click', () => { upCam ? stopCam() : startCam(); });
 
