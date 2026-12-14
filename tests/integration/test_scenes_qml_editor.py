@@ -1685,15 +1685,15 @@ def test_source_menu_has_stable_choices(scene_editor_factory, tmp_path) -> None:
     _workspace, _controller, widget, _close = scene_editor_factory(_profile_paths(tmp_path))
     root = widget._qml.rootObject()
     menu = root.findChild(QObject, "scenesAddSourceMenu")
-    # Camera, network camera, Solin Content, scene, a separator, and the hosted
-    # meeting's remote participants (1, 2, both).
-    assert menu.property("count") == 8
-    assert [root.findChild(QObject, name).property("text") for name in (
-        "scenesAddCameraMenuItem", "scenesAddNetworkCameraMenuItem", "scenesAddSceneMenuItem",
-        "scenesAddRemoteParticipant1MenuItem", "scenesAddRemoteParticipant2MenuItem",
-        "scenesAddRemoteParticipantPairMenuItem",
-    )] == ["Camera", "Network camera", "Scene", "Remote participant 1", "Remote participant 2",
-           "Two remote participants"]
+    # Switching providers updates the open editor, including the menu separator.
+    assert menu.property("count") == 4
+    for _ in range(2):
+        widget.bridge.set_remote_participants_enabled(True)
+        assert menu.property("count") == 8
+        for slot in ("1", "2", "Pair"):
+            assert root.findChild(QObject, f"scenesAddRemoteParticipant{slot}MenuItem") is not None
+        widget.bridge.set_remote_participants_enabled(False)
+        assert menu.property("count") == 4
     assert root.findChild(QObject, "scenesRenameLayerMenuItem").property("text") == "Rename…"
     assert root.findChild(QObject, "scenesConfigureCameraMenuItem").property("text") == "Configure camera…"
 

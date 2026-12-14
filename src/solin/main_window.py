@@ -1729,6 +1729,7 @@ class MainWindow(QWidget):
 
         def sync(*_args) -> None:
             mode = self._hosted_meeting_settings.provider() is MeetingProvider.SOLIN
+            self.scenes_widget.set_remote_participants_enabled(mode)
             # Keep the controls reachable until an already running meeting has ended.
             show_console = mode or service.is_active()
             toolbar.set_hosted_meeting(show_console, service.state is MeetingState.LIVE)

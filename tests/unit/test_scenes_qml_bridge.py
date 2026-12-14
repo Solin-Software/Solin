@@ -875,6 +875,10 @@ def test_bridge_new_scene_reference_uses_generic_fit_and_allows_explicit_cover(
 def test_bridge_adds_remote_participants_sharing_one_source_per_slot(scene_bridge_factory) -> None:
     _workspace, controller, bridge, _preview_store = scene_bridge_factory()
     bridge.createScene("Remote part")
+    before = controller.document
+    bridge.addRemoteParticipantPair()
+    assert controller.document == before
+    bridge.set_remote_participants_enabled(True)
     bridge.addRemoteParticipantPair()
 
     layers = controller.document.scene(bridge.selectedSceneId).layers
@@ -894,6 +898,10 @@ def test_bridge_adds_remote_participants_sharing_one_source_per_slot(scene_bridg
     assert solo.source_id == layers[0].source_id  # the slot's source is reused
     assert solo.rect == NormalizedRect()
     assert [s.id for s in controller.document.sources].count(solo.source_id) == 1
+    saved = controller.document
+    bridge.set_remote_participants_enabled(False)
+    bridge.addRemoteParticipant(2)
+    assert controller.document == saved
 
 
 def test_bridge_preserves_enums_and_transform_contracts(scene_bridge_factory) -> None:

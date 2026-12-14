@@ -1006,24 +1006,34 @@ Item {
             text: qsTr("Scene")
             onTriggered: sceneReferenceDialog.openForScene()
         }
-        ScenesMenuSeparator { theme: root.theme }
-        ScenesMenuItem {
-            objectName: "scenesAddRemoteParticipant1MenuItem"
-            theme: root.theme
-            text: qsTr("Remote participant 1")
-            onTriggered: root.bridge.addRemoteParticipant(1)
+        Instantiator {
+            active: root.bridge ? root.bridge.remoteParticipantsEnabled : false
+            model: 1
+            delegate: ScenesMenuSeparator { theme: root.theme }
+            onObjectAdded: function(index, object) { sourceMenu.addItem(object) }
+            onObjectRemoved: function(index, object) { sourceMenu.removeItem(object) }
         }
-        ScenesMenuItem {
-            objectName: "scenesAddRemoteParticipant2MenuItem"
-            theme: root.theme
-            text: qsTr("Remote participant 2")
-            onTriggered: root.bridge.addRemoteParticipant(2)
-        }
-        ScenesMenuItem {
-            objectName: "scenesAddRemoteParticipantPairMenuItem"
-            theme: root.theme
-            text: qsTr("Two remote participants")
-            onTriggered: root.bridge.addRemoteParticipantPair()
+        Instantiator {
+            active: root.bridge ? root.bridge.remoteParticipantsEnabled : false
+            model: [
+                { slot: 1, label: qsTr("Remote participant 1") },
+                { slot: 2, label: qsTr("Remote participant 2") },
+                { slot: 0, label: qsTr("Two remote participants") }
+            ]
+            delegate: ScenesMenuItem {
+                required property var modelData
+                objectName: "scenesAddRemoteParticipant" + (modelData.slot || "Pair") + "MenuItem"
+                theme: root.theme
+                text: modelData.label
+                onTriggered: {
+                    if (modelData.slot)
+                        root.bridge.addRemoteParticipant(modelData.slot)
+                    else
+                        root.bridge.addRemoteParticipantPair()
+                }
+            }
+            onObjectAdded: function(index, object) { sourceMenu.addItem(object) }
+            onObjectRemoved: function(index, object) { sourceMenu.removeItem(object) }
         }
     }
 

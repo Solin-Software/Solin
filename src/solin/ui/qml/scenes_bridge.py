@@ -189,6 +189,7 @@ class ScenesBridge(QObject):
     """Expose presentation state and validated commands without leaking domain objects."""
 
     changed = Signal()
+    remoteParticipantsEnabledChanged = Signal()
     previewChanged = Signal()
     documentGenerationChanged = Signal()
     framingChanged = Signal()
@@ -227,6 +228,7 @@ class ScenesBridge(QObject):
         super().__init__(parent)
         self._controller = controller
         self._recording = recording
+        self._remote_participants_enabled = False
         self._preview_store = preview_store
         self._credentials = credentials
         self._notifications = notifications
@@ -1280,6 +1282,15 @@ class ScenesBridge(QObject):
         self._refresh_models()
         return created[0].id
 
+    @Property(bool, notify=remoteParticipantsEnabledChanged)
+    def remoteParticipantsEnabled(self) -> bool:  # noqa: N802 - QML API
+        return self._remote_participants_enabled
+
+    def set_remote_participants_enabled(self, enabled: bool) -> None:
+        if self._remote_participants_enabled != enabled:
+            self._remote_participants_enabled = enabled
+            self.remoteParticipantsEnabledChanged.emit()
+
     def _remote_participant_source(self, slot: int) -> SourceDefinition:
         document = self._controller.document
         return next((candidate for candidate in document.sources
@@ -1301,6 +1312,9 @@ class ScenesBridge(QObject):
         self._add_remote_participants(tuple(zip((1, 2), _REMOTE_PAIR_RECTS, strict=True)))
 
     def _add_remote_participants(self, placements: tuple[tuple[int, NormalizedRect], ...]) -> None:
+        if not self._remote_participants_enabled:
+            return
+
         def add() -> None:
             for slot, rect in placements:
                 source = self._remote_participant_source(slot)
