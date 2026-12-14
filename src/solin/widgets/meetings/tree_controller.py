@@ -179,6 +179,7 @@ from ...core.meetings.colors import generate_section_hue
 from ..playlist.dialogs import HuePickerDialog, NameDialog
 from ...ui.media_info import MediaInfoQueue
 from ...ui.qml.media_tree.meeting_session import MeetingTreeSession
+from ...ui.qml.media_tree.placement import MediaPlacementBridge
 from ...ui.qml.media_tree.state import MediaAvailability
 
 if TYPE_CHECKING:
@@ -396,6 +397,7 @@ class MeetingTreeController(QObject):
         parent=None,
     ) -> None:
         super().__init__(parent)
+        self._part_placement = MediaPlacementBridge(self)
         self._svc = service
         self._meeting_type = meeting_type
         self._language_code = language_code or "E"
@@ -2721,17 +2723,28 @@ class MeetingTreeController(QObject):
         if paths:
             self.add_files(paths)
 
+    @Property(QObject, constant=True)
+    def partPlacement(self) -> MediaPlacementBridge:  # noqa: N802 - QML API
+        return self._part_placement
+
     @Slot()
     def newPartClicked(self):  # noqa: N802 - QML API
         """Add a Part row: projecting it takes a scene (or the hosted meeting's next
         participants) on the projection and the virtual camera."""
-        from ...core.playlists import part_items
         from ..playlist.dialogs import PartDialog
 
-        dlg = PartDialog(part_items.scene_choices(), parent=self.parent())
-        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.get_name():
+        session = self._tree_session
+        generation = session.generation
+        choice = PartDialog.choose(self._media_tree_runtime.part_choices(), _dialog_parent(self.parent()))
+        if not choice or generation != session.generation:
             return
-        self.add_part(dlg.get_name(), dlg.scene_id())
+        title, scene_id = choice
+
+        def insert(list_id: str, index: int) -> None:
+            if generation == session.generation:
+                self.add_part(title, scene_id, list_id, index)
+
+        self.partPlacement.request(title, self.placement_playlist_ref(), insert)
 
     def add_part(
         self, title: str, scene_id: str = "", list_id: str = "root", insert_index: int = _BIG_INDEX

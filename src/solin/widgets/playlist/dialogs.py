@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...core.meetings.colors import section_colors
+from ...core.playlists.part_items import PartChoices
 from ...core.foundation.folder_names import (
     FolderNameError,
     FolderNameIssue,
@@ -108,7 +109,17 @@ class NameDialog(QDialog):
 class PartDialog(NameDialog):
     """A new Part item: its title and what it shows (a scene, or the meeting's next participants)."""
 
-    def __init__(self, scenes: list[tuple[str, str]], parent=None):
+    @classmethod
+    def choose(cls, choices: PartChoices, parent: QWidget | None) -> tuple[str, str] | None:
+        dialog = cls(choices, parent)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.get_name():
+                return dialog.get_name(), dialog.scene_id()
+            return None
+        finally:
+            dialog.deleteLater()
+
+    def __init__(self, choices: PartChoices, parent=None):
         super().__init__(
             lang=True,
             parent=parent,
@@ -119,13 +130,19 @@ class PartDialog(NameDialog):
         from PySide6.QtWidgets import QComboBox
 
         self.scene_combo = QComboBox()
-        self.scene_combo.addItem(self.tr("Next participants (hosted meeting)"), "")
-        for scene_id, name in scenes:
+        if choices.include_participants:
+            self.scene_combo.addItem(self.tr("Next participants (hosted meeting)"), "")
+        for scene_id, name in choices.scenes:
             self.scene_combo.addItem(name, scene_id)
+        self._ok_button.setEnabled(self.scene_combo.count() > 0)
         self.scene_combo.setToolTip(self.tr(
             "Projecting the part shows this scene on the projection and the virtual camera."))
         self._name_layout.insertWidget(2, QLabel(self.tr("Shows:")))
         self._name_layout.insertWidget(3, self.scene_combo)
+
+    def accept(self) -> None:
+        if self.scene_combo.currentIndex() >= 0:
+            super().accept()
 
     def scene_id(self) -> str:
         return str(self.scene_combo.currentData() or "")

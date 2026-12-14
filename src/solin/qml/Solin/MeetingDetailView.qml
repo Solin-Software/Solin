@@ -316,6 +316,14 @@ Rectangle {
         }
     }
 
+    MediaPlacementOverlay {
+        placementBridge: root.hasController ? controller.partPlacement : null
+        onVisibleChanged: {
+            if (!visible && placementBridge && placementBridge.showPlacement)
+                placementBridge.cancelSelection()
+        }
+    }
+
     Loader {
         id: jwCatalogLoader
         anchors.fill: parent

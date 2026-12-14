@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from solin.styles.theme import get_theme
 from solin.ui.qml.host import configure_qml_host
+from solin.ui.qml.media_tree.placement import MediaPlacementBridge
 from solin.ui.qml.playlist.visuals import PlaylistIconProvider
 from tests._paths import REPO_ROOT
 from tests._qt import dispose_widget, mouse_click, show_and_activate, wait_until
@@ -50,6 +51,7 @@ def meeting_folder_ui(request):
             property bool modalCancellable: true
             property bool hasItems: false
             property var treeSource: null
+            property var partPlacement: null
             property bool canonicalRestoreAvailable: false
             property int creates: 0
             property int opens: 0
@@ -75,6 +77,7 @@ def meeting_folder_ui(request):
     bridge = component.create()
     assert bridge is not None, [error.toString() for error in component.errors()]
     bridge.setParent(widget)
+    bridge.setProperty("partPlacement", MediaPlacementBridge(bridge))
     widget.rootContext().setContextProperty("controller", bridge)
     widget.setSource(QUrl.fromLocalFile(str(REPO_ROOT / "src/solin/qml/Solin/MeetingDetailView.qml")))
     assert widget.errors() == []
@@ -93,6 +96,19 @@ def meeting_folder_ui(request):
         mouse_click(widget, Qt.MouseButton.LeftButton, pos=point)
 
     return widget, bridge, item, click
+
+
+def test_meeting_part_picker_commits_only_after_confirming(meeting_folder_ui):
+    widget, bridge, item, _click = meeting_folder_ui
+    picker = bridge.property("partPlacement")
+    inserted = []
+    picker.request("Opening", {"sections": [{"id": "a"}, {"id": "b"}]},
+                   lambda *target: inserted.append(target))
+    wait_until(lambda: item("mediaPlacementPopup").property("opened"), description="Part placement popup")
+    assert not inserted
+    QTest.keyClick(widget, Qt.Key.Key_Return)
+    wait_until(lambda: inserted, description="First position confirmed")
+    assert inserted == [("root", 0)]
 
 
 def _open_popup(ui):

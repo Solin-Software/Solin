@@ -139,6 +139,7 @@ from .core.media.destinations import MediaDestinationAsset, MediaDestinationRequ
 from .core.media.open_files import OpenMediaWorkflow
 from .core.playlists.destinations import SavedPlaylistDestinations
 from .core.playlists.items import create_playlist_item
+from .core.playlists.part_items import PartChoices
 from .core.playlists.saved import SavedPlaylists
 from .core.rendering.fonts import FontManager
 from .ui.notifications import NotificationCenter
@@ -294,6 +295,7 @@ class MainWindow(QWidget):
         self.media_cache_manager = media_cache_manager
         self.media_tree_runtime = MediaTreeRuntime(
             media_cache_manager.media_cache_dir,
+            part_choices=self._part_choices,
             resource_lanes=resource_lanes,
             parent=self,
         )
@@ -1680,6 +1682,14 @@ class MainWindow(QWidget):
 
     # ── Hosted meetings (Solin hosts the meeting itself on Galene) ────────────
 
+    def _part_choices(self) -> PartChoices:
+        from .core.hosted_meeting.settings import MeetingProvider
+
+        return PartChoices(
+            scenes=tuple((scene.id, scene.name) for scene in self.scene_runtime.document.scenes),
+            include_participants=self._hosted_meeting_settings.provider() is MeetingProvider.SOLIN,
+        )
+
     def _init_hosted_meeting(self, profile_settings_bundle) -> None:
         from .core.hosted_meeting.service import HostedMeetingService
         from .core.hosted_meeting.settings import HostedMeetingSettingsStore
@@ -1694,11 +1704,9 @@ class MainWindow(QWidget):
         self._hosted_meeting.auto_started.connect(self._on_meeting_auto_started)
         # Part items in the media lists: projecting one switches the outputs to the part's scene.
         from solin.controllers.part_projection_controller import PartProjectionController
-        from solin.core.playlists import part_items
 
         self._part_projection = PartProjectionController(
             self.projection_session, self.scene_runtime, self._hosted_meeting, parent=self)
-        part_items.scene_choices = lambda: [(scene.id, scene.name) for scene in self.scene_runtime.document.scenes]
         self._hosted_meeting.official_count_taken.connect(self._on_meeting_official_count)
         self._meeting_console = None
 

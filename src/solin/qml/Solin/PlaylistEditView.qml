@@ -455,6 +455,14 @@ Rectangle {
         }
     }
 
+    MediaPlacementOverlay {
+        placementBridge: root.hasController ? controller.partPlacement : null
+        onVisibleChanged: {
+            if (!visible && placementBridge && placementBridge.showPlacement)
+                placementBridge.cancelSelection()
+        }
+    }
+
     JWMediaCatalogModal {
         id: jwCatalogModal
         anchors.fill: parent

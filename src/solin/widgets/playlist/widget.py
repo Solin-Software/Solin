@@ -1795,13 +1795,22 @@ class PlaylistEditView(
 
         from .dialogs import PartDialog
 
-        dlg = PartDialog(part_items.scene_choices(), parent=self)
-        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.get_name():
+        playlist = self._pl
+        session = self._tree_session
+        generation = session.generation
+        choice = PartDialog.choose(self._media_tree_runtime.part_choices(), self)
+        if not choice or playlist is not self._pl or generation != session.generation:
             return
-        self._pl.setdefault("items", []).append(part_items.create_part_item(dlg.get_name(), dlg.scene_id()))
-        self._save()
-        self._publish_tree_snapshot()
-        self._sync_playlist_chrome(emit_data_changed=False)
+        title, scene_id = choice
+
+        def insert(list_id: str, index: int) -> None:
+            if playlist is not self._pl or generation != session.generation:
+                return
+            if session.insert_media(list_id, index, [part_items.create_part_item(title, scene_id)]):
+                self._save()
+                self._sync_playlist_chrome(emit_data_changed=False)
+
+        self.bridge.partPlacement.request(title, playlist, insert)
 
     def _create_subsection(self, parent_section_id: str):
         if not self._pl:

@@ -11,7 +11,8 @@ The target is kept in the item's ``url`` (``solin-part:participants`` or
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from .items import PlaylistMediaItem, create_playlist_item
@@ -50,6 +51,7 @@ def create_part_item(title: str, scene_id: str = "") -> PlaylistMediaItem:
     return create_playlist_item(title, part_url(scene_id), type=PART_TYPE, auto_title=False)
 
 
-# The scenes a new Part may show: ``[(scene id, name), ...]``, set by the main window
-# (the playlist widgets have no scene runtime of their own).
-scene_choices: Callable[[], list[tuple[str, str]]] = lambda: []  # noqa: E731
+@dataclass(frozen=True, slots=True)
+class PartChoices:
+    scenes: tuple[tuple[str, str], ...] = ()
+    include_participants: bool = False
