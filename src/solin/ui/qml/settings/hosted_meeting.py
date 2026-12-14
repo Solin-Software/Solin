@@ -124,11 +124,15 @@ class HostedMeetingSettings(SettingsDomain):
 
     @Slot(object)
     def _apply_devices(self, devices: list[dict[str, Any]]) -> None:
+        if self._store.provider() is not MeetingProvider.SOLIN:
+            return
         self._devices = devices
         self.publish(remoteAudioOptions=self._device_options(self._store.remote_audio_device()))
 
     def refresh_runtime(self) -> None:
         self._publish_all()
+        if self._store.provider() is not MeetingProvider.SOLIN:
+            return
         threading.Thread(target=lambda: self._devices_loaded.emit(list_playback_devices()),
                          name="solin-playback-devices", daemon=True).start()
 
@@ -144,8 +148,13 @@ class HostedMeetingSettings(SettingsDomain):
     def setValue(self, key: str, value: Any) -> None:  # noqa: N802 - QML API
         store = self._store
         if key == "meetingProvider":
-            store.set_provider(MeetingProvider(str(value)))
-            self.provider_changed.emit(str(value))
+            provider = MeetingProvider(str(value))
+            if provider is store.provider():
+                return
+            store.set_provider(provider)
+            self.refresh_runtime()
+            self.provider_changed.emit(provider.value)
+            return
         elif key == "hallName":
             store.set_hall_name(str(value))
         elif key == "linkMode":

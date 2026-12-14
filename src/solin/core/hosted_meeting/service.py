@@ -205,14 +205,14 @@ class HostedMeetingService(QObject):
         # Talking to the meeting server: one exchange at a time; the last state it accepted.
         self._hub_client = hub_client
         self._hub_synced: tuple[str, list[CodeState]] | None = None
-        self._hub_busy = False
+        self._closed = False
+        self._hub_request: threading.Event | None = None
         self._hub_again = False
         self._hub_timer = QTimer(self)
         self._hub_timer.setSingleShot(True)
         self._hub_timer.setInterval(_HUB_SYNC_DELAY_MS)
         self._hub_timer.timeout.connect(self._sync_hub_codes)
         self._info = MeetingInfo()
-        self.refresh_links()
         # Next participants speak while a scene on air shows their slot; "End part" puts back
         # what each output showed before that scene (remembered as the outputs change).
         self._before_part: dict[Any, tuple[str, Any]] = {}  # bus -> (scene id, output mode)
@@ -230,8 +230,7 @@ class HostedMeetingService(QObject):
             self._auto_timer = QTimer(self)
             self._auto_timer.setInterval(_AUTO_START_TICK_MS)
             self._auto_timer.timeout.connect(self.check_schedule)
-            self._auto_timer.start()
-            QTimer.singleShot(0, self.check_schedule)
+        self.refresh_links()
 
     # ── state ─────────────────────────────────────────────────────────────
 
@@ -252,7 +251,7 @@ class HostedMeetingService(QObject):
     def available() -> bool:
         return find_helper(Helper.GALENE) is not None
 
-    def _active(self) -> bool:
+    def is_active(self) -> bool:
         return self.state in (MeetingState.STARTING, MeetingState.LIVE, MeetingState.ENDING)
 
     # ── links ─────────────────────────────────────────────────────────────
@@ -314,7 +313,7 @@ class HostedMeetingService(QObject):
                                      if code else ""),
                              "cancelled": meeting.cancelled, "moved": meeting.moved,
                              "open": meeting.in_window(now), "running": meeting.id == self._info.meeting_id
-                             and self._active()})
+                             and self.is_active()})
         if mode is LinkMode.SAME and state.permanent is not None:
             code, password = state.permanent.code, state.permanent.password
         else:
@@ -331,11 +330,28 @@ class HostedMeetingService(QObject):
         return [{"device": d.device_id, "name": d.name, "role": d.role.value, "lastSeen": d.last_seen}
                 for d in registry.all(time.time())]
 
+    def _hosting_enabled(self) -> bool:
+        return not self._closed and self._settings.provider() is MeetingProvider.SOLIN
+
+    def _stop_link_updates(self) -> None:
+        if self._auto_timer is not None:
+            self._auto_timer.stop()
+        self._hub_timer.stop()
+        self._hub_again = False
+        if self._hub_request is not None:
+            self._hub_request.set()
+
     def refresh_links(self) -> None:
         """Show the current links after a settings or schedule change; a running meeting keeps its own."""
 
+        if not self._hosting_enabled():
+            self._stop_link_updates()
+            return
+        if self._auto_timer is not None and not self._auto_timer.isActive():
+            self._auto_timer.start()
+            QTimer.singleShot(0, self.check_schedule)
         fields = self._idle_fields()
-        if self._active():
+        if self.is_active():
             # Keep the running meeting's link; refresh only the list of meetings ahead.
             fields = {key: fields[key] for key in ("upcoming", "low_on_codes", "devices", "link_mode")}
         self._update(**fields)
@@ -359,7 +375,7 @@ class HostedMeetingService(QObject):
             for meeting in state.meetings:
                 if meeting.code:
                     active[meeting.code] = (meeting.starts_at.isoformat() if meeting.scheduled else "", meeting.kind)
-        if self._active() and self._code:
+        if self.is_active() and self._code:
             active.setdefault(self._code, ("", self._running_kind(state)))
         return active
 
@@ -373,17 +389,19 @@ class HostedMeetingService(QObject):
         The running meeting keeps its code even if it is still a local one.
         """
 
+        if not self._hosting_enabled():
+            return
         hub = self._settings.hub()
         if hub is None:
             if self._info.hub_error:
                 self._update(hub_error="")
             return
-        if self._hub_busy:
+        if self._hub_request is not None:
             self._hub_again = True
             return
         state = self._settings.links()
         active = self._active_codes(state)
-        running = self._code if self._active() else ""
+        running = self._code if self.is_active() else ""
         pending = [code for code in active if not state.issued(code) and code != running]
         title = self._settings.hall_name()
         states = []
@@ -392,7 +410,7 @@ class HostedMeetingService(QObject):
             states.append(CodeState(code, secret, starts_at, code in active, title=title, kind=kind))
         if not pending and self._hub_synced == (hub.domain, states):
             return
-        self._hub_busy = True
+        cancelled = self._hub_request = threading.Event()
         client = self._hub_client(hub)
 
         def work() -> None:
@@ -401,10 +419,12 @@ class HostedMeetingService(QObject):
             error = ""
             try:
                 for local in pending:
+                    if cancelled.is_set():
+                        break
                     secret = new_secret()
                     starts_at, kind = active[local]
                     issued.append((local, client.create_code(secret, starts_at, title=title, kind=kind), secret))
-                if not pending:
+                if not pending and not cancelled.is_set():
                     rejected = client.sync_codes(states)
             except HubError as failure:
                 error = str(failure)
@@ -414,7 +434,15 @@ class HostedMeetingService(QObject):
 
     def _hub_done(self, domain: str, states: list[CodeState], issued: list[tuple[str, str, str]],
                   rejected: set[str], error: str, *, synced: bool) -> None:
-        self._hub_busy = False
+        request, self._hub_request = self._hub_request, None
+        again, self._hub_again = self._hub_again, False
+        if not self._hosting_enabled():
+            return
+        if request is not None and request.is_set():
+            # Hosting was disabled and re-enabled before the previous request returned.
+            if again:
+                self.refresh_links()
+            return
         before = self._settings.links()
         state = before
         for local, code, secret in issued:
@@ -429,9 +457,7 @@ class HostedMeetingService(QObject):
         if synced and not error and not rejected:
             self._hub_synced = (domain, states)
         self._update(hub_error=error)
-        refresh = state != before or self._hub_again
-        self._hub_again = False
-        if refresh and not error:
+        if (state != before or again) and not error:
             self.refresh_links()
 
     def _issue_for_start(self, hub: HubServer) -> str:
@@ -479,7 +505,7 @@ class HostedMeetingService(QObject):
                 return False
             state = state.new_permanent(now)
         else:
-            if state.find(meeting_id) is None or (self._active() and meeting_id == self._info.meeting_id):
+            if state.find(meeting_id) is None or (self.is_active() and meeting_id == self._info.meeting_id):
                 return False
             state = state.renew(meeting_id, now)
         self._settings.set_links(state)
@@ -492,7 +518,7 @@ class HostedMeetingService(QObject):
 
         if self._settings.link_mode() is not LinkMode.PER_MEETING:
             return False
-        skip = self._info.meeting_id if self._active() else ""
+        skip = self._info.meeting_id if self.is_active() else ""
         self._settings.set_links(self._prepared_links().renew_upcoming(self._clock(), skip=skip))
         self._forget_devices()
         self.refresh_links()
@@ -507,12 +533,12 @@ class HostedMeetingService(QObject):
         state = self._prepared_links()
         if self._settings.link_mode() is LinkMode.SAME:
             state = state.set_permanent_password(cleaned)
-            running = self._active()
+            running = self.is_active()
         else:
             if state.find(meeting_id) is None:
                 return False
             state = state.set_meeting_password(meeting_id, cleaned)
-            running = self._active() and meeting_id == self._info.meeting_id
+            running = self.is_active() and meeting_id == self._info.meeting_id
         self._settings.set_links(state)
         if running:
             self._password = cleaned
@@ -522,7 +548,7 @@ class HostedMeetingService(QObject):
         return True
 
     def move_meeting(self, meeting_id: str, starts_at: datetime) -> bool:
-        if starts_at.tzinfo is None or (self._active() and meeting_id == self._info.meeting_id):
+        if starts_at.tzinfo is None or (self.is_active() and meeting_id == self._info.meeting_id):
             return False
         state = self._prepared_links()
         if state.find(meeting_id) is None:
@@ -532,7 +558,7 @@ class HostedMeetingService(QObject):
         return True
 
     def set_meeting_cancelled(self, meeting_id: str, cancelled: bool) -> bool:
-        if self._active() and meeting_id == self._info.meeting_id:
+        if self.is_active() and meeting_id == self._info.meeting_id:
             return False
         state = self._prepared_links()
         if state.find(meeting_id) is None:
@@ -558,7 +584,7 @@ class HostedMeetingService(QObject):
         state = self._prepared_links()
         meeting = state.find(meeting_id)
         if meeting is None or meeting.kind in ("midweek", "weekend") or (
-                self._active() and meeting_id == self._info.meeting_id):
+                self.is_active() and meeting_id == self._info.meeting_id):
             return False
         self._settings.set_links(state.remove_meeting(meeting_id, self._clock()))
         self.refresh_links()
@@ -600,13 +626,13 @@ class HostedMeetingService(QObject):
     def check_schedule(self) -> None:
         """Every 30 s: keep four weeks of links ready; open a scheduled meeting when its window opens."""
 
-        if self._settings.provider() is not MeetingProvider.SOLIN:
+        if not self._hosting_enabled():
             return
-        if not self._active():
+        if not self.is_active():
             self.refresh_links()
         else:
             self._hub_timer.start()
-        if self._active() or not self.available():
+        if self.is_active() or not self.available():
             return
         meeting = self._prepared_links().in_window(self._clock())
         if meeting is None or not meeting.scheduled or meeting.id in self._handled:
@@ -661,8 +687,10 @@ class HostedMeetingService(QObject):
     def start_meeting(self, meeting_id: str = "", *, auto: bool = False) -> bool:
         """Open the meeting due now, or ``meeting_id`` (an upcoming one) ahead of its time."""
 
+        if not self._hosting_enabled():
+            return False
         with self._lock:
-            if self._active():
+            if self.is_active():
                 return False
         if meeting_id:
             chosen = self._prepared_links().find(meeting_id)
@@ -1069,10 +1097,9 @@ class HostedMeetingService(QObject):
         meeting they go straight back in, and their pages only show "reconnecting".
         """
 
+        self._closed = True
         self._count_timer.stop()
-        self._hub_timer.stop()
-        if self._auto_timer is not None:
-            self._auto_timer.stop()
+        self._stop_link_updates()
         if self._info.state is MeetingState.IDLE:
             return
         self._stop_output()

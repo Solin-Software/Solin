@@ -1729,8 +1729,10 @@ class MainWindow(QWidget):
 
         def sync(*_args) -> None:
             mode = self._hosted_meeting_settings.provider() is MeetingProvider.SOLIN
-            toolbar.set_hosted_meeting(mode, service.state is MeetingState.LIVE)
-            self._sync_meeting_dock(mode)
+            # Keep the controls reachable until an already running meeting has ended.
+            show_console = mode or service.is_active()
+            toolbar.set_hosted_meeting(show_console, service.state is MeetingState.LIVE)
+            self._sync_meeting_dock(show_console)
 
         service.info_changed.connect(sync)
         domain = getattr(getattr(self, "settings_widget", None), "meeting_hosting", None)
@@ -1755,12 +1757,14 @@ class MainWindow(QWidget):
         if not console.docked:  # attached to the window: already on screen
             console.present()
 
-    def _sync_meeting_dock(self, solin_hosts_meetings: bool) -> None:
-        """Restore the attached console, and keep it off screen while Zoom is the provider."""
-        if solin_hosts_meetings and self._hosted_meeting_settings.panel_docked():
+    def _sync_meeting_dock(self, show_console: bool) -> None:
+        """Restore the attached console or hide both docked and floating controls."""
+        if not show_console and self._meeting_console is not None:
+            self._meeting_console.hide()
+        if show_console and self._hosted_meeting_settings.panel_docked():
             self._ensure_meeting_console().set_docked(True)
         if self._meeting_dock is not None:
-            self._meeting_dock.setVisible(solin_hosts_meetings and self._meeting_dock.layout().count() > 0)
+            self._meeting_dock.setVisible(show_console and self._meeting_dock.layout().count() > 0)
 
     def _apply_global_stylesheet(self, stylesheet: str) -> None:
         app = QApplication.instance()

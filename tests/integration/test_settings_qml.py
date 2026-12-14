@@ -1749,6 +1749,31 @@ def test_about_history_loading_empty_error_retry_and_more_actions(create_view):
     assert view.warnings == []
 
 
+def test_playback_devices_are_only_requested_for_native_meetings(tmp_path, monkeypatch):
+    from threading import Event
+
+    from PySide6.QtCore import QSettings
+
+    from solin.core.foundation.settings_store import SettingsStore
+    from solin.core.hosted_meeting.settings import HostedMeetingSettingsStore
+    from solin.ui.qml.settings import hosted_meeting
+
+    prefs = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(SettingsStore, "_settings", lambda self: prefs)
+    store = HostedMeetingSettingsStore(SettingsStore.for_namespace("SolinTests", "devices"))
+    requested = Event()
+    monkeypatch.setattr(hosted_meeting, "list_playback_devices", lambda: requested.set() or [])
+    domain = hosted_meeting.HostedMeetingSettings(store)
+    domain.refresh_runtime()
+    assert not requested.wait(0.1)
+    domain.setValue("meetingProvider", "solin")
+    assert requested.wait(2)
+    requested.clear()
+    domain.setValue("meetingProvider", "zoom")
+    domain.refresh_runtime()
+    assert not requested.wait(0.1)
+
+
 def test_short_hosted_meeting_choices_are_inline_comboboxes(create_view):
     """Meeting links has two choices: a combobox in the row, not the searchable picker."""
     view = create_view(width=1280)

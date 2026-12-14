@@ -17,14 +17,14 @@ from solin.core.hosted_meeting.devices import ApprovedDevice, KeyKind, StaffRole
 from solin.core.hosted_meeting.hub_client import HubError
 from solin.core.hosted_meeting.links import LinkMode, normalize_code
 from solin.core.hosted_meeting.service import HostedMeetingService, MeetingState
-from solin.core.hosted_meeting.settings import SERVER_OVERRIDE, HostedMeetingSettingsStore
+from solin.core.hosted_meeting.settings import SERVER_OVERRIDE, HostedMeetingSettingsStore, MeetingProvider
 
 TZ = timezone(timedelta(hours=-3))
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=TZ)   # Monday
 
 
 @pytest.fixture
-def store(monkeypatch):
+def profile(monkeypatch):
     settings = SettingsStore.for_namespace("SolinTests", f"hosted-meeting-link-{secrets.token_hex(4)}")
     store = HostedMeetingSettingsStore(settings)
     store.set_hall_name("Salão Central")
@@ -36,6 +36,12 @@ def store(monkeypatch):
     yield store
     for key in settings.all_keys():
         settings.set_value(key, None)
+
+
+@pytest.fixture
+def store(profile):
+    profile.set_provider(MeetingProvider.SOLIN)
+    return profile
 
 
 class Clock:
@@ -99,6 +105,71 @@ def test_same_link_mode_offers_one_permanent_link(store, tmp_path, clock):
     assert [m["kind"] for m in info["upcoming"][:2]] == ["midweek", "weekend"]
     assert all(m["code"] == code for m in info["upcoming"])
     assert HostedMeetingService(store, tmp_path, clock=clock).info["code"] == code  # stored
+
+
+def test_zoom_startup_and_provider_changes_keep_hosting_opt_in(profile, tmp_path, clock, monkeypatch):
+    hub = FakeHub()
+    monkeypatch.setenv(SERVER_OVERRIDE, "meet.example.test")
+    assert profile.provider() is MeetingProvider.ZOOM
+    service = HostedMeetingService(profile, tmp_path, clock=clock, hub_client=hub, auto_start=True)
+    try:
+        service.refresh_links()
+        service.check_schedule()
+        _pump(seconds=0.5)
+        assert not profile.links().permanent
+        assert not hub.created and not hub.synced
+        assert not service.start_meeting()
+
+        profile.set_provider(MeetingProvider.SOLIN)
+        service.refresh_links()
+        _pump(lambda: hub.synced)
+        assert len(hub.created) == len(hub.synced) == 1
+        saved = profile.links()
+
+        profile.set_hall_name("Changed title")
+        service.refresh_links()
+        profile.set_provider(MeetingProvider.ZOOM)
+        service.refresh_links()
+        _pump(seconds=0.5)
+        assert profile.links() == saved
+        assert len(hub.synced) == 1
+
+        profile.set_provider(MeetingProvider.SOLIN)
+        service.refresh_links()
+        _pump(lambda: len(hub.synced) == 2)
+        assert len(hub.created) == 1
+        assert hub.synced[-1][0].title == "Changed title"
+    finally:
+        service.shutdown()
+
+
+def test_switch_to_zoom_stops_an_inflight_batch(profile, tmp_path, clock, monkeypatch):
+    profile.set_provider(MeetingProvider.SOLIN)
+    profile.set_link_mode(LinkMode.PER_MEETING)
+    monkeypatch.setenv(SERVER_OVERRIDE, "meet.example.test")
+    hub = FakeHub()
+    release = threading.Event()
+    create = hub.create_code
+
+    def slow_create(*args, **kwargs):
+        result = create(*args, **kwargs)
+        release.wait(3)
+        return result
+
+    monkeypatch.setattr(hub, "create_code", slow_create)
+    service = HostedMeetingService(profile, tmp_path, clock=clock, hub_client=hub)
+    try:
+        _pump(lambda: hub.created)
+        assert len(hub.created) == 1
+        profile.set_provider(MeetingProvider.ZOOM)
+        service.refresh_links()
+        release.set()
+        _pump(lambda: service._hub_request is None)
+        assert len(hub.created) == 1 and not hub.synced
+        assert not profile.links().secrets
+    finally:
+        release.set()
+        service.shutdown()
 
 
 def test_the_server_issues_the_codes(store, tmp_path, clock, monkeypatch):
@@ -174,12 +245,12 @@ def test_access_denial_preserves_existing_link_and_secret(store, tmp_path, clock
     hub = FakeHub()
     monkeypatch.setenv(SERVER_OVERRIDE, "meet.solin.run")
     service = HostedMeetingService(store, tmp_path, clock=clock, hub_client=hub)
-    _pump(lambda: hub.synced and not service._hub_busy)
+    _pump(lambda: hub.synced and service._hub_request is None)
     original = store.links()
     hub.down = "403 Forbidden"
     service._hub_synced = None
     service.refresh_links()
-    _pump(lambda: service.info["hubError"] and not service._hub_busy)
+    _pump(lambda: service.info["hubError"] and service._hub_request is None)
     assert store.links() == original
     assert not service._hub_timer.isActive()
 
@@ -188,7 +259,7 @@ def test_codes_the_server_does_not_know_as_ours_are_replaced(store, tmp_path, cl
     hub = FakeHub()
     monkeypatch.setenv(SERVER_OVERRIDE, "meet.solin.run")
     service = HostedMeetingService(store, tmp_path, clock=clock, hub_client=hub)
-    _pump(lambda: hub.synced and not service._hub_busy)
+    _pump(lambda: hub.synced and service._hub_request is None)
     lost = service.info["code"]
     hub.reject = {lost}               # e.g. the server lost its registry
     service._hub_synced = None        # force a new sync
@@ -263,9 +334,6 @@ def test_schedule_edits(store, tmp_path, clock):
 
 
 def test_a_scheduled_meeting_opens_by_itself_once(store, tmp_path, clock, monkeypatch):
-    from solin.core.hosted_meeting.settings import MeetingProvider
-
-    store.set_provider(MeetingProvider.SOLIN)
     service = HostedMeetingService(store, tmp_path, clock=clock)
     started: list[bool] = []
     monkeypatch.setattr(HostedMeetingService, "available", staticmethod(lambda: True))

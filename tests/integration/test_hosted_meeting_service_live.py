@@ -18,7 +18,7 @@ from solin.core.hosted_meeting.binaries import Helper, find_helper
 from solin.core.hosted_meeting.hub_client import TurnCredentials
 from solin.core.hosted_meeting.processes import free_tcp_port
 from solin.core.hosted_meeting.service import HostedMeetingService, MeetingState
-from solin.core.hosted_meeting.settings import SERVER_OVERRIDE, HostedMeetingSettingsStore, MeetingQuality
+from solin.core.hosted_meeting.settings import SERVER_OVERRIDE, HostedMeetingSettingsStore, MeetingProvider, MeetingQuality
 from solin.core.hosted_meeting.tokens import decode_claims
 
 pytestmark = pytest.mark.skipif(
@@ -71,6 +71,7 @@ def pump_until(predicate, timeout=15.0):
 def store(tmp_path, monkeypatch):
     settings = SettingsStore.for_namespace("SolinTests", f"hosted-meeting-{secrets.token_hex(4)}")
     store = HostedMeetingSettingsStore(settings)
+    store.set_provider(MeetingProvider.SOLIN)
     store.set_hall_name("Salão do Reino Central")
     store.set_quality(MeetingQuality.HD)
     store.set_web_port(free_tcp_port())
