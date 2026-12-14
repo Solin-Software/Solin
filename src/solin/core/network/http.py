@@ -359,6 +359,8 @@ def request_json(
     body: Any = None,
     timeout: HttpTimeout = DEFAULT_TIMEOUT,
     headers: Mapping[str, str] | None = None,
+    allow_redirects: bool = True,
+    ca_bundle: str | None = None,
 ) -> HttpResponse:
     """Call a JSON API (``body`` sent as JSON when given).
 
@@ -370,7 +372,8 @@ def request_json(
 
     try:
         response = requests.request(
-            method, url, json=body, headers=dict(headers or {}), timeout=timeout, verify=certifi.where()
+            method, url, json=body, headers=dict(headers or {}), timeout=timeout, verify=ca_bundle or certifi.where(),
+            allow_redirects=allow_redirects,
         )
     except requests.Timeout as exc:
         raise HttpTimeoutError(f"{method} {url} timed out: {exc}") from exc

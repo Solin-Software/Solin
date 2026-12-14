@@ -150,7 +150,7 @@ All four phases are built on `spike/galene`.
 | Phase | What exists | Verified by |
 |---|---|---|
 | 1. Hall core | `core/hosted_meeting/`: tokens, Galene config + supervisor, operator client, `MeetingCore` rules, meeting runtime (web server, lobby, `/ws` proxy, stage feed), `HostedMeetingService`, frpc tunnel, settings + hub code. libobs sidecar: `libobs_meeting_output.py` + `start/stop_meeting_output` IPC. UI: "Hosted meetings" settings group, Live meeting console window opened from the quick-toolbar meeting button. Attendee and stage pages in `resources/hosted_meeting_web/` (en / pt / es). Bridge: `tools/solin-galene-bridge/`. | Unit tests (tokens, config, core). Live tests against real Galene: runtime journey, service lifecycle. Native libobs test of the meeting output. Sidecar IPC round trip. Console QML render test. |
-| 2. Hub | The [solin-hub](https://github.com/Solin-Software/solin-hub) repository, formerly `deploy/hub/` (Caddy + relay (frps until December 2026) + coturn + ask; since 2026-11-18 open to every Solin, with server-issued codes). | Local smoke test (solin-hub's `scripts/smoke_local.sh`). A real GCP VM (below). An end-to-end meeting through the internet: headless Chromium joined through `https://hall-teste.<hub>/j/…`, was admitted, played the program, was called on (mic opened), was released, and saw "meeting ended". Galene's relay self-test against the hub's TURN. |
+| 2. Hub | The [solin-hub](https://github.com/Solin-Software/solin-hub) repository, formerly `deploy/hub/` (Caddy + relay (frps until December 2026) + coturn + ask; with app keys and server-issued codes). | Local smoke test (solin-hub's `scripts/smoke_local.sh`). A real GCP VM (below). An end-to-end meeting through the internet: headless Chromium joined through `https://hall-teste.<hub>/j/…`, was admitted, played the program, was called on (mic opened), was released, and saw "meeting ended". Galene's relay self-test against the hub's TURN. |
 | 3. Packaging | `scripts/fetch_hosted_meeting_helpers.py` (Galene from source; frpc until December 2026), `scripts/build_galene_bridge.py`, `scripts/stage_hosted_meeting_helpers.py` (into `<app>/bin` + licences), Nuitka data dir for the web pages in Linux/Windows/macOS, CI: Go + libopus (apt / MSYS2 / Homebrew). | Staging run locally on Linux. CI and the Windows/macOS builds have not run yet (the branch must be pushed). |
 | 4. Polish | Hall-feed delay setting (camera latency, `obs_source_set_sync_offset`), copy the attendance count, optional screen wake lock and auto-reconnect in the attendee app. | Unit and live tests. |
 
@@ -167,17 +167,16 @@ All four phases are built on `spike/galene`.
 2. Launch Solin from the worktree (`PYTHONPATH=<worktree>/src`).
 3. In Settings → Integrations → Hosted meetings:
    - choose "This computer (Solin)";
-   - set the meeting name;
-   - optionally paste a hub connection code.
+   - set the meeting name.
 4. The quick toolbar's meeting button opens the Live meeting console → **Start meeting**. Share the invitation link; open the stage link on the conductor's device.
 
 ### Hub deployment
 
-The hub has its own repository, [solin-hub](https://github.com/Solin-Software/solin-hub), with CI and a deploy pipeline. Its `INSTALL.md` covers the VPS setup. Each hall is registered on the hub with `python3 scripts/add_hall.py <hall>`, which prints the hall's connection code.
+The hub has its own repository, [solin-hub](https://github.com/Solin-Software/solin-hub), with CI and a deploy pipeline. Its `INSTALL.md` covers the VPS setup.
 
-Keep the two sides compatible:
-- the connection code format (`HubConnection` here, `scripts/add_hall.py` there);
-- the tunnel protocol (`tools/solin-galene-bridge/tunnel.go` here, `relay/main.go` there).
+Source builds use the LAN by default. Set `SOLIN_HUB_API_KEY` to a separate development key to use the official Hub. For a local Hub, also set `SOLIN_MEETING_SERVER` and `SOLIN_MEETING_SERVER_CERT` (CA PEM). Use a key issued by that Hub. An empty server override forces LAN mode.
+
+For beta and stable releases, follow the [Hub setup instructions](https://github.com/Solin-Software/solin-hub/blob/main/INSTALL.md#5-the-meeting-tunnels). Distribute builds with the new key before revoking the old one. Revocation prevents older builds from hosting or reconnecting through the Hub.
 
 ### Known limits and next steps
 

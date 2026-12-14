@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import secrets
+import sys
 import threading
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler
@@ -12,18 +14,19 @@ from pathlib import Path
 import pytest
 
 from solin.core.foundation.settings_store import SettingsStore
+from solin.core.hosted_meeting import binaries, hub_access
 from solin.core.hosted_meeting.galene_config import GaleneLayout, TurnServer
+from solin.core.hosted_meeting.hub_access import CERT_OVERRIDE, DEFAULT_SERVER, development_ca
 from solin.core.hosted_meeting.hub_client import CodeState, HubClient, HubError, owner_of
 from solin.core.hosted_meeting.links import LinksState
 from solin.core.hosted_meeting.settings import (
-    DEFAULT_SERVER,
     SERVER_OVERRIDE,
     HostedMeetingSettingsStore,
     HubServer,
     clean_server,
 )
 from solin.core.hosted_meeting.processes import ProcessState
-from solin.core.hosted_meeting.tunnel import CERT_OVERRIDE, HubTunnel, TunnelState, development_ca, tunnel_command
+from solin.core.hosted_meeting.tunnel import HubTunnel, TunnelState, tunnel_command
 from solin.core.meetings.schedule import MIDWEEK, WEEKEND, MeetingSchedule, MeetingSlot
 from tests._http import ThreadingLoopbackHTTPServer
 
@@ -42,6 +45,9 @@ class _Server(BaseHTTPRequestHandler):
     received: list = []
 
     def _answer(self) -> None:
+        if self.headers.get("Authorization") != "Bearer dev-key" or self.headers.get("User-Agent") != hub_access.USER_AGENT:
+            self.send_error(403)
+            return
         length = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(length)) if length else None
         type(self).received.append((self.command, self.path, body))
@@ -61,6 +67,7 @@ class _Server(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def client(monkeypatch):
+    monkeypatch.setenv(hub_access.KEY_ENV, "dev-key")
     _Server.answers, _Server.received = {}, []
     server = ThreadingLoopbackHTTPServer(_Server)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -81,6 +88,13 @@ def test_create_code_sends_only_the_secrets_hash(client):
     assert body == {"owner": owner_of("my-secret"), "startsAt": "2026-11-18T19:30:00-03:00",
                     "title": "Central", "kind": "midweek"}
     assert "my-secret" not in json.dumps(body)
+
+
+def test_sync_access_denial_never_retires_codes(client):
+    for status in (403, 429, 307):
+        _Server.answers["/api/codes/sync"] = (status, {"rejected": ["k7m4p2"]})
+        with pytest.raises(HubError):
+            client.sync_codes([CodeState("k7m4p2", "secret", "", True)])
 
 
 def test_sync_codes_and_rejections(client):
@@ -123,6 +137,9 @@ def store():
 
 def test_the_server_is_fixed_but_development_can_override_it(store, monkeypatch):
     monkeypatch.delenv(SERVER_OVERRIDE, raising=False)
+    monkeypatch.delenv(hub_access.KEY_ENV, raising=False)
+    assert store.hub() is None
+    monkeypatch.setenv(hub_access.KEY_ENV, "dev-key")
     assert store.server() == DEFAULT_SERVER == "meet.solin.run"
     assert store.hub() == HubServer("meet.solin.run")
     monkeypatch.setenv(SERVER_OVERRIDE, " https://Hub.Local:8443/ ")
@@ -167,6 +184,54 @@ def test_a_development_hub_may_name_its_certificate_authority(monkeypatch, tmp_p
     pem.write_text("PEM", encoding="utf-8")
     monkeypatch.setenv(CERT_OVERRIDE, str(pem))
     assert development_ca() == pem
+
+
+def test_packaged_tunnel_uses_only_the_bundled_bridge(monkeypatch, tmp_path):
+    helper = binaries.Helper.BRIDGE
+    executable = tmp_path / "Solin"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(executable))
+    monkeypatch.setenv("SOLIN_GALENE_BRIDGE", str(tmp_path / "other"))
+    assert binaries.candidates(helper) == [tmp_path / "bin" / binaries.executable_name(helper)]
+
+
+def test_tunnel_credentials_are_private_on_launch_and_restart(monkeypatch, caplog):
+    key, secret = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    monkeypatch.setenv(hub_access.KEY_ENV, key)
+    monkeypatch.setenv("SOLIN_TUNNEL_SECRET", "inherited")
+    caplog.set_level(logging.DEBUG, logger="solin.core.hosted_meeting.processes")
+    # A short-lived child reports only checksums. Exiting exercises a second, independent launch.
+    probe = """
+import hashlib, json, os, sys
+if "SOLIN_HUB_API_KEY" in os.environ or "SOLIN_TUNNEL_SECRET" in os.environ:
+    result = "inherited"
+else:
+    data = json.load(sys.stdin)
+    def digest(value):
+        return hashlib.sha256(value.encode()).hexdigest()
+    result = [digest(data["apiKey"]), digest(data["secret"]), data["userAgent"]]
+print(json.dumps({"event":"state", "state":"online", "detail": json.dumps(result)}))
+"""
+    messages = []
+    done = threading.Event()
+
+    def observe(state, detail):
+        if state == TunnelState.ONLINE:
+            messages.append(json.loads(detail))
+            if len(messages) == 2:
+                done.set()
+
+    monkeypatch.setattr("solin.core.hosted_meeting.tunnel.tunnel_command",
+                        lambda *args: [sys.executable, "-c", probe])
+    tunnel = HubTunnel(Path("bridge"), HubServer(DEFAULT_SERVER), code="k7m4p2", secret=secret,
+                       local_port=8780, on_state=observe)
+    try:
+        tunnel.start()
+        assert done.wait(8)
+    finally:
+        tunnel.stop()
+    assert messages == [[owner_of(key), owner_of(secret), hub_access.USER_AGENT]] * 2
+    assert key not in caplog.text and secret not in caplog.text
 
 
 def test_the_tunnel_state_follows_the_bridge():

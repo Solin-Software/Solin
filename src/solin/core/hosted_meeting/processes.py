@@ -20,6 +20,8 @@ from pathlib import Path
 
 from solin.core.network import http
 
+from .binaries import helper_environment
+
 log = logging.getLogger(__name__)
 
 
@@ -117,7 +119,7 @@ class SupervisedProcess:
         command: Sequence[str | Path],
         *,
         cwd: Path | None = None,
-        env: dict[str, str] | None = None,
+        startup_input: Callable[[], bytes] | None = None,
         ready: ReadyCheck | None = None,
         ready_timeout: float = 10.0,
         max_restarts: int = 5,
@@ -127,7 +129,7 @@ class SupervisedProcess:
         self.name = name
         self._command = [str(part) for part in command]
         self._cwd = cwd
-        self._env = env
+        self._startup_input = startup_input
         self._ready = ready
         self._ready_timeout = ready_timeout
         self._max_restarts = max_restarts
@@ -198,11 +200,15 @@ class SupervisedProcess:
         flags = 0
         if sys.platform == "win32":
             flags = subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
+        payload = self._startup_input() if self._startup_input else None
+        # One small record per launch. Never queue a stream before reading the child's output.
+        if payload is not None and not 0 < len(payload) <= 1024:
+            raise OSError("Invalid helper startup data")
         process = subprocess.Popen(  # noqa: S603 - fixed helper command
             self._command,
             cwd=self._cwd,
-            env=self._env,
-            stdin=subprocess.DEVNULL,
+            env=helper_environment(),
+            stdin=subprocess.PIPE if payload is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             creationflags=flags,
@@ -213,6 +219,18 @@ class SupervisedProcess:
                 _bind_to_windows_job(process)
             except Exception:  # noqa: BLE001 - best effort: a helper still runs without it
                 log.debug("could not tie %s to Solin's lifetime", self.name, exc_info=True)
+        if payload is not None:
+            assert process.stdin is not None
+            try:
+                with process.stdin:
+                    process.stdin.write(payload)
+            except OSError:
+                # Don't leave an unauthenticated helper running after a failed handoff.
+                process.kill()
+                process.wait()
+                if process.stdout is not None:
+                    process.stdout.close()
+                raise OSError("Could not initialize helper") from None
         return process
 
     def _pump(self, process: subprocess.Popen[bytes]) -> None:

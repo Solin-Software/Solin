@@ -30,11 +30,26 @@ import (
 	"github.com/hashicorp/yamux"
 )
 
-const (
-	tunnelMaxMessage = 4 << 20
-	// SecretEnv carries the code's secret (not the command line, which other users can read).
-	tunnelSecretEnv = "SOLIN_TUNNEL_SECRET"
-)
+const tunnelMaxMessage = 4 << 20
+
+type tunnelStartup struct {
+	APIKey    string `json:"apiKey"`
+	Secret    string `json:"secret"`
+	UserAgent string `json:"userAgent"`
+}
+
+func readTunnelStartup(input io.Reader) (tunnelStartup, error) {
+	const maxBytes = 1024
+	data, err := io.ReadAll(io.LimitReader(input, maxBytes+1))
+	defer clear(data)
+	var startup tunnelStartup
+	if err != nil || len(data) > maxBytes || json.Unmarshal(data, &startup) != nil ||
+		strings.TrimSpace(startup.APIKey) == "" || strings.TrimSpace(startup.Secret) == "" ||
+		strings.ContainsAny(startup.APIKey, "\r\n") || strings.ContainsAny(startup.UserAgent, "\r\n") {
+		return tunnelStartup{}, errors.New("tunnel: invalid startup data")
+	}
+	return startup, nil
+}
 
 type tunnelHello struct {
 	Code    string `json:"code"`
@@ -56,10 +71,10 @@ type tunnelRefused struct {
 func (e *tunnelRefused) Error() string { return e.reason }
 
 type tunnelClient struct {
-	url, code, secret, target string
-	connect                   string // dial this host:port instead of the URL's (tests, local hubs)
-	tls                       *tls.Config
-	onState                   func(state, detail string)
+	url, code, secret, target, apiKey, userAgent string
+	connect                                      string // dial this host:port instead of the URL's (tests, local hubs)
+	tls                                          *tls.Config
+	onState                                      func(state, detail string)
 }
 
 // connectOnce opens the tunnel and serves it until it drops.
@@ -70,7 +85,7 @@ func (c *tunnelClient) connectOnce() error {
 		dialer.Proxy = nil
 		dialer.NetDial = func(network, _ string) (net.Conn, error) { return net.Dial(network, c.connect) }
 	}
-	ws, resp, err := dialer.Dial(c.url, http.Header{"User-Agent": {"solin-galene-bridge/" + version}})
+	ws, resp, err := dialer.Dial(c.url, http.Header{"User-Agent": {c.userAgent}, "Authorization": {"Bearer " + c.apiKey}})
 	if err != nil {
 		if resp != nil {
 			return fmt.Errorf("the hub answered %s", resp.Status)
@@ -180,9 +195,13 @@ func runTunnel(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return withCode(exitUsage, err)
 	}
-	secret := strings.TrimSpace(os.Getenv(tunnelSecretEnv))
-	if !strings.HasPrefix(*url, "wss://") && !strings.HasPrefix(*url, "ws://") || *code == "" || *target == "" || secret == "" {
-		return withCode(exitUsage, fmt.Errorf("tunnel: --url wss://..., --code, --target and $%s are required", tunnelSecretEnv))
+	if !strings.HasPrefix(*url, "wss://") || *code == "" || *target == "" {
+		return withCode(exitUsage, errors.New("tunnel: --url wss://..., --code and --target are required"))
+	}
+	startup, err := readTunnelStartup(os.Stdin)
+	_ = os.Stdin.Close()
+	if err != nil {
+		return withCode(exitUsage, err)
 	}
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if *caFile != "" {
@@ -197,7 +216,8 @@ func runTunnel(args []string) error {
 		tlsConfig.RootCAs = pool
 	}
 	events := newEmitter()
-	c := &tunnelClient{url: *url, code: *code, secret: secret, target: *target, connect: *connect, tls: tlsConfig,
+	c := &tunnelClient{apiKey: startup.APIKey, userAgent: startup.UserAgent,
+		url: *url, code: *code, secret: startup.Secret, target: *target, connect: *connect, tls: tlsConfig,
 		onState: func(state, detail string) {
 			logf := "tunnel: %s"
 			if detail != "" {

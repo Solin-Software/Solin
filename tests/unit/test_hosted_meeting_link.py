@@ -170,6 +170,20 @@ def test_a_server_that_cannot_be_reached_is_shown_and_retried(store, tmp_path, c
     assert service.info["hubError"] == ""
 
 
+def test_access_denial_preserves_existing_link_and_secret(store, tmp_path, clock, monkeypatch):
+    hub = FakeHub()
+    monkeypatch.setenv(SERVER_OVERRIDE, "meet.solin.run")
+    service = HostedMeetingService(store, tmp_path, clock=clock, hub_client=hub)
+    _pump(lambda: hub.synced and not service._hub_busy)
+    original = store.links()
+    hub.down = "403 Forbidden"
+    service._hub_synced = None
+    service.refresh_links()
+    _pump(lambda: service.info["hubError"] and not service._hub_busy)
+    assert store.links() == original
+    assert not service._hub_timer.isActive()
+
+
 def test_codes_the_server_does_not_know_as_ours_are_replaced(store, tmp_path, clock, monkeypatch):
     hub = FakeHub()
     monkeypatch.setenv(SERVER_OVERRIDE, "meet.solin.run")

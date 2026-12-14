@@ -258,6 +258,7 @@ class FakeMeetingServer:
 @pytest.mark.skipif(find_helper(Helper.BRIDGE) is None, reason="solin-galene-bridge not available")
 def test_a_meeting_on_the_server_uses_its_code_secret_for_tunnel_and_turn(store, tmp_path, monkeypatch):
     server = FakeMeetingServer()
+    monkeypatch.setenv("SOLIN_HUB_API_KEY", "test-key")
     monkeypatch.setenv(SERVER_OVERRIDE, "hub.invalid")
     service = HostedMeetingService(store, tmp_path, scene_runtime=FakeRuntime(), hub_client=server)
     assert pump_until(lambda: service.info["linkScope"] == "hub")
@@ -268,7 +269,7 @@ def test_a_meeting_on_the_server_uses_its_code_secret_for_tunnel_and_turn(store,
     assert info["slug"] == code and info["invitationUrl"] == f"https://hub.invalid/{code}"
     tunnel = service._tunnel._process
     assert tunnel._command[1:6] == ["tunnel", "--url", "wss://hub.invalid/api/tunnel", "--code", code]
-    assert tunnel._env["SOLIN_TUNNEL_SECRET"] == secret and secret not in tunnel._command
+    assert all("test-key" not in arg and secret not in arg for arg in tunnel._command)
     ice = json.loads((tmp_path / "hosted_meeting" / "galene" / "data" / "ice-servers.json").read_text())
     assert ice[-1]["username"] == f"1900000000:{code}" and "credentialType" not in ice[-1]
     service.end_meeting()

@@ -1,8 +1,8 @@
 """Hosted-meeting settings (per profile) and the meeting server.
 
 The **meeting server** (the hub, :data:`DEFAULT_SERVER`, run by the Solin project) gives
-meetings their public address, ``https://<server>/<code>``. It is open to every Solin: no
-account or connection code. It is not a setting; for development, the environment variable
+meetings their public address, ``https://<server>/<code>``. Hosts use a build key without a login.
+Development defaults to the LAN. The environment variable
 :data:`SERVER_OVERRIDE` names another server, or is empty for "this network only".
 """
 
@@ -14,12 +14,13 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from solin.core.foundation.constants import IS_COMPILED
 from solin.core.foundation.settings_keys import SettingsKey
 from solin.core.integrations.automation.settings import _ProfilePrefsSettings
 
+from .hub_access import DEFAULT_SERVER, has_api_key
 from .links import LinkMode, LinksState
 
-DEFAULT_SERVER = "meet.solin.run"
 SERVER_OVERRIDE = "SOLIN_MEETING_SERVER"
 DEFAULT_WEB_PORT = 8780
 _HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:\d{1,5})?$")
@@ -217,9 +218,9 @@ class HostedMeetingSettingsStore(_ProfilePrefsSettings):
     def server(self) -> str:
         """The meeting server's address; "" = this network only (development override only)."""
 
-        value = os.environ.get(SERVER_OVERRIDE)
+        value = None if IS_COMPILED else os.environ.get(SERVER_OVERRIDE)
         if value is None:
-            return DEFAULT_SERVER
+            return DEFAULT_SERVER if has_api_key(DEFAULT_SERVER) else ""
         return clean_server(value) or "" if value.strip() else ""
 
     def hub(self) -> HubServer | None:

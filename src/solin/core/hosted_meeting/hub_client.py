@@ -3,19 +3,21 @@
 The server (the hub; the solin-hub repository) creates meeting codes. Solin asks for one
 with the sha256 of a fresh secret, and keeps the secret: it proves ownership of the code
 from then on (start time and active/retired state, the meeting's tunnel, TURN
-credentials). The server is open to every Solin; there is no account.
+credentials). Host requests also require an app key.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import secrets
 from dataclasses import dataclass
 from typing import Any
 
 from solin.core.network.http import HttpError, request_json
 
+from .hub_access import USER_AGENT, api_key, development_ca
 from .settings import HubServer
 
 log = logging.getLogger(__name__)
@@ -59,8 +61,14 @@ class HubClient:
         self.timeout = timeout
 
     def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        key = api_key(self.server.domain)
+        if not key:
+            raise HubError("No meeting server key configured")
+        headers = {"Authorization": f"Bearer {key}", "User-Agent": USER_AGENT}
+        ca = development_ca()
         try:
-            response = request_json(method, self.server.public_origin + path, body=body, timeout=self.timeout)
+            response = request_json(method, self.server.public_origin + path, body=body, headers=headers,
+                                    timeout=self.timeout, allow_redirects=False, ca_bundle=os.fspath(ca) if ca else None)
         except HttpError as error:
             log.info("meeting server %s: %s", self.server.domain, error)
             raise HubError(f"{self.server.domain} cannot be reached") from error
@@ -68,6 +76,8 @@ class HubClient:
             data = response.json() if response.content else {}
         except HttpError:
             data = {}
+        if 300 <= response.status_code < 400:
+            raise HubError("Unexpected meeting server redirect")
         if response.status_code >= 400:
             detail = str(data.get("error") or "") if isinstance(data, dict) else ""
             raise HubError(f"{self.server.domain} answered {response.status_code}" + (f": {detail}" if detail else ""))

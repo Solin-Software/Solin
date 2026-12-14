@@ -2,6 +2,9 @@ name: Build Solin Windows
 
 on:
   workflow_call:
+    secrets:
+      SOLIN_HUB_API_KEY:
+        required: false
     inputs:
       release:
         type: boolean
@@ -84,7 +87,9 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-pip-${{ env.PYTHON_VERSION }}-
             ${{ runner.os }}-${{ runner.arch }}-pip-
 
-      - name: Cache Nuitka compilation cache
+      # Release compiler caches may contain the embedded key material.
+      - if: ${{ !inputs.release }}
+        name: Cache Nuitka compilation cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.NUITKA_CACHE_DIR }}
@@ -158,6 +163,12 @@ jobs:
         run: |
           python scripts/compile_translations.py --output-dir "$env:BUILD_DIR/translations/windows"
           if ($LASTEXITCODE -ne 0) { throw "Translation compilation failed." }
+
+      - name: Embed Hub release key
+        if: inputs.release
+        env:
+          SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
+        run: python scripts/embed_hub_key.py
 
       - name: Build standalone app with Nuitka
         shell: pwsh

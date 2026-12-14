@@ -1,13 +1,8 @@
 """Locate the hosted-meeting helper executables.
 
 Two helpers ship with Solin: ``galene`` (the media server) and ``solin-galene-bridge``
-(program publisher, commenter-audio player and the meeting's tunnel to the hub). Lookup
-order, never ``PATH``:
-
-1. an environment override (``SOLIN_GALENE``, ``SOLIN_GALENE_BRIDGE``);
-2. ``<app>/bin/<name>`` next to a compiled build;
-3. ``build/hosted-meeting/<platform>/<name>`` in a development checkout, where
-   ``scripts/build_galene_bridge.py`` and ``scripts/fetch_hosted_meeting_helpers.py`` put them.
+(program publisher, commenter-audio player and the meeting's tunnel to the hub). Packaged builds use the bundled bridge.
+Source builds also support environment overrides and the local helper build directory.
 """
 
 from __future__ import annotations
@@ -17,6 +12,8 @@ import platform
 import sys
 from enum import StrEnum
 from pathlib import Path
+
+from .hub_access import KEY_ENV
 
 
 class Helper(StrEnum):
@@ -45,14 +42,26 @@ def executable_name(helper: Helper) -> str:
     return f"{helper.value}.exe" if sys.platform == "win32" else helper.value
 
 
+def helper_environment() -> dict[str, str]:
+    """Keep host credentials out of every meeting helper's inherited environment."""
+    env = os.environ.copy()
+    env.pop(KEY_ENV, None)
+    env.pop("SOLIN_TUNNEL_SECRET", None)
+    return env
+
+
 def candidates(helper: Helper) -> list[Path]:
+    name = executable_name(helper)
+    packaged = getattr(sys, "frozen", False) or "__compiled__" in globals()
+    bundled = Path(sys.executable).resolve().parent / "bin" / name
+    if packaged and helper == Helper.BRIDGE:
+        return [bundled]
     found: list[Path] = []
     override = os.environ.get(_ENV[helper], "").strip()
     if override:
         found.append(Path(override))
-    name = executable_name(helper)
-    if getattr(sys, "frozen", False) or "__compiled__" in globals():
-        found.append(Path(sys.executable).resolve().parent / "bin" / name)
+    if packaged:
+        found.append(bundled)
     found.append(Path(sys.argv[0]).resolve().parent / "bin" / name)
     found.append(_REPO_ROOT / "build" / "hosted-meeting" / platform_key() / name)
     return found

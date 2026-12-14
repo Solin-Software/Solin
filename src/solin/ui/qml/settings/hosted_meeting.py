@@ -11,7 +11,7 @@ from typing import Any
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot
 
-from solin.core.hosted_meeting.binaries import Helper, find_helper
+from solin.core.hosted_meeting.binaries import Helper, find_helper, helper_environment
 from solin.core.hosted_meeting.links import LinkMode
 from solin.core.hosted_meeting.settings import (
     HostedMeetingSettingsStore,
@@ -37,7 +37,7 @@ def list_playback_devices(timeout: float = 5.0) -> list[dict[str, Any]]:
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0  # type: ignore[attr-defined]
     try:
         result = subprocess.run([str(bridge), "devices"], capture_output=True, timeout=timeout,  # noqa: S603
-                                check=False, creationflags=flags)
+                                check=False, creationflags=flags, env=helper_environment())
         devices = json.loads(result.stdout or b"[]")
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
         log.warning("could not list playback devices", exc_info=True)

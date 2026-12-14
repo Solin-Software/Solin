@@ -33,6 +33,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
+from solin.core.hosted_meeting.binaries import helper_environment
 from solin.core.scenes.hall_leveler import HallLeveler, LevelSettings
 from solin.core.media.obs_runtime import (
     MEETING_AUDIO_MIXERS,
@@ -189,7 +190,7 @@ class LibobsMeetingOutput:
         command = publish_command(request)
         try:
             flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0  # type: ignore[attr-defined]
-            self._process = self._popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self._process = self._popen(command, env=helper_environment(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, creationflags=flags)
         except OSError as error:
             self._process = None

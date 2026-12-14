@@ -2,7 +2,7 @@
 
 The hall dials *out* to the hub (so it works behind CGNAT and firewalls that only allow web
 traffic): a WebSocket to ``wss://<hub-domain>/api/tunnel`` on port 443, authenticated by the
-meeting code and its secret. The hub serves the meeting web server through it at
+app key, meeting code and its secret. The hub serves the meeting web server through it at
 ``https://<hub-domain>/<code>`` (:mod:`.hub_client`; the hub's end is ``relay/`` in the
 solin-hub repository, https://github.com/Solin-Software/solin-hub).
 
@@ -10,26 +10,21 @@ The hub is verified like any website (its HTTPS certificate, from the system's t
 authorities). A development hub with its own authority (``SOLIN_MEETING_SERVER``) names that
 authority's certificate in ``SOLIN_MEETING_SERVER_CERT``.
 
-The code's secret goes to the bridge in its environment, never on its command line.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import os
 from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
 
+from .hub_access import USER_AGENT, api_key, development_ca, has_api_key
 from .processes import ProcessState, SupervisedProcess
 from .settings import HubServer
 
 log = logging.getLogger(__name__)
-
-# A development server's certificate authority (a PEM file), for SOLIN_MEETING_SERVER.
-CERT_OVERRIDE = "SOLIN_MEETING_SERVER_CERT"
-SECRET_ENV = "SOLIN_TUNNEL_SECRET"
 
 
 class TunnelState(StrEnum):
@@ -49,16 +44,6 @@ def tunnel_command(binary: Path, hub: HubServer, code: str, local_port: int, ca_
     if ca_file is not None:
         command += ["--ca-file", ca_file]
     return command
-
-
-def development_ca() -> Path | None:
-    path = os.environ.get(CERT_OVERRIDE, "").strip()
-    if not path:
-        return None
-    if not Path(path).is_file():
-        log.warning("%s: %s is not a file; using the system's trusted authorities", CERT_OVERRIDE, path)
-        return None
-    return Path(path)
 
 
 class HubTunnel:
@@ -116,12 +101,20 @@ class HubTunnel:
         elif state is ProcessState.FAILED:
             self._set(TunnelState.FAILED, detail)
 
+    def _startup_input(self) -> bytes:
+        return json.dumps({"apiKey": api_key(self._hub.domain), "secret": self._secret,
+                           "userAgent": USER_AGENT}).encode("utf-8")
+
     def start(self) -> None:
         self._set(TunnelState.CONNECTING)
-        env = dict(os.environ, **{SECRET_ENV: self._secret})
+        if not has_api_key(self._hub.domain):
+            self._set(TunnelState.FAILED, "No meeting server key configured")
+            return
         command = tunnel_command(self._binary, self._hub, self._code, self._local_port, development_ca())
-        self._process = SupervisedProcess("tunnel", command, max_restarts=1000, env=env,
-                                          on_state=self._on_process, on_line=self._on_line)
+        self._process = SupervisedProcess(
+            "tunnel", command, max_restarts=1000, startup_input=self._startup_input,
+            on_state=self._on_process, on_line=self._on_line,
+        )
         self._process.start(wait=False)
 
     def stop(self) -> None:

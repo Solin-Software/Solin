@@ -429,8 +429,9 @@ class HostedMeetingService(QObject):
         if synced and not error and not rejected:
             self._hub_synced = (domain, states)
         self._update(hub_error=error)
-        if state != before or self._hub_again:
-            self._hub_again = False
+        refresh = state != before or self._hub_again
+        self._hub_again = False
+        if refresh and not error:
             self.refresh_links()
 
     def _issue_for_start(self, hub: HubServer) -> str:

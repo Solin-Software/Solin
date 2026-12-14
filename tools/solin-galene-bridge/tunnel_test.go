@@ -26,6 +26,10 @@ type fakeHub struct {
 }
 
 func (h *fakeHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer test-app" || r.UserAgent() != "Solin/1 (linux)" {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 	ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -67,7 +71,7 @@ func newFakeHub(t *testing.T) (*fakeHub, *httptest.Server, *httptest.Server) {
 }
 
 func tunnelTo(server, meeting *httptest.Server, secret string, states chan string) *tunnelClient {
-	return &tunnelClient{url: "ws" + strings.TrimPrefix(server.URL, "http"), code: "k7m4p2", secret: secret,
+	return &tunnelClient{apiKey: "test-app", userAgent: "Solin/1 (linux)", url: "ws" + strings.TrimPrefix(server.URL, "http"), code: "k7m4p2", secret: secret,
 		target: strings.TrimPrefix(meeting.URL, "http://"),
 		onState: func(state, detail string) {
 			if states != nil {
@@ -90,6 +94,21 @@ func visit(t *testing.T, mux *yamux.Session, path string) string {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	return string(body)
+}
+
+func TestTunnelStartup(t *testing.T) {
+	input := `{"apiKey":"test-app","secret":"meeting-secret","userAgent":"Solin/1 (linux)"}`
+	got, err := readTunnelStartup(strings.NewReader(input))
+	if err != nil || got.APIKey != "test-app" || got.Secret != "meeting-secret" || got.UserAgent != "Solin/1 (linux)" {
+		t.Fatal("valid startup data was not delivered")
+	}
+	for _, bad := range []string{"", input[:len(input)-1], input + input, input + strings.Repeat(" ", 1024),
+		`{"apiKey":"test-app"}`, `{"secret":"meeting-secret"}`, `{"apiKey":"test-app\r\n","secret":"meeting-secret"}`} {
+		got, err := readTunnelStartup(strings.NewReader(bad))
+		if err == nil || got != (tunnelStartup{}) || strings.Contains(err.Error(), "test-app") || strings.Contains(err.Error(), "meeting-secret") {
+			t.Fatal("invalid startup data must fail closed without disclosing credentials")
+		}
+	}
 }
 
 func TestTunnelServesVisitorsFromTheMeeting(t *testing.T) {

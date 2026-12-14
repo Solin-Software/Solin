@@ -162,7 +162,7 @@ New link is for a link or password that has leaked.
 
 ## Ownership and routing
 
-- **No registration.** The hub is open to every Solin. Settings → Integrations → Hosted meetings → **Meeting server** defaults to `meet.solin.run`; a congregation running its own hub types its address; empty means meetings on this network only. (Decided 2026-11-18: an open hub is acceptable, since the software is only useful for congregation meetings.)
+- **No registration.** Host requests require the [build key](hosted-meetings.md#hub-deployment). Guests enter through the meeting link.
 - **The hub creates the codes.** Solin asks for a code with the sha256 of a fresh random **owner secret**, and keeps the secret. Whoever holds the secret owns the code: it sets the code's start time and state, opens the meeting's tunnel and gets TURN credentials for it. Each code has its own secret, so codes are not tied to a computer or a building; they move with the Solin profile.
 - **Kingdom Halls shared by several congregations:** each congregation (Solin profile) has its own codes, schedule and devices.
 - **Path routing on one host:** `meet.solin.run/<code>/…`, one TLS certificate.
@@ -183,10 +183,7 @@ New link is for a link or password that has leaked.
 
 ### Hub API for Solin
 
-- `POST /api/codes {owner, startsAt}` → a new code (rate-limited per address).
-- `POST /api/codes/sync {codes: [{code, secret, startsAt, active}]}`: start times and states, sent whenever they change; codes the hub does not know as ours come back as `rejected` and get new ones.
-- `POST /api/turn {code, secret}`: time-limited TURN credentials for that meeting.
-- Tunnel: a WebSocket to `wss://<hub>/api/tunnel` (port 443) whose first message is `{code, secret, version}`; the hub answers `{ok}` or `{error, retryAfter}` and then opens one yamux stream per visitor connection.
+Solin requests meeting codes, synchronizes their schedules and asks for temporary TURN credentials. The Hub checks host access and code ownership before opening a secure tunnel to the hall. If access is denied, Solin keeps the existing links.
 
 ### From the hub's entry page to the hall
 
