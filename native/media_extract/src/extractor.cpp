@@ -102,6 +102,7 @@ bool image_codec(AVCodecID codec) {
 struct Streams {
     int cover = -1, frame = -1;
     bool has_video = false;
+    bool has_audio = false;
 };
 Streams classify(const AVFormatContext* format) {
     int attached = -1, image = -1, moving = -1, standalone = -1;
@@ -133,7 +134,7 @@ Streams classify(const AVFormatContext* format) {
     }
     const int cover = attached >= 0 ? attached : ((audio || moving >= 0) ? image : -1);
     // An image/GIF source is still a frame candidate, while has_video preserves metadata semantics.
-    return {cover, moving >= 0 ? moving : standalone, moving >= 0};
+    return {cover, moving >= 0 ? moving : standalone, moving >= 0, audio};
 }
 int64_t duration_microseconds(FFmpeg& api, const AVFormatContext* format) {
     if (format->duration != AV_NOPTS_VALUE && format->duration > 0)
@@ -513,6 +514,7 @@ Result extract(FFmpeg& api, const Options& options, Deadline& deadline) {
     const int64_t duration = duration_microseconds(api, format.get());
     Result result;
     result.has_video = streams.has_video;
+    result.has_audio = streams.has_audio;
     if (options.title)
         result.title = title_tag(api, format.get()->metadata);
     if (options.duration)

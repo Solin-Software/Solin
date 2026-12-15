@@ -58,6 +58,7 @@ struct Result {
     std::string title;
     std::int64_t duration_ms = 0;
     bool has_video = false;
+    bool has_audio = false;
     std::optional<Image> image;
     bool analyzed_silence = false;
     struct Silence {
