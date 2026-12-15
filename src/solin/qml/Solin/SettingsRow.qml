@@ -218,6 +218,37 @@ FocusScope {
         }
     }
 
+    component ComboLabel: RowLayout {
+        id: comboLabel
+        required property string label
+        required property string badge
+        spacing: 8
+
+        Text {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: comboLabel.label
+            font.pixelSize: 14
+            color: enabled ? appTheme.textPrimary : appTheme.textMuted
+            elide: Text.ElideRight
+        }
+        Rectangle {
+            visible: badgeText.text.length > 0
+            implicitWidth: badgeText.implicitWidth + 14
+            implicitHeight: badgeText.implicitHeight + 6
+            radius: 5
+            color: appTheme.accentTint
+            Text {
+                id: badgeText
+                anchors.centerIn: parent
+                text: comboLabel.badge
+                color: appTheme.textPrimary
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+        }
+    }
+
     Component {
         id: comboComponent
         ComboBox {
@@ -235,17 +266,15 @@ FocusScope {
                 return -1
             }
             displayText: currentIndex >= 0 ? currentText : (root.value ? String(root.value) : qsTr("Select…"))
-            Accessible.name: root.spec.label + ": " + displayText
+            readonly property string currentBadge: currentIndex >= 0 && model[currentIndex] ? model[currentIndex].badge || "" : ""
+            Accessible.name: root.spec.label + ": " + displayText + (currentBadge ? ", " + currentBadge : "")
             onActivated: function(index) { root.domain.setValue(root.spec.key, (root.state[root.spec.options] || [])[index].value) }
             function focusControl() { forceActiveFocus() }
             leftPadding: 14
             rightPadding: 36
-            contentItem: Text {
-                text: combo.displayText
-                color: combo.enabled ? appTheme.textPrimary : appTheme.textMuted
-                font: combo.font
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
+            contentItem: ComboLabel {
+                label: combo.displayText
+                badge: combo.currentBadge
             }
             indicator: SettingsIcon {
                 x: combo.width - width - 12
@@ -266,12 +295,11 @@ FocusScope {
                 width: combo.width - 8
                 height: 40
                 highlighted: combo.highlightedIndex === index
-                contentItem: Text {
-                    text: option.modelData.label
-                    color: appTheme.textPrimary
-                    font.pixelSize: 14
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
+                readonly property string badge: modelData.badge || ""
+                Accessible.name: modelData.label + (badge ? ", " + badge : "")
+                contentItem: ComboLabel {
+                    label: option.modelData.label
+                    badge: option.badge
                 }
                 background: Rectangle { radius: 6; color: option.highlighted ? appTheme.hover : "transparent" }
             }

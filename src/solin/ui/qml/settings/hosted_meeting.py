@@ -71,7 +71,7 @@ class HostedMeetingSettings(SettingsDomain):
             meetingProvider=store.provider().value,
             providerOptions=[
                 {"value": MeetingProvider.ZOOM.value, "label": _tr("Zoom")},
-                {"value": MeetingProvider.SOLIN.value, "label": _tr("This computer (Solin)")},
+                {"value": MeetingProvider.SOLIN.value, "label": _tr("This computer (Solin)"), "badge": _tr("Beta")},
             ],
             solinHosting=store.provider() is MeetingProvider.SOLIN,
             hallName=store.hall_name(),
