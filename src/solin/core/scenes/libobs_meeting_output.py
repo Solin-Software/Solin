@@ -490,7 +490,7 @@ def audio_sample_rate() -> int | None:
     try:
         from pylibobs._ffi import ffi, get_lib  # type: ignore[import-not-found]
 
-        info = ffi.new("struct obs_audio_info *")
+        info = cast(Any, ffi.new("struct obs_audio_info *"))
         if not cast(Any, get_lib()).obs_get_audio_info(info):
             return None
         return int(info.samples_per_sec)

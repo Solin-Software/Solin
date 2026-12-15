@@ -22,7 +22,7 @@ import logging
 import math
 import threading
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ class LevelSettings:
     def parse(cls, mode: object, boost_db: object = 0) -> LevelSettings:
         text = str(mode or "auto")
         try:
-            boost = float(boost_db or 0)
+            boost = float(cast(Any, boost_db) or 0)
         except (TypeError, ValueError):
             boost = 0.0
         return cls(text if text in MODES else "auto", max(MIN_GAIN_DB, min(MAX_GAIN_DB, boost)))
