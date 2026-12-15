@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from solin.widgets.side_dock import ResizableSideDock
+from tests._qt import wait_for_geometry
 
 
 def _window(dock_width: int = 340):
@@ -22,8 +23,13 @@ def _window(dock_width: int = 340):
     row.addWidget(dock)
     dock.layout().addWidget(QLabel("panel", dock))   # the console is added after the dock exists
     window.show()
-    QTest.qWaitForWindowExposed(window)
+    assert QTest.qWaitForWindowExposed(window)
     return window, dock
+
+
+def _expected_max_width(window: QWidget) -> int:
+    # The window manager may constrain the requested size when showing the window.
+    return int(window.width() * 0.6)
 
 
 def _drag(dock: ResizableSideDock, dx: int) -> None:
@@ -50,7 +56,7 @@ def test_dragging_the_left_edge_resizes_and_reports_the_width():
         _drag(dock, 400)                       # right, past the minimum
         assert dock.width() == 280
         _drag(dock, -2000)                     # left, past the maximum (60% of the window)
-        assert dock.width() == 720
+        assert dock.width() == _expected_max_width(window)
     finally:
         window.close()
 
@@ -58,9 +64,10 @@ def test_dragging_the_left_edge_resizes_and_reports_the_width():
 def test_a_saved_width_is_clamped_to_the_window():
     window, dock = _window(5000)
     try:
-        assert dock.width() == 720
-        window.resize(800, 700)
-        QTest.qWait(50)
-        assert dock.width() == 480
+        assert dock.width() == _expected_max_width(window)
+        smaller = QSize(window.width() * 3 // 4, window.height())
+        window.resize(smaller)
+        wait_for_geometry(window, size=smaller)
+        assert dock.width() == _expected_max_width(window)
     finally:
         window.close()
