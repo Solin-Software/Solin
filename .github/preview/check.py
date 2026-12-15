@@ -31,7 +31,7 @@ def fail(reason):
 def state(event):
     print(event, flush=True)
     if unsupported and event["state"] == "playing":
-        print("::warning::No render device. Confirmed playback resumes after unavailable preview. DMA-BUF not validated.")
+        print("::warning::No native EGL fences. Confirmed playback resumes after unavailable preview. DMA-BUF not validated.")
         app.quit()
     elif event["state"] in ("error", "ended"):
         fail(event["state"])
@@ -68,7 +68,7 @@ surface.errorChanged.connect(lambda: fail(surface.property("error")) if surface.
 engine.stateChanged.connect(state)
 def unavailable(_, reason):
     global unsupported
-    if os.getenv("PROBE_NO_RENDER_DEVICE") and reason == "surface_unavailable":
+    if os.getenv("PROBE_NO_NATIVE_FENCE") and reason == "surface_unavailable":
         unsupported = True
         engine.command(1, "play")
     else:
