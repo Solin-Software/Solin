@@ -53,7 +53,7 @@ struct Delivery {
         for (auto port : surfaces)
             if (MACH_PORT_VALID(port)) mach_port_deallocate(mach_task_self(), port);
         if (MACH_PORT_VALID(destination)) mach_port_deallocate(mach_task_self(), destination);
-        if (MACH_PORT_VALID(replies)) mach_port_destroy(mach_task_self(), replies);
+        if (MACH_PORT_VALID(replies)) releaseReceiveRight(replies);
     }
 
     bool open(std::string_view endpoint, CGLContextObj owner) {

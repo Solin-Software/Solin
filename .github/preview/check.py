@@ -1,5 +1,6 @@
 """Exercise the actual QML type and a disposable test-pattern session."""
 from pathlib import Path
+import os
 import sys
 
 from PySide6.QtCore import QTimer, QUrl
@@ -19,6 +20,7 @@ assert surface, view.errors()
 print("Renderer:", view.rendererInterface().graphicsApi(), flush=True)
 engine = PlaybackEngine()
 captures = 0
+unsupported = False
 
 
 def fail(reason):
@@ -28,7 +30,10 @@ def fail(reason):
 
 def state(event):
     print(event, flush=True)
-    if event["state"] in ("error", "ended"):
+    if unsupported and event["state"] == "playing":
+        print("::warning::No render device. Confirmed playback resumes after unavailable preview. DMA-BUF not validated.")
+        app.quit()
+    elif event["state"] in ("error", "ended"):
         fail(event["state"])
     elif event["state"] == "paused" and event["hasVideo"]:
         surface.setProperty("epoch", 1)
@@ -61,7 +66,16 @@ surface.targetChanged.connect(target)
 surface.frameReady.connect(snapshot)
 surface.errorChanged.connect(lambda: fail(surface.property("error")) if surface.property("error") else None)
 engine.stateChanged.connect(state)
-engine.previewFailed.connect(lambda _, reason: fail(reason))
+def unavailable(_, reason):
+    global unsupported
+    if os.getenv("PROBE_NO_RENDER_DEVICE") and reason == "surface_unavailable":
+        unsupported = True
+        engine.command(1, "play")
+    else:
+        fail(reason)
+
+
+engine.previewFailed.connect(unavailable)
 view.show()
 QTimer.singleShot(30000, lambda: fail("timeout"))
 engine.open(1, str(Path("tests/fixtures/media_extract/video.mp4").resolve()), 0, 1)
@@ -69,4 +83,4 @@ engine.command(1, "pause")
 rc = app.exec()
 view.close()
 engine.wait_for_shutdown()
-sys.exit(rc or int(captures != 2))
+sys.exit(rc or int(not unsupported and captures != 2))

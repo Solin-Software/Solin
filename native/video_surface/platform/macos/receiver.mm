@@ -124,7 +124,7 @@ mach_port_t registerService(char *name) {
         mach_port_deallocate(mach_task_self(), port);
         if (result == KERN_SUCCESS) return port;
     }
-    mach_port_destroy(mach_task_self(), port);
+    releaseReceiveRight(port);
     throw std::runtime_error("Cannot register preview port");
 }
 
@@ -206,12 +206,12 @@ public:
         const auto port = registerService(service.data());
         source = dispatch_source_create(DISPATCH_SOURCE_TYPE_MACH_RECV, port, 0, queue);
         if (!source) {
-            mach_port_destroy(mach_task_self(), port);
+            releaseReceiveRight(port);
             throw std::runtime_error("Cannot subscribe to preview port");
         }
         auto receiver = inbox;
         dispatch_source_set_event_handler(source, ^{ receiver->drain(port); });
-        dispatch_source_set_cancel_handler(source, ^{ mach_port_destroy(mach_task_self(), port); });
+        dispatch_source_set_cancel_handler(source, ^{ releaseReceiveRight(port); });
         dispatch_activate(source);
     }
 

@@ -100,7 +100,10 @@ class Preview:
                 lib.gs_texrender_end(target)
             address = int(self._runtime.ffi.cast("uintptr_t", lib.gs_texrender_get_texture(target)))
             if not self._publisher.publish(address):
-                raise RuntimeError("Preview surface disconnected")
+                # The receiver may already be gone while a detach command is in flight.
+                # The control thread checks the binding before reporting the disconnect.
+                self._failed = True
+                self._on_error("surface_disconnected")
         except Exception:  # noqa: BLE001 - never propagate through the native callback
             self._failed = True
             _LOG.exception("Preview presentation failed")
