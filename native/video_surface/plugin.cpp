@@ -28,6 +28,7 @@ class Surface : public QQuickItem {
 
     QTimer settle;
     QTimer deadline;
+    QMetaObject::Connection initialized;
     QString failure;
     int currentEpoch = 0;
     unsigned generation = 0;
@@ -103,8 +104,24 @@ class Surface : public QQuickItem {
     }
     void itemChange(ItemChange change, const ItemChangeData &value) override {
         QQuickItem::itemChange(change, value);
-        if (change == ItemDevicePixelRatioHasChanged)
+        // QQuickItem can emit windowChanged during its base destructor, after
+        // our timers and pending receiver are gone. Virtual dispatch ends with
+        // this derived object's lifetime, including when QML destroys the item.
+        if (change == ItemSceneChange) {
+            disconnect(initialized);
+            if (value.window) {
+                initialized = connect(value.window, &QQuickWindow::sceneGraphInitialized,
+                                      this, &Surface::start, Qt::QueuedConnection);
+                settle.start(0);
+            } else {
+                settle.stop();
+                detach();
+            }
+        } else if (change == ItemVisibleHasChanged) {
+            start();
+        } else if (change == ItemDevicePixelRatioHasChanged) {
             settle.start(100);
+        }
     }
     void releaseResources() override {
         detach();
@@ -168,16 +185,6 @@ public:
         deadline.setInterval(5000);
         connect(&settle, &QTimer::timeout, this, &Surface::start);
         connect(&deadline, &QTimer::timeout, this, [this] { fail("Preview timed out"); });
-        connect(this, &QQuickItem::visibleChanged, this, &Surface::start);
-        connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *w) {
-            if (w) {
-                connect(w, &QQuickWindow::sceneGraphInitialized, this, &Surface::start,
-                        Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
-                settle.start(100);
-            } else {
-                detach();
-            }
-        });
     }
     QString error() const { return failure; }
     int epoch() const { return currentEpoch; }
