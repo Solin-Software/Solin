@@ -667,6 +667,7 @@ class PlaylistEditView(
         self.bridge.playAllRequested.connect(self._do_play_all)
         self.bridge.shuffleRequested.connect(self._do_shuffle)
         self.bridge.newSectionRequested.connect(self._create_section)
+        self.bridge.newPartRequested.connect(self._create_part)
         self.bridge.newSubsectionRequested.connect(self._create_subsection)
         self.bridge.newMarkerRequested.connect(self._create_marker)
 
@@ -1785,6 +1786,31 @@ class PlaylistEditView(
         self._save()
         self._publish_tree_snapshot()
         self._sync_playlist_chrome(emit_data_changed=False)
+
+    def _create_part(self):
+        """A Part item: projecting it shows a scene (or the meeting's next participants)."""
+        if not self._pl:
+            return
+        from solin.core.playlists import part_items
+
+        from .dialogs import PartDialog
+
+        playlist = self._pl
+        session = self._tree_session
+        generation = session.generation
+        choice = PartDialog.choose(self._media_tree_runtime.part_choices(), self)
+        if not choice or playlist is not self._pl or generation != session.generation:
+            return
+        title, scene_id = choice
+
+        def insert(list_id: str, index: int) -> None:
+            if playlist is not self._pl or generation != session.generation:
+                return
+            if session.insert_media(list_id, index, [part_items.create_part_item(title, scene_id)]):
+                self._save()
+                self._sync_playlist_chrome(emit_data_changed=False)
+
+        self.bridge.partPlacement.request(title, playlist, insert)
 
     def _create_subsection(self, parent_section_id: str):
         if not self._pl:

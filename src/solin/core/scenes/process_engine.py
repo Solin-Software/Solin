@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -55,6 +56,9 @@ from solin.core.scenes.engine import (
     ScenePreparation,
     SceneSourcePreview,
     ProgramRecordingEvent,
+    MeetingAudioLevelsEvent,
+    MeetingOutputEvent,
+    MeetingOutputSettings,
     SourceHealthEvent,
     SourceHealthStatus,
     WindowTargetLostEvent,
@@ -1079,6 +1083,70 @@ class SubprocessSceneEngine:
             converter=_ack_from_envelope,
         )
 
+    def start_meeting_output(
+        self,
+        settings: MeetingOutputSettings,
+        *,
+        request_id: str,
+        deadline_ms: int,
+    ) -> Future[SceneEngineAck]:
+        if not isinstance(settings, MeetingOutputSettings):
+            return _failed_future(TypeError("Invalid meeting output settings"))
+        with self._lock:
+            document_revision = self._document_revision
+        return self._request(
+            message_type="start_meeting_output",
+            expected_message_type="ack",
+            request_id=request_id,
+            sequence=0,
+            document_revision=document_revision,
+            deadline_ms=deadline_ms,
+            payload=settings.to_engine_record(),
+            converter=_ack_from_envelope,
+        )
+
+    def stop_meeting_output(
+        self,
+        *,
+        request_id: str,
+        deadline_ms: int,
+    ) -> Future[SceneEngineAck]:
+        with self._lock:
+            document_revision = self._document_revision
+        return self._request(
+            message_type="stop_meeting_output",
+            expected_message_type="ack",
+            request_id=request_id,
+            sequence=0,
+            document_revision=document_revision,
+            deadline_ms=deadline_ms,
+            payload={},
+            converter=_ack_from_envelope,
+        )
+
+    def set_participant_video(
+        self,
+        slot: int,
+        active: bool,
+        *,
+        request_id: str,
+        deadline_ms: int,
+    ) -> Future[SceneEngineAck]:
+        if isinstance(slot, bool) or not isinstance(slot, int) or not isinstance(active, bool):
+            return _failed_future(TypeError("Invalid participant video slot"))
+        with self._lock:
+            document_revision = self._document_revision
+        return self._request(
+            message_type="set_participant_video",
+            expected_message_type="ack",
+            request_id=request_id,
+            sequence=0,
+            document_revision=document_revision,
+            deadline_ms=deadline_ms,
+            payload={"slot": slot, "active": active},
+            converter=_ack_from_envelope,
+        )
+
     def open_media(
         self,
         path: str,
@@ -1456,6 +1524,7 @@ class SubprocessSceneEngine:
                 "output_health",
                 "frame_egress_ready",
                 "program_recording_state",
+                "meeting_output_state",
                 "media_playback_state",
                 "media_preview_unavailable",
                 "media_presentation_ready",
@@ -1487,6 +1556,12 @@ class SubprocessSceneEngine:
             return
         if envelope.message_type == "program_recording_state":
             self._emit_event(_program_recording_event_from_envelope(envelope))
+            return
+        if envelope.message_type == "meeting_output_state":
+            self._emit_event(_meeting_output_event_from_envelope(envelope))
+            return
+        if envelope.message_type == "meeting_audio_levels":
+            self._emit_event(_meeting_audio_levels_from_envelope(envelope))
             return
         if envelope.message_type == "media_playback_state":
             event = _media_playback_event_from_envelope(envelope)
@@ -2498,6 +2573,32 @@ def _audio_device_discovery_from_envelope(
             maximum=128,
         ),
     )
+
+
+def _meeting_output_event_from_envelope(envelope: SceneIpcEnvelope) -> MeetingOutputEvent:
+    payload = require_payload_fields(
+        envelope.payload, frozenset({"state", "detail"}), message_type="meeting output state",
+    )
+    state = require_text(payload["state"], "meeting output state", maximum=32)
+    if state not in {"idle", "starting", "live", "reconnecting", "failed"}:
+        raise SceneIpcMessageError("Invalid meeting output state")
+    return MeetingOutputEvent(state=state, detail=require_text(payload["detail"], "meeting output detail",
+                                                                  maximum=512))
+
+
+def _meeting_audio_levels_from_envelope(envelope: SceneIpcEnvelope) -> MeetingAudioLevelsEvent:
+    payload = require_payload_fields(
+        envelope.payload, frozenset({"hall_db", "program_db", "gain_db"}), message_type="meeting audio levels",
+    )
+
+    def level(name: str, low: float, high: float) -> float:
+        value = payload[name]
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+            raise SceneIpcMessageError(f"Invalid meeting audio level {name}")
+        return max(low, min(high, float(value)))
+
+    return MeetingAudioLevelsEvent(hall_db=level("hall_db", -120.0, 20.0), program_db=level("program_db", -120.0, 20.0),
+                                   gain_db=level("gain_db", -60.0, 60.0))
 
 
 def _program_recording_event_from_envelope(

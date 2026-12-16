@@ -53,13 +53,23 @@ MONITORING_MONITOR_AND_OUTPUT = 2
 # recording encodes track 1; track 6 is reserved for the hosted-meeting mix.
 RECORDING_MIX_INDEX = 0
 RECORDING_AUDIO_MIXERS = 1 << RECORDING_MIX_INDEX
+MEETING_MIX_INDEX = 5
+MEETING_AUDIO_MIXERS = 1 << MEETING_MIX_INDEX
 NO_AUDIO_MIXERS = 0
+
+# libobs mixes at 48 kHz: the hosted-meeting Opus encoder (and WebRTC) only takes
+# 8/12/16/24/48 kHz, and 48 kHz is the norm for video recordings too.
+AUDIO_SAMPLE_RATE = 48000
 
 # Highest usable global output channel index in libobs (0..63).
 _MAX_CHANNELS = 64
 
 _DEFAULT_CANVAS = (1920, 1080)
 _DEFAULT_FPS = 30
+
+
+def _participant_key(slot: int) -> str:
+    return f"solin-meeting-video-{slot}"
 
 
 class ObsRuntimeError(RuntimeError):
@@ -291,6 +301,9 @@ class ObsRuntime:
         self._video = ObsVideoConfig()
         self._used_channels: set[int] = set()
         self._monitoring_device: tuple[str, str] | None = None
+        # While a hosted meeting is live, media sources are also output on the
+        # meeting track (track 6) so remote attendees hear them directly.
+        self.meeting_mix_enabled = False
         self._owned_x11_display: _OwnedX11Display | None = None
         # ONE shared capture source per camera device — a V4L2 device can't be
         # opened twice, so the projector and the virtual camera reference the same
@@ -585,6 +598,32 @@ class ObsRuntime:
             self._rtsp_sources[camera_id] = (source, dict(settings))
             return source
 
+    def participant_video_source(self, slot: int) -> Any:
+        """The ONE shared source showing remote part-holder video ``slot``.
+
+        Shared like an IP camera's: the slot is one RTP stream on a fixed port, and
+        only one reader can bind it.
+        """
+        from solin.core.hosted_meeting import participant_video
+
+        try:
+            sdp = participant_video.ensure_sdp_file(slot)
+        except (OSError, ValueError):
+            log.warning("Could not prepare remote participant video slot %s", slot, exc_info=True)
+            return None
+        return self.rtsp_source(_participant_key(slot), str(sdp), participant_video.source_settings(sdp))
+
+    def stop_participant_video(self, slot: int) -> None:
+        """Clear a slot whose part-holder left, instead of freezing on the last
+        frame. ffmpeg_source starts listening again on its own a second later."""
+        with self._lock:
+            existing = self._rtsp_sources.get(_participant_key(slot))
+        if existing is None:
+            return
+        try:
+            existing[0].media_stop()
+        except Exception:  # noqa: BLE001 - plugin boundary
+            log.debug("Could not clear remote participant video slot %s", slot, exc_info=True)
     def _rtsp_source_kind(self) -> str:
         """Solin's media source when the bundled module is loaded, else upstream's.
 
@@ -873,7 +912,7 @@ class ObsRuntime:
                     # Fallback (no shared display): release any current Qt GL
                     # context so libobs' eglMakeCurrent does not hit EGL_BAD_ACCESS.
                     _run_with_gl_context_released(_init_video)
-                context.set_audio()
+                context.set_audio(samples_per_sec=AUDIO_SAMPLE_RATE)
                 context.load_modules()
                 if sys.platform == "win32" and "wasapi_output_capture" not in ob.enum_source_types():
                     raise ObsRuntimeError("The Windows audio device notification module is unavailable")
@@ -1186,6 +1225,9 @@ __all__ = [
     "MONITORING_NONE",
     "MONITORING_MONITOR_ONLY",
     "MONITORING_MONITOR_AND_OUTPUT",
+    "AUDIO_SAMPLE_RATE",
+    "MEETING_AUDIO_MIXERS",
+    "MEETING_MIX_INDEX",
     "NO_AUDIO_MIXERS",
     "RECORDING_AUDIO_MIXERS",
     "RECORDING_MIX_INDEX",

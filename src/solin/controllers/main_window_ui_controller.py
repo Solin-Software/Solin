@@ -152,6 +152,7 @@ class MainWindowUiContext:
     jw_catalog_thumbnail_session_factory: Any
     jw_songs_store: Any
     memorial_service_factory: Callable[[QObject], Any]
+    hosted_meeting_settings: Any = None
     control_shortcut_settings: Any = None
 
 
@@ -474,6 +475,7 @@ class MainWindowUiController:
             congregation_lookup_factory=context.congregation_lookup_factory,
             auto_share_accessibility_trusted=context.auto_share_accessibility_trusted,
             background_song_settings=context.background_song_settings,
+            hosted_meeting_settings=context.hosted_meeting_settings,
             defer_build=True,
             parent=context.parent,
         )

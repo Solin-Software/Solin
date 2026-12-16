@@ -38,6 +38,7 @@ class DeferredScenesWidget(QWidget):
         self._credentials = credentials
         self._notifications = notifications
         self._content = None
+        self._remote_participants_enabled = False
         self._loading_placeholder = DeferredLoadingPlaceholder(self.tr("Loading…"), self)
         self.preparation_handle = AsyncLoadHandle(
             _load_scenes_widget_type,
@@ -60,7 +61,13 @@ class DeferredScenesWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(content)
         self._content = content
+        content.bridge.set_remote_participants_enabled(self._remote_participants_enabled)
         self._loading_placeholder.finish()
+
+    def set_remote_participants_enabled(self, enabled: bool) -> None:
+        self._remote_participants_enabled = enabled
+        if self._content is not None:
+            self._content.bridge.set_remote_participants_enabled(enabled)
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)

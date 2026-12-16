@@ -20,6 +20,7 @@ from ..core.projection.monitor_allocation import MonitorAllocationStore
 from ..core.remote.notification_settings import NotificationSettingsStore
 from ..core.remote_control.security import RemoteControlCredentialsStore
 from ..core.remote_control.settings import RemoteControlSettingsStore
+from ..core.hosted_meeting.settings import HostedMeetingSettingsStore
 from ..core.foundation.settings_store import ProfileAppSettingsStore
 from ..core.talk_theme.settings import TalkThemeSettingsStore
 from ..core.windowing.settings import WindowGeometrySettingsStore
@@ -48,3 +49,4 @@ class MainWindowProfileSettings:
     remote_media_credentials: RemoteControlCredentialsStore
     remote_timer_credentials: RemoteControlCredentialsStore
     control_shortcut: ControlShortcutSettingsStore | None = None
+    hosted_meeting: HostedMeetingSettingsStore | None = None

@@ -33,22 +33,32 @@ jobs:
           git fetch origin main
           git merge-base --is-ancestor "$RELEASE_SHA" origin/main
           python scripts/release.py preflight --tag "$RELEASE_TAG" --sha "$RELEASE_SHA"
+      - name: Validate Hub release key
+        env:
+          SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
+        run: python scripts/embed_hub_key.py --check
   quality:
     needs: preflight
     uses: ./.github/workflows/quality.yml
   windows:
     needs: preflight
     uses: ./.github/workflows/build-solin-windows.yml
+    secrets:
+      SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
     with:
       release: true
   linux:
     needs: preflight
     uses: ./.github/workflows/build-solin-linux.yml
+    secrets:
+      SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
     with:
       release: true
   macos:
     needs: preflight
     uses: ./.github/workflows/build-solin-macos.yml
+    secrets:
+      SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
     with:
       release: true
   publish:

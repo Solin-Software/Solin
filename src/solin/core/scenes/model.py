@@ -77,7 +77,7 @@ class SourceKind(StrEnum):
     IMAGE = "image"
     COLOR = "color"
     SCENE_REFERENCE = "scene_reference"
-
+    REMOTE_PARTICIPANT = "remote_participant"
 
 
 class CameraMediaType(StrEnum):
@@ -1120,6 +1120,45 @@ class SceneReferenceConfig:
         )
 
 
+# Slots of solin.core.hosted_meeting.participant_video (kept here so the model has
+# no dependency on the meeting code).
+REMOTE_PARTICIPANT_SLOTS = 2
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteParticipantConfig:
+    """A remote part-holder's camera in a hosted meeting, by video slot (1-based)."""
+
+    slot: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.slot, bool)
+            or not isinstance(self.slot, int)
+            or not 1 <= self.slot <= REMOTE_PARTICIPANT_SLOTS
+        ):
+            raise SceneValidationError("Invalid remote participant slot")
+
+    def to_record(self) -> dict[str, object]:
+        return {"slot": self.slot}
+
+    @classmethod
+    def from_record(cls, raw: object) -> RemoteParticipantConfig:
+        data = _mapping(
+            raw,
+            field_name="source.configuration",
+            allowed_keys={"slot"},
+        )
+        return cls(
+            slot=_integer(
+                data.get("slot", 1),
+                field_name="source.configuration.slot",
+                minimum=1,
+                maximum=REMOTE_PARTICIPANT_SLOTS,
+            )
+        )
+
+
 SourceConfig: TypeAlias = (
     SolinContentConfig
     | LocalCameraConfig
@@ -1127,6 +1166,7 @@ SourceConfig: TypeAlias = (
     | ImageSourceConfig
     | ColorSourceConfig
     | SceneReferenceConfig
+    | RemoteParticipantConfig
 )
 
 _CONFIG_BY_SOURCE_KIND = {
@@ -1136,6 +1176,7 @@ _CONFIG_BY_SOURCE_KIND = {
     SourceKind.IMAGE: ImageSourceConfig,
     SourceKind.COLOR: ColorSourceConfig,
     SourceKind.SCENE_REFERENCE: SceneReferenceConfig,
+    SourceKind.REMOTE_PARTICIPANT: RemoteParticipantConfig,
 }
 
 
@@ -1618,10 +1659,15 @@ class SceneDefinition:
     entry_actions: tuple[RecallPtzPresetAction, ...] = ()
     created_at: str = field(default_factory=utc_now_iso)
     updated_at: str = field(default_factory=utc_now_iso)
+    # A part scene (a speaker, remote participants) goes on the projection AND the virtual
+    # camera whichever output takes it; leaving it puts the other output back as it was.
+    part: bool = False
 
     def __post_init__(self) -> None:
         _validate_identity(self.id, field_name="scene id")
         _validate_name(self.name, field_name="scene name")
+        if not isinstance(self.part, bool):
+            raise SceneValidationError("Scene part flag must be a boolean")
         if not isinstance(self.layers, tuple) or not all(
             isinstance(layer, SceneLayer) for layer in self.layers
         ):
@@ -1648,6 +1694,8 @@ class SceneDefinition:
             "entry_actions": [action.to_record() for action in self.entry_actions],
             "created_at": self.created_at,
             "updated_at": self.updated_at,
+            # Written only when set, so documents without part scenes stay as they were.
+            **({"part": True} if self.part else {}),
         }
 
     @classmethod
@@ -1662,10 +1710,15 @@ class SceneDefinition:
                 "entry_actions",
                 "created_at",
                 "updated_at",
+                "part",
             },
         )
+        part = data.get("part", False)
+        if not isinstance(part, bool):
+            raise SceneValidationError("scene.part must be a boolean")
         return cls(
             id=_string(data.get("id"), field_name="scene.id", maximum=128),
+            part=part,
             name=_string(data.get("name"), field_name="scene.name", maximum=120),
             layers=tuple(
                 SceneLayer.from_record(item)

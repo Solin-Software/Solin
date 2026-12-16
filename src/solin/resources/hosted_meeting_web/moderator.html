@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Moderator</title>
+<link rel="stylesheet" href="{{BASE}}/assets/app.css">
+</head>
+<body class="moderator-page" data-base="{{BASE}}">
+<main id="app">
+  <header>
+    <p id="state" class="muted"></p>
+  </header>
+
+  <section id="view-login" class="card" hidden>
+    <form id="login-form" novalidate>
+      <label for="name" data-t="yourName">Your name</label>
+      <input id="name" autocomplete="name" maxlength="60" required>
+      <label for="password" class="spaced" data-t="password">Meeting password</label>
+      <input id="password" type="password" autocomplete="off" maxlength="32" required>
+      <p class="muted" data-t="approvalHint">The meeting operator approves this device the first time.</p>
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <button type="submit" data-t="continue">Continue</button>
+    </form>
+  </section>
+
+  <section id="view-pending" class="card" hidden>
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="big" data-t="pending">Waiting for the operator to approve this device…</p>
+  </section>
+
+  <section id="view-console" hidden>
+    <div id="before" class="before" hidden>
+      <p class="eyebrow" data-t="startsIn">The meeting starts in</p>
+      <p id="countdown" class="countdown"></p>
+    </div>
+    <div id="official" class="official" hidden>
+      <p class="eyebrow" data-t="officialTitle">Attendance count</p>
+      <p id="official-people" class="countdown"></p>
+      <p id="official-detail" class="muted"></p>
+      <div class="official-actions">
+        <button id="official-copy" data-t="copy">Copy</button>
+        <button id="official-dismiss" class="primary" data-t="ok">OK</button>
+      </div>
+    </div>
+    <div class="columns">
+      <section id="hands-panel" class="panel empty">
+        <h2><span id="hands-title" data-t="hands">Raised hands</span></h2>
+        <ul id="hands" class="rows"></ul>
+        <button id="lower-all" class="lower-all" data-t="lowerAll">Lower all</button>
+        <div id="part-actions" class="part-actions" hidden>
+          <button id="show-part" class="primary" data-t="showPart">Show part</button>
+          <button id="end-part" class="danger" data-t="endPart">End part</button>
+        </div>
+      </section>
+      <section id="lobby-panel" class="panel">
+        <h2><span data-t="lobby">Lobby</span></h2>
+        <ul id="lobby" class="rows"></ul>
+      </section>
+      <section class="panel plain">
+        <h2><span data-t="attendees">Attendees</span></h2>
+        <ul id="attendees" class="rows"></ul>
+        <ul id="staff" class="rows staff"></ul>
+      </section>
+    </div>
+    <p id="watching" class="watching"></p>
+    <div class="more-wrap">
+      <button id="more" class="more" aria-haspopup="dialog" aria-expanded="false" aria-controls="options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
+      </button>
+      <div id="options" class="options-pop" role="dialog" aria-labelledby="more" hidden>
+        <label class="toggle"><input type="checkbox" id="lobby-sound"> <span data-t="lobbySound">Beep on arrivals and raised hands</span></label>
+        <button id="mics"></button>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="row-menu" class="row-menu" role="menu" hidden></div>
+<script src="{{BASE}}/assets/staff.js"></script>
+<script src="{{BASE}}/assets/moderator.js"></script>
+</body>
+</html>

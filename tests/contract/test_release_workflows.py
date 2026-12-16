@@ -641,3 +641,35 @@ def test_platform_builders_share_pinned_packaging_tools():
         text = (REPO_ROOT / f".github/workflows/build-solin-{platform}.yml").read_text()
         assert "requirements-build.txt" in text
         assert "Nuitka==4.1 ordered-set==4.1.0" not in text
+
+
+@pytest.mark.parametrize("platform", ["windows", "linux", "macos"])
+def test_only_release_compilation_receives_the_hub_key(platform):
+    secret = "SOLIN_HUB_API_KEY"
+    caller = workflow("release.yml")["jobs"][platform]
+    assert secret in caller["secrets"]
+    steps = workflow(f"build-solin-{platform}.yml")["jobs"]["build"]["steps"]
+    inject, = [step for step in steps if secret in step.get("env", {})]
+    assert inject["if"] == "inputs.release"
+    assert "embed_hub_key.py" in inject["run"]
+    assert secret not in str(workflow("main-build-cache.yml"))
+
+
+def test_release_key_is_masked_and_bound_to_the_official_hub(tmp_path, monkeypatch):
+    from scripts.embed_hub_key import TARGET, prepare
+
+    target = tmp_path / TARGET.name
+    shutil.copyfile(TARGET, target)
+    for missing in ("", "invalid"):
+        with pytest.raises(SystemExit):
+            prepare(missing, target)
+    value = "shk_" + "x" * 43
+    prepare(value, target)
+    source = target.read_text(encoding="utf-8")
+    assert value not in source
+    namespace = {}
+    exec(compile(source, target.name, "exec"), namespace)
+    namespace["IS_COMPILED"] = True
+    monkeypatch.setenv("SOLIN_HUB_API_KEY", "development")
+    assert namespace["api_key"](namespace["DEFAULT_SERVER"]) == value
+    assert namespace["api_key"]("example.test") == ""

@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
 from typing import Any, TypeVar
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
+
 log = logging.getLogger(__name__)
 
 MANIFEST_FILE = "_solin_manifest.json"
@@ -163,7 +165,7 @@ def empty_manifest() -> dict[str, Any]:
 
 def to_manifest_url(url: str, subfolder: Path) -> str:
     """Convert a local URL under *subfolder* to a portable relative path."""
-    if not url or url.startswith(("http://", "https://")):
+    if not url or url.startswith(NON_FILE_URL_PREFIXES):
         return url
     try:
         rel = Path(url).relative_to(subfolder)
@@ -175,7 +177,7 @@ def to_manifest_url(url: str, subfolder: Path) -> str:
 def is_absolute_local_url(url: str) -> bool:
     """Return True for local absolute paths from the current OS or Windows."""
 
-    if not url or url.startswith(("http://", "https://")):
+    if not url or url.startswith(NON_FILE_URL_PREFIXES):
         return False
     return Path(url).is_absolute() or PureWindowsPath(url).is_absolute()
 
@@ -197,7 +199,7 @@ def absolute_local_url_tail(url: str) -> Path:
 
 def from_manifest_url(url: str, subfolder: Path) -> str:
     """Resolve a manifest URL back to an absolute path on this machine."""
-    if not url or url.startswith(("http://", "https://")):
+    if not url or url.startswith(NON_FILE_URL_PREFIXES):
         return url
 
     p = Path(url)

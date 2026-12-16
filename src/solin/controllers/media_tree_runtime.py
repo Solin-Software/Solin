@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 import uuid
 
@@ -16,6 +17,7 @@ from solin.controllers.snapshot_write_coordinator import SnapshotWriteCoordinato
 from solin.core.foundation.resource_lanes import ResourceLaneRegistry
 from solin.core.foundation.resource_keys import ResourceClaim
 from solin.core.foundation.thread_workers import ThreadedWorkerPool
+from solin.core.playlists.part_items import PartChoices
 from solin.ui.qml.media_tree.state import MediaStateRegistry
 
 
@@ -32,10 +34,12 @@ class MediaTreeRuntime(QObject):
         media_cache_dir: str | Path,
         *,
         max_workers: int = 2,
+        part_choices: Callable[[], PartChoices] = PartChoices,
         resource_lanes: ResourceLaneRegistry | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
+        self.part_choices = part_choices
         self.resource_lanes = resource_lanes or ResourceLaneRegistry()
         self.presentation_workers = ThreadedWorkerPool()
         self.registry = MediaStateRegistry(self)

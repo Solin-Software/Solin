@@ -16,6 +16,7 @@ Item {
     property string contextSceneId: ""
     property string contextSceneName: ""
     property bool contextSceneMedia: false
+    property bool contextScenePart: false
     property bool contextSceneTransitionOverride: false
     property string contextSceneTransitionKind: ""
     property int contextSceneTransitionDurationMs: 0
@@ -92,6 +93,7 @@ Item {
         contextSceneId = sceneId
         contextSceneName = sceneName
         contextSceneMedia = isMediaScene
+        contextScenePart = bridge ? bridge.isPartScene(sceneId) : false
         contextSceneTransitionOverride = hasTransitionOverride
         contextSceneTransitionKind = transitionKind
         contextSceneTransitionDurationMs = transitionDurationMs
@@ -811,6 +813,15 @@ Item {
             onTriggered: root.bridge.setMediaScene(
                 root.contextSceneId, !root.contextSceneMedia)
         }
+        // A part scene (a speaker, remote participants) goes on the projection and the
+        // virtual camera together, whichever output takes it.
+        ScenesMenuItem {
+            theme: root.theme
+            text: root.contextScenePart
+                ? qsTr("Remove part") : qsTr("Set as part")
+            onTriggered: root.bridge.setPartScene(
+                root.contextSceneId, !root.contextScenePart)
+        }
         Menu {
             title: qsTr("Transition override")
             width: 238
@@ -994,6 +1005,35 @@ Item {
             theme: root.theme
             text: qsTr("Scene")
             onTriggered: sceneReferenceDialog.openForScene()
+        }
+        Instantiator {
+            active: root.bridge ? root.bridge.remoteParticipantsEnabled : false
+            model: 1
+            delegate: ScenesMenuSeparator { theme: root.theme }
+            onObjectAdded: function(index, object) { sourceMenu.addItem(object) }
+            onObjectRemoved: function(index, object) { sourceMenu.removeItem(object) }
+        }
+        Instantiator {
+            active: root.bridge ? root.bridge.remoteParticipantsEnabled : false
+            model: [
+                { slot: 1, label: qsTr("Remote participant 1") },
+                { slot: 2, label: qsTr("Remote participant 2") },
+                { slot: 0, label: qsTr("Two remote participants") }
+            ]
+            delegate: ScenesMenuItem {
+                required property var modelData
+                objectName: "scenesAddRemoteParticipant" + (modelData.slot || "Pair") + "MenuItem"
+                theme: root.theme
+                text: modelData.label
+                onTriggered: {
+                    if (modelData.slot)
+                        root.bridge.addRemoteParticipant(modelData.slot)
+                    else
+                        root.bridge.addRemoteParticipantPair()
+                }
+            }
+            onObjectAdded: function(index, object) { sourceMenu.addItem(object) }
+            onObjectRemoved: function(index, object) { sourceMenu.removeItem(object) }
         }
     }
 

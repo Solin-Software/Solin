@@ -35,6 +35,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QDesktopServices, QImage, QPixmap
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QDialog, QWidget
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from ...core.media.cache import MediaCacheManager
 from ...core.media.destinations import MediaDestinationOutcome, create_media_destination_request
 from ...core.i18n.strings import tr_document_page_title, tr_item_count
@@ -119,6 +120,7 @@ from ...core.meetings.media_nodes import (
     additional_meeting_media,
     create_jw_media_node,
     create_manual_media_node,
+    create_part_media_node,
     create_playlist_media_node,
     meeting_media_from_ref,
     media_ref_title,
@@ -177,6 +179,7 @@ from ...core.meetings.colors import generate_section_hue
 from ..playlist.dialogs import HuePickerDialog, NameDialog
 from ...ui.media_info import MediaInfoQueue
 from ...ui.qml.media_tree.meeting_session import MeetingTreeSession
+from ...ui.qml.media_tree.placement import MediaPlacementBridge
 from ...ui.qml.media_tree.state import MediaAvailability
 
 if TYPE_CHECKING:
@@ -394,6 +397,7 @@ class MeetingTreeController(QObject):
         parent=None,
     ) -> None:
         super().__init__(parent)
+        self._part_placement = MediaPlacementBridge(self)
         self._svc = service
         self._meeting_type = meeting_type
         self._language_code = language_code or "E"
@@ -1627,7 +1631,7 @@ class MeetingTreeController(QObject):
             linked_source = str(node.get("linked_folder_source") or "")
             path = self._url_for_node(node)
             return bool(
-                linked_source and path and not path.startswith(("http://", "https://"))
+                linked_source and path and not path.startswith(NON_FILE_URL_PREFIXES)
                 and folder_resource_key(linked_source) == folder_key
                 and folder_resource_key(Path(path).parent) == folder_key
                 and file_resource_key(path) not in present
@@ -2719,6 +2723,34 @@ class MeetingTreeController(QObject):
         if paths:
             self.add_files(paths)
 
+    @Property(QObject, constant=True)
+    def partPlacement(self) -> MediaPlacementBridge:  # noqa: N802 - QML API
+        return self._part_placement
+
+    @Slot()
+    def newPartClicked(self):  # noqa: N802 - QML API
+        """Add a Part row: projecting it takes a scene (or the hosted meeting's next
+        participants) on the projection and the virtual camera."""
+        from ..playlist.dialogs import PartDialog
+
+        session = self._tree_session
+        generation = session.generation
+        choice = PartDialog.choose(self._media_tree_runtime.part_choices(), _dialog_parent(self.parent()))
+        if not choice or generation != session.generation:
+            return
+        title, scene_id = choice
+
+        def insert(list_id: str, index: int) -> None:
+            if generation == session.generation:
+                self.add_part(title, scene_id, list_id, index)
+
+        self.partPlacement.request(title, self.placement_playlist_ref(), insert)
+
+    def add_part(
+        self, title: str, scene_id: str = "", list_id: str = "root", insert_index: int = _BIG_INDEX
+    ) -> bool:
+        return self._insert_nodes(list_id or "root", insert_index, [create_part_media_node(title, scene_id)])
+
     @Slot(bool)
     def setSyncEnabled(self, enabled: bool) -> None:
         if (
@@ -2790,7 +2822,7 @@ class MeetingTreeController(QObject):
             url = QUrl(source)
             if url.isLocalFile():
                 source = url.toLocalFile()
-            elif source.startswith(("http://", "https://")):
+            elif source.startswith(NON_FILE_URL_PREFIXES):
                 continue
             if source and Path(source).resolve().is_relative_to(resolved):
                 return True
@@ -5465,7 +5497,7 @@ class MeetingTreeController(QObject):
                 source,
             )
         source_key = str(node.get("meeting_source_key") or node.get("id") or "")
-        if source and not source.startswith(("http://", "https://")):
+        if source and not source.startswith(NON_FILE_URL_PREFIXES):
             for parent in Path(source).parents:
                 if parent.name.startswith("x_"):
                     return os.path.normcase(os.path.abspath(parent)), source

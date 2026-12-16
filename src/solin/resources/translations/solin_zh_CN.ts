@@ -2622,6 +2622,22 @@
         <source>Library</source>
         <translation>媒体库</translation>
     </message>
+    <message>
+        <source>Attendees can now wait in the lobby. Open the meeting panel to admit them.</source>
+        <translation>出席者现在可以在等候室等待。请打开聚会面板让他们进入。</translation>
+    </message>
+    <message>
+        <source>Meeting opened automatically</source>
+        <translation>聚会已自动开启</translation>
+    </message>
+    <message>
+        <source>{people} people on {devices} devices. The number stays in the meeting panel.</source>
+        <translation>{people} 人，使用 {devices} 台设备。此人数会保留在聚会面板中。</translation>
+    </message>
+    <message>
+        <source>Attendance count</source>
+        <translation>出席人数</translation>
+    </message>
 </context>
 <context>
     <name>MediaCard</name>
@@ -3520,6 +3536,14 @@ Solin 将继续尝试从当前位置重新连接。
         <location line="+7"/>
         <source>Save</source>
         <translation>保存</translation>
+    </message>
+    <message>
+        <source>This media has no known duration to edit.</source>
+        <translation>此媒体没有可编辑的已知时长。</translation>
+    </message>
+    <message>
+        <source>Set start and end times</source>
+        <translation>设置开始和结束时间</translation>
     </message>
 </context>
 <context>
@@ -5397,6 +5421,11 @@ The current organization and files will be preserved. Pending changes from the p
             <numerusform>%n 个媒体项目</numerusform>
         </translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>节目</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistTransfer</name>
@@ -5452,6 +5481,10 @@ Could not restore the previous playlist file.
 
 无法恢复之前的播放列表文件。
 {rollback_error}</translation>
+    </message>
+    <message>
+        <source>Opening playlist…</source>
+        <translation>正在打开播放列表…</translation>
     </message>
 </context>
 <context>
@@ -7351,6 +7384,15 @@ Could not restore the previous playlist file.
         <source>The camera&apos;s reply could not be read.</source>
         <translation>无法读取摄像机的响应。</translation>
     </message>
+    <message>
+        <source>Remote participant %1</source>
+        <translation>远程参与者 %1</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Part</source>
+        <translation>节目</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorView</name>
@@ -8622,6 +8664,44 @@ Add content, a camera, or another scene.</source>
         <source>Find cameras…</source>
         <translation>查找摄像机……</translation>
     </message>
+    <message>
+        <source>Remote participant 1</source>
+        <translation>远程参与者 1</translation>
+    </message>
+    <message>
+        <source>Remote participant 2</source>
+        <translation>远程参与者 2</translation>
+    </message>
+    <message>
+        <source>Two remote participants</source>
+        <translation>两位远程参与者</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Set as part</source>
+        <translation>设为节目</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remove part</source>
+        <translation>取消节目</translation>
+    </message>
+    <message>
+        <source>Stream user name</source>
+        <translation>流用户名</translation>
+    </message>
+    <message>
+        <source>Only if the camera asks for one</source>
+        <translation>仅在摄像机要求时填写</translation>
+    </message>
+    <message>
+        <source>Stream password</source>
+        <translation>流密码</translation>
+    </message>
+    <message>
+        <source>Remove saved stream credentials</source>
+        <translation>移除已保存的流凭据</translation>
+    </message>
 </context>
 <context>
     <name>ScenesEditorWidget</name>
@@ -9809,6 +9889,86 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Could not save changes. Try again.</source>
         <translation>无法保存更改，请重试。</translation>
+    </message>
+    <message>
+        <source>OBS Studio · Zoom Meetings</source>
+        <translation>OBS Studio · Zoom会议</translation>
+    </message>
+    <message>
+        <source>Hosted meetings</source>
+        <translation>托管聚会</translation>
+    </message>
+    <message>
+        <source>Host meetings with</source>
+        <translation>聚会托管方式</translation>
+    </message>
+    <message>
+        <source>Solin can host the hybrid meeting itself: attendees join from a browser link, without Zoom.</source>
+        <translation>Solin 可以自行托管混合聚会：出席者通过浏览器链接加入，无需 Zoom。</translation>
+    </message>
+    <message>
+        <source>Meeting name</source>
+        <translation>聚会名称</translation>
+    </message>
+    <message>
+        <source>Meeting links</source>
+        <translation>聚会链接</translation>
+    </message>
+    <message>
+        <source>One link and password for every meeting, or a new one for each meeting, prepared four weeks ahead from the meeting days.</source>
+        <translation>所有聚会使用同一个链接和密码，或每次聚会使用新的链接和密码，并根据聚会日期提前四周准备。</translation>
+    </message>
+    <message>
+        <source>Video quality</source>
+        <translation>视频质量</translation>
+    </message>
+    <message>
+        <source>Hall audio feed</source>
+        <translation>聚会所音频输入</translation>
+    </message>
+    <message>
+        <source>The input that carries the hall&apos;s sound from the mixer to attendees.</source>
+        <translation>将聚会所的声音从调音台传送给出席者的输入。</translation>
+    </message>
+    <message>
+        <source>Hall feed delay (ms)</source>
+        <translation>聚会所音频延迟 (ms)</translation>
+    </message>
+    <message>
+        <source>Delays the hall&apos;s sound so it matches the video (about 100 ms with USB webcams).</source>
+        <translation>延迟聚会所的声音，使其与视频同步（使用 USB 网络摄像头时约 100 ms）。</translation>
+    </message>
+    <message>
+        <source>Hall sound level</source>
+        <translation>聚会所音量</translation>
+    </message>
+    <message>
+        <source>Brings the hall microphones up to the level of songs and videos for attendees. The sound in the hall is not changed.</source>
+        <translation>为出席者将聚会所麦克风的音量提升到诗歌和视频的水平。聚会所内的声音不会改变。</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio output</source>
+        <translation>评论者音频输出</translation>
+    </message>
+    <message>
+        <source>The output connected to the mixer channel for remote audio (as with Zoom).</source>
+        <translation>连接到调音台远程音频通道的输出（与 Zoom 相同）。</translation>
+    </message>
+    <message>
+        <source>Local port</source>
+        <translation>本地端口</translation>
+    </message>
+    <message>
+        <source>Refresh devices</source>
+        <translation>刷新设备</translation>
+    </message>
+    <message>
+        <source>Cancel the echo of remote voices</source>
+        <translation>消除远程声音的回声</translation>
+    </message>
+    <message>
+        <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
+        <translation>从发送给参加者的声音中去除会场麦克风收到的评论者和有节目者的声音，使他们不会听到延迟的自己的声音。关闭时，评论者在说话期间听不到聚会的声音。</translation>
     </message>
 </context>
 <context>
@@ -12425,6 +12585,11 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Add marker</source>
         <translation>添加标记</translation>
     </message>
+    <message>
+        <location line="+0"/>
+        <source>Part...</source>
+        <translation>节目...</translation>
+    </message>
 </context>
 <context>
     <name>_PubCard</name>
@@ -14541,6 +14706,26 @@ Use the play button to project · Drag the grip ⠿ to reorder</source>
         <source>Camera</source>
         <translation>摄像机</translation>
     </message>
+    <message>
+        <source>Default camera</source>
+        <translation>默认摄像机</translation>
+    </message>
+    <message>
+        <source>No signal background</source>
+        <translation>无信号背景</translation>
+    </message>
+    <message>
+        <source>Content + camera</source>
+        <translation>内容 + 摄像机</translation>
+    </message>
+    <message>
+        <source>No signal</source>
+        <translation>无信号</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>背景</translation>
+    </message>
 </context>
 <context>
     <name>ZoomMeetingController</name>
@@ -15089,6 +15274,535 @@ Stop the projection and try again.</source>
     <message>
         <source>Waiting for microphone permission…</source>
         <translation>正在等待麦克风使用权限…</translation>
+    </message>
+</context>
+<context>
+    <name>PartDialog</name>
+    <message>
+        <location line="+0"/>
+        <source>Part title:</source>
+        <translation>节目标题：</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>E.g.: Bible reading</source>
+        <translation>例如：读经</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>New Part</source>
+        <translation>新建节目</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Next participants (hosted meeting)</source>
+        <translation>下一位参与者（托管聚会）</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Projecting the part shows this scene on the projection and the virtual camera.</source>
+        <translation>投射此节目会在投影和虚拟摄像头上显示此场景。</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Shows:</source>
+        <translation>显示：</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleView</name>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Starting</source>
+        <translation>正在启动</translation>
+    </message>
+    <message>
+        <source>Live</source>
+        <translation>直播中</translation>
+    </message>
+    <message>
+        <source>Reconnecting</source>
+        <translation>正在重新连接</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Connecting</source>
+        <translation>正在连接</translation>
+    </message>
+    <message>
+        <source>Online</source>
+        <translation>在线</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>已停止</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>运行中</translation>
+    </message>
+    <message>
+        <source>Restarting</source>
+        <translation>正在重启</translation>
+    </message>
+    <message>
+        <source>Refused</source>
+        <translation>已拒绝</translation>
+    </message>
+    <message>
+        <source>Midweek meeting</source>
+        <translation>周中聚会</translation>
+    </message>
+    <message>
+        <source>Weekend meeting</source>
+        <translation>周末聚会</translation>
+    </message>
+    <message>
+        <source>Unscheduled meeting</source>
+        <translation>临时聚会</translation>
+    </message>
+    <message>
+        <source>Special meeting</source>
+        <translation>特别聚会</translation>
+    </message>
+    <message>
+        <source>Moderator</source>
+        <translation>管理员</translation>
+    </message>
+    <message>
+        <source>Stage</source>
+        <translation>舞台</translation>
+    </message>
+    <message>
+        <source>already counted</source>
+        <translation>已计数</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · Password: %3</source>
+        <translation>%1 · %2 · 密码：%3</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Attached to the right of the window. Click to detach.</source>
+        <translation>已停靠在窗口右侧。点击可分离。</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the right of the window.</source>
+        <translation>将此面板停靠在窗口右侧。</translation>
+    </message>
+    <message>
+        <source>Hide meeting information</source>
+        <translation>隐藏聚会信息</translation>
+    </message>
+    <message>
+        <source>Show meeting information</source>
+        <translation>显示聚会信息</translation>
+    </message>
+    <message>
+        <source>Part</source>
+        <translation>节目</translation>
+    </message>
+    <message>
+        <source>Live meeting</source>
+        <translation>直播聚会</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>节目输出</translation>
+    </message>
+    <message>
+        <source>Hub</source>
+        <translation>中心</translation>
+    </message>
+    <message>
+        <source>Media server</source>
+        <translation>媒体服务器</translation>
+    </message>
+    <message>
+        <source>Commenters&apos; audio</source>
+        <translation>评论者音频</translation>
+    </message>
+    <message>
+        <source>Remote participant %1: %2</source>
+        <translation>远程参与者 %1：%2</translation>
+    </message>
+    <message>
+        <source>unnamed</source>
+        <translation>未命名</translation>
+    </message>
+    <message>
+        <source>Meeting components are not installed.</source>
+        <translation>未安装聚会组件。</translation>
+    </message>
+    <message>
+        <source>Meeting in progress</source>
+        <translation>聚会进行中</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>请稍候…</translation>
+    </message>
+    <message>
+        <source>Not started</source>
+        <translation>未开始</translation>
+    </message>
+    <message>
+        <source>End meeting</source>
+        <translation>结束聚会</translation>
+    </message>
+    <message>
+        <source>Open meeting now</source>
+        <translation>立即开启聚会</translation>
+    </message>
+    <message>
+        <source>Attendance: %1 people on %2 devices</source>
+        <translation>出席人数：%1 人，使用 %2 台设备</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants to be moderator&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;请求成为管理员&lt;/b&gt;：%1</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Stage device waiting&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;舞台设备等待中&lt;/b&gt;：%1</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>允许</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>拒绝</translation>
+    </message>
+    <message>
+        <source>Each meeting has its own link and password.</source>
+        <translation>每次聚会都有各自的链接和密码。</translation>
+    </message>
+    <message>
+        <source>Invitation</source>
+        <translation>邀请</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>密码</translation>
+    </message>
+    <message>
+        <source>Change password…</source>
+        <translation>更改密码…</translation>
+    </message>
+    <message>
+        <source>New link</source>
+        <translation>新链接</translation>
+    </message>
+    <message>
+        <source>This link and password stay the same for every meeting, so you can share them in advance.</source>
+        <translation>此链接和密码在每次聚会中都保持不变，因此可以提前分享。</translation>
+    </message>
+    <message>
+        <source>Getting the public link from %1… Until then this link only works on this network.</source>
+        <translation>正在从 %1 获取公开链接… 在此之前，此链接仅在本网络中可用。</translation>
+    </message>
+    <message>
+        <source>Without a meeting server this link only works on this network, while a meeting is open, and it changes if this computer&apos;s network address changes.</source>
+        <translation>没有聚会服务器时，此链接仅在本网络中且聚会开启期间可用；如果这台电脑的网络地址改变，链接也会改变。</translation>
+    </message>
+    <message>
+        <source>Fewer than two weeks of meeting links are prepared. Open Solin while it is online to prepare more.</source>
+        <translation>已准备的聚会链接不足两周。请在联网状态下打开 Solin 以准备更多链接。</translation>
+    </message>
+    <message>
+        <source>No public links for now: %1. Solin keeps trying; meanwhile links work on this network only.</source>
+        <translation>暂时没有公开链接：%1。Solin 会继续尝试；在此期间，链接仅在本网络中可用。</translation>
+    </message>
+    <message>
+        <source>Upcoming meetings</source>
+        <translation>即将举行的聚会</translation>
+    </message>
+    <message>
+        <source>password %1</source>
+        <translation>密码 %1</translation>
+    </message>
+    <message>
+        <source>Open this meeting now</source>
+        <translation>立即开启此聚会</translation>
+    </message>
+    <message>
+        <source>Copy link with password</source>
+        <translation>复制带密码的链接</translation>
+    </message>
+    <message>
+        <source>Change time…</source>
+        <translation>更改时间…</translation>
+    </message>
+    <message>
+        <source>Restore meeting</source>
+        <translation>恢复聚会</translation>
+    </message>
+    <message>
+        <source>Cancel meeting</source>
+        <translation>取消聚会</translation>
+    </message>
+    <message>
+        <source>Remove meeting</source>
+        <translation>移除聚会</translation>
+    </message>
+    <message>
+        <source>Share the month</source>
+        <translation>分享本月安排</translation>
+    </message>
+    <message>
+        <source>Renew all upcoming meetings</source>
+        <translation>更新所有即将举行的聚会</translation>
+    </message>
+    <message>
+        <source>Add meeting…</source>
+        <translation>添加聚会…</translation>
+    </message>
+    <message>
+        <source>Approved devices</source>
+        <translation>已批准的设备</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>在线</translation>
+    </message>
+    <message>
+        <source>last seen %1</source>
+        <translation>上次在线 %1</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>The meeting could not start: %1</source>
+        <translation>聚会无法开始：%1</translation>
+    </message>
+    <message>
+        <source>Commenting</source>
+        <translation>正在评论</translation>
+    </message>
+    <message>
+        <source>Raised hands</source>
+        <translation>举手</translation>
+    </message>
+    <message>
+        <source>On air</source>
+        <translation>直播中</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>下一个</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>更多</translation>
+    </message>
+    <message>
+        <source>Not next</source>
+        <translation>取消下一个</translation>
+    </message>
+    <message>
+        <source>Show part</source>
+        <translation>显示节目</translation>
+    </message>
+    <message>
+        <source>End part</source>
+        <translation>结束节目</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <source>Call on</source>
+        <translation>点名</translation>
+    </message>
+    <message>
+        <source>Lower</source>
+        <translation>放下</translation>
+    </message>
+    <message>
+        <source>Lower all</source>
+        <translation>全部放下</translation>
+    </message>
+    <message>
+        <source>Attendance</source>
+        <translation>出席者</translation>
+    </message>
+    <message>
+        <source>Not a part-holder</source>
+        <translation>无节目</translation>
+    </message>
+    <message>
+        <source>Part-holder</source>
+        <translation>有节目</translation>
+    </message>
+    <message>
+        <source>Next participant (camera on)</source>
+        <translation>下一位参与者（摄像机开启）</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>重命名…</translation>
+    </message>
+    <message>
+        <source>Remove from meeting</source>
+        <translation>移出聚会</translation>
+    </message>
+    <message>
+        <source>new network</source>
+        <translation>新网络</translation>
+    </message>
+    <message>
+        <source>Hall</source>
+        <translation>聚会所</translation>
+    </message>
+    <message>
+        <source>Meeting</source>
+        <translation>聚会</translation>
+    </message>
+    <message>
+        <source>1 person watching</source>
+        <translation>1 人正在观看</translation>
+    </message>
+    <message>
+        <source>%1 people watching</source>
+        <translation>%1 人正在观看</translation>
+    </message>
+    <message>
+        <source>More options</source>
+        <translation>更多选项</translation>
+    </message>
+    <message>
+        <source>Copy count</source>
+        <translation>复制人数</translation>
+    </message>
+    <message>
+        <source>Lock microphones</source>
+        <translation>锁定麦克风</translation>
+    </message>
+    <message>
+        <source>Unlock microphones</source>
+        <translation>解锁麦克风</translation>
+    </message>
+    <message>
+        <source>Lobby</source>
+        <translation>等候室</translation>
+    </message>
+    <message>
+        <source>Admit</source>
+        <translation>准许进入</translation>
+    </message>
+    <message>
+        <source>Renew every upcoming link?</source>
+        <translation>更新所有即将使用的链接？</translation>
+    </message>
+    <message>
+        <source>Replace the link?</source>
+        <translation>替换链接？</translation>
+    </message>
+    <message>
+        <source>Renew</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>替换</translation>
+    </message>
+    <message>
+        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
+        <translation>所有人都需要新的链接和密码。管理员和舞台设备需要重新获得批准。</translation>
+    </message>
+    <message>
+        <source>Meeting password</source>
+        <translation>聚会密码</translation>
+    </message>
+    <message>
+        <source>4 to 32 characters, without spaces. The link stays the same, and approved devices are kept.</source>
+        <translation>4 到 32 个字符，不含空格。链接保持不变，已批准的设备也会保留。</translation>
+    </message>
+    <message>
+        <source>Change the meeting time</source>
+        <translation>更改聚会时间</translation>
+    </message>
+    <message>
+        <source>Add a meeting</source>
+        <translation>添加聚会</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>更改</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation>日期</translation>
+    </message>
+    <message>
+        <source>DD/MM/YYYY</source>
+        <translation>YYYY-MM-DD</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <source>Rename attendee</source>
+        <translation>重命名出席者</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>已断开</translation>
+    </message>
+</context>
+<context>
+    <name>MeetingConsoleWindow</name>
+    <message>
+        <source>Live meeting</source>
+        <translation>直播聚会</translation>
+    </message>
+</context>
+<context>
+    <name>PopupDockButton</name>
+    <message>
+        <source>Attach to the window</source>
+        <translation>停靠到窗口</translation>
+    </message>
+    <message>
+        <source>Attached to the bottom of the window. Click to detach.</source>
+        <translation>已停靠在窗口底部。点击可分离。</translation>
+    </message>
+    <message>
+        <source>Attach this panel to the bottom of the window.</source>
+        <translation>将此面板停靠在窗口底部。</translation>
+    </message>
+</context>
+<context>
+    <name>_Grip</name>
+    <message>
+        <source>Drag to resize</source>
+        <translation>拖动以调整大小</translation>
     </message>
 </context>
 </TS>

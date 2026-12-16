@@ -33,6 +33,7 @@ MediaCountdownPage MediaCountdownPage.qml
 MediaDestinationDialog MediaDestinationDialog.qml
 MediaPlacementOverlay MediaPlacementOverlay.qml
 MediaTrimDialog MediaTrimDialog.qml
+MeetingConsoleView MeetingConsoleView.qml
 MeetingDetailView MeetingDetailView.qml
 MeetingFolderControl MeetingFolderControl.qml
 internal MeetingOverviewCard MeetingOverviewCard.qml

@@ -131,6 +131,20 @@ def isolated_linked_sync_state(tmp_path, monkeypatch):
     linked_folder._SERVICES.clear()
 
 
+@pytest.fixture(autouse=True)
+def no_real_meeting_server(monkeypatch):
+    """Isolate meeting tests from developer credentials and the public Hub."""
+    from solin.core.hosted_meeting import hub_access, hub_client
+
+    monkeypatch.delenv(hub_access.KEY_ENV, raising=False)
+    monkeypatch.delenv(hub_access.CERT_OVERRIDE, raising=False)
+
+    def offline(self, method, path, body=None):
+        raise hub_client.HubError(f"{self.server.domain} cannot be reached (tests stay offline)")
+
+    monkeypatch.setattr(hub_client.HubClient, "_call", offline)
+
+
 @pytest.fixture
 def qt_object_owner() -> Iterator[QObject]:
     """Keep QObject children owned until destruction on the Qt thread."""

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 _PLAYER_ID = "media-control-video"
-_VISUAL_STATES = frozenset({"idle", "video", "image", "browser", "timer", "obs_stream"})
+_VISUAL_STATES = frozenset({"idle", "video", "image", "browser", "timer", "obs_stream", "part"})
 
 
 class OutputSurface(Protocol):

@@ -15,6 +15,7 @@ from solin.core.projection.aspect_ratio import (
     DEFAULT_PROJECTION_ASPECT_RATIO,
     ProjectionAspectRatio,
 )
+from solin.ui.qml.media_tree.placement import MediaPlacementBridge
 
 if TYPE_CHECKING:
     from solin.ui.qml.media_tree.playlist_session import PlaylistTreeSession
@@ -39,6 +40,7 @@ class PlaylistEditBridge(QObject):
     playAllRequested       = Signal()
     shuffleRequested       = Signal()
     newSectionRequested    = Signal()
+    newPartRequested       = Signal()
     newSubsectionRequested = Signal(str)      # parent_section_id
     newMarkerRequested     = Signal(str)      # subsection_id
 
@@ -82,6 +84,7 @@ class PlaylistEditBridge(QObject):
         parent=None,
     ):
         super().__init__(parent)
+        self._part_placement = MediaPlacementBridge(self)
         self._projection_aspect_ratio_provider = (
             projection_aspect_ratio_provider
             or (lambda: DEFAULT_PROJECTION_ASPECT_RATIO)
@@ -177,6 +180,14 @@ class PlaylistEditBridge(QObject):
     @Slot()
     def newSectionClicked(self):
         self.newSectionRequested.emit()
+
+    @Property(QObject, constant=True)
+    def partPlacement(self) -> MediaPlacementBridge:  # noqa: N802 - QML API
+        return self._part_placement
+
+    @Slot()
+    def newPartClicked(self):
+        self.newPartRequested.emit()
 
     @Slot(str)
     def newSubsectionClicked(self, parent_section_id: str):

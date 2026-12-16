@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import (
+    Q_ARG,
     QMetaObject,
     QObject,
     QPointF,
@@ -130,7 +131,7 @@ class RecordingRemoteDomain(RecordingDomain):
 
 
 def _domain_states():
-    states = {name: {} for name in ("general", "integrations", "remote", "about")}
+    states = {name: {} for name in ("general", "integrations", "meetingHosting", "remote", "about")}
     for section in SECTIONS:
         for group in _catalogue_groups(section.groups):
             state = states[group.domain]
@@ -286,6 +287,7 @@ def create_view(request):
             context_properties={"settingsGeneral": domains["general"],
                                 "settingsIntegrations": domains["integrations"],
                                 "settingsRemote": domains["remote"],
+                                "settingsMeetingHosting": domains["meetingHosting"],
                                 "settingsAbout": domains["about"],
                                 "settingsNavigation": navigation},
             image_providers={"settingsicons": SvgIconProvider(icons, default_icon="settings")},
@@ -1744,4 +1746,47 @@ def test_about_history_loading_empty_error_retry_and_more_actions(create_view):
     button.forceActiveFocus()
     key_click(view.widget, Qt.Key.Key_Space)
     assert ("loadMore",) in domain.calls
+    assert view.warnings == []
+
+
+def test_playback_devices_are_only_requested_for_native_meetings(tmp_path, monkeypatch):
+    from threading import Event
+
+    from PySide6.QtCore import QSettings
+
+    from solin.core.foundation.settings_store import SettingsStore
+    from solin.core.hosted_meeting.settings import HostedMeetingSettingsStore
+    from solin.ui.qml.settings import hosted_meeting
+
+    prefs = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(SettingsStore, "_settings", lambda self: prefs)
+    store = HostedMeetingSettingsStore(SettingsStore.for_namespace("SolinTests", "devices"))
+    requested = Event()
+    monkeypatch.setattr(hosted_meeting, "list_playback_devices", lambda: requested.set() or [])
+    domain = hosted_meeting.HostedMeetingSettings(store)
+    domain.refresh_runtime()
+    assert not requested.wait(0.1)
+    domain.setValue("meetingProvider", "solin")
+    assert requested.wait(2)
+    requested.clear()
+    domain.setValue("meetingProvider", "zoom")
+    domain.refresh_runtime()
+    assert not requested.wait(0.1)
+
+
+def test_short_hosted_meeting_choices_are_inline_comboboxes(create_view):
+    """Meeting links has two choices: a combobox in the row, not the searchable picker."""
+    view = create_view(width=1280)
+    domain = view.domains["meetingHosting"]
+    domain.publish(solinHosting=True, linkMode="same", linkModeOptions=[
+        {"value": "same", "label": "Same link for every meeting"},
+        {"value": "per_meeting", "label": "A new link for each meeting"}])
+    view.navigation.openSection("integrations", "meetingHosting", "linkMode")
+    _settle(view)
+    row = _find(view.root, "setting_linkMode")
+    combo = _control(row, "ComboBox")
+    assert combo.property("displayText") == "Same link for every meeting"
+    QMetaObject.invokeMethod(combo, "activated", Q_ARG(int, 1))
+    _settle(view)
+    assert ("linkMode", "per_meeting") in domain.calls
     assert view.warnings == []

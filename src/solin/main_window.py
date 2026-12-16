@@ -6,7 +6,7 @@ from functools import partial
 import logging
 from typing import Any, TYPE_CHECKING
 
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, Slot, QEvent, Qt
 
 from .controllers.auto_key_projection_controller import AutoKeyProjectionController
@@ -139,6 +139,7 @@ from .core.media.destinations import MediaDestinationAsset, MediaDestinationRequ
 from .core.media.open_files import OpenMediaWorkflow
 from .core.playlists.destinations import SavedPlaylistDestinations
 from .core.playlists.items import create_playlist_item
+from .core.playlists.part_items import PartChoices
 from .core.playlists.saved import SavedPlaylists
 from .core.rendering.fonts import FontManager
 from .ui.notifications import NotificationCenter
@@ -204,6 +205,8 @@ if TYPE_CHECKING:
 
 
 class MainWindow(QWidget):
+    _MEETING_DOCK_WIDTH = 340
+
     first_frame_presented = Signal()
     _benchmark_close_requested = Signal()
     _auto_share_finished = Signal(int, bool, bool)
@@ -277,6 +280,10 @@ class MainWindow(QWidget):
         self._content_layout.setContentsMargins(0, 0, 0, 0)
         self._content_layout.setSpacing(0)
         self._scenes_dock: QWidget | None = None
+        self._meeting_dock: QWidget | None = None
+        self._content_row = QHBoxLayout()
+        self._content_row.setContentsMargins(0, 0, 0, 0)
+        self._content_row.setSpacing(0)
         self._construction_cleanup = ExitStack()
         self._construction_cleanup.callback(self._abort_partial_resources)
         self._construction_finalized = False
@@ -288,6 +295,7 @@ class MainWindow(QWidget):
         self.media_cache_manager = media_cache_manager
         self.media_tree_runtime = MediaTreeRuntime(
             media_cache_manager.media_cache_dir,
+            part_choices=self._part_choices,
             resource_lanes=resource_lanes,
             parent=self,
         )
@@ -617,6 +625,7 @@ class MainWindow(QWidget):
             self,
         )
         self._zoom_meetings.event_triggered.connect(self._auto_keys.dispatch)
+        self._init_hosted_meeting(profile_settings_bundle)
 
         self._window_host.setWindowTitle(self.tr("Solin"))
         self._window_state = WindowStateController(
@@ -774,6 +783,7 @@ class MainWindow(QWidget):
                 about_settings_factory=service_factories.about_settings,
                 obs_settings=self._obs_settings,
                 zoom_settings=self._zoom_settings,
+                hosted_meeting_settings=self._hosted_meeting_settings,
                 auto_share_settings=self._auto_share_settings,
                 auto_key_settings=self._auto_key_settings,
                 control_shortcut_settings=self._control_shortcut_settings,
@@ -1600,7 +1610,8 @@ class MainWindow(QWidget):
     def _set_content_widget(self, widget: QWidget) -> None:
         if self._content_layout.count():
             raise RuntimeError("Main window content can only be installed once.")
-        self._content_layout.addWidget(widget)
+        self._content_row.addWidget(widget, 1)
+        self._content_layout.addLayout(self._content_row, 1)
 
     def scenes_dock_container(self) -> QWidget:
         """The strip below the page content that hosts attached panels.
@@ -1620,6 +1631,22 @@ class MainWindow(QWidget):
             self._content_layout.addWidget(container)
             self._scenes_dock = container
         return self._scenes_dock
+
+    def meeting_dock_container(self) -> QWidget:
+        """The strip right of the page content that hosts the Live meeting console (drag its edge to resize)."""
+        if self._meeting_dock is None:
+            from .widgets.side_dock import ResizableSideDock
+
+            settings = getattr(self, "_hosted_meeting_settings", None)
+            width = settings.panel_width(self._MEETING_DOCK_WIDTH) if settings is not None else self._MEETING_DOCK_WIDTH
+            container = ResizableSideDock(width, parent=self)
+            container.setObjectName("MainWindowRightDock")
+            if settings is not None:
+                container.width_committed.connect(settings.set_panel_width)
+            container.hide()
+            self._content_row.addWidget(container)
+            self._meeting_dock = container
+        return self._meeting_dock
 
     def _install_ui_resources(self, resources: MainWindowUiResources) -> None:
         self.stack = resources.stack
@@ -1651,6 +1678,102 @@ class MainWindow(QWidget):
         # The content widget is installed by now, so the scenes panel can claim
         # the bottom dock strip without tripping the install-once guard.
         self._quick_toolbar.restore_docked_scene_panel()
+        self._wire_hosted_meeting_ui()
+
+    # ── Hosted meetings (Solin hosts the meeting itself on Galene) ────────────
+
+    def _part_choices(self) -> PartChoices:
+        from .core.hosted_meeting.settings import MeetingProvider
+
+        return PartChoices(
+            scenes=tuple((scene.id, scene.name) for scene in self.scene_runtime.document.scenes),
+            include_participants=self._hosted_meeting_settings.provider() is MeetingProvider.SOLIN,
+        )
+
+    def _init_hosted_meeting(self, profile_settings_bundle) -> None:
+        from .core.hosted_meeting.service import HostedMeetingService
+        from .core.hosted_meeting.settings import HostedMeetingSettingsStore
+
+        store = getattr(profile_settings_bundle, "hosted_meeting", None)
+        if store is None:
+            store = HostedMeetingSettingsStore(self._zoom_settings.settings)
+        self._hosted_meeting_settings = store
+        self._hosted_meeting = HostedMeetingService(
+            store, self.runtime_paths.data_dir, scene_runtime=self.scene_runtime, auto_start=True, parent=self,
+        )
+        self._hosted_meeting.auto_started.connect(self._on_meeting_auto_started)
+        # Part items in the media lists: projecting one switches the outputs to the part's scene.
+        from solin.controllers.part_projection_controller import PartProjectionController
+
+        self._part_projection = PartProjectionController(
+            self.projection_session, self.scene_runtime, self._hosted_meeting, parent=self)
+        self._hosted_meeting.official_count_taken.connect(self._on_meeting_official_count)
+        self._meeting_console = None
+
+    def _on_meeting_auto_started(self, _meeting: dict) -> None:
+        self.notifications.information(
+            self.tr("Attendees can now wait in the lobby. Open the meeting panel to admit them."),
+            title=self.tr("Meeting opened automatically"),
+            duration_ms=15_000,
+        )
+
+    def _on_meeting_official_count(self, count: dict) -> None:
+        people, devices = int(count.get("people") or 0), int(count.get("devices") or 0)
+        self.notifications.information(
+            self.tr("{people} people on {devices} devices. The number stays in the meeting panel.").format(
+                people=people, devices=devices),
+            title=self.tr("Attendance count"),
+            duration_ms=60_000,
+        )
+
+    def _wire_hosted_meeting_ui(self) -> None:
+        from .core.hosted_meeting.service import MeetingState
+        from .core.hosted_meeting.settings import MeetingProvider
+
+        toolbar = getattr(self, "_quick_toolbar", None)
+        service = getattr(self, "_hosted_meeting", None)
+        if toolbar is None or service is None or not hasattr(toolbar, "set_hosted_meeting"):
+            return
+
+        def sync(*_args) -> None:
+            mode = self._hosted_meeting_settings.provider() is MeetingProvider.SOLIN
+            self.scenes_widget.set_remote_participants_enabled(mode)
+            # Keep the controls reachable until an already running meeting has ended.
+            show_console = mode or service.is_active()
+            toolbar.set_hosted_meeting(show_console, service.state is MeetingState.LIVE)
+            self._sync_meeting_dock(show_console)
+
+        service.info_changed.connect(sync)
+        domain = getattr(getattr(self, "settings_widget", None), "meeting_hosting", None)
+        if domain is not None:
+            domain.provider_changed.connect(sync)
+            domain.links_changed.connect(service.refresh_links)
+        toolbar.hosted_meeting_requested.connect(self._open_meeting_console)
+        sync()
+
+    def _ensure_meeting_console(self):
+        if self._meeting_console is None:
+            from .widgets.meeting_console_window import MeetingConsoleWindow
+
+            self._meeting_console = MeetingConsoleWindow(
+                self._hosted_meeting, self._window_host, dock_host=self.meeting_dock_container,
+            )
+            self._meeting_console.docked_changed.connect(self._hosted_meeting_settings.set_panel_docked)
+        return self._meeting_console
+
+    def _open_meeting_console(self) -> None:
+        console = self._ensure_meeting_console()
+        if not console.docked:  # attached to the window: already on screen
+            console.present()
+
+    def _sync_meeting_dock(self, show_console: bool) -> None:
+        """Restore the attached console or hide both docked and floating controls."""
+        if not show_console and self._meeting_console is not None:
+            self._meeting_console.hide()
+        if show_console and self._hosted_meeting_settings.panel_docked():
+            self._ensure_meeting_console().set_docked(True)
+        if self._meeting_dock is not None:
+            self._meeting_dock.setVisible(show_console and self._meeting_dock.layout().count() > 0)
 
     def _apply_global_stylesheet(self, stylesheet: str) -> None:
         app = QApplication.instance()
@@ -1682,6 +1805,7 @@ class MainWindow(QWidget):
             getattr(self, "proj_bar", None),
             getattr(self, "_quick_toolbar", None),
             getattr(self, "_monitor_popup", None),
+            getattr(self, "_meeting_console", None),
             getattr(self, "_profile_avatar_btn", None),
         ):
             if widget is None:
@@ -1772,6 +1896,12 @@ class MainWindow(QWidget):
         if getattr(self, "_closing", False):
             return
         self._closing = True
+        hosted_meeting = getattr(self, "_hosted_meeting", None)
+        if hosted_meeting is not None:
+            try:
+                hosted_meeting.shutdown()  # before the scene engine stops
+            except Exception:  # noqa: BLE001 - shutdown must continue
+                log.warning("hosted meeting shutdown failed", exc_info=True)
 
         self._close_projection_outputs()
         self._shutdown_control_shortcuts()
@@ -1891,6 +2021,7 @@ class MainWindow(QWidget):
 
         ui_preparation = getattr(self, "_ui_preparation", None)
         self._partial_cleanup_method("UI preparation", ui_preparation, "cancel")
+        self._partial_cleanup_method("hosted meeting", getattr(self, "_hosted_meeting", None), "shutdown")
         self._partial_cleanup_method(
             "remote control",
             getattr(self, "_remote_control", None),

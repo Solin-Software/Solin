@@ -20,6 +20,7 @@ from ..core.media.playback_request import (
     MediaTrim,
 )
 from ..core.meetings.models import MeetingMedia
+from ..core.playlists.part_items import PART_TYPE, is_part_url
 from ..core.projection.aspect_ratio import (
     DEFAULT_PROJECTION_ASPECT_RATIO,
     ProjectionAspectRatio,
@@ -493,7 +494,9 @@ class MediaProjectionController:
 
         title = str(item.get("title") or "")
         media_type = item.get("type")
-        if media_type == "image":
+        if media_type == PART_TYPE or is_part_url(url):
+            accepted = self._project_part(queue, url, title)
+        elif media_type == "image":
             accepted = self._project_image_path(
                 title,
                 url,
@@ -580,7 +583,8 @@ class MediaProjectionController:
             title = resolved.get("title") or title
         if not url:
             return None
-        media_type = "image" if "image" in mime else "audio" if "audio" in mime else "video"
+        media_type = ("part" if is_part_url(url) else "image" if "image" in mime
+                      else "audio" if "audio" in mime else "video")
         return {
             "url": url,
             "title": title,
@@ -591,6 +595,32 @@ class MediaProjectionController:
             "image_framing": getattr(item, "image_framing", None),
             **self._meeting_origin_fields(item),
         }
+
+    def _project_part(self, queue: ProjectionQueue, url: str, title: str) -> bool:
+        """A Part item: nothing to play; the projection state says which scene to take
+        (PartProjectionController switches the outputs and puts them back after)."""
+
+        from solin.core.playlists.part_items import part_scene_id
+
+        context = self._context
+        self._session.set_tab_projection_active(False)
+        self._handlers.stop_browser_tab_projection()
+        context.media_controller.stop()
+        context.ndi_service.stop()
+        self._playback.reset_transport()
+        self._playback.commit_queue(queue)
+        for projection_window in context.projection_windows():
+            projection_window.clear()
+        self._session.set_state({
+            "type": "part",
+            "title": title,
+            "scene_id": part_scene_id(url),
+            "origin": self._projection_origin(queue.current_item),
+        })
+        context.projection_bar.activate_image(title, allow_add_to_destination=False, allow_set_as_idle=False,
+                                              persist_operator_copy=False)
+        self._handlers.update_projection_status(True, title, auto_keys_media=False)
+        return True
 
     @staticmethod
     def _meeting_origin_fields(item: object) -> dict[str, str]:

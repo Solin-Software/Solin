@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import Future
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from fractions import Fraction
 from math import gcd, isfinite
@@ -845,6 +845,55 @@ class ProgramRecordingEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class MeetingOutputSettings:
+    """The hosted-meeting program output (see ``libobs_meeting_output``)."""
+
+    bridge: str
+    whip_url: str
+    token: str
+    width: int = 640
+    height: int = 360
+    video_kbps: int = 450
+    audio_only: bool = False
+    fec: bool = True
+    hall_feed: AudioDeviceSelection = field(default_factory=AudioDeviceSelection)
+    hall_feed_delay_ms: int = 0
+    hall_level: str = "auto"  # auto | off | a fixed boost in dB
+    echo_ref_port: int = 0    # cancel the hall echo of the reference `receive` sends here; 0 = off
+
+    def to_engine_record(self) -> dict[str, object]:
+        feed = self.hall_feed.to_record()
+        return {
+            "bridge": self.bridge, "whip_url": self.whip_url, "token": self.token,
+            "width": int(self.width), "height": int(self.height), "video_kbps": int(self.video_kbps),
+            "audio_only": bool(self.audio_only), "fec": bool(self.fec),
+            "hall_feed_mode": str(feed.get("mode", "system_default")),
+            "hall_feed_device": str(feed.get("device_id", "")),
+            "hall_feed_delay_ms": max(0, min(5000, int(self.hall_feed_delay_ms))),
+            "hall_level": str(self.hall_level),
+            "echo_ref_port": int(self.echo_ref_port),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class MeetingOutputEvent:
+    """``state``: idle | starting | live | reconnecting | failed."""
+
+    state: str
+    detail: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class MeetingAudioLevelsEvent:
+    """The meeting's sound, a few times a second: the leveled hall feed, the whole mix
+    attendees hear (dBFS RMS, -120 for silence) and the hall leveler's gain (dB)."""
+
+    hall_db: float
+    program_db: float
+    gain_db: float
+
+
+@dataclass(frozen=True, slots=True)
 class MediaPlaybackEvent:
     state: MediaPlaybackNativeState
 
@@ -931,6 +980,8 @@ SceneEngineEvent: TypeAlias = (
     | EngineHealthEvent
     | FrameEgressReadyEvent
     | ProgramRecordingEvent
+    | MeetingOutputEvent
+    | MeetingAudioLevelsEvent
     | MediaPlaybackEvent
     | MediaTrackSelectedEvent
     | MediaPresentationReadyEvent
@@ -1125,6 +1176,33 @@ class SceneEngine(Protocol):
         request_id: str,
         deadline_ms: int,
     ) -> Future[SceneEngineAck]: ...
+
+    def start_meeting_output(
+        self,
+        settings: MeetingOutputSettings,
+        *,
+        request_id: str,
+        deadline_ms: int,
+    ) -> Future[SceneEngineAck]: ...
+
+    def stop_meeting_output(
+        self,
+        *,
+        request_id: str,
+        deadline_ms: int,
+    ) -> Future[SceneEngineAck]: ...
+
+    def set_participant_video(
+        self,
+        slot: int,
+        active: bool,
+        *,
+        request_id: str,
+        deadline_ms: int,
+    ) -> Future[SceneEngineAck]:
+        """Tell the engine whether a remote part-holder holds video ``slot``; an
+        inactive slot's sources are cleared instead of freezing on the last frame."""
+        ...
 
     def open_media(
         self,

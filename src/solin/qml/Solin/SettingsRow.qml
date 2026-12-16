@@ -80,6 +80,7 @@ FocusScope {
                 case "input": case "password": return fieldComponent
                 case "multiline": return multilineComponent
                 case "select": case "time": return selectComponent
+                case "combo": return comboComponent  // a short list: inline, no searchable picker
                 case "congregation": return congregationComponent
                 case "folder": return folderComponent
                 case "screens": return screensComponent
@@ -214,6 +215,108 @@ FocusScope {
             Accessible.name: root.spec.label + ": " + text
             onClicked: root.choose(root.spec, root.domain)
             function focusControl() { forceActiveFocus() }
+        }
+    }
+
+    component ComboLabel: RowLayout {
+        id: comboLabel
+        required property string label
+        required property string badge
+        spacing: 8
+
+        Text {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: comboLabel.label
+            font.pixelSize: 14
+            color: enabled ? appTheme.textPrimary : appTheme.textMuted
+            elide: Text.ElideRight
+        }
+        Rectangle {
+            visible: badgeText.text.length > 0
+            implicitWidth: badgeText.implicitWidth + 14
+            implicitHeight: badgeText.implicitHeight + 6
+            radius: 5
+            color: appTheme.accentTint
+            Text {
+                id: badgeText
+                anchors.centerIn: parent
+                text: comboLabel.badge
+                color: appTheme.textPrimary
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+        }
+    }
+
+    Component {
+        id: comboComponent
+        ComboBox {
+            id: combo
+            enabled: root.available
+            implicitHeight: 44
+            font.pixelSize: 14
+            model: root.state[root.spec.options] || []
+            textRole: "label"
+            valueRole: "value"
+            currentIndex: {
+                const options = root.state[root.spec.options] || []
+                for (let i = 0; i < options.length; i++)
+                    if (String(options[i].value) === String(root.value)) return i
+                return -1
+            }
+            displayText: currentIndex >= 0 ? currentText : (root.value ? String(root.value) : qsTr("Select…"))
+            readonly property string currentBadge: currentIndex >= 0 && model[currentIndex] ? model[currentIndex].badge || "" : ""
+            Accessible.name: root.spec.label + ": " + displayText + (currentBadge ? ", " + currentBadge : "")
+            onActivated: function(index) { root.domain.setValue(root.spec.key, (root.state[root.spec.options] || [])[index].value) }
+            function focusControl() { forceActiveFocus() }
+            leftPadding: 14
+            rightPadding: 36
+            contentItem: ComboLabel {
+                label: combo.displayText
+                badge: combo.currentBadge
+            }
+            indicator: SettingsIcon {
+                x: combo.width - width - 12
+                anchors.verticalCenter: parent.verticalCenter
+                name: "down"
+                width: 17; height: 17
+                tint: combo.enabled ? appTheme.textSecondary : appTheme.textMuted
+            }
+            background: Rectangle {
+                radius: 8
+                color: combo.hovered ? appTheme.hover : appTheme.surfaceChrome
+                border.color: combo.visualFocus || combo.popup.visible ? appTheme.accent : appTheme.border
+            }
+            delegate: ItemDelegate {
+                id: option
+                required property int index
+                required property var modelData
+                width: combo.width - 8
+                height: 40
+                highlighted: combo.highlightedIndex === index
+                readonly property string badge: modelData.badge || ""
+                Accessible.name: modelData.label + (badge ? ", " + badge : "")
+                contentItem: ComboLabel {
+                    label: option.modelData.label
+                    badge: option.badge
+                }
+                background: Rectangle { radius: 6; color: option.highlighted ? appTheme.hover : "transparent" }
+            }
+            popup: Popup {
+                y: combo.height + 4
+                width: combo.width
+                implicitHeight: contentItem.implicitHeight + 8
+                padding: 4
+                contentItem: ListView {
+                    clip: true
+                    implicitHeight: contentHeight
+                    model: combo.popup.visible ? combo.delegateModel : null
+                    currentIndex: combo.highlightedIndex
+                    boundsBehavior: Flickable.StopAtBounds
+                }
+                background: Rectangle { radius: 10; color: appTheme.surface; border.color: appTheme.border }
+            }
         }
     }
 

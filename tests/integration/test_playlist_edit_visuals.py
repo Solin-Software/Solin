@@ -62,6 +62,7 @@ def test_playlist_icons_stay_embedded_in_python():
         "media_image",
         "media_audio",
         "media_video",
+        "media_part",
         "public_talk",
     }
     assert required <= PLAYLIST_ICON_SVGS.keys()

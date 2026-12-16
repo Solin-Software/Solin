@@ -6,6 +6,7 @@ from collections.abc import Iterable
 import os
 import stat
 
+from solin.core.media.virtual_sources import NON_FILE_URL_PREFIXES
 from solin.core.media.local_source import local_source_revision_from_stat
 
 
@@ -24,7 +25,7 @@ def local_file_availability_signature(
     """
     states: dict[str, LocalFileState] = {}
     for url in urls:
-        if not url or url.startswith(("http://", "https://")):
+        if not url or url.startswith(NON_FILE_URL_PREFIXES):
             continue
         norm = os.path.normcase(os.path.normpath(os.path.abspath(url)))
         try:

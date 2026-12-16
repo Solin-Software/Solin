@@ -206,6 +206,14 @@ Rectangle {
                             contentItem: MenuLabel { label: parent.text; iconSrc: parent.icon.source }
                             background: MenuBg { hovered: parent.hovered }
                         }
+
+                        MenuItem {
+                            text: qsTranslate("_PlaylistEditView", "Part...")
+                            icon.source: root.picon("media_part", 13, root.iconHex(root.textMuted))
+                            onTriggered: if (root.hasController) controller.newPartClicked()
+                            contentItem: MenuLabel { label: parent.text; iconSrc: parent.icon.source }
+                            background: MenuBg { hovered: parent.hovered }
+                        }
                     }
                 }
 
@@ -305,6 +313,14 @@ Rectangle {
                     onClicked: controller.cancelModalOperation()
                 }
             }
+        }
+    }
+
+    MediaPlacementOverlay {
+        placementBridge: root.hasController ? controller.partPlacement : null
+        onVisibleChanged: {
+            if (!visible && placementBridge && placementBridge.showPlacement)
+                placementBridge.cancelSelection()
         }
     }
 
