@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Pindutin ang isang button ng controller</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Awtomatikong Aksiyon</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Pumili ng app event at kung ano ang gagawin ng USB relay.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relay</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>I-refresh</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Ikonekta ang ilaw sa NC (normally closed) contact ng relay para manatili itong bukas kapag huminto ang computer o ang Solin. Sa ganitong pagkakakabit, pinapatay ang ilaw kapag binuksan ang relay.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>Pinapatakbo rin ang mga aksiyon para sa “Nagtatapos ang media” kapag nagsimula ang Solin at bago ito isara.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Subukan</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -10004,6 +10036,94 @@ Magdagdag ng nilalaman, camera, o ibang eksena.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Inaalis sa tunog na ipinapadala sa mga dumadalo ang boses ng mga nagkokomento at may bahagi na nasasagap ng mga mikropono ng bulwagan, para hindi nila marinig ang sarili nang nahuhuli. Kapag naka-off, hindi naririnig ng mga nagkokomento ang pulong habang nagsasalita sila.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Walang naka-configure na aksiyon.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Mga Awtomatikong Aksiyon</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Nagpapadala ng mga keyboard shortcut o nagpapalit ng USB relay kapag nangyari ang mga napiling event ng app.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Magdagdag ng aksiyon</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Keyboard shortcut</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB relay (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Buksan ang relay</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Patayin ang relay</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>Bukas ang USB relay</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>Patay ang USB relay</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Awtomatiko (ang nakakonektang LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (hindi nakakonekta)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Ipinapadala…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Naipadala ang command sa relay.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Hindi tumugon ang relay.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Walang nakitang LCUS-1 relay. Ikonekta ito, o piliin ang port nito.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Higit sa isang LCUS-1 relay ang nakakonekta. Piliin ang port na gagamitin.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>Hindi nakakonekta ang {port}.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Walang pahintulot ang Solin na buksan ang {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Hindi mabuksan ang {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Hindi maipadala ang command sa {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Idagdag ang user sa grupong dialout, pagkatapos ay mag-sign in muli.</translation>
     </message>
 </context>
 <context>

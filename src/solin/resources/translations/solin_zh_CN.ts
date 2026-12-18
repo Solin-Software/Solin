@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>请按下手柄按钮</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>自动操作</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>选择一个应用事件以及 USB 继电器要执行的操作。</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>继电器</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>端口</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>请将灯接到继电器的 NC（常闭）触点上，这样即使电脑或 Solin 停止运行，灯也会保持亮着。按这种接法，打开继电器会关掉灯。</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>“媒体结束”的操作也会在 Solin 启动时和关闭前执行。</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>测试</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9969,6 +10001,94 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>从发送给参加者的声音中去除会场麦克风收到的评论者和有节目者的声音，使他们不会听到延迟的自己的声音。关闭时，评论者在说话期间听不到聚会的声音。</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>未配置任何操作。</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>自动操作</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>在所选应用事件发生时发送键盘快捷键或切换 USB 继电器。</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>添加操作</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>键盘快捷键</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB 继电器（LCUS-1）</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>打开继电器</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>关闭继电器</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB 继电器开</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB 继电器关</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>自动（已连接的 LCUS-1）</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port}（未连接）</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>正在发送…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>已向继电器发送命令。</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>继电器没有响应。</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>未找到 LCUS-1 继电器。请连接继电器或选择其端口。</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>连接了多个 LCUS-1 继电器。请选择要使用的端口。</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} 未连接。</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin 无权打开 {port}。</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>无法打开 {port}：{detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>无法向 {port} 发送命令：{detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>请将用户添加到 dialout 组，然后重新登录。</translation>
     </message>
 </context>
 <context>

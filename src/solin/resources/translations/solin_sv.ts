@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Tryck på en knapp på handkontrollen</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Automatisk åtgärd</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Välj en apphändelse och vad USB-reläet ska göra.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relä</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Uppdatera</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Anslut lampan till reläets NC-kontakt (normalt sluten), så att den förblir tänd om datorn eller Solin stannar. Med den kopplingen släcks lampan när reläet slås på.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>Åtgärderna för ”Media slutar” körs också när Solin startar och innan det stängs.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Testa</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -10003,6 +10035,94 @@ Lägg till innehåll, en kamera eller en annan scen.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Tar bort rösterna från dem som kommenterar och dem som har en programpunkt, som salens mikrofoner fångar upp, ur ljudet till de närvarande, så att de inte hör sig själva fördröjt. Avstängt hör de som kommenterar inte mötet medan de talar.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Inga åtgärder konfigurerade.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Automatiska åtgärder</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Skickar kortkommandon eller slår om ett USB-relä när valda händelser i appen inträffar.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Lägg till åtgärd</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Kortkommando</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB-relä (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Slå på reläet</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Slå av reläet</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB-relä på</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB-relä av</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Automatisk (den anslutna LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (inte ansluten)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Skickar…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Kommandot skickades till reläet.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Reläet svarade inte.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Inget LCUS-1-relä hittades. Anslut det eller välj dess port.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Fler än ett LCUS-1-relä är anslutet. Välj vilken port som ska användas.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} är inte ansluten.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin har inte behörighet att öppna {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Det gick inte att öppna {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Det gick inte att skicka kommandot till {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Lägg till användaren i gruppen dialout och logga sedan in igen.</translation>
     </message>
 </context>
 <context>

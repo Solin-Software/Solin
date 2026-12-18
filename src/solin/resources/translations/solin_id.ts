@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Tekan tombol pengendali</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Tindakan Otomatis</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Pilih peristiwa aplikasi dan apa yang dilakukan relai USB.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relai</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Segarkan</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Sambungkan lampu ke kontak NC (normally closed) relai agar tetap menyala jika komputer atau Solin berhenti. Dengan sambungan itu, menyalakan relai akan mematikan lampu.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>Tindakan untuk “Media berakhir” juga dijalankan saat Solin dimulai dan sebelum ditutup.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Uji</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9969,6 +10001,94 @@ Tambahkan konten, kamera, atau adegan lain.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Menghapus suara orang yang berkomentar dan pembawa bagian yang tertangkap mikrofon aula dari suara yang dikirim ke hadirin, agar mereka tidak mendengar diri sendiri terlambat. Jika dimatikan, orang yang berkomentar tidak mendengar perhimpunan saat berbicara.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Tidak ada tindakan yang dikonfigurasi.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Tindakan Otomatis</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Mengirim pintasan papan tik atau mengalihkan relai USB saat peristiwa aplikasi yang dipilih terjadi.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Tambah tindakan</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Pintasan papan tik</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>Relai USB (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Nyalakan relai</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Matikan relai</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>Relai USB menyala</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>Relai USB mati</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Otomatis (LCUS-1 yang tersambung)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (tidak tersambung)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Mengirim…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Perintah dikirim ke relai.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Relai tidak merespons.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Relai LCUS-1 tidak ditemukan. Sambungkan relai atau pilih port-nya.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Lebih dari satu relai LCUS-1 tersambung. Pilih port yang akan digunakan.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} tidak tersambung.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin tidak diizinkan membuka {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Tidak dapat membuka {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Tidak dapat mengirim perintah ke {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Tambahkan pengguna ke grup dialout, lalu masuk kembali.</translation>
     </message>
 </context>
 <context>

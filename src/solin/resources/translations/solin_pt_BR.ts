@@ -1181,6 +1181,38 @@
         <source>Shortcut captured.</source>
         <translation type="vanished">Atalho capturado.</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Ação automática</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Escolha um evento do aplicativo e o que o relé USB deve fazer.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relé</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Porta</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Atualizar</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Ligue a luz ao contato NF (normalmente fechado) do relé, para que ela continue acesa se o computador ou o Solin parar. Com essa ligação, ligar o relé apaga a luz.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>As ações de “Mídia termina” também são executadas quando o Solin é aberto e antes de ser fechado.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Testar</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -10029,6 +10061,94 @@ Adicione conteúdo, uma câmera ou outra cena.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Remove do som enviado à assistência as vozes de quem comenta e de quem tem designação que os microfones do salão captam, para que não se ouçam com atraso. Desligado, quem comenta não ouve a reunião enquanto fala.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Nenhuma ação configurada.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Ações automáticas</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Envia atalhos de teclado ou aciona um relé USB nos eventos selecionados do aplicativo.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Adicionar ação</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Atalho de teclado</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>Relé USB (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Ligar o relé</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Desligar o relé</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>Relé USB ligado</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>Relé USB desligado</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Automática (o LCUS-1 conectado)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (desconectada)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Enviando…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Comando enviado ao relé.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>O relé não respondeu.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Nenhum relé LCUS-1 foi encontrado. Conecte-o ou escolha a porta dele.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Há mais de um relé LCUS-1 conectado. Escolha a porta que será usada.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} não está conectada.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>O Solin não tem permissão para abrir {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Não foi possível abrir {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Não foi possível enviar o comando para {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Adicione o usuário ao grupo dialout e entre novamente na sessão.</translation>
     </message>
 </context>
 <context>

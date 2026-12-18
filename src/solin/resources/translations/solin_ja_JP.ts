@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>コントローラーのボタンを押してください</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>自動アクション</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>アプリのイベントと、USBリレーの動作を選択してください。</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>リレー</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>ポート</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>照明はリレーのNC（ノーマルクローズ）接点に接続してください。こうすると、コンピューターやSolinが停止しても照明は点灯したままになります。この配線では、リレーをオンにすると照明が消えます。</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>「メディア終了」のアクションは、Solinの起動時と終了前にも実行されます。</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>テスト</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -9969,6 +10001,94 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>会場のマイクが拾った注解者や割り当てのある人の声を出席者に送る音声から取り除き、本人に自分の声が遅れて聞こえないようにします。オフにすると、注解者は話している間、集会の音声が聞こえません。</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>アクションが設定されていません。</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>自動アクション</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>選択したアプリのイベントが発生したときに、キーボードショートカットを送信するか、USBリレーを切り替えます。</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>アクションを追加</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>キーボードショートカット</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USBリレー（LCUS-1）</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>リレーをオンにする</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>リレーをオフにする</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USBリレー オン</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USBリレー オフ</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>自動（接続されているLCUS-1）</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port}（未接続）</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>送信中…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>リレーにコマンドを送信しました。</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>リレーが応答しませんでした。</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>LCUS-1リレーが見つかりません。接続するか、ポートを選択してください。</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>複数のLCUS-1リレーが接続されています。使用するポートを選択してください。</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port}は接続されていません。</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solinには{port}を開く権限がありません。</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>{port}を開けませんでした: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>{port}にコマンドを送信できませんでした: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>ユーザーをdialoutグループに追加してから、もう一度サインインしてください。</translation>
     </message>
 </context>
 <context>

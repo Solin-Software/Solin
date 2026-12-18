@@ -464,7 +464,7 @@ FocusScope {
                         Text {
                             Layout.fillWidth: true
                             opacity: modelData.enabled && modelData.available ? 1 : 0.5
-                            text: modelData.eventLabel + " · " + modelData.sequence
+                            text: modelData.eventLabel + " · " + (modelData.actionLabel || modelData.sequence)
                             color: appTheme.textSecondary
                             font.pixelSize: 14
                             wrapMode: Text.Wrap
@@ -486,7 +486,7 @@ FocusScope {
             Text {
                 Layout.fillWidth: true
                 visible: !(root.value || []).length
-                text: qsTr("No shortcuts configured.")
+                text: root.spec.action === "addShortcut" ? qsTr("No actions configured.") : qsTr("No shortcuts configured.")
                 color: appTheme.textMuted
                 font.pixelSize: 13
                 wrapMode: Text.Wrap

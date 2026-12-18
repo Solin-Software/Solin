@@ -166,9 +166,9 @@ SECTIONS = (
             Setting("shareTargetStatus", QT_TRANSLATE_NOOP("SettingsWidget", "Share target"), "action", action="configureShareTarget"),
             Setting("accessibilityStatus", QT_TRANSLATE_NOOP("SettingsWidget", "Accessibility permission"), "action", action="openAccessibility", visible_when="accessibilityRequired"),
         ), True, "shareTargetStatus"),
-        Group("shortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Automatic Shortcuts"), "integrations", (
-            Setting("autoKeysEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Automatic Shortcuts"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Sends keyboard shortcuts when selected app events occur.")),
-            Setting("shortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Add shortcut"), "shortcuts", action="addShortcut"),
+        Group("shortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Automatic Actions"), "integrations", (
+            Setting("autoKeysEnabled", QT_TRANSLATE_NOOP("SettingsWidget", "Automatic Actions"), description=QT_TRANSLATE_NOOP("SettingsWidget", "Sends keyboard shortcuts or switches a USB relay when selected app events occur.")),
+            Setting("shortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Add action"), "shortcuts", action="addShortcut"),
         ), True),
         Group("controlKeys", QT_TRANSLATE_NOOP("SettingsWidget", "Control Shortcuts"), "integrations", (
             Setting("controlShortcuts", QT_TRANSLATE_NOOP("SettingsWidget", "Add control shortcut"), "shortcuts", description=QT_TRANSLATE_NOOP("SettingsWidget", "Run Solin actions with a game controller or keyboard shortcuts."), action="addControlShortcut"),

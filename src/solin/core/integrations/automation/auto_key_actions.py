@@ -1,4 +1,9 @@
-"""Pure automatic shortcut action model and serialization."""
+"""Pure automatic action model and serialization.
+
+An automatic action runs when an app event occurs. It either sends a keyboard
+shortcut or switches a USB relay. Older versions read only shortcut actions and
+skip relay actions, because those have no key sequence.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +32,14 @@ _WINDOWS_EVENTS = (
 )
 AUTO_KEY_EVENTS = _MEDIA_EVENTS + _WINDOWS_EVENTS
 
+KIND_SHORTCUT = "shortcut"
+KIND_USB_RELAY = "usb_relay"
+AUTO_ACTION_KINDS = (KIND_SHORTCUT, KIND_USB_RELAY)
+
+# The event whose relay actions describe the "nothing shown" state, which is
+# restored when Solin starts and before it quits.
+IDLE_EVENT = EVENT_MEDIA_ENDED
+
 
 def available_auto_key_events(platform: str) -> tuple[str, ...]:
     """Filter runtime capabilities without discarding saved actions."""
@@ -51,31 +64,52 @@ def first_shortcut_chord(sequence: str) -> str:
 class AutoKeyAction:
     id: str
     event: str
-    sequence: str
+    sequence: str = ""
     enabled: bool = True
+    kind: str = KIND_SHORTCUT
+    # USB relay actions: the state to set, and the serial port; empty selects
+    # the only connected LCUS-1 board automatically.
+    relay_on: bool = False
+    relay_port: str = ""
+
+    @property
+    def is_relay(self) -> bool:
+        return self.kind == KIND_USB_RELAY
 
     @classmethod
     def from_dict(cls, data: dict) -> AutoKeyAction | None:
         if not isinstance(data, dict):
             return None
         event = str(data.get("event") or "")
-        sequence = first_shortcut_chord(str(data.get("sequence") or ""))
-        if event not in AUTO_KEY_EVENTS or not sequence:
+        kind = str(data.get("kind") or KIND_SHORTCUT)
+        if event not in AUTO_KEY_EVENTS or kind not in AUTO_ACTION_KINDS:
             return None
-        return cls(
-            id=str(data.get("id") or uuid.uuid4().hex),
-            event=event,
-            sequence=sequence,
-            enabled=bool(data.get("enabled", True)),
-        )
+        action_id = str(data.get("id") or uuid.uuid4().hex)
+        enabled = bool(data.get("enabled", True))
+        if kind == KIND_USB_RELAY:
+            return cls(
+                id=action_id,
+                event=event,
+                enabled=enabled,
+                kind=kind,
+                relay_on=bool(data.get("relay_on", False)),
+                relay_port=str(data.get("relay_port") or ""),
+            )
+        sequence = first_shortcut_chord(str(data.get("sequence") or ""))
+        if not sequence:
+            return None
+        return cls(id=action_id, event=event, sequence=sequence, enabled=enabled)
 
     def to_dict(self) -> dict:
-        return {
+        data: dict = {
             "id": self.id,
             "event": self.event,
             "sequence": self.sequence,
             "enabled": self.enabled,
         }
+        if self.is_relay:
+            data.update(kind=self.kind, relay_on=self.relay_on, relay_port=self.relay_port)
+        return data
 
 
 def parse_actions(raw: object) -> list[AutoKeyAction]:
@@ -98,7 +132,11 @@ def serialize_actions(actions: list[AutoKeyAction]) -> str:
 
 
 __all__ = [
+    "AUTO_ACTION_KINDS",
     "AUTO_KEY_EVENTS",
+    "IDLE_EVENT",
+    "KIND_SHORTCUT",
+    "KIND_USB_RELAY",
     "EVENT_MEDIA_ENDED",
     "EVENT_MEDIA_PAUSED",
     "EVENT_MEDIA_RESUMED",

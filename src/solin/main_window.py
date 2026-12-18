@@ -1365,6 +1365,8 @@ class MainWindow(QWidget):
         if self.scene_runtime.engine_configured:
             self.scene_runtime.start_engine()
         self._ensure_remote_control_started()
+        # Nothing is shown yet: put USB relays (e.g. a light) in their idle state.
+        self._auto_keys.restore_idle_state()
         self._timer_output_startup_timer.start(_STARTUP_SCREEN_SETTLE_MS)
         if self._control_shortcuts is not None:
             self._control_shortcuts.set_suspended(not self.isEnabled())
@@ -1905,6 +1907,7 @@ class MainWindow(QWidget):
 
         self._close_projection_outputs()
         self._shutdown_control_shortcuts()
+        self._shutdown_automatic_actions()
         self._close_media_destinations()
         if self._shutdown_controller is not None:
             self._shutdown_controller.shutdown()
@@ -1923,6 +1926,12 @@ class MainWindow(QWidget):
     def _shutdown_control_shortcuts(self) -> None:
         self._partial_cleanup_method(
             "control shortcuts", getattr(self, "_control_shortcuts", None), "shutdown",
+        )
+
+    def _shutdown_automatic_actions(self) -> None:
+        # Leaves USB relays in their idle state, so a light is not left off.
+        self._partial_cleanup_method(
+            "automatic actions", getattr(self, "_auto_keys", None), "shutdown",
         )
 
     def _setup_control_shortcuts(self) -> None:
@@ -2007,6 +2016,7 @@ class MainWindow(QWidget):
     def _abort_partial_resources(self) -> None:
         self._close_projection_outputs()
         self._shutdown_control_shortcuts()
+        self._shutdown_automatic_actions()
         self._close_media_destinations()
         release_asset = getattr(self, "_release_projection_asset", None)
         if release_asset is not None:

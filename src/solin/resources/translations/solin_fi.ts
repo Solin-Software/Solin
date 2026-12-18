@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Paina ohjaimen painiketta</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Automaattinen toiminto</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Valitse sovellustapahtuma ja se, mitä USB-releen tulee tehdä.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Rele</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Portti</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Päivitä</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Kytke valo releen NC-koskettimeen (normaalisti kiinni), jotta se pysyy päällä, jos tietokone tai Solin pysähtyy. Tällä kytkennällä releen kytkeminen päälle sammuttaa valon.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>Tapahtuman ”Media päättyy” toiminnot suoritetaan myös, kun Solin käynnistyy ja ennen kuin se suljetaan.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Testaa</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -10004,6 +10036,94 @@ Lisää sisältöä, kamera tai toinen näkymä.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Poistaa osallistujille lähetettävästä äänestä kommentoijien ja ohjelmanosan esittäjien äänet, jotka salin mikrofonit poimivat, jotta he eivät kuule itseään viiveellä. Pois päältä kommentoijat eivät kuule kokousta puhuessaan.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Toimintoja ei ole määritetty.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Automaattiset toiminnot</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Lähettää pikanäppäinkomentoja tai kytkee USB-releen sovelluksen valittujen tapahtumien yhteydessä.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Lisää toiminto</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Pikanäppäin</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB-rele (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Kytke rele päälle</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Kytke rele pois</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB-rele päällä</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB-rele pois</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Automaattinen (liitetty LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (ei liitetty)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Lähetetään…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Komento lähetettiin releelle.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Rele ei vastannut.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>LCUS-1-relettä ei löytynyt. Liitä se tai valitse sen portti.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Useampi kuin yksi LCUS-1-rele on liitetty. Valitse käytettävä portti.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} ei ole liitetty.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solinilla ei ole lupaa avata porttia {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Porttia {port} ei voitu avata: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Komentoa ei voitu lähettää porttiin {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Lisää käyttäjä dialout-ryhmään ja kirjaudu sitten uudelleen sisään.</translation>
     </message>
 </context>
 <context>

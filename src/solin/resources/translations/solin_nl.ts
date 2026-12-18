@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Druk op een controllerknop</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Automatische actie</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Kies een app-gebeurtenis en wat het USB-relais moet doen.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relais</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Poort</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Vernieuwen</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Sluit de lamp aan op het NC-contact (normaal gesloten) van het relais, zodat die aan blijft als de computer of Solin stopt. Met die bedrading zet het inschakelen van het relais de lamp uit.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
+        <translation>De acties voor ‘Media eindigt’ worden ook uitgevoerd wanneer Solin start en voordat het sluit.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Testen</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -10004,6 +10036,94 @@ Voeg inhoud, een camera of een andere scène toe.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Haalt de stemmen van commentaargevers en mensen met een programmaonderdeel die de zaalmicrofoons opvangen uit het geluid voor de aanwezigen, zodat ze zichzelf niet vertraagd horen. Uitgeschakeld horen commentaargevers de vergadering niet terwijl ze spreken.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Geen acties geconfigureerd.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Automatische acties</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Verstuurt sneltoetsen of schakelt een USB-relais wanneer geselecteerde gebeurtenissen in de app plaatsvinden.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Actie toevoegen</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Sneltoets</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB-relais (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Relais inschakelen</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Relais uitschakelen</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB-relais aan</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB-relais uit</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Automatisch (het aangesloten LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (niet aangesloten)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Verzenden…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Opdracht naar het relais verzonden.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Het relais reageerde niet.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Geen LCUS-1-relais gevonden. Sluit het aan of kies de poort ervan.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Er is meer dan één LCUS-1-relais aangesloten. Kies de poort die gebruikt moet worden.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} is niet aangesloten.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin heeft geen toestemming om {port} te openen.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Kan {port} niet openen: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Kan de opdracht niet naar {port} verzenden: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Voeg de gebruiker toe aan de groep dialout en meld opnieuw aan.</translation>
     </message>
 </context>
 <context>
