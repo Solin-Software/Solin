@@ -1921,6 +1921,25 @@ class LibobsSidecarEngine:
         poller, self._media_poller = self._media_poller, None
         if poller is not None and poller is not threading.current_thread():
             poller.join(timeout=1.0)
+        self._report_media_to_meeting(False)
+
+    def _media_playing(self) -> bool:
+        """A video or song is playing, in either media slot, at a volume that is heard."""
+
+        from solin.core.scenes.libobs_media_source import STATE_BUFFERING, STATE_PLAYING
+
+        for media in (self._media_source, self._bg_media_source):
+            if media is None or media.source is None or not media.volume_percent:
+                continue
+            if media.state in (STATE_PLAYING, STATE_BUFFERING):
+                return True
+        return False
+
+    def _report_media_to_meeting(self, playing: bool) -> None:
+        # The meeting output mutes the hall feed while media plays (it returns through the mixer).
+        meeting = self._meeting_output
+        if meeting is not None:
+            meeting.set_media_playing(playing)
 
     def _media_poll_loop(self) -> None:
         next_transport_report = time.monotonic()
@@ -1939,6 +1958,7 @@ class LibobsSidecarEngine:
                     current = (snapshot.source_request_id, snapshot.state, snapshot.audio_silent)
                     if transport_due or current != self._last_foreground_media:
                         self._emit_media_state(snapshot)
+                self._report_media_to_meeting(self._media_playing())
             if transport_due:
                 self._emit_media_state_now(MEDIA_SLOT_BACKGROUND)
                 self._emit_media_presentation()

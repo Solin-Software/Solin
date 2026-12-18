@@ -569,6 +569,10 @@ class LibobsMediaSource:
             return
         self._active = active
 
+    @property
+    def volume_percent(self) -> int:
+        return self._volume_percent
+
     def set_volume(self, volume_percent: int) -> None:
         """Set the source volume (100 = unity gain)."""
         self._volume_percent = max(0, int(volume_percent))
