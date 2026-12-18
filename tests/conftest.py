@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import json
 import os
 import sys
@@ -62,6 +63,32 @@ def _record_test_progress(nodeid: str, phase: str) -> None:
         }) + "\n")
 
 
+_FULL_COLLECTION_EVERY = 50
+_tests_since_full_collection = 0
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    # Python's cyclic collector runs on whichever thread happens to allocate. When that
+    # is a worker thread, a QObject in a garbage cycle is destroyed there; it cannot
+    # unregister its timers, and the next processEvents() fires one at freed memory.
+    # So the collector never runs by itself during tests: it runs between tests, on the
+    # Qt thread (see pytest_runtest_protocol). Modules and test items live for the
+    # whole session and are frozen out of its scans.
+    gc.collect()
+    gc.freeze()
+    gc.disable()
+
+
+def _collect_garbage_on_the_qt_thread() -> None:
+    global _tests_since_full_collection
+    _tests_since_full_collection += 1
+    if _tests_since_full_collection >= _FULL_COLLECTION_EVERY:
+        _tests_since_full_collection = 0
+        gc.collect()
+    else:
+        gc.collect(0)
+
+
 def pytest_runtest_logstart(nodeid: str, location) -> None:
     _record_test_progress(nodeid, "start")
 
@@ -114,6 +141,7 @@ def pytest_runtest_protocol(item, nextitem):
 
                     previous = qInstallMessageHandler(report_destruction)
                     try:
+                        _collect_garbage_on_the_qt_thread()
                         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                     finally:
                         qInstallMessageHandler(previous)
