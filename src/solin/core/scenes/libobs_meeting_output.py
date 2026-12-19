@@ -14,6 +14,11 @@ Hall echo cancellation: with ``echo_ref_port``, ``publish`` takes what ``receive
 into the hall (the remote voices) on that port and removes it from the hall feed's sound
 in the program, so remote speakers do not hear themselves come back late.
 
+Media over the hall feed: while a video or song plays, the hall feed is muted in the
+meeting. The media already reaches the meeting directly, and a mixer that returns its
+main mix to the computer sends it back through the hall feed too, late by the hall
+delay, so attendees would hear it twice (:class:`HallFeedGate`).
+
 Writes to the bridge go through a bounded queue on a writer thread, so a stalled
 bridge never blocks libobs' encoder or audio threads (excess media is dropped).
 """
@@ -29,6 +34,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
@@ -49,6 +55,9 @@ KIND_PCM = 2
 _QUEUE_LIMIT = 600  # ~10 s of video + audio chunks
 _X264_OPTS = "bframes=0 scenecut=0"
 _LEVELS_INTERVAL_S = 0.25
+_GATE_INTERVAL_S = 0.05
+_GATE_RELEASE_MARGIN_S = 0.5  # after the hall delay: the mixer's own return latency and more
+_MEDIA_REPORT_STALE_S = 1.5   # the media poller reports at least every 0.25 s while media is open
 
 _INPUT_CAPTURE_KINDS = {
     "win32": ("wasapi_input_capture",),
@@ -130,6 +139,32 @@ def interleave_stereo(planes: list[bytes], frames: int) -> bytes:
     return out.tobytes()
 
 
+class HallFeedGate:
+    """Whether the hall feed is muted in the meeting, from whether media is playing.
+
+    Mutes as soon as media plays. Opens again only once media has been quiet for
+    ``release_s``: the hall feed is delayed (its sync offset), so the end of a video
+    comes back through it that much later.
+    """
+
+    def __init__(self, release_s: float) -> None:
+        self._release_s = max(0.0, release_s)
+        self._quiet_since: float | None = None
+        self.muted = False
+
+    def update(self, media_playing: bool, now: float) -> bool:
+        if media_playing:
+            self._quiet_since = None
+            self.muted = True
+        elif self.muted:
+            if self._quiet_since is None:
+                self._quiet_since = now
+            if now - self._quiet_since >= self._release_s:
+                self.muted = False
+                self._quiet_since = None
+        return self.muted
+
+
 class LibobsMeetingOutput:
     def __init__(
         self,
@@ -162,6 +197,11 @@ class LibobsMeetingOutput:
         self._hall_feed: Any = None
         self._hall_feed_channel: int | None = None
         self._leveler: HallLeveler | None = None
+        self._media_lock = threading.Lock()
+        self._media_playing = False
+        self._media_reported_at = 0.0
+        self._gate_stop = threading.Event()
+        self._gate_thread: threading.Thread | None = None
         self.state = "idle"
         self.dropped = 0
         self._request: MeetingOutputRequest | None = None
@@ -169,6 +209,13 @@ class LibobsMeetingOutput:
     @property
     def active(self) -> bool:
         return self._process is not None
+
+    def set_media_playing(self, playing: bool) -> None:
+        """The sidecar's media poller: is a video or song playing right now? (any thread)"""
+
+        with self._media_lock:
+            self._media_playing = playing
+            self._media_reported_at = time.monotonic()
 
     def _set_state(self, state: str, detail: str = "") -> None:
         self.state = state
@@ -306,10 +353,12 @@ class LibobsMeetingOutput:
             channel = self._runtime.acquire_channel()
             self._runtime.set_channel_source(channel, source)
             self._hall_feed, self._hall_feed_channel = source, channel
+            self._start_gate(HallFeedGate(request.hall_feed_delay_ms / 1000 + _GATE_RELEASE_MARGIN_S))
             return
         log.warning("no hall-feed input capture is available")
 
     def _unroute_audio(self) -> None:
+        self._stop_gate()
         self._runtime.meeting_mix_enabled = False
         for source in self._media_sources():
             route_media_to_meeting(self._runtime, source, False)
@@ -325,6 +374,49 @@ class LibobsMeetingOutput:
             except Exception:  # noqa: BLE001 - libobs boundary during teardown
                 log.debug("hall feed release failed", exc_info=True)
         self._release(feed)
+
+    # ── the hall feed is muted in the meeting while media plays ───────────
+
+    def _start_gate(self, gate: HallFeedGate) -> None:
+        self._gate_stop.clear()
+        self._gate_thread = threading.Thread(target=self._gate_loop, args=(gate,), name="solin-meeting-gate",
+                                             daemon=True)
+        self._gate_thread.start()
+
+    def _stop_gate(self) -> None:
+        self._gate_stop.set()
+        thread, self._gate_thread = self._gate_thread, None
+        if thread is not None:
+            thread.join(1.0)
+
+    def _media_is_playing(self, now: float) -> bool:
+        with self._media_lock:
+            return self._media_playing and now - self._media_reported_at < _MEDIA_REPORT_STALE_S
+
+    def _gate_loop(self, gate: HallFeedGate) -> None:
+        muted = False
+        while not self._gate_stop.wait(_GATE_INTERVAL_S):
+            now = time.monotonic()
+            if gate.update(self._media_is_playing(now), now) == muted:
+                continue
+            muted = gate.muted
+            if self._set_hall_feed_muted(muted):
+                log.info("hall feed %s in the meeting", "muted while media plays" if muted else "back on")
+        if muted:
+            self._set_hall_feed_muted(False)
+
+    def _set_hall_feed_muted(self, muted: bool) -> bool:
+        feed = self._hall_feed
+        if feed is None:
+            return False
+        try:
+            from pylibobs._ffi import get_lib  # type: ignore[import-not-found]
+
+            cast(Any, get_lib()).obs_source_set_muted(feed._ptr, muted)
+            return True
+        except Exception:  # noqa: BLE001 - libobs boundary
+            log.warning("could not %s the hall feed", "mute" if muted else "unmute", exc_info=True)
+            return False
 
     def _attach_audio(self) -> None:
         def on_audio(_mix: int, planes: list[bytes], frames: int, ts_ns: int) -> None:
