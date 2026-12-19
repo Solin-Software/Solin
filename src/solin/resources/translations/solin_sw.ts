@@ -15822,6 +15822,30 @@ Acha kuonyesha na ujaribu tena.</translation>
         <source>Disconnected</source>
         <translation>Ametenganishwa</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Onyesha msimbo wa QR</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Funga</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>Msimbo wa QR</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>Imeshindwa kutengeneza msimbo wa QR.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Inatengeneza msimbo wa QR…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Uchanganue kwa kamera ya simu ili kufungua kiungo.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

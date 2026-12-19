@@ -15822,6 +15822,30 @@ Ihinto ang projection at subukang muli.</translation>
         <source>Disconnected</source>
         <translation>Nadiskonekta</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Ipakita ang QR code</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Isara</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR code</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>Hindi magawa ang QR code.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Ginagawa ang QR code…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>I-scan ito gamit ang camera ng telepono para buksan ang link.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

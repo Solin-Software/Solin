@@ -15775,6 +15775,30 @@ Stop the projection and try again.</source>
         <source>Disconnected</source>
         <translation>切断</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>QRコードを表示</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QRコード</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>QRコードを作成できませんでした。</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>QRコードを作成中…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>スマートフォンのカメラで読み取るとリンクが開きます。</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

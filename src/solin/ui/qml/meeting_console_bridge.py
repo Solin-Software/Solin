@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 from typing import Any
 
@@ -19,6 +20,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QGuiApplication
 
 from solin.core.hosted_meeting.service import HostedMeetingService
+from solin.ui.qr_generation import QrGenerationSession, QrGenerationSessionFactory
 
 _ROW_ROLES = ("device", "name", "state", "count", "connected", "live", "partHolder", "nextSlot", "onStage", "hand")
 _DATE_FORMATS = ("%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y")
@@ -109,12 +111,23 @@ class MeetingConsoleBridge(QObject):
     copied = Signal(str)
     dockedChanged = Signal()
     dockRequested = Signal(bool)
+    qrChanged = Signal()
 
     def __init__(
-        self, service: HostedMeetingService, parent: QObject | None = None, *, dockable: bool = False
+        self,
+        service: HostedMeetingService,
+        parent: QObject | None = None,
+        *,
+        dockable: bool = False,
+        qr_factory: QrGenerationSessionFactory | None = None,
     ) -> None:
         super().__init__(parent)
         self._service = service
+        self._qr_factory = qr_factory or QrGenerationSessionFactory()
+        self._qr_session: QrGenerationSession | None = None
+        self._qr_image = ""
+        self._qr_busy = False
+        self._qr_failed = False
         self._dockable = dockable
         self._docked = False
         self._info: dict[str, Any] = {}
@@ -184,6 +197,48 @@ class MeetingConsoleBridge(QObject):
     @Property(QObject, constant=True)
     def attendees(self) -> QObject:
         return self._attendees
+
+    @Property(str, notify=qrChanged)
+    def qrImage(self) -> str:  # noqa: N802 - QML API
+        """The QR code asked for with showQr, as a PNG data URL ("" until it is ready)."""
+
+        return self._qr_image
+
+    @Property(bool, notify=qrChanged)
+    def qrBusy(self) -> bool:  # noqa: N802 - QML API
+        return self._qr_busy
+
+    @Property(bool, notify=qrChanged)
+    def qrFailed(self) -> bool:  # noqa: N802 - QML API
+        return self._qr_failed
+
+    @Slot(str)
+    def showQr(self, text: str) -> None:  # noqa: N802 - QML API
+        """Render a link as a QR code (off the UI thread), so a phone can scan it."""
+
+        if self._qr_session is None:
+            self._qr_session = self._qr_factory.create(parent=self)
+            self._qr_session.ready.connect(self._on_qr_ready)
+            self._qr_session.failed.connect(self._on_qr_failed)
+        started = bool(text) and self._qr_session.start(text)
+        self._set_qr(image="", busy=started, failed=not started)
+
+    @Slot()
+    def clearQr(self) -> None:  # noqa: N802 - QML API
+        if self._qr_session is not None:
+            self._qr_session.cancel()
+        self._set_qr(image="", busy=False, failed=False)
+
+    def _on_qr_ready(self, data: bytes) -> None:
+        self._set_qr(image="data:image/png;base64," + base64.b64encode(data).decode("ascii"), busy=False, failed=False)
+
+    def _on_qr_failed(self) -> None:
+        self._set_qr(image="", busy=False, failed=True)
+
+    def _set_qr(self, *, image: str, busy: bool, failed: bool) -> None:
+        if (image, busy, failed) != (self._qr_image, self._qr_busy, self._qr_failed):
+            self._qr_image, self._qr_busy, self._qr_failed = image, busy, failed
+            self.qrChanged.emit()
 
     @Property(bool, constant=True)
     def available(self) -> bool:

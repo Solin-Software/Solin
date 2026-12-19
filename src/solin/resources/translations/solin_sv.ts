@@ -15821,6 +15821,30 @@ Stoppa projiceringen och försök igen.</translation>
         <source>Disconnected</source>
         <translation>Frånkopplad</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Visa QR-kod</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR-kod</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>QR-koden kunde inte skapas.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Skapar QR-kod…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Skanna med telefonens kamera för att öppna länken.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

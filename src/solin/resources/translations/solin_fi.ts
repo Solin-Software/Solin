@@ -15823,6 +15823,30 @@ Lopeta heijastaminen ja yritä uudelleen.</translation>
         <source>Disconnected</source>
         <translation>Ei yhteyttä</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Näytä QR-koodi</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Sulje</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR-koodi</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>QR-koodia ei voitu luoda.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Luodaan QR-koodia…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Skannaa puhelimen kameralla avataksesi linkin.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>
