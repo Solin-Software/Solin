@@ -15775,6 +15775,30 @@ Stop the projection and try again.</source>
         <source>Disconnected</source>
         <translation>已断开</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>显示二维码</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>二维码</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>无法生成二维码。</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>正在生成二维码…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>用手机相机扫描即可打开链接。</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

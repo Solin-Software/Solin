@@ -85,6 +85,7 @@ Rectangle {
             hand: '<path fill="none" stroke="%C%" stroke-width="1.4" stroke-linejoin="round" d="M23 5.5V20c0 2.2-1.8 4-4 4h-7.3c-1.08 0-2.1-.43-2.85-1.19L1 14.83s1.26-1.23 1.3-1.25c.22-.19.49-.29.79-.29.22 0 .42.06.6.16.04.01 4.31 2.46 4.31 2.46V4c0-.83.67-1.5 1.5-1.5S11 3.17 11 4v7h1V1.5c0-.83.67-1.5 1.5-1.5S15 .67 15 1.5V11h1V2.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5V11h1V5.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5z"/>',
             info: '<g fill="none" stroke="%C%" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/></g><circle cx="12" cy="7.6" r="1.2" fill="%C%"/>',
             copy: '<g fill="none" stroke="%C%" stroke-width="1.7" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></g>',
+            qr: '<g fill="none" stroke="%C%" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/></g><g fill="%C%"><rect x="6" y="6" width="1.6" height="1.6"/><rect x="16.5" y="6" width="1.6" height="1.6"/><rect x="6" y="16.5" width="1.6" height="1.6"/><rect x="14" y="14" width="2.6" height="2.6"/><rect x="17.9" y="17.9" width="2.6" height="2.6"/><rect x="14" y="17.9" width="2.6" height="2.6"/><rect x="17.9" y="14" width="2.6" height="2.6"/></g>',
             dots: '<g fill="%C%"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g>'
         }
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 26 26">' + (shapes[name] || "").split("%C%").join(color) + '</svg>'
@@ -127,6 +128,7 @@ Rectangle {
         property string okText: qsTr("OK")
         property bool okEnabled: true
         property bool okDanger: false
+        property bool cancelVisible: true
         default property alias body: dialogBody.data
         modal: true
         anchors.centerIn: parent
@@ -143,7 +145,7 @@ Rectangle {
         footer: RowLayout {
             spacing: 8
             Item { Layout.fillWidth: true }
-            ActionButton { text: qsTr("Cancel"); onClicked: dialogControl.reject() }
+            ActionButton { text: qsTr("Cancel"); visible: dialogControl.cancelVisible; onClicked: dialogControl.reject() }
             ActionButton {
                 text: dialogControl.okText; primary: !dialogControl.okDanger; danger: dialogControl.okDanger
                 enabled: dialogControl.okEnabled; onClicked: dialogControl.accept()
@@ -582,6 +584,14 @@ Rectangle {
                                         enabled: !!modelData.value
                                         onClicked: meeting.copy(modelData.value)
                                     }
+                                    // Links only: a phone scans it instead of typing the address.
+                                    IconButton {
+                                        implicitWidth: 30; implicitHeight: 30
+                                        visible: /^https?:\/\//.test(modelData.value)
+                                        objectName: "qrButton"
+                                        glyph: "qr"; tip: qsTr("Show QR code"); faded: true; round: false
+                                        onClicked: root.showQr(modelData.label, modelData.value)
+                                    }
                                 }
                             }
                         }
@@ -976,6 +986,58 @@ Rectangle {
         visible: root.docked
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         width: 1; color: appTheme.borderChrome
+    }
+
+    function showQr(label, url) {
+        qrDialog.label = label
+        qrDialog.url = url
+        meeting.showQr(url)
+        qrDialog.open()
+    }
+
+    ConsoleDialog {
+        id: qrDialog
+        objectName: "qrDialog"
+        property string label: ""
+        property string url: ""
+        title: label
+        okText: qsTr("Close"); cancelVisible: false
+        onClosed: meeting.clearQr()
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: Math.min(240, qrDialog.availableWidth)
+            Layout.preferredHeight: Layout.preferredWidth
+            radius: 10
+            color: "white"     // a white scanning surface in both themes
+            Image {
+                objectName: "qrImage"
+                anchors.fill: parent; anchors.margins: 8
+                source: meeting ? meeting.qrImage : ""
+                fillMode: Image.PreserveAspectFit
+                smooth: false
+                visible: status === Image.Ready
+                Accessible.name: qsTr("QR code")
+            }
+            Text {
+                anchors.fill: parent; anchors.margins: 14
+                visible: !(meeting && meeting.qrImage)
+                text: meeting && meeting.qrFailed ? qsTr("Could not make the QR code.") : qsTr("Generating QR code…")
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.Wrap; color: "#303740"; font.pixelSize: 13
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("Scan it with the phone's camera to open the link.")
+            color: appTheme.textSecondary; font.pixelSize: 12; wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        Text {
+            Layout.fillWidth: true
+            text: qrDialog.url
+            color: appTheme.textMuted; font.pixelSize: 12; wrapMode: Text.WrapAnywhere
+            horizontalAlignment: Text.AlignHCenter
+        }
     }
 
     ConsoleDialog {

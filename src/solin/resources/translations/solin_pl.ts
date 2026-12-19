@@ -15869,6 +15869,30 @@ Zatrzymaj prezentację i spróbuj ponownie.</translation>
         <source>Disconnected</source>
         <translation>Rozłączony</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Pokaż kod QR</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zamknij</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>Kod QR</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>Nie udało się utworzyć kodu QR.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Generowanie kodu QR…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Zeskanuj aparatem telefonu, aby otworzyć link.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

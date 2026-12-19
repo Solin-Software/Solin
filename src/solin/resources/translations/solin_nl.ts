@@ -15822,6 +15822,30 @@ Stop de projectie en probeer het opnieuw.</translation>
         <source>Disconnected</source>
         <translation>Offline</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>QR-code tonen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Sluiten</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR-code</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>De QR-code kon niet worden gemaakt.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>QR-code wordt gemaakt…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Scan hem met de camera van je telefoon om de link te openen.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>
