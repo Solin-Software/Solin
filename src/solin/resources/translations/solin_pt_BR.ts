@@ -1206,8 +1206,8 @@
         <translation>Ligue a luz ao contato NF (normalmente fechado) do relé, para que ela continue acesa se o computador ou o Solin parar. Com essa ligação, ligar o relé apaga a luz.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>As ações de “Mídia termina” também são executadas quando o Solin é aberto e antes de ser fechado.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>As ações de “Mídia termina” e “Vídeo termina” também são executadas quando o Solin é aberto e antes de ser fechado.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Fim da reunião</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Vídeo inicia</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Vídeo termina</translation>
     </message>
 </context>
 <context>

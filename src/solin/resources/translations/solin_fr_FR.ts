@@ -1206,8 +1206,8 @@
         <translation>Branchez la lumière sur le contact NF (normalement fermé) du relais, afin qu’elle reste allumée si l’ordinateur ou Solin s’arrête. Avec ce branchement, activer le relais éteint la lumière.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Les actions de « Le média se termine » s’exécutent aussi au démarrage de Solin et avant sa fermeture.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Les actions de « Le média se termine » et « La vidéo se termine » s’exécutent aussi au démarrage de Solin et avant sa fermeture.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom : Fin de la réunion</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>La vidéo démarre</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>La vidéo se termine</translation>
     </message>
 </context>
 <context>

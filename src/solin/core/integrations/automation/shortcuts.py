@@ -19,7 +19,11 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QKeySequence
 
 from .auto_key_actions import (
-    IDLE_EVENT,
+    EVENT_MEDIA_ENDED,
+    EVENT_MEDIA_STARTED,
+    EVENT_VIDEO_ENDED,
+    EVENT_VIDEO_STARTED,
+    IDLE_EVENTS,
     AutoKeyAction,
     available_auto_key_events,
     first_shortcut_chord,
@@ -65,10 +69,13 @@ class AutoKeySettingsSource(Protocol):
     def actions(self) -> list[AutoKeyAction]: ...
 
 
-# Moving between media items can briefly report "media ended". Waiting this
-# long before applying its relay actions keeps a light from flashing.
+# Moving between media items can briefly report "media ended" or "video
+# ended". Waiting this long before applying their relay actions keeps a light
+# from flashing.
 RELAY_IDLE_DELAY_MS = 1500
 _SHUTDOWN_RELAY_WAIT_MS = 1500
+# A start cancels the waiting relay actions of the end it follows.
+_CANCELLED_BY = {EVENT_MEDIA_STARTED: EVENT_MEDIA_ENDED, EVENT_VIDEO_STARTED: EVENT_VIDEO_ENDED}
 
 
 class AutoKeyDispatcher(QObject):
@@ -81,6 +88,7 @@ class AutoKeyDispatcher(QObject):
         super().__init__(parent)
         self._settings = settings
         self._relay = relay if relay is not None else UsbRelayController(self)
+        # Relay actions of end events, waiting out RELAY_IDLE_DELAY_MS in order.
         self._pending_relays: list[AutoKeyAction] = []
         self._closed = False
         self._idle_timer = QTimer(self)
@@ -98,14 +106,19 @@ class AutoKeyDispatcher(QObject):
         if not self._settings.is_enabled():
             return
         actions = self._actions_for(event)
-        # Any newer event supersedes relay changes still waiting for "media ended".
-        self._idle_timer.stop()
-        self._pending_relays = []
         relays = [action for action in actions if action.is_relay]
-        if relays and event == IDLE_EVENT:
-            self._pending_relays = relays
-            self._idle_timer.start()
-        else:
+        if event in IDLE_EVENTS:
+            # "Video ended" and "media ended" can arrive together: keep both.
+            if relays:
+                self._pending_relays += relays
+                self._idle_timer.start()
+        elif self._pending_relays or relays:
+            # A start cancels the end it follows, so the light does not flash;
+            # other waiting changes apply now, before this event's own.
+            cancelled = _CANCELLED_BY.get(event)
+            self._idle_timer.stop()
+            waiting, self._pending_relays = self._pending_relays, []
+            self._switch_relays([action for action in waiting if action.event != cancelled])
             self._switch_relays(relays)
         shortcuts = [action for action in actions if not action.is_relay]
         for index, action in enumerate(shortcuts):
@@ -115,12 +128,12 @@ class AutoKeyDispatcher(QObject):
             )
 
     def restore_idle_state(self) -> None:
-        """Apply the "media ended" relay actions: nothing is shown."""
+        """Apply the "media ended" and "video ended" relay actions: nothing is shown."""
         self._idle_timer.stop()
         self._pending_relays = []
         if not self._closed and self._settings.is_enabled():
-            self._switch_relays([action for action in self._actions_for(IDLE_EVENT)
-                                 if action.is_relay])
+            self._switch_relays([action for event in IDLE_EVENTS
+                                 for action in self._actions_for(event) if action.is_relay])
 
     def shutdown(self) -> None:
         """Leave relays in their idle state, then stop the relay thread."""

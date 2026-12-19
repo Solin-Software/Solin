@@ -108,9 +108,11 @@ class _PlaybackProtectionStub:
 class _AutoKeyProjectionStub:
     def __init__(self):
         self.visual_states = []
+        self.video_states = []
 
-    def set_visual_active(self, active):
+    def set_visual_active(self, active, *, video=False):
         self.visual_states.append(active)
+        self.video_states.append(video)
 
 
 class _WindowStub:
@@ -215,9 +217,12 @@ def test_update_status_drives_auto_key_edges():
     controller = _controller(window)
 
     controller.update_status(True, auto_keys_media=True, sync_obs=False)
+    controller.update_status(True, auto_keys_media=True, auto_keys_video=True, sync_obs=False)
+    controller.update_status(True, auto_keys_media=False, auto_keys_video=True, sync_obs=False)
     controller.update_status(False, sync_obs=False)
 
-    assert window._auto_key_projection.visual_states == [True, False]
+    assert window._auto_key_projection.visual_states == [True, True, False, False]
+    assert window._auto_key_projection.video_states == [False, True, False, False]
 
 
 def test_sync_obs_scene_moves_to_media_and_remembers_previous_scene():

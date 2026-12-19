@@ -84,13 +84,16 @@ class ProjectionIntegrationController:
         visual: bool = True,
         auto_keys_media: bool | None = None,
         sync_obs: bool = True,
+        auto_keys_video: bool = False,
     ) -> None:
         # Status text was removed from the sidebar; the projection edge still
         # drives OBS, Zoom, and auto-key integrations.
         if not active:
             self._context.auto_key_projection.set_visual_active(False)
         elif auto_keys_media is not None:
-            self._context.auto_key_projection.set_visual_active(bool(auto_keys_media))
+            self._context.auto_key_projection.set_visual_active(
+                bool(auto_keys_media), video=bool(auto_keys_media and auto_keys_video),
+            )
         if sync_obs:
             self.sync_obs_scene(active=active, visual=visual)
         self.sync_zoom_share(active=active, visual=visual)

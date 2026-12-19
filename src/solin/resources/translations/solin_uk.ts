@@ -1206,8 +1206,8 @@
         <translation>Підключіть світло до NC-контакту (нормально замкненого) реле, щоб воно залишалося увімкненим, якщо комп’ютер або Solin зупиниться. За такого підключення увімкнення реле вимикає світло.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Дії для події «Медіа закінчується» також виконуються під час запуску Solin і перед його закриттям.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Дії для подій «Медіа закінчується» і «Відео закінчується» також виконуються під час запуску Solin і перед його закриттям.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Кінець зібрання</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Відео починається</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Відео закінчується</translation>
     </message>
 </context>
 <context>

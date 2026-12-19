@@ -1206,8 +1206,8 @@
         <translation>Sambungkan lampu ke kontak NC (normally closed) relai agar tetap menyala jika komputer atau Solin berhenti. Dengan sambungan itu, menyalakan relai akan mematikan lampu.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Tindakan untuk “Media berakhir” juga dijalankan saat Solin dimulai dan sebelum ditutup.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Tindakan untuk “Media berakhir” dan “Video berakhir” juga dijalankan saat Solin dimulai dan sebelum ditutup.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Akhir perhimpunan</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video dimulai</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video berakhir</translation>
     </message>
 </context>
 <context>

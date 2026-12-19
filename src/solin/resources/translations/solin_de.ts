@@ -1206,8 +1206,8 @@
         <translation>Schließen Sie das Licht an den NC-Kontakt (Öffner) des Relais an, damit es eingeschaltet bleibt, wenn der Computer oder Solin ausfällt. Bei dieser Verdrahtung schaltet das Einschalten des Relais das Licht aus.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Die Aktionen für „Medien enden“ werden auch beim Start von Solin und vor dem Beenden ausgeführt.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Die Aktionen für „Medien enden“ und „Video endet“ werden auch beim Start von Solin und vor dem Beenden ausgeführt.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Ende der Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video startet</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video endet</translation>
     </message>
 </context>
 <context>

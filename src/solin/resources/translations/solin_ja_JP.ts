@@ -1206,8 +1206,8 @@
         <translation>照明はリレーのNC（ノーマルクローズ）接点に接続してください。こうすると、コンピューターやSolinが停止しても照明は点灯したままになります。この配線では、リレーをオンにすると照明が消えます。</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>「メディア終了」のアクションは、Solinの起動時と終了前にも実行されます。</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>「メディア終了」と「ビデオ終了」のアクションは、Solinの起動時と終了前にも実行されます。</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: 集会の終了</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>ビデオ開始</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>ビデオ終了</translation>
     </message>
 </context>
 <context>

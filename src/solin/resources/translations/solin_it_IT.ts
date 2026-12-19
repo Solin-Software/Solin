@@ -1206,8 +1206,8 @@
         <translation>Collegare la luce al contatto NC (normalmente chiuso) del relè, così resta accesa se il computer o Solin si fermano. Con questo collegamento, attivare il relè spegne la luce.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Le azioni per «Il media termina» vengono eseguite anche all’avvio di Solin e prima della chiusura.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Le azioni per «Il media termina» e «Il video termina» vengono eseguite anche all’avvio di Solin e prima della chiusura.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Fine dell’adunanza</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Il video inizia</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Il video termina</translation>
     </message>
 </context>
 <context>

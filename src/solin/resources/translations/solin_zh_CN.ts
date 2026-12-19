@@ -1206,8 +1206,8 @@
         <translation>请将灯接到继电器的 NC（常闭）触点上，这样即使电脑或 Solin 停止运行，灯也会保持亮着。按这种接法，打开继电器会关掉灯。</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>“媒体结束”的操作也会在 Solin 启动时和关闭前执行。</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>“媒体结束”和“视频结束”的操作也会在 Solin 启动时和关闭前执行。</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom：聚会结束</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>视频开始</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>视频结束</translation>
     </message>
 </context>
 <context>

@@ -1206,8 +1206,8 @@
         <translation>Anslut lampan till reläets NC-kontakt (normalt sluten), så att den förblir tänd om datorn eller Solin stannar. Med den kopplingen släcks lampan när reläet slås på.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Åtgärderna för ”Media slutar” körs också när Solin startar och innan det stängs.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Åtgärderna för ”Media slutar” och ”Video slutar” körs också när Solin startar och innan det stängs.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Mötets slut</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video startar</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video slutar</translation>
     </message>
 </context>
 <context>

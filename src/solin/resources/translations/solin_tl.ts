@@ -1206,8 +1206,8 @@
         <translation>Ikonekta ang ilaw sa NC (normally closed) contact ng relay para manatili itong bukas kapag huminto ang computer o ang Solin. Sa ganitong pagkakakabit, pinapatay ang ilaw kapag binuksan ang relay.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Pinapatakbo rin ang mga aksiyon para sa “Nagtatapos ang media” kapag nagsimula ang Solin at bago ito isara.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Pinapatakbo rin ang mga aksiyon para sa “Nagtatapos ang media” at “Nagtatapos ang video” kapag nagsimula ang Solin at bago ito isara.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Katapusan ng pulong</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Nagsisimula ang video</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Nagtatapos ang video</translation>
     </message>
 </context>
 <context>

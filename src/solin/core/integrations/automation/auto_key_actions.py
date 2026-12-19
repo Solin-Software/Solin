@@ -15,6 +15,9 @@ EVENT_MEDIA_STARTED = "media_started"
 EVENT_MEDIA_ENDED = "media_ended"
 EVENT_MEDIA_PAUSED = "media_paused"
 EVENT_MEDIA_RESUMED = "media_resumed"
+# A video with picture (not an audio-only song) appears on or leaves the screen.
+EVENT_VIDEO_STARTED = "video_started"
+EVENT_VIDEO_ENDED = "video_ended"
 EVENT_ZOOM_BEFORE_MEETING = "zoom_before_meeting"
 EVENT_ZOOM_MEETING_STARTED = "zoom_meeting_started"
 EVENT_ZOOM_AFTER_MEETING = "zoom_after_meeting"
@@ -22,6 +25,8 @@ EVENT_ZOOM_AFTER_MEETING = "zoom_after_meeting"
 _MEDIA_EVENTS = (
     EVENT_MEDIA_STARTED,
     EVENT_MEDIA_ENDED,
+    EVENT_VIDEO_STARTED,
+    EVENT_VIDEO_ENDED,
     EVENT_MEDIA_PAUSED,
     EVENT_MEDIA_RESUMED,
 )
@@ -36,9 +41,9 @@ KIND_SHORTCUT = "shortcut"
 KIND_USB_RELAY = "usb_relay"
 AUTO_ACTION_KINDS = (KIND_SHORTCUT, KIND_USB_RELAY)
 
-# The event whose relay actions describe the "nothing shown" state, which is
+# The events whose relay actions describe the "nothing shown" state, which is
 # restored when Solin starts and before it quits.
-IDLE_EVENT = EVENT_MEDIA_ENDED
+IDLE_EVENTS = (EVENT_MEDIA_ENDED, EVENT_VIDEO_ENDED)
 
 
 def available_auto_key_events(platform: str) -> tuple[str, ...]:
@@ -134,13 +139,15 @@ def serialize_actions(actions: list[AutoKeyAction]) -> str:
 __all__ = [
     "AUTO_ACTION_KINDS",
     "AUTO_KEY_EVENTS",
-    "IDLE_EVENT",
+    "IDLE_EVENTS",
     "KIND_SHORTCUT",
     "KIND_USB_RELAY",
     "EVENT_MEDIA_ENDED",
     "EVENT_MEDIA_PAUSED",
     "EVENT_MEDIA_RESUMED",
     "EVENT_MEDIA_STARTED",
+    "EVENT_VIDEO_ENDED",
+    "EVENT_VIDEO_STARTED",
     "EVENT_ZOOM_BEFORE_MEETING",
     "EVENT_ZOOM_MEETING_STARTED",
     "EVENT_ZOOM_AFTER_MEETING",

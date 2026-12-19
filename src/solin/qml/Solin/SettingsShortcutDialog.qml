@@ -232,7 +232,7 @@ Dialog {
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Connect the light to the relay's NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.")
-                        + "\n\n" + qsTr("The actions for “Media ends” also run when Solin starts and before it closes.")
+                        + "\n\n" + qsTr("The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.")
                     color: appTheme.textMuted
                     font.pixelSize: 13
                     wrapMode: Text.Wrap

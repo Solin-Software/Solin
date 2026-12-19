@@ -1179,8 +1179,8 @@
         <translation>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>The actions for “Media ends” also run when Solin starts and before it closes.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1223,6 +1223,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: End of meeting</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video starts</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video ends</translation>
     </message>
 </context>
 <context>

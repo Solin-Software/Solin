@@ -1206,8 +1206,8 @@
         <translation>조명을 릴레이의 NC(평상시 닫힘) 접점에 연결하면 컴퓨터나 Solin이 멈춰도 조명이 켜진 상태로 유지됩니다. 이렇게 연결하면 릴레이를 켤 때 조명이 꺼집니다.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>“미디어 종료” 동작은 Solin이 시작될 때와 닫히기 전에도 실행됩니다.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>“미디어 종료” 및 “비디오 종료” 동작은 Solin이 시작될 때와 닫히기 전에도 실행됩니다.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: 집회 종료</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>비디오 시작</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>비디오 종료</translation>
     </message>
 </context>
 <context>

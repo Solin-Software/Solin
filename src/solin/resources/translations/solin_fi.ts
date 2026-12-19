@@ -1206,8 +1206,8 @@
         <translation>Kytke valo releen NC-koskettimeen (normaalisti kiinni), jotta se pysyy päällä, jos tietokone tai Solin pysähtyy. Tällä kytkennällä releen kytkeminen päälle sammuttaa valon.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Tapahtuman ”Media päättyy” toiminnot suoritetaan myös, kun Solin käynnistyy ja ennen kuin se suljetaan.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Tapahtumien ”Media päättyy” ja ”Video päättyy” toiminnot suoritetaan myös, kun Solin käynnistyy ja ennen kuin se suljetaan.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Kokouksen loppu</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video alkaa</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video päättyy</translation>
     </message>
 </context>
 <context>

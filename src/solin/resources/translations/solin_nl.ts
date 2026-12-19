@@ -1206,8 +1206,8 @@
         <translation>Sluit de lamp aan op het NC-contact (normaal gesloten) van het relais, zodat die aan blijft als de computer of Solin stopt. Met die bedrading zet het inschakelen van het relais de lamp uit.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>De acties voor ‘Media eindigt’ worden ook uitgevoerd wanneer Solin start en voordat het sluit.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>De acties voor ‘Media eindigt’ en ‘Video eindigt’ worden ook uitgevoerd wanneer Solin start en voordat het sluit.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Einde van de vergadering</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video start</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video eindigt</translation>
     </message>
 </context>
 <context>

@@ -1206,8 +1206,8 @@
         <translation>Unganisha taa kwenye kiunganishi cha NC (kwa kawaida kimefungwa) cha relei, ili ibaki ikiwaka kompyuta au Solin ikisimama. Kwa muunganisho huo, kuwasha relei huzima taa.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Vitendo vya “Media inaisha” pia hufanyika Solin inapoanza na kabla haijafungwa.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Vitendo vya “Media inaisha” na “Video inaisha” pia hufanyika Solin inapoanza na kabla haijafungwa.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Mwisho wa mkutano</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video inaanza</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video inaisha</translation>
     </message>
 </context>
 <context>

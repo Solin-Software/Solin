@@ -1206,8 +1206,8 @@
         <translation>Podłącz światło do styku NC (normalnie zamkniętego) przekaźnika, aby pozostało włączone, gdy komputer lub Solin przestanie działać. Przy takim podłączeniu włączenie przekaźnika wyłącza światło.</translation>
     </message>
     <message>
-        <source>The actions for “Media ends” also run when Solin starts and before it closes.</source>
-        <translation>Akcje dla zdarzenia „Multimedia się kończą” są wykonywane także przy uruchamianiu Solin i przed jego zamknięciem.</translation>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Akcje dla zdarzeń „Multimedia się kończą” i „Wideo się kończy” są wykonywane także przy uruchamianiu Solin i przed jego zamknięciem.</translation>
     </message>
     <message>
         <source>Test</source>
@@ -1250,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Koniec zebrania</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Wideo się rozpoczyna</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Wideo się kończy</translation>
     </message>
 </context>
 <context>

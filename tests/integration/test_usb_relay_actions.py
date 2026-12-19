@@ -16,6 +16,8 @@ from solin.core.integrations.automation.auto_key_actions import (
     EVENT_MEDIA_ENDED,
     EVENT_MEDIA_PAUSED,
     EVENT_MEDIA_STARTED,
+    EVENT_VIDEO_ENDED,
+    EVENT_VIDEO_STARTED,
     KIND_SHORTCUT,
     KIND_USB_RELAY,
     AutoKeyAction,
@@ -124,6 +126,50 @@ def test_startup_and_shutdown_restore_the_idle_state_once(dispatcher):
     d.restore_idle_state()
     QTest.qWait(100)
     assert len(dispatcher.relay.commands) == 3
+
+
+def _video_light_actions() -> list[AutoKeyAction]:
+    return [
+        AutoKeyAction("off", EVENT_VIDEO_STARTED, kind=KIND_USB_RELAY, relay_on=True),
+        AutoKeyAction("on", EVENT_VIDEO_ENDED, kind=KIND_USB_RELAY, relay_on=False),
+    ]
+
+
+def test_video_only_light_ignores_pictures_and_survives_back_to_back_videos(dispatcher):
+    dispatcher.settings.actions = _video_light_actions
+    d, commands = dispatcher.dispatcher, dispatcher.relay.commands
+    d.dispatch(EVENT_MEDIA_STARTED)   # a picture: the light stays on
+    assert commands == []
+    d.dispatch(EVENT_VIDEO_STARTED)
+    d.dispatch(EVENT_VIDEO_ENDED)     # between two videos
+    d.dispatch(EVENT_VIDEO_STARTED)
+    QTest.qWait(120)
+    assert commands == [("", True), ("", True)]
+
+
+def test_leaving_a_video_for_a_picture_turns_the_light_back_on_at_once(dispatcher):
+    dispatcher.settings.actions = _video_light_actions
+    d, commands = dispatcher.dispatcher, dispatcher.relay.commands
+    d.dispatch(EVENT_VIDEO_STARTED)
+    d.dispatch(EVENT_VIDEO_ENDED)
+    d.dispatch(EVENT_MEDIA_ENDED)
+    d.dispatch(EVENT_MEDIA_STARTED)   # a picture follows within the delay
+    assert commands == [("", True), ("", False)]
+    QTest.qWait(120)
+    assert commands == [("", True), ("", False)]
+
+
+def test_media_and_video_end_together_both_apply_and_both_restore_idle(dispatcher):
+    dispatcher.settings.actions = lambda: _light_actions() + [
+        AutoKeyAction("video-on", EVENT_VIDEO_ENDED, kind=KIND_USB_RELAY, relay_port="COM4"),
+    ]
+    d, commands = dispatcher.dispatcher, dispatcher.relay.commands
+    d.dispatch(EVENT_VIDEO_ENDED)
+    d.dispatch(EVENT_MEDIA_ENDED)
+    wait_until(lambda: len(commands) == 2, description="both idle changes apply")
+    assert commands == [("COM4", False), ("COM3", False)]
+    d.restore_idle_state()
+    assert commands[2:] == [("COM3", False), ("COM4", False)]
 
 
 @pytest.fixture
