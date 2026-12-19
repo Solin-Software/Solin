@@ -10,12 +10,14 @@
   ``GET  /<code>``               attendee app (name, password, count → lobby → program)
   ``GET  /<code>/s``             stage page (raised hands, read-only; approved device)
   ``GET  /<code>/m``             remote moderator page (approved device)
+  ``GET  /<code>/r``             remote-control page (approved device; :mod:`.remote_control`)
   ``GET  /<code>/assets/<file>`` the pages' scripts and styles
   ``GET  /<code>/api/info``      title, start time, whether the code is still valid
   ``POST /<code>/api/join``      ask to join (device id + secret + name + password + count)
   ``POST /<code>/api/token``     a fresh Galene join token for an admitted device
   ``GET  /<code>/api/events``    WebSocket: lobby/admit/hand/rename/removed/ended
-  ``GET  /<code>/api/staff``     WebSocket: stage and moderator pages (approval, views, commands)
+  ``GET  /<code>/api/staff``     WebSocket: stage, moderator and remote-control pages
+                                 (approval, views, commands, scene pictures)
   ``GET  /<code>/ws``            Galene's WebSocket, proxied (one origin for attendees)
   ============================== ==================================================
 
@@ -53,6 +55,14 @@ from .devices import DeviceRegistry, StaffRole, network_of
 from .galene_client import GaleneClient, GaleneUser
 from .links import normalize_code
 from .meeting_core import JoinStatus, MeetingCore, StaffStatus
+from .remote_control import (
+    MAX_COMMAND_BYTES,
+    MAX_THUMBNAILS_PER_REQUEST,
+    CommandLimiter,
+    PictureCache,
+    RemoteControlHost,
+    error_result,
+)
 from .tokens import OPERATOR, sign_token
 
 log = logging.getLogger(__name__)
@@ -68,6 +78,8 @@ _TOTALS_REFRESH_S = 15.0
 _FAILURES_PER_CLIENT = 10
 _FAILURES_PER_MEETING = 200
 _FAILURE_WINDOW_S = 600.0
+# Coalesces the remote page's view while media, scenes and the Timer change together.
+_REMOTE_VIEW_DEBOUNCE_S = 0.15
 
 _CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -163,8 +175,17 @@ class MeetingRuntime:
         on_operator_state: Callable[[bool], None] | None = None,
         on_devices: Callable[[list[dict[str, Any]]], None] | None = None,
         on_admitted: Callable[[list[dict[str, Any]]], None] | None = None,
+        remote: RemoteControlHost | None = None,
     ) -> None:
         self.config = config
+        self._remote = remote
+        self._remote_unsubscribe: Callable[[], None] | None = None
+        self._remote_view_handle: asyncio.TimerHandle | None = None
+        self._remote_sent: dict[str, str] = {}     # device → the last view text sent to it
+        self._remote_limiter = CommandLimiter()
+        self._thumbnail_limiter = CommandLimiter()   # apart: thumbnails never hold commands back
+        self._pictures = PictureCache()
+        self._picture_task: asyncio.Task[dict[str, str]] | None = None
         self._on_snapshot = on_snapshot
         self._on_operator_state = on_operator_state
         self._on_devices = on_devices
@@ -219,6 +240,15 @@ class MeetingRuntime:
             thread.join(timeout)
         self._thread = None
 
+    def set_remote_control(self, remote: RemoteControlHost | None) -> None:
+        """Give the meeting Solin's remote-control side (any thread); None takes it away."""
+
+        loop = self._loop
+        if loop is None or not loop.is_running():
+            self._remote = remote
+            return
+        loop.call_soon_threadsafe(self._attach_remote, remote)
+
     def command(self, name: str, *args: Any) -> Future[Any]:
         """Run ``MeetingCore.<name>(*args)`` on the loop; the future holds its result."""
 
@@ -267,6 +297,7 @@ class MeetingRuntime:
         app.router.add_get("/{code}", self._page("index.html"))
         app.router.add_get("/{code}/s", self._page("stage.html"))
         app.router.add_get("/{code}/m", self._page("moderator.html"))
+        app.router.add_get("/{code}/r", self._page("remote.html"))
         app.router.add_get("/{code}/assets/{name}", self._asset)
         app.router.add_get("/{code}/api/info", self._info)
         app.router.add_post("/{code}/api/join", self._join)
@@ -279,6 +310,7 @@ class MeetingRuntime:
         site = web.TCPSite(self._runner, self.config.bind_host, self.config.web_port, reuse_address=True)
         await site.start()
         self._operator_task = asyncio.create_task(self._operator_loop())
+        self._attach_remote(self._remote)
         refresher = asyncio.create_task(self._refresh_totals())
         self._started.set()
         self._schedule_snapshot()
@@ -292,6 +324,7 @@ class MeetingRuntime:
             self._schedule_snapshot()
 
     async def _shutdown(self) -> None:
+        self._detach_remote()
         if self.core is not None and not self.keep_attendees_waiting:
             self.core.end()
             await asyncio.sleep(0.2)  # let "ended" reach the browsers
@@ -394,23 +427,164 @@ class MeetingRuntime:
                 except Exception:  # noqa: BLE001 - observer boundary
                     log.exception("admitted observer failed")
         for device_id in list(self._staff_sockets):
-            self._send_staff_view(device_id)
+            if self.core.staff_role(device_id) is not StaffRole.REMOTE:
+                self._send_staff_view(device_id)
 
     def _staff_view(self, device_id: str) -> dict[str, Any] | None:
         role = self.core.staff_role(device_id) if self.core is not None else None
+        if role is StaffRole.REMOTE:
+            return {"type": "view", "role": role.value, "ended": self.core.ended,  # type: ignore[union-attr]
+                    "remote": self._remote_view()}
         if role is StaffRole.MODERATOR:
             return {"type": "view", "role": role.value, **self.core.moderator_view()}  # type: ignore[union-attr]
         if role is StaffRole.STAGE:
             return {"type": "view", "role": role.value, **self.core.stage_view()}  # type: ignore[union-attr]
         return None
 
-    def _send_staff_view(self, device_id: str) -> None:
+    def _send_staff_view(self, device_id: str, *, only_changes: bool = False) -> None:
         view = self._staff_view(device_id)
         if view is None:
             return
         text = json.dumps(view)
+        if view.get("role") == StaffRole.REMOTE.value:
+            # Through the hub every byte counts: an unchanged view is not sent again. "now"
+            # (this computer's clock) lets the page run the Timer and recording clocks itself.
+            if only_changes and self._remote_sent.get(device_id) == text:
+                return
+            self._remote_sent[device_id] = text
+            text = json.dumps({**view, "now": int(time.time() * 1000)})
         for ws in list(self._staff_sockets.get(device_id, ())):
             self._spawn(self._send_quiet(ws, text))
+
+    # ── remote control (/r) ───────────────────────────────────────────────
+
+    def _attach_remote(self, remote: RemoteControlHost | None) -> None:
+        self._detach_remote()
+        self._remote = remote
+        loop = self._loop
+        if remote is None or loop is None:
+            self._schedule_remote_views()
+            return
+
+        def changed() -> None:  # any thread
+            try:
+                loop.call_soon_threadsafe(self._schedule_remote_views)
+            except RuntimeError:
+                pass  # the loop closed
+
+        try:
+            self._remote_unsubscribe = remote.subscribe(changed)
+        except Exception:  # noqa: BLE001 - host boundary
+            log.exception("could not follow the remote-control state")
+        self._schedule_remote_views()
+
+    def _detach_remote(self) -> None:
+        unsubscribe, self._remote_unsubscribe = self._remote_unsubscribe, None
+        if unsubscribe is not None:
+            try:
+                unsubscribe()
+            except Exception:  # noqa: BLE001 - host boundary
+                log.debug("remote-control unsubscribe failed", exc_info=True)
+
+    def _remote_view(self) -> dict[str, Any] | None:
+        remote = self._remote
+        if remote is None:
+            return None
+        try:
+            return remote.view()
+        except Exception:  # noqa: BLE001 - host boundary
+            log.exception("remote-control view failed")
+            return None
+
+    def _schedule_remote_views(self) -> None:
+        loop = self._loop
+        if loop is None or self._remote_view_handle is not None:
+            return
+        self._remote_view_handle = loop.call_later(_REMOTE_VIEW_DEBOUNCE_S, self._send_remote_views)
+
+    def _send_remote_views(self) -> None:
+        self._remote_view_handle = None
+        if self.core is None:
+            return
+        for device_id in list(self._staff_sockets):
+            if self.core.staff_role(device_id) is StaffRole.REMOTE:
+                self._send_staff_view(device_id, only_changes=True)
+
+    async def _remote_command(self, device_id: str, data: dict[str, Any], send: Callable[..., Any]) -> None:
+        request_id = str(data.get("id") or "")[:64]
+        family = str(data.get("family") or "")
+        payload = data.get("payload")
+        remote = self._remote
+
+        async def answer(result: dict[str, Any]) -> None:
+            await send({"type": "result", "id": request_id, **result})
+
+        if self.core is None or self.core.staff_role(device_id) is not StaffRole.REMOTE:
+            await answer(error_result("forbidden", "This device may not control Solin."))
+            return
+        if remote is None:
+            await answer(error_result("unavailable", "Remote control is not available right now."))
+            return
+        if not isinstance(payload, dict) or len(json.dumps(payload)) > MAX_COMMAND_BYTES:
+            await answer(error_result("invalid", "The command is not valid."))
+            return
+        if not self._remote_limiter.allow(device_id):
+            await answer(error_result("busy", "Too many commands. Wait a moment."))
+            return
+        try:
+            result = await remote.command(family, payload)
+        except Exception:  # noqa: BLE001 - host boundary
+            log.exception("remote-control command failed")
+            result = error_result("failed", "The command could not be completed.")
+        # The device may have been removed while Solin carried the command out.
+        if self.core is not None and self.core.staff_role(device_id) is StaffRole.REMOTE:
+            await answer(result)
+        self._schedule_remote_views()
+
+    async def _remote_pictures(self, device_id: str, send: Callable[..., Any]) -> None:
+        remote = self._remote
+        if self.core is None or self.core.staff_role(device_id) is not StaffRole.REMOTE or remote is None:
+            return
+        cache = self._pictures
+        if not cache.may_ask(device_id):
+            await send({"type": "pictures", "pictures": cache.pictures, "early": True})
+            return
+        cache.asked(device_id)
+        if not cache.fresh():
+            task = self._picture_task
+            if task is None or task.done():
+                task = self._picture_task = asyncio.ensure_future(remote.pictures())
+            try:
+                cache.store(await asyncio.shield(task))
+            except Exception:  # noqa: BLE001 - host boundary
+                log.debug("scene pictures failed", exc_info=True)
+        if self.core is not None and self.core.staff_role(device_id) is StaffRole.REMOTE:
+            await send({"type": "pictures", "pictures": cache.pictures})
+
+    async def _remote_thumbnails(self, device_id: str, data: dict[str, Any], send: Callable[..., Any]) -> None:
+        """Media thumbnails the page lacks; the page keeps them, so each is sent about once."""
+
+        remote = self._remote
+        items = data.get("items")
+        if (self.core is None or self.core.staff_role(device_id) is not StaffRole.REMOTE or remote is None
+                or not isinstance(items, list) or not items):
+            return
+        if not self._thumbnail_limiter.allow(device_id):
+            await send({"type": "thumbnails", "thumbnails": {}, "busy": True})
+            return
+        try:
+            thumbnails = await remote.thumbnails(items[:MAX_THUMBNAILS_PER_REQUEST])
+        except Exception:  # noqa: BLE001 - host boundary
+            log.debug("media thumbnails failed", exc_info=True)
+            thumbnails = {}
+        if self.core is not None and self.core.staff_role(device_id) is StaffRole.REMOTE:
+            await send({"type": "thumbnails", "thumbnails": thumbnails})
+
+    def _forget_remote_device(self, device_id: str) -> None:
+        self._remote_sent.pop(device_id, None)
+        self._remote_limiter.forget(device_id)
+        self._thumbnail_limiter.forget(device_id)
+        self._pictures.forget(device_id)
 
     def _devices_changed(self, devices: list[dict[str, Any]]) -> None:
         if self._on_devices is not None:
@@ -667,6 +841,8 @@ class MeetingRuntime:
                 if message.type != WSMsgType.TEXT:
                     continue
                 data = json.loads(message.data)
+                if not isinstance(data, dict):
+                    continue
                 kind = data.get("type")
                 if kind == "login":
                     if self._blocked(client):
@@ -684,6 +860,12 @@ class MeetingRuntime:
                 elif kind == "command":
                     args = data.get("args") if isinstance(data.get("args"), list) else []
                     core.moderator_command(device_id, str(data.get("name") or ""), args)
+                elif kind == "remote":
+                    self._spawn(self._remote_command(device_id, data, send))
+                elif kind == "pictures":
+                    self._spawn(self._remote_pictures(device_id, send))
+                elif kind == "thumbnails":
+                    self._spawn(self._remote_thumbnails(device_id, data, send))
         except (TimeoutError, json.JSONDecodeError, ConnectionError):
             pass
         finally:
@@ -693,6 +875,7 @@ class MeetingRuntime:
                     sockets.discard(ws)
                     if not sockets:
                         self._staff_sockets.pop(device_id, None)
+                        self._forget_remote_device(device_id)
                 core.staff_socket(device_id, False)
         return ws
 

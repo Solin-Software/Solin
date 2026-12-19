@@ -15728,8 +15728,8 @@ Stop the projection and try again.</source>
         <translation>置き換え</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>全員に新しいリンクとパスワードが必要になります。モデレーターとステージデバイスは再度承認が必要です。</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>全員に新しいリンクとパスワードが必要になります。モデレーター、ステージデバイス、リモートコントロールは再度承認が必要です。</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15798,6 +15798,14 @@ Stop the projection and try again.</source>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>スマートフォンのカメラで読み取るとリンクが開きます。</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>リモートコントロール</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;リモートコントロールを希望&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

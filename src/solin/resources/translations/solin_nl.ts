@@ -15775,8 +15775,8 @@ Stop de projectie en probeer het opnieuw.</translation>
         <translation>Vervangen</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Iedereen heeft de nieuwe link en het nieuwe wachtwoord nodig. Moderators en podiumapparaten moeten opnieuw worden goedgekeurd.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Iedereen heeft de nieuwe link en het nieuwe wachtwoord nodig. Moderators, podiumapparaten en afstandsbedieningen moeten opnieuw worden goedgekeurd.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15845,6 +15845,14 @@ Stop de projectie en probeer het opnieuw.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Scan hem met de camera van je telefoon om de link te openen.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Afstandsbediening</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Wil afstandsbediening&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

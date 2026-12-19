@@ -15776,8 +15776,8 @@ Projektion beenden und erneut versuchen.</translation>
         <translation>Ersetzen</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Alle benötigen den neuen Link und das neue Passwort. Moderatoren und Bühnengeräte müssen erneut zugelassen werden.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Alle benötigen den neuen Link und das neue Passwort. Moderatoren, Bühnengeräte und Fernsteuerungen müssen erneut zugelassen werden.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15846,6 +15846,14 @@ Projektion beenden und erneut versuchen.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Mit der Handykamera scannen, um den Link zu öffnen.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Fernsteuerung</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Möchte Fernsteuerung&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

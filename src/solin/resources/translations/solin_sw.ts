@@ -15775,8 +15775,8 @@ Acha kuonyesha na ujaribu tena.</translation>
         <translation>Badilisha</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Kila mtu atahitaji kiungo na nenosiri jipya. Wasimamizi na vifaa vya jukwaa vitahitaji kuidhinishwa tena.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Kila mtu atahitaji kiungo na nenosiri jipya. Wasimamizi, vifaa vya jukwaa na vidhibiti vya mbali vitahitaji kuidhinishwa tena.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15845,6 +15845,14 @@ Acha kuonyesha na ujaribu tena.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Uchanganue kwa kamera ya simu ili kufungua kiungo.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Udhibiti wa mbali</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Anataka udhibiti wa mbali&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

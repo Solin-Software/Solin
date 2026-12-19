@@ -1,10 +1,10 @@
-"""Approved stage and moderator devices (Qt-free).
+"""Approved stage, moderator and remote-control devices (Qt-free).
 
 The first time a stage device or a remote moderator opens their page, they give
 their name and the meeting password, and the operator approves them. After that the
 device is remembered (for :data:`APPROVAL_LIFETIME`) and skips both steps:
 
-* a **moderator** device proves itself with a key pair its browser created at
+* a **moderator** or **remote-control** device proves itself with a key pair its browser created at
   approval (WebCrypto ECDSA P-256, private key non-extractable, kept in
   IndexedDB): every visit it signs a fresh challenge, so a copied cookie, link or
   password is useless on another device. On a page that is not a secure context
@@ -40,6 +40,7 @@ CHALLENGE_PREFIX = b"solin-meeting-device:"
 class StaffRole(StrEnum):
     STAGE = "stage"
     MODERATOR = "moderator"
+    REMOTE = "remote"   # remote control: media, scenes, recording, Timer (see .remote_control)
 
 
 class KeyKind(StrEnum):

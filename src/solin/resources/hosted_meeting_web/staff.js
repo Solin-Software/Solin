@@ -1,8 +1,9 @@
-// Solin hosted meeting — sign-in shared by the stage page and the moderator page.
+// Solin hosted meeting — sign-in shared by the stage, moderator and remote-control pages.
 //
 // The first time, the page asks for a name and the meeting password, and waits until
 // the operator approves this device. Approved devices are remembered:
-//   * moderators keep an ECDSA P-256 key pair in IndexedDB, created non-extractable,
+//   * moderators and remote-control devices keep an ECDSA P-256 key pair in IndexedDB,
+//     created non-extractable,
 //     and sign a fresh challenge on every visit (a copied link, cookie or password is
 //     useless on another device). Without a secure context (plain HTTP on the hall
 //     network) WebCrypto is unavailable, so they fall back to a random secret;
@@ -50,7 +51,7 @@ const StaffSession = (() => {
   // ui: { login(reason), pending(), ready(), view(msg), message(type, msg), offline() }
   function start(role, ui) {
     const storeKey = `solin-meeting-device:${role}`;
-    const useKey = role === 'moderator' && !!(window.crypto && crypto.subtle && window.indexedDB);
+    const useKey = role !== 'stage' && !!(window.crypto && crypto.subtle && window.indexedDB);
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(storeKey) || 'null') || {}; } catch (e) { saved = {}; }
     if (!saved.device) saved.device = randomId(16);
@@ -109,7 +110,7 @@ const StaffSession = (() => {
     }
 
     connect();
-    return { login, command: (name, ...args) => send({ type: 'command', name, args }) };
+    return { login, send, command: (name, ...args) => send({ type: 'command', name, args }) };
   }
 
   return { start };

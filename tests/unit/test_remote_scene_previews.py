@@ -471,3 +471,54 @@ def test_lifecycle_closes_an_idle_socket_with_outstanding_demand(action):
             await _demand(hub, changed, ())
 
     asyncio.run(verify())
+
+
+# ── one-shot pictures (the hosted meeting's remote page) ──────────────────
+
+
+def test_capture_demands_the_scenes_until_their_pictures_arrive():
+    async def scenario():
+        hub = RemoteScenePreviewHub(lambda: None)
+        hub.set_context("ctx", ("a", "b"), True)
+        task = asyncio.ensure_future(hub.capture(("a", "b", "unknown"), 2.0))
+        await asyncio.sleep(0.05)
+        demand = hub.take_demand()
+        assert demand.scene_ids == ("a", "b")
+        hub.publish(demand.generation, {"a": b"jpeg-a"})
+        await asyncio.sleep(0.05)
+        assert not task.done()
+        hub.publish(demand.generation, {"b": b"jpeg-b"})
+        frames = await asyncio.wait_for(task, 1.0)
+        return frames, hub.take_demand().scene_ids
+
+    frames, demand_after = asyncio.run(scenario())
+    assert frames == {"a": b"jpeg-a", "b": b"jpeg-b"}
+    assert demand_after == ()
+
+
+def test_capture_returns_what_it_has_at_the_deadline():
+    async def scenario():
+        hub = RemoteScenePreviewHub(lambda: None)
+        hub.set_context("ctx", ("a", "b"), True)
+        task = asyncio.ensure_future(hub.capture(("a", "b"), 0.2))
+        await asyncio.sleep(0.05)
+        demand = hub.take_demand()
+        hub.publish(demand.generation, {"a": b"jpeg-a"})
+        return await task
+
+    assert asyncio.run(scenario()) == {"a": b"jpeg-a"}
+
+
+def test_capture_is_empty_when_scenes_are_not_ready_or_the_hub_stops():
+    async def scenario():
+        idle = RemoteScenePreviewHub(lambda: None)
+        not_ready = await idle.capture(("a",), 0.1)
+        hub = RemoteScenePreviewHub(lambda: None)
+        hub.set_context("ctx", ("a",), True)
+        task = asyncio.ensure_future(hub.capture(("a",), 5.0))
+        await asyncio.sleep(0.05)
+        hub.stop()
+        return not_ready, await asyncio.wait_for(task, 1.0)
+
+    not_ready, stopped = asyncio.run(scenario())
+    assert not_ready == {} and stopped == {}

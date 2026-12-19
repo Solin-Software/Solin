@@ -15776,8 +15776,8 @@ Lopeta heijastaminen ja yritä uudelleen.</translation>
         <translation>Korvaa</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Kaikki tarvitsevat uuden linkin ja salasanan. Moderaattorit ja lavalaitteet on hyväksyttävä uudelleen.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Kaikki tarvitsevat uuden linkin ja salasanan. Moderaattorit, lavalaitteet ja etäohjaimet on hyväksyttävä uudelleen.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15846,6 +15846,14 @@ Lopeta heijastaminen ja yritä uudelleen.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Skannaa puhelimen kameralla avataksesi linkin.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Etäohjaus</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Haluaa etäohjauksen&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

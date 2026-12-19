@@ -15728,8 +15728,8 @@ Stop the projection and try again.</source>
         <translation>替换</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>所有人都需要新的链接和密码。管理员和舞台设备需要重新获得批准。</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>所有人都需要新的链接和密码。管理员、舞台设备和远程控制设备需要重新获得批准。</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15798,6 +15798,14 @@ Stop the projection and try again.</source>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>用手机相机扫描即可打开链接。</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>远程控制</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;请求远程控制&lt;/b&gt;：%1</translation>
     </message>
 </context>
 <context>

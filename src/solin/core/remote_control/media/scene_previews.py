@@ -157,6 +157,43 @@ class RemoteScenePreviewHub:
             self._demand_notified = True
             self._demand_changed()
 
+    async def capture(self, scene_ids: tuple[str, ...], timeout: float) -> dict[str, bytes]:
+        """One still JPEG of each scene (those Solin could render within ``timeout``).
+
+        For pages that show a picture now and then instead of a live preview (the hosted
+        meeting's remote page): the scenes are demanded only until their pictures arrive.
+        """
+
+        loop = asyncio.get_running_loop()
+        client = _Client(loop)
+        with self._lock:
+            wanted = tuple(dict.fromkeys(scene_id for scene_id in scene_ids if scene_id in self._authorized))
+            if self._stopped or not self._ready or not wanted:
+                return {}
+            client.scene_ids = wanted
+            self._clients[client] = None
+            self._update_demand()
+        deadline = loop.time() + max(0.0, timeout)
+        try:
+            while True:
+                with self._lock:
+                    frames = {scene_id: self._frames[scene_id] for scene_id in wanted if scene_id in self._frames}
+                    if len(frames) == len(wanted) or client.stopped:
+                        return frames
+                    client.notified = False
+                    client.wake.clear()
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    return frames
+                try:
+                    await asyncio.wait_for(client.wake.wait(), remaining)
+                except TimeoutError:
+                    pass
+        finally:
+            with self._lock:
+                self._clients.pop(client, None)
+                self._update_demand()
+
     async def websocket(
         self,
         request: web.Request,

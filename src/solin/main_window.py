@@ -176,10 +176,19 @@ _STARTUP_SCREEN_SETTLE_MS = 900
 
 log = logging.getLogger(__name__)
 
+
+class _RemoteControlsShutdown:
+    """What the shutdown controller stops as "remote control": every remote and its adapters."""
+
+    def __init__(self, stop: Callable[[], None]) -> None:
+        self.stop = stop
+
+
 if TYPE_CHECKING:
     from .ui.qml.jwpub_selection import JwpubSelectionFactory
     from .bootstrap.application_window import ApplicationWindow
-    from .controllers.remote_control_controller import RemoteControlController
+    from .controllers.remote_backends import RemoteBackends
+    from .controllers.remote_control_controller import RemoteControlController, RemoteControlDependencies
     from .core.ingest.watched_folder import WatchedFolderWatcher
     from .core.ingest.watched_folder_files import WatchedFolderFileStore
     from .core.ingest.watched_folder_playlists import WatchedFolderPlaylistStore
@@ -422,6 +431,9 @@ class MainWindow(QWidget):
         self._remote_services = None
         self._update_check_pending = False
         self._remote_control = None
+        self._remote_dependencies = None
+        self._remote_backends = None
+        self._meeting_remote_control = None
         self._remote_media_thumbnail_extractor = None
         self._media_info_queue_factory = media_info_queue_factory
         self._first_frame_presented = False
@@ -1165,7 +1177,7 @@ class MainWindow(QWidget):
                 projection_session=self.projection_session,
                 timer_output=self.timer_output,
                 services=ShutdownServices(
-                    remote_control=lambda: self._remote_control,
+                    remote_control=lambda: _RemoteControlsShutdown(self._stop_remote_controls),
                     remote_services=lambda: self._remote_services,
                     download_notifications=self._media_download_notifications,
                     playback_notifications=self._media_playback_notifications,
@@ -1365,6 +1377,7 @@ class MainWindow(QWidget):
         if self.scene_runtime.engine_configured:
             self.scene_runtime.start_engine()
         self._ensure_remote_control_started()
+        self._init_meeting_remote_control()
         self._timer_output_startup_timer.start(_STARTUP_SCREEN_SETTLE_MS)
         if self._control_shortcuts is not None:
             self._control_shortcuts.set_suspended(not self.isEnabled())
@@ -1447,11 +1460,13 @@ class MainWindow(QWidget):
         self._remote_control = self._create_remote_control()
         self._remote_control.start()
 
-    def _create_remote_control(self) -> RemoteControlController:
-        from .controllers.remote_control_controller import (
-            RemoteControlController,
-            RemoteControlDependencies,
-        )
+    def _remote_control_dependencies(self) -> RemoteControlDependencies:
+        """What the remote controls' desktop side needs (built once, shared by the local-network
+        remote and the hosted meeting's remote page)."""
+
+        if self._remote_dependencies is not None:
+            return self._remote_dependencies
+        from .controllers.remote_control_controller import RemoteControlDependencies
         from .controllers.remote_media_thumbnail_extractor import (
             RemoteMediaThumbnailExtractor,
         )
@@ -1462,43 +1477,97 @@ class MainWindow(QWidget):
             self,
         )
         self._remote_media_thumbnail_extractor = extractor
+        self._remote_dependencies = RemoteControlDependencies(
+            projection_playback=self._projection_playback,
+            runtime_paths=self.runtime_paths,
+            active_profile_id=self.active_profile.id,
+            active_profile_name=self.active_profile.name,
+            active_profile_locale=lambda: self.lang.current_code,
+            profile_remote_code=self.active_profile.remote_code,
+            ensure_remote_code=self._ensure_remote_code,
+            settings=self._remote_control_settings,
+            media_credentials=self._remote_media_credentials,
+            timer_credentials=self._remote_timer_credentials,
+            playlist_repository=self.playlist_repository,
+            meeting_tree_store=self.meeting_tree_store,
+            watched_folder_settings=self._watched_folder_settings,
+            watched_folder_playlist_store=self._watched_folder_playlist_store,
+            playlist_thumbnail_store=self._playlist_thumbnail_store,
+            meeting_thumbnail_store=self._meeting_thumbnail_store,
+            media_thumbnail_extractor=extractor,
+            projection_session=self.projection_session,
+            media_controller=self.media_ctrl,
+            media_projection=self._media_projection,
+            projection_stop=self._projection_stop,
+            timer_operations=self.timer_operations,
+            timer_feature_flags=DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
+            scenes=RemoteScenesDependencies(self.scene_runtime, self._program_recording),
+        )
+        return self._remote_dependencies
+
+    def _ensure_remote_backends(self) -> RemoteBackends:
+        if self._remote_backends is None:
+            from .controllers.remote_backends import RemoteBackends
+
+            self._remote_backends = RemoteBackends(self._remote_control_dependencies(), self)
+            self._remote_backends.timer.set_hand_alert(self._timer_hand_alert.alert)
+            self._timer_hand_alert.alert_changed.connect(self._remote_backends.timer.set_hand_alert)
+            self.settings_widget.general.watched_folder_changed.connect(
+                self._remote_backends.media.invalidate_catalog
+            )
+            self.lang.language_changed.connect(lambda _code: self._remote_backends_language_changed())
+        return self._remote_backends
+
+    def _remote_backends_language_changed(self) -> None:
+        backends = self._remote_backends
+        if backends is not None and not backends.stopped and self._remote_control is None:
+            # The local-network remote forwards language changes itself while it exists.
+            backends.media.on_language_changed()
+            backends.timer.on_language_changed()
+
+    def _init_meeting_remote_control(self) -> None:
+        """The hosted meeting's remote page (/<code>/r) drives the same adapters as the
+        local-network remote."""
+
+        if self._meeting_remote_control is not None or getattr(self, "_hosted_meeting", None) is None:
+            return
+        from .controllers.meeting_remote_control import MeetingRemoteControl
+
+        self._meeting_remote_control = MeetingRemoteControl(
+            self._ensure_remote_backends(),
+            meeting_week_start=self._meeting_remote_week_start,
+            parent=self,
+        )
+        self._hosted_meeting.set_remote_control(self._meeting_remote_control)
+
+    @staticmethod
+    def _meeting_remote_week_start():
+        from .core.meetings.meeting_weeks import current_monday
+
+        return current_monday()
+
+    def _stop_remote_controls(self) -> None:
+        """Closing: the local-network remote, the meeting's remote page, then their adapters."""
+
+        if self._remote_control is not None:
+            self._remote_control.stop()
+        if self._meeting_remote_control is not None:
+            self._meeting_remote_control.stop()
+        if self._remote_backends is not None:
+            self._remote_backends.stop()
+
+    def _create_remote_control(self) -> RemoteControlController:
+        from dataclasses import replace
+
+        from .controllers.remote_control_controller import RemoteControlController
+
         controller = RemoteControlController(
-            RemoteControlDependencies(
-                projection_playback=self._projection_playback,
-                runtime_paths=self.runtime_paths,
-                active_profile_id=self.active_profile.id,
-                active_profile_name=self.active_profile.name,
-                active_profile_locale=lambda: self.lang.current_code,
-                profile_remote_code=self.active_profile.remote_code,
-                ensure_remote_code=self._ensure_remote_code,
-                settings=self._remote_control_settings,
-                media_credentials=self._remote_media_credentials,
-                timer_credentials=self._remote_timer_credentials,
-                playlist_repository=self.playlist_repository,
-                meeting_tree_store=self.meeting_tree_store,
-                watched_folder_settings=self._watched_folder_settings,
-                watched_folder_playlist_store=self._watched_folder_playlist_store,
-                playlist_thumbnail_store=self._playlist_thumbnail_store,
-                meeting_thumbnail_store=self._meeting_thumbnail_store,
-                media_thumbnail_extractor=extractor,
-                projection_session=self.projection_session,
-                media_controller=self.media_ctrl,
-                media_projection=self._media_projection,
-                projection_stop=self._projection_stop,
-                timer_operations=self.timer_operations,
-                timer_feature_flags=DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
-                scenes=RemoteScenesDependencies(self.scene_runtime, self._program_recording),
-            ),
+            replace(self._remote_control_dependencies(), backends=self._ensure_remote_backends()),
             self,
         )
         remote_settings = self.settings_widget.remote
         remote_settings.remote_media_credentials_changed.connect(controller.media_credentials_changed)
         remote_settings.remote_timer_credentials_changed.connect(controller.timer_credentials_changed)
-        self.settings_widget.general.watched_folder_changed.connect(
-            controller.invalidate_media_catalog
-        )
-        self._timer_hand_alert.alert_changed.connect(controller.set_timer_hand_alert)
-        controller.set_timer_hand_alert(self._timer_hand_alert.alert)
         controller.runtime_status_reported.connect(self._quick_toolbar.set_remote_control_status)
         controller.runtime_status_reported.connect(remote_settings.set_remote_control_runtime_status)
         remote_settings.location_name_changed.connect(controller.on_location_name_changed)
@@ -2022,11 +2091,7 @@ class MainWindow(QWidget):
         ui_preparation = getattr(self, "_ui_preparation", None)
         self._partial_cleanup_method("UI preparation", ui_preparation, "cancel")
         self._partial_cleanup_method("hosted meeting", getattr(self, "_hosted_meeting", None), "shutdown")
-        self._partial_cleanup_method(
-            "remote control",
-            getattr(self, "_remote_control", None),
-            "stop",
-        )
+        self._partial_cleanup_call("remote control", self._stop_remote_controls)
         self._partial_cleanup_method(
             "remote services",
             getattr(self, "_remote_services", None),
