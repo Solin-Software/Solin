@@ -15,6 +15,87 @@ Dialog {
     readonly property int captureSerial: draftState.shortcutCaptureSerial || 0
     onCaptureSerialChanged: if (recording) { recording = false; save.forceActiveFocus(Qt.TabFocusReason) }
     readonly property var choices: controlMode ? (draftState.controlActions || []) : (draftState.shortcutEvents || [])
+    // Automatic actions (not the share hotkey or control shortcuts) can switch a USB relay.
+    readonly property bool actionMode: !controlMode && !draftState.shortcutShareMode
+    readonly property bool relayMode: actionMode && draftState.shortcutKind === "usb_relay"
+
+    component DialogComboBox: ComboBox {
+        id: combo
+        property var selectedValue
+        property string fallbackText: ""
+        property int popupMaxHeight: 196
+        Layout.fillWidth: true
+        implicitHeight: 44
+        textRole: "label"
+        valueRole: "value"
+        displayText: currentIndex >= 0 ? currentText : fallbackText
+        currentIndex: {
+            const choices = model || []
+            for (let i = 0; i < choices.length; ++i)
+                if (choices[i].value === selectedValue) return i
+            return -1
+        }
+        AppPointerCursor {}
+        background: Rectangle {
+            radius: 8
+            color: combo.hovered ? appTheme.hover : appTheme.surfaceChrome
+            border.color: combo.visualFocus ? appTheme.accent : appTheme.border
+            border.width: combo.visualFocus ? 2 : 1
+        }
+        contentItem: Text {
+            leftPadding: 12
+            rightPadding: 34
+            text: combo.displayText
+            color: appTheme.textPrimary
+            font.pixelSize: 15
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+        indicator: Text {
+            x: combo.width - width - 12
+            y: (combo.height - height) / 2
+            text: "⌄"
+            font.pixelSize: 20
+            color: appTheme.textMuted
+        }
+        popup: Popup {
+            y: combo.height + 4
+            width: combo.width
+            padding: 4
+            implicitHeight: Math.min(combo.popupMaxHeight, choiceList.contentHeight + 8)
+            background: Rectangle {
+                radius: 8
+                color: appTheme.surface2
+                border.color: appTheme.border
+            }
+            contentItem: ListView {
+                id: choiceList
+                clip: true
+                model: combo.popup.visible ? combo.delegateModel : null
+                currentIndex: combo.highlightedIndex
+                ScrollBar.vertical: ScrollBar {}
+            }
+        }
+        delegate: ItemDelegate {
+            required property var modelData
+            required property int index
+            width: combo.width - 8
+            implicitHeight: Math.max(44, choiceLabel.implicitHeight + 16)
+            highlighted: combo.highlightedIndex === index
+            AppPointerCursor {}
+            contentItem: Text {
+                id: choiceLabel
+                text: modelData.label
+                color: appTheme.textPrimary
+                font.pixelSize: 15
+                wrapMode: Text.Wrap
+            }
+            background: Rectangle {
+                radius: 6
+                color: parent.highlighted || parent.hovered ? appTheme.hover : "transparent"
+            }
+        }
+    }
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(520, parent ? Math.max(0, parent.width - 24) : 520)
@@ -57,7 +138,7 @@ Dialog {
                 Layout.fillWidth: true
                 text: root.draftState.shortcutShareMode
                     ? qsTranslate("SettingsWidget", "Share Hotkey")
-                    : root.controlMode ? qsTr("Control Shortcut") : qsTr("Automatic Shortcut")
+                    : root.controlMode ? qsTr("Control Shortcut") : qsTr("Automatic Action")
                 font.pixelSize: 21
                 font.weight: Font.DemiBold
                 color: appTheme.textPrimary
@@ -72,6 +153,7 @@ Dialog {
                     : root.controllerAvailable
                     ? qsTr("Choose a Solin action, then press the controller button that runs it. You can also click the field and press a keyboard key.")
                     : root.controlMode ? qsTr("Click the field, then press one shortcut.")
+                        : root.relayMode ? qsTr("Choose an app event and what the USB relay does.")
                         : qsTr("Choose an app event and press the shortcut to send.")
                 font.pixelSize: 13
                 color: appTheme.textMuted
@@ -82,83 +164,15 @@ Dialog {
                 visible: !root.draftState.shortcutShareMode
                 spacing: 6
                 Text { text: root.controlMode ? qsTr("Action") : qsTr("Event"); font.pixelSize: 15; color: appTheme.textPrimary }
-                ComboBox {
+                DialogComboBox {
                     id: events
                     objectName: "settingsShortcutEvent"
-                    Layout.fillWidth: true
-                    implicitHeight: 44
                     model: root.choices
-                    textRole: "label"
-                    valueRole: "value"
-                    displayText: currentIndex >= 0 ? currentText : root.draftState.shortcutEventLabel || ""
-                    currentIndex: {
-                        const choices = root.choices
-                        for (let i = 0; i < choices.length; ++i)
-                            if (choices[i].value === root.draftState.shortcutEvent) return i
-                        return -1
-                    }
+                    selectedValue: root.draftState.shortcutEvent
+                    fallbackText: root.draftState.shortcutEventLabel || ""
+                    popupMaxHeight: root.controlMode ? 320 : 196
                     Accessible.name: root.controlMode ? qsTr("Action") : qsTr("Event")
-                    AppPointerCursor {}
                     onActivated: root.domain.setValue("shortcutEvent", currentValue)
-                    background: Rectangle {
-                        radius: 8
-                        color: events.hovered ? appTheme.hover : appTheme.surfaceChrome
-                        border.color: events.visualFocus ? appTheme.accent : appTheme.border
-                        border.width: events.visualFocus ? 2 : 1
-                    }
-                    contentItem: Text {
-                        leftPadding: 12
-                        rightPadding: 34
-                        text: events.displayText
-                        color: appTheme.textPrimary
-                        font.pixelSize: 15
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                    }
-                    indicator: Text {
-                        x: events.width - width - 12
-                        y: (events.height - height) / 2
-                        text: "⌄"
-                        font.pixelSize: 20
-                        color: appTheme.textMuted
-                    }
-                    popup: Popup {
-                        y: events.height + 4
-                        width: events.width
-                        padding: 4
-                        implicitHeight: Math.min(root.controlMode ? 320 : 196, eventList.contentHeight + 8)
-                        background: Rectangle {
-                            radius: 8
-                            color: appTheme.surface2
-                            border.color: appTheme.border
-                        }
-                        contentItem: ListView {
-                            id: eventList
-                            clip: true
-                            model: events.popup.visible ? events.delegateModel : null
-                            currentIndex: events.highlightedIndex
-                            ScrollBar.vertical: ScrollBar {}
-                        }
-                    }
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        required property int index
-                        width: events.width - 8
-                        implicitHeight: Math.max(44, eventLabel.implicitHeight + 16)
-                        highlighted: events.highlightedIndex === index
-                        AppPointerCursor {}
-                        contentItem: Text {
-                            id: eventLabel
-                            text: modelData.label
-                            color: appTheme.textPrimary
-                            font.pixelSize: 15
-                            wrapMode: Text.Wrap
-                        }
-                        background: Rectangle {
-                            radius: 6
-                            color: parent.highlighted || parent.hovered ? appTheme.hover : "transparent"
-                        }
-                    }
                 }
                 Text {
                     objectName: "settingsShortcutUnavailable"
@@ -174,6 +188,80 @@ Dialog {
             }
             ColumnLayout {
                 Layout.fillWidth: true
+                visible: root.actionMode
+                spacing: 6
+                Text { text: qsTr("Action"); font.pixelSize: 15; color: appTheme.textPrimary }
+                DialogComboBox {
+                    id: kinds
+                    objectName: "settingsActionKind"
+                    model: root.draftState.actionKinds || []
+                    selectedValue: root.draftState.shortcutKind
+                    Accessible.name: qsTr("Action")
+                    onActivated: root.domain.setValue("shortcutKind", currentValue)
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.relayMode
+                spacing: 6
+                Text { text: qsTr("Relay"); font.pixelSize: 15; color: appTheme.textPrimary }
+                DialogComboBox {
+                    objectName: "settingsRelayState"
+                    model: root.draftState.relayStates || []
+                    selectedValue: !!root.draftState.shortcutRelayOn
+                    Accessible.name: qsTr("Relay")
+                    onActivated: root.domain.setValue("shortcutRelayOn", currentValue)
+                }
+                Text { text: qsTr("Port"); font.pixelSize: 15; color: appTheme.textPrimary; topPadding: 6 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    DialogComboBox {
+                        objectName: "settingsRelayPort"
+                        model: root.draftState.relayPorts || []
+                        selectedValue: root.draftState.shortcutRelayPort || ""
+                        Accessible.name: qsTr("Port")
+                        onActivated: root.domain.setValue("shortcutRelayPort", currentValue)
+                    }
+                    SettingsButton {
+                        objectName: "settingsRelayRefresh"
+                        text: qsTr("Refresh")
+                        onClicked: root.domain.invoke("refreshRelayPorts")
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Connect the light to the relay's NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.")
+                        + "\n\n" + qsTr("The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.")
+                    color: appTheme.textMuted
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    SettingsButton {
+                        objectName: "settingsRelayTest"
+                        text: qsTr("Test")
+                        enabled: root.draftState.relayTestKind !== "busy"
+                        onClicked: root.domain.invoke("testRelay")
+                    }
+                    Text {
+                        objectName: "settingsRelayTestStatus"
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: String(root.draftState.relayTestStatus || "")
+                        color: root.draftState.relayTestKind === "error" ? appTheme.dangerText
+                            : root.draftState.relayTestKind === "ok" ? appTheme.successText : appTheme.textMuted
+                        font.pixelSize: 13
+                        wrapMode: Text.Wrap
+                        Accessible.name: text
+                    }
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: !root.relayMode
                 spacing: 6
                 Text { text: qsTr("Shortcut"); font.pixelSize: 15; color: appTheme.textPrimary }
                 SettingsButton {
@@ -292,7 +380,7 @@ Dialog {
                     Layout.fillWidth: root.width < 380
                     text: qsTr("Save")
                     primary: true
-                    enabled: !root.recording && !!root.draftState.shortcutSequence
+                    enabled: !root.recording && (root.relayMode || !!root.draftState.shortcutSequence)
                     onClicked: root.domain.invoke("saveShortcut")
                 }
             }

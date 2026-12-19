@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Bonyeza kitufe cha kidhibiti</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Kitendo cha Kiotomatiki</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Chagua tukio la programu na kile ambacho relei ya USB itafanya.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relei</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Mlango</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Onyesha upya</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Unganisha taa kwenye kiunganishi cha NC (kwa kawaida kimefungwa) cha relei, ili ibaki ikiwaka kompyuta au Solin ikisimama. Kwa muunganisho huo, kuwasha relei huzima taa.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Vitendo vya “Media inaisha” na “Video inaisha” pia hufanyika Solin inapoanza na kabla haijafungwa.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Jaribu</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -1218,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Mwisho wa mkutano</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video inaanza</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video inaisha</translation>
     </message>
 </context>
 <context>
@@ -10004,6 +10044,94 @@ Ongeza maudhui, kamera, au mandhari nyingine.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Huondoa katika sauti inayotumwa kwa wahudhuriaji sauti za wanaotoa maelezo na wenye sehemu zinazonaswa na maikrofoni za ukumbi, ili wasijisikie wakichelewa. Ikizimwa, wanaotoa maelezo hawasikii mkutano wanapozungumza.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Hakuna vitendo vilivyosanidiwa.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Vitendo vya Kiotomatiki</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Hutuma njia za mkato za kibodi au hubadilisha relei ya USB matukio yaliyochaguliwa ya programu yanapotokea.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Ongeza kitendo</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Njia ya mkato ya kibodi</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>Relei ya USB (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Washa relei</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Zima relei</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>Relei ya USB imewashwa</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>Relei ya USB imezimwa</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Kiotomatiki (LCUS-1 iliyounganishwa)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (haijaunganishwa)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Inatuma…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Amri imetumwa kwa relei.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Relei haikujibu.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Hakuna relei ya LCUS-1 iliyopatikana. Iunganishe, au chagua mlango wake.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Relei zaidi ya moja za LCUS-1 zimeunganishwa. Chagua mlango wa kutumia.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} haijaunganishwa.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin hairuhusiwi kufungua {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Imeshindwa kufungua {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Imeshindwa kutuma amri kwa {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Ongeza mtumiaji kwenye kikundi cha dialout, kisha ingia tena.</translation>
     </message>
 </context>
 <context>

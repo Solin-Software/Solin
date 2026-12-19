@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>컨트롤러 버튼을 누르십시오</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>자동 동작</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>앱 이벤트와 USB 릴레이가 할 동작을 선택하십시오.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>릴레이</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>포트</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>새로 고침</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>조명을 릴레이의 NC(평상시 닫힘) 접점에 연결하면 컴퓨터나 Solin이 멈춰도 조명이 켜진 상태로 유지됩니다. 이렇게 연결하면 릴레이를 켤 때 조명이 꺼집니다.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>“미디어 종료” 및 “비디오 종료” 동작은 Solin이 시작될 때와 닫히기 전에도 실행됩니다.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>테스트</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -1218,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: 집회 종료</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>비디오 시작</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>비디오 종료</translation>
     </message>
 </context>
 <context>
@@ -9969,6 +10009,94 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>회관 마이크에 잡힌 해설자와 배정받은 사람의 목소리를 참석자에게 보내는 소리에서 제거하여 자신의 목소리가 늦게 들리지 않게 합니다. 끄면 해설자는 말하는 동안 집회 소리를 듣지 못합니다.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>설정된 동작이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>자동 동작</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>선택한 앱 이벤트가 발생하면 키보드 단축키를 전송하거나 USB 릴레이를 전환합니다.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>동작 추가</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>키보드 단축키</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB 릴레이(LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>릴레이 켜기</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>릴레이 끄기</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB 릴레이 켜기</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB 릴레이 끄기</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>자동(연결된 LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port}(연결되지 않음)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>전송 중…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>릴레이에 명령을 보냈습니다.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>릴레이가 응답하지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>LCUS-1 릴레이를 찾을 수 없습니다. 연결하거나 포트를 선택하십시오.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>LCUS-1 릴레이가 둘 이상 연결되어 있습니다. 사용할 포트를 선택하십시오.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port}이(가) 연결되어 있지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin에 {port}을(를) 열 수 있는 권한이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>{port}을(를) 열 수 없습니다: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>{port}(으)로 명령을 보낼 수 없습니다: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>사용자를 dialout 그룹에 추가한 다음 다시 로그인하십시오.</translation>
     </message>
 </context>
 <context>

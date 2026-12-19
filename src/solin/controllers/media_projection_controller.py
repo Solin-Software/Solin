@@ -303,6 +303,7 @@ class MediaProjectionController:
             title,
             visual=not is_audio,
             auto_keys_media=not is_audio,
+            auto_keys_video=not is_audio,
         )
         return True
 

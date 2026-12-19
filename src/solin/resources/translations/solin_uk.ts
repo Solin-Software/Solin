@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Натисніть кнопку геймпада</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Автоматична дія</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Виберіть подію програми та те, що має зробити USB-реле.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Реле</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Порт</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Оновити</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Підключіть світло до NC-контакту (нормально замкненого) реле, щоб воно залишалося увімкненим, якщо комп’ютер або Solin зупиниться. За такого підключення увімкнення реле вимикає світло.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Дії для подій «Медіа закінчується» і «Відео закінчується» також виконуються під час запуску Solin і перед його закриттям.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Перевірити</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -1218,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Кінець зібрання</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Відео починається</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Відео закінчується</translation>
     </message>
 </context>
 <context>
@@ -10039,6 +10079,94 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Прибирає зі звуку для присутніх голоси тих, хто коментує, і учасників програми, які вловлюють мікрофони залу, щоб вони не чули себе із затримкою. Якщо вимкнено, ті, хто коментує, не чують зібрання, поки говорять.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Дії не налаштовані.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Автоматичні дії</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Надсилає клавіатурні скорочення або перемикає USB-реле, коли відбуваються вибрані події програми.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Додати дію</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Клавіатурне скорочення</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB-реле (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Увімкнути реле</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Вимкнути реле</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB-реле увімкнено</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB-реле вимкнено</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Автоматично (підключене LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (не підключено)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Надсилання…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Команду надіслано на реле.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Реле не відповіло.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Реле LCUS-1 не знайдено. Підключіть його або виберіть його порт.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Підключено кілька реле LCUS-1. Виберіть порт, який слід використовувати.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} не підключено.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin не має дозволу відкрити {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Не вдалося відкрити {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Не вдалося надіслати команду на {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Додайте користувача до групи dialout, а потім увійдіть знову.</translation>
     </message>
 </context>
 <context>

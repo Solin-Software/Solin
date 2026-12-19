@@ -1,4 +1,4 @@
-"""Automatic keyboard shortcut dispatch for supported application events."""
+"""Automatic action dispatch (keyboard shortcuts, USB relays) for app events."""
 
 from __future__ import annotations
 
@@ -19,10 +19,16 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QKeySequence
 
 from .auto_key_actions import (
+    EVENT_MEDIA_ENDED,
+    EVENT_MEDIA_STARTED,
+    EVENT_VIDEO_ENDED,
+    EVENT_VIDEO_STARTED,
+    IDLE_EVENTS,
     AutoKeyAction,
     available_auto_key_events,
     first_shortcut_chord,
 )
+from .usb_relay import UsbRelayController
 from .control_shortcuts import gamepad_button_trigger, parse_gamepad_trigger
 
 log = logging.getLogger(__name__)
@@ -63,27 +69,93 @@ class AutoKeySettingsSource(Protocol):
     def actions(self) -> list[AutoKeyAction]: ...
 
 
-class AutoKeyDispatcher(QObject):
-    """Loads configured actions and sends their key sequences in order."""
+# Moving between media items can briefly report "media ended" or "video
+# ended". Waiting this long before applying their relay actions keeps a light
+# from flashing.
+RELAY_IDLE_DELAY_MS = 1500
+_SHUTDOWN_RELAY_WAIT_MS = 1500
+# A start cancels the waiting relay actions of the end it follows.
+_CANCELLED_BY = {EVENT_MEDIA_STARTED: EVENT_MEDIA_ENDED, EVENT_VIDEO_STARTED: EVENT_VIDEO_ENDED}
 
-    def __init__(self, settings: AutoKeySettingsSource, parent=None):
+
+class AutoKeyDispatcher(QObject):
+    """Runs the configured actions of each event: shortcuts in order, relays at once."""
+
+    def __init__(
+        self, settings: AutoKeySettingsSource, parent=None,
+        *, relay: UsbRelayController | None = None,
+    ):
         super().__init__(parent)
         self._settings = settings
+        self._relay = relay if relay is not None else UsbRelayController(self)
+        # Relay actions of end events, waiting out RELAY_IDLE_DELAY_MS in order.
+        self._pending_relays: list[AutoKeyAction] = []
+        self._closed = False
+        self._idle_timer = QTimer(self)
+        self._idle_timer.setSingleShot(True)
+        self._idle_timer.setInterval(RELAY_IDLE_DELAY_MS)
+        self._idle_timer.timeout.connect(self._apply_pending_relays)
+
+    @property
+    def relay(self) -> UsbRelayController:
+        return self._relay
 
     def dispatch(self, event: str) -> None:
-        if event not in available_auto_key_events(sys.platform):
+        if self._closed or event not in available_auto_key_events(sys.platform):
             return
         if not self._settings.is_enabled():
             return
-        actions = [
-            action for action in self._settings.actions()
-            if action.enabled and action.event == event
-        ]
-        for index, action in enumerate(actions):
+        actions = self._actions_for(event)
+        relays = [action for action in actions if action.is_relay]
+        if event in IDLE_EVENTS:
+            # "Video ended" and "media ended" can arrive together: keep both.
+            if relays:
+                self._pending_relays += relays
+                self._idle_timer.start()
+        elif self._pending_relays or relays:
+            # A start cancels the end it follows, so the light does not flash;
+            # other waiting changes apply now, before this event's own.
+            cancelled = _CANCELLED_BY.get(event)
+            self._idle_timer.stop()
+            waiting, self._pending_relays = self._pending_relays, []
+            self._switch_relays([action for action in waiting if action.event != cancelled])
+            self._switch_relays(relays)
+        shortcuts = [action for action in actions if not action.is_relay]
+        for index, action in enumerate(shortcuts):
             QTimer.singleShot(
                 index * 160,
                 lambda sequence=action.sequence: self._send(sequence),
             )
+
+    def restore_idle_state(self) -> None:
+        """Apply the "media ended" and "video ended" relay actions: nothing is shown."""
+        self._idle_timer.stop()
+        self._pending_relays = []
+        if not self._closed and self._settings.is_enabled():
+            self._switch_relays([action for event in IDLE_EVENTS
+                                 for action in self._actions_for(event) if action.is_relay])
+
+    def shutdown(self) -> None:
+        """Leave relays in their idle state, then stop the relay thread."""
+        if self._closed:
+            return
+        self.restore_idle_state()
+        self._closed = True
+        self._relay.shutdown(_SHUTDOWN_RELAY_WAIT_MS)
+
+    def _actions_for(self, event: str) -> list[AutoKeyAction]:
+        return [
+            action for action in self._settings.actions()
+            if action.enabled and action.event == event
+        ]
+
+    def _apply_pending_relays(self) -> None:
+        relays, self._pending_relays = self._pending_relays, []
+        self._switch_relays(relays)
+
+    def _switch_relays(self, relays: list[AutoKeyAction]) -> None:
+        for action in relays:
+            self._relay.set_state(action.relay_port, action.relay_on)
 
     def _send(self, sequence: str) -> None:
         try:

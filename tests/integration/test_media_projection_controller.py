@@ -699,7 +699,7 @@ def test_project_video_classifies_audio_and_updates_status():
         "origin": None,
     }
     assert window._projection_integrations.statuses == [
-        ((True, "Song"), {"visual": False, "auto_keys_media": False})
+        ((True, "Song"), {"visual": False, "auto_keys_media": False, "auto_keys_video": False})
     ]
 
 
