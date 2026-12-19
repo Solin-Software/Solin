@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, Signal, qInstallMessageHandler
+from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, QTimer, Signal, qInstallMessageHandler
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
+from solin.core.foundation.qr_codes import generate_qr_png
 from solin.styles.theme import PALETTE
+from solin.ui.qml import meeting_console_bridge
 from solin.widgets.meeting_console_window import MeetingConsoleWindow
 
 
@@ -406,8 +408,28 @@ def _find_all(item: QQuickItem, name: str) -> list[QQuickItem]:
     return found
 
 
-def test_links_show_a_qr_code_for_phones():
+class _MainThreadQrSession(QObject):
+    """Makes the QR code on the UI thread, like the other QML tests: no worker thread to outlive the view."""
+
+    ready = Signal(bytes)
+    failed = Signal()
+
+    def start(self, value: str) -> bool:
+        QTimer.singleShot(0, lambda: self.ready.emit(generate_qr_png(value)))
+        return True
+
+    def cancel(self) -> None:
+        pass
+
+
+class _MainThreadQrFactory:
+    def create(self, *, parent=None) -> _MainThreadQrSession:
+        return _MainThreadQrSession(parent)
+
+
+def test_links_show_a_qr_code_for_phones(monkeypatch):
     """Each link (not the password) has a QR button; it opens a dialog with the link's QR code."""
+    monkeypatch.setattr(meeting_console_bridge, "QrGenerationSessionFactory", _MainThreadQrFactory)
     problems: list[str] = []
 
     def handler(kind, _context, message):
