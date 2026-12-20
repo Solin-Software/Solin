@@ -5,6 +5,9 @@ from __future__ import annotations
 import collections
 import faulthandler
 import os
+import subprocess
+import sys
+import sysconfig
 import threading
 import time
 
@@ -470,7 +473,7 @@ class _HangWatch:
         self._done = threading.Event()
         self._started = time.monotonic()
         threading.Thread(target=self._watch, args=(seconds,), daemon=True).start()
-        faulthandler.dump_traceback_later(seconds + 60, exit=True, file=self._stderr)
+        faulthandler.dump_traceback_later(seconds + 400, exit=True, file=self._stderr)
 
     def _watch(self, seconds: float) -> None:
         if self._done.wait(seconds):
@@ -486,7 +489,24 @@ class _HangWatch:
         lines += [f"  {count:8}  {kind}  ->  {receiver}" for (kind, receiver), count in total.most_common(15)]
         os.write(self._stderr, ("\n".join(lines) + "\n\n").encode("utf-8", "replace"))
         faulthandler.dump_traceback(file=self._stderr, all_threads=True)
+        self._dump_native_stacks()
         os._exit(1)
+
+    def _dump_native_stacks(self) -> None:
+        """The C++ frames (Qt's) under each thread, with py-spy, installed only when stuck."""
+        def say(text: str) -> None:
+            os.write(self._stderr, f"\n{text}\n".encode("utf-8", "replace"))
+
+        try:
+            say("Installing py-spy for the native stacks...")
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "py-spy"],
+                           stdout=self._stderr, stderr=self._stderr, timeout=180, check=False)
+            program = os.path.join(sysconfig.get_path("scripts"), "py-spy.exe" if os.name == "nt" else "py-spy")
+            command = [program, "dump", "--native", "--pid", str(os.getpid())]
+            say("Native stacks: " + " ".join(command))
+            subprocess.run(command, stdout=self._stderr, stderr=self._stderr, timeout=180, check=False)
+        except Exception as error:  # noqa: BLE001 - diagnostic only
+            say(f"No native stacks: {error!r}")
 
     def stop(self) -> None:
         self._done.set()
