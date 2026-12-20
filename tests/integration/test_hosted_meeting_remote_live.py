@@ -302,7 +302,7 @@ def _playlist() -> dict:
 
 @pytest.mark.integration
 @pytest.mark.skipif(CHROMIUM is None, reason="Chromium not available")
-def test_the_remote_page_in_a_real_browser(meeting, chromium):
+def test_the_remote_page_in_a_real_browser(meeting, chromium):  # noqa: F811 (the imported fixture)
     """A phone's browser keeps its own key for /r: approved once, back after a reload without
     the password; a tap on Play reaches Solin as the LAN remote's play command."""
 
