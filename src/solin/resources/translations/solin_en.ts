@@ -1154,6 +1154,38 @@
         <source>Press a controller button</source>
         <translation>Press a controller button</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Automatic Action</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Choose an app event and what the USB relay does.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relay</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Test</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -1191,6 +1223,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: End of meeting</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video starts</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video ends</translation>
     </message>
 </context>
 <context>
@@ -8707,6 +8747,94 @@ Add content, a camera, or another scene.</source>
     <message>
         <source>Could not save changes. Try again.</source>
         <translation>Could not save changes. Try again.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>No actions configured.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Automatic Actions</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Add action</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Keyboard shortcut</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB relay (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Turn the relay on</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Turn the relay off</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB relay on</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB relay off</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Automatic (the connected LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (not connected)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Sending…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Command sent to the relay.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>The relay did not respond.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>No LCUS-1 relay was found. Connect it, or choose its port.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>More than one LCUS-1 relay is connected. Choose the port to use.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} is not connected.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin is not allowed to open {port}.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>Could not open {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Could not send the command to {port}: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Add your user to the dialout group, then sign in again.</translation>
     </message>
 </context>
 <context>

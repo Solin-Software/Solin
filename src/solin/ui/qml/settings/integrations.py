@@ -11,7 +11,10 @@ from PySide6.QtGui import QDesktopServices, QKeySequence
 
 from solin.core.foundation.constants import MEMORIZE_PRE_MEDIA_SCENE
 from solin.core.integrations.automation.auto_key_actions import (
+    AUTO_ACTION_KINDS,
     AUTO_KEY_EVENTS,
+    KIND_SHORTCUT,
+    KIND_USB_RELAY,
     AutoKeyAction,
     available_auto_key_events,
 )
@@ -33,6 +36,13 @@ from solin.core.integrations.automation.shortcuts import (
     canonical_keyboard_shortcut,
     windows_hotkey_for_sequence,
 )
+from solin.core.integrations.automation.usb_relay import (
+    RelayError,
+    RelayErrorKind,
+    RelayPortInfo,
+    UsbRelayController,
+    list_relay_ports,
+)
 from solin.ui.auto_key_labels import auto_key_event_label
 from solin.ui.control_shortcut_labels import (
     control_action_label,
@@ -47,6 +57,31 @@ from .domain import SettingsDomain
 
 def _options(values: list[str]) -> list[dict[str, str]]:
     return [{"value": value, "label": value} for value in dict.fromkeys(values) if value]
+
+
+def relay_error_text(error: object) -> str:
+    """Explain a relay failure in the operator's language."""
+    if not isinstance(error, RelayError):
+        return QCoreApplication.translate("SettingsWidget", "The relay did not respond.")
+    texts = {
+        RelayErrorKind.NOT_FOUND: QCoreApplication.translate(
+            "SettingsWidget", "No LCUS-1 relay was found. Connect it, or choose its port."),
+        RelayErrorKind.SEVERAL_FOUND: QCoreApplication.translate(
+            "SettingsWidget", "More than one LCUS-1 relay is connected. Choose the port to use."),
+        RelayErrorKind.PORT_MISSING: QCoreApplication.translate(
+            "SettingsWidget", "{port} is not connected."),
+        RelayErrorKind.PERMISSION: QCoreApplication.translate(
+            "SettingsWidget", "Solin is not allowed to open {port}."),
+        RelayErrorKind.OPEN_FAILED: QCoreApplication.translate(
+            "SettingsWidget", "Could not open {port}: {detail}"),
+        RelayErrorKind.WRITE_FAILED: QCoreApplication.translate(
+            "SettingsWidget", "Could not send the command to {port}: {detail}"),
+    }
+    text = texts[error.kind].format(port=error.port, detail=error.detail)
+    if error.kind is RelayErrorKind.PERMISSION and sys.platform.startswith("linux"):
+        text += " " + QCoreApplication.translate(
+            "SettingsWidget", "Add your user to the dialout group, then sign in again.")
+    return text
 
 
 class IntegrationSettings(SettingsDomain):
@@ -69,6 +104,8 @@ class IntegrationSettings(SettingsDomain):
         auto_share_accessibility_trusted: Callable[[], bool],
         target_picker_factory: Callable[..., Any],
         control_shortcut_settings: ControlShortcutSettingsStore | None = None,
+        relay_controller: UsbRelayController | None = None,
+        relay_port_lister: Callable[[], list[RelayPortInfo]] = list_relay_ports,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -81,6 +118,9 @@ class IntegrationSettings(SettingsDomain):
         self._accessibility_trusted = auto_share_accessibility_trusted
         self._target_picker_factory = target_picker_factory
         self._control_settings = control_shortcut_settings
+        self._relay = relay_controller
+        self._relay_port_lister = relay_port_lister
+        self._relay_test_id = 0
         self._control_collection_id = ""
         self._control_scenes: dict[str, str] = {}
         self._control_status: dict[str, str] = {}
@@ -125,7 +165,8 @@ class IntegrationSettings(SettingsDomain):
             shortcutControlMode=False, shortcutSequenceLabel="", shortcutCaptureSerial=0,
             shortcutEditorOpen=False, shortcutShareMode=False, shortcutId="",
             shortcutEvent=AUTO_KEY_EVENTS[0], shortcutSequence="", shortcutEnabled=True,
-            shortcutError="",
+            shortcutError="", shortcutKind=KIND_SHORTCUT, shortcutRelayOn=True,
+            shortcutRelayPort="", relayPorts=[], relayTestStatus="", relayTestKind="",
         )
         if self._obs is not None:
             self._connect(self._obs.state_changed, self._on_obs_state)
@@ -135,6 +176,8 @@ class IntegrationSettings(SettingsDomain):
         if self._ndi is not None:
             self._connect(self._ndi.sources_ready, self._on_ndi_sources)
             self._connect(self._ndi.error, self._on_ndi_error)
+        if self._relay is not None:
+            self._connect(self._relay.finished, self._on_relay_finished)
         self.refresh_language()
 
     def _connect(self, signal: Any, callback: Callable) -> None:
@@ -156,6 +199,18 @@ class IntegrationSettings(SettingsDomain):
             if key == "obsPassword":
                 self._password_edited = True
             self._obs_save_timer.start()
+            return
+        if key in {"shortcutKind", "shortcutRelayOn", "shortcutRelayPort"}:
+            if not self._state["shortcutEditorOpen"] or self._state["shortcutControlMode"]:
+                return
+            if key == "shortcutKind" and value not in AUTO_ACTION_KINDS:
+                return
+            if key == "shortcutRelayPort" and value not in {
+                item["value"] for item in self._state["relayPorts"]
+            }:
+                return
+            update = {key: bool(value) if key == "shortcutRelayOn" else str(value)}
+            self.publish(**update, shortcutError="", relayTestStatus="", relayTestKind="")
             return
         if key in {"shortcutEvent", "shortcutSequence", "shortcutEnabled"}:
             if not self._state["shortcutEditorOpen"]:
@@ -218,6 +273,8 @@ class IntegrationSettings(SettingsDomain):
             "editShareHotkey": lambda: self._open_shortcut(share=True),
             "saveShortcut": self._save_shortcut,
             "cancelShortcut": self._cancel_shortcut,
+            "testRelay": self._test_relay,
+            "refreshRelayPorts": self._refresh_relay_ports,
         }
         try:
             if action.startswith("editControlShortcut:"):
@@ -413,9 +470,16 @@ class IntegrationSettings(SettingsDomain):
             shortcutSequenceLabel=(self._auto_share_settings.hotkey() if share
                                    else action.sequence if action else ""),
             shortcutEnabled=action.enabled if action else True, shortcutError="",
+            shortcutKind=action.kind if action else KIND_SHORTCUT,
+            shortcutRelayOn=action.relay_on if action and action.is_relay else True,
+            shortcutRelayPort=action.relay_port if action else "",
+            relayTestStatus="", relayTestKind="",
         )
+        if not share:
+            self._refresh_relay_ports()
 
     def _cancel_shortcut(self) -> None:
+        self._relay_test_id = 0  # a late test result must not reach the next editor
         control_mode = self._state["shortcutControlMode"]
         self.publish(shortcutEditorOpen=False, shortcutControlMode=False, shortcutId="",
                      shortcutSequence="", shortcutSequenceLabel="", shortcutError="")
@@ -507,8 +571,10 @@ class IntegrationSettings(SettingsDomain):
     def _save_shortcut(self) -> None:
         if not self._state["shortcutEditorOpen"]:
             return
-        sequence = self._editor_sequence(self._state["shortcutSequence"])
-        if not sequence:
+        relay = (not self._state["shortcutControlMode"] and not self._state["shortcutShareMode"]
+                 and self._state["shortcutKind"] == KIND_USB_RELAY)
+        sequence = "" if relay else self._editor_sequence(self._state["shortcutSequence"])
+        if not sequence and not relay:
             self.publish(shortcutError=QCoreApplication.translate(
                 "SettingsWidget", "Press a shortcut before saving."
             ))
@@ -534,9 +600,13 @@ class IntegrationSettings(SettingsDomain):
                     existing is None or existing.event != event
                 ):
                     return
-                action = AutoKeyAction(action_id or uuid.uuid4().hex,
-                                       event, sequence,
-                                       self._state["shortcutEnabled"])
+                action = AutoKeyAction(
+                    action_id or uuid.uuid4().hex, event, sequence,
+                    self._state["shortcutEnabled"],
+                    kind=KIND_USB_RELAY if relay else KIND_SHORTCUT,
+                    relay_on=relay and bool(self._state["shortcutRelayOn"]),
+                    relay_port=str(self._state["shortcutRelayPort"]) if relay else "",
+                )
                 updated = [action if item.id == action_id else item for item in actions]
                 if not action_id:
                     updated.append(action)
@@ -656,8 +726,21 @@ class IntegrationSettings(SettingsDomain):
         self.publish(
             shortcuts=[
                 dict(item.to_dict(), eventLabel=auto_key_event_label(item.event),
+                     actionLabel=self._action_label(item),
                      available=item.event in available)
                 for item in self._auto_key_settings.actions()
+            ],
+            actionKinds=[
+                {"value": KIND_SHORTCUT, "label": QCoreApplication.translate(
+                    "SettingsWidget", "Keyboard shortcut")},
+                {"value": KIND_USB_RELAY, "label": QCoreApplication.translate(
+                    "SettingsWidget", "USB relay (LCUS-1)")},
+            ],
+            relayStates=[
+                {"value": True, "label": QCoreApplication.translate(
+                    "SettingsWidget", "Turn the relay on")},
+                {"value": False, "label": QCoreApplication.translate(
+                    "SettingsWidget", "Turn the relay off")},
             ],
             shortcutEvents=[{"value": event, "label": auto_key_event_label(event)}
                             for event in available],
@@ -666,6 +749,59 @@ class IntegrationSettings(SettingsDomain):
             ),
             shortcutEventLabel=auto_key_event_label(self._state["shortcutEvent"]),
         )
+
+    @staticmethod
+    def _action_label(action: AutoKeyAction) -> str:
+        if not action.is_relay:
+            return action.sequence
+        label = (QCoreApplication.translate("SettingsWidget", "USB relay on")
+                 if action.relay_on else
+                 QCoreApplication.translate("SettingsWidget", "USB relay off"))
+        return f"{label} ({action.relay_port})" if action.relay_port else label
+
+    def _refresh_relay_ports(self) -> None:
+        if not self._state["shortcutEditorOpen"]:
+            return
+        try:
+            ports = self._relay_port_lister()
+        except (OSError, RuntimeError):
+            ports = []
+        options = [{"value": "", "label": QCoreApplication.translate(
+            "SettingsWidget", "Automatic (the connected LCUS-1)")}]
+        for port in ports:
+            details = port.description or ""
+            if port.is_lcus:
+                details = "LCUS-1" if not details else f"LCUS-1 · {details}"
+            options.append({"value": port.name,
+                            "label": f"{port.name} · {details}" if details else port.name})
+        saved = self._state["shortcutRelayPort"]
+        if saved and all(item["value"] != saved for item in options):
+            options.append({"value": saved, "label": QCoreApplication.translate(
+                "SettingsWidget", "{port} (not connected)").format(port=saved)})
+        self.publish(relayPorts=options)
+
+    def _test_relay(self) -> None:
+        if not self._state["shortcutEditorOpen"] or self._state["shortcutKind"] != KIND_USB_RELAY:
+            return
+        if self._relay is None:
+            self._relay = UsbRelayController(self)
+            self._connect(self._relay.finished, self._on_relay_finished)
+        self._relay_test_id = self._relay.set_state(
+            str(self._state["shortcutRelayPort"]), bool(self._state["shortcutRelayOn"]),
+        )
+        self.publish(relayTestKind="busy", relayTestStatus=QCoreApplication.translate(
+            "SettingsWidget", "Sending…"))
+
+    def _on_relay_finished(self, request_id: int, error: object) -> None:
+        if self._closed or request_id != self._relay_test_id:
+            return
+        self._relay_test_id = 0
+        if error is None:
+            self.publish(relayTestKind="ok", relayTestStatus=QCoreApplication.translate(
+                "SettingsWidget", "Command sent to the relay."))
+        else:
+            self.publish(relayTestKind="error", relayTestStatus=relay_error_text(error))
+        self._refresh_relay_ports()
 
     def _configure_share_target(self) -> None:
         if self._overlay is not None:
@@ -750,3 +886,5 @@ class IntegrationSettings(SettingsDomain):
             self._overlay = None
         self._cancel_shortcut()
         self.publish(obsPassword="")
+        if self._relay is not None and self._relay.parent() is self:
+            self._relay.shutdown()

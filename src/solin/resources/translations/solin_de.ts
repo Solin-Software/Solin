@@ -1181,6 +1181,38 @@
         <source>Press a controller button</source>
         <translation>Drücken Sie eine Controller-Taste</translation>
     </message>
+    <message>
+        <source>Automatic Action</source>
+        <translation>Automatische Aktion</translation>
+    </message>
+    <message>
+        <source>Choose an app event and what the USB relay does.</source>
+        <translation>Wählen Sie ein App-Ereignis und was das USB-Relais tun soll.</translation>
+    </message>
+    <message>
+        <source>Relay</source>
+        <translation>Relais</translation>
+    </message>
+    <message>
+        <source>Port</source>
+        <translation>Anschluss</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Aktualisieren</translation>
+    </message>
+    <message>
+        <source>Connect the light to the relay&apos;s NC (normally closed) contact, so it stays on if the computer or Solin stops. With that wiring, turning the relay on turns the light off.</source>
+        <translation>Schließen Sie das Licht an den NC-Kontakt (Öffner) des Relais an, damit es eingeschaltet bleibt, wenn der Computer oder Solin ausfällt. Bei dieser Verdrahtung schaltet das Einschalten des Relais das Licht aus.</translation>
+    </message>
+    <message>
+        <source>The actions for “Media ends” and “Video ends” also run when Solin starts and before it closes.</source>
+        <translation>Die Aktionen für „Medien enden“ und „Video endet“ werden auch beim Start von Solin und vor dem Beenden ausgeführt.</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Testen</translation>
+    </message>
 </context>
 <context>
     <name>AutoKeyEvents</name>
@@ -1218,6 +1250,14 @@
         <location filename="../../ui/auto_key_labels.py"/>
         <source>Zoom: end of meeting</source>
         <translation>Zoom: Ende der Zusammenkunft</translation>
+    </message>
+    <message>
+        <source>Video starts</source>
+        <translation>Video startet</translation>
+    </message>
+    <message>
+        <source>Video ends</source>
+        <translation>Video endet</translation>
     </message>
 </context>
 <context>
@@ -10004,6 +10044,94 @@ Inhalt, eine Kamera oder eine andere Szene hinzufügen.</translation>
     <message>
         <source>Removes the commenters&apos; and part-holders&apos; voices that the hall picks up from the sound sent to attendees, so they do not hear themselves late. When off, commenters do not hear the meeting while they speak.</source>
         <translation>Entfernt die Stimmen der Kommentierenden und der Programmteilnehmer, die die Saalmikrofone aufnehmen, aus dem Ton für die Zuhörer, damit sie sich nicht verzögert hören. Ausgeschaltet hören Kommentierende die Zusammenkunft nicht, während sie sprechen.</translation>
+    </message>
+    <message>
+        <source>No actions configured.</source>
+        <translation>Keine Aktionen konfiguriert.</translation>
+    </message>
+    <message>
+        <source>Automatic Actions</source>
+        <translation>Automatische Aktionen</translation>
+    </message>
+    <message>
+        <source>Sends keyboard shortcuts or switches a USB relay when selected app events occur.</source>
+        <translation>Sendet Tastenkombinationen oder schaltet ein USB-Relais bei ausgewählten Ereignissen in der Anwendung.</translation>
+    </message>
+    <message>
+        <source>Add action</source>
+        <translation>Aktion hinzufügen</translation>
+    </message>
+    <message>
+        <source>Keyboard shortcut</source>
+        <translation>Tastenkombination</translation>
+    </message>
+    <message>
+        <source>USB relay (LCUS-1)</source>
+        <translation>USB-Relais (LCUS-1)</translation>
+    </message>
+    <message>
+        <source>Turn the relay on</source>
+        <translation>Relais einschalten</translation>
+    </message>
+    <message>
+        <source>Turn the relay off</source>
+        <translation>Relais ausschalten</translation>
+    </message>
+    <message>
+        <source>USB relay on</source>
+        <translation>USB-Relais ein</translation>
+    </message>
+    <message>
+        <source>USB relay off</source>
+        <translation>USB-Relais aus</translation>
+    </message>
+    <message>
+        <source>Automatic (the connected LCUS-1)</source>
+        <translation>Automatisch (das angeschlossene LCUS-1)</translation>
+    </message>
+    <message>
+        <source>{port} (not connected)</source>
+        <translation>{port} (nicht verbunden)</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Wird gesendet…</translation>
+    </message>
+    <message>
+        <source>Command sent to the relay.</source>
+        <translation>Befehl an das Relais gesendet.</translation>
+    </message>
+    <message>
+        <source>The relay did not respond.</source>
+        <translation>Das Relais hat nicht reagiert.</translation>
+    </message>
+    <message>
+        <source>No LCUS-1 relay was found. Connect it, or choose its port.</source>
+        <translation>Kein LCUS-1-Relais gefunden. Schließen Sie es an oder wählen Sie seinen Anschluss.</translation>
+    </message>
+    <message>
+        <source>More than one LCUS-1 relay is connected. Choose the port to use.</source>
+        <translation>Mehrere LCUS-1-Relais sind angeschlossen. Wählen Sie den zu verwendenden Anschluss.</translation>
+    </message>
+    <message>
+        <source>{port} is not connected.</source>
+        <translation>{port} ist nicht verbunden.</translation>
+    </message>
+    <message>
+        <source>Solin is not allowed to open {port}.</source>
+        <translation>Solin darf {port} nicht öffnen.</translation>
+    </message>
+    <message>
+        <source>Could not open {port}: {detail}</source>
+        <translation>{port} konnte nicht geöffnet werden: {detail}</translation>
+    </message>
+    <message>
+        <source>Could not send the command to {port}: {detail}</source>
+        <translation>Der Befehl konnte nicht an {port} gesendet werden: {detail}</translation>
+    </message>
+    <message>
+        <source>Add your user to the dialout group, then sign in again.</source>
+        <translation>Fügen Sie den Benutzer der Gruppe dialout hinzu und melden Sie sich erneut an.</translation>
     </message>
 </context>
 <context>

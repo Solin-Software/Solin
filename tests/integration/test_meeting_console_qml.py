@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, Signal, qInstallMessageHandler
+from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, QTimer, Signal, qInstallMessageHandler
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
+from solin.core.foundation.qr_codes import generate_qr_png
 from solin.styles.theme import PALETTE
+from solin.ui.qml import meeting_console_bridge
 from solin.widgets.meeting_console_window import MeetingConsoleWindow
 
 
@@ -150,6 +152,43 @@ def test_meeting_information_folds_away_during_a_meeting():
         texts = _visible_texts(root)
         assert "Stage" in texts
         assert "\u25B4" in texts and not root.findChild(QQuickItem, "openInfo").isVisible()  # ▴ folds it again
+        assert window.view.errors() == []
+    finally:
+        window.close()
+        window.deleteLater()
+        _pump(0.1)
+
+
+def test_meeting_information_width_does_not_depend_on_its_scrolling():
+    """The links keep the scrollbar's room whether or not the panel scrolls.
+
+    When that room was kept only while the content overflowed, the content's width depended on the
+    height it produces: at some widths (428 px with Segoe UI) each flipped the other and the first
+    layout never ended, freezing the console.
+    """
+    service = FakeService()
+    window = MeetingConsoleWindow(service)
+    url = "http://192.168.18.9:8780/nbrqzd"
+    try:
+        window.resize(428, 900)
+        window.show()
+        service.info_changed.emit({
+            "state": "idle", "linkMode": "same", "invitationUrl": url, "password": "403050",
+            "stageUrl": url + "/s", "moderatorUrl": url + "/m", "linkScope": "lan", "upcoming": [], "warnings": [],
+        })
+        _pump(0.4)
+        root = window.view.rootObject()
+        flick = root.findChild(QQuickItem, "infoFlick")
+        content = root.findChild(QQuickItem, "infoContent")
+        widths = {}
+        for height in (900, 380):  # the links fit, then they scroll
+            window.resize(428, height)
+            _pump(0.3)
+            scrolls = flick.property("contentHeight") > flick.height()
+            widths[scrolls] = (content.width(), flick.width())
+        assert set(widths) == {False, True}
+        for content_width, flick_width in widths.values():
+            assert content_width == flick_width - 18
         assert window.view.errors() == []
     finally:
         window.close()
@@ -406,8 +445,28 @@ def _find_all(item: QQuickItem, name: str) -> list[QQuickItem]:
     return found
 
 
-def test_links_show_a_qr_code_for_phones():
+class _MainThreadQrSession(QObject):
+    """Makes the QR code on the UI thread, like the other QML tests: no worker thread to outlive the view."""
+
+    ready = Signal(bytes)
+    failed = Signal()
+
+    def start(self, value: str) -> bool:
+        QTimer.singleShot(0, lambda: self.ready.emit(generate_qr_png(value)))
+        return True
+
+    def cancel(self) -> None:
+        pass
+
+
+class _MainThreadQrFactory:
+    def create(self, *, parent=None) -> _MainThreadQrSession:
+        return _MainThreadQrSession(parent)
+
+
+def test_links_show_a_qr_code_for_phones(monkeypatch):
     """Each link (not the password) has a QR button; it opens a dialog with the link's QR code."""
+    monkeypatch.setattr(meeting_console_bridge, "QrGenerationSessionFactory", _MainThreadQrFactory)
     problems: list[str] = []
 
     def handler(kind, _context, message):

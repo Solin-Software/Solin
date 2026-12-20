@@ -533,6 +533,7 @@ Rectangle {
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: appTheme.border_ }
             Flickable {
                 id: infoFlick
+                objectName: "infoFlick"
                 Layout.fillWidth: true
                 Layout.leftMargin: infoSection.bleed; Layout.rightMargin: infoSection.bleed
                 Layout.fillHeight: true
@@ -546,8 +547,12 @@ Rectangle {
                 ScrollBar.vertical: ScrollBar { policy: infoFlick.contentHeight > infoFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                 ColumnLayout {
                     id: infoContent
+                    objectName: "infoContent"
                     x: 4; y: 4
-                    width: infoFlick.width - 8 - (infoFlick.contentHeight > infoFlick.height ? 10 : 0)
+                    // The scrollbar's room is always kept. Keeping it only while the content overflows
+                    // made the width depend on the height it produces: at some widths each answer
+                    // flipped the other and the layout never settled, freezing the console.
+                    width: infoFlick.width - 18
                     spacing: 8
 
                     Text {
