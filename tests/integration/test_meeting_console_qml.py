@@ -2,13 +2,6 @@
 
 from __future__ import annotations
 
-import collections
-import faulthandler
-import os
-import subprocess
-import sys
-import sysconfig
-import threading
 import time
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, QTimer, Signal, qInstallMessageHandler
@@ -159,6 +152,43 @@ def test_meeting_information_folds_away_during_a_meeting():
         texts = _visible_texts(root)
         assert "Stage" in texts
         assert "\u25B4" in texts and not root.findChild(QQuickItem, "openInfo").isVisible()  # ▴ folds it again
+        assert window.view.errors() == []
+    finally:
+        window.close()
+        window.deleteLater()
+        _pump(0.1)
+
+
+def test_meeting_information_width_does_not_depend_on_its_scrolling():
+    """The links keep the scrollbar's room whether or not the panel scrolls.
+
+    When that room was kept only while the content overflowed, the content's width depended on the
+    height it produces: at some widths (428 px with Segoe UI) each flipped the other and the first
+    layout never ended, freezing the console.
+    """
+    service = FakeService()
+    window = MeetingConsoleWindow(service)
+    url = "http://192.168.18.9:8780/nbrqzd"
+    try:
+        window.resize(428, 900)
+        window.show()
+        service.info_changed.emit({
+            "state": "idle", "linkMode": "same", "invitationUrl": url, "password": "403050",
+            "stageUrl": url + "/s", "moderatorUrl": url + "/m", "linkScope": "lan", "upcoming": [], "warnings": [],
+        })
+        _pump(0.4)
+        root = window.view.rootObject()
+        flick = root.findChild(QQuickItem, "infoFlick")
+        content = root.findChild(QQuickItem, "infoContent")
+        widths = {}
+        for height in (900, 380):  # the links fit, then they scroll
+            window.resize(428, height)
+            _pump(0.3)
+            scrolls = flick.property("contentHeight") > flick.height()
+            widths[scrolls] = (content.width(), flick.width())
+        assert set(widths) == {False, True}
+        for content_width, flick_width in widths.values():
+            assert content_width == flick_width - 18
         assert window.view.errors() == []
     finally:
         window.close()
@@ -434,97 +464,8 @@ class _MainThreadQrFactory:
         return _MainThreadQrSession(parent)
 
 
-class _EventTally(QObject):
-    """Counts every event Qt delivers, by event type and receiver class (temporary hang diagnostic)."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.lock = threading.Lock()
-        self.counts: collections.Counter = collections.Counter()
-
-    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
-        try:
-            receiver = f"{watched.metaObject().className()}:{watched.objectName()}"
-        except Exception:  # noqa: BLE001 - diagnostic only
-            receiver = type(watched).__name__
-        key = (getattr(event.type(), "name", str(event.type())), receiver)
-        with self.lock:
-            self.counts[key] += 1
-        return False
-
-    def snapshot(self) -> collections.Counter:
-        with self.lock:
-            return collections.Counter(self.counts)
-
-
-class _HangWatch:
-    """Temporary hang diagnostic for the Windows CI job, where this test sits in processEvents()
-    until the job's time limit. After ``seconds``, a watchdog thread prints which events Qt
-    delivered during 2 seconds and every thread's stack, to the real stderr (not pytest's
-    capture), and ends the run. A plain faulthandler dump follows later, in case the watchdog
-    cannot run."""
-
-    def __init__(self, request, seconds: float) -> None:
-        capture = request.config.pluginmanager.getplugin("capturemanager")
-        with capture.global_and_fixture_disabled():
-            self._stderr = os.dup(2)
-        self._tally = _EventTally()
-        QCoreApplication.instance().installEventFilter(self._tally)
-        self._done = threading.Event()
-        self._started = time.monotonic()
-        threading.Thread(target=self._watch, args=(seconds,), daemon=True).start()
-        faulthandler.dump_traceback_later(seconds + 400, exit=True, file=self._stderr)
-
-    def _watch(self, seconds: float) -> None:
-        if self._done.wait(seconds):
-            return
-        before = self._tally.snapshot()
-        time.sleep(2)
-        during = self._tally.snapshot() - before
-        lines = [f"\nQR test stuck after {time.monotonic() - self._started:.0f} s.",
-                 f"Events Qt delivered in 2 s: {sum(during.values())}"]
-        lines += [f"  {count:8}  {kind}  ->  {receiver}" for (kind, receiver), count in during.most_common(25)]
-        total = self._tally.snapshot()
-        lines.append(f"Events since the test started: {sum(total.values())}; most common:")
-        lines += [f"  {count:8}  {kind}  ->  {receiver}" for (kind, receiver), count in total.most_common(15)]
-        os.write(self._stderr, ("\n".join(lines) + "\n\n").encode("utf-8", "replace"))
-        faulthandler.dump_traceback(file=self._stderr, all_threads=True)
-        self._dump_native_stacks()
-        os._exit(1)
-
-    def _dump_native_stacks(self) -> None:
-        """The C++ frames (Qt's) under each thread, with py-spy, installed only when stuck."""
-        def say(text: str) -> None:
-            os.write(self._stderr, f"\n{text}\n".encode("utf-8", "replace"))
-
-        try:
-            say("Installing py-spy for the native stacks...")
-            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "py-spy"],
-                           stdout=self._stderr, stderr=self._stderr, timeout=180, check=False)
-            program = os.path.join(sysconfig.get_path("scripts"), "py-spy.exe" if os.name == "nt" else "py-spy")
-            command = [program, "dump", "--native", "--pid", str(os.getpid())]
-            say("Native stacks: " + " ".join(command))
-            subprocess.run(command, stdout=self._stderr, stderr=self._stderr, timeout=180, check=False)
-        except Exception as error:  # noqa: BLE001 - diagnostic only
-            say(f"No native stacks: {error!r}")
-
-    def stop(self) -> None:
-        self._done.set()
-        faulthandler.cancel_dump_traceback_later()
-        QCoreApplication.instance().removeEventFilter(self._tally)
-        os.close(self._stderr)
-
-
-def test_links_show_a_qr_code_for_phones(monkeypatch, request):
+def test_links_show_a_qr_code_for_phones(monkeypatch):
     """Each link (not the password) has a QR button; it opens a dialog with the link's QR code."""
-    watch = _HangWatch(request, 90)
-    try:
-        _check_links_show_a_qr_code(monkeypatch)
-    finally:
-        watch.stop()
-
-
-def _check_links_show_a_qr_code(monkeypatch) -> None:
     monkeypatch.setattr(meeting_console_bridge, "QrGenerationSessionFactory", _MainThreadQrFactory)
     problems: list[str] = []
 
