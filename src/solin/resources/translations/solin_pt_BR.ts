@@ -15983,6 +15983,30 @@ Pare a projeção e tente novamente.</translation>
         <source>Disconnected</source>
         <translation>Desconectado</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Mostrar QR code</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR code</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>Não foi possível gerar o QR code.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Gerando QR code…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Aponte a câmera do celular para abrir o link.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

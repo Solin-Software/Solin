@@ -15997,6 +15997,30 @@ Stop the projection and try again.</source>
         <source>Disconnected</source>
         <translation>Відключений</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Показати QR-код</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR-код</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>Не вдалося створити QR-код.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Створення QR-коду…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Наведіть камеру телефона, щоб відкрити посилання.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

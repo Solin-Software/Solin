@@ -15903,6 +15903,30 @@ Stop the projection and try again.</source>
         <source>Disconnected</source>
         <translation>연결 끊김</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>QR 코드 보기</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>QR 코드</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>QR 코드를 만들 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>QR 코드 생성 중…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>휴대폰 카메라로 스캔하면 링크가 열립니다.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>

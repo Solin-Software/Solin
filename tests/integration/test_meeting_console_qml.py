@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QCoreApplication, QObject, QtMsgType, Signal, qInstallMessageHandler
+from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, QTimer, Signal, qInstallMessageHandler
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
+from solin.core.foundation.qr_codes import generate_qr_png
 from solin.styles.theme import PALETTE
+from solin.ui.qml import meeting_console_bridge
 from solin.widgets.meeting_console_window import MeetingConsoleWindow
 
 
@@ -150,6 +152,43 @@ def test_meeting_information_folds_away_during_a_meeting():
         texts = _visible_texts(root)
         assert "Stage" in texts
         assert "\u25B4" in texts and not root.findChild(QQuickItem, "openInfo").isVisible()  # ▴ folds it again
+        assert window.view.errors() == []
+    finally:
+        window.close()
+        window.deleteLater()
+        _pump(0.1)
+
+
+def test_meeting_information_width_does_not_depend_on_its_scrolling():
+    """The links keep the scrollbar's room whether or not the panel scrolls.
+
+    When that room was kept only while the content overflowed, the content's width depended on the
+    height it produces: at some widths (428 px with Segoe UI) each flipped the other and the first
+    layout never ended, freezing the console.
+    """
+    service = FakeService()
+    window = MeetingConsoleWindow(service)
+    url = "http://192.168.18.9:8780/nbrqzd"
+    try:
+        window.resize(428, 900)
+        window.show()
+        service.info_changed.emit({
+            "state": "idle", "linkMode": "same", "invitationUrl": url, "password": "403050",
+            "stageUrl": url + "/s", "moderatorUrl": url + "/m", "linkScope": "lan", "upcoming": [], "warnings": [],
+        })
+        _pump(0.4)
+        root = window.view.rootObject()
+        flick = root.findChild(QQuickItem, "infoFlick")
+        content = root.findChild(QQuickItem, "infoContent")
+        widths = {}
+        for height in (900, 380):  # the links fit, then they scroll
+            window.resize(428, height)
+            _pump(0.3)
+            scrolls = flick.property("contentHeight") > flick.height()
+            widths[scrolls] = (content.width(), flick.width())
+        assert set(widths) == {False, True}
+        for content_width, flick_width in widths.values():
+            assert content_width == flick_width - 18
         assert window.view.errors() == []
     finally:
         window.close()
@@ -397,3 +436,78 @@ def test_level_meters_show_the_hall_and_the_meeting_sound():
         window.close()
         window.deleteLater()
         _pump(0.1)
+
+
+def _find_all(item: QQuickItem, name: str) -> list[QQuickItem]:
+    found = [item] if item.objectName() == name else []
+    for child in item.childItems():
+        found.extend(_find_all(child, name))
+    return found
+
+
+class _MainThreadQrSession(QObject):
+    """Makes the QR code on the UI thread, like the other QML tests: no worker thread to outlive the view."""
+
+    ready = Signal(bytes)
+    failed = Signal()
+
+    def start(self, value: str) -> bool:
+        QTimer.singleShot(0, lambda: self.ready.emit(generate_qr_png(value)))
+        return True
+
+    def cancel(self) -> None:
+        pass
+
+
+class _MainThreadQrFactory:
+    def create(self, *, parent=None) -> _MainThreadQrSession:
+        return _MainThreadQrSession(parent)
+
+
+def test_links_show_a_qr_code_for_phones(monkeypatch):
+    """Each link (not the password) has a QR button; it opens a dialog with the link's QR code."""
+    monkeypatch.setattr(meeting_console_bridge, "QrGenerationSessionFactory", _MainThreadQrFactory)
+    problems: list[str] = []
+
+    def handler(kind, _context, message):
+        if kind in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg) and "qml" in message.lower():
+            problems.append(message)
+
+    previous = qInstallMessageHandler(handler)
+    service = FakeService()
+    window = MeetingConsoleWindow(service)
+    try:
+        window.resize(420, 700)
+        window.show()
+        service.info_changed.emit({
+            "state": "idle", "linkMode": "same", "invitationUrl": "http://192.168.18.9:8780/nbrqzd",
+            "password": "403050", "stageUrl": "http://192.168.18.9:8780/nbrqzd/s",
+            "moderatorUrl": "http://192.168.18.9:8780/nbrqzd/m", "linkScope": "lan", "upcoming": [], "warnings": [],
+        })
+        _pump(0.4)
+        root = window.view.rootObject()
+        buttons = [b for b in _find_all(root, "qrButton") if b.isVisible()]
+        assert len(buttons) == 3  # invitation, stage, moderator — not the password
+
+        QMetaObject.invokeMethod(root, "showQr", Q_ARG("QVariant", "Stage"),
+                                 Q_ARG("QVariant", "http://192.168.18.9:8780/nbrqzd/s"))
+        deadline = time.monotonic() + 5
+        while not window.bridge.qrImage and time.monotonic() < deadline:
+            _pump(0.05)
+        dialog = root.findChild(QObject, "qrDialog")
+        assert dialog.property("visible") and dialog.property("title") == "Stage"
+        assert window.bridge.qrImage.startswith("data:image/png;base64,")
+        _pump(0.2)
+        image = root.findChild(QQuickItem, "qrImage")
+        assert image.isVisible() and image.width() > 100
+        assert 0 < dialog.property("width") <= root.width()
+
+        dialog.close()
+        _pump(0.3)
+        assert window.bridge.qrImage == "" and not window.bridge.qrBusy
+    finally:
+        qInstallMessageHandler(previous)
+        window.close()
+        window.deleteLater()
+        _pump(0.1)
+    assert problems == [], problems

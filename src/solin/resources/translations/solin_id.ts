@@ -15904,6 +15904,30 @@ Hentikan proyeksi dan coba lagi.</translation>
         <source>Disconnected</source>
         <translation>Terputus</translation>
     </message>
+    <message>
+        <source>Show QR code</source>
+        <translation>Tampilkan kode QR</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Tutup</translation>
+    </message>
+    <message>
+        <source>QR code</source>
+        <translation>Kode QR</translation>
+    </message>
+    <message>
+        <source>Could not make the QR code.</source>
+        <translation>Kode QR tidak dapat dibuat.</translation>
+    </message>
+    <message>
+        <source>Generating QR code…</source>
+        <translation>Membuat kode QR…</translation>
+    </message>
+    <message>
+        <source>Scan it with the phone&apos;s camera to open the link.</source>
+        <translation>Pindai dengan kamera ponsel untuk membuka tautan.</translation>
+    </message>
 </context>
 <context>
     <name>MeetingConsoleWindow</name>
