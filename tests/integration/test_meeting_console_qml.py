@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import collections
 import faulthandler
 import os
+import threading
 import time
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, QTimer, Signal, qInstallMessageHandler
@@ -429,29 +431,77 @@ class _MainThreadQrFactory:
         return _MainThreadQrSession(parent)
 
 
-def _dump_stacks_if_stuck(request, seconds: float) -> int:
-    """Temporary hang diagnostic for the Windows CI job: after ``seconds``, print every thread's
-    stack to the real stderr (not pytest's capture) and end the run, instead of hanging until the
-    job's time limit. Returns the stderr copy, for ``_stop_dumping``."""
-    capture = request.config.pluginmanager.getplugin("capturemanager")
-    with capture.global_and_fixture_disabled():
-        stderr = os.dup(2)
-    faulthandler.dump_traceback_later(seconds, exit=True, file=stderr)
-    return stderr
+class _EventTally(QObject):
+    """Counts every event Qt delivers, by event type and receiver class (temporary hang diagnostic)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lock = threading.Lock()
+        self.counts: collections.Counter = collections.Counter()
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
+        try:
+            receiver = f"{watched.metaObject().className()}:{watched.objectName()}"
+        except Exception:  # noqa: BLE001 - diagnostic only
+            receiver = type(watched).__name__
+        key = (getattr(event.type(), "name", str(event.type())), receiver)
+        with self.lock:
+            self.counts[key] += 1
+        return False
+
+    def snapshot(self) -> collections.Counter:
+        with self.lock:
+            return collections.Counter(self.counts)
 
 
-def _stop_dumping(stderr: int) -> None:
-    faulthandler.cancel_dump_traceback_later()
-    os.close(stderr)
+class _HangWatch:
+    """Temporary hang diagnostic for the Windows CI job, where this test sits in processEvents()
+    until the job's time limit. After ``seconds``, a watchdog thread prints which events Qt
+    delivered during 2 seconds and every thread's stack, to the real stderr (not pytest's
+    capture), and ends the run. A plain faulthandler dump follows later, in case the watchdog
+    cannot run."""
+
+    def __init__(self, request, seconds: float) -> None:
+        capture = request.config.pluginmanager.getplugin("capturemanager")
+        with capture.global_and_fixture_disabled():
+            self._stderr = os.dup(2)
+        self._tally = _EventTally()
+        QCoreApplication.instance().installEventFilter(self._tally)
+        self._done = threading.Event()
+        self._started = time.monotonic()
+        threading.Thread(target=self._watch, args=(seconds,), daemon=True).start()
+        faulthandler.dump_traceback_later(seconds + 60, exit=True, file=self._stderr)
+
+    def _watch(self, seconds: float) -> None:
+        if self._done.wait(seconds):
+            return
+        before = self._tally.snapshot()
+        time.sleep(2)
+        during = self._tally.snapshot() - before
+        lines = [f"\nQR test stuck after {time.monotonic() - self._started:.0f} s.",
+                 f"Events Qt delivered in 2 s: {sum(during.values())}"]
+        lines += [f"  {count:8}  {kind}  ->  {receiver}" for (kind, receiver), count in during.most_common(25)]
+        total = self._tally.snapshot()
+        lines.append(f"Events since the test started: {sum(total.values())}; most common:")
+        lines += [f"  {count:8}  {kind}  ->  {receiver}" for (kind, receiver), count in total.most_common(15)]
+        os.write(self._stderr, ("\n".join(lines) + "\n\n").encode("utf-8", "replace"))
+        faulthandler.dump_traceback(file=self._stderr, all_threads=True)
+        os._exit(1)
+
+    def stop(self) -> None:
+        self._done.set()
+        faulthandler.cancel_dump_traceback_later()
+        QCoreApplication.instance().removeEventFilter(self._tally)
+        os.close(self._stderr)
 
 
 def test_links_show_a_qr_code_for_phones(monkeypatch, request):
     """Each link (not the password) has a QR button; it opens a dialog with the link's QR code."""
-    stderr = _dump_stacks_if_stuck(request, 120)
+    watch = _HangWatch(request, 90)
     try:
         _check_links_show_a_qr_code(monkeypatch)
     finally:
-        _stop_dumping(stderr)
+        watch.stop()
 
 
 def _check_links_show_a_qr_code(monkeypatch) -> None:
