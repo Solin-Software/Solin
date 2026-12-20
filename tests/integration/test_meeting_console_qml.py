@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import faulthandler
+import os
 import time
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, QObject, QtMsgType, QTimer, Signal, qInstallMessageHandler
@@ -427,8 +429,32 @@ class _MainThreadQrFactory:
         return _MainThreadQrSession(parent)
 
 
-def test_links_show_a_qr_code_for_phones(monkeypatch):
+def _dump_stacks_if_stuck(request, seconds: float) -> int:
+    """Temporary hang diagnostic for the Windows CI job: after ``seconds``, print every thread's
+    stack to the real stderr (not pytest's capture) and end the run, instead of hanging until the
+    job's time limit. Returns the stderr copy, for ``_stop_dumping``."""
+    capture = request.config.pluginmanager.getplugin("capturemanager")
+    with capture.global_and_fixture_disabled():
+        stderr = os.dup(2)
+    faulthandler.dump_traceback_later(seconds, exit=True, file=stderr)
+    return stderr
+
+
+def _stop_dumping(stderr: int) -> None:
+    faulthandler.cancel_dump_traceback_later()
+    os.close(stderr)
+
+
+def test_links_show_a_qr_code_for_phones(monkeypatch, request):
     """Each link (not the password) has a QR button; it opens a dialog with the link's QR code."""
+    stderr = _dump_stacks_if_stuck(request, 120)
+    try:
+        _check_links_show_a_qr_code(monkeypatch)
+    finally:
+        _stop_dumping(stderr)
+
+
+def _check_links_show_a_qr_code(monkeypatch) -> None:
     monkeypatch.setattr(meeting_console_bridge, "QrGenerationSessionFactory", _MainThreadQrFactory)
     problems: list[str] = []
 
