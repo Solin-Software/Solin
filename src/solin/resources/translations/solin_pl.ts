@@ -15950,8 +15950,8 @@ Zatrzymaj prezentację i spróbuj ponownie.</translation>
         <translation>Zastąp</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Wszyscy będą potrzebować nowego linku i hasła. Moderatorów i urządzenia na podium trzeba będzie ponownie zatwierdzić.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Wszyscy będą potrzebować nowego linku i hasła. Moderatorów, urządzenia na podium i zdalne sterowanie trzeba będzie ponownie zatwierdzić.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -16020,6 +16020,14 @@ Zatrzymaj prezentację i spróbuj ponownie.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Zeskanuj aparatem telefonu, aby otworzyć link.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Zdalne sterowanie</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Chce zdalnego sterowania&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

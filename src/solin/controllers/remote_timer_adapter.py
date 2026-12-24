@@ -187,6 +187,11 @@ class RemoteTimerAdapter(QObject):
             )
         )
 
+    async def execute(self, command: TimerRemoteCommand) -> TimerCommandError | str | None:
+        """Carry out a command on the Qt thread (await from any event loop)."""
+
+        return await self._bridge.execute(command)
+
     def abort_pending_commands(self) -> None:
         self._bridge.abort_pending()
         self._catalog_bridge.abort_pending()

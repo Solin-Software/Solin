@@ -15902,8 +15902,8 @@ Stoppa projiceringen och försök igen.</translation>
         <translation>Ersätt</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Alla behöver den nya länken och det nya lösenordet. Moderatorer och podiumenheter måste godkännas igen.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Alla behöver den nya länken och det nya lösenordet. Moderatorer, podiumenheter och fjärrstyrningar måste godkännas igen.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15972,6 +15972,14 @@ Stoppa projiceringen och försök igen.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Skanna med telefonens kamera för att öppna länken.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Fjärrstyrning</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Vill ha fjärrstyrning&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

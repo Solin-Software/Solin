@@ -43,9 +43,8 @@ from ..core.remote_control.timer.state import RemoteTimerStateStore
 from ..core.remote_control.urls import RemoteProfileRoutes
 from ..core.timer.hand_alert import TimerHandAlert
 from ..styles.theme import current_theme_scheme
-from .remote_media_adapter import RemoteMediaAdapter, RemoteMediaAdapterDependencies
-from .remote_scenes_adapter import RemoteScenesAdapter, RemoteScenesDependencies
-from .remote_timer_adapter import RemoteTimerAdapter, RemoteTimerAdapterDependencies
+from .remote_backends import RemoteBackends
+from .remote_scenes_adapter import RemoteScenesDependencies
 
 
 log = logging.getLogger(__name__)
@@ -55,6 +54,9 @@ if TYPE_CHECKING:
     from ..core.remote_control.server import RemoteControlServer
     from .projection_playback_operations import ProjectionPlaybackOperations
     from .timer_operations import TimerOperations
+
+
+_OWNER = "local-network"
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +85,8 @@ class RemoteControlDependencies:
     timer_operations: TimerOperations
     timer_feature_flags: TimerRemoteFeatureFlags = DEFAULT_TIMER_REMOTE_FEATURE_FLAGS
     scenes: RemoteScenesDependencies | None = None
+    # Shared with the hosted meeting's remote page; the controller makes its own without it.
+    backends: RemoteBackends | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,45 +130,16 @@ class RemoteControlController(QObject):
         self._setup_localization = remote_device_setup_localization(locale_code)
         self._refresh_app_localization(locale_code)
 
-        self._media_adapter = RemoteMediaAdapter(
-            RemoteMediaAdapterDependencies(
-                active_profile_id=dependencies.active_profile_id,
-                active_profile_name=dependencies.active_profile_name,
-                credentials=dependencies.media_credentials,
-                playlist_repository=dependencies.playlist_repository,
-                meeting_tree_store=dependencies.meeting_tree_store,
-                watched_folder_settings=dependencies.watched_folder_settings,
-                watched_folder_playlist_store=dependencies.watched_folder_playlist_store,
-                playlist_thumbnail_store=dependencies.playlist_thumbnail_store,
-                meeting_thumbnail_store=dependencies.meeting_thumbnail_store,
-                media_thumbnail_extractor=dependencies.media_thumbnail_extractor,
-                projection_session=dependencies.projection_session,
-                projection_playback=dependencies.projection_playback,
-                media_controller=dependencies.media_controller,
-                media_projection=dependencies.media_projection,
-                projection_stop=dependencies.projection_stop,
-            ),
-            self,
-        )
-        self._timer_adapter = RemoteTimerAdapter(
-            RemoteTimerAdapterDependencies(
-                active_profile_id=dependencies.active_profile_id,
-                active_profile_name=dependencies.active_profile_name,
-                credentials=dependencies.timer_credentials,
-                timer_operations=dependencies.timer_operations,
-                feature_flags=dependencies.timer_feature_flags,
-            ),
-            self,
-        )
+        backends = dependencies.backends
+        self._owns_backends = backends is None
+        self._backends: RemoteBackends = backends if backends is not None else RemoteBackends(dependencies, self)
+        self._media_adapter = self._backends.media
+        self._timer_adapter = self._backends.timer
+        self._scenes_adapter = self._backends.scenes
 
         self._media_adapter.snapshot_updated.connect(self._on_media_snapshot_updated)
         self._media_adapter.catalog_became_ready.connect(self.reconfigure)
         self._timer_adapter.snapshot_updated.connect(self._on_timer_snapshot_updated)
-        scenes = dependencies.scenes
-        self._scenes_adapter = (
-            RemoteScenesAdapter(scenes, self) if scenes is not None and scenes.flags.allow_scenes
-            else None
-        )
         if self._scenes_adapter is not None:
             self._scenes_adapter.snapshot_updated.connect(self._on_media_snapshot_updated)
 
@@ -215,10 +190,11 @@ class RemoteControlController(QObject):
         self._runtime_timer.stop()
         self._media_serving = False
         self._timer_serving = False
-        self._media_adapter.stop()
-        if self._scenes_adapter is not None:
-            self._scenes_adapter.set_active(False)
-        self._timer_adapter.stop()
+        if self._owns_backends:
+            self._backends.stop()
+        else:
+            self._backends.abort_pending_commands(_OWNER)
+            self._backends.set_active(_OWNER, media=False, timer=False)
         self._media_sessions.revoke_all()
         self._timer_sessions.revoke_all()
         self._stop_server()
@@ -274,10 +250,7 @@ class RemoteControlController(QObject):
         media_eligible = media_requested and media_creds_ok
         timer_eligible = timer_requested and timer_creds_ok
 
-        self._media_adapter.set_active(media_eligible)
-        if self._scenes_adapter is not None:
-            self._scenes_adapter.set_active(media_eligible)
-        self._timer_adapter.set_active(timer_eligible)
+        self._backends.set_active(_OWNER, media=media_eligible, timer=timer_eligible)
 
         if not media_eligible and not timer_eligible:
             self._teardown_server_only()
@@ -672,10 +645,7 @@ class RemoteControlController(QObject):
     def _teardown_all(self) -> None:
         self._media_serving = False
         self._timer_serving = False
-        self._media_adapter.set_active(False)
-        if self._scenes_adapter is not None:
-            self._scenes_adapter.set_active(False)
-        self._timer_adapter.set_active(False)
+        self._backends.set_active(_OWNER, media=False, timer=False)
         self._teardown_server_only()
 
     def _teardown_server_only(self) -> bool:
@@ -690,14 +660,11 @@ class RemoteControlController(QObject):
         return stopped
 
     def _stop_server(self) -> bool:
-        self._media_adapter.abort_pending_commands()
-        if self._scenes_adapter is not None:
-            self._scenes_adapter.abort_pending_commands()
-        self._timer_adapter.abort_pending_commands()
+        self._backends.abort_pending_commands(_OWNER)
         server = self._server
         if server is None:
             self._tls_identity = None
-            self._media_adapter.clear_runtime_caches()
+            self._backends.clear_runtime_caches(_OWNER)
             return True
         try:
             server.stop()
@@ -706,5 +673,5 @@ class RemoteControlController(QObject):
             return False
         self._server = None
         self._tls_identity = None
-        self._media_adapter.clear_runtime_caches()
+        self._backends.clear_runtime_caches(_OWNER)
         return True

@@ -228,6 +228,11 @@ class RemoteMediaAdapter(QObject):
             )
         )
 
+    async def execute(self, command: RemoteCommand) -> CommandError | None:
+        """Carry out a command on the Qt thread (await from any event loop)."""
+
+        return await self._bridge.execute(command)
+
     def abort_pending_commands(self) -> None:
         self._bridge.abort_pending()
 
@@ -810,6 +815,11 @@ class RemoteMediaAdapter(QObject):
             return None
         return storage_id if source.is_remote or os.path.isfile(source.location) else None
 
+    async def load_thumbnail(self, source: str, collection_id: str, node_id: str) -> bytes | None:
+        """A catalog item's thumbnail (JPEG), from the cache or made now; from any event loop."""
+
+        return await self._load_thumbnail(source, collection_id, node_id)
+
     async def _load_thumbnail(
         self,
         source: str,
@@ -828,7 +838,9 @@ class RemoteMediaAdapter(QObject):
         if fallback is not None:
             return fallback
         task = self._thumbnail_tasks.get(key)
-        if task is None:
+        # The local-network remote and the hosted meeting run their own event loops: a job
+        # started on the other loop cannot be awaited here, so this loop makes its own.
+        if task is None or task.get_loop() is not asyncio.get_running_loop():
             task = asyncio.create_task(
                 self._generate_and_cache_thumbnail(
                     source,

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Remote control</title>
+<link rel="stylesheet" href="{{BASE}}/assets/app.css">
+</head>
+<body class="remote-page" data-base="{{BASE}}">
+<main id="app">
+  <header class="remote-header">
+    <h1 data-t="title">Remote control</h1>
+    <p id="state" class="muted" role="status"></p>
+  </header>
+
+  <section id="view-login" class="card" hidden>
+    <form id="login-form" novalidate>
+      <label for="name" data-t="yourName">Your name</label>
+      <input id="name" autocomplete="name" maxlength="60" required>
+      <label for="password" class="spaced" data-t="password">Meeting password</label>
+      <input id="password" type="password" autocomplete="off" maxlength="32" required>
+      <p class="muted" data-t="approvalHint">The meeting operator approves this device the first time.</p>
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <button type="submit" data-t="continue">Continue</button>
+    </form>
+  </section>
+
+  <section id="view-pending" class="card" hidden>
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="big" data-t="pending">Waiting for the operator to approve this device…</p>
+  </section>
+
+  <section id="view-closed" class="card" hidden>
+    <p id="closed-text" class="big"></p>
+  </section>
+
+  <section id="view-console" hidden>
+    <nav class="tabs" role="tablist">
+      <button id="tab-media" role="tab" aria-controls="panel-media" data-t="media">Media</button>
+      <button id="tab-scenes" role="tab" aria-controls="panel-scenes" data-t="scenes">Scenes</button>
+      <button id="tab-timer" role="tab" aria-controls="panel-timer" data-t="timer">Timer</button>
+    </nav>
+    <p id="notice" class="notice" role="alert" hidden></p>
+
+    <section id="panel-media" role="tabpanel" aria-labelledby="tab-media">
+      <p id="media-empty" class="muted empty-note" hidden></p>
+      <div id="collections"></div>
+    </section>
+
+    <section id="panel-scenes" role="tabpanel" aria-labelledby="tab-scenes" hidden>
+      <p id="scenes-empty" class="muted empty-note" hidden></p>
+      <p id="scenes-off" class="muted empty-note" hidden></p>
+      <ul id="scenes" class="scene-grid"></ul>
+      <div id="scene-tools" class="scene-tools" hidden>
+        <div class="tool">
+          <span class="tool-label"><span id="rec-dot" class="rec-dot" aria-hidden="true"></span><span data-t="recording">Recording</span></span>
+          <span id="rec-time" class="tool-value"></span>
+          <button id="rec-toggle"></button>
+        </div>
+        <div class="tool">
+          <span class="tool-label" data-t="virtualCamera">Virtual camera</span>
+          <span id="vcam-state" class="badge"></span>
+          <button id="vcam-toggle"></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-timer" role="tabpanel" aria-labelledby="tab-timer" hidden>
+      <p id="timer-empty" class="muted empty-note" hidden></p>
+      <div id="timer-live" class="timer-live" hidden>
+        <p id="timer-part" class="timer-part"></p>
+        <p id="timer-clock" class="timer-clock">0:00</p>
+        <p id="timer-planned" class="muted"></p>
+        <div class="timer-actions">
+          <button id="timer-stop" class="danger" data-t="stop">Stop</button>
+        </div>
+      </div>
+      <ol id="parts" class="parts"></ol>
+    </section>
+  </section>
+</main>
+
+<div id="now-playing" class="now-playing" hidden>
+  <div class="np-text">
+    <span id="np-state" class="eyebrow"></span>
+    <span id="np-title" class="np-title"></span>
+  </div>
+  <button id="np-toggle" class="primary"></button>
+  <button id="np-stop" class="danger"></button>
+</div>
+
+<script src="{{BASE}}/assets/staff.js"></script>
+<script src="{{BASE}}/assets/remote.js"></script>
+</body>
+</html>

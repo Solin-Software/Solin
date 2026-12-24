@@ -422,3 +422,47 @@ def test_echo_cancellation_is_on_by_default_and_reaches_the_publish_command(stor
     assert "--echo-ref-port" not in publish_command(MeetingOutputRequest.from_payload({**record, "echo_ref_port": 0}))
     assert "--echo-ref-port" not in publish_command(
         MeetingOutputRequest.from_payload({**record, "hall_feed_mode": "none"}))
+
+
+def test_the_links_include_the_remote_control_page(store, tmp_path, clock):
+    info = HostedMeetingService(store, tmp_path, clock=clock).info
+    code = info["code"]
+    assert info["remoteUrl"].endswith(f"/{code}/r")
+
+
+class _Remote:
+    def __init__(self) -> None:
+        self.calls: list[tuple[bool, str]] = []
+
+    def set_active(self, active: bool, kind: str = "") -> None:
+        self.calls.append((active, kind))
+
+
+class _Runtime:
+    def __init__(self) -> None:
+        self.running = True
+        self.remote = "unset"
+
+    def set_remote_control(self, remote) -> None:
+        self.remote = remote
+
+
+def test_remote_control_follows_the_meeting(store, tmp_path, clock):
+    from types import SimpleNamespace
+
+    service = HostedMeetingService(store, tmp_path, clock=clock)
+    remote = _Remote()
+    service.set_remote_control(remote)
+    assert remote.calls == []                    # no meeting yet
+    runtime = _Runtime()
+    service._runtime = runtime
+    service._meeting = SimpleNamespace(kind="weekend")
+    service.set_remote_control(remote)          # a meeting runs: attached and switched on
+    assert runtime.remote is remote and remote.calls == [(True, "weekend")]
+    runtime.running = False
+    service._activate_remote_control(True, "weekend")   # late: the meeting already ended
+    assert remote.calls == [(True, "weekend")]
+    service._runtime = None
+    service._stop_services()
+    _pump(lambda: len(remote.calls) > 1)
+    assert remote.calls[-1] == (False, "")

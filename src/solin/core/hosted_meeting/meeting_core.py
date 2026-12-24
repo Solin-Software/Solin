@@ -19,10 +19,11 @@ removed devices get no new tokens.
 
 Access: every page asks for the meeting password. Attendees also say how many people
 watch on their device (0 = "already counted"); the number is fixed once given. Stage
-devices and remote moderators are approved by the operator (never by a moderator),
-then remembered (:mod:`.devices`). Moderators have the
-operator's power over people — lobby, calling on, microphones, hands, removal — but not
-over the program, the links or the end of the meeting.
+devices, remote moderators and remote-control devices are approved by the operator (never
+by a moderator), then remembered (:mod:`.devices`). Moderators have the operator's power
+over people — lobby, calling on, microphones, hands, removal — but not over the program,
+the links or the end of the meeting. Remote-control devices control the program — media,
+scenes, recording, Timer (:mod:`.remote_control`) — and nothing about people.
 """
 
 from __future__ import annotations

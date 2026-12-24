@@ -1,7 +1,8 @@
 """HostedMeetingService: one hosted meeting from start to end, for the Qt UI.
 
 Links (:mod:`.links`): every meeting is reached at ``<origin>/<code>`` with a password;
-the stage page is ``/<code>/s`` and the moderator page ``/<code>/m``. In "same link"
+the stage page is ``/<code>/s``, the moderator page ``/<code>/m`` and the remote-control
+page ``/<code>/r``. In "same link"
 mode one permanent code serves every meeting; in "per meeting" mode each scheduled
 meeting has its own code and password, prepared four weeks ahead from the
 congregation's meeting days. With a meeting server (:mod:`.hub_client`), codes come
@@ -102,6 +103,7 @@ class MeetingInfo:
     lan_url: str = ""
     stage_url: str = ""
     moderator_url: str = ""
+    remote_url: str = ""
     link_scope: str = "lan"        # lan (this network only) / hub (from anywhere) / pending (server code coming)
     server: str = ""               # the meeting server's address ("" = none)
     link_mode: str = LinkMode.SAME.value
@@ -126,7 +128,7 @@ class MeetingInfo:
         return {
             "state": self.state.value, "slug": self.slug, "code": self.slug, "password": self.password,
             "invitationUrl": self.invitation_url, "lanUrl": self.lan_url, "stageUrl": self.stage_url,
-            "moderatorUrl": self.moderator_url, "linkScope": self.link_scope, "linkMode": self.link_mode,
+            "moderatorUrl": self.moderator_url, "remoteUrl": self.remote_url, "linkScope": self.link_scope, "linkMode": self.link_mode,
             "meetingId": self.meeting_id, "startsAt": self.starts_at, "countAt": self.count_at,
             "officialCount": dict(self.official_count) if self.official_count else None,
             "autoStarted": self.auto_started, "upcoming": [dict(m) for m in self.upcoming],
@@ -177,6 +179,8 @@ class HostedMeetingService(QObject):
         self._lock = threading.RLock()
         self._galene: GaleneServer | None = None
         self._runtime: MeetingRuntime | None = None
+        # The remote-control page's Solin side (/<code>/r; set once the app is ready).
+        self._remote_control: Any = None
         self._tunnel: HubTunnel | None = None
         self._receiver: SupervisedProcess | None = None
         self._echo_port = 0  # hall echo reference: receive → publish, on 127.0.0.1 (0 = off)
@@ -290,9 +294,10 @@ class HostedMeetingService(QObject):
         server = hub.domain if hub is not None else ""
         if not code:
             return {"slug": "", "password": "", "invitation_url": "", "lan_url": "", "stage_url": "",
-                    "moderator_url": "", "link_scope": scope, "server": server}
+                    "moderator_url": "", "remote_url": "", "link_scope": scope, "server": server}
         return {"slug": code, "password": password, "invitation_url": f"{origin}/{code}", "lan_url": f"{lan}/{code}",
                 "stage_url": f"{origin}/{code}/s", "moderator_url": f"{origin}/{code}/m",
+                "remote_url": f"{origin}/{code}/r",
                 "link_scope": scope, "server": server}
 
     def _idle_fields(self) -> dict[str, Any]:
@@ -823,8 +828,11 @@ class HostedMeetingService(QObject):
             on_snapshot=self._on_snapshot,
             on_devices=self._on_devices,
             on_admitted=lambda rows: self._save_admitted(slug, rows),
+            remote=self._remote_control,
         )
         self._runtime.start()
+        kind = self._meeting.kind if self._meeting is not None else ""
+        self._main(lambda: self._activate_remote_control(True, kind))
 
         if hub is not None and secret:
             self._start_tunnel(hub, secret, port)
@@ -1079,7 +1087,28 @@ class HostedMeetingService(QObject):
             except (RuntimeError, TypeError):
                 pass
 
+    def set_remote_control(self, remote: Any) -> None:
+        """The remote-control page's Solin side (``MeetingRemoteControl``); on the Qt thread."""
+
+        self._remote_control = remote
+        runtime = self._runtime
+        if runtime is not None and runtime.running:
+            runtime.set_remote_control(remote)
+            self._activate_remote_control(True, self._meeting.kind if self._meeting is not None else "")
+
+    def _activate_remote_control(self, active: bool, kind: str = "") -> None:
+        remote = self._remote_control
+        if remote is None:
+            return
+        if active and not (self._runtime is not None and self._runtime.running):
+            return  # the meeting ended before this ran
+        try:
+            remote.set_active(active, kind)
+        except Exception:  # noqa: BLE001 - remote control must not break the meeting
+            log.exception("could not switch the meeting's remote control")
+
     def _stop_services(self) -> None:
+        self._main(lambda: self._activate_remote_control(False))
         for name in ("_runtime", "_receiver", "_tunnel", "_galene"):
             component = getattr(self, name)
             setattr(self, name, None)

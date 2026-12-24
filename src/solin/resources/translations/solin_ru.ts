@@ -15949,8 +15949,8 @@ Stop the projection and try again.</source>
         <translation>Заменить</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Всем понадобятся новая ссылка и пароль. Модераторов и устройства сцены нужно будет одобрить заново.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Всем понадобятся новая ссылка и пароль. Модераторов, устройства сцены и устройства удалённого управления нужно будет одобрить заново.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -16019,6 +16019,14 @@ Stop the projection and try again.</source>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Наведите камеру телефона, чтобы открыть ссылку.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Удалённое управление</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Хочет удалённое управление&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

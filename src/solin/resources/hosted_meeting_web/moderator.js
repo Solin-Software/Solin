@@ -16,7 +16,7 @@ const STRINGS = {
         refused: 'The operator did not approve this device.', removed: 'This device is no longer approved.',
         wrongPassword: 'Wrong password. Check it and try again.',
         tooMany: 'Too many attempts. Wait a few minutes and try again.', needBoth: 'Type your name and the password.',
-        stage: 'Stage', moderator: 'Moderator', confirmRemove: 'Remove {n} from the meeting?', options: 'More options', watching: '{p} people watching', watchingOne: '1 person watching', lobbySound: 'Beep on arrivals and raised hands', startsIn: 'The meeting starts in' },
+        stage: 'Stage', moderator: 'Moderator', remote: 'Remote control', confirmRemove: 'Remove {n} from the meeting?', options: 'More options', watching: '{p} people watching', watchingOne: '1 person watching', lobbySound: 'Beep on arrivals and raised hands', startsIn: 'The meeting starts in' },
   pt: { title: 'Moderador', yourName: 'Seu nome', password: 'Senha da reunião', continue: 'Continuar',
         approvalHint: 'O operador da reunião aprova este aparelho na primeira vez.',
         pending: 'Aguardando o operador aprovar este aparelho…', lobby: 'Sala de espera', hands: 'Mãos levantadas', commenting: 'Comentando', lowerAll: 'Abaixar todas', more: 'Mais', part: 'Parte',
@@ -28,7 +28,7 @@ const STRINGS = {
         refused: 'O operador não aprovou este aparelho.', removed: 'Este aparelho não está mais aprovado.',
         wrongPassword: 'Senha incorreta. Confira e tente de novo.',
         tooMany: 'Tentativas demais. Aguarde alguns minutos e tente de novo.', needBoth: 'Digite seu nome e a senha.',
-        stage: 'Tribuna', moderator: 'Moderador', confirmRemove: 'Remover {n} da reunião?', options: 'Mais opções', watching: '{p} pessoas assistindo', watchingOne: '1 pessoa assistindo', lobbySound: 'Bipe ao chegar e ao levantar a mão', startsIn: 'A reunião começa em' },
+        stage: 'Tribuna', moderator: 'Moderador', remote: 'Controle remoto', confirmRemove: 'Remover {n} da reunião?', options: 'Mais opções', watching: '{p} pessoas assistindo', watchingOne: '1 pessoa assistindo', lobbySound: 'Bipe ao chegar e ao levantar a mão', startsIn: 'A reunião começa em' },
   es: { title: 'Moderador', yourName: 'Su nombre', password: 'Contraseña de la reunión', continue: 'Continuar',
         approvalHint: 'El operador de la reunión aprueba este dispositivo la primera vez.',
         pending: 'Esperando que el operador apruebe este dispositivo…', lobby: 'Sala de espera', hands: 'Manos levantadas', commenting: 'Comentando', lowerAll: 'Bajar todas', more: 'Más', part: 'Asignación',
@@ -40,7 +40,7 @@ const STRINGS = {
         refused: 'El operador no aprobó este dispositivo.', removed: 'Este dispositivo ya no está aprobado.',
         wrongPassword: 'Contraseña incorrecta. Revísela e inténtelo de nuevo.',
         tooMany: 'Demasiados intentos. Espere unos minutos e inténtelo de nuevo.', needBoth: 'Escriba su nombre y la contraseña.',
-        stage: 'Plataforma', moderator: 'Moderador', confirmRemove: '¿Retirar a {n} de la reunión?', options: 'Más opciones', watching: '{p} personas viendo', watchingOne: '1 persona viendo', lobbySound: 'Pitido al llegar y al levantar la mano', startsIn: 'La reunión empieza en' },
+        stage: 'Plataforma', moderator: 'Moderador', remote: 'Control remoto', confirmRemove: '¿Retirar a {n} de la reunión?', options: 'Más opciones', watching: '{p} personas viendo', watchingOne: '1 persona viendo', lobbySound: 'Pitido al llegar y al levantar la mano', startsIn: 'La reunión empieza en' },
 };
 const LANG = (navigator.language || 'en').slice(0, 2);
 const T = STRINGS[LANG] || STRINGS.en;

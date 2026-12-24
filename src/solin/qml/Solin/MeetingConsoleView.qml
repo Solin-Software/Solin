@@ -63,7 +63,9 @@ Rectangle {
         return kind === "midweek" ? qsTr("Midweek meeting") : kind === "weekend" ? qsTr("Weekend meeting")
              : kind === "unscheduled" ? qsTr("Unscheduled meeting") : qsTr("Special meeting")
     }
-    function roleText(role) { return role === "moderator" ? qsTr("Moderator") : qsTr("Stage") }
+    function roleText(role) {
+        return role === "moderator" ? qsTr("Moderator") : role === "remote" ? qsTr("Remote control") : qsTr("Stage")
+    }
     function countText(count) { return count === 0 ? qsTr("already counted") : String(count) }
     // The text to paste in the congregation's group: one line per meeting.
     function shareLine(m) {
@@ -94,7 +96,7 @@ Rectangle {
     component Badge: Rectangle {
         property string role
         implicitWidth: badgeText.implicitWidth + 12; implicitHeight: 18; radius: 9
-        color: role === "moderator" ? appTheme.accent : "#2e9e5b"
+        color: role === "moderator" ? appTheme.accent : role === "remote" ? "#a855f7" : "#2e9e5b"
         Text { id: badgeText; anchors.centerIn: parent; text: root.roleText(parent.role); color: "white"; font.pixelSize: 11; font.bold: true }
     }
 
@@ -473,7 +475,7 @@ Rectangle {
             }
         }
 
-        // ── Stage devices and moderators asking to join (operator approval) ──
+        // ── Stage, moderator and remote-control devices asking to join (operator approval) ──
         Rectangle {
             Layout.fillWidth: true
             readonly property var requests: snap.staffRequests || []
@@ -491,7 +493,8 @@ Rectangle {
                             Layout.fillWidth: true; wrapMode: Text.Wrap; color: appTheme.textPrimary; font.pixelSize: 14
                             textFormat: Text.StyledText
                             text: (modelData.role === "moderator" ? qsTr("<b>Wants to be moderator</b>: %1")
-                                                                   : qsTr("<b>Stage device waiting</b>: %1"))
+                                   : modelData.role === "remote" ? qsTr("<b>Wants remote control</b>: %1")
+                                   : qsTr("<b>Stage device waiting</b>: %1"))
                                   .arg(modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;"))
                         }
                         ActionButton { text: qsTr("Allow"); primary: true; onClicked: meeting.approveStaff(modelData.device) }
@@ -565,7 +568,8 @@ Rectangle {
                             { label: qsTr("Invitation"), value: root.linkWithPassword(info.invitationUrl, info.password) },
                             { label: qsTr("Password"), value: info.password || "" },
                             { label: qsTr("Stage"), value: info.stageUrl || "" },
-                            { label: qsTr("Moderator"), value: info.moderatorUrl || "" }
+                            { label: qsTr("Moderator"), value: info.moderatorUrl || "" },
+                            { label: qsTr("Remote control"), value: info.remoteUrl || "" }
                         ] : []
                         RowLayout {
                             Layout.fillWidth: true; spacing: 8
@@ -1052,7 +1056,7 @@ Rectangle {
         okText: meetingId === "*" ? qsTr("Renew") : qsTr("Replace"); okDanger: true
         Text {
             Layout.fillWidth: true
-            text: qsTr("Everyone will need the new link and password. Moderators and stage devices will need to be approved again.")
+            text: qsTr("Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.")
             color: appTheme.textPrimary; font.pixelSize: 13; wrapMode: Text.Wrap
         }
         onAccepted: meetingId === "*" ? meeting.renewUpcoming() : meeting.newLink(meetingId)

@@ -15857,8 +15857,8 @@ Hentikan proyeksi dan coba lagi.</translation>
         <translation>Ganti</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Semua orang akan memerlukan tautan dan kata sandi baru. Moderator dan perangkat panggung perlu disetujui lagi.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Semua orang akan memerlukan tautan dan kata sandi baru. Moderator, perangkat panggung, dan kendali jarak jauh perlu disetujui lagi.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -15927,6 +15927,14 @@ Hentikan proyeksi dan coba lagi.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Pindai dengan kamera ponsel untuk membuka tautan.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Kendali jarak jauh</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Ingin kendali jarak jauh&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

@@ -15936,8 +15936,8 @@ Pare a projeção e tente novamente.</translation>
         <translation>Substituir</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Todos precisarão do novo link e da nova senha. Moderadores e dispositivos de palco precisarão ser aprovados novamente.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Todos precisarão do novo link e da nova senha. Moderadores, dispositivos de palco e controles remotos precisarão ser aprovados novamente.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -16006,6 +16006,14 @@ Pare a projeção e tente novamente.</translation>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Aponte a câmera do celular para abrir o link.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Controle remoto</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Quer controle remoto&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

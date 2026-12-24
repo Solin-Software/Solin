@@ -15950,8 +15950,8 @@ Stop the projection and try again.</source>
         <translation>Замінити</translation>
     </message>
     <message>
-        <source>Everyone will need the new link and password. Moderators and stage devices will need to be approved again.</source>
-        <translation>Усім знадобляться нове посилання й пароль. Модераторів і пристрої сцени потрібно буде схвалити знову.</translation>
+        <source>Everyone will need the new link and password. Moderators, stage devices and remote controls will need to be approved again.</source>
+        <translation>Усім знадобляться нове посилання й пароль. Модераторів, пристрої сцени та пристрої дистанційного керування потрібно буде схвалити знову.</translation>
     </message>
     <message>
         <source>Meeting password</source>
@@ -16020,6 +16020,14 @@ Stop the projection and try again.</source>
     <message>
         <source>Scan it with the phone&apos;s camera to open the link.</source>
         <translation>Наведіть камеру телефона, щоб відкрити посилання.</translation>
+    </message>
+    <message>
+        <source>Remote control</source>
+        <translation>Дистанційне керування</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Wants remote control&lt;/b&gt;: %1</source>
+        <translation>&lt;b&gt;Хоче дистанційне керування&lt;/b&gt;: %1</translation>
     </message>
 </context>
 <context>

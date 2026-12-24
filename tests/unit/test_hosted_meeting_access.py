@@ -290,3 +290,48 @@ def test_bad_keys_are_refused(core):
                             network="n").reason == "invalid key"
     assert core.staff_login("m1", "moderator", "Lima", PASSWORD, key_kind="secret", key="short",
                             network="n").reason == "invalid key"
+
+
+# ── remote-control devices (/r) ──────────────────────────────────────────
+
+
+def test_a_remote_control_device_signs_with_its_key_and_is_badged(core):
+    key = ec.generate_private_key(ec.SECP256R1())
+    assert core.staff_hello("r1", "remote", "", "n").status is StaffStatus.LOGIN
+    assert core.staff_login("r1", "remote", "Phone", PASSWORD, key_kind="ecdsa", key=_spki(key),
+                            network="n").status is StaffStatus.PENDING
+    assert [r["role"] for r in core.snapshot()["staffRequests"]] == ["remote"]
+    core.staff_socket("r1", True)
+    assert core.approve_staff("r1")
+    challenge = core.fx.staff_notes[-1][1]["challenge"]
+    assert core.staff_proof("r1", _signature(key, challenge)).status is StaffStatus.READY
+    assert core.staff_role("r1").value == "remote"
+    assert [(s["name"], s["role"]) for s in core.snapshot()["staff"]] == [("Phone", "remote")]
+    assert [d["role"] for d in core.devices.to_json()] == ["remote"]
+
+
+def test_one_phone_holds_several_roles_each_approved_once(core):
+    registry_moderator(core, "m1")
+    core.staff_login("r1", "remote", "Phone", PASSWORD, key_kind="secret", key=STAFF_SECRET, network="n")
+    assert core.approve_staff("r1")
+    # Separate device ids per role (the browser keeps one per role): approving one is not the other.
+    assert core.staff_hello("r1", "moderator", STAFF_SECRET, "n").status is StaffStatus.LOGIN
+    assert core.staff_hello("m1", "remote", STAFF_SECRET, "n").status is StaffStatus.LOGIN
+
+
+def test_a_remote_control_device_cannot_moderate(core):
+    core.staff_login("r1", "remote", "Phone", PASSWORD, key_kind="secret", key=STAFF_SECRET, network="n")
+    core.approve_staff("r1")
+    join(core, "d1")
+    assert core.moderator_command("r1", "admit", ["d1"]) is False
+
+
+def test_removing_or_a_new_link_takes_remote_control_away(core):
+    core.staff_login("r1", "remote", "Phone", PASSWORD, key_kind="secret", key=STAFF_SECRET, network="n")
+    core.approve_staff("r1")
+    assert core.remove_device("r1")
+    assert core.staff_role("r1") is None
+    core.staff_login("r2", "remote", "Tablet", PASSWORD, key_kind="secret", key=STAFF_SECRET, network="n")
+    core.approve_staff("r2")
+    core.forget_all_devices()
+    assert core.staff_role("r2") is None and core.devices.to_json() == []
