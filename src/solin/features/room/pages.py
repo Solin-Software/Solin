@@ -25,6 +25,10 @@ _STAFF = _COMMON | {
     "refused": QT_TRANSLATE_NOOP("RoomWeb", "The operator did not approve this device."),
     "removed": QT_TRANSLATE_NOOP("RoomWeb", "This device is no longer approved."),
     "needBoth": QT_TRANSLATE_NOOP("RoomWeb", "Type your name and the password."),
+    "showVideo": QT_TRANSLATE_NOOP("RoomWeb", "Show meeting video"),
+    "hideVideo": QT_TRANSLATE_NOOP("RoomWeb", "Hide meeting video"),
+    "connecting": QT_TRANSLATE_NOOP("RoomWeb", "Connecting…"),
+    "noVideo": QT_TRANSLATE_NOOP("RoomWeb", "No video at the moment"),
 }
 _PAGES = {
     "index.html": _COMMON

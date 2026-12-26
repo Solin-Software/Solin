@@ -350,6 +350,8 @@ Ouvrez **Invitations** ou cliquez sur **Inviter** à côté de la réunion plani
 
 Pour rejoindre la réunion, le participant ouvre le lien dans son navigateur, saisit son nom et le nombre de personnes qui suivent la réunion sur cet appareil, en se comptant lui-même, puis clique sur **Rejoindre**. Saisissez le mot de passe si la page le demande. Sélectionnez **Déjà compté** si ces personnes ont déjà été comptées sur un autre appareil. Gardez la page de la salle d’attente ouverte jusqu’à ce que vous soyez admis. Si le navigateur démarre la réunion sans son, sélectionnez **Appuyez pour activer le son**.
 
+Sur la page **Estrade**, utilisez l’icône d’écran dans le coin pour afficher la vidéo de la réunion. Sur la page **Modérateur**, activez **Afficher la vidéo de la réunion** dans **Plus d’options**. La vidéo est petite et sans son, et chaque appareil mémorise ce choix. Chaque appareil qui l’affiche utilise à peu près autant de débit montant de la salle qu’un participant de plus.
+
 ### Admettre les participants et gérer les commentaires <!-- #room-participants -->
 
 Dans l’onglet **Participants**, admettez les personnes attendues une à une. **Tout admettre** admet toutes les personnes en salle d’attente. Épinglez le panneau à droite avec **Épingler à droite** pour garder les commandes à portée de main sur les autres pages de Solin.

@@ -254,6 +254,30 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 .moderator-page .options-pop button { width: 100%; }
 .moderator-page .options-pop .toggle { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 2px 4px 12px; }
 .moderator-page .options-pop .toggle input { margin-top: 4px; flex: none; }
+/* stage and moderator pages: the meeting's video, a small picture in a corner */
+.meeting-video { position: fixed; bottom: 16px; z-index: 5; width: min(clamp(220px, 22vw, 360px), 62vh);
+  aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+.stage-page .meeting-video { right: 16px; }
+.moderator-page .meeting-video { left: 16px; }
+.meeting-video video { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
+.meeting-video p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 8px 48px; text-align: center;
+  color: var(--muted); font-size: .85rem; }
+.video-toggle { position: fixed; z-index: 6; right: 16px; bottom: 16px; width: 44px; height: 44px; min-height: 0; padding: 0;
+  display: grid; place-items: center; border: 0; opacity: .5; }
+.video-toggle:hover, .video-toggle:focus-visible { opacity: 1; }
+.video-toggle svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.with-video .video-toggle { right: 22px; bottom: 22px; width: 38px; height: 38px; background: rgba(0,0,0,.6); color: #fff; opacity: .85; }
+.with-video .video-toggle svg { width: 20px; height: 20px; }
+/* room to scroll the last lines clear of the video; the moderator's centred ⋯ stays at the bottom */
+.stage-page.with-video #app { padding-bottom: calc(min(clamp(220px, 22vw, 360px), 62vh) * 9 / 16 + 32px); }
+.moderator-page.with-video .columns { padding-bottom: 90px; }
+@media (max-width: 640px) {
+  .stage-page .meeting-video, .moderator-page .meeting-video { left: 0; right: 0; bottom: 0; width: auto; aspect-ratio: auto;
+    height: min(56.25vw, 30vh); border-radius: 0; box-shadow: 0 -4px 18px rgba(0,0,0,.45); }
+  .stage-page.with-video #app, .moderator-page.with-video #app { padding-bottom: calc(min(56.25vw, 30vh) + 16px); }
+  .moderator-page.with-video .columns { padding-bottom: 0; }
+  .with-video .video-toggle { right: 8px; bottom: 8px; }
+}
 button.danger { background: var(--warn); color: #0b1220; border-color: transparent; }
 .official { text-align: center; background: var(--card); border: 1px solid var(--accent); border-radius: 16px;
   padding: 18px 16px 16px; margin: 0 0 16px; box-shadow: 0 0 0 4px var(--accent-glow); }

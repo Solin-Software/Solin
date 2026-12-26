@@ -6900,6 +6900,18 @@
         <translation>З’єднання…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Показати відео зібрання</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Приховати відео зібрання</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Зараз відео немає</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Скільки осіб дивиться на цьому пристрої разом з вами?</translation>
     </message>

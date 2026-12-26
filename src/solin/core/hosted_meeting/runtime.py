@@ -16,7 +16,7 @@
   ``POST /<code>/api/token``     a fresh Galene join token for an admitted device
   ``GET  /<code>/api/events``    WebSocket: lobby/admit/hand/rename/removed/ended
   ``GET  /<code>/api/staff``     WebSocket: stage and moderator pages (approval, views, commands)
-  ``GET  /<code>/ws``            Galene's WebSocket, proxied (one origin for attendees)
+  ``GET  /<code>/ws``            Galene's WebSocket, proxied (one origin for every page)
   ============================== ==================================================
 
   A code that is not this meeting's (an old or mistyped link) gets the attendee page,
@@ -58,7 +58,14 @@ from solin.core.languages import accepted_locale
 from .devices import DeviceRegistry, StaffRole, network_of
 from .galene_client import GaleneClient, GaleneUser
 from .links import normalize_code
-from .meeting_core import JoinStatus, MeetingCore, StaffConnection, StaffDecision, StaffStatus
+from .meeting_core import (
+    STAFF_VIDEO_PREFIX,
+    JoinStatus,
+    MeetingCore,
+    StaffConnection,
+    StaffDecision,
+    StaffStatus,
+)
 from .participant_video import SLOT_COUNT
 from .tokens import OPERATOR, decode_claims, sign_token, verify_token
 
@@ -185,6 +192,7 @@ class _Effects:
 
     def changed(self) -> None:
         self._rt._sync_parts()
+        self._rt._sync_staff_video()
         self._rt._schedule_snapshot()
 
 
@@ -220,6 +228,7 @@ class MeetingRuntime:
         self._parts: dict[str, _PartConnection] = {}
         self._publications: dict[tuple[str, str], _Publication] = {}
         self._pages: dict[tuple[str, str], _MediaConnection] = {}  # by device and loaded page
+        self._staff_video: dict[aiohttp.ClientWebSocketResponse, str] = {}  # by device
         self._device_sockets: dict[str, set[web.WebSocketResponse]] = {}
         self._staff_sockets: dict[str, dict[StaffConnection, web.WebSocketResponse]] = {}
         self._snapshot_handle: asyncio.TimerHandle | None = None
@@ -357,6 +366,7 @@ class MeetingRuntime:
         self._parts.clear()
         self._publications.clear()
         self._pages.clear()
+        self._staff_video.clear()
         if self._operator_task is not None:
             self._operator_task.cancel()
         if self._client is not None:
@@ -562,6 +572,13 @@ class MeetingRuntime:
                         ),
                     )
                 )
+
+    def _sync_staff_video(self) -> None:
+        """Stop the video of devices no longer approved, even without their staff socket."""
+        for upstream, device in list(self._staff_video.items()):
+            if self.core and not self.core.staff_may_watch(device):
+                del self._staff_video[upstream]
+                self._spawn(upstream.close())
 
     @staticmethod
     async def _close_publication(upstream: aiohttp.ClientWebSocketResponse, stream: str) -> None:
@@ -928,6 +945,9 @@ class MeetingRuntime:
                     await answer(connection, decision)
                 elif kind == "proof" and connection.challenge:
                     await answer(connection, core.staff_proof(connection, str(data.get("signature") or "")))
+                elif kind == "video":
+                    if token := core.staff_video_token(connection):
+                        await send({"type": "video", "token": token})
                 elif kind == "command":
                     args = data["args"] if isinstance(data.get("args"), list) else []
                     core.moderator_command(connection, str(data.get("name") or ""), args)
@@ -994,6 +1014,11 @@ class MeetingRuntime:
                         device_id = str(decode_claims(token).get("device") or "")
                         if not device_id or not client_id:
                             return
+                        if device_id.startswith(STAFF_VIDEO_PREFIX):
+                            # A token outlives a removal by its short lifetime: check again.
+                            if not self.core or not self.core.staff_may_watch(device_id):
+                                return
+                            self._staff_video[upstream] = device_id
                         extra = data.get("data")
                         page = extra.get("page") if isinstance(extra, dict) else None
                         if page and isinstance(page, str):
@@ -1072,6 +1097,7 @@ class MeetingRuntime:
                 for key, publication in list(self._publications.items()):
                     if publication.upstream is upstream:
                         del self._publications[key]
+                self._staff_video.pop(upstream, None)
                 for key, connection in list(self._pages.items()):
                     if connection.upstream is upstream:
                         del self._pages[key]

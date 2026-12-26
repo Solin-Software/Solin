@@ -6886,6 +6886,18 @@
         <translation>Connessione…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Mostra il video dell’adunanza</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Nascondi il video dell’adunanza</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Nessun video al momento</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Quante persone guardano su questo dispositivo, te compreso?</translation>
     </message>

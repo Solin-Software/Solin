@@ -31,9 +31,18 @@
     <ol id="hands" class="hands"></ol>
     <p id="empty" class="empty">{{empty}}</p>
     <ul id="others" class="others"></ul>
+    <div id="meeting-video" class="meeting-video" hidden>
+      <p id="meeting-video-note"></p>
+      <video id="meeting-video-picture" autoplay muted playsinline></video>
+    </div>
+    <button id="video-toggle" class="video-toggle">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v3.5M8 20.5h8"/></svg>
+    </button>
   </section>
 </main>
+<script src="{{BASE}}/assets/protocol.js"></script>
 <script src="{{BASE}}/assets/staff.js"></script>
+<script src="{{BASE}}/assets/staff-video.js"></script>
 <script src="{{BASE}}/assets/stage.js"></script>
 </body>
 </html>

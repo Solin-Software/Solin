@@ -350,6 +350,8 @@ Abra **Convites** ou selecione **Convidar** ao lado da reunião agendada. Envie 
 
 Para entrar, a pessoa abre o link no navegador, informa o nome e quantas pessoas estão assistindo no aparelho, incluindo ela mesma, e seleciona **Entrar**. Digite a senha se for solicitada. Use **Já fui contado** se essas pessoas já tiverem sido incluídas na contagem de outro aparelho. Mantenha a página aberta na sala de espera até a admissão. Se o navegador bloquear o som, selecione **Toque para ouvir**.
 
+Na página do **Palco**, use o ícone de tela no canto para mostrar o vídeo da reunião. Na do **Moderador**, ative **Mostrar vídeo da reunião** em **Mais opções**. O vídeo é pequeno e sem som, e cada aparelho lembra a escolha. Cada aparelho que mostra o vídeo usa mais ou menos o mesmo upload do salão que um participante a mais.
+
 ### Admitir participantes e gerenciar comentários <!-- #room-participants -->
 
 Na aba **Participantes**, use **Admitir** para cada pessoa esperada. **Admitir todos** libera a entrada de quem está na sala de espera. Use **Fixar à direita** para manter os controles à mão enquanto trabalha em outra página do Solin.

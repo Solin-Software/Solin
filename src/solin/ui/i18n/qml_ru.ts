@@ -6900,6 +6900,18 @@
         <translation>Подключение…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Показать видео встречи</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Скрыть видео встречи</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Сейчас видео нет</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Сколько человек смотрит на этом устройстве, включая вас?</translation>
     </message>

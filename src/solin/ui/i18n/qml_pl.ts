@@ -6900,6 +6900,18 @@
         <translation>Łączenie…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Pokaż wideo z zebrania</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Ukryj wideo z zebrania</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Obecnie brak wideo</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Ile osób ogląda na tym urządzeniu, łącznie z tobą?</translation>
     </message>

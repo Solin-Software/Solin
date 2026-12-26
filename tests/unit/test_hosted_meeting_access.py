@@ -14,11 +14,13 @@ from solin.core.hosted_meeting.devices import DeviceRegistry, challenge_message
 from solin.core.hosted_meeting.galene_client import GaleneUser
 from solin.core.hosted_meeting.meeting_core import (
     RECONNECT_GRACE_S,
+    STAFF_VIDEO_PREFIX,
     JoinStatus,
     MeetingCore,
     StaffConnection,
     StaffStatus,
 )
+from solin.core.hosted_meeting.tokens import OBSERVE
 
 SECRET = "s" * 32
 STAFF_SECRET = "t" * 32
@@ -239,6 +241,38 @@ def test_refused_and_removed_devices(core):
     assert core.fx.staff_notes[-1] == ("m1", {"type": "removed"})
     assert core.devices.get("m1", core._clock()) is None
     assert core.moderator_command(session, "admit_all", []) is False
+
+
+def test_only_verified_staff_may_watch_and_they_are_never_attendees(core):
+    minted = []
+    core._mint = lambda *claims: minted.append(claims) or "token"
+    stage = StaffConnection("s1", "stage", "n")
+    assert core.staff_video_token(stage) == ""
+    core.staff_login(stage, "Tablet", PASSWORD, key_kind="secret", key=STAFF_SECRET)
+    assert core.staff_video_token(stage) == ""  # still waiting for approval
+    assert core.approve_staff("s1")
+    assert core.staff_video_token(stage) == "token"
+    ((name, permissions, device),) = minted
+    assert (name, permissions) == ("Tablet", OBSERVE)
+    core.on_galene_user("add", GaleneUser("g1", name, data={"device": device}))
+    assert core.snapshot()["attendees"] == [] and core.totals() == {"people": 0, "devices": 0}
+    assert core.staff_may_watch(device)
+    core.disconnect_staff(stage)
+    assert core.staff_may_watch(device)  # the video outlives a dropped staff connection
+    assert core.staff_video_token(stage) == ""
+    assert core.remove_device("s1")
+    assert not core.staff_may_watch(device)
+
+
+def test_staff_video_stops_with_the_meeting(core):
+    session = registry_moderator(core, "m1")
+    core.end()
+    assert core.staff_video_token(session) == ""
+    assert not core.staff_may_watch(STAFF_VIDEO_PREFIX + "m1")
+
+
+def test_an_attendee_cannot_pose_as_a_staff_device(core):
+    assert join(core, STAFF_VIDEO_PREFIX + "m1").status is JoinStatus.REFUSED
 
 
 def test_new_link_forgets_every_device(core):

@@ -6886,6 +6886,18 @@
         <translation>Yhdistetään…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Näytä kokouksen video</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Piilota kokouksen video</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Ei videota juuri nyt</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Montako henkeä katsoo tällä laitteella, sinut mukaan lukien?</translation>
     </message>

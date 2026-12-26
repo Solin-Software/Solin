@@ -325,3 +325,47 @@ def test_a_replaced_connection_ends_the_speaking_turn_in_the_hall():
             await fresh.close()
 
     asyncio.run(scenario())
+
+
+def test_staff_video_needs_approval_and_ends_with_it():
+    async def scenario():
+        async with hall() as (command, _, _, staff), aiohttp.ClientSession() as client:
+            page = await staff()
+            assert (await page.receive_json())["type"] == "login"
+            # Ignored before approval: the next answer is the login's.
+            await page.send_json(dict(type="video"))
+            await page.send_json(dict(type="login", name="Hall", keyKind="secret", key=SECRET))
+            assert (await page.receive_json())["type"] == "pending"
+            await page.send_json(dict(type="video"))
+            assert await command("approve_staff", "staff")
+            assert (await page.receive_json())["type"] == "ready"
+            await page.send_json(dict(type="video"))
+            token = (await receive(page, "video"))["token"]
+            address = str(page._response.url).replace("/api/staff", "/ws")
+
+            async def watch():
+                media = await client.ws_connect(address)
+                await media.send_json(dict(type="handshake", id="staff-source"))
+                await media.receive_json()
+                await media.send_json(dict(type="join", kind="join", token=token, group="b7rw5r"))
+                return media
+
+            media = await watch()
+            assert (await media.receive_json())["type"] == "join"
+            # Watching never allows publishing.
+            await media.send_json(dict(type="offer", id="mine", label="camera", sdp="m=audio 9"))
+            assert await media.receive_json() == {"type": "abort", "id": "mine"}
+            assert (await command("snapshot"))["attendees"][0]["connected"] is False
+
+            # Removing the device ends its video, even while its staff connection is down.
+            await page.close()
+            while (await command("snapshot"))["staff"]:
+                await asyncio.sleep(0.01)
+            assert not media.closed
+            assert await command("remove_device", "staff")
+            assert (await media.receive()).type in (WSMsgType.CLOSE, WSMsgType.CLOSED)
+            # The token it still holds opens nothing.
+            again = await watch()
+            assert (await again.receive()).type in (WSMsgType.CLOSE, WSMsgType.CLOSED)
+
+    asyncio.run(scenario())
