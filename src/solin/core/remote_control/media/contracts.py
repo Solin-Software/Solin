@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
-from typing import ClassVar, TypeAlias
+from typing import ClassVar
 
 from ..validation import (
     MAX_ERROR_TEXT_LENGTH,
@@ -28,7 +28,6 @@ from ..validation import (
     require_string,
     require_uuid,
 )
-
 
 __all__ = [
     "CatalogCollection",
@@ -301,9 +300,7 @@ class CatalogCollection:
                 raise ValueError("meeting collections require week_start and meeting_type")
         elif self.week_start is not None or self.meeting_type is not None:
             raise ValueError("week_start and meeting_type are only valid for meetings")
-        if not isinstance(self.nodes, tuple) or not all(
-            isinstance(node, CatalogNode) for node in self.nodes
-        ):
+        if not isinstance(self.nodes, tuple) or not all(isinstance(node, CatalogNode) for node in self.nodes):
             raise TypeError("nodes must be a tuple of CatalogNode objects")
         node_ids: set[str] = set()
         for node in _walk_catalog_nodes(self.nodes):
@@ -595,7 +592,7 @@ class StopCommand(ProjectionCommand):
     TYPE: ClassVar[CommandType] = CommandType.STOP
 
 
-RemoteCommand: TypeAlias = (
+type RemoteCommand = (
     PlayCommand
     | PauseCommand
     | ResumeCommand

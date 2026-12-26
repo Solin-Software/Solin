@@ -1,0 +1,3 @@
+module SideView
+depends QtQuick auto
+typeinfo sideview.qmltypes

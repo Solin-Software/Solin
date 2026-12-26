@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <a href="https://solinav.vercel.app/">Website</a> ·
+  <a href="https://solin.run/">Website</a> ·
   <a href="#download">Download</a> ·
-  <a href="https://solinav.vercel.app/guide/">User guide</a> ·
+  <a href="https://solin.run/guide/">User guide</a> ·
   <a href="#for-contributors">Contribute</a>
 </p>
 
@@ -26,10 +26,10 @@ Windows, macOS, and Linux.
 
 | Platform | Download | Requirements |
 | --- | --- | --- |
-| Windows | `Solin-<version>-windows-x86_64.exe` | Windows 10 version 1809 or newer; 64-bit Intel/AMD |
-| macOS · Apple Silicon | `Solin-<version>-macos-arm64.dmg` | macOS 13 or newer; Apple M-series |
-| macOS · Intel | `Solin-<version>-macos-x86_64.dmg` | macOS 13 or newer; Intel |
-| Linux | `Solin-<version>-linux-x86_64.AppImage` | 64-bit Intel/AMD; glibc 2.43+; Ubuntu 26.04 is the reference platform |
+| Windows | `Solin-<version>-windows-x86_64.exe` | Windows 10 version 1809 or newer on 64-bit Intel/AMD |
+| macOS · Apple Silicon | `Solin-<version>-macos-arm64.dmg` | macOS 14.4 or newer on Apple silicon |
+| macOS · Intel | `Solin-<version>-macos-x86_64.dmg` | macOS 14.4 or newer on Intel |
+| Linux | `Solin-<version>-linux-x86_64.AppImage` | 64-bit Intel/AMD with glibc 2.43+ |
 
 See the [installation guide](docs/installation.md) for installation
 steps. For beta versions and release notes, browse
@@ -40,30 +40,30 @@ steps. For beta versions and release notes, browse
 | Workflow | What you can do |
 | --- | --- |
 | Prepare | Browse midweek and weekend meeting media, songs, Original Songs, and other JW.org videos. Organize local files into reusable playlists. |
-| Present | Play audio, videos, and images; import documents and presentations as static pages; control playback while projecting to a separate display. |
-| Compose | Combine cameras, network video feeds, media, and text in scenes. Preview them, switch with transitions, and record. |
+| Present | Play media, import documents as static pages and project to a separate display. |
+| Compose | Combine cameras and media in scenes, switch with transitions and record. Create still images with text and artwork in Compositions. |
 | Coordinate | Use meeting timers and separate profiles. Integrate with OBS and Zoom for setups that need them. |
-| Collaborate | Link a shared folder, keep a local cache, and exchange playlist archives. Receive files from a phone over Wi-Fi. |
+| Collaborate | Link a shared folder, keep a local cache, and exchange playlist archives. Host an online room and spotlight participants. |
 | Control remotely | Browse meetings and playlists, control playback, switch scenes, manage the virtual camera and recording, and view or control the meeting timer from another device on your local network. |
 
 Office document conversion requires LibreOffice. Linked folders use your
 existing folder-sync service. Camera and meeting-app integrations depend on
-your operating system and setup; test them before the meeting.
+your operating system and setup. Test them before the meeting.
 
 ## Help and user guides
 
 | Resource | What you will find |
 | --- | --- |
 | [Installation guide](docs/installation.md) | Install Solin and resolve first-launch problems |
-| [User guide](https://solinav.vercel.app/guide/) | Setup and everyday use |
-| [FAQ](https://solinav.vercel.app/faq/) | Answers to common questions |
-| [About Solin](https://solinav.vercel.app/about/) | The project and its purpose |
+| [User guide](https://solin.run/guide/) | Setup and everyday use |
+| [FAQ](https://solin.run/faq/) | Answers to common questions |
+| [About Solin](https://solin.run/about/) | The project and its purpose |
 | [Releases](https://github.com/Solin-Software/Solin/releases) | Published versions and their changes |
 
 Start with installation, then follow the user guide to configure Solin and
-prepare your meeting. Downloaded and local media can be prepared for offline
-use; browsing JW.org, downloading new media, and checking for updates require
-an Internet connection.
+prepare your meeting. You can prepare local and downloaded media for offline use.
+Browsing JW.org, downloading new media and checking for updates require an
+internet connection.
 
 To report a problem or suggest an improvement, check
 [existing issues](https://github.com/Solin-Software/Solin/issues?q=is%3Aissue),
@@ -78,19 +78,9 @@ Documentation improvements, translations, bug fixes, and focused pull requests
 are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) for environment setup,
 running from source, validation, and the review workflow.
 
-| Technical reference | Scope |
-| --- | --- |
-| [Building and platform requirements](docs/building.md) | Native dependencies, integration support, and packaging |
-| [Camera capture](docs/camera-capture.md) | Capability discovery, mode negotiation, caching, and capture health |
-| [Remote-control architecture](docs/remote-control.md) | Device trust, security, and the service contract |
-| [Linked-folder synchronization](docs/linked-folder-sync.md) | Shared-state protocol, conflict handling, and migration |
-| [Meeting content lifecycle](docs/meeting-content.md) | Preparation, publication caching, image ownership, and cleanup policies |
-| [Translations](docs/translations.md) | Catalogs and translation tooling |
-| [Development tools](docs/development-tools.md) | Optional repository utilities |
-| [Versioning and releases](docs/releases.md) | Release preparation and publication |
-| [Source release notes](docs/release-notes/README.md) | Versioned change records |
-| [Architecture decisions](docs/adr/README.md) | Design rationale and accepted decisions |
-| [Licensing](docs/licensing.md) | Dependency notices and distribution requirements |
+For implementation details, see the [technical reference](docs/README.md),
+[architecture decisions](docs/adr/README.md) and
+[release notes guide](docs/release-notes/README.md).
 
 ## License
 
@@ -98,6 +88,4 @@ Solin is licensed under the **GNU General Public License, version 3 or, at your
 option, any later version** (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for the
 official license text and [NOTICE](NOTICE) for the application notice.
 
-Third-party components and content retain their respective licenses and terms.
-See the [licensing guide](docs/licensing.md) for dependency notices and
-distribution requirements.
+[Third-party components and content](docs/licensing.md) retain their respective licenses and terms.

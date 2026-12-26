@@ -54,7 +54,7 @@ button.raised { background: #f2c94c; color: #1b1f24; border-color: transparent; 
   padding: 12px 16px; border-radius: 10px; margin-top: 12px; font-weight: 600; }
 .banner.live { background: var(--live); color: var(--live-fg); }
 .banner .live-note { display: block; font-weight: 400; font-size: .85rem; opacity: .85; margin-top: 2px; }
-.banner button { background: var(--card); color: var(--fg); }
+.banner button { background: var(--card); color: var(--fg); flex-shrink: 0; }
 /* buttons on the video: faded until used */
 .on-video { position: absolute; display: grid; place-items: center; padding: 0; min-height: 0;
   border: 0; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; opacity: .55;
@@ -72,7 +72,7 @@ button.raised { background: #f2c94c; color: #1b1f24; border-color: transparent; 
 .fs-hand.raised { background: #f2c94c; color: #1b1f24; opacity: .9; }
 .fs-hand.raised svg { fill: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
 .stage:not(.fullscreen) .fs-hand, .fs-hand-text { display: none; }
-/* full screen keeps only the hand and the exit button on the video */
+/* The hand and exit button stay on the video in full screen. */
 .stage.fullscreen .more, .stage.fullscreen .options-pop { display: none; }
 .stage.fullscreen { border-radius: 0; aspect-ratio: auto; width: 100%; height: 100%; }
 .stage.fullscreen #self-view { width: 22%; max-width: 320px; }
@@ -115,9 +115,6 @@ button.raised { background: #f2c94c; color: #1b1f24; border-color: transparent; 
   .stage .options-pop { position: absolute; left: 10px; bottom: 56px; transform: none; }
   .meeting-title { display: none; }
   #view-meeting { padding-bottom: 0; }
-  /* the whole video fits the window height, so the page never scrolls */
-  .stage:not(.fullscreen) { width: min(100%, calc((100vh - 32px) * 16 / 9)); margin: 0 auto; }
-  @supports (height: 100dvh) { .stage:not(.fullscreen) { width: min(100%, calc((100dvh - 32px) * 16 / 9)); } }
   .controls { margin: 0; }
   .controls button { margin-top: 12px; }
 }
@@ -158,7 +155,6 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
   vertical-align: middle; background: var(--line); color: var(--fg); }
 .badge.role-moderator { background: var(--accent); color: #fff; }
 .badge.role-stage { background: #2e9e5b; color: #fff; }
-.badge.role-remote { background: #a855f7; color: #fff; }
 .stage-page ul.names { list-style: none; margin: 0; padding: 0; font-size: 1.25rem; }
 .stage-page ul.names li { padding: 4px 0; }
 /* moderator page */
@@ -213,6 +209,8 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 .before { text-align: center; padding: 18px 0 22px; }
 .eyebrow { font: 600 .72rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .28em;
   text-transform: uppercase; color: var(--accent-hi); margin: 0 0 8px; }
+/* few systems have a good monospace face for these scripts */
+:is(.moderator-page h2, .eyebrow):is(:lang(ja), :lang(ko), :lang(zh)) { font-family: inherit; letter-spacing: .1em; }
 .countdown { font: 600 clamp(2.6rem, 12vw, 4rem)/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   letter-spacing: -0.02em; margin: 0; font-variant-numeric: tabular-nums; }
 .icon-btn, .moderator-page .rows .icon-btn { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; display: inline-grid; place-items: center;
@@ -236,6 +234,8 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 .badge.role-part { background: rgba(255,255,255,.1); color: var(--muted); font-weight: 600; }
 /* whoever has the floor, at the top of the raised-hands card */
 .moderator-page #hands li.live .name { color: var(--live); font-weight: 700; }
+.moderator-page .part-media { flex: none; display: grid; color: var(--fg); }
+.part-media svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; }
 .moderator-page .part-actions { display: flex; justify-content: center; gap: 8px; margin: 10px auto 2px; }
 .moderator-page .part-actions button { min-height: 36px; padding: 6px 18px; font-size: .9rem; }
 .moderator-page .lower-all { display: block; margin: 10px auto 2px; min-height: 36px; padding: 6px 18px; font-size: .9rem; }
@@ -278,92 +278,30 @@ header, #view-name, #view-lobby, #view-message { text-align: center; }
 #view-name fieldset.count legend { margin-left: auto; margin-right: auto; }
 #view-lobby .spinner { margin-left: auto; margin-right: auto; }
 
-/* ── remote-control page (/r) ───────────────────────────────────────────── */
-.remote-page #app { max-width: 720px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
-/* Room for the playing bar, only while it shows. */
-.remote-page.with-player #app { padding-bottom: 96px; }
-/* On the Scenes tab, recording and the virtual camera sit at the bottom of the screen. */
-.remote-page #view-console:not([hidden]) { flex: 1; display: flex; flex-direction: column; }
-.remote-page #panel-scenes:not([hidden]) { flex: 1; display: flex; flex-direction: column; }
-.remote-page #panel-scenes .scene-tools { margin-top: auto; padding-top: 16px; }
-.remote-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.remote-header h1 { font-size: 1.3rem; padding: 8px 0 12px; }
-.remote-page #state:empty { display: none; }
-.remote-page .tabs { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
-  padding: 4px; margin: 0 0 12px; border-radius: 999px; background: rgba(13,19,27,.92); border: 1px solid var(--line);
-  backdrop-filter: blur(8px); }
-.remote-page .tabs button { min-height: 40px; padding: 8px 6px; border: 0; font-weight: 600; color: var(--muted); }
-.remote-page .tabs button[aria-selected="true"] { background: var(--pill); color: var(--pill-fg); }
-.remote-page .notice { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: rgba(248,113,113,.14);
-  border: 1px solid rgba(248,113,113,.35); color: #fecaca; }
-.remote-page .empty-note { text-align: center; padding: 24px 0; }
-.remote-page h2 { font-size: 1.05rem; margin: 0 0 4px; }
-.remote-page .group-title { margin: 20px 4px 8px; color: var(--muted); font-size: .9rem; text-transform: uppercase; letter-spacing: .08em; }
-.remote-page .collection { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-.remote-page details.collection summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-.remote-page .media-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.remote-page .media-group { margin: 10px 0 0; padding-left: 10px; border-left: 4px solid var(--section, var(--line-hi)); }
-.remote-page .media-group h3 { font-size: .95rem; margin: 0 0 2px; color: var(--fg); }
-.remote-page .media-group .marker { margin: 6px 0 0; color: var(--muted); font-size: .85rem; }
-.remote-page .media-item, .remote-page .part-row { display: flex; align-items: center; gap: 10px; padding: 8px 0;
-  border-bottom: 1px solid var(--line); }
-.remote-page .media-item:last-child { border-bottom: 0; }
-.remote-page .media-item.current { background: rgba(59,130,246,.12); border-radius: 10px; padding: 8px; }
-.remote-page .item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.remote-page .item-title { font-weight: 600; overflow-wrap: anywhere; }
-.remote-page .media-item button, .remote-page .part-row button { min-height: 40px; padding: 8px 16px; flex: none; }
-.remote-page button:disabled { opacity: .4; cursor: default; }
-.remote-page button.selected { border-color: var(--accent); color: var(--accent-hi); }
-
-.now-playing { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  z-index: 30; width: min(696px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-  border-radius: 18px; background: rgba(22,27,34,.96); border: 1px solid var(--line-hi); box-shadow: 0 12px 40px rgba(0,0,0,.5); }
-.now-playing .np-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.now-playing .eyebrow { margin: 0; }
-.now-playing .np-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.now-playing button { min-height: 44px; padding: 8px 16px; flex: none; }
-
-/* Recording and the virtual camera sit below the scenes. */
-.remote-page .scene-tools { display: grid; gap: 8px; }
-.remote-page .scene-tools[hidden] { display: none; }
-.remote-page .badge.state-on { background: #22c55e; color: #0b1220; }
-.remote-page .tool { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px;
-  background: var(--card); border: 1px solid var(--line); }
-.remote-page .tool-label { flex: 1; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-.remote-page .tool-value { color: var(--muted); font-variant-numeric: tabular-nums; }
-.remote-page .tool button { min-height: 40px; padding: 8px 16px; }
-.remote-page .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line-hi); }
-.remote-page .rec-dot.on { background: #ef4444; box-shadow: 0 0 0 4px rgba(239,68,68,.25); }
-.remote-page .scene-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-.remote-page .scene-card { display: block; width: 100%; text-align: left; background: var(--card);
-  border: 2px solid var(--line); border-radius: 14px; padding: 8px; color: var(--fg); font: inherit; cursor: pointer; }
-.remote-page .scene-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--fg); }
-.remote-page .scene-card:disabled { opacity: .5; cursor: default; }
-.remote-page .scene-picture { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden;
-  background: repeating-linear-gradient(45deg, #0d131b 0 10px, #111924 10px 20px); }
-.remote-page .scene-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.remote-page .scene-name { display: block; margin: 8px 2px 2px; font-weight: 600; }
-.remote-page .scene-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.remote-page .timer-live { text-align: center; padding: 16px; margin-bottom: 12px; border-radius: 16px;
-  background: var(--card); border: 1px solid var(--line); }
-.remote-page .timer-part { margin: 0; font-weight: 600; }
-.remote-page .timer-clock { margin: 4px 0; font-size: clamp(3rem, 16vw, 5rem); font-weight: 700; line-height: 1.1;
-  font-variant-numeric: tabular-nums; }
-.remote-page .timer-clock.over { color: var(--warn); }
-.remote-page .timer-actions { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
-.remote-page .parts { list-style: none; margin: 0; padding: 0; }
-.remote-page .part-section { margin: 14px 0 2px; color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; }
-.remote-page .part.running .part-row { background: rgba(63,174,98,.14); border-radius: 10px; padding: 8px; }
-.remote-page .part.next .item-title { color: var(--accent-hi); }
-.remote-page .part.done .item-title { color: var(--muted); }
-.remote-page button.icon-button, .now-playing button.icon-button { width: 44px; height: 44px; min-height: 44px;
-  padding: 0; border-radius: 50%; display: inline-grid; place-items: center; flex: none; }
-.icon-button svg { width: 22px; height: 22px; fill: currentColor; }
-.remote-page .thumb { flex: none; width: 64px; height: 36px; border-radius: 6px; overflow: hidden;
-  background: #0d131b; border: 1px solid var(--line); }
-.remote-page .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.remote-page .thumb img:not([src]) { visibility: hidden; }
-.remote-page button.outline { background: transparent; color: var(--fg); border: 1px solid var(--line-hi); }
-.remote-page button.outline:not(:disabled):hover { border-color: var(--fg); }
+#presentation { display: flex; flex-direction: column; align-items: center; }
+#presentation .stage { width: 100%; min-height: 0; }
+#presentation #program { position: absolute; inset: 0; }
+#presentation:fullscreen { background: #000; }
+#presentation .stage.fullscreen { flex: 1; }
+#part-banner { width: 100%; flex: none; flex-wrap: wrap; border: 1px solid var(--line-hi); }
+#part-banner:not(.live) { background: var(--card); }
+#part-note { flex: 1 1 12rem; font-size: .95rem; overflow-wrap: anywhere; }
+#part-controls { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; }
+#part-controls button { flex: 1 1 0; min-width: 0; padding: 8px 10px; line-height: 1.25;
+  justify-content: center; overflow-wrap: anywhere; background: var(--field); border-color: var(--line-hi); }
+#part-controls button:disabled { color: var(--muted); cursor: default; }
+#part-controls button:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+#part-cam svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+#part-cam.active { background: var(--pill); color: var(--pill-fg); }
+#part-cam.active .slash { display: none; }
+@media (orientation: landscape) {
+  #presentation { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
+  #presentation:fullscreen { max-height: none; }
+  #part-banner { margin-top: 8px; padding: 8px 12px; }
+}
+@media (orientation: portrait) {
+  #part-controls { flex-basis: 100%; }
+}
+@media (max-width: 380px) {
+  #part-controls button { font-size: .875rem; padding-inline: 6px; gap: 6px; }
+}

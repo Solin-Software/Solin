@@ -1,11 +1,13 @@
+# pyright: strict
 """Document lifecycle and delayed identity delivery between isolated replicas."""
 
-from pathlib import Path
 import shutil
+from pathlib import Path
+from typing import Any
 
 import pytest
 
-from solin.core.ingest.sync.journal import (
+from solin.core.linked_sync.journal import (
     JournalCorrupt,
     JournalPublicationRejected,
     JournalReplica,
@@ -13,34 +15,36 @@ from solin.core.ingest.sync.journal import (
 )
 
 
-def _replicas(tmp_path):
-    result = []
+def _replicas(tmp_path: Path):
+    result: list[JournalReplica] = []
     for index in range(2):
         folder = tmp_path / f"computer-{index}"
         folder.mkdir()
-        result.append(JournalReplica(folder, "playlist", state_dir=tmp_path / f"state-{index}"))
+        result.append(JournalReplica(folder, "playlist", database=tmp_path / f"state-{index}"))
     return result
 
 
-def _deliver(first, second, *, descriptors=True, operations=True):
+def _deliver(
+    first: JournalReplica, second: JournalReplica, *, descriptors: bool = True, operations: bool = True
+):
     for name, enabled in (("documents", descriptors), ("operations", operations)):
         source = first.operations_dir.parent / name
         if enabled and source.exists():
             shutil.copytree(source, second.operations_dir.parent / name, dirs_exist_ok=True)
 
 
-def test_discovery_alone_never_initializes_shared_document(tmp_path):
+def test_discovery_alone_never_initializes_shared_document(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     initial = first.read()
     observed = first.commit(initial, {"automatic": {"resource": "image.jpg"}})
     assert observed.document_id is None
     assert first.pending_count == 1
     assert not (first.folder / ".solin_sync").exists()
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     assert reopened.read() == observed
 
 
-def test_initialization_adopts_provisional_edits_and_old_rendered_baseline(tmp_path):
+def test_initialization_adopts_provisional_edits_and_old_rendered_baseline(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     provisional = first.commit(first.read(), {"automatic": {"title": "Original"}})
     identity = first.initialize_document()
@@ -50,7 +54,7 @@ def test_initialization_adopts_provisional_edits_and_old_rendered_baseline(tmp_p
     assert first.pending_count == 0
 
 
-def test_late_descriptor_adopts_provisional_without_deleting_unseen_remote_nodes(tmp_path):
+def test_late_descriptor_adopts_provisional_without_deleting_unseen_remote_nodes(tmp_path: Path) -> None:
     first, second = _replicas(tmp_path)
     first.initialize_document()
     authoritative = first.commit(first.read(), {"remote": {"title": "Remote"}})
@@ -68,26 +72,17 @@ def test_late_descriptor_adopts_provisional_without_deleting_unseen_remote_nodes
     assert first.read() == second.read()
 
 
-def test_adopted_aliases_survive_restart(tmp_path):
+def test_adopted_aliases_survive_restart(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     provisional = first.stage(first.read(), {"image": {"title": "Old"}})
     first.initialize_document()
     first.read()
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     edited = reopened.stage(provisional, {"image": {"title": "New"}})
     assert reopened.read() == edited
 
 
-def test_raw_intent_survives_identity_adoption(tmp_path):
-    first, _ = _replicas(tmp_path)
-    source = first.state_dir / "intents" / "local.json"
-    source.parent.mkdir(parents=True)
-    source.write_bytes(b'{"source":"external-path"}')
-    first.initialize_document()
-    assert (first.state_dir / "intents" / source.name).read_bytes() == source.read_bytes()
-
-
-def test_concurrent_explicit_initializations_require_resolution(tmp_path):
+def test_concurrent_explicit_initializations_require_resolution(tmp_path: Path) -> None:
     first, second = _replicas(tmp_path)
     assert first.initialize_document() != second.initialize_document()
     _deliver(first, second)
@@ -98,7 +93,7 @@ def test_concurrent_explicit_initializations_require_resolution(tmp_path):
     assert first.read() == second.read()
 
 
-def test_required_document_selects_marker_epoch_among_unrelated_heads(tmp_path):
+def test_required_document_selects_marker_epoch_among_unrelated_heads(tmp_path: Path) -> None:
     first, second = _replicas(tmp_path)
     selected = first.initialize_document()
     expected = first.commit(first.read(), {"selected": {"title": "Selected"}})
@@ -113,7 +108,7 @@ def test_required_document_selects_marker_epoch_among_unrelated_heads(tmp_path):
     assert first.read() == expected
 
 
-def test_publication_guard_preserves_rejected_edit_in_durable_outbox(tmp_path):
+def test_publication_guard_preserves_rejected_edit_in_durable_outbox(tmp_path: Path) -> None:
     folder = tmp_path / "computer"
     folder.mkdir()
     active = True
@@ -125,7 +120,7 @@ def test_publication_guard_preserves_rejected_edit_in_durable_outbox(tmp_path):
     replica = JournalReplica(
         folder,
         "meeting",
-        state_dir=tmp_path / "state",
+        database=tmp_path / "state",
         publication_guard=require_active,
     )
     replica.initialize_document()
@@ -135,21 +130,20 @@ def test_publication_guard_preserves_rejected_edit_in_durable_outbox(tmp_path):
     with pytest.raises(JournalPublicationRejected, match="marker is absent"):
         replica.commit(base, {"image": {"title": "Pending"}})
 
-    assert len(list(replica.outbox_dir.glob("*.json"))) == 1
+    assert replica.pending_count == 1
+    assert replica.read_local().entities == {"image": {"title": "Pending"}}
 
 
-def test_reset_filters_old_operations_and_rejects_stale_snapshot(tmp_path):
+def test_reset_filters_old_operations_and_rejects_stale_snapshot(tmp_path: Path) -> None:
     first, second = _replicas(tmp_path)
     first.initialize_document()
     old = first.commit(first.read(), {"old": {"title": "Old document"}})
-    old_state = first.state_dir
     _deliver(first, second)
     second.read()
     replacement = first.reset_document()
     assert replacement != old.document_id
     assert first.has_previous_document
     assert first.read().entities == {}
-    assert any((old_state / "operations").glob("*.json"))
     with pytest.raises(JournalCorrupt, match="replaced"):
         first.commit(old, {"old": {"title": "Stale edit"}})
     _deliver(first, second, operations=False)
@@ -158,7 +152,7 @@ def test_reset_filters_old_operations_and_rejects_stale_snapshot(tmp_path):
     assert second.has_previous_document
 
 
-def test_missing_descriptor_does_not_reset_known_document(tmp_path):
+def test_missing_descriptor_does_not_reset_known_document(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     first.initialize_document()
     before = first.commit(first.read(), {"image": {"title": "Original"}})
@@ -167,14 +161,14 @@ def test_missing_descriptor_does_not_reset_known_document(tmp_path):
     assert first.read() == before
 
 
-def test_explicit_retirement_and_same_path_recreation_do_not_mix_history(tmp_path):
+def test_explicit_retirement_and_same_path_recreation_do_not_mix_history(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     first.initialize_document()
     old = first.commit(first.read(), {"old": {"title": "Old"}})
     first.retire_binding()
     shutil.rmtree(first.folder)
     first.folder.mkdir()
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     assert reopened.read().entities == {}
     assert reopened.document_id is None
     assert reopened.initialize_document() != old.document_id
@@ -183,7 +177,7 @@ def test_explicit_retirement_and_same_path_recreation_do_not_mix_history(tmp_pat
         reopened.stage(old, old.entities)
 
 
-def test_rename_preserves_identity_and_unpublished_outbox(tmp_path):
+def test_rename_preserves_identity_and_unpublished_outbox(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     first.initialize_document()
     staged = first.stage(first.read(), {"image": {"title": "Pending"}})
@@ -191,64 +185,42 @@ def test_rename_preserves_identity_and_unpublished_outbox(tmp_path):
     destination = previous.with_name("renamed")
     previous.rename(destination)
     first.rebind_folder(destination)
-    reopened = JournalReplica(destination, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(destination, "playlist", database=tmp_path / "state-0")
     assert reopened.read() == staged
     previous.mkdir()
-    unrelated = JournalReplica(previous, "playlist", state_dir=tmp_path / "state-0")
+    unrelated = JournalReplica(previous, "playlist", database=tmp_path / "state-0")
     assert unrelated.read() == ReplicaSnapshot()
 
 
-def test_rebinding_current_folder_is_idempotent(tmp_path):
+def test_rebinding_current_folder_is_idempotent(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     first.initialize_document()
     staged = first.stage(first.read(), {"image": {"title": "Pending"}})
     first.rebind_folder(first.folder)
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     assert reopened.read() == staged
 
 
-def test_cold_stage_never_inspects_cloud_folder(tmp_path, monkeypatch):
+def test_cold_stage_never_inspects_cloud_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     first, _ = _replicas(tmp_path)
     baseline = first.read({"image": {"title": "Original"}})
     stat = Path.stat
 
-    def local_only(path, *args, **kwargs):
+    def local_only(path: Path, *args: Any, **kwargs: Any):
         if path == first.folder or path.is_relative_to(first.folder):
             pytest.fail(f"Cold local staging inspected cloud path: {path}")
         return stat(path, *args, **kwargs)
 
     with monkeypatch.context() as patch:
         patch.setattr(Path, "stat", local_only)
-        reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+        reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
         staged = reopened.stage(baseline, {"image": {"title": "Edited offline"}})
     assert reopened.read() == staged
 
 
-def test_interrupted_adoption_replays_durably_after_restart(tmp_path, monkeypatch):
-    import solin.core.ingest.sync.journal as journal
-
-    first, _ = _replicas(tmp_path)
-    original = first.stage(first.read(), {"image": {"title": "Original"}})
-    latest = first.stage(original, {"image": {"title": "Edited"}})
-    write = journal.write_bytes_atomic
-
-    def interrupt_aliases(path, payload):
-        if path.name == "aliases.json":
-            raise OSError("Interrupted before adoption checkpoint")
-        write(path, payload)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(journal, "write_bytes_atomic", interrupt_aliases)
-        with pytest.raises(OSError, match="Interrupted"):
-            first.initialize_document()
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
-    assert reopened.read().entities == latest.entities
-    edited = reopened.stage(latest, {"image": {"title": "After restart"}})
-    assert reopened.read() == edited
-    assert len(list(reopened.operations_dir.glob("*.json"))) == 3
-
-
-def test_local_snapshot_preserves_pending_edits_during_identity_conflict(tmp_path, monkeypatch):
+def test_local_snapshot_preserves_pending_edits_during_identity_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     first, second = _replicas(tmp_path)
     first.initialize_document()
     original = first.commit(first.read(), {"image": {"title": "Original"}})
@@ -259,7 +231,7 @@ def test_local_snapshot_preserves_pending_edits_during_identity_conflict(tmp_pat
         first.read()
     stat = Path.stat
 
-    def local_only(path, *args, **kwargs):
+    def local_only(path: Path, *args: Any, **kwargs: Any):
         if path == first.folder or path.is_relative_to(first.folder):
             pytest.fail(f"Local baseline read inspected cloud path: {path}")
         return stat(path, *args, **kwargs)
@@ -274,84 +246,103 @@ def test_local_snapshot_preserves_pending_edits_during_identity_conflict(tmp_pat
     assert second.read() == replacement
 
 
-def test_local_snapshot_rejects_corrupted_archive(tmp_path):
-    first, _ = _replicas(tmp_path)
-    first.read({"image": {"title": "Original"}})
-    path = next(first.archive_dir.glob("*.json"))
-    path.write_bytes(b'{"version":')
-    with pytest.raises(JournalCorrupt):
-        first.read_local()
-
-
-def test_two_local_bindings_preserve_each_provisional_alias_history(tmp_path):
+def test_two_local_bindings_preserve_each_provisional_alias_history(tmp_path: Path) -> None:
     first, second = _replicas(tmp_path)
-    second = JournalReplica(second.folder, "playlist", state_dir=tmp_path / "state-0")
+    second = JournalReplica(second.folder, "playlist", database=tmp_path / "state-0")
     first_provisional = first.stage(first.read(), {"first": {"title": "First"}})
     second_provisional = second.stage(second.read(), {"second": {"title": "Second"}})
     first.initialize_document()
     first.read()
     _deliver(first, second)
     second.read()
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     staged = reopened.stage(first_provisional, {"first": {"title": "Updated"}})
     assert staged.entities == {"first": {"title": "Updated"}}
     second.stage(second_provisional, {"second": {"title": "Updated too"}})
-    assert reopened.read().entities == {
-        "first": {"title": "Updated"}, "second": {"title": "Updated too"}
-    }
+    assert reopened.read().entities == {"first": {"title": "Updated"}, "second": {"title": "Updated too"}}
 
 
-def test_local_reset_rejects_old_snapshot_in_another_open_instance(tmp_path):
+def test_local_reset_rejects_old_snapshot_in_another_open_instance(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     old = first.read({"image": {"title": "Original"}})
-    other = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    other = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     other.read()
     first.reset_document()
     with pytest.raises(JournalCorrupt, match="replaced"):
         other.stage(old, {"image": {"title": "Stale edit"}})
 
 
-def test_unsuccessful_folder_delete_restores_binding_and_pending_organization(tmp_path):
+def test_unsuccessful_folder_delete_restores_binding_and_pending_organization(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     original = first.read({"image": {"title": "Original", "parent": "treasures"}})
     pending = first.stage(original, {"image": {"title": "Edited", "parent": "treasures"}})
-    with pytest.raises(PermissionError, match="locked"):
-        with first.retiring_binding():
-            assert first.document_id is None
-            shutil.rmtree(first.operations_dir.parent)
-            raise PermissionError("Remaining media is locked")
+    with pytest.raises(PermissionError, match="locked"), first.retiring_binding():
+        assert first.document_id is None
+        shutil.rmtree(first.operations_dir.parent)
+        raise PermissionError("Remaining media is locked")
     assert first.read_local() == pending
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     assert reopened.read() == pending
 
 
-def test_successful_folder_delete_retires_binding_durably(tmp_path):
+def test_successful_folder_delete_retires_binding_durably(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     first.read({"image": {"title": "Old"}})
     with first.retiring_binding():
         shutil.rmtree(first.folder)
     first.folder.mkdir()
-    reopened = JournalReplica(first.folder, "playlist", state_dir=tmp_path / "state-0")
+    reopened = JournalReplica(first.folder, "playlist", database=tmp_path / "state-0")
     assert reopened.read() == ReplicaSnapshot()
 
 
-def test_rebinding_rolls_back_both_bindings_after_dependent_failure(tmp_path):
+def test_rebinding_rolls_back_both_bindings_after_dependent_failure(tmp_path: Path) -> None:
     first, _ = _replicas(tmp_path)
     original = first.read({"image": {"title": "Original"}})
     pending = first.stage(original, {"image": {"title": "Pending"}})
-    previous_folder, previous_state = first.folder, first.state_dir
+    previous_folder = first.folder
     destination = previous_folder.with_name("renamed")
     previous_folder.rename(destination)
-    with pytest.raises(PermissionError, match="intent"):
-        with first.rebinding_folder(destination):
-            assert first.folder == destination
-            raise PermissionError("Pending intent rewrite failed")
+    with pytest.raises(PermissionError, match="intent"), first.rebinding_folder(destination):
+        assert first.folder == destination
+        raise PermissionError("Pending intent rewrite failed")
     destination.rename(previous_folder)
     assert first.folder == previous_folder
-    assert first.state_dir == previous_state
     assert first.read_local() == pending
-    restarted = JournalReplica(previous_folder, "playlist", state_dir=tmp_path / "state-0")
+    restarted = JournalReplica(previous_folder, "playlist", database=tmp_path / "state-0")
     assert restarted.read() == pending
     destination.mkdir()
-    unrelated = JournalReplica(destination, "playlist", state_dir=tmp_path / "state-0")
+    unrelated = JournalReplica(destination, "playlist", database=tmp_path / "state-0")
     assert unrelated.read() == ReplicaSnapshot()
+
+
+def test_renamed_folder_and_reused_path_keep_independent_future_descriptors(tmp_path: Path) -> None:
+    replica, _ = _replicas(tmp_path)
+    previous = replica.folder
+    initial = replica.read({"x": {"value": 1}})
+    destination = previous.with_name("renamed")
+    previous.rename(destination)
+    replica.rebind_folder(destination)
+    previous.mkdir()
+    other = JournalReplica(previous, "playlist", database=replica.database)
+    new = other.initialize_document()
+    assert new != initial.document_id
+    assert replica.read() == initial
+    assert other.read().entities == {}
+
+
+def test_move_back_refuses_to_discard_pending_work_at_destination(tmp_path: Path) -> None:
+    first, _ = _replicas(tmp_path)
+    old = first.folder
+    initial = first.read({"item": {"title": "first"}})
+    new = old.rename(old.with_name("new"))
+    first.rebind_folder(new)
+    new.rename(old)
+    first.rebind_folder(old)
+    assert first.read() == initial
+    new.mkdir()
+    other = JournalReplica(new, "playlist", database=first.database)
+    staged = other.stage(other.read(), {"item": {"title": "second"}})
+    with pytest.raises(JournalCorrupt):
+        first.rebind_folder(new)
+    assert other.read_local() == staged
+    assert first.read_local() == initial

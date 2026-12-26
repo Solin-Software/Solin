@@ -1,1 +1,1 @@
-"""Solin application package."""
+"""Solin desktop application."""

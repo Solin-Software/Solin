@@ -42,8 +42,4 @@ class ReleaseTarget:
             minimum, detected = Version(asset.minimum_os), Version(self.os_version)
         except InvalidVersion:
             return ReleaseCompatibility.UNVERIFIED
-        return (
-            ReleaseCompatibility.SYSTEM_TOO_OLD
-            if detected < minimum
-            else ReleaseCompatibility.COMPATIBLE
-        )
+        return ReleaseCompatibility.SYSTEM_TOO_OLD if detected < minimum else ReleaseCompatibility.COMPATIBLE

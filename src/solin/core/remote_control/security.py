@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-from collections import deque
-from collections.abc import Callable
-from dataclasses import dataclass
-from enum import StrEnum
 import base64
 import binascii
 import hashlib
@@ -15,11 +11,14 @@ import secrets
 import threading
 import time
 import unicodedata
+from collections import deque
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
+from pathlib import Path
 from typing import Final
 
-from solin.core.foundation.settings_keys import SettingsKey
-from solin.core.foundation.settings_store import ProfileAppSettingsStore
-
+from .remembered import REMEMBERED_TTL_SECONDS, RememberedSessions, SessionRecord, SessionStorageError
 
 USERNAME_MIN_LENGTH: Final = 3
 USERNAME_MAX_LENGTH: Final = 64
@@ -39,14 +38,6 @@ class RemoteScope(StrEnum):
 
     MEDIA = "media"
     TIMER = "timer"
-
-
-_VALID_CREDENTIAL_KEYS: Final = frozenset(
-    {
-        SettingsKey.REMOTE_CONTROL_MEDIA_CREDENTIALS,
-        SettingsKey.REMOTE_CONTROL_TIMER_CREDENTIALS,
-    }
-)
 
 
 def format_global_management_id(scope: RemoteScope, management_id: str) -> str:
@@ -180,7 +171,7 @@ class PasswordEnvelope:
             length = int(value["length"])
             salt = base64.b64decode(str(value["salt"]), validate=True)
             digest = base64.b64decode(str(value["digest"]), validate=True)
-        except (KeyError, TypeError, ValueError, binascii.Error):
+        except (KeyError, TypeError, ValueError, OverflowError, binascii.Error):
             return None
 
         if version != _PASSWORD_ENVELOPE_VERSION or algorithm != "scrypt":
@@ -278,7 +269,7 @@ class ScryptPasswordHasher:
 @dataclass(frozen=True, slots=True)
 class CredentialRecord:
     username: str
-    password_envelope: PasswordEnvelope
+    password_envelope: PasswordEnvelope = field(repr=False)
 
     def serialize(self) -> str:
         return json.dumps(
@@ -296,7 +287,7 @@ class CredentialRecord:
     def deserialize(cls, raw: str) -> CredentialRecord | None:
         try:
             value = json.loads(raw)
-        except (json.JSONDecodeError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             return None
         if not isinstance(value, dict) or value.get("version") != _CREDENTIAL_RECORD_VERSION:
             return None
@@ -310,88 +301,62 @@ class CredentialRecord:
         return cls(username, envelope)
 
 
-@dataclass(frozen=True, slots=True)
 class RemoteControlCredentialsStore:
-    """Profile-scoped remote credentials stored as one fail-closed record per scope."""
+    """One scope's immutable verifier shared by the profile and login workers."""
 
-    profile_settings: ProfileAppSettingsStore
-    credential_key: str
-    password_hasher: ScryptPasswordHasher
-
-    def __post_init__(self) -> None:
-        if self.credential_key not in _VALID_CREDENTIAL_KEYS:
-            raise ValueError("Unsupported remote-control credential settings key")
-
-    @classmethod
-    def for_media(
-        cls,
-        profile_settings: ProfileAppSettingsStore,
+    def __init__(
+        self,
+        record: CredentialRecord | None = None,
         *,
         password_hasher: ScryptPasswordHasher | None = None,
-    ) -> RemoteControlCredentialsStore:
-        return cls(
-            profile_settings,
-            SettingsKey.REMOTE_CONTROL_MEDIA_CREDENTIALS,
-            password_hasher or ScryptPasswordHasher(),
-        )
-
-    @classmethod
-    def for_timer(
-        cls,
-        profile_settings: ProfileAppSettingsStore,
-        *,
-        password_hasher: ScryptPasswordHasher | None = None,
-    ) -> RemoteControlCredentialsStore:
-        return cls(
-            profile_settings,
-            SettingsKey.REMOTE_CONTROL_TIMER_CREDENTIALS,
-            password_hasher or ScryptPasswordHasher(),
-        )
+    ) -> None:
+        self._lock = threading.Lock()
+        self.set_record(record)
+        self._hasher = password_hasher or ScryptPasswordHasher()
 
     def configured_username(self) -> str:
-        record = self._record()
-        return record.username if record is not None else ""
+        with self._lock:
+            return self._record.username if self._record is not None else ""
 
     def has_credentials(self) -> bool:
-        return self._record() is not None
+        with self._lock:
+            return self._record is not None
 
-    def set_credentials(self, username: str, password: str) -> None:
-        record = CredentialRecord(
-            username=normalize_username(username),
-            password_envelope=self.password_hasher.hash_password(password),
-        )
-        self.profile_settings.settings.set_value(
-            self.credential_key,
-            record.serialize(),
-        )
+    def create_record(self, username: str, password: str) -> CredentialRecord:
+        """Derive on a worker. Only the profile owner may publish the result."""
+        return CredentialRecord(normalize_username(username), self._hasher.hash_password(password))
+
+    def set_record(self, record: CredentialRecord | None) -> None:
+        with self._lock:
+            self._record = record
+            self._verifier_id = hashlib.sha256(record.serialize().encode()).digest() if record else b""
+
+    @property
+    def verifier_id(self) -> bytes:
+        with self._lock:
+            return self._verifier_id
 
     def authenticate(self, username: str, password: str) -> bool:
-        record = self._record()
+        with self._lock:
+            record = self._record
         try:
             candidate_username = normalize_username(username)
         except UsernameValidationError:
             candidate_username = ""
 
         expected_username = record.username if record is not None else "invalid-user"
-        envelope = (
-            record.password_envelope if record is not None else self.password_hasher.dummy_envelope
-        )
+        envelope = record.password_envelope if record is not None else self._hasher.dummy_envelope
         username_matches = _constant_time_text_equal(candidate_username, expected_username)
-        password_matches = self.password_hasher.verify_password(password, envelope)
-        return username_matches and password_matches and record is not None
-
-    def clear_credentials(self) -> None:
-        self.profile_settings.settings.remove(self.credential_key)
-
-    def _record(self) -> CredentialRecord | None:
-        raw = self.profile_settings.settings.string(self.credential_key)
-        return CredentialRecord.deserialize(raw) if raw else None
+        password_matches = self._hasher.verify_password(password, envelope)
+        # Never block a rotation on scrypt, or accept a superseded verifier.
+        with self._lock:
+            return record is not None and record is self._record and username_matches and password_matches
 
 
 @dataclass(frozen=True, slots=True)
 class SessionCredentials:
-    session_token: str
-    csrf_token: str
+    session_token: str = field(repr=False)
+    csrf_token: str = field(repr=False)
     management_id: str
 
 
@@ -439,27 +404,26 @@ class RemoteSessionInfo:
 
 
 @dataclass(slots=True)
-class _Session:
-    management_id: str
-    principal: str
-    csrf_token: str
-    browser: str
-    platform: str
-    client_mode: str
-    remote_address: str
+class _Session(SessionRecord):
+    csrf_token: str = field(repr=False)
     created_at: float
     last_activity_at: float
-    created_at_utc: float
-    last_activity_at_utc: float
+
+
+def _token_digest(token: str) -> bytes:
+    return hashlib.sha256(token.encode()).digest()
 
 
 class InMemorySessionStore:
-    """Thread-safe opaque sessions with explicit user-activity semantics."""
+    """Authorize in memory. Only the listener and cleanup workers access durable records."""
 
     def __init__(
         self,
         *,
         scope: RemoteScope = RemoteScope.MEDIA,
+        directory: Path | None = None,
+        profile_id: str = "",
+        credentials: RemoteControlCredentialsStore | None = None,
         absolute_ttl_seconds: float = DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
         idle_ttl_seconds: float = DEFAULT_SESSION_IDLE_TTL_SECONDS,
         max_sessions: int = DEFAULT_MAX_SESSIONS,
@@ -476,6 +440,8 @@ class InMemorySessionStore:
             raise ValueError("Idle session TTL must be positive and finite")
         if max_sessions <= 0:
             raise ValueError("Maximum sessions must be positive")
+        if directory is not None and (not profile_id or credentials is None):
+            raise ValueError("Remembered sessions require a profile and credentials")
         self._scope = scope
         self._absolute_ttl_seconds = float(absolute_ttl_seconds)
         self._idle_ttl_seconds = float(idle_ttl_seconds)
@@ -484,19 +450,130 @@ class InMemorySessionStore:
         self._wall_clock = wall_clock
         self._token_factory = token_factory or (lambda: secrets.token_urlsafe(32))
         self._management_id_factory = management_id_factory or (lambda: secrets.token_urlsafe(12))
-        self._sessions: dict[str, _Session] = {}
+        self._sessions: dict[bytes, _Session] = {}
         self._generation = 0
         self._dummy_csrf_token = secrets.token_urlsafe(32)
         self._lock = threading.RLock()
+        # Never hold the state lock over I/O. GUI authorization and retirement stay synchronous.
+        self._writer = threading.Lock()
+        self._saved = RememberedSessions(directory, profile_id, scope.value) if directory else None
+        self._credentials = credentials
+        self._verifier = credentials.verifier_id if credentials else b""
+        self._origin = ""
+        self._pending_clear = False
+        self._pending_origins: set[str] = set()
+        self._expired: set[bytes] = set()
 
     @property
     def scope(self) -> RemoteScope:
         return self._scope
 
     @property
+    def persistent(self) -> bool:
+        return self._saved is not None
+
+    @property
     def generation(self) -> int:
         with self._lock:
+            self._check_credentials_locked()
             return self._generation
+
+    def _check_credentials_locked(self) -> None:
+        if self._credentials is not None:
+            verifier = self._credentials.verifier_id
+            if self._verifier != verifier:
+                self._verifier = verifier
+                self.invalidate()
+
+    def suspend(self) -> None:
+        """Retire temporary grants and in-flight logins without forgetting devices."""
+        with self._lock:
+            self._generation += 1
+            self._sessions = {key: row for key, row in self._sessions.items() if row.origin}
+
+    def invalidate(self) -> int:
+        """Fence every origin synchronously, even before a listener has been bound."""
+        with self._lock:
+            count = len(self._sessions)
+            self._generation += 1
+            self._sessions.clear()
+            self._pending_clear = self._saved is not None
+            return count
+
+    def invalidate_origin(self, origin: str) -> None:
+        """Fence a retired public link while preserving other origins for this profile."""
+        if not origin:
+            raise ValueError("Missing remote session origin")
+        with self._lock:
+            self._generation += 1
+            self._sessions = {
+                key: row for key, row in self._sessions.items() if (row.origin or self._origin) != origin
+            }
+            if self._saved:
+                self._pending_origins.add(origin)
+
+    def flush_revocations(self) -> bool:
+        with self._writer:
+            self._flush_locked()
+        return True
+
+    def _flush_locked(self) -> None:
+        with self._lock:
+            self._check_credentials_locked()
+            pending = self._pending_clear
+            origins = self._pending_origins.copy()
+            expired = self._expired.copy()
+        if (pending or origins or expired) and self._saved is not None:
+            self._saved.clear(None if pending else origins, expired)
+            with self._lock:
+                # No other writer could have added a grant during the delete.
+                if pending:
+                    self._pending_clear = False
+                self._pending_origins.difference_update(origins)
+                self._expired.difference_update(expired)
+
+    def bind_origin(self, origin: str) -> None:
+        """Hydrate inventory for all origins, authorizing only this listener's origin."""
+        if not self._saved:
+            return
+        if not origin:
+            raise ValueError("Missing remote session origin")
+        with self._writer:
+            self._flush_locked()
+            now, utc = self._now(), self._wall_now()
+            with self._lock:
+                self._generation += 1
+                self._sessions.clear()
+                self._origin = origin
+                verifier = self._verifier
+            records = self._saved.load(verifier, utc)
+            with self._lock:
+                self._check_credentials_locked()
+                if self._pending_clear or not verifier:
+                    return
+                for digest, record in records.items():
+                    if not record.origin or record.origin in self._pending_origins:
+                        continue
+                    self._sessions[digest] = _Session(
+                        **asdict(record),
+                        csrf_token=secrets.token_urlsafe(32),
+                        created_at=now - (utc - record.created_at_utc),
+                        last_activity_at=now - (utc - record.last_activity_at_utc),
+                    )
+
+    def save_activity(self) -> None:
+        """Checkpoint metadata on listener retirement without ever inserting a grant."""
+        if self._saved:
+            with self._writer:
+                with self._lock:
+                    self._purge_expired_locked(self._now())
+                    activity = {
+                        key: row.last_activity_at_utc
+                        for key, row in self._sessions.items()
+                        if row.origin and row.last_activity_at_utc > row.created_at_utc
+                    }
+                self._flush_locked()
+                self._saved.update_activity(activity)
 
     def create(
         self,
@@ -507,40 +584,66 @@ class InMemorySessionStore:
         client_mode: str = "browser",
         remote_address: str = "",
         expected_generation: int | None = None,
+        stay_signed_in: bool = False,
+        replace_token: str = "",
     ) -> SessionCredentials:
         if not principal:
             raise ValueError("Session principal cannot be empty")
-        with self._lock:
-            now = self._now()
-            self._purge_expired_locked(now)
-            if expected_generation is not None and expected_generation != self._generation:
-                raise SessionGenerationChangedError(
-                    "Session generation changed while authentication was in progress"
+        with self._writer:
+            self.purge_expired()
+            self._flush_locked()
+            with self._lock:
+                generation = self.generation
+                if (
+                    self._pending_clear
+                    or self._origin in self._pending_origins
+                    or expected_generation is not None
+                    and expected_generation != generation
+                ):
+                    raise SessionGenerationChangedError
+                now, utc = self._now(), self._wall_now()
+                previous = self._live_session_locked(replace_token, now) if replace_token else None
+                if replace_token and previous is None:
+                    raise SessionGenerationChangedError
+                if len(self._sessions) - int(previous is not None) >= self._max_sessions:
+                    raise SessionLimitReachedError(f"Maximum of {self._max_sessions} active sessions reached")
+                session_token = self._unique_token_locked()
+                csrf_token = self._token_factory()
+                if not csrf_token:
+                    raise ValueError("Token factory returned an empty CSRF token")
+                management_id = self._unique_management_id_locked()
+                session = _Session(
+                    management_id=management_id,
+                    principal=principal,
+                    csrf_token=csrf_token,
+                    browser=_bounded_session_text(browser, 32),
+                    platform=_bounded_session_text(platform, 32),
+                    client_mode=("standalone" if client_mode == "standalone" else "browser"),
+                    remote_address=_bounded_session_text(remote_address, 64),
+                    created_at=now,
+                    last_activity_at=now,
+                    created_at_utc=utc,
+                    last_activity_at_utc=utc,
+                    origin=self._origin if stay_signed_in else "",
                 )
-            if len(self._sessions) >= self._max_sessions:
-                raise SessionLimitReachedError(
-                    f"Maximum of {self._max_sessions} active sessions reached"
-                )
-            session_token = self._unique_token_locked()
-            csrf_token = self._token_factory()
-            if not csrf_token:
-                raise ValueError("Token factory returned an empty CSRF token")
-            management_id = self._unique_management_id_locked()
-            now_utc = self._wall_now()
-            self._sessions[session_token] = _Session(
-                management_id=management_id,
-                principal=principal,
-                csrf_token=csrf_token,
-                browser=_bounded_session_text(browser, 32),
-                platform=_bounded_session_text(platform, 32),
-                client_mode=("standalone" if client_mode == "standalone" else "browser"),
-                remote_address=_bounded_session_text(remote_address, 64),
-                created_at=now,
-                last_activity_at=now,
-                created_at_utc=now_utc,
-                last_activity_at_utc=now_utc,
-            )
-            return SessionCredentials(session_token, csrf_token, management_id)
+                verifier = self._verifier
+            digest = _token_digest(session_token)
+            replaced = _token_digest(replace_token) if previous and previous.origin else None
+            if stay_signed_in:
+                if not self._saved or not verifier or not session.origin:
+                    raise SessionStorageError("Remembered sign-in is unavailable")
+                self._saved.replace(replaced, digest, verifier, session, self._max_sessions)
+            elif self._saved and replaced:
+                self._saved.delete(replaced)
+            with self._lock:
+                if previous:
+                    self._sessions.pop(_token_digest(replace_token), None)
+                if generation == self.generation:
+                    self._sessions[digest] = session
+                    return SessionCredentials(session_token, csrf_token, management_id)
+            if stay_signed_in and self._saved:
+                self._saved.delete(digest)
+            raise SessionGenerationChangedError
 
     def resolve(self, session_token: str) -> SessionSnapshot | None:
         """Authenticate a session without extending its idle deadline."""
@@ -589,31 +692,37 @@ class InMemorySessionStore:
             return self._snapshot(session)
 
     def revoke(self, session_token: str) -> bool:
-        with self._lock:
-            return self._sessions.pop(session_token, None) is not None
+        with self._writer:
+            with self._lock:
+                if not self._live_session_locked(session_token, self._now()):
+                    return False
+            return self._delete_locked(_token_digest(session_token))
 
-    def revoke_management_id(self, management_id: str) -> str | None:
-        """Revoke one session by its non-secret management identity."""
+    def revoke_management_id(self, management_id: str) -> bool:
+        """Revoke by inventory identity, including dormant devices on another origin."""
+        with self._writer:
+            with self._lock:
+                digest = next(
+                    (key for key, row in self._sessions.items() if row.management_id == management_id),
+                    None,
+                )
+            return digest is not None and self._delete_locked(digest)
 
+    def _delete_locked(self, digest: bytes) -> bool:
         with self._lock:
-            token = next(
-                (
-                    candidate
-                    for candidate, session in self._sessions.items()
-                    if session.management_id == management_id
-                ),
-                None,
-            )
-            if token is not None:
-                self._sessions.pop(token, None)
-            return token
+            row = self._sessions.get(digest)
+        if not row:
+            return False
+        if self._saved and row.origin:
+            self._saved.delete(digest)
+        with self._lock:
+            self._sessions.pop(digest, None)
+        return True
 
     def revoke_all(self) -> int:
-        with self._lock:
-            revoked = len(self._sessions)
-            self._sessions.clear()
-            self._generation += 1
-            return revoked
+        revoked = self.invalidate()
+        self.flush_revocations()
+        return revoked
 
     def active_count(self) -> int:
         with self._lock:
@@ -641,7 +750,7 @@ class InMemorySessionStore:
     def _unique_token_locked(self) -> str:
         for _attempt in range(16):
             token = self._token_factory()
-            if token and token not in self._sessions:
+            if token and _token_digest(token) not in self._sessions:
                 return token
         raise RuntimeError("Token factory failed to produce a unique non-empty session token")
 
@@ -654,29 +763,44 @@ class InMemorySessionStore:
         raise RuntimeError("Management ID factory failed to produce a unique non-empty value")
 
     def _live_session_locked(self, token: str, now: float) -> _Session | None:
-        session = self._sessions.get(token)
-        if session is None:
+        self._check_credentials_locked()
+        digest = _token_digest(token)
+        session = self._sessions.get(digest)
+        if session is None or session.origin and session.origin != self._origin:
             return None
         if self._is_expired(session, now):
-            self._sessions.pop(token, None)
+            self._expire_locked(digest)
             return None
         return session
 
     def _purge_expired_locked(self, now: float) -> int:
-        expired = [
-            token for token, session in self._sessions.items() if self._is_expired(session, now)
-        ]
-        for token in expired:
-            self._sessions.pop(token, None)
+        self._check_credentials_locked()
+        expired = [token for token, session in self._sessions.items() if self._is_expired(session, now)]
+        for digest in expired:
+            self._expire_locked(digest)
         return len(expired)
 
+    def _expire_locked(self, digest: bytes) -> None:
+        if self._sessions.pop(digest).origin:
+            # The monotonic deadline can precede UTC if the system clock moved back.
+            self._expired.add(digest)
+
     def _is_expired(self, session: _Session, now: float) -> bool:
+        if session.origin:
+            utc = self._wall_now()
+            return (
+                now >= session.created_at + REMEMBERED_TTL_SECONDS
+                or not session.created_at_utc <= utc < session.created_at_utc + REMEMBERED_TTL_SECONDS
+            )
         return (
             now >= session.created_at + self._absolute_ttl_seconds
             or now >= session.last_activity_at + self._idle_ttl_seconds
         )
 
     def _snapshot(self, session: _Session) -> SessionSnapshot:
+        absolute = session.created_at + (
+            REMEMBERED_TTL_SECONDS if session.origin else self._absolute_ttl_seconds
+        )
         return SessionSnapshot(
             scope=self._scope,
             management_id=session.management_id,
@@ -689,8 +813,8 @@ class InMemorySessionStore:
             last_activity_at=session.last_activity_at,
             created_at_utc=session.created_at_utc,
             last_activity_at_utc=session.last_activity_at_utc,
-            absolute_expires_at=session.created_at + self._absolute_ttl_seconds,
-            idle_expires_at=session.last_activity_at + self._idle_ttl_seconds,
+            absolute_expires_at=absolute,
+            idle_expires_at=absolute if session.origin else session.last_activity_at + self._idle_ttl_seconds,
         )
 
     def _now(self) -> float:

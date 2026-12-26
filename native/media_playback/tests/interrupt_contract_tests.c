@@ -31,7 +31,7 @@ typedef struct {
 	int buffering, mutex;
 	uint64_t interrupt_poll_ts;
 	bool is_local_file, live_video_only, reconnecting, hw, has_audio, has_video, kill, stopping;
-	bool seek_next_ts, audio_pending;
+	bool seek_next_ts, audio_pending, lent, quitting;
 	int speed;
 	uint64_t next_ns;
 	int64_t next_pts_ns, pending_audio_pts;
@@ -137,6 +137,8 @@ static int avformat_find_stream_info(AVFormatContext *fmt, void *opts)
 	input_size = 19;
 	return 0;
 }
+static bool mp_media_read_ahead_lent(mp_media_t *m) { return m->lent; }
+static bool mp_media_read_ahead_quitting(mp_media_t *m) { return m->quitting; }
 static bool video_available;
 static bool mp_decode_init(mp_media_t *m, int type, bool hw)
 {
@@ -301,6 +303,15 @@ int main(void)
 	clock_ns += 21000000;
 	REQUIRE(interrupt_callback(&blocked));
 	REQUIRE(buffering_notifications == 1);
+	/* The read-ahead worker does not own the clock, and a retired one gives up
+	 * its read even without a transport command. */
+	mp_media_t retired = {.buffer_cb = buffer_wait, .lent = true};
+	solin_read_begin(&retired.read_clock, 100, true);
+	REQUIRE(!interrupt_callback(&retired));
+	REQUIRE(buffering_notifications == 1);
+	retired.quitting = true;
+	clock_ns += 21000000;
+	REQUIRE(interrupt_callback(&retired));
 
 	for (int local = 0; local <= 1; local++) {
 		for (int request = 0; request <= 2; request++) {

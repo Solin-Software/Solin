@@ -1,0 +1,181 @@
+from unittest.mock import patch
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QCursor, QGuiApplication, QWindow
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QSignalSpy, QTest
+
+from solin.features.monitors.displays import Display, DisplayTopology
+from solin.features.monitors.presenter import Monitors
+from solin.features.playback.presenter import Playback
+from tests.support.qml import require_type
+from tests.support.signals import wait_until
+from tests.support.window_case import ShellCase
+
+
+class DisplayConnectionTests(ShellCase):
+    def test_enumeration_after_native_window_assignment(self):
+        if len(QGuiApplication.screens()) < 2:
+            self.skipTest("Requires a secondary desktop display")
+        monitors = require_type(self.engine.findChild(Monitors), Monitors)
+        handles = monitors.active_handles()
+        self.assertTrue(handles)
+        self.window.show()
+        self.assertTrue(QTest.qWaitForWindowExposed(self.window))
+        # Assigning the audience window to another screen can retire the primary's
+        # Python wrapper while both screens remain connected.
+        monitors.setWindowed(True)
+        self.assertEqual(monitors.active_handles(), [*handles, "windowed"])
+        monitors.setWindowed(False)
+        self.assertEqual(monitors.active_handles(), handles)
+
+
+class ProjectionWindowTests(ShellCase):
+    def setUp(self):
+        self.screens: tuple[Display, ...] = ()
+        self.enterContext(patch.object(DisplayTopology, "secondary", side_effect=lambda: self.screens))
+        self.enterContext(patch.object(DisplayTopology, "place", side_effect=self.show_test_display))
+        super().setUp()
+        self.window.show()
+        self.monitors = require_type(self.engine.findChild(Monitors), Monitors)
+
+    @staticmethod
+    def show_test_display(handle: str, window: QWindow) -> bool:
+        window.setGeometry(80, 80, 320, 180)
+        window.show()
+        return True
+
+    def output(self, handle: str) -> QQuickWindow:
+        return require_type(
+            next(
+                w
+                for w in QGuiApplication.topLevelWindows()
+                if w.property("handle") == handle and w.isVisible()
+            ),
+            QQuickWindow,
+        )
+
+    def test_windowed_geometry_resize_and_fullscreen_round_trip(self):
+        self.monitors.setWindowed(True)
+        output = self.output("windowed")
+        self.assertTrue(QTest.qWaitForWindowExposed(output))
+        primary = QGuiApplication.primaryScreen()
+        area = primary.availableGeometry()
+        self.assertTrue(output.flags() & Qt.WindowType.FramelessWindowHint)
+        self.assertEqual(output.screen(), primary)
+        if not QGuiApplication.platformName().startswith("wayland"):
+            self.assertEqual(output.position(), area.topLeft() + QPoint(50, 50))
+        self.assertAlmostEqual(output.height(), area.height() * 0.30, delta=1)
+        self.assertAlmostEqual(output.width(), output.height() * 16 / 9, delta=1)
+
+        edge = QPoint(output.width() - 3, output.height() // 2)
+        width = output.width()
+        QTest.mousePress(output, Qt.MouseButton.LeftButton, pos=edge)
+        QTest.mouseMove(output, edge + QPoint(64, 0))
+        QTest.mouseRelease(output, Qt.MouseButton.LeftButton, pos=edge + QPoint(64, 0))
+        self.assertGreater(output.width(), width)
+        self.assertAlmostEqual(output.width(), output.height() * 16 / 9, delta=1)
+        restored = output.geometry()
+
+        with self.window_transition(output, Qt.WindowState.WindowFullScreen):
+            self.assertEqual(output.geometry(), restored)
+            QTest.mouseDClick(output, Qt.MouseButton.LeftButton, pos=QPoint(40, 40))
+        self.assertEqual(output.visibility(), QWindow.Visibility.FullScreen)
+        self.assertEqual(output.screen(), primary)
+        self.assertTrue(QTest.qWaitForWindowFocused(output))
+
+        with self.window_transition(output, Qt.WindowState.WindowNoState):
+            QTest.keyClick(output, Qt.Key.Key_Escape)
+        self.assertEqual(output.visibility(), QWindow.Visibility.Windowed)
+        self.assertTrue(
+            wait_until(output.widthChanged, lambda: output.geometry() == restored), output.geometry()
+        )
+        self.assertEqual(output.geometry(), restored)
+        self.assertNotEqual(output.cursor().shape(), Qt.CursorShape.BlankCursor)
+
+    def test_resize_keeps_the_edge_cursor_outside_then_restores_the_previous_cursor(self):
+        self.monitors.setWindowed(True)
+        output = self.output("windowed")
+        self.assertTrue(QTest.qWaitForWindowExposed(output))
+        QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self.addCleanup(QGuiApplication.restoreOverrideCursor)
+        edge = QPoint(output.width() - 2, 60)
+        outside = QPoint(edge.x() + 60, output.height() + 140)
+        QTest.mousePress(output, Qt.MouseButton.LeftButton, pos=edge)
+        try:
+            QTest.mouseMove(output, outside)
+            self.assertGreater(outside.y(), output.height())
+            self.assertGreater(output.width(), edge.x() + 20)
+            cursor = require_type(QGuiApplication.overrideCursor(), QCursor)
+            self.assertEqual(cursor.shape(), Qt.CursorShape.SizeHorCursor)
+        finally:
+            QTest.mouseRelease(output, Qt.MouseButton.LeftButton, pos=outside)
+        previous = require_type(QGuiApplication.overrideCursor(), QCursor)
+        self.assertEqual(previous.shape(), Qt.CursorShape.WaitCursor)
+
+    def test_closing_a_preview_while_resizing_releases_the_cursor(self):
+        self.monitors.setWindowed(True)
+        output = self.output("windowed")
+        self.assertTrue(QTest.qWaitForWindowExposed(output))
+        self.assertIsNone(QGuiApplication.overrideCursor())
+        edge = QPoint(1, 1)
+        QTest.mousePress(output, Qt.MouseButton.LeftButton, pos=edge)
+        self.assertIsNotNone(QGuiApplication.overrideCursor())
+        self.monitors.setWindowed(False)
+        self.assertIsNone(QGuiApplication.overrideCursor())
+
+    def test_successful_retry_clears_placement_failure_on_the_same_display(self):
+        self.screens = (Display("display1", "A", "Projector", 320, 180),)
+        with patch.object(DisplayTopology, "place", return_value=False):
+            self.monitors.setWindowed(True)
+            self.assertIn("display1", self.monitors.property("failures"))
+
+        self.monitors.setWindowed(False)
+        self.assertFalse(self.output("display1").property("unavailable"))
+        self.assertEqual(self.monitors.property("failures"), [])
+
+    def test_placement_and_surface_failures_do_not_clear_each_other(self):
+        self.screens = (Display("display1", "A", "Projector", 320, 180),)
+        self.monitors.setWindowed(True)
+        output = self.output("display1")
+        player = require_type(self.engine.findChild(Playback), Playback)
+        player.outputFailed.emit("display1", "surface_unavailable")
+        self.assertIn("display1", self.monitors.property("failures"))
+
+        with patch.object(DisplayTopology, "place", return_value=False):
+            self.monitors.setWindowed(False)
+            output.hide()
+            self.assertIn("display1", self.monitors.property("failures"))
+
+        self.monitors.setWindowed(True)
+        self.assertIs(self.output("display1"), output)
+        self.assertIn("display1", self.monitors.property("failures"))
+
+    def test_secondary_hides_pointer_and_closes_on_disconnect_even_during_fade(self):
+        self.screens = (Display("display1", "A", "Projector", 320, 180),)
+        self.monitors.setWindowed(True)
+        output = self.output("display1")
+        self.assertTrue(QTest.qWaitForWindowExposed(output))
+        QTest.mouseMove(output, QPoint(120, 80))
+        self.assertEqual(output.cursor().shape(), Qt.CursorShape.BlankCursor)
+        self.monitors.setMedia("display1", False)
+        self.screens = ()
+        self.monitors.setWindowed(False)
+        self.assertFalse(output.isVisible())
+
+    def test_reenable_reverses_the_fade_without_replacing_the_window(self):
+        self.screens = (Display("display1", "A", "Projector", 320, 180),)
+        self.monitors.setWindowed(True)
+        output = self.output("display1")
+        if not output.property("fadeEnabled"):
+            self.skipTest("Window fades disabled on this backend or by accessibility settings")
+        changed = QSignalSpy(output.opacityChanged)
+        if output.opacity() == 0:
+            self.assertTrue(changed.wait(2000))
+        self.monitors.setMedia("display1", False)
+        self.monitors.setMedia("display1", True)
+        self.assertIs(self.output("display1"), output)
+        hidden = QSignalSpy(output.visibleChanged)
+        self.monitors.setMedia("display1", False)
+        self.assertTrue(hidden.wait(2000))
+        self.assertEqual(hidden.at(0), [False])

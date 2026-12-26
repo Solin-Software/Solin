@@ -26,10 +26,10 @@ export class RemoteApi {
     this.#csrfToken = null;
   }
 
-  async login(username, password) {
+  async login(username, password, staySignedIn = false) {
     const response = await this.#request("/auth/login", {
       method: "POST",
-      body: { username, password },
+      body: { username, password, staySignedIn },
       csrf: false,
       clientMode: currentDisplayMode(),
     });
@@ -46,11 +46,8 @@ export class RemoteApi {
   }
 
   async logout() {
-    try {
-      return await this.#request("/logout", { method: "POST" });
-    } finally {
-      this.clearSecrets();
-    }
+    await this.#request("/logout", { method: "POST" });
+    this.clearSecrets();
   }
 
   async bootstrap() {

@@ -134,8 +134,9 @@ async function handleLogin(event) {
 
   setLoginBusy(true);
   try {
-    const bootstrap = await api.login(username, password);
+    const bootstrap = await api.login(username, password, form.elements.staySignedIn.checked);
     form.elements.password.value = "";
+    form.elements.staySignedIn.checked = false;
     await activateLoginSession(bootstrap);
   } catch (error) {
     const message = loginErrorMessage(error);
@@ -180,6 +181,7 @@ async function activateLoginSession(bootstrap) {
 }
 
 function setLoginBusy(busy) {
+  document.getElementById("login-form").elements.staySignedIn.disabled = busy;
   const submit = document.getElementById("login-submit");
   submit.disabled = busy;
   submit.querySelector(".button-label").textContent = t(
@@ -223,12 +225,14 @@ async function handleLogout() {
     await api.logout();
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) {
-      showToast(t("notification.localSessionEnded"), "info");
+      showToast(t("logout.failed"), "error");
+      void recover();
+      return;
     }
   } finally {
-    showLogin({ expired: false });
     document.getElementById("logout-button").disabled = false;
   }
+  showLogin({ expired: false });
 }
 
 async function recover({ initial = false, reconnectOnFailure = true } = {}) {

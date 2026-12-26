@@ -1,34 +1,18 @@
-"""Hosted-meeting settings (per profile) and the meeting server.
-
-The **meeting server** (the hub, :data:`DEFAULT_SERVER`, run by the Solin project) gives
-meetings their public address, ``https://<server>/<code>``. Hosts use a build key without a login.
-Development defaults to the LAN. The environment variable
-:data:`SERVER_OVERRIDE` names another server, or is empty for "this network only".
-"""
+"""Hosted-meeting settings per profile."""
 
 from __future__ import annotations
 
 import json
-import os
-import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from threading import get_ident
 
-from solin.core.foundation.constants import IS_COMPILED
-from solin.core.foundation.settings_keys import SettingsKey
-from solin.core.integrations.automation.settings import _ProfilePrefsSettings
+from solin.core.media.protocol import HALL_LEVELS
 
-from .hub_access import DEFAULT_SERVER, has_api_key
-from .links import LinkMode, LinksState
+from .links import LinkMode, LinksState, Schedule
 
-SERVER_OVERRIDE = "SOLIN_MEETING_SERVER"
 DEFAULT_WEB_PORT = 8780
-_HOST = re.compile(r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:\d{1,5})?$")
-
-
-class MeetingProvider(StrEnum):
-    ZOOM = "zoom"
-    SOLIN = "solin"
 
 
 class MeetingQuality(StrEnum):
@@ -43,186 +27,188 @@ class MeetingQuality(StrEnum):
         return {MeetingQuality.SD: (640, 360, 450), MeetingQuality.HD: (1280, 720, 1700)}.get(self)
 
 
-# Leveling of the hall feed: automatic, off, or a fixed boost in dB (see hall_leveler).
-HALL_LEVELS = ("auto", "off", "6", "12", "18", "24")
+def _json(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)
 
 
 @dataclass(frozen=True, slots=True)
-class HubServer:
-    """The meeting server: its address is the meetings' public origin."""
+class RoomSettings:
+    """Immutable profile snapshot. Never share mutable link or device records with workers."""
 
-    domain: str
+    enabled: bool = False
+    pinned: bool = False
+    hall_name: str = ""
+    quality: MeetingQuality = MeetingQuality.SD
+    link_mode: LinkMode = LinkMode.SAME
+    links_json: str = field(default=_json(LinksState().to_json()), repr=False)
+    devices_json: str = field(default="[]", repr=False)
+    hall_feed_mode: str = "system_default"
+    hall_feed_id: str = ""
+    hall_feed_name: str = ""
+    hall_feed_delay_ms: int = 0
+    hall_level: str = "auto"
+    echo_cancellation: bool = True
+    remote_audio_id: str = ""
+    remote_audio_name: str = ""
+    web_port: int = DEFAULT_WEB_PORT
+
+    def __post_init__(self) -> None:
+        if any(type(flag) is not bool for flag in (self.enabled, self.pinned, self.echo_cancellation)):
+            raise ValueError("Invalid room flag")
+        if not isinstance(self.quality, MeetingQuality) or not isinstance(self.link_mode, LinkMode):
+            raise ValueError("Invalid room quality or link mode")
+        if not isinstance(self.hall_name, str) or len(self.hall_name) > 80:
+            raise ValueError("Invalid hall name")
+        if self.hall_level not in HALL_LEVELS or self.hall_feed_mode not in (
+            "system_default",
+            "device",
+            "none",
+        ):
+            raise ValueError("Invalid hall audio settings")
+        if self.hall_feed_mode == "device" and not self.hall_feed_id:
+            raise ValueError("Missing hall audio device")
+        if not all(
+            isinstance(value, str)
+            for value in (
+                self.hall_feed_id,
+                self.hall_feed_name,
+                self.remote_audio_id,
+                self.remote_audio_name,
+                self.links_json,
+                self.devices_json,
+            )
+        ):
+            raise ValueError("Invalid room data")
+        if type(self.hall_feed_delay_ms) is not int or not 0 <= self.hall_feed_delay_ms <= 5000:
+            raise ValueError("Invalid hall feed delay")
+        if type(self.web_port) is not int or not 1024 <= self.web_port <= 65535:
+            raise ValueError("Invalid room port")
+
+
+class HostedMeetingSettingsStore:
+    """Read snapshots from any thread. Submit edits only from the profile owner thread."""
+
+    def __init__(
+        self,
+        snapshot: RoomSettings = RoomSettings(),
+        schedule: Schedule | None = None,
+        *,
+        publish: Callable[[RoomSettings], bool] | None = None,
+    ) -> None:
+        self._owner = get_ident()
+        self._publish = publish
+        self._snapshot = snapshot
+        self._schedule = schedule
+
+    def sync(self, snapshot: RoomSettings, schedule: Schedule | None) -> None:
+        """Install an accepted profile edit before notifying observers."""
+        self._require_owner()
+        self._snapshot = snapshot
+        self._schedule = schedule
 
     @property
-    def public_origin(self) -> str:
-        return f"https://{self.domain}"
+    def snapshot(self) -> RoomSettings:
+        return self._snapshot
 
+    def _require_owner(self) -> None:
+        if get_ident() != self._owner:
+            raise RuntimeError("Room settings must be changed on the owner thread")
 
-def clean_server(text: str) -> str | None:
-    """A server address as typed ("meet.solin.run", "https://meet.solin.run/"), or None if invalid."""
+    def apply(self, snapshot: RoomSettings) -> bool:
+        """Submit one form edit. Persistence follows the profile's normal save and retry cycle."""
+        self._require_owner()
+        if snapshot == self._snapshot:
+            return False
+        if self._publish is not None:
+            return self._publish(snapshot)
+        self._snapshot = snapshot
+        return True
 
-    host = (text or "").strip().lower()
-    host = re.sub(r"^https?://", "", host).split("/", 1)[0]
-    return host if _HOST.match(host) else None
+    def schedule(self) -> Schedule | None:
+        return self._schedule
 
+    def enabled(self) -> bool:
+        return self._snapshot.enabled
 
-@dataclass(frozen=True, slots=True)
-class HostedMeetingSettingsStore(_ProfilePrefsSettings):
-    def provider(self) -> MeetingProvider:
-        try:
-            return MeetingProvider(self.settings.string(SettingsKey.HOSTED_MEETING_PROVIDER, MeetingProvider.ZOOM))
-        except ValueError:
-            return MeetingProvider.ZOOM
+    def set_enabled(self, enabled: bool) -> None:
+        self.apply(replace(self._snapshot, enabled=enabled))
 
-    def set_provider(self, provider: MeetingProvider) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_PROVIDER, MeetingProvider(provider).value)
+    def pinned(self) -> bool:
+        return self._snapshot.pinned
+
+    def set_pinned(self, pinned: bool) -> None:
+        self.apply(replace(self._snapshot, pinned=pinned))
 
     def hall_name(self) -> str:
-        return self.settings.string(SettingsKey.HOSTED_MEETING_HALL_NAME, "")
+        return self._snapshot.hall_name
 
     def set_hall_name(self, name: str) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_NAME, " ".join(str(name).split())[:80])
+        self.apply(replace(self._snapshot, hall_name=" ".join(name.split())[:80]))
 
     def quality(self) -> MeetingQuality:
-        try:
-            return MeetingQuality(self.settings.string(SettingsKey.HOSTED_MEETING_QUALITY, MeetingQuality.SD))
-        except ValueError:
-            return MeetingQuality.SD
+        return self._snapshot.quality
 
     def set_quality(self, quality: MeetingQuality) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_QUALITY, MeetingQuality(quality).value)
+        self.apply(replace(self._snapshot, quality=MeetingQuality(quality)))
 
     def link_mode(self) -> LinkMode:
-        try:
-            return LinkMode(self.settings.string(SettingsKey.HOSTED_MEETING_LINK_MODE, LinkMode.SAME))
-        except ValueError:
-            return LinkMode.SAME
+        return self._snapshot.link_mode
 
     def set_link_mode(self, mode: LinkMode) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_LINK_MODE, LinkMode(mode).value)
+        self.apply(replace(self._snapshot, link_mode=LinkMode(mode)))
 
     def links(self) -> LinksState:
-        """The permanent link and the prepared meetings (see :mod:`.links`)."""
-
-        try:
-            data = json.loads(self.settings.string(SettingsKey.HOSTED_MEETING_LINK, "") or "{}")
-        except json.JSONDecodeError:
-            data = {}
-        return LinksState.from_json(data)
+        return LinksState.from_json(json.loads(self._snapshot.links_json))
 
     def set_links(self, state: LinksState) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_LINK, json.dumps(state.to_json(), separators=(",", ":")))
+        self.apply(replace(self._snapshot, links_json=_json(state.to_json())))
 
     def devices(self) -> list[dict[str, object]]:
-        """Approved stage and moderator devices (see :mod:`.devices`)."""
-
-        try:
-            data = json.loads(self.settings.string(SettingsKey.HOSTED_MEETING_DEVICES, "") or "[]")
-        except json.JSONDecodeError:
-            return []
-        return [item for item in data if isinstance(item, dict)] if isinstance(data, list) else []
+        return json.loads(self._snapshot.devices_json)
 
     def set_devices(self, devices: list[dict[str, object]]) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_DEVICES, json.dumps(devices, separators=(",", ":")))
-
-    def panel_docked(self) -> bool:
-        """Whether the Live meeting console was left attached to the main window."""
-        value = self.settings.value(SettingsKey.HOSTED_MEETING_PANEL_DOCKED, False)
-        return value if isinstance(value, bool) else str(value).strip().lower() in {"1", "true", "yes"}
-
-    def set_panel_docked(self, docked: bool) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_PANEL_DOCKED, bool(docked))
-
-    def panel_width(self, default: int) -> int:
-        """The docked console's width, as the operator last dragged it."""
-
-        try:
-            return int(self.settings.value(SettingsKey.HOSTED_MEETING_PANEL_WIDTH, default))
-        except (TypeError, ValueError):
-            return default
-
-    def set_panel_width(self, width: int) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_PANEL_WIDTH, int(width))
-
-    def _json(self, key: str) -> dict[str, str]:
-        try:
-            data = json.loads(self.settings.string(key, "") or "{}")
-        except json.JSONDecodeError:
-            return {}
-        return data if isinstance(data, dict) else {}
+        self.apply(replace(self._snapshot, devices_json=_json(devices)))
 
     def hall_feed(self) -> dict[str, str]:
-        """``{"mode": "system_default"|"device"|"none", "device_id", "display_name"}``."""
-
-        data = self._json(SettingsKey.HOSTED_MEETING_HALL_FEED)
-        return {"mode": data.get("mode", "system_default"), "device_id": data.get("device_id", ""),
-                "display_name": data.get("display_name", "")}
+        settings = self._snapshot
+        return {
+            "mode": settings.hall_feed_mode,
+            "device_id": settings.hall_feed_id,
+            "display_name": settings.hall_feed_name,
+        }
 
     def set_hall_feed(self, mode: str, device_id: str = "", display_name: str = "") -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_FEED, json.dumps(
-            {"mode": mode, "device_id": device_id, "display_name": display_name}))
+        self.apply(
+            replace(self._snapshot, hall_feed_mode=mode, hall_feed_id=device_id, hall_feed_name=display_name)
+        )
 
     def hall_feed_delay_ms(self) -> int:
-        """Delay applied to the hall feed so the mixer's audio lines up with the camera (0-5000 ms)."""
-
-        try:
-            value = int(self.settings.value(SettingsKey.HOSTED_MEETING_HALL_FEED_DELAY, 0, int))
-        except (TypeError, ValueError):
-            return 0
-        return max(0, min(5000, value))
+        return self._snapshot.hall_feed_delay_ms
 
     def set_hall_feed_delay_ms(self, value: int) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_FEED_DELAY, max(0, min(5000, int(value))))
+        self.apply(replace(self._snapshot, hall_feed_delay_ms=max(0, min(5000, value))))
 
     def hall_level(self) -> str:
-        """How the hall feed is leveled for attendees: ``auto``, ``off`` or a fixed boost in dB."""
-
-        value = self.settings.string(SettingsKey.HOSTED_MEETING_HALL_LEVEL, "auto") or "auto"
-        return value if value in HALL_LEVELS else "auto"
+        return self._snapshot.hall_level
 
     def set_hall_level(self, value: str) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_HALL_LEVEL, value if value in HALL_LEVELS else "auto")
+        self.apply(replace(self._snapshot, hall_level=value if value in HALL_LEVELS else "auto"))
 
     def echo_cancellation(self) -> bool:
-        """Remove the remote voices the hall's microphones pick up from the program (on by default).
-
-        Off, commenters' devices mute the meeting while they speak instead (otherwise they
-        would hear their own voice coming back from the hall, late).
-        """
-        value = self.settings.value(SettingsKey.HOSTED_MEETING_ECHO_CANCELLATION, True)
-        return value if isinstance(value, bool) else str(value).strip().lower() in {"1", "true", "yes"}
+        return self._snapshot.echo_cancellation
 
     def set_echo_cancellation(self, enabled: bool) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_ECHO_CANCELLATION, bool(enabled))
+        self.apply(replace(self._snapshot, echo_cancellation=enabled))
 
     def remote_audio_device(self) -> dict[str, str]:
-        """The output device the commenters are played on (``{"id", "name"}``; empty = default)."""
-
-        data = self._json(SettingsKey.HOSTED_MEETING_REMOTE_AUDIO_DEVICE)
-        return {"id": data.get("id", ""), "name": data.get("name", "")}
+        settings = self._snapshot
+        return {"id": settings.remote_audio_id, "name": settings.remote_audio_name}
 
     def set_remote_audio_device(self, device_id: str, name: str) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_REMOTE_AUDIO_DEVICE,
-                                json.dumps({"id": device_id, "name": name}))
+        self.apply(replace(self._snapshot, remote_audio_id=device_id, remote_audio_name=name))
 
     def web_port(self) -> int:
-        try:
-            port = int(self.settings.value(SettingsKey.HOSTED_MEETING_WEB_PORT, DEFAULT_WEB_PORT, int))
-        except (TypeError, ValueError):
-            return DEFAULT_WEB_PORT
-        return port if 1024 <= port < 65536 else DEFAULT_WEB_PORT
+        return self._snapshot.web_port
 
     def set_web_port(self, port: int) -> None:
-        self.settings.set_value(SettingsKey.HOSTED_MEETING_WEB_PORT, int(port))
-
-    def server(self) -> str:
-        """The meeting server's address; "" = this network only (development override only)."""
-
-        value = None if IS_COMPILED else os.environ.get(SERVER_OVERRIDE)
-        if value is None:
-            return DEFAULT_SERVER if has_api_key(DEFAULT_SERVER) else ""
-        return clean_server(value) or "" if value.strip() else ""
-
-    def hub(self) -> HubServer | None:
-        server = self.server()
-        return HubServer(server) if server else None
+        self.apply(replace(self._snapshot, web_port=port if 1024 <= port < 65536 else DEFAULT_WEB_PORT))

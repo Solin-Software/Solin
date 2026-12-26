@@ -289,6 +289,8 @@ std::string success_header(const Result& result) {
     output += ",\"duration_ms\":" + std::to_string(result.duration_ms);
     output += ",\"has_video\":";
     output += result.has_video ? "true" : "false";
+    output += ",\"has_audio\":";
+    output += result.has_audio ? "true" : "false";
     output += ",\"image\":";
     if (result.image) {
         const auto& image = *result.image;

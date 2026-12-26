@@ -49,6 +49,7 @@ def sign_token(
     permissions: Sequence[str] = OBSERVE,
     ttl_seconds: int = JOIN_TOKEN_TTL_SECONDS,
     now: float | None = None,
+    device_id: str = "",
 ) -> str:
     """Sign a Galene join token for ``username`` in the group at ``audience``."""
 
@@ -63,6 +64,8 @@ def sign_token(
         "iat": issued,
         "exp": issued + int(ttl_seconds),
     }
+    if device_id:
+        claims["device"] = device_id
     signing_input = ".".join(
         _b64url(json.dumps(part, separators=(",", ":"), sort_keys=True).encode("utf-8"))
         for part in (header, claims)
@@ -82,6 +85,8 @@ def decode_claims(token: str) -> dict[str, object]:
 def verify_token(key: bytes, token: str) -> bool:
     """True when ``token`` carries a valid HS256 signature for ``key``."""
 
+    if not token.isascii():
+        return False
     try:
         signing_input, signature = token.rsplit(".", 1)
     except ValueError:

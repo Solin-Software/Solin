@@ -437,6 +437,7 @@ function scrollWorkspaceToTop() {
 }
 
 function closeLoginModal() {
+  byId("login-form").elements.staySignedIn.checked = false;
   store.update({ loginModalOpen: false });
   armStageHudAutohide();
   window.setTimeout(() => byId("stage-signin-button")?.focus(), 0);
@@ -477,6 +478,7 @@ function togglePasswordVisibility() {
 }
 
 function setLoginBusy(busy) {
+  document.getElementById("login-form").elements.staySignedIn.disabled = busy;
   const button = byId("login-submit");
   button.disabled = busy;
   button.querySelector(".button-label").textContent = busy
@@ -503,9 +505,10 @@ async function handleLogin(event) {
   setLoginBusy(true);
   const loginApi = api;
   try {
-    const loginPayload = await loginApi.login(username, password);
+    const loginPayload = await loginApi.login(username, password, form.elements.staySignedIn.checked);
     if (loginApi !== api) return;
     form.elements.password.value = "";
+    form.elements.staySignedIn.checked = false;
     applyLocalization(loginPayload.profile);
     applyAuthenticatedBootstrap(store, loginPayload, { targetView: "control" });
     connectWebSocket(AUTH_WS_PATH);
@@ -537,12 +540,17 @@ async function handleLogout() {
   eventStream.close();
   try {
     await logoutApi.logout();
-  } catch {
-    // Local downgrade still proceeds cleanly if the session already expired.
+  } catch (error) {
+    if (logoutApi !== api) return;
+    if (!(error instanceof ApiError && error.status === 401)) {
+      showToast(t("logout.failed"), "error");
+      void recover();
+      return;
+    }
   } finally {
     logoutBtn.disabled = false;
-    if (logoutApi === api) downgradeToPublicStage({ reason: "local_logout", notify: true });
   }
+  if (logoutApi === api) downgradeToPublicStage({ reason: "local_logout", notify: true });
 }
 
 function resetSessionConnection() {
@@ -605,6 +613,7 @@ function markProfileUnavailable() {
   clearStageHudAutohide();
   organizer.close({ force: true });
   byId("password").value = "";
+  byId("login-form").elements.staySignedIn.checked = false;
   store.update({
     ...createInitialState(),
     view: "stage",

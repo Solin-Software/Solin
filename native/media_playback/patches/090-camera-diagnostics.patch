@@ -1,0 +1,78 @@
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -137,6 +137,7 @@
+ 	obs_data_set_default_int(settings, "buffering_mb", 2);
+ 	obs_data_set_default_int(settings, "speed_percent", 100);
+ 	obs_data_set_default_bool(settings, "log_changes", true);
++	obs_data_set_default_bool(settings, "private_live_input", true);
+ }
+ 
+ static const char *media_filter =
+@@ -229,7 +230,7 @@
+ 
+ static void dump_source_info(struct ffmpeg_source *s, const char *input, const char *input_format)
+ {
+-	if (!s->log_changes)
++	if (s->live_video_only || !s->log_changes)
+ 		return;
+ 	FF_BLOG(LOG_INFO,
+ 		"settings:\n"
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -29,6 +29,11 @@
+ #include <libavutil/imgutils.h>
+ 
+ static int64_t base_sys_ts = 0;
++
++static const char *diagnostic_path(const mp_media_t *m)
++{
++	return m->live_video_only ? "[live video]" : m->path;
++}
+ 
+ static inline int64_t playback_time(int64_t media_time, int speed)
+ {
+@@ -728,7 +733,7 @@
+ 	}
+ 
+ 	if (!f->width || !f->height) {
+-		blog(LOG_ERROR, "MP: media frame width or height are zero ('%s': %" PRIu32 "x%" PRIu32 ")", m->path,
++		blog(LOG_ERROR, "MP: media frame width or height are zero ('%s': %" PRIu32 "x%" PRIu32 ")", diagnostic_path(m),
+ 		     f->width, f->height);
+ 		return;
+ 	}
+@@ -1200,7 +1205,7 @@
+ 			blog(LOG_INFO,
+ 			     "MP: Unable to find input format for "
+ 			     "'%s'",
+-			     m->path);
++			     diagnostic_path(m));
+ 	}
+ 
+ 	AVDictionary *opts = NULL;
+@@ -1230,7 +1235,7 @@
+ 
+ 	if (ret < 0) {
+ 		if (!m->reconnecting)
+-			blog(LOG_WARNING, "MP: Failed to open media: '%s'", m->path);
++			blog(LOG_WARNING, "MP: Failed to open media: '%s'", diagnostic_path(m));
+ 		return false;
+ 	}
+ 
+@@ -1244,7 +1249,7 @@
+ 	}
+ 
+ 	if (avformat_find_stream_info(m->fmt, NULL) < 0) {
+-		blog(LOG_WARNING, "MP: Failed to find stream info for '%s'", m->path);
++		blog(LOG_WARNING, "MP: Failed to find stream info for '%s'", diagnostic_path(m));
+ 		return false;
+ 	}
+ 
+@@ -1258,7 +1263,7 @@
+ 		blog(LOG_WARNING,
+ 		     "MP: Could not initialize audio or video: "
+ 		     "'%s'",
+-		     m->path);
++		     diagnostic_path(m));
+ 		return false;
+ 	}
+ 

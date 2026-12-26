@@ -65,9 +65,7 @@ def pe_imports(path: Path) -> set[str]:
         offset = section_offset + index * 40
         if offset + 40 > len(data):
             return set()
-        virtual_size, virtual_address, raw_size, raw_offset = struct.unpack_from(
-            "<IIII", data, offset + 8
-        )
+        virtual_size, virtual_address, raw_size, raw_offset = struct.unpack_from("<IIII", data, offset + 8)
         sections.append((virtual_address, max(virtual_size, raw_size), raw_offset, raw_size))
 
     def rva_to_offset(rva: int) -> int | None:

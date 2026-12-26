@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
 import subprocess
 from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -13,9 +13,7 @@ from scripts import classify_quality_changes
 from scripts.classify_quality_changes import QualityChanges, classify_changes
 
 VERSION_PATH = "src/solin/version.py"
-VERSION_SOURCE = (
-    '"""Canonical CalVer identity."""\n\nVERSION = "26.32.0b3"\n__version__ = VERSION\n'
-).encode()
+VERSION_SOURCE = b'"""Canonical CalVer identity."""\n\nVERSION = "26.32.0b3"\n__version__ = VERSION\n'
 
 
 def git(repository: Path, *arguments: str, data: bytes | None = None) -> str:
@@ -81,12 +79,8 @@ def test_only_an_increased_version_with_optional_documentation_reduces_quality(
     assert classify(history, base) == QualityChanges(False, True)
 
 
-@pytest.mark.parametrize(
-    "path", ["README.md", "docs/release-notes/pt_BR.md", "docs/Notas de versão.md"]
-)
-def test_documentation_only_changes_keep_the_existing_reduced_path(
-    history: History, path: str
-) -> None:
+@pytest.mark.parametrize("path", ["README.md", "docs/release-notes/pt_BR.md", "docs/Notas de versão.md"])
+def test_documentation_only_changes_keep_the_existing_reduced_path(history: History, path: str) -> None:
     base = history.head
     history.commit({path: ("100644", b"Changed documentation\n")})
     assert classify(history, base) == QualityChanges(False, False)
@@ -108,13 +102,9 @@ def test_documentation_only_changes_keep_the_existing_reduced_path(
         "",
     ],
 )
-def test_invalid_noncanonical_or_older_versions_require_full_quality(
-    history: History, version: str
-) -> None:
+def test_invalid_noncanonical_or_older_versions_require_full_quality(history: History, version: str) -> None:
     base = history.head
-    history.commit(
-        {VERSION_PATH: ("100644", VERSION_SOURCE.replace(b"26.32.0b3", version.encode()))}
-    )
+    history.commit({VERSION_PATH: ("100644", VERSION_SOURCE.replace(b"26.32.0b3", version.encode()))})
     assert classify(history, base) == QualityChanges()
 
 
@@ -151,9 +141,7 @@ def test_changing_quotes_without_increasing_the_version_requires_full_quality(
 
 
 @pytest.mark.parametrize("line_ending", [b"\n", b"\r\n"])
-def test_literal_offsets_preserve_unicode_and_line_endings(
-    history: History, line_ending: bytes
-) -> None:
+def test_literal_offsets_preserve_unicode_and_line_endings(history: History, line_ending: bytes) -> None:
     source = '"""Versão canônica."""\n\nVERSION = "26.32.0b3"\n__version__ = VERSION\n'.encode()
     source = source.replace(b"\n", line_ending)
     base = history.commit({VERSION_PATH: ("100644", source)})
@@ -171,9 +159,10 @@ def test_changed_line_endings_are_not_mistaken_for_a_version_only_change(history
 @pytest.mark.parametrize(
     "path",
     [
-        "src/solin/main_window.py",
+        "src/solin/bootstrap.py",
         ".github/workflows/quality.yml",
-        "requirements.txt",
+        "pyproject.toml",
+        "uv.lock",
         "src/source with spaces.py",
         "src/renamed-version.md.py",
     ],
@@ -208,9 +197,7 @@ def test_a_new_version_file_cannot_use_the_reduced_path(history: History) -> Non
     assert classify(history, base) == QualityChanges()
 
 
-def test_version_code_is_never_executed_during_classification(
-    history: History, tmp_path: Path
-) -> None:
+def test_version_code_is_never_executed_during_classification(history: History, tmp_path: Path) -> None:
     marker = tmp_path / "executed"
     source = f'VERSION = __import__("pathlib").Path({str(marker)!r}).touch()\n'.encode()
     base = history.head
@@ -220,9 +207,7 @@ def test_version_code_is_never_executed_during_classification(
 
 
 @pytest.mark.parametrize("ref_type", ["tag", "", "unknown"])
-def test_tags_and_unknown_contexts_always_require_full_quality(
-    history: History, ref_type: str
-) -> None:
+def test_tags_and_unknown_contexts_always_require_full_quality(history: History, ref_type: str) -> None:
     base = history.head
     history.commit({VERSION_PATH: ("100644", VERSION_SOURCE.replace(b"26.32.0b3", b"26.32.0b4"))})
     assert classify(history, base, ref_type) == QualityChanges()

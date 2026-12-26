@@ -1,758 +1,590 @@
 eyebrow: Guía del usuario
-description: Aprenda a instalar Solin, preparar el computador y mantener la aplicación lista para usar.
-updated: Actualizado el 7 de diciembre de 2026
+description: Instale Solin, prepare los archivos de la reunión, controle el tiempo de cada intervención y reciba a los participantes en la sala en línea.
+updated: Actualizado el 25 de diciembre de 2026
 toc_title: En esta página
 
 # Guía del usuario de Solin
 
-Cómo configurar Solin y usarlo durante las reuniones.
+Prepare el equipo de la congregación, presente los archivos multimedia y reciba a los participantes en la sala en línea.
 
 ## Primeros pasos <!-- #getting-started -->
 
-Empiece aquí al instalar Solin por primera vez o al preparar un computador nuevo.
-
 ### Descargar e instalar <!-- #download-and-install -->
 
-Descargue Solin desde el sitio web oficial y elija la versión para el computador que se usará. Solin es compatible con Windows 10 versión 1809 o posterior, macOS 13 o posterior y Linux con los siguientes requisitos:
+En la página de descargas, elija la versión adecuada para el equipo que usará en la reunión.
+
+- **Windows** — En Windows 10 versión 1809 o posterior, ejecute el instalador de 64 bits y siga las instrucciones.
+- **macOS** — En macOS 14.4 o posterior, elija Apple Silicon o Intel según el procesador de su Mac. Abra el archivo DMG y arrastre Solin a Aplicaciones.
+- **Linux** — En las propiedades del archivo AppImage, permita su ejecución como programa y ábralo. Compruebe los requisitos del sistema que se indican a continuación.
 
 {{linux_requirements}}
 
-<!-- steps -->
-
-1. **Descargar Solin**
-
-   Abra la página de descarga de Solin y obtenga el archivo recomendado para su sistema.
-2. **Instale o abra Solin**
-
-   Abra el archivo descargado y siga las instrucciones para su sistema.
-3. **Mantenerlo actualizado**
-
-   Cuando haya una nueva versión disponible, actualice antes de la reunión siempre que sea posible. En un computador nuevo, descargue Solin otra vez en vez de reutilizar un instalador antiguo.
-
-<!-- callout -->
-
-> **Buena práctica**
->
-> Abra Solin una vez después de instalarlo o actualizarlo. Así confirma que la aplicación inicia correctamente antes de necesitarla.
+Después de instalar Solin, ábralo y pruebe la reproducción con tiempo antes de la reunión. Consulte **Configuración → Actualizaciones** para ver si hay una versión nueva.
 
 <!-- actions -->
 
-- [Abrir página de descarga](../) <!-- primary -->
+- [Descargar Solin](../) <!-- primary -->
 
 ### Configuración inicial <!-- #initial-setup -->
 
-La primera vez que abra Solin, cree un perfil para la congregación o la configuración que vaya a usar.
+Elija el idioma de la interfaz y el tema. Verá los cambios de inmediato. Seleccione **Continuar**.
 
-<!-- steps -->
+Escriba el nombre del perfil en **Nombre del perfil** y elija el idioma de los archivos multimedia en **Idioma del contenido de JW**. Puede ser distinto del de la interfaz. Para añadir los horarios, seleccione **Elegir** y busque la congregación o introdúzcalos manualmente.
 
-1. **Dar nombre al perfil**
+La descarga automática está desactivada de forma predeterminada. Para preparar las reuniones de esta semana y la próxima, marque **Descargar multimedia automáticamente**. Seleccione **Crear perfil** para guardar.
 
-   En el primer paso, puede escribir el **Nombre del perfil** directamente. Si lo desea, busque y seleccione su congregación en **Congregación**. Solin puede rellenar el nombre del perfil y los horarios de las reuniones publicados en jw.org.
-2. **Elegir los idiomas**
+Si incluye los horarios al crear el perfil, Solin activa la música de fondo antes de las reuniones. Puede cambiar esta opción en **Configuración → Reuniones → Canción de fondo**.
 
-   Seleccione el idioma de la interfaz de Solin y el idioma usado para el contenido multimedia descargado.
-3. **Empezar a usar Solin**
-
-   Los perfiles nuevos incluyen [**Escenas de Solin**](#solin-scenes). Configure las cámaras en la pestaña **Escenas** después de crear el perfil. Puede configurar ahora el uso compartido automático de Zoom o dejarlo para más adelante. Termine la configuración para abrir Solin con su perfil.
+En **Configuración → General**, elija el idioma de los menús en **Interfaz** y el de las publicaciones y los archivos multimedia en **Contenido de JW**. Pueden ser distintos.
 
 <!-- callout -->
 
-> **Varias congregaciones**
+> **Varias congregaciones en un mismo equipo**
 >
-> Si el mismo computador sirve para diferentes congregaciones o configuraciones, cree un perfil para cada una. Solin preguntará qué perfil debe usarse cuando exista más de uno.
+> Cree un perfil para cada congregación. Para añadir otro, seleccione las iniciales del perfil en la esquina inferior izquierda y elija **Nuevo perfil**. Si hay varios perfiles, Solin le preguntará cuál desea usar al iniciar la aplicación.
 
 <!-- figures -->
 
-![Pantalla de configuración del primer perfil de Solin](assets/onboarding.png "Primer uso: cree un perfil y elija la configuración inicial.")
+![Selección del idioma de la interfaz y del tema](assets/welcome.webp)
 
-![Pantalla de selección de perfil de Solin](assets/profiles.png "Si hay varios perfiles, elija quién usará Solin antes de abrir la aplicación.")
+![Creación del primer perfil con el nombre Lakeside](assets/onboarding.webp "Puede indicar los horarios ahora o más adelante.")
+
+![Selección de los perfiles Lakeside y Riverside](assets/profiles.webp "Cada perfil tiene su propia configuración.")
+
+## Preparar y presentar una reunión <!-- #prepare-a-meeting -->
+
+### Revisar los archivos de la semana <!-- #check-meeting-media -->
+
+En **Reuniones**, elija la semana y busque la reunión de entre semana o del fin de semana. Si aparece **Descargar reunión**, selecciónelo y espere a que termine la preparación. Abra la tarjeta de la reunión y revise el orden de los archivos.
+
+Arrastre archivos del equipo a la lista o seleccione **Agregar multimedia**. Despliegue las subsecciones y use el botón de la nube para descargar cada archivo que necesite sin conexión. Pruebe el audio y el video antes de que lleguen los asistentes.
+
+<!-- figures -->
+
+![Tarjetas de ambas reuniones con la opción de descargar la del fin de semana](assets/meetings.webp "Ya puede abrir la reunión de entre semana. Compruebe qué archivos quedan por descargar.")
+
+### Elegir la pantalla y reproducir los archivos <!-- #present-media -->
+
+Abra **Pantallas** en la barra derecha. En **Pantallas secundarias**, active la pantalla conectada al proyector o al televisor. Para compartir solo la proyección en otra aplicación, active **Vista previa en ventana** y comparta esa ventana.
+
+Abra un archivo de la lista y compruebe la imagen en la pantalla elegida. Use los controles inferiores para pausar o reanudar la reproducción. Al terminar, seleccione la **X** del reproductor.
+
+Para preparar una secuencia independiente, use **Listas**. En **Más**, abra **Biblioteca** para buscar canciones y videos musicales o **Composiciones** para crear una imagen con texto.
+
+Para reproducir desde cualquier página, abra **Multimedia** en la barra derecha. Muestra las reuniones de la semana y sus listas. Use **Anclar a la derecha** para mantener el panel abierto. Para ocultarlo, desactive **Mostrar el panel multimedia** en **Configuración → General**.
+
+### Cronometrar las intervenciones <!-- #time-meeting-parts -->
+
+En **Cronómetro → Reuniones**, compruebe la semana y el tipo de reunión. Elija la intervención y pulse **Iniciar** cuando comience el orador. Al terminar, pulse **Detener**. El tiempo registrado aparece en **Resultado**. Para guardar los tiempos, use **Exportar PDF**.
+
+Use **Programas** para crear su propio programa y **Cuenta regresiva** para mostrar una cuenta regresiva antes de la reunión.
+
+<!-- figures -->
+
+![Cronómetro con el programa a la izquierda y los controles de los comentarios iniciales a la derecha](assets/timer.webp "Compruebe la intervención y el tiempo asignado antes de iniciar el cronómetro.")
 
 ## Carpeta vinculada y colaboración <!-- #linked-folder-collaboration -->
 
-Centralice el contenido multimedia en una carpeta sincronizada en la nube y deje que Solin dirija cada subcarpeta inmediata a **Listas de reproducción** o a la reunión correcta.
+Una carpeta vinculada permite organizar listas de reproducción y contenido multimedia para las reuniones. Para preparar el contenido entre varios equipos, comparta la carpeta mediante Dropbox, OneDrive o un servicio similar.
 
 ### Vincular una carpeta <!-- #linked-folder-setup -->
 
-Una carpeta vinculada es una carpeta raíz cuyos cambios supervisa Solin. Sus subcarpetas inmediatas pueden estar almacenadas en el computador o dentro de una carpeta sincronizada mediante Dropbox, OneDrive o un servicio similar.
-
 <!-- steps -->
 
-1. **Abrir la configuración de carpetas**
+1. **Elija la carpeta principal**
 
-   En Solin, vaya a **Ajustes** > **Medios y archivos** > **Carpetas** > **Vincular carpeta**.
-2. **Elegir la carpeta raíz**
+   Vaya a **Configuración** → **Multimedia y archivos** → **Carpeta vinculada** y haga clic en **Examinar…**. En cada equipo, seleccione la copia local de la misma carpeta compartida. Si el servicio descarga los archivos bajo demanda, márquelos como disponibles sin conexión.
+2. **Cree una lista de reproducción vinculada**
 
-   Haga clic en **Elegir…** y seleccione la carpeta que contendrá las listas de reproducción y el contenido multimedia de las reuniones.
-3. **Crear subcarpetas inmediatas**
-
-   Cree subcarpetas directamente dentro de la carpeta vinculada. El nombre de cada subcarpeta determina dónde aparece su contenido en Solin. También puede crear una lista vinculada desde **Listas de reproducción** > **Vincular carpeta** > **Crear carpeta**.
+   Abra **Listas** → **Carpetas vinculadas** y elija **Crear carpeta**. También puede crear una subcarpeta directamente dentro de la carpeta principal y colocar allí los archivos. Solin incorpora los cambios a medida que llegan a cada equipo.
 
 <!-- callout -->
 
-> **Tiempo de sincronización en la nube**
+> **Antes de borrar una carpeta**
 >
-> Para colaborar entre computadores, vincule en cada uno la copia local de la misma carpeta compartida. Solin reacciona en cuanto los cambios llegan al computador; el tiempo necesario depende de Dropbox, OneDrive o del servicio utilizado.
+> **Desvincular** desvincula la carpeta sin borrar sus archivos. **Eliminar carpeta…** borra la subcarpeta seleccionada junto con su contenido. El servicio de sincronización también puede borrarlos de los demás equipos.
 
-### Organizar Playlists y reuniones <!-- #linked-folder-routing -->
+### Organizar listas de reproducción y reuniones <!-- #linked-folder-routing -->
 
-El nombre de la subcarpeta determina dónde aparece su contenido:
+Cree las subcarpetas directamente dentro de la carpeta vinculada. Solin ignora los archivos sueltos en la carpeta principal.
 
-- **Listas de reproducción:** Cualquier subcarpeta inmediata cuyo nombre no coincida con el patrón de las reuniones aparece en **Listas de reproducción**.
-- **Reunión de entre semana:** Use `YYYY-MM-DD MW`. Los archivos que añada aparecerán en **Nuestra vida cristiana** de esa semana.
-- **Reunión del fin de semana:** Use `YYYY-MM-DD WE`. Los archivos que añada aparecerán en **Discurso público** de esa semana.
+- Ponga un nombre descriptivo a la carpeta de una lista de reproducción, como **Canciones para la reunión**. La encontrará en **Listas** → **Carpetas vinculadas**.
+- Para la reunión de entre semana, use `YYYY-MM-DD MW`. Los archivos aparecen en la sección **Nuestra vida cristiana**.
+- Para la reunión del fin de semana, use `YYYY-MM-DD WE`. Los archivos aparecen en la sección **Discurso Público**.
 
-La fecha puede ser cualquier día, de lunes a domingo, de la semana correspondiente. Por ejemplo, `2026-07-08 MW` pertenece a la semana del 6 al 12 de julio de 2026 y aparece en la reunión de entre semana de esa semana.
-
-<!-- callout -->
-
-> **Usar una carpeta por cada tipo de reunión**
->
-> Mantenga solamente una carpeta MW y una carpeta WE por semana para evitar destinos ambiguos.
+Puede usar cualquier fecha comprendida entre el lunes y el domingo de la semana correspondiente. Por ejemplo, `2026-07-08 MW` corresponde a la semana del 6 al 12 de julio de 2026. Mantenga una sola carpeta por tipo de reunión y semana. Si hay dos para la misma reunión, reúna el contenido en una sola.
 
 ### Sincronizar toda la reunión <!-- #linked-folder-meeting-sync -->
 
-Para compartir solo archivos, abra la reunión y elija **Crear carpeta** desde el botón **Carpeta de la reunión** si todavía no existe una carpeta. Active la sincronización cuando también quiera compartir la estructura de la reunión, el orden del contenido multimedia y los cambios realizados dentro de Solin.
+Abra la reunión de entre semana o del fin de semana y haga clic en **Carpeta**. Para compartir solo los archivos nuevos, cree la carpeta con **Crear carpeta** si hace falta. Ábrala con **Abrir carpeta** y añada los archivos. Cada equipo los importa localmente.
 
-<!-- steps -->
-
-1. **Abrir la reunión**
-
-   Abra la reunión de entre semana o del fin de semana que quiera compartir.
-2. **Activar la sincronización de la reunión**
-
-   Haga clic en **Carpeta de la reunión** y active **Sincronización de la reunión**.
-3. **Dejar que Solin prepare la carpeta**
-
-   Solin reutiliza una carpeta compatible de la misma semana y del mismo tipo de reunión. Si no existe ninguna, crea una con el nombre correcto y activa la sincronización.
-4. **Usar la reunión en otros computadores**
-
-   Los computadores vinculados a la misma carpeta compartida cargan los cambios cuando el servicio en la nube los pone a disposición localmente.
+Para compartir también la estructura de la reunión, el orden del contenido multimedia y las ediciones hechas en Solin, haga clic en **Activar sincronización**. Solin reutiliza la carpeta correspondiente o la crea. Los cambios aparecen en los demás equipos cuando el servicio los sincroniza.
 
 <!-- callout -->
 
-> **Se requiere una carpeta vinculada**
+> **Antes de borrar la carpeta de una reunión**
 >
-> El botón **Carpeta de la reunión** requiere una carpeta vinculada válida en **Ajustes**.
+> Elija **Desactivar sincronización…** y confirme. Se detendrá la sincronización de esa reunión en todos los equipos vinculados y se conservarán la carpeta y sus archivos visibles. La opción **Eliminar carpeta…** borra la carpeta, sus archivos y los elementos correspondientes de la reunión.
 
-## Pantalla de reposo <!-- #idle-screen -->
+## Pantalla de espera <!-- #idle-screen -->
 
-Sustituya el texto del año por una imagen o un video mientras no se muestre contenido multimedia.
+Muestre una imagen o un video en lugar del texto del año cuando Solin no esté proyectando contenido visual.
 
-### Cómo funciona la pantalla de reposo <!-- #idle-screen-overview -->
+### Cómo funciona la pantalla de espera <!-- #idle-screen-overview -->
 
-Solin normalmente muestra el texto del año cuando no hay contenido visual activo. Después de definir una pantalla de reposo, la imagen o el video seleccionado ocupa su lugar. La pantalla de reposo vuelve cuando se detiene la proyección. Los videos de la pantalla de reposo se repiten sin sonido.
+La pantalla de espera aparece entre un elemento y otro y durante la reproducción de audio sin video. Los videos se repiten sin sonido. La selección se aplica durante la sesión actual del perfil.
 
-Esta función es útil para escuelas teocráticas, la Conmemoración de la muerte de Jesús y otros eventos especiales.
+### Elegir un archivo del equipo <!-- #idle-screen-from-computer -->
 
-<!-- callout -->
+Abra **Pantallas** en la barra de acceso rápido. En **Pantalla de espera**, elija **Elegir multimedia…** y seleccione una imagen o un video. Para volver al texto del año, use **Restaurar texto del año** junto al archivo seleccionado.
 
-> **Solo para la sesión actual**
->
-> La pantalla de reposo no se guarda al cerrar Solin. Vuelva a elegirla la próxima vez que abra la aplicación si todavía la necesita.
+### Usar contenido que ya está en Solin <!-- #idle-screen-from-solin -->
 
-### Elegir contenido multimedia del computador <!-- #idle-screen-from-computer -->
-
-Use el panel del monitor cuando la imagen o el video esté almacenado en el computador y no sea necesario abrirlo primero en Solin.
-
-<!-- steps -->
-
-1. **Abrir el panel del monitor**
-
-   En la barra de acceso rápido, haga clic en el icono del monitor.
-2. **Buscar la sección de la pantalla de reposo**
-
-   Localice la sección que actualmente se llama Pantalla de reposo.
-3. **Elegir el contenido multimedia**
-
-   Haga clic en Elegir y seleccione una imagen o un video del computador.
-4. **Volver al texto del año**
-
-   Use el botón de eliminar junto al contenido seleccionado cuando quiera restaurar el texto del año.
-
-### Usar contenido multimedia ya disponible en Solin <!-- #idle-screen-from-solin -->
-
-Para usar una imagen o un video local como pantalla de reposo sin proyectarlo primero, abra su menú contextual y elija **Establecer como pantalla de espera**. Si ya se está proyectando, use los controles de proyección.
-
-<!-- steps -->
-
-1. **Proyectar una imagen o un video local**
-
-   Inicie la imagen o el video normalmente en Solin.
-2. **Expandir los controles de proyección**
-
-   Expanda los controles del contenido multimedia que se está mostrando.
-3. **Definirlo como pantalla de reposo**
-
-   En la esquina superior derecha, haga clic en **Establecer como pantalla de espera**.
-4. **Confirmar la elección**
-
-   En la ventana de confirmación, haga clic en **Establecer como espera**.
-
-<!-- callout -->
-
-> **Disponible para contenido visual local**
->
-> Este acceso directo aparece para imágenes y videos locales, no para audio, temporizadores, transmisiones en vivo ni contenido multimedia sin un archivo local.
+En una reunión o lista de reproducción, abra el menú contextual de una imagen o un video disponible. Elija **Definir como pantalla de espera…** y confirme con **Definir como pantalla de espera**. Si el archivo aún se está descargando, espere a que termine. Solin muestra la imagen o el video completo, sin aplicar los recortes del elemento.
 
 ## Control remoto <!-- #remote-control -->
 
-Controle la proyección o consulte el cronómetro de la reunión desde un teléfono, una tableta u otro computador en la misma red local.
+Use Solin Media para controlar la reproducción o Solin Timer para seguir y manejar el cronómetro desde otro dispositivo por la red local o por Internet.
 
-### Habilitar control remoto <!-- #remote-control-enable -->
+### Activar el control remoto <!-- #remote-control-enable -->
 
-Solin Media permite consultar las reuniones y listas de reproducción de Solin y controlar la reproducción. Solin Timer es una aplicación separada para ver y controlar el cronómetro de la reunión.
+Mantenga Solin abierto en el equipo de la reunión.
 
-![Acceso remoto de Solin](assets/remote-access.png)
+<!-- figures -->
 
-
-
-<!-- steps -->
-
-1. **Abrir la configuración del control remoto**
-
-   En Solin, vaya a **Ajustes** > **Acceso remoto**.
-2. **Elegir la red local y activar el control remoto**
-
-   En **Interfaz de red**, seleccione la conexión del computador a la red local, como Ethernet o Wi-Fi. Luego active el interruptor principal **Control remoto**.
-3. **Activar Multimedia**
-
-   En **Multimedia** > **Credenciales de acceso**, elija un nombre de usuario y una contraseña de al menos seis caracteres. Haga clic en **Guardar credenciales** y luego active **Multimedia**. Solin mostrará la dirección local de Solin Media.
-4. **Activar Cronómetro**
-
-   En **Cronómetro** > **Credenciales de acceso**, cree y guarde las credenciales del cronómetro. Luego active **Cronómetro**. Solin mostrará la dirección local de Solin Timer.
-
-<!-- callout -->
-
-> **Usa la misma red**
->
-> El dispositivo de control debe estar conectado a la misma red local que la computadora que ejecuta Solin. El control remoto no está publicado en Internet.
-
-### Configurar y confiar en el dispositivo <!-- #remote-control-certificate -->
-
-El acceso remoto usa HTTPS. Solin genera un certificado de seguridad que sirve para las aplicaciones multimedia y de cronómetro. Instale el certificado una sola vez en cada dispositivo que use para acceder a ese Solin.
-
-Al abrir la dirección por primera vez, el navegador puede mostrar una advertencia de seguridad. Compruebe que la dirección local coincida con la de Solin y use las opciones avanzadas del navegador para continuar. Una vez que el dispositivo confíe en el certificado, podrá instalar las aplicaciones sin esa advertencia.
+![Configuración del acceso remoto antes de activar el control remoto](assets/remote-access.webp)
 
 <!-- steps -->
 
-1. **Abrir la configuración del dispositivo**
+1. **Elija cómo conectarse**
 
-   En **Ajustes** > **Acceso remoto**, haga clic en **Configurar un dispositivo**. Escanee el código QR con el teléfono o la tableta.
-2. **Instalar el certificado de seguridad**
+   Vaya a **Configuración** → **Acceso remoto**. Para el acceso local, seleccione la red privada que comparten ambos dispositivos. Para acceder desde otra red, elija **Internet**. Active **Control remoto**.
+2. **Configure las aplicaciones que vaya a usar**
 
-   Compare el código de verificación de la página con el que muestra Solin y siga las instrucciones para Android o iPhone. Si se solicita, instale el certificado como certificado de CA. Es posible que deba reiniciar el dispositivo para que el navegador confíe en él.
-3. **Abra la aplicación que quiera usar**
-
-   Cuando el dispositivo confíe en el certificado, vuelva a abrir la guía de configuración y elija **Solin Media** o **Solin Timer** al final de la página. La guía muestra los controles remotos activos.
-
-   Para volver a entrar rápidamente, pulse **Código QR** junto a la dirección de la aplicación activa en los ajustes de acceso remoto de Solin. Escanee el código o copie la dirección.
+   En **Multimedia** o **Cronómetro**, haga clic en **Configurar** junto a **Credenciales de acceso**. Introduzca un nombre de usuario y una contraseña de 6 a 128 caracteres. Confirme la contraseña, elija **Guardar** y active **Solin Media** o **Solin Timer**. Cada aplicación tiene sus propias credenciales.
 
 <!-- callout -->
 
-> **El certificado no da acceso**
+> **Quién puede ver el cronómetro**
 >
-> El certificado permite al dispositivo verificar la conexión con Solin. Para controlar la reproducción o el cronómetro, inicie sesión con las credenciales de la aplicación correspondiente.
+> De forma predeterminada, cualquiera que pueda abrir el enlace de Timer verá el cronómetro y los nombres de quienes han levantado la mano. Para manejarlo, hay que iniciar sesión. Si necesita invalidar un enlace de Internet, genere uno nuevo. Se sustituirán los enlaces de ambas aplicaciones.
+
+### Configurar el dispositivo y confiar en el certificado <!-- #remote-control-certificate -->
+
+Si usa Internet, abra el enlace de la aplicación o escanee su código QR y omita la instalación del certificado. En la red local, instale el certificado de Solin una vez en cada dispositivo.
+
+<!-- steps -->
+
+1. **Abra la guía de configuración**
+
+   En **Acceso remoto**, busque **Configurar un dispositivo** y haga clic en **Abrir guía**. Escanee el código QR o abra la dirección indicada en el otro dispositivo. Si el navegador muestra un aviso de privacidad en la primera visita, continúe solo si la dirección coincide con la que aparece en Solin.
+2. **Verifique e instale el certificado**
+
+   Compare el código de verificación que muestra Solin con el de la página de configuración. Instale el certificado solo si coinciden. Siga los pasos de la guía para su dispositivo. En un iPhone o iPad, active la confianza total después de instalarlo.
+3. **Abra una aplicación remota**
+
+   Vuelva a abrir la guía y elija una de las aplicaciones activas al final de la página. En las próximas visitas, use **Código QR** o **Copiar dirección** junto a la dirección de la aplicación en **Acceso remoto**.
 
 ### Instalar y usar el control remoto <!-- #remote-control-use -->
 
-Solin Media y Solin Timer funcionan en el navegador. Puede instalarlas por separado para abrirlas desde la pantalla de inicio.
+Puede usar cada aplicación en el navegador o instalarla desde su menú para abrirla desde la pantalla de inicio. Busque la opción para instalar la aplicación o añadirla a la pantalla de inicio. En un dispositivo personal puede mantener la sesión iniciada durante 30 días. Deje esta opción desmarcada en dispositivos compartidos.
 
-<!-- steps -->
-
-1. **Instalar la aplicación en el dispositivo**
-
-   En la aplicación que abrió desde la guía, use el botón de instalación si está disponible, o elija **Instalar** o **Agregar a la pantalla de inicio** en el menú del navegador. Si Android también ofrece un acceso directo, elija **Instalar**.
-2. **Abrir la aplicación**
-
-   Inicie sesión en **Solin Media** con las credenciales de **Multimedia**. En **Solin Timer** puede ver el cronómetro en pantalla completa sin iniciar sesión. Para controlar las partes de la reunión, inicie sesión con las credenciales de **Cronómetro**.
-3. **Elige qué proyectar**
-
-   En **Solin Media**, abra **Reuniones** o **Listas de reproducción** y seleccione el botón de reproducción junto al contenido que quiera proyectar.
-4. **Controlar la proyección actual**
-
-   En **Solin Media**, los controles de reproducción se mantienen sincronizados con Solin. Úselos para pausar, reanudar, avanzar o retroceder en el contenido compatible, ajustar el audio o detener la proyección.
-5. **Controlar las escenas y la grabación**
-
-   Abra **Escenas** para seleccionar una escena para la cámara virtual. Use el menú de salidas para añadir los controles de proyección o encender y apagar la cámara virtual. El botón de grabación está encima de las escenas. El archivo se guarda en el equipo donde se ejecuta Solin.
+- En **Solin Media**, inicie sesión, abra **Reuniones** o **Listas** y pulse el botón de reproducción junto al elemento. Puede pausar, reanudar, desplazarse entre los elementos compatibles, ajustar el volumen o detener la reproducción.
+- En **Escenas**, elija una escena para la cámara virtual. Use **Salidas** para mostrar los controles de proyección o encender y apagar la cámara virtual. Si está disponible, use el botón de grabación situado encima de la lista de escenas. Solin guarda la grabación en el equipo de la reunión.
+- En **Solin Timer**, abra la vista de pantalla completa para seguir el tiempo. Para manejar el cronómetro, inicie sesión con las credenciales de Timer.
 
 <!-- callout -->
 
-> **Dispositivos conectados**
+> **Gestione los dispositivos que han iniciado sesión**
 >
-> Solin muestra los dispositivos conectados en el panel de control remoto. Puede desconectar un dispositivo o finalizar cada sesión remota en cualquier momento.
+> Abra **Sesiones remotas** en la barra de acceso rápido. Puede desconectar un dispositivo o elegir **Desconectar todos** para cerrar todas las sesiones autenticadas. Quienes estén viendo el cronómetro a pantalla completa sin iniciar sesión seguirán conectados.
 
 ## Escenas de Solin <!-- #solin-scenes -->
 
-Combine cámaras, contenido proyectado y diseños multicapa dentro de Solin, y envíelos a la cámara virtual, a las pantallas de proyección y a grabaciones locales.
+Combine cámaras, contenido proyectado y otras escenas para componer la imagen que se verá en el salón o en una reunión en línea.
 
-### Cómo funcionan las Escenas de Solin <!-- #solin-scenes-overview -->
+### Cómo funcionan las escenas de Solin <!-- #solin-scenes-overview -->
 
-Una escena es una composición que puede crear con **fuentes** como cámaras, **Contenido de Solin** u otras escenas. Solin envía las escenas a dos salidas independientes:
+Puede elegir una escena distinta para la proyección y la cámara virtual. La proyección se ve en las pantallas o en la ventana para compartir que habilite en **Pantallas**. La cámara virtual envía la señal de programa a aplicaciones como Zoom. La [sala en línea](#online-room) usa esa misma señal en las reuniones con video y puede funcionar con la cámara virtual apagada.
 
-- **Cámara virtual:** la salida principal de programa usada por aplicaciones de reunión (como Zoom) y capturada por la **Grabación** de Solin.
-- **Proyección:** la salida mostrada en las pantallas de proyección de la congregación.
-
-Cada salida tiene su propia selección de escena, incluso durante el **Cambio automático**.
-
-Un perfil nuevo incluye **Multimedia** y **Cámara**. La escena **Multimedia** contiene la fuente **Contenido de Solin**, que muestra el contenido proyectado o, si no hay proyección, la pantalla de reposo o el texto del año. La escena **Cámara** puede estar vacía hasta que añada una fuente.
+Cada perfil de escenas nuevo incluye **Multimedia** y **Cámara**. La escena **Multimedia** contiene la fuente **Contenido de Solin**, que muestra la proyección actual o la pantalla de espera. **Cámara** puede estar vacía al principio. Seleccione una escena para editarla. Para enviarla a una salida, use **Proyección** o **Cámara virtual** encima del lienzo, o use la tarjeta de la escena en el panel de acceso rápido.
 
 <!-- callout -->
 
 > **Perfiles de escenas**
 >
-> Use el selector de perfil en el encabezado de **Escenas** (o el menú `⋮` del panel **Escenas**) para gestionar perfiles de escenas para distintas salas o eventos. Para crear, cambiar o eliminar un perfil, apague la cámara virtual y espere a que termine cualquier grabación en curso o en proceso de finalización.
+> Use **Perfiles de escenas** en la cabecera de **Escenas** para guardar configuraciones de distintos salones o eventos. Seleccione un perfil por su nombre para usarlo. Si está grabando, detenga la grabación y espere a que se guarde antes de cambiar de perfil.
 
 <!-- figures -->
 
-![Espacio de trabajo de Escenas de Solin con una imagen proyectada y la cámara en un recuadro](assets/solin-scenes-workspace.png "Combine el contenido proyectado y la escena de la cámara en una composición de imagen en imagen.")
+![Editor de escenas de Solin con una imagen horizontal que ocupa toda la escena Media](assets/solin-scenes-workspace.webp "La escena Media muestra el contenido que Solin está proyectando.")
 
 ### Configurar la cámara virtual <!-- #solin-scenes-virtual-camera -->
 
-El dispositivo de cámara virtual depende del sistema operativo del computador:
-
-- **Windows:** usa **Solin Virtual Camera**. El instalador de Solin para Windows la registra automáticamente; no necesita software adicional ni instalar OBS.
-- **macOS:** usa **OBS Virtual Camera**. Abra **OBS Studio** una vez y, si macOS se lo pide, [autorice la extensión de cámara](https://obsproject.com/kb/virtual-camera-troubleshooting#install-or-remove-the-virtual-camera) en **Ajustes del Sistema**. Mantenga OBS Studio instalado. Puede dejarlo cerrado mientras Solin usa la extensión. Si la cámara virtual está activa en OBS, deténgala antes de activar la salida en Solin.
-- En **Linux**, el menú de Solin muestra **OBS Virtual Camera**. Esta salida requiere el módulo [`v4l2loopback`](https://github.com/obsproject/obs-studio/wiki/install-instructions#prerequisites-for-all-versions), que crea una cámara virtual en Linux. Solin le envía el video directamente, incluso sin tener instalado OBS Studio.
+- En **Windows**, el instalador de Solin registra **Solin Virtual Camera**.
+- En **macOS**, mantenga OBS Studio instalado para usar **OBS Virtual Camera**. Abra OBS Studio una vez y, si el sistema lo solicita, [autorice la extensión de cámara](https://obsproject.com/kb/virtual-camera-troubleshooting#install-or-remove-the-virtual-camera) en los ajustes del sistema. Detenga la cámara virtual en OBS antes de activarla en Solin. Después puede cerrar OBS Studio.
+- En **Linux**, cargue el [módulo `v4l2loopback`](https://github.com/obsproject/obs-studio/wiki/install-instructions#prerequisites-for-all-versions). Solin envía el video directamente al dispositivo virtual. En la aplicación de reuniones, busque **OBS Virtual Camera** o el nombre que haya configurado para el dispositivo.
 
 <!-- steps -->
 
 1. **Active la cámara virtual en Solin**
 
-   En la pestaña **Escenas**, haga clic en **Salida · …** en la esquina superior derecha y active la cámara virtual. También puede activarla desde el botón **Escenas de Solin** en la barra de acceso rápido. Espere hasta que el estado muestre **Activado**.
-2. **Seleccione la cámara en la aplicación de reunión**
+   En **Escenas**, abra **Opciones de salida** y active **Cámara virtual**, o use el interruptor del panel de acceso rápido **Escenas**. Espere a que desaparezca **Iniciando…**.
+2. **Seleccione el dispositivo en la aplicación de reuniones**
 
-   En Zoom Meetings u otra aplicación de video, elija **Solin Virtual Camera** en Windows u **OBS Virtual Camera** en macOS y Linux. Si la cámara virtual de Linux tiene un nombre personalizado, selecciónelo.
-3. **Pruebe el cambio antes de la reunión**
-
-   Una vez añadida una fuente a la escena **Cámara**, alterne entre **Cámara** y **Multimedia** en Solin y confirme que la imagen cambia en la aplicación de reunión.
-
-La cámara virtual envía solo video. Para configurar el sonido de la reunión, consulte [Audio para Zoom u otras aplicaciones de reunión](#audio-for-online-meetings).
+   Elija el dispositivo correspondiente a su sistema. Envíe primero **Cámara** y luego **Multimedia** a **Cámara virtual**. Compruebe que la imagen cambie en la aplicación de reuniones.
 
 <!-- callout -->
 
-> **Si la cámara virtual falla al iniciar**
+> **Si la cámara virtual no se inicia**
 >
-> - **Windows:** compruebe que el instalador de Solin haya registrado el dispositivo **Solin Virtual Camera**.
-> - **macOS:** compruebe que la extensión de cámara de OBS esté aprobada y que OBS haya dejado de enviarle video.
-> - **Linux:** compruebe que el módulo `v4l2loopback` esté cargado y que el dispositivo configurado esté disponible. Búsquelo por su nombre en la aplicación de reunión.
->
-> Después de comprobar su sistema, desactive y vuelva a activar la salida en Solin.
+> En Windows, compruebe que usó el instalador de Solin. En macOS, verifique que la extensión de OBS esté autorizada y que OBS haya dejado de enviarle video. En Linux, compruebe que el módulo esté cargado y que el dispositivo virtual esté disponible. Después, desactive y vuelva a activar **Cámara virtual** en Solin.
+
+La cámara virtual solo envía video. Para enviar sonido, siga la [configuración de audio para reuniones](#audio-for-online-meetings).
 
 ### Crear escenas y añadir cámaras <!-- #solin-scenes-setup -->
 
-Configure sus cámaras una sola vez y organícelas en todas las escenas que necesite.
-
 <!-- steps -->
 
-1. **Cree u ordene escenas**
+1. **Cree y organice las escenas**
 
-   Seleccione una escena de la lista o haga clic en **Escena** (`+`) para crear una nueva. Si la lista está oculta, ábrala con el icono situado junto al título **Escenas**. Arrastre las escenas para reordenarlas o abra el menú de una escena (`⋮` o clic derecho) para **Renombrar…**, **Duplicar** o **Eliminar…**.
+   Pulse **Nueva escena** (+) en la lista **Escenas**. Si la lista está oculta, ábrala con **Mostrar escenas**. Arrastre las escenas por su asa para cambiar el orden. Abra el menú de la fila con el botón derecho para cambiar el nombre, duplicar o eliminar una escena.
 2. **Añada una cámara local o de red**
 
-   En el panel **Fuentes** a la derecha, haga clic en **Fuente** (`+`) y elija **Cámara** (USB o integrada) o **Cámara IP** (RTSP). En cámaras locales, deje **Resolución** y **Frecuencia de fotogramas** en **Automática** salvo que necesite un modo concreto. En cámaras IP, escriba la **Dirección RTSP** o use **Buscar cámaras en la red…** para detectar cámaras ONVIF. Puede buscar por dirección IP, rango como `192.168.0.1-254` o subred. Introduzca el usuario y la contraseña de la transmisión en sus propios campos, separados de la dirección RTSP y de las credenciales PTZ.
-3. **Añada Contenido de Solin u otra escena**
+   En **Fuentes**, elija **Agregar fuente** (+) → **Cámara…**. Seleccione una cámara guardada, elija un dispositivo en **Cámara local** o seleccione **Nueva cámara de red (RTSP)**. Para una cámara local, empiece con el modo de captura **Automático**. Elija un modo compatible si necesita un formato concreto.
 
-   Haga clic en **Fuente** (`+`) y elija **Contenido de Solin** para mostrar canciones, imágenes, videos, cronómetros o la pantalla de reposo proyectados, o elija **Escena** para reutilizar otra escena dentro de la actual (por ejemplo, en imagen sobre imagen).
-4. **Ordene y encuadre las capas**
+   Para usar RTSP, escriba la URL en **Dirección de la transmisión** y use los campos específicos para el usuario y la contraseña. Con **Buscar con ONVIF…** puede buscar en la red local o consultar la dirección de una cámara. Seleccione la cámara, cargue sus flujos y pulse **Usar transmisión**. Si la búsqueda no da resultados, pruebe a introducir la dirección de la cámara directamente.
+3. **Añada contenido proyectado o reutilice una escena**
 
-   Arrastre las capas en **Fuentes** para cambiar el orden visual o use los iconos de ojo y candado para ocultar o bloquear una fuente. En el lienzo, arrastre la fuente para moverla o tire de un tirador para cambiar su tamaño. Abra el menú de la fuente (`⋮` o clic derecho) para usar **Encuadrar…**, **Ajustar** (**Caber entera**, **Rellenar**, **Estirar**), **Reflejar horizontalmente**, **Centrar**, **Transformación precisa…** o **Restablecer la transformación**.
+   En **Agregar fuente**, elija **Contenido de Solin** para mostrar lo que Solin está proyectando, o **Escena…** para insertar otra escena. Por ejemplo, añada **Cámara** sobre **Multimedia** y reduzca su tamaño para mostrarla en una esquina.
+4. **Ordene y ajuste las capas**
+
+   Arrastre las asas en **Fuentes**. La primera fuente queda delante. Use el icono del ojo para ocultar una fuente y el candado para bloquearla. Arrastre la fuente en el lienzo para moverla o tire de un tirador para cambiar su tamaño. Haga clic con el botón derecho para ajustar o reflejar la imagen. En **Propiedades de la fuente…** puede ajustar la posición, la rotación y el recorte con precisión.
 
 <!-- callout -->
 
 > **Ajustes de cámara compartidos**
 >
-> **Configurar cámara…** actualiza la conexión y los ajustes PTZ en todas las escenas y perfiles de escenas que usan la cámara. **Renombrar…** cambia solo el nombre de la fuente en la escena actual.
+> **Configurar cámara…** cambia la conexión y los ajustes PTZ allí donde se use la cámara guardada en el perfil actual de Solin. Para cambiar únicamente el nombre de la capa, use **Cambiar nombre…**.
 
 <!-- figures -->
 
-![Cuadro de configuración de cámara IP en Escenas de Solin](assets/solin-scenes-camera.png "Use Buscar cámaras en la red… para detectar cámaras IP y los campos correspondientes para las credenciales de la transmisión.")
+![Cuadro de configuración de cámara con la dirección del flujo RTSP y la búsqueda por ONVIF](assets/solin-scenes-camera.webp "Introduzca la dirección del flujo RTSP o busque una cámara ONVIF en la red.")
 
 ### Atajos de edición <!-- #solin-scenes-editing-shortcuts -->
 
-Seleccione una fuente en el lienzo para editarla. En macOS, use `Opción` en lugar de `Alt` y `⌘ Comando` en lugar de `Ctrl` en estos atajos.
+Ponga el foco en el lienzo o en una lista. En macOS, use `Opción` en lugar de `Alt` y `Comando` en lugar de `Ctrl`.
 
-- **Mover sin ajustar a las guías.** Mantenga pulsada `Ctrl` mientras arrastra la fuente para desactivar temporalmente el ajuste a las guías.
-- **Cambiar el tamaño o recortar.** Arrastre un tirador para cambiar el tamaño manteniendo la proporción. Mantenga pulsada `Mayús` para cambiar el tamaño libremente o `Alt` para recortar el borde sin cambiar la escala del contenido.
-- **Encuadrar.** Seleccione una fuente visible, desbloqueada y sin rotación. Con el lienzo activo, pulse `F`. Mueva el marco con el ratón o con las flechas. Use `Mayús` con las flechas para moverlo diez veces más por pulsación. Arrastre una esquina o use la rueda del ratón sobre el marco para ajustar el zoom. Pulse `Intro` para aplicar o `Esc` para cancelar.
-- **Renombrar, restablecer o quitar la selección.** `F2` cambia el nombre de la fuente seleccionada. `Ctrl+R` restablece su transformación. Fuera del modo de encuadre, `Esc` quita la selección del lienzo.
-- **Reordenar las listas.** Con un elemento activo en **Escenas** o **Fuentes**, pulse `Alt+↑` o `Alt+↓` para moverlo. `Esc` cancela la reordenación por arrastre.
+- Use las flechas para mover una fuente desbloqueada. Mantenga pulsada `Mayús` para desplazarla más en cada pulsación, o `Ctrl` mientras arrastra para evitar el ajuste a las guías.
+- Arrastre un tirador para redimensionar manteniendo la proporción. Mantenga pulsada `Mayús` para cambiar el tamaño libremente o `Alt` para recortar un borde.
+- Seleccione una fuente visible, desbloqueada y sin rotación. Pulse `F`, mueva el encuadre con el ratón o las flechas y ajuste el zoom con una esquina o con la rueda del ratón. Pulse `Intro` para aplicar o `Esc` para cancelar.
+- Pulse `F2` para cambiar el nombre de la escena o fuente que tenga el foco. Pulse `Ctrl+R` para restablecer la transformación de la fuente seleccionada. `Esc` cancela un gesto en curso o deselecciona la fuente en el lienzo.
+- En cualquiera de las listas, pulse `Alt+↑` o `Alt+↓` para mover el elemento seleccionado. Use `Mayús+F10` para abrir su menú.
 
 ### Cambio automático y transiciones <!-- #solin-scenes-automation -->
 
-Con **Cambio automático** activado, Solin muestra la escena multimedia durante la proyección de contenido visual. Al terminar, cada salida vuelve a su escena anterior. También vuelve si cambia a otra escena que muestra **Contenido de Solin**, por ejemplo, el contenido con la cámara en un recuadro. Si durante la proyección cambia a una escena de solo cámara, sin **Contenido de Solin**, esa escena sigue en directo al terminar.
-
 <!-- steps -->
 
-1. **Elija otra escena multimedia, si lo desea**
+1. **Elija la escena para el contenido multimedia**
 
-   **Multimedia** ya está asignada para este uso. Para usar otra escena, abra su menú (`⋮` o clic derecho) y elija **Establecer como multimedia**.
-2. **Active Cambio automático**
+   Use **Multimedia**, la escena predeterminada, o elija **Definir como escena multimedia** en el menú de otra escena.
+2. **Compruebe el cambio automático**
 
-   En **Escenas** > **Salida**, active **Cambio automático**. Esta opción se aplica a **Proyección** y **Cámara virtual**.
+   En **Opciones de salida**, active **Cambiar automáticamente a multimedia**. Al proyectar una imagen o un video, Solin envía la escena de contenido multimedia a ambas salidas. Si solo suena audio, se mantienen las escenas actuales. Cuando termina la proyección, cada salida vuelve a su escena de retorno.
 
-   Para volver a otra escena al terminar, búsquela durante la proyección en el panel rápido **Escenas de Solin** y haga clic derecho en el control de la salida de su tarjeta.
-3. **Configure las transiciones**
+   Si envía durante la proyección una escena con contenido de Solin, se mantiene hasta el siguiente contenido visual o hasta que termine la proyección. Una escena que solo muestra una cámara pasa a ser la escena de retorno de esa salida. Para definir el retorno sin cambiar la imagen en directo, haga clic con el botón derecho en el botón de salida de la escena elegida o ponga el foco en ese botón y pulse `Mayús+F10`.
+3. **Elija una transición**
 
-   Haga clic en el botón de transición en el encabezado de **Escenas** para elegir la **Transición de escena** del perfil. **Corte** es instantáneo. **Disolvencia**, **Fundido a negro** y **Fusionar** admiten una duración de 50 a 10.000 ms. Para asignar una transición distinta a una escena concreta, abra su menú y use **Transición personalizada**.
+   Abra **Transición** en la cabecera de **Escenas**. **Corte** cambia de escena al instante. **Disolución**, **Fundido a negro** y **Fusión** admiten duraciones de 50 a 10 000 ms. Para configurar una escena concreta, use **Transición de la escena…** en su menú.
 
 <!-- callout -->
 
-> **Control manual en cualquier momento**
+> **Enviar una escena a las dos salidas**
 >
-> Use los botones **Proyección** o **Cámara virtual** sobre el lienzo (o **Pasar a vivo** en el menú de la escena) siempre que quiera enviar una escena manualmente a cualquiera de las salidas.
+> Active **Usar ambas salidas al enviar** en el menú de esa escena. Al enviarla a una salida, quedará seleccionada en las dos. Active cada salida por separado cuando la necesite.
 
 ### Acceso rápido, grabación y control de cámara <!-- #solin-scenes-live-and-recording -->
 
-Durante una reunión, puede cambiar escenas, grabar o mover cámaras PTZ sin interrumpir lo que está proyectando.
-
 <!-- steps -->
 
-1. **Use el panel rápido Escenas de Solin**
+1. **Abra el panel de escenas**
 
-   Haga clic en el icono de escenas en la barra de acceso rápido para abrir **Escenas de Solin** con vistas previas en directo. Active **Mostrar controles de proyección** para ver el botón de **Proyección**. Con ambos botones visibles, haga clic en el de la salida deseada. Con uno solo, haga clic en la tarjeta. Puede acoplar el panel en la parte inferior de la ventana de Solin o usar el icono de expandir para abrir una escena en su propia ventana redimensionable.
-2. **Grabe la salida de la cámara virtual**
+   Seleccione **Escenas** en la barra de acceso rápido. De forma predeterminada, un clic en la miniatura envía la escena a la cámara virtual. Para cambiar el diseño, abra **Opciones de salida** → **Mostrar una salida**. **Botón debajo de la miniatura** coloca el botón de la cámara virtual debajo de la vista previa. **Desactivado (ambas salidas)** muestra botones separados para las dos salidas. En estos dos diseños, la miniatura abre los controles de la escena.
 
-   Active la cámara virtual en Solin para mostrar el botón **Grabar** en el encabezado de **Escenas** y el icono de grabación en el panel rápido. Use cualquiera de los dos para grabar en MP4 (`H.264/AAC`). En la flecha junto a **Grabar**, elija la **Resolución** (`360p`, `540p`, `720p` o `1080p`) y la carpeta en **Guardar grabaciones en**. Use **Micrófono** y **Audio del sistema** para elegir qué sonido grabar. A partir de macOS 14.2, puede elegir una salida compatible, mono o estéreo, para grabar. Desde macOS 13 hasta macOS 14.1, elija **Predeterminado del sistema** en **Audio del sistema** para capturar todo el sonido del Mac, incluido el contenido que reproduce Solin. La primera vez que grabe, conceda los permisos de micrófono y audio del sistema cuando macOS se los solicite. Desde macOS 13 hasta macOS 14.1, la captura del audio del sistema requiere el permiso de grabación de pantalla. Después de concederlo, reinicie Solin si macOS se lo pide e inicie una nueva grabación.
-3. **Controle cámaras PTZ**
+   Use el menú del panel para fijarlo a la derecha o abajo, o el icono de ampliar de una tarjeta para abrir la escena en otra ventana. Use las flechas para pasar de una tarjeta a otra, `Tab` para recorrer los controles e `Intro` o `Espacio` para activar un control.
+2. **Grabe la señal de programa**
 
-   En los ajustes de la cámara, dentro de **Mostrar ajustes avanzados** > **Control PTZ**, elija **ONVIF** (con **Buscar ajustes PTZ…**), **VISCA sobre IP** o **VISCA serie**. Abra **Controles PTZ…** para mover la cámara y ajustar el zoom. Con el panel activo, las flechas mueven la cámara, `+` o `=` acerca la imagen y `-` la aleja. En la ventana independiente de la escena, use **Guardar actual** para guardar la posición. En **Ajustes preestablecidos PTZ y acciones de escena…**, configure **Cuando esta escena pase a estar en vivo** para recuperar una posición al enviar la escena a la cámara virtual.
-4. **Use atajos o control remoto**
+   En el editor, abra **Opciones de salida** → **Grabación…**. Elija la carpeta de destino y una resolución de 360p, 540p, 720p o 1080p. Ajuste por separado **Micrófono** y **Audio del sistema**, que incluye el sonido de Solin y otras aplicaciones. En macOS, conceda acceso a estas fuentes de audio si se solicita.
 
-   Configure el cambio de escenas en [Atajos de control](#control-shortcuts) o acceda a las escenas en **Solin Media** mediante el [Control remoto](#remote-control-use).
+   Active la cámara virtual y espere a que se inicie. Pulse **Grabar** en el panel de acceso rápido. Para terminar, pulse el contador de tiempo y espere a que se guarde el MP4 antes de apagar la cámara virtual o cambiar de perfil de escenas.
+3. **Configure y mueva una cámara PTZ**
+
+   En **Configurar cámara…**, elija **ONVIF**, **VISCA por IP** o **VISCA por puerto serie** en la sección PTZ. Para ONVIF, use **Buscar configuración PTZ…** y seleccione un perfil de control. Para VISCA, introduzca los datos de conexión de la cámara.
+
+   Seleccione la escena o la fuente de cámara y abra **Controles de la cámara**. Mantenga pulsado un botón de dirección o zoom para mover la cámara y suéltelo para detenerla. Con el foco en el control de movimiento, mantenga pulsada una flecha para mover la cámara, `+` o `=` para acercar la imagen, o `-` para alejarla. Solin pide confirmación antes de mover una cámara que está en directo.
+4. **Guarde y recupere posiciones**
+
+   Use **Nuevo preajuste…** para guardar la posición actual en la cámara o vincular una posición guardada. En una ventana de escena independiente, pulse `1`–`9` para recuperar posiciones en el orden de la lista, o `Ctrl+Re Pág` y `Ctrl+Av Pág` para cambiar de cámara. Pulse `Espacio` para detener el movimiento manual.
+
+   Para preparar una posición automáticamente, abra **Acciones de entrada de la escena…** en **Controles de la cámara** y asigne una posición guardada. Solin la recupera al enviar la escena a la salida de programa. Defina el tiempo de espera y decida si Solin debe mantener la escena actual o cambiarla si la cámara tarda demasiado.
+
+También puede cambiar de escena con [atajos de teclado o un mando](#control-shortcuts) o con el [control remoto de Solin Media](#remote-control-use). Mientras la sala en línea controla las salidas, el panel **Escenas** conserva las miniaturas visibles y desactiva los cambios de escena. Seleccione **Ver parte** en ese panel para abrir la intervención destacada y [cambiar la escena de la sala](#room-live-scenes).
 
 <!-- figures -->
 
-![Panel rápido de Escenas de Solin](assets/solin-scenes-popup.png "El panel rápido reúne los controles de escena, salida y grabación.")
+![Panel de acceso rápido con miniaturas de escenas y controles de salida](assets/solin-scenes-popup.webp "Cambie de escena, abra otra ventana o inicie una grabación desde el panel.")
+
+## Sala en línea <!-- #online-room -->
+
+Organice la reunión en Solin para que quienes estén a distancia puedan verla, escucharla y comentar desde un navegador. En una sala con video también puede mostrar a los participantes remotos en las pantallas del salón y en la transmisión en línea.
+
+### Configurar y abrir la sala <!-- #room-setup -->
+
+Abra **Sala en línea** y seleccione **Configurar sala**. En la configuración, habilite este equipo para organizar reuniones, indique el nombre del salón y elija solo audio, 360p o 720p. Elija un enlace permanente si desea reutilizar la invitación, o un enlace por reunión si prefiere invitaciones distintas. Configure el audio antes de guardar.
+
+Deje Solin abierto con el perfil que organiza la reunión. Las reuniones programadas se abren automáticamente 30 minutos antes del inicio. Use **Agregar reunión** para programar una reunión especial, **Abrir esta reunión ahora** en el menú de una reunión programada para abrirla antes de tiempo o **Abrir sala** para abrir la sala manualmente.
+
+### Enviar invitaciones y entrar en la reunión <!-- #room-invitations -->
+
+Abra **Invitaciones** o use **Invitar** junto a la reunión programada. Envíe el enlace o el código QR de **Participante**. El enlace incluye la contraseña de la reunión, así que compártalo solo con las personas invitadas. Reserve el enlace de **Plataforma** para una pantalla que muestre las manos levantadas y el de **Moderador** para quien ayude a gestionar a los asistentes. Facilite la contraseña al equipo por separado y apruebe la solicitud de acceso de cada navegador autorizado.
+
+Para entrar, cada participante abre el enlace en el navegador, indica su nombre y cuántas personas ven la reunión en ese dispositivo, incluyéndose en el recuento, y selecciona **Entrar**. Introduzca la contraseña si se solicita. Use **Ya me contaron** si esas personas ya se incluyeron en el recuento de otro dispositivo. Mantenga la página abierta en la sala de espera hasta que le admitan. Si el navegador inicia la reunión sin sonido, seleccione **Toque para oír**.
+
+### Admitir participantes y gestionar comentarios <!-- #room-participants -->
+
+En la pestaña **Participantes**, admita a las personas que espera. **Admitir a todos** admite a todos los que estén en la sala de espera. Use **Anclar a la derecha** para mantener visibles los controles mientras trabaja en otra página de Solin.
+
+Pida a los asistentes que seleccionen **Levantar la mano**. En la lista de manos levantadas, use el botón del micrófono (**Activar sonido**) para dar la palabra. Si hace falta, el navegador solicitará permiso para usar el micrófono. Cierre el turno con **Silenciar**, o deje que el participante pulse **Terminé**. El botón de la mano retira una solicitud sin abrir el micrófono. Mantenga los micrófonos bloqueados para gestionar los turnos. Si los desbloquea, los asistentes podrán activar su propio micrófono.
+
+<!-- figures -->
+
+![Sala en línea de Solin con la transmisión y los controles de participantes](assets/online-room.webp "La sala en línea con el panel de participantes abierto.")
+
+### Configurar el audio del salón <!-- #room-audio -->
+
+En **Configuración de la sala** → **Audio**, seleccione la señal de la mesa de mezclas o del micrófono en **Audio del salón** y el dispositivo que reproducirá las voces remotas en **Participantes**. En macOS, permita a Solin usar el micrófono cuando se le pida. Si ya denegó el permiso, concédalo en los ajustes del sistema antes de abrir la próxima reunión. Con **Sin audio del salón**, se desactiva el sonido del salón y el audio de los archivos multimedia de Solin puede seguir oyéndose en la transmisión.
+
+Evite que las voces remotas vuelvan a la entrada de la mesa que envía el audio a Solin y active **Cancelación de eco** para reducir el eco que recojan los micrófonos del salón. Haga una prueba con alguien que use auriculares fuera del salón. Compruebe los medidores del sonido del salón y de la transmisión, ajuste la ganancia si hace falta y use el retardo para sincronizar el sonido con la cámara. Con la cancelación de eco del salón desactivada, el navegador pausa el sonido de la reunión mientras la persona comenta. Pida a quienes salgan en pantalla que usen auriculares.
+
+Con el audio del salón activo, puede cambiar la entrada y ajustar la ganancia y el retardo durante la reunión. Los cambios se aplican al guardar. Configure la cancelación de eco y la salida de las voces remotas antes de abrir la sala.
+
+### Configurar las escenas de la sala <!-- #room-scenes -->
+
+Seleccione **Escenas de la sala** en el encabezado de **Sala en línea** para abrir el editor. Puede preparar las composiciones antes de abrir la sala. Use **Atrás** en la barra de título para volver a la sala.
+
+- **Participantes** es la escena de retorno predeterminada. Su fuente **Participantes de la parte** encuadra automáticamente hasta cuatro personas. Si hay un solo orador, su video ocupa todo el cuadro.
+- **Multimedia** utiliza **Contenido de Solin** para mostrar una foto o un video a pantalla completa. La fuente también muestra la pantalla de espera cuando no hay contenido visual en curso. Es la escena asignada de forma predeterminada al cambio automático.
+- **Multimedia con participantes** muestra el contenido a pantalla completa y coloca a los participantes en un recuadro en la esquina inferior derecha. Elíjala cuando quiera que los oradores sigan en pantalla.
+
+En el editor de la sala, use **Opciones de salida** → **Cambiar automáticamente a multimedia** para configurar el cambio automático de la sala. Para asignar otra escena, seleccione **Definir como escena multimedia** en su menú.
+
+Use los [controles de edición de escenas](#solin-scenes-setup) para crear composiciones propias. Puede añadir una cámara guardada, como la de un intérprete en el salón, junto a los participantes remotos. La configuración de las cámaras y sus preajustes PTZ se comparten con las escenas de la aplicación. Cada capa tiene su propio encuadre y la cámara mantiene una única posición física para todas las composiciones. Puede insertar otras escenas de la sala. Seleccionar una escena para editarla o ajustar su encuadre conserva la posición de las cámaras y las escenas seleccionadas en las salidas. Los cambios guardados actualizan las composiciones que usan la escena editada.
+
+<!-- figures -->
+
+![Editor Escenas de la sala con las capas de multimedia y de participantes](assets/room-scenes-editor.webp "Abra Escenas de la sala para preparar las composiciones.")
+
+### Preparar y destacar una intervención <!-- #room-groups -->
+
+1. En una sala con video, abra **Partes** y seleccione **Nueva parte**. Ponga un nombre a la intervención y elija de uno a cuatro participantes admitidos. Para cambiar el nombre o los participantes de una intervención guardada, use **Editar parte**.
+2. Seleccione **Preparar parte**. Las cámaras comienzan apagadas. Al preparar la parte, el navegador no pide acceso a la cámara. Los micrófonos siguen apagados y los asistentes continúan viendo la transmisión en curso. Desde la página de la reunión en el teléfono, los participantes pueden tocar **Activar cámara** y conceder permiso si el navegador se lo pide. Mientras se prepara la parte, su imagen solo se ve en la vista previa privada. Pueden tocar **Desactivar cámara** en cualquier momento. Seleccione **Cancelar preparación** si la intervención es más adelante.
+3. Cuando la transmisión esté en directo, seleccione **Destacar para todos**, aunque todas las cámaras estén apagadas. La intervención aparece a la vez en la proyección del salón y en la salida de programa. Para hablar, los participantes tocan **Activar micrófono** y conceden permiso si el navegador se lo pide. Al terminar, seleccione **Dejar de destacar** y espere a que vuelvan ambas salidas. Entonces Solin libera las cámaras y los micrófonos de la intervención.
+
+Cada participante sin video aparece con un icono de persona en la vista previa privada y en las escenas de la sala donde aparecen los participantes. Al apagar la cámara, su imagen desaparece de inmediato y el micrófono sigue como estaba.
+
+Si un participante se desconecta, Solin le reserva su lugar durante 30 segundos. Si no vuelve a tiempo y la parte está destacada, la imagen se ajusta a los demás participantes. La parte guardada no cambia.
+
+En la página de **Moderador**, use **Preparar parte** o **Cancelar preparación** en el menú de cada participante. Use **Terminar parte** para quitar a todos los participantes preparados. En el equipo anfitrión, seleccione **Revisar parte preparada** en **Partes** para abrir la vista previa privada y controlar cuándo se destaca la intervención.
+
+<!-- figures -->
+
+![Cuadro Nueva parte con dos de cuatro participantes seleccionados](assets/room-part.webp "Elija hasta cuatro participantes admitidos antes de guardar la intervención.")
+
+### Mostrar contenido durante una intervención destacada <!-- #room-live-scenes -->
+
+En **Partes**, seleccione una miniatura de escena debajo de la vista previa de la intervención destacada. La misma escena va a **Proyección** y a la salida de programa. El indicador muestra la escena que está en directo. Puede pasar a **Participantes** para gestionar a los asistentes y volver a **Partes** para ver la misma intervención. Al cambiar de escena, los participantes siguen conectados y los micrófonos conservan su estado.
+
+Con el cambio automático de la sala activado, al presentar una foto o un video, ambas salidas pasan a **Multimedia**. Si ya se está mostrando contenido visual al destacar la intervención, la sala empieza en su escena multimedia. Si no hay contenido visual o el cambio automático está desactivado, la intervención empieza en la escena de retorno de la sala. Seleccione **Multimedia con participantes** para mantener a los oradores visibles sobre la foto o el video. El recuadro se mantiene al pausar, reanudar o cambiar la posición del video. El siguiente contenido visual recupera la escena asignada a multimedia. Al cerrar el contenido visual, vuelve la escena de retorno de la sala, **Participantes** de forma predeterminada.
+
+Al seleccionar **Dejar de destacar**, la aplicación recupera el control de las salidas. Si sigue habiendo contenido visual y el cambio automático está activado en la aplicación, se muestra su escena multimedia. En los demás casos, cada salida usa su propia escena de retorno. El video conserva la posición y el estado de reproducción o pausa durante el cambio.
+
+<!-- figures -->
+
+![Intervención destacada con contenido multimedia y los participantes en un recuadro abajo a la derecha](assets/room-spotlight-scenes.webp "Elija una escena debajo de la vista previa para cambiar ambas salidas.")
+
+### Finalizar la reunión <!-- #room-end -->
+
+Si hay una intervención en pantalla, retire primero el destacado. Seleccione **Finalizar reunión** y confirme para desconectar a todos. Cerrar el panel de participantes o cambiar de página deja la sala abierta. Mantenga activo el perfil anfitrión hasta que termine la reunión.
+
+### Resolver problemas de la sala <!-- #room-troubleshooting -->
+
+- **Alguien fuera del salón no puede entrar.** Antes de la reunión, pruebe el enlace actual de participante desde otra red. Consulte el servidor y la conexión en **Detalles**. Un enlace local solo funciona en la red del equipo anfitrión. Para los asistentes remotos, use una invitación HTTPS pública que funcione. Si sustituye una invitación, comparta el enlace nuevo.
+- **Alguien no puede oír o hablar.** Compruebe **Toque para oír**, el volumen del dispositivo y los permisos del navegador. En el equipo anfitrión, revise la entrada de audio del salón, los medidores y la salida de voces remotas. Si hay eco, compruebe el retorno de la mesa y use auriculares en los dispositivos remotos.
+- **Un participante quiere activar su cámara.** Pídale que toque **Activar cámara** en la página de la reunión. Si el acceso estaba bloqueado, permita la cámara para el sitio de la reunión en los ajustes del navegador y vuelva a tocar **Activar cámara**. Si la cámara sigue sin funcionar, cierre otras aplicaciones que la estén usando y vuelva a intentarlo.
 
 ## Automatización con atajos <!-- #shortcut-automations -->
 
-Los atajos se guardan en el perfil de la aplicación Solin. Abra **Ajustes** > **Automatizaciones** para configurarlos.
+En Settings → Automations, pulse Manage en Shortcuts and controls. La pestaña Receive sirve para controlar Solin. Desde Send puede enviar atajos o accionar un relé USB. Cada perfil guarda sus propios ajustes.
 
-### Atajos automáticos <!-- #automatic-shortcuts -->
+### Enviar atajos desde Solin <!-- #automatic-shortcuts -->
 
-Solin envía un atajo cuando ocurre el evento que elija.
-
-<!-- steps -->
-
-1. **Active los atajos automáticos**
-
-   En **Atajos automáticos**, active el interruptor de la sección y haga clic en **Añadir atajo**.
-2. **Elija el evento y grabe el atajo**
-
-   En **Evento**, elija qué activa el atajo. Haga clic en el campo **Atajo** y pulse la combinación. Deje marcada la opción **Activado** y haga clic en **Guardar**.
-
-**La multimedia empieza** y **La multimedia termina** marcan el inicio y el fin de la sesión de proyección visual. **El video se pausa** y **El video se reanuda** siguen la reproducción de video. En Windows también están disponibles **Zoom: Antes de la reunión**, **Zoom: Inicio de la reunión** y **Zoom: Fin de la reunión**. Estos atajos se envían una vez completada la acción correspondiente en los controles de reunión de Zoom de Solin.
-
-El atajo se envía a la aplicación en primer plano, salvo que un atajo global intercepte la combinación. En macOS, conceda a Solin el permiso de **Accesibilidad**. En Linux, instale `xdotool` y use una sesión X11.
-
-### Atajos de control <!-- #control-shortcuts -->
-
-Use una tecla o un botón del mando para ejecutar una acción en Solin.
+Use una combinación que la otra aplicación ya reconozca. Deje la aplicación en primer plano o configure el atajo como global en ella. En macOS, conceda a Solin permiso en **Accesibilidad**. En Linux, use una sesión X11 con `xdotool` instalado.
 
 <!-- steps -->
 
-1. **Elija una acción de Solin**
+1. **Elija cuándo se enviará**
 
-   En **Atajos de control**, haga clic en **Añadir atajo de control** y elija una **Acción**.
-2. **Grabe y guarde el atajo**
+   En **Enviar**, pulse **Agregar acción** y elija el evento en **Evento**. Puede elegir el inicio o el fin de la proyección de contenido visual, o eventos de video como la pausa y la reanudación. Estos eventos no se activan al reproducir solo audio. En Windows, los eventos de Zoom se activan al completarse correctamente la acción correspondiente.
+2. **Registre y pruebe el atajo**
 
-   Haga clic en el campo **Atajo** y pulse la combinación deseada. En Windows, también puede pulsar directamente un botón o la cruceta de un mando de juego. Deje marcada la opción **Activado** y haga clic en **Guardar**.
+   Elija **Atajo de teclado**, pulse la combinación y deje marcada la opción **Activado**. **Probar atajo** envía el atajo al momento, aunque el envío automático esté desactivado. Prepare la otra aplicación antes de probarlo.
+3. **Active el envío automático**
 
-Puede reproducir o pausar el contenido, ir al elemento anterior o siguiente, detener la proyección, activar o desactivar las pantallas e iniciar la siguiente parte del cronómetro o detener la actual. En **Programa** (cámara virtual) y **Proyección**, puede ir a la escena anterior, a la siguiente o a una específica. Un atajo para una escena concreta solo funciona en el perfil de escenas al que pertenece.
+   Guarde con **Guardar**, active **Enviar comandos automáticamente** y compruebe que el otro programa responde cuando se produce el evento.
 
-En Windows, la opción **Atajos de teclado en segundo plano** aparece cuando hay un atajo de teclado y está activada de forma predeterminada. Windows reserva para Solin las combinaciones que puede registrar como globales, incluso con otra aplicación en primer plano. Si el registro falla o la opción está desactivada, use el atajo con Solin en primer plano. Los mandos de juego funcionan en segundo plano independientemente de esa opción. En macOS y Linux, use el teclado con Solin en primer plano.
+<!-- callout -->
+
+> **Si usa un relé USB**
+>
+> Con un relé compatible, elija **Relé USB · LCUS-1**, seleccione el puerto e indique si quiere encenderlo o apagarlo. Puede dejar el puerto en automático si solo hay un relé compatible. **Probar relé** lo acciona al momento.
+
+### Controlar Solin con el teclado o un mando <!-- #control-shortcuts -->
+
+Puede controlar la reproducción, las pantallas de proyección, el cronómetro y el cambio de escenas. Las acciones de **Cámara virtual** corresponden a la salida de programa. Las de **Proyección** corresponden a las pantallas del salón. El atajo de una escena concreta queda guardado en su perfil.
+
+<!-- steps -->
+
+1. **Elija qué hará Solin**
+
+   En **Recibir**, pulse **Agregar atajo** y elija una acción en **Acción de Solin**, por ejemplo **Reproducir o pausar**.
+2. **Asigne y pruebe el atajo**
+
+   Pulse la combinación de teclas. En Windows, también puede pulsar un botón o una dirección de la cruceta de un mando conectado. Deje marcada la opción **Activado**, guarde con **Guardar** y pruebe el atajo.
+3. **Decida cuándo se aceptan las teclas**
+
+   En macOS y Linux, mantenga Solin en primer plano. En Windows, **Recibir atajos en segundo plano** viene activado. Use teclas de función o combinaciones con modificadores para evitar que el atajo interfiera al escribir en otros programas. Si Windows no puede registrar una combinación o desactiva esta opción, use la combinación con Solin en primer plano. Los botones del mando funcionan en segundo plano por separado.
 
 ## Integración con OBS Studio <!-- #obs-studio-integration -->
 
-Permita que Solin cambie automáticamente las escenas de OBS cuando se proyecta contenido visual y vuelva a la escena normal de la cámara cuando la proyección se detiene.
+Use OBS Studio y Solin en el mismo equipo para alternar entre la vista habitual de cámara y el contenido proyectado.
 
-### Lo que controla Solin <!-- #obs-what-solin-controls -->
+### Qué controla Solin <!-- #obs-what-solin-controls -->
 
-Solin hace una tarea sencilla en OBS: le pide a OBS que cambie de escena en el momento correcto.
+Cuando Solin proyecta contenido visual en una salida de proyección abierta, activa la escena de contenido multimedia en OBS Studio. Al terminar la proyección, recupera la escena anterior o usa la escena predeterminada si la anterior ya no está disponible. Un cambio de escena manual tiene prioridad.
 
-Piense en OBS como una mesa de video. Una escena muestra la cámara o la vista normal de la reunión. Otra escena muestra la pantalla de proyección de Solin. Cuando Solin empieza a mostrar una canción, una imagen o un video, OBS puede pasar automáticamente a la escena multimedia.
+Abra el panel de acceso rápido **OBS Studio** en Solin para cambiar de escena o iniciar y detener una grabación en OBS.
 
-<!-- steps -->
-
-1. **Escena predeterminada**
-
-   La escena normal de OBS que se usa cuando no se proyecta ningún contenido, normalmente la cámara enfocada en la tribuna.
-2. **Escena multimedia**
-
-   La escena de OBS que captura la pantalla donde Solin muestra canciones, imágenes y videos.
-3. **Cambio automático**
-
-   Cuando empieza el contenido visual, Solin cambia OBS a la escena multimedia. Cuando se detiene, Solin devuelve OBS a la escena anterior o a la escena predeterminada.
-
-<!-- callout -->
-
-> **Antes de empezar**
->
-> Abra OBS y Solin en el mismo computador, conecte el proyector o el segundo monitor y confirme que Solin puede proyectar algo antes de configurar la automatización.
+Las miniaturas de las escenas se muestran de forma predeterminada. Use el botón de imagen del encabezado del panel para cambiar a una lista compacta. Solin recuerda esta opción en cada perfil.
 
 ### Crear las escenas en OBS <!-- #obs-create-scenes -->
 
-Cree al menos dos escenas en OBS: una para la vista normal y otra para el contenido proyectado por Solin. Los nombres claros ayudan mucho después, por ejemplo **Cámara** y **Multimedia Solin**.
-
-> Consejo: mantenga sencilla la escena multimedia. Si solo necesita mostrar la proyección de Solin, normalmente basta con una fuente de captura de monitor apuntando al monitor secundario.
-
 <!-- steps -->
 
-1. **Crear la escena normal**
+1. **Prepare la vista habitual**
 
-   En OBS, agregue una escena para la vista habitual. Agregue la misma fuente de cámara que la congregación usa para la tribuna.
-2. **Crear la escena multimedia**
+   Cree una escena en OBS con la cámara o la composición que suele mostrar. Póngale un nombre fácil de reconocer, como **Cámara**.
+2. **Capture la proyección**
 
-   Agregue otra escena para el contenido multimedia de Solin. Agregue una fuente de captura de monitor y elija el monitor secundario donde Solin proyecta canciones, imágenes y videos.
-3. **Probar la captura**
-
-   Proyecte una imagen sencilla o una canción en Solin y mire la vista previa de OBS. La escena multimedia debe mostrar claramente el contenido proyectado.
-
-<!-- callout -->
-
-> **Manténgalo predecible**
->
-> Evite cambiar el nombre de estas dos escenas durante la reunión. Si se cambia el nombre de una escena en OBS, abra la configuración de Solin y selecciónela de nuevo.
+   Cree otra escena, por ejemplo **Multimedia de Solin**. Añada una fuente de captura para la pantalla en la que proyecta Solin. Proyecte una canción, una imagen o un video y revise la vista previa en OBS.
 
 <!-- figures -->
 
-![Ejemplo de escenas de OBS preparadas para Solin](assets/obs-scenes.png "Estructura recomendada: una escena normal y una escena que capture la pantalla de proyección de Solin.")
+![Ejemplo de una escena de cámara y otra de contenido multimedia en OBS](assets/obs-scenes.png)
 
-### Conectar OBS Studio con Solin <!-- #obs-connect-obs-studio -->
-
-Ahora prepara OBS para que Solin y la aplicación de reuniones puedan usarlo. WebSocket es la conexión que Solin usa para pedirle a OBS que cambie de escena. En las versiones recientes de OBS Studio ya viene incluido; normalmente solo tienes que activarlo.
-
-![Configuración de WebSocket de OBS](assets/obs-websocket-settings.png)
-
-Si tu OBS no muestra este menú, primero actualiza OBS Studio y vuelve a intentarlo.
+### Activar el servidor WebSocket en OBS <!-- #obs-connect-obs-studio -->
 
 <!-- steps -->
 
-1. **Abrir los ajustes de WebSocket**
+1. **Abra los ajustes del servidor**
 
-   En OBS, vaya a Herramientas > Ajustes del servidor WebSocket.
-2. **Activar el servidor**
+   En OBS, abra la configuración del servidor WebSocket en el menú Herramientas y active el servidor. Use una versión actual de OBS Studio con WebSocket v5.
+2. **Compruebe los datos de conexión**
 
-   Active la opción Habilitar servidor WebSocket. Mantenga el puerto predeterminado 4455, a menos que su configuración ya use otro puerto.
-3. **Confirmar la contraseña**
-
-   Deje la autenticación activada y mantenga la contraseña disponible para Solin. Use Mostrar información de conexión si necesita confirmar el puerto o copiar la contraseña.
-4. **Iniciar la cámara virtual**
-
-   Si la aplicación de reunión usará OBS como fuente de video, haga clic en Iniciar cámara virtual en OBS y elija OBS Virtual Camera en Zoom Meetings.
+   Mantenga activada la autenticación y anote la contraseña y el puerto. El puerto habitual es `4455`.
 
 <!-- figures -->
 
-![Botón de cámara virtual de OBS](assets/obs-virtual-cam.png "Inicie la cámara virtual de OBS cuando Zoom Meetings vaya a usar OBS como fuente de cámara.")
+![Configuración del servidor WebSocket en OBS](assets/obs-websocket-settings.png)
 
 ### Conectar Solin a OBS <!-- #obs-connect-solin -->
 
-Cuando OBS esté listo, conecte Solin usando el mismo puerto y la misma contraseña. Cuando la conexión funcione, Solin podrá leer la lista de escenas de OBS y usted podrá elegir exactamente qué escenas se usarán.
-
 <!-- steps -->
 
-1. **Abrir configuración de Solin**
+1. **Establezca la conexión**
 
-   En Solin, abra Configuración y busque la integración con OBS Studio.
-2. **Activar la integración**
+   Abra **Configuración** → **OBS Studio** y active **Activar integración con OBS Studio**. Pulse **Editar conexión…**, escriba el mismo puerto y la misma contraseña que en OBS y guarde los cambios.
+2. **Seleccione las escenas**
 
-   Active la opción para cambiar automáticamente las escenas de OBS durante la proyección.
-3. **Ingresar el puerto y la contraseña**
+   En **Escena multimedia**, elija la escena que captura la proyección. En **Escena predeterminada**, elija la que se usará si la escena anterior no está disponible.
+3. **Pruebe el cambio y el retorno**
 
-   Use el puerto WebSocket de OBS, normalmente 4455, y la misma contraseña que se muestra en OBS.
-4. **Elegir las dos escenas**
-
-   Seleccione la escena predeterminada para la vista normal y la escena de la ventana multimedia que captura el monitor de proyección de Solin.
-5. **Hacer una prueba rápida**
-
-   Proyecte una canción, imagen o video en Solin. OBS debe cambiar a la escena multimedia y luego volver cuando la proyección se detenga.
-
-<!-- callout -->
-
-> **Si las escenas no aparecen**
->
-> Confirme que OBS esté abierto, que el servidor WebSocket esté activado, que el puerto y la contraseña coincidan, y que las escenas ya existan en OBS.
+   Proyecte un elemento visual y detenga la proyección. Compruebe que OBS pasa a la escena multimedia y vuelve a la vista habitual. Si las escenas no aparecen, verifique que OBS esté abierto, que su servidor esté activo y que coincidan el puerto y la contraseña. Si cambia el nombre de una escena en OBS, selecciónela de nuevo en Solin.
 
 <!-- figures -->
 
-![Configuración de integración de Solin con OBS](assets/solin-obs-integration.png "En Solin, elija la escena predeterminada de OBS y la escena usada para el contenido proyectado.")
+![Ajustes de conexión y selección de escenas de OBS Studio en Solin](assets/solin-obs-integration.webp)
 
-### Usar la transmisión de programa de OBS con NDI <!-- #obs-ndi-program-stream -->
+### Usar la salida de OBS como cámara <!-- #obs-ndi-program-stream -->
 
-NDI permite que Solin reciba el video que OBS ya está produciendo. Puede servir como alternativa a OBS Virtual Camera, para video en la red local o para configuraciones más avanzadas.
-
-La configuración es simple: instala DistroAV y NDI 6 Runtime, reinicia OBS, activa Main Output de DistroAV y deja que Solin encuentre esa fuente.
-
-Descarga DistroAV 6.2.1 desde [la página de la versión de DistroAV](https://github.com/DistroAV/DistroAV/releases/tag/6.2.1). En Windows, usa `distroav-6.2.1-windows-x64-Installer.exe`. En macOS, usa `distroav-6.2.1-macos-universal.pkg`.
-
-Después instala NDI 6 Runtime: [Windows](https://ndi.link/NDIRedistV6) o [macOS](https://ndi.link/NDIRedistV6Apple).
-
-<!-- steps -->
-
-1. **Instala DistroAV**
-
-   Cierra OBS primero, ejecuta el instalador de DistroAV para tu sistema y termina la instalación.
-2. **Instala NDI 6 Runtime**
-
-   Ejecuta el instalador de NDI 6 Runtime para Windows o macOS.
-3. **Abre OBS de nuevo**
-
-   Abre OBS para que aparezca el menú de DistroAV. En macOS, reinicia la computadora una vez si el menú todavía no aparece.
-4. **Activa NDI Main Output**
-
-   En OBS, ve a Tools > NDI Output Settings y activa Main Output. Esto envía la vista de programa de OBS por NDI.
-5. **Busca la fuente en Solin**
-
-   En Solin, abre Ajustes > OBS Studio, activa Transmisión del programa (NDI), haz clic en Buscar fuentes y selecciona la fuente que muestra OBS.
-6. **Usa Show Stream**
-
-   Después de seleccionar la fuente, Solin muestra el botón Mostrar transmisión junto con los controles de escena de OBS. Haz clic en él cuando quieras proyectar la señal actual de OBS.
-
-<!-- callout -->
-
-> **Si Solin no encuentra nada**
->
-> Comprueba que OBS se haya reiniciado después de instalar DistroAV, que Main Output esté activado y que OBS y Solin estén en la misma computadora o red local.
+Solin controla OBS mediante WebSocket. Para usar la imagen de OBS en Zoom u otra aplicación de reuniones, inicie la cámara virtual en OBS y seleccione **OBS Virtual Camera** en la aplicación de reuniones. Configure el sonido por separado.
 
 <!-- figures -->
 
-![Salida NDI de OBS entrando en Solin](assets/obs-ndi.png "OBS envía su salida principal por DistroAV/NDI. Solin encuentra esa fuente y puede proyectarla con Mostrar transmisión.")
+![Botón para iniciar la cámara virtual de OBS](assets/obs-virtual-cam.png)
 
-## Audio para Zoom u otras aplicaciones de reunión <!-- #audio-for-online-meetings -->
+## Audio para Zoom u otras aplicaciones de reuniones <!-- #audio-for-online-meetings -->
 
-El audio de la reunión se configura por separado del video. Use el camino que sea más fácil de probar y más confiable para la congregación.
+### Probar el micrófono y el audio de los archivos <!-- #test-meeting-audio -->
 
-Una opción es compartir el audio del computador en Zoom al compartir la pantalla. Otra opción es usar un mezclador virtual para combinar el micrófono del Salón del Reino y el contenido multimedia de Solin en un solo micrófono virtual. Algunos ejemplos son [MIXLINE](https://www.logitechg.com/en-us/software/mixline) en Windows y [BlackHole](https://github.com/ExistentialAudio/BlackHole) en macOS. Si ya existe una configuración de audio estable, puede seguir usándose.
+La cámara virtual solo transmite video. En Zoom, active la opción de compartir sonido al compartir pantalla para enviar el audio de Solin y seleccione el micrófono o la mesa de mezclas del salón como entrada. Si usa una cámara virtual sin compartir la pantalla, puede combinar el micrófono del salón y el audio de Solin en un mezclador virtual y seleccionar su salida como micrófono en la aplicación de reuniones. Si la configuración que ya usa funciona bien, puede conservarla.
 
-<!-- steps -->
+Si organiza la reunión en Solin, seleccione la entrada del salón en **Configuración de la sala** → **Audio**. La transmisión mezcla esa entrada con el audio del contenido de Solin. Consulte [Configurar el audio del salón](#room-audio).
 
-1. **Elegir la opción sencilla y confiable**
-
-   Use el audio del computador compartido en Zoom, un mezclador virtual o una configuración existente. La mejor opción es la que los participantes remotos escuchan con claridad.
-2. **Probar el audio antes de la reunión**
-
-   Reproduzca un archivo multimedia corto, hable por el micrófono del Salón del Reino y confirme que los participantes remotos escuchan ambos a un volumen cómodo.
-
-<!-- callout -->
-
-> **Mejor práctica**
->
-> Evite cambiar el enrutamiento de audio el día de una reunión. Pruebe con calma cualquier mezclador virtual antes de usarlo en vivo.
+Antes de la reunión, reproduzca un fragmento breve y hable por el micrófono del salón. Pida a alguien que escuche con auriculares desde otro dispositivo y compruebe el volumen y si hay eco.
 
 ## Integración con Zoom Meetings <!-- #zoom-meetings-integration -->
 
-Permita que Solin inicie y detenga por sí solo el uso compartido de pantalla de Zoom cuando se proyecte contenido.
+### Controlar la reunión en Windows <!-- #zoom-meeting-controls -->
 
-### Compartir pantalla automáticamente <!-- #zoom-auto-share-overview -->
+En Windows, active **Zoom Meetings** en **Configuración** → **Automatizaciones** → **Integraciones** y abra el panel de acceso rápido **Zoom Meetings**. Con permisos de anfitrión, **Inicio de la reunión** conecta su audio, enciende su cámara y silencia a los participantes. **Antes o después de la reunión** desconecta su audio, apaga su cámara, permite que los participantes activen sus micrófonos y les pide que lo hagan. Si activa reglas para esas fases, use los botones separados de antes y después. El panel también permite silenciar su micrófono durante la reproducción y seguir las manos levantadas.
 
-Esta configuración le enseña a Solin dos cosas: qué atajo de Zoom inicia/detiene el uso compartido de pantalla y dónde hacer clic dentro de la ventana de uso compartido de Zoom.
+El uso compartido automático de pantalla se configura por separado y funciona en Windows, macOS y Linux con X11.
 
-Después, el proceso queda automático. Cuando Solin empieza a reproducir contenido, Zoom comparte el destino elegido. Cuando el contenido se detiene, Solin le indica a Zoom que deje de compartir.
+### Compartir la pantalla automáticamente <!-- #zoom-auto-share-overview -->
 
-<!-- steps -->
+Solin usa un atajo de Zoom y un punto marcado en su ventana para compartir pantalla. Abra una salida de proyección de Solin en **Pantallas** para poder compartir contenido visual. En macOS, conceda acceso de Accesibilidad a Solin y permita que controle **System Events** si se solicita. En Linux, use una sesión X11 con `xdotool` instalado.
 
-1. **Lo que Solin envía**
-
-   Solin envía el propio atajo de uso compartido de Zoom. No reemplaza a Zoom; simplemente presiona el mismo atajo que usted presionaría manualmente.
-2. **Dónde hace clic Solin**
-
-   Solin hace clic en un punto guardado de la ventana Compartir de Zoom, como la tarjeta Pantalla 2.
-3. **Cuándo funciona**
-
-   El uso compartido automático funciona cuando Solin muestra contenido visual. Para activarlo, debe verse una ventana multimedia de Solin.
-
-<!-- callout -->
-
-> **Antes de la reunión**
->
-> Comparta manualmente una vez en Zoom para dejar activadas las casillas Compartir sonido y Optimizar para compartir video; luego deje de compartir. Zoom mantiene esas opciones marcadas la próxima vez.
-
-### Defina el atajo de compartir de Zoom <!-- #zoom-configure-hotkey -->
-
-En Zoom, elija un atajo global de teclado para iniciar y detener el uso compartido de pantalla. En macOS, conceda a Solin el permiso de accesibilidad. En Linux, para automatizar el uso compartido, instale `xdotool` y use una sesión X11. En una sesión Wayland, XWayland puede servir para mostrar Solin.
+### Configurar el atajo de Zoom <!-- #zoom-configure-hotkey -->
 
 <!-- steps -->
 
-1. **Cree el atajo en Zoom**
+1. **Active el atajo global en Zoom**
 
-   Abra la configuración de atajos de teclado de Zoom y defina el atajo global para iniciar/detener el uso compartido de pantalla.
-2. **Colóquelo en Solin**
+   En los ajustes de teclado de Zoom, busque el atajo que inicia y detiene el uso compartido de pantalla y actívelo como atajo global.
+2. **Registre la misma combinación en Solin**
 
-   Vaya a **Ajustes** > **Automatizaciones** > **Compartir pantalla automáticamente**. Active la función, haga clic en **Atajo para compartir** y presione el mismo atajo.
-3. **Si Solin no puede registrarlo**
+   Abra **Configuración** → **Automatizaciones** → **Compartir pantalla en Zoom**. En **Atajo para compartir**, pulse **Grabar atajo**, pulse las teclas y guarde con **Guardar**. Si Zoom impide registrar el atajo, ciérrelo por completo. Luego regístrelo y vuelva a abrir Zoom.
 
-   Cierre Zoom por completo, incluido el icono junto al reloj del sistema. Haga clic con el botón derecho en el icono de Zoom y elija Salir. Con Zoom totalmente cerrado, vuelva a Solin y configure el atajo de nuevo.
-
-<!-- callout -->
-
-> **Por qué ayuda cerrar Zoom**
->
-> Si Zoom ya reservó el atajo global en el sistema, es posible que Solin no pueda escucharlo mientras se configura. Cerrar Zoom libera el atajo el tiempo suficiente para que Solin lo guarde.
-
-### Defina la posición del clic <!-- #zoom-configure-click-position -->
-
-Ahora indique a Solin dónde hacer clic después de que Zoom abra la ventana Compartir. Este paso permite que Solin elija la pantalla correcta automáticamente.
+### Elegir qué se comparte <!-- #zoom-configure-click-position -->
 
 <!-- steps -->
 
 1. **Abra la ventana de uso compartido de Zoom**
 
-   Abra Zoom, únase a la reunión o iníciela, haga clic en Compartir y deje abierta la ventana de uso compartido.
-2. **Inicie el selector en Solin**
+   En una reunión de prueba, abra esa ventana en su pantalla principal. Para una reunión híbrida, busque la pantalla secundaria donde proyecta Solin.
+2. **Marque la pantalla o ventana**
 
-   En Solin, vaya a **Ajustes** > **Automatizaciones** > **Compartir pantalla automáticamente** y haga clic en **Destino para compartir**.
-3. **Haga clic en el destino en Zoom**
+   En **Qué compartir**, pulse **Elegir…** o **Cambiar…**. Con el selector abierto, haga clic una vez en la miniatura correspondiente en Zoom.
+3. **Active el uso compartido automático**
 
-   Mueva el mouse hasta la tarjeta que desea compartir en Zoom, por ejemplo Pantalla 2, y haga clic una vez con el botón izquierdo. Solin guarda ese punto.
-4. **Pruebe con contenido**
+   Cierre la ventana de uso compartido de Zoom y active **Compartir automáticamente** en Solin. Vuelva a marcar el punto si cambia la disposición de Zoom o la escala de pantalla.
 
-   Reproduzca un elemento corto en Solin y confirme que Zoom empieza a compartir por sí solo el destino elegido.
+### Compartir una ventana en reuniones totalmente virtuales <!-- #zoom-fully-online-meetings -->
 
-<!-- callout -->
+Si tiene una sola pantalla, active **Pantallas** → **Vista previa en ventana** en Solin. Abra la ventana de proyección, marque su miniatura en Zoom y compruebe que los participantes solo ven la ventana deseada. Otras ventanas abiertas pueden desplazar esa miniatura. Si organiza la reunión en el propio Solin, consulte [Sala en línea](#online-room).
 
-> **Elija el destino más estable**
->
-> Para reuniones híbridas, elegir la pantalla secundaria suele ser la opción más segura, porque Zoom mantiene las pantallas en la parte superior de la ventana de uso compartido. Para reuniones totalmente en línea, si comparte la ventana multimedia de Solin, su posición en Zoom puede cambiar según las ventanas de aplicaciones que estén abiertas. Si Zoom empieza a compartir el destino equivocado, vuelva a configurar **Destino para compartir**.
+### Usarlo durante la reunión <!-- #zoom-auto-share-during-meeting -->
 
-### Reuniones totalmente en línea <!-- #zoom-fully-online-meetings -->
+Haga una prueba breve. Comparta manualmente para comprobar las opciones de audio y video de Zoom y luego deje de compartir. Reproduzca un elemento visual en Solin, deje el puntero quieto mientras Zoom empieza a compartir y compruebe qué ven los asistentes. Detenga la proyección y verifique que Zoom deje de compartir.
 
-En reuniones totalmente en línea, normalmente compartirá la ventana multimedia de Solin en lugar de una pantalla secundaria. Para un resultado más limpio, ajuste el modo de captura de pantalla de Zoom antes de la reunión.
-
-<!-- steps -->
-
-1. **Abra la configuración de uso compartido de Zoom**
-
-   En Zoom, abra Configuración > Compartir pantalla y haga clic en Avanzado cerca de la parte inferior de la pantalla.
-2. **Elija el modo de captura más seguro**
-
-   En Modo de captura de pantalla, elija Compartir de forma segura con filtrado de ventanas.
-
-<!-- callout -->
-
-> **Recomendado para compartir ventanas**
->
-> Este modo ayuda a evitar que otras aplicaciones aparezcan sobre la ventana multimedia de Solin en el uso compartido de Zoom.
-
-### Úselo durante la reunión <!-- #zoom-auto-share-during-meeting -->
-
-Cuando el atajo y el destino para compartir estén guardados, únase a la reunión en Zoom y use Solin normalmente.
-
-Cuando empieza una imagen o un video, Solin abre el uso compartido de Zoom y hace clic en el destino guardado. Cuando el contenido termina o se detiene la proyección, Solin vuelve a enviar el mismo atajo de Zoom para dejar de compartir.
-
-<!-- steps -->
-
-1. **Revise antes de la reunión**
-
-   Confirme que Compartir pantalla automáticamente esté activado en Solin.
-2. **Reproduzca contenido normalmente**
-
-   Inicie el contenido en Solin. Zoom debería empezar a compartir sin que nadie elija la pantalla manualmente.
-3. **Detenga el contenido normalmente**
-
-   Cuando detiene la proyección, Solin detiene el uso compartido de pantalla de Zoom con el mismo atajo.
-
-<!-- callout -->
-
-> **Prueba simple**
->
-> Haga una prueba rápida antes de depender de esto en vivo. Si Zoom comparte algo incorrecto, vuelva a abrir la ventana Compartir y defina de nuevo la posición del clic.
+Si falla el inicio del uso compartido, el video puede quedar pausado. Revise el atajo y el punto marcado. Si hace falta, comparta manualmente y pulse **Reproducir** en Solin. Si Zoom sigue compartiendo al terminar la proyección, detenga el uso compartido en Zoom.

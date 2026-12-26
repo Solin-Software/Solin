@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="$locale" data-theme="$theme">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>$title</title>
+    <link rel="stylesheet" href="tokens.css">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.js"></script>
+  </head>
+  <body data-messages="$messages">
+    <svg hidden>
+      <symbol id="upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+      <symbol id="image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.6-4.6a1.4 1.4 0 0 0-2 0L5.5 19.5"/></symbol>
+      <symbol id="video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9 5 3-5 3z"/></symbol>
+      <symbol id="audio" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+      <symbol id="document" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></symbol>
+      <symbol id="book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3 4.5v13c4 0 7 .5 9 2 2-1.5 5-2 9-2v-13c-4 0-7 .5-9 2zM12 6.5v13"/></symbol>
+      <symbol id="list" viewBox="0 0 24 24"><path d="M4 6h12M4 12h8M4 18h8M16 12.5v6l5-3z"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="retry" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 18 17M20 5v6.5h-6.5"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.200v.1"/></symbol>
+    </svg>
+    <main>
+      <header>
+        <span class="logo"><svg aria-hidden="true"><use href="#upload"/></svg></span>
+        <h1>$title</h1>
+        <p class="muted">$intro</p>
+      </header>
+      <noscript><p class="notice">$script</p></noscript>
+      <p id="ended" class="notice" role="alert" hidden></p>
+      <label id="zone" class="picker" for="input">
+        <svg aria-hidden="true"><use href="#image"/></svg>
+        <span class="drop">$drop</span>
+        <span class="tap">$tap</span>
+      </label>
+      <section id="transfers" aria-labelledby="files-title" hidden>
+        <div class="heading">
+          <h2 id="files-title">$files</h2>
+          <p id="summary" class="muted" role="status"></p>
+        </div>
+        <ul id="files"></ul>
+        <p id="keep" class="muted">$keep</p>
+      </section>
+      <div class="picker bar">
+        <label class="choose">
+          <input id="input" type="file" multiple accept="$accept">
+          <svg aria-hidden="true"><use href="#upload"/></svg>
+          <span>$choose</span>
+        </label>
+      </div>
+    </main>
+    <template id="row">
+      <li>
+        <svg class="kind" aria-hidden="true"><use/></svg>
+        <div class="details">
+          <span class="name" dir="auto"></span>
+          <span class="muted"><span class="size"></span> · <span class="status"></span></span>
+        </div>
+        <svg class="result" aria-hidden="true"><use/></svg>
+        <button type="button" class="action"><svg aria-hidden="true"><use/></svg></button>
+        <progress max="1" value="0"></progress>
+      </li>
+    </template>
+  </body>
+</html>

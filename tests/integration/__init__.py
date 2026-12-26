@@ -1,1 +1,0 @@
-"""Solin integration tests."""

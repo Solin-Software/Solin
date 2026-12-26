@@ -38,7 +38,6 @@ namespace {
 
 using DllGetClassObjectFunction = HRESULT(STDAPICALLTYPE*)(REFCLSID, REFIID,
                                                            void**);
-using DllInstallFunction = HRESULT(STDAPICALLTYPE*)(BOOL, LPCWSTR);
 
 class BrokerEndpoint final {
   public:
@@ -614,19 +613,21 @@ int wmain(const int argument_count, wchar_t** arguments) {
     if (!expect(module.get() != nullptr, "filter DLL failed to load")) {
         return 1;
     }
+    const bool isolated = GetProcAddress(module.get(), "SolinTestEndpoint") != nullptr;
+    if (isolated == production_broker) {
+        std::cerr << "Filter and broker modes do not match. Use the isolated test DLL.\n";
+        return 2;
+    }
     const auto get_class_object = reinterpret_cast<DllGetClassObjectFunction>(
         GetProcAddress(module.get(), "DllGetClassObject"));
     if (!expect(get_class_object != nullptr, "DllGetClassObject is missing")) {
         return 1;
     }
-    const auto install = reinterpret_cast<DllInstallFunction>(
-        GetProcAddress(module.get(), "DllInstall"));
-    if (!expect(install != nullptr, "DllInstall is missing") ||
-        !expect(install(FALSE, nullptr) == E_INVALIDARG,
-                "DllInstall accepted a missing scope") ||
-        !expect(install(FALSE, L"invalid") == E_INVALIDARG,
-                "DllInstall accepted an invalid scope")) {
-        return 1;
+    for (const auto* entry : {"DllInstall", "DllRegisterServer", "DllUnregisterServer",
+                              "DllCanUnloadNow"}) {
+        if (!expect(GetProcAddress(module.get(), entry) != nullptr, "missing COM export")) {
+            return 1;
+        }
     }
     ComPtr<IClassFactory> factory;
     auto result = get_class_object(

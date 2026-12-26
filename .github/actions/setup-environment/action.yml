@@ -1,0 +1,50 @@
+name: Set up Solin environment
+description: Install a locked environment for the selected job and put its Python on PATH.
+inputs:
+  profile:
+    description: One of checks, release, quality or build.
+    required: true
+outputs:
+  python-version:
+    description: Resolved CPython version for native cache keys.
+    value: ${{ steps.python.outputs.python-version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      id: python
+      with:
+        python-version-file: pyproject.toml
+        check-latest: true
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.13.15"
+        python-version: ${{ steps.python.outputs.python-version }}
+        activate-environment: true
+        enable-cache: true
+        cache-dependency-glob: uv.lock
+        cache-suffix: ${{ steps.python.outputs.python-version }}-${{ inputs.profile }}
+      env:
+        UV_PYTHON_PREFERENCE: only-system
+        UV_PYTHON_DOWNLOADS: never
+    - name: Install locked dependencies
+      shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+        UV_PYTHON_DOWNLOADS: never
+      run: |
+        case "$PROFILE" in
+          checks|release) uv sync --locked --only-group "$PROFILE" ;;
+          quality)
+            uv sync --locked --no-install-project
+            # Native packaging tests also consume generated resources directly from the checkout.
+            python -m tools.resources
+            # Run tests against the wheel built from the sdist, including its Qt resources.
+            uv build --no-sources --out-dir "$RUNNER_TEMP/packages"
+            # Different commits can produce wheels with the same name and version.
+            uv pip install --no-cache --no-deps --no-index --find-links "$RUNNER_TEMP/packages" solin
+            ;;
+          build) uv sync --locked --no-default-groups --group build ;;
+          *) echo "::error::Unknown environment profile"; exit 1 ;;
+        esac
+        uv pip check

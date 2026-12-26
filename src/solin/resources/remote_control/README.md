@@ -1,7 +1,7 @@
 # Remote-control web applications
 
 This directory contains the device setup guide and Progressive Web App (PWA) shells served by
-Solin's local HTTPS remote-control host.
+Solin's remote-control host over local HTTPS or through the Hub.
 
 - `shared/` — common Service Worker template, CSS design tokens/base rules, and zero-storage
   ES modules (`dom.js`, `i18n.js`, `api.js`, `pwa.js`).
@@ -17,8 +17,8 @@ process.
 
 ## Static hosting and Service Worker contract
 
-Each module mounts at `<app-prefix> = /remote/<code>/<scope>` on the shared private IPv4
-HTTPS origin. Here `<code>` is the active profile's persisted four-character ASCII code,
+Each module mounts at `<app-prefix> = /remote/<code>/<scope>` on the selected HTTPS origin.
+Local mode uses the chosen IPv4 address. Internet mode uses the profile's registered subdomain. Here `<code>` is the active profile's persisted four-character ASCII code,
 such as `K7M4`, and `<scope>` is `media` or `timer`. Inactive profile paths and legacy unscoped
 app and setup paths return `404`.
 
@@ -27,6 +27,8 @@ app and setup paths return `404`.
   responses use `Cache-Control: no-store`, and the browser handles navigation and TLS errors.
 - `GET <app-prefix>/manifest.webmanifest` serves the profile-specific manifest at a stable URL
   with `Cache-Control: no-store`. Its `id`, `scope`, and `start_url` all use `<app-prefix>/`.
+  Internet connections use globe-badged install and shortcut icons. Local connections and
+  in-app logos use the original artwork.
 - `GET <app-prefix>/service-worker.js` is served with `Service-Worker-Allowed: <app-prefix>/`
   and `Cache-Control: no-cache, no-store, must-revalidate`. Both scopes use the same template.
 - `RemoteControlWebAssets` computes a SHA-256 shell revision from the installation ID, app
@@ -54,7 +56,9 @@ Every response enforces:
   restrictive `Permissions-Policy`;
 - `Cache-Control: no-store` on HTML, certificate downloads, and JSON API responses.
 
-## Shared certificate trust and onboarding
+## Local certificate trust and onboarding
+
+Only the local listener serves the following routes. Internet links use the Hub's certificate and omit the setup link.
 
 `GET /remote/<code>/setup/` is a public, server-rendered HTML guide with
 `Cache-Control: no-store`. It shows localized device trust instructions, the verification code,
@@ -79,11 +83,15 @@ Media and Timer never share credentials, rate limiters, sessions, cookies, or CS
 | Property | Media (`RemoteScope.MEDIA`) | Timer (`RemoteScope.TIMER`) |
 | --- | --- | --- |
 | Prefix | `/remote/<code>/media` | `/remote/<code>/timer` |
-| Cookie | `__Host-solin_remote_media` | `__Host-solin_remote_timer` |
+| Cookie | `__Host-solin_remote_media_<code>` | `__Host-solin_remote_timer_<code>` |
 
-- `POST <app-prefix>/api/auth/login` validates `{"username", "password"}` against that
+- `POST <app-prefix>/api/auth/login` validates the username and password against that
   scope's credential store, sets `Secure; HttpOnly; SameSite=Strict; Path=/`, and returns the
   authenticated bootstrap payload including `csrfToken`.
+- By default the session expires after two hours idle or twelve hours total. The optional boolean
+  `staySignedIn` requests a 30-day cookie with a fixed deadline. Solin stores token digests in
+  `remote-sessions.sqlite3`, scoped to the installation, profile, app, origin and credential
+  verifier. Rotating the public link invalidates the retired origin without signing out LAN devices.
 - `csrfToken` is kept strictly in JavaScript memory and sent as `X-CSRF-Token` on `POST`
   mutations (`/logout` and `/commands`).
 - `POST <app-prefix>/api/logout` revokes the server session, closes its authenticated
@@ -139,10 +147,10 @@ CSRF, and the idempotent UUID `commandId` envelope. Every command carries the ob
 
 With previews enabled, `GET /remote/<code>/media/api/scenes/previews` upgrades to a separate
 authenticated, same-origin WebSocket. Each client subscribes with
-`{type: "subscribe", contextId, subscriptionId, sceneIds}` and acknowledges a batch with
+`{type: "subscribe", contextId, subscriptionId, sceneIds, cardWidth}` and acknowledges a batch with
 `{type: "ack", sequence}`. A batch consists of a four-byte big-endian header length,
 a UTF-8 JSON header (`contextId`, `subscriptionId`, `sequence`, and
-`frames: [{sceneId, length}]`), and concatenated JPEGs in header order. A length of zero
+`frames: [{sceneId, length}]`), and concatenated images in header order. A length of zero
 clears that scene's preview. Cards keep their latest image between samples. The stream
 retains one unacknowledged batch per client and coalesces newer frames per scene.
 An unacknowledged batch closes the preview connection after five seconds. Preview
@@ -151,7 +159,10 @@ connections have their own limits of four clients per host and three per session
 Clients subscribe to all visible scene cards, up to the scene collection's limit.
 The host combines requests for the same scene and rotates through the resulting set
 with up to sixteen scenes per sample. Images are at most 256×144 and 16 KiB each.
-Samples run at up to two per second, and capture stops without preview demand.
+LAN uses JPEG at up to two samples per second. Internet batches include `mimeType: "image/webp"`.
+The server uses the card width in CSS pixels to select 144×81 every 15 seconds (up to 120 px)
+or 256×144 every 40 seconds (larger cards). The client cannot request a sampling rate.
+Capture stops without preview demand. Commands and state updates do not wait for a sample.
 
 ---
 
@@ -181,7 +192,7 @@ The desktop emits `timer.live` only on discrete transitions (start, stop, reset,
 `±1 s` nudge, or clock configuration changes)—never on 250 ms UI ticks. Clients extrapolate
 elapsed and wall-clock time locally from a monotonic clock anchor and render Digital, Analog
 (*Signature* and *Classic*), Analog + Digital, *Clock + Timer* split, and duration-sector washes
-with exact parity to `solin.core.timer.render.build_render_model`.
+from the clock settings and live timing snapshot.
 
 ### Authenticated controller workspace
 
@@ -209,7 +220,7 @@ parts** when already authenticated:
 - `GET /remote/<code>/timer/api/ws` — authenticated WebSocket emitting `session.snapshot` (`live` +
   `schedule` + `profile`), `timer.live`, `timer.schedule`, `profile.snapshot`,
   `session.revoked`, and `heartbeat`.
-- `POST /remote/<code>/timer/api/commands` — requires `__Host-solin_remote_timer`, same `Origin`, and
+- `POST /remote/<code>/timer/api/commands` — requires `__Host-solin_remote_timer_<code>`, same `Origin`, and
   `X-CSRF-Token`. Rejects unknown fields and enforces idempotency (`commandId`) plus optimistic
   concurrency (`scheduleRevision` on schedule-bound mutations):
   - `start_part` (`scheduleRevision`, `partId`)

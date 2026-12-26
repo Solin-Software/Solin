@@ -2,32 +2,33 @@
 
 from __future__ import annotations
 
-from _thread import RLock as ReentrantLock
-from dataclasses import dataclass, replace
 import time
 import uuid
+from _thread import RLock as ReentrantLock
+from dataclasses import dataclass, replace
 
-from ...timer.hand_alert import TimerHandAlert
+from solin.features.timer.hand_alert import TimerHandAlert
+
 from ..command_gate import CommandDecision, CommandDisposition, CommandIdempotencyGate
 from ..features import TIMER_REMOTE_HAND_ALERT_POLICY, TimerRemoteHandAlertPolicy
 from ..validation import JsonObject
 from .contracts import (
     AdjustPartCommand,
     CreateCustomScheduleCommand,
-    EditCustomScheduleCommand,
-    ReplaceCustomScheduleEntriesCommand,
-    ReplaceCustomTimingSettingsCommand,
     DeleteCustomScheduleCommand,
     DuplicateCustomScheduleCommand,
-    SelectCustomScheduleCommand,
-    SelectMeetingScheduleCommand,
-    RenamePartCommand,
+    EditCustomScheduleCommand,
     EditPartCommand,
+    RenamePartCommand,
+    ReplaceCustomScheduleEntriesCommand,
+    ReplaceCustomTimingSettingsCommand,
     ResetAllCommand,
     ResetPartCommand,
+    SelectCustomScheduleCommand,
+    SelectMeetingScheduleCommand,
+    SetPacingModeCommand,
     SetPartSecondsCommand,
     SetSectionCountCommand,
-    SetPacingModeCommand,
     StartPartCommand,
     TimerCommand,
     TimerCommandError,
@@ -38,7 +39,6 @@ from .contracts import (
     TimerScheduleWireSnapshot,
     hand_alert_payload,
 )
-
 
 __all__ = [
     "CommandDecision",
@@ -183,9 +183,9 @@ class RemoteTimerStateStore:
             current = self._snapshot
             if alert == current.hand_alert:
                 return False
-            public_changed = hand_alert_payload(
-                alert, policy, authenticated=False
-            ) != hand_alert_payload(current.hand_alert, policy, authenticated=False)
+            public_changed = hand_alert_payload(alert, policy, authenticated=False) != hand_alert_payload(
+                current.hand_alert, policy, authenticated=False
+            )
             self._snapshot = replace(
                 current,
                 hand_alert=alert,
@@ -223,9 +223,7 @@ class RemoteTimerStateStore:
                 schedule=replace(schedule, schedule_revision=current.schedule_revision + 1)
                 if schedule_changed
                 else current.schedule,
-                live=replace(live, live_revision=current.live_revision + 1)
-                if live_changed
-                else current.live,
+                live=replace(live, live_revision=current.live_revision + 1) if live_changed else current.live,
                 public_live_revision=current.public_live_revision + int(live_changed),
             )
             self._snapshot = updated
@@ -252,34 +250,36 @@ class RemoteTimerStateStore:
                 TimerCommandErrorCode.BLOCKED,
                 "This timer control action is disabled by policy.",
             )
-        if isinstance(
-            command,
-            (
-                StartPartCommand,
-                ResetPartCommand,
-                AdjustPartCommand,
-                SetPartSecondsCommand,
-                SetSectionCountCommand,
-                CreateCustomScheduleCommand,
-                EditCustomScheduleCommand,
-                ReplaceCustomScheduleEntriesCommand,
-                ReplaceCustomTimingSettingsCommand,
-                DeleteCustomScheduleCommand,
-                DuplicateCustomScheduleCommand,
-                SelectCustomScheduleCommand,
-                SelectMeetingScheduleCommand,
-                RenamePartCommand,
-                EditPartCommand,
-                ResetAllCommand,
-                SetPacingModeCommand,
-            ),
+        if (
+            isinstance(
+                command,
+                (
+                    StartPartCommand,
+                    ResetPartCommand,
+                    AdjustPartCommand,
+                    SetPartSecondsCommand,
+                    SetSectionCountCommand,
+                    CreateCustomScheduleCommand,
+                    EditCustomScheduleCommand,
+                    ReplaceCustomScheduleEntriesCommand,
+                    ReplaceCustomTimingSettingsCommand,
+                    DeleteCustomScheduleCommand,
+                    DuplicateCustomScheduleCommand,
+                    SelectCustomScheduleCommand,
+                    SelectMeetingScheduleCommand,
+                    RenamePartCommand,
+                    EditPartCommand,
+                    ResetAllCommand,
+                    SetPacingModeCommand,
+                ),
+            )
+            and command.schedule_revision != snapshot.schedule_revision
         ):
-            if command.schedule_revision != snapshot.schedule_revision:
-                return TimerCommandError(
-                    TimerCommandErrorCode.SCHEDULE_STALE,
-                    "The timer schedule changed; refresh before retrying.",
-                    retryable=True,
-                )
+            return TimerCommandError(
+                TimerCommandErrorCode.SCHEDULE_STALE,
+                "The timer schedule changed; refresh before retrying.",
+                retryable=True,
+            )
         return None
 
 
@@ -325,7 +325,10 @@ class TimerCommandSession:
         return self._gate.prepare(command)
 
     def complete_success(
-        self, command: TimerRemoteCommand, *, created_schedule_id: str | None = None,
+        self,
+        command: TimerRemoteCommand,
+        *,
+        created_schedule_id: str | None = None,
     ) -> TimerCommandResult:
         result = self._build_success(command)
         if created_schedule_id is not None:

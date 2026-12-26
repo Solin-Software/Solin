@@ -1,7 +1,7 @@
 {
   "name": "Solin Timer",
   "short_name": "Solin Timer",
-  "description": "View and control the Solin meeting timer securely over the local network.",
+  "description": "View and control the Solin meeting timer remotely.",
   "lang": "en",
   "dir": "ltr",
   "display": "standalone",

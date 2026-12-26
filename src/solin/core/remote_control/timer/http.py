@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
 import json
 import logging
-from pathlib import Path
 import time
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Final
 from urllib.parse import quote
 
 from aiohttp import WSCloseCode, web
 
-from ...timer.models import Section
+from solin.features.timer.models import Section
+
 from ..security import (
     InMemorySessionStore,
     LoginRateLimiter,
@@ -24,24 +25,24 @@ from ..security import (
 from ..server import (
     COMMAND_TIMEOUT_SECONDS,
     MAX_TIMER_COMMAND_BODY_BYTES,
-    LocalizationProvider,
-    ScopedRemoteHttpModule,
     TIMER_SESSION_COOKIE_NAME,
     WEBSOCKET_CLOSE_TIMEOUT_SECONDS,
     WEBSOCKET_HEARTBEAT_SECONDS,
+    LocalizationProvider,
+    ScopedRemoteHttpModule,
 )
-from ..validation import JsonObject, MAX_DISPLAY_TEXT_LENGTH
+from ..validation import MAX_DISPLAY_TEXT_LENGTH, JsonObject
 from .contracts import (
+    CreateCustomScheduleCommand,
     CustomScheduleCatalogQuery,
     CustomScheduleCatalogWireSnapshot,
-    CreateCustomScheduleCommand,
-    EditCustomScheduleCommand,
     DeleteCustomScheduleCommand,
     DuplicateCustomScheduleCommand,
-    SelectCustomScheduleCommand,
-    SelectMeetingScheduleCommand,
+    EditCustomScheduleCommand,
     RenamePartCommand,
     ResetAllCommand,
+    SelectCustomScheduleCommand,
+    SelectMeetingScheduleCommand,
     TimerCommandError,
     TimerCommandErrorCode,
     TimerCommandResult,
@@ -54,7 +55,6 @@ from .state import (
     RemoteTimerStateStore,
     TimerCommandSession,
 )
-
 
 log = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ class TimerRemoteDependencies:
     enabled_predicate: Callable[[], bool] | None = None
     theme_provider: Callable[[], str] | None = None
     profile_id: str = ""
-    profile_name: str = ""
+    profile_name: Callable[[], str] = str
     clock_ms: Callable[[], int] = _default_clock_ms
     catalog_handler: TimerCatalogHandler | None = None
     pdf_handler: Callable[[int], Awaitable[TimerPdfDownload | None]] | None = None
@@ -244,9 +244,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
                     [self._public_event("profile.snapshot", payload, snapshot=snapshot)]
                 )
             if has_auth:
-                await self._broadcast_auth(
-                    [self._auth_event("profile.snapshot", payload, snapshot=snapshot)]
-                )
+                await self._broadcast_auth([self._auth_event("profile.snapshot", payload, snapshot=snapshot)])
 
     async def close_disabled_connections(self) -> None:
         await super().close_disabled_connections()
@@ -358,7 +356,8 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
         self._pdf_in_progress = True
         try:
             download = await asyncio.wait_for(
-                handler(schedule.schedule_revision), COMMAND_TIMEOUT_SECONDS,
+                handler(schedule.schedule_revision),
+                COMMAND_TIMEOUT_SECONDS,
             )
         except TimeoutError as error:
             raise web.HTTPServiceUnavailable() from error
@@ -376,8 +375,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
             content_type="application/pdf",
             headers={
                 "Content-Disposition": (
-                    'attachment; filename="Solin timer.pdf"; '
-                    f"filename*=UTF-8''{filename}"
+                    f"attachment; filename=\"Solin timer.pdf\"; filename*=UTF-8''{filename}"
                 ),
             },
         )
@@ -391,9 +389,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
         if handler is None:
             raise web.HTTPServiceUnavailable()
         try:
-            result = await asyncio.wait_for(
-                handler(CustomScheduleCatalogQuery()), COMMAND_TIMEOUT_SECONDS
-            )
+            result = await asyncio.wait_for(handler(CustomScheduleCatalogQuery()), COMMAND_TIMEOUT_SECONDS)
         except Exception as error:  # noqa: BLE001 - catalog adapter boundary
             log.warning("Custom timer catalog query failed: %s", type(error).__name__)
             raise web.HTTPServiceUnavailable() from error
@@ -477,11 +473,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
                 outcome,
             )
         elif requires_created_id:
-            if (
-                isinstance(outcome, str)
-                and outcome.strip()
-                and len(outcome) <= MAX_DISPLAY_TEXT_LENGTH
-            ):
+            if isinstance(outcome, str) and outcome.strip() and len(outcome) <= MAX_DISPLAY_TEXT_LENGTH:
                 result = self._dependencies.command_session.complete_success(
                     command,
                     created_schedule_id=outcome,
@@ -526,9 +518,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
                 self._public_websockets[socket] = asyncio.Lock()
                 self._public_websocket_addresses[socket] = address
                 self._notify_public_viewers_changed()
-                snapshot = self._dependencies.state.snapshot(
-                    now_epoch_ms=self._dependencies.clock_ms()
-                )
+                snapshot = self._dependencies.state.snapshot(now_epoch_ms=self._dependencies.clock_ms())
                 if first_public:
                     self._last_public_live_revision = max(
                         self._last_public_live_revision,
@@ -586,9 +576,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
                 self._auth_websockets[socket] = asyncio.Lock()
                 self._websocket_sessions[socket] = session_token
                 self._notify_inventory_changed()
-                snapshot = self._dependencies.state.snapshot(
-                    now_epoch_ms=self._dependencies.clock_ms()
-                )
+                snapshot = self._dependencies.state.snapshot(now_epoch_ms=self._dependencies.clock_ms())
                 if first_auth:
                     self._last_auth_live_revision = max(
                         self._last_auth_live_revision,
@@ -626,9 +614,7 @@ class TimerRemoteHttpModule(ScopedRemoteHttpModule):
         return socket
 
     def _reserve_public_websocket(self, address: str) -> None:
-        active_for_address = sum(
-            current == address for current in self._public_websocket_addresses.values()
-        )
+        active_for_address = sum(current == address for current in self._public_websocket_addresses.values())
         reserved_for_address = self._public_reservations.get(address, 0)
         if len(self._public_websockets) + self._public_reservation_count >= _MAX_PUBLIC_WEBSOCKETS:
             raise web.HTTPServiceUnavailable(text="Public viewer connection limit reached")

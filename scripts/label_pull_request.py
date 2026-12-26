@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
+import re
+import subprocess
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-import json
-import os
 from pathlib import Path
-import re
-import subprocess
 from urllib.parse import quote
 
 CATALOG = Path(__file__).resolve().parents[1] / ".github" / "labels.json"
@@ -56,7 +56,10 @@ def manual_decisions(events: list[dict], managed: set[str]) -> dict[str, bool]:
 
 
 def label_update(
-    suggested: set[str], current: set[str], events: list[dict], managed: set[str],
+    suggested: set[str],
+    current: set[str],
+    events: list[dict],
+    managed: set[str],
 ) -> LabelUpdate:
     suggested = {name.casefold() for name in suggested}
     current = {name.casefold() for name in current}
@@ -104,13 +107,25 @@ def restore_concurrent_decisions(api: Callable, root: str, number: int, touched:
 
 
 def gh_api(endpoint: str, *, method: str = "GET", payload: dict | None = None) -> object:
-    command = ["gh", "api", endpoint, "--method", method,
-               "-H", "Accept: application/vnd.github+json"]
+    command = [
+        "gh",
+        "api",
+        endpoint,
+        "--method",
+        method,
+        "-H",
+        "Accept: application/vnd.github+json",
+    ]
     if payload is not None:
         command += ["--input", "-"]
     result = subprocess.run(
-        command, input=json.dumps(payload) if payload is not None else None,
-        capture_output=True, text=True, encoding="utf-8", check=True, timeout=60,
+        command,
+        input=json.dumps(payload) if payload is not None else None,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+        timeout=60,
     )
     return json.loads(result.stdout) if result.stdout.strip() else None
 
@@ -141,27 +156,35 @@ def apply_labels(repository: str, number: int, rules: list[dict], api: Callable 
         raise ValueError("Incomplete pull request file listing; labels were not changed")
     events = list(pages(api, f"{root}/issues/{number}/events"))
     suggested = suggested_labels(pull["title"], files, rules)
-    managed = {rule["name"] for rule in rules
-               if rule["title_types"] or rule.get("title_prefixes") or rule["files"]}
+    managed = {
+        rule["name"] for rule in rules if rule["title_types"] or rule.get("title_prefixes") or rule["files"]
+    }
     update = label_update(
-        suggested, {label["name"] for label in pull["labels"]}, events, managed,
+        suggested,
+        {label["name"] for label in pull["labels"]},
+        events,
+        managed,
     )
     if update.add:
         available = {label["name"].casefold() for label in pages(api, f"{root}/labels")}
         for rule in rules:
             if rule["name"].casefold() in update.add and rule["name"].casefold() not in available:
                 try:
-                    api(f"{root}/labels", method="POST", payload={
-                        key: rule[key] for key in ("name", "color", "description")
-                    })
+                    api(
+                        f"{root}/labels",
+                        method="POST",
+                        payload={key: rule[key] for key in ("name", "color", "description")},
+                    )
                 except subprocess.CalledProcessError as error:
                     # Different PRs can need the same new label concurrently.
                     # Only accept a validation conflict if the label now exists.
                     if "HTTP 422" not in (error.stderr or ""):
                         raise
                     existing = api(f"{root}/labels/{quote(rule['name'], safe='')}")
-                    if (not isinstance(existing, dict)
-                            or existing.get("name", "").casefold() != rule["name"].casefold()):
+                    if (
+                        not isinstance(existing, dict)
+                        or existing.get("name", "").casefold() != rule["name"].casefold()
+                    ):
                         raise error
     if not update.add and not update.remove:
         # Also repair a prior run interrupted after a concurrent human edit.
@@ -179,8 +202,10 @@ def apply_labels(repository: str, number: int, rules: list[dict], api: Callable 
     for name in update.remove:
         api(f"{root}/issues/{number}/labels/{quote(name, safe='')}", method="DELETE")
     manual = restore_concurrent_decisions(api, root, number, managed)
-    return LabelUpdate(tuple(name for name in update.add if name not in manual),
-                       tuple(name for name in update.remove if name not in manual))
+    return LabelUpdate(
+        tuple(name for name in update.add if name not in manual),
+        tuple(name for name in update.remove if name not in manual),
+    )
 
 
 def main() -> None:

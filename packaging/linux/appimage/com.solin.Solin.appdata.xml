@@ -12,11 +12,12 @@
     </p>
   </description>
   <developer_name>Solin</developer_name>
-  <url type="homepage">https://solinav.vercel.app/</url>
+  <url type="homepage">https://solin.run/</url>
   <launchable type="desktop-id">com.solin.Solin.desktop</launchable>
   <provides>
     <binary>solin</binary>
     <mediatype>application/vnd.solin.playlist+zip</mediatype>
+    <mediatype>application/vnd.solin.composition+zip</mediatype>
   </provides>
   <releases>
     <release version="@VERSION@" date="@RELEASE_DATE@"/>

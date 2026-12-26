@@ -1,16 +1,16 @@
 """Immutable publication catalogs and schema-adaptive, local database inspection."""
 
-from __future__ import annotations
-
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Mapping
-from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Literal
 
-from solin.core.jw.identifiers import lang_to_meps, meps_to_lang
+from .meps import lang_to_meps, meps_to_lang
+from .music import SONG_SYMBOLS, numbered_title
 
 _EXCLUDED_CATEGORIES = frozenset({9, 10, 15, 25})
 MediaType = Literal["image", "video", "audio"]
@@ -29,6 +29,7 @@ class JwpubMedia:
     doc_id: int = field(default=0, repr=False)
     meps_language: int = field(default=0, repr=False)
     language: str = field(default="E", repr=False)
+    title_pending: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,36 +75,18 @@ def _rows(
     if not fields:
         return []
     ordering = f' ORDER BY "{order}"' if order in columns else ""
-    return [dict(row) for row in connection.execute(f'SELECT {fields} FROM "{table}"{ordering}')]
+    result = []
+    # Bound retained text and blobs independently of the per-value SQLite limit.
+    remaining = 32 * 1024**2
+    for row in connection.execute(f'SELECT {fields} FROM "{table}"{ordering}'):
+        remaining -= sum(len(value) for value in row if isinstance(value, (str, bytes)))
+        if remaining < 0 or len(result) >= 100_000:
+            raise ValueError("Publication catalog exceeds limits")
+        result.append(dict(row))
+    return result
 
 
 def read_catalog(
-    database: Path,
-    *,
-    manifest: Mapping,
-    source_path: str,
-    language: str,
-    members: set[str],
-    check_cancelled: Callable[[], None],
-) -> JwpubCatalog:
-    """Read only catalog columns, without loading document bodies or media bytes."""
-    with closing(
-        sqlite3.connect(f"{database.as_uri()}?mode=ro&immutable=1", uri=True)
-    ) as connection:
-        connection.row_factory = sqlite3.Row
-        connection.set_progress_handler(lambda: (check_cancelled(), 0)[1], 1000)
-        try:
-            return _read_catalog(
-                connection, manifest, source_path, language, members, check_cancelled
-            )
-        except sqlite3.Error:
-            check_cancelled()
-            raise
-        finally:
-            connection.set_progress_handler(None, 0)
-
-
-def _read_catalog(
     connection: sqlite3.Connection,
     manifest: Mapping,
     source_path: str,
@@ -117,9 +100,7 @@ def _read_catalog(
         connection, "Publication", ("Title", "Symbol", "MepsLanguageIndex"), "PublicationId"
     )
     publication = publication_rows[0] if publication_rows else {}
-    title = (
-        _text(publication.get("Title")) or _text(manifest.get("title")) or Path(source_path).stem
-    )
+    title = _text(publication.get("Title")) or _text(manifest.get("title")) or Path(source_path).stem
     symbol = _text(publication.get("Symbol")) or _text(manifest.get("symbol"))
     pub_meps = publication.get("MepsLanguageIndex", manifest.get("language"))
     pub_meps = _integer(pub_meps, lang_to_meps(language))
@@ -161,6 +142,8 @@ def _read_catalog(
         "MultimediaId",
     )
     by_id = {str(row["MultimediaId"]): row for row in rows}
+    if len(by_id) != len(rows) or any(not key or "/" in key for key in by_id):
+        raise ValueError("Ambiguous multimedia ID")
     previews: dict[str, str] = {}
     preview_ids: set[str] = set()
     for row in rows:
@@ -189,17 +172,18 @@ def _read_catalog(
         if not path and (kind == "image" or not (key or doc_id)):
             continue
         meps = _integer(row.get("MepsLanguageIndex"), pub_meps)
+        label = _text(row.get("Label")) or _text(row.get("Caption"))
+        track = _integer(row.get("Track"))
+        fallback = Path(path).stem if path else f"{key} {track}" if key and track else key
         media[media_id] = JwpubMedia(
             id=media_id,
-            title=_text(row.get("Label"))
-            or _text(row.get("Caption"))
-            or (Path(path).stem if path else key)
-            or title,
+            title=label or fallback or title,
+            title_pending=not label and not path,
             media_type=kind,
             preview_member_path=path if kind == "image" else previews.get(media_id, ""),
             member_path=path,
             key_symbol=key,
-            track=_integer(row.get("Track")),
+            track=track,
             issue_tag=_integer(row.get("IssueTagNumber")),
             doc_id=doc_id,
             meps_language=meps,
@@ -219,47 +203,141 @@ def _read_catalog(
         ),
         "DocumentMultimediaId",
     )
+    _apply_song_titles(connection, relations, media, check_cancelled)
     aliases = _alias_relation_indices(relations, by_id, media, check_cancelled)
     related: dict[str, set[str]] = defaultdict(set)
     for index, relation in enumerate(relations):
         check_cancelled()
         media_id = str(relation.get("MultimediaId"))
         if media_id in media:
-            doc_id = str(relation.get("DocumentId"))
-            related[doc_id].add(media_id)
+            document_id = str(relation.get("DocumentId"))
+            related[document_id].add(media_id)
             if index not in aliases:
-                grouped[doc_id].setdefault(media_id, media[media_id])
+                grouped[document_id].setdefault(media_id, media[media_id])
     for row in rows:
         check_cancelled()
         media_id = str(row["MultimediaId"])
         if media_id in media and row.get("DocumentId") is not None:
-            doc_id = str(row["DocumentId"])
-            if media_id not in related[doc_id]:
-                grouped[doc_id].setdefault(media_id, media[media_id])
-                related[doc_id].add(media_id)
+            document_id = str(row["DocumentId"])
+            if media_id not in related[document_id]:
+                grouped[document_id].setdefault(media_id, media[media_id])
+                related[document_id].add(media_id)
 
     result: list[JwpubDocument] = []
     # Missing document metadata must not restore aliases in the generic group.
     # An alias with a surviving occurrence elsewhere still belongs in that group.
     assigned = {str(relations[index]["MultimediaId"]) for index in aliases}
     assigned.difference_update(media_id for group in grouped.values() for media_id in group)
+    seen: set[str] = set()
     for document in documents:
         check_cancelled()
-        doc_id = str(document.get("DocumentId"))
-        group = tuple(grouped.get(doc_id, {}).values())
+        document_id = str(document.get("DocumentId"))
+        group = tuple(grouped.get(document_id, {}).values())
         if group:
+            if not document_id or "/" in document_id or document_id == "ungrouped" or document_id in seen:
+                raise ValueError("Ambiguous publication document")
+            seen.add(document_id)
             result.append(
                 JwpubDocument(
-                    doc_id,
+                    document_id,
                     _text(document.get("Title")) or _text(document.get("TocTitle")) or title,
                     group,
                 )
             )
-            assigned.update(related[doc_id])
+            assigned.update(related[document_id])
     ungrouped = tuple(item for item in media.values() if item.id not in assigned)
     if ungrouped:
         result.append(JwpubDocument("ungrouped", title, ungrouped))
     return JwpubCatalog(title, symbol, source_path, tuple(result))
+
+
+class _ExtractCaption(HTMLParser):
+    """Read the location and title spans without relying on the localized word for song."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: dict[str, list[str]] = {"eloc": [], "etitle": []}
+        self.spans: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "span":
+            classes = (dict(attrs).get("class") or "").split()
+            parent = self.spans[-1] if self.spans else ""
+            self.spans.append(next((key for key in classes if key in self.parts), parent))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "span" and self.spans:
+            self.spans.pop()
+
+    def handle_data(self, data: str) -> None:
+        if self.spans and self.spans[-1]:
+            self.parts[self.spans[-1]].append(data)
+
+    def song(self, caption: str) -> tuple[int, str] | None:
+        self.feed(caption)
+        self.close()
+        numbers = re.findall(r"\d+", "".join(self.parts["eloc"]))
+        title = " ".join("".join(self.parts["etitle"]).split())
+        if title and len(numbers) == 1 and len(numbers[0]) <= 9:
+            return int(numbers[0]), title
+        return None
+
+
+def _apply_song_titles(
+    connection: sqlite3.Connection,
+    relations: list[dict],
+    media: dict[str, JwpubMedia],
+    check_cancelled: Callable[[], None],
+) -> None:
+    """Join optional workbook extracts by document, paragraph and track, never by row order."""
+    pending = {
+        item.id: item
+        for item in media.values()
+        if item.title_pending and item.key_symbol.casefold() in SONG_SYMBOLS and item.track > 0
+    }
+    if not pending:
+        return
+
+    books = {
+        row["RefPublicationId"]
+        for row in _rows(connection, "RefPublication", ("RefPublicationId", "UndatedSymbol"), "")
+        if row.get("RefPublicationId") is not None
+        and _text(row.get("UndatedSymbol")).casefold() in SONG_SYMBOLS
+    }
+    if not books:
+        return
+    songs: dict[int, tuple[int, str]] = {}
+    for row in _rows(connection, "Extract", ("ExtractId", "RefPublicationId", "Caption"), ""):
+        check_cancelled()
+        if row.get("RefPublicationId") not in books or row.get("ExtractId") is None:
+            continue
+        caption = _text(row.get("Caption"))
+        if 0 < len(caption) <= 4096 and (song := _ExtractCaption().song(caption)):
+            songs[row["ExtractId"]] = song
+
+    by_location: dict[tuple[int, int, int], set[str]] = defaultdict(set)
+    for row in _rows(connection, "DocumentExtract", ("DocumentId", "BeginParagraphOrdinal", "ExtractId"), ""):
+        check_cancelled()
+        key = row.get("ExtractId")
+        doc, paragraph = row.get("DocumentId"), row.get("BeginParagraphOrdinal")
+        if isinstance(key, int) and key in songs and isinstance(doc, int) and isinstance(paragraph, int):
+            track, title = songs[key]
+            by_location[doc, paragraph, track].add(title)
+
+    # One media ID can occur in several documents. Never guess between conflicting titles.
+    candidates: dict[str, set[str]] = defaultdict(set)
+    for relation in relations:
+        check_cancelled()
+        item = pending.get(str(relation.get("MultimediaId")))
+        doc, paragraph = relation.get("DocumentId"), relation.get("BeginParagraphOrdinal")
+        if item and isinstance(doc, int) and isinstance(paragraph, int):
+            candidates[item.id].update(by_location.get((doc, paragraph, item.track), ()))
+    for media_id, titles in candidates.items():
+        if len(titles) == 1:
+            item = media[media_id]
+            media[media_id] = replace(
+                item, title=numbered_title(item.track, titles.pop()), title_pending=False
+            )
 
 
 def _alias_relation_indices(
@@ -309,15 +387,14 @@ def _alias_relation_indices(
         ):
             continue
         first_id = str(relations[indices[0]]["MultimediaId"])
-        aliases.update(
-            index for index in indices if str(relations[index]["MultimediaId"]) != first_id
-        )
+        aliases.update(index for index in indices if str(relations[index]["MultimediaId"]) != first_id)
     return aliases
 
 
 def _type(row: Mapping) -> MediaType | None:
     mime = _text(row.get("MimeType")).lower()
-    for kind in ("image", "video", "audio"):
+    kinds: tuple[MediaType, ...] = ("image", "video", "audio")
+    for kind in kinds:
         if mime.startswith(f"{kind}/"):
             return kind
     return None

@@ -23,15 +23,9 @@
 namespace solin::virtual_camera {
 namespace {
 
-constexpr std::array<std::uint8_t, 8U> kMagic{'S', 'L', 'N', 'V', 'D', 'O', '0', '1'};
-constexpr std::uint16_t kVersion = 2U;
 constexpr std::size_t kHeaderSize = 128U;
 constexpr std::size_t kSlotHeaderSize = 64U;
 constexpr std::uint32_t kSlotCount = 3U;
-constexpr std::size_t kPublishedSequenceOffset = 80U;
-constexpr std::size_t kHeartbeatOffset = 88U;
-constexpr std::uint64_t kMaximumSequence =
-    (std::numeric_limits<std::int64_t>::max)() / 2U;
 
 template <typename Value>
 [[nodiscard]] Value read_value(const std::uint8_t* bytes, const std::size_t offset) {
@@ -74,6 +68,13 @@ void validate_configuration(const SharedVideoFrameChannelConfiguration& configur
 }
 
 #ifdef _WIN32
+
+constexpr std::array<std::uint8_t, 8U> kMagic{'S', 'L', 'N', 'V', 'D', 'O', '0', '1'};
+constexpr std::uint16_t kVersion = 2U;
+constexpr std::size_t kPublishedSequenceOffset = 80U;
+constexpr std::size_t kHeartbeatOffset = 88U;
+constexpr std::uint64_t kMaximumSequence =
+    (std::numeric_limits<std::int64_t>::max)() / 2U;
 
 class UniqueHandle final {
   public:

@@ -6,31 +6,32 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
-from typing import ClassVar, Final, NotRequired, TypeAlias, TypedDict, cast
+from typing import ClassVar, Final, NotRequired, TypedDict, cast
 
-from ...timer.hand_alert import TimerHandAlert
-from ...timer.models import (
+from solin.features.timer.hand_alert import TimerHandAlert
+from solin.features.timer.models import (
     CONFIGURABLE_PART_SECTIONS,
     MAX_ADJUSTMENT_WEIGHT,
     MAX_PLANNED_PART_SECONDS,
     MAX_SECTION_PART_COUNT,
-    MIN_SECTION_PART_COUNT,
     MIN_CUSTOM_PART_SECONDS,
-    CustomSectionIcon,
-    normalize_section_color,
-    normalize_section_icon,
-    normalize_timer_title,
+    MIN_SECTION_PART_COUNT,
     AnalogClockStyle,
     ClockConfig,
     ClockMode,
+    CustomSectionIcon,
     Direction,
     MeetingType,
     PartState,
     PartTimerDisplay,
     Section,
+    normalize_section_color,
+    normalize_section_icon,
+    normalize_timer_title,
 )
-from ...timer.pacing import PacingAvailability, PacingSnapshot
-from ...timer.pacing_models import PacingMode, normalize_time_of_day
+from solin.features.timer.pacing import PacingAvailability, PacingSnapshot
+from solin.features.timer.pacing_models import PacingMode, normalize_time_of_day
+
 from ..features import (
     DEFAULT_TIMER_REMOTE_FEATURE_FLAGS,
     TimerRemoteFeatureFlags,
@@ -51,7 +52,6 @@ from ..validation import (
     require_string,
     require_uuid,
 )
-
 
 __all__ = [
     "AdjustPartCommand",
@@ -234,7 +234,9 @@ class TimerControlCapabilities:
         if isinstance(command, SetPacingModeCommand):
             return self.can_manage_pacing
         if isinstance(command, EditCustomScheduleCommand) and command.action in (
-            "set_pacing_window", "set_adjustment_weight", "set_pacing_transition"
+            "set_pacing_window",
+            "set_adjustment_weight",
+            "set_pacing_transition",
         ):
             return self.can_manage_custom_schedules and self.can_manage_pacing
         if isinstance(
@@ -251,9 +253,8 @@ class TimerControlCapabilities:
             return self.can_manage_custom_schedules
         if isinstance(command, EditPartCommand):
             return (
-                (not command.title_supplied or (self.can_manage_custom_schedules and self.can_control_parts))
-                and (command.planned_seconds is None or self.can_set_planned_seconds)
-            )
+                not command.title_supplied or (self.can_manage_custom_schedules and self.can_control_parts)
+            ) and (command.planned_seconds is None or self.can_set_planned_seconds)
         if isinstance(command, (RenamePartCommand, ResetAllCommand)):
             return self.can_manage_custom_schedules and self.can_control_parts
         if isinstance(command, (StartPartCommand, StopPartCommand, ResetPartCommand)):
@@ -374,9 +375,7 @@ class TimerLiveWireSnapshot:
         """Identity key that ignores wall-clock drift while detecting anchor shifts."""
 
         if self.active and self.state is PartState.RUNNING:
-            timing_identity: object = round(
-                (self.server_epoch_ms - (self.elapsed_seconds * 1000.0)) / 100.0
-            )
+            timing_identity: object = round((self.server_epoch_ms - (self.elapsed_seconds * 1000.0)) / 100.0)
         else:
             timing_identity = round(self.elapsed_seconds, 3)
         return (
@@ -450,9 +449,7 @@ class TimerPartWireItem:
             require_string(self.section, field_name="section", allow_empty=True)
         require_string(self.section_key, field_name="section_key", allow_empty=True)
         require_string(self.section_icon_key, field_name="section_icon_key", allow_empty=True)
-        require_string(
-            self.section_header_title, field_name="section_header_title", allow_empty=True
-        )
+        require_string(self.section_header_title, field_name="section_header_title", allow_empty=True)
         require_string(self.title, field_name="title")
         require_nonnegative_int(self.planned_seconds, field_name="planned_seconds")
         if self.effective_seconds is not None:
@@ -634,9 +631,8 @@ class CustomScheduleWireItem:
         require_nonnegative_int(self.revision, field_name="revision")
         if (self.start_time is None) != (self.end_time is None):
             raise ValueError("pacing configuration requires both window endpoints")
-        if self.start_time is not None:
-            if normalize_time_of_day(self.start_time) != self.start_time:
-                raise ValueError("start_time must be a normalized HH:MM string")
+        if self.start_time is not None and normalize_time_of_day(self.start_time) != self.start_time:
+            raise ValueError("start_time must be a normalized HH:MM string")
         if self.end_time is not None:
             if normalize_time_of_day(self.end_time) != self.end_time:
                 raise ValueError("end_time must be a normalized HH:MM string")
@@ -722,9 +718,14 @@ class TimerPacingWireSnapshot:
     @classmethod
     def from_snapshot(cls, snapshot: PacingSnapshot) -> TimerPacingWireSnapshot:
         return cls(
-            snapshot.start_epoch, snapshot.end_epoch, snapshot.complete,
-            snapshot.projection_anchor_epoch, snapshot.projection_tail_seconds,
-            snapshot.available_shorten_seconds, snapshot.available_extend_seconds, snapshot.tolerance_seconds,
+            snapshot.start_epoch,
+            snapshot.end_epoch,
+            snapshot.complete,
+            snapshot.projection_anchor_epoch,
+            snapshot.projection_tail_seconds,
+            snapshot.available_shorten_seconds,
+            snapshot.available_extend_seconds,
+            snapshot.tolerance_seconds,
         )
 
     def to_dict(self) -> JsonObject:
@@ -777,9 +778,7 @@ class TimerScheduleWireSnapshot:
             raise ValueError("schedule part ids must be unique")
         if not isinstance(self.capabilities, TimerControlCapabilities):
             raise TypeError("capabilities must be TimerControlCapabilities")
-        if self.custom_schedule is not None and not isinstance(
-            self.custom_schedule, CustomScheduleWireItem
-        ):
+        if self.custom_schedule is not None and not isinstance(self.custom_schedule, CustomScheduleWireItem):
             raise TypeError("custom_schedule must be a CustomScheduleWireItem or None")
         if self.pacing is not None and not isinstance(self.pacing, TimerPacingWireSnapshot):
             raise TypeError("pacing must be a TimerPacingWireSnapshot or None")
@@ -787,7 +786,9 @@ class TimerScheduleWireSnapshot:
             raise ValueError("pacing mode and availability must be provided together")
         if self.pacing_mode is not None and not isinstance(self.pacing_mode, PacingMode):
             raise TypeError("pacing_mode must be a PacingMode")
-        if self.pacing_availability is not None and not isinstance(self.pacing_availability, PacingAvailability):
+        if self.pacing_availability is not None and not isinstance(
+            self.pacing_availability, PacingAvailability
+        ):
             raise TypeError("pacing_availability must be a PacingAvailability")
         if (self.pacing is not None) != (self.pacing_availability is PacingAvailability.READY):
             raise ValueError("a pacing projection is required exactly when available")
@@ -998,9 +999,7 @@ class SetSectionCountCommand(_ScheduleBoundTimerCommand):
             raise ValueError("section count is only configurable for ministry and living")
         require_int(self.count, field_name="count")
         if not MIN_SECTION_PART_COUNT <= self.count <= MAX_SECTION_PART_COUNT:
-            raise ValueError(
-                f"count must be between {MIN_SECTION_PART_COUNT} and {MAX_SECTION_PART_COUNT}"
-            )
+            raise ValueError(f"count must be between {MIN_SECTION_PART_COUNT} and {MAX_SECTION_PART_COUNT}")
 
     def to_dict(self) -> JsonObject:
         payload = super(SetSectionCountCommand, self).to_dict()
@@ -1055,9 +1054,11 @@ class CreateCustomScheduleCommand(_ScheduleBoundTimerCommand):
             raise ValueError("title must be normalized")
         if (self.first_part_title is None) != (self.first_part_seconds is None):
             raise ValueError("the first part requires a title and duration")
-        if self.first_part_title is not None:
-            if normalize_timer_title(self.first_part_title) != self.first_part_title:
-                raise ValueError("first part title must be normalized")
+        if (
+            self.first_part_title is not None
+            and normalize_timer_title(self.first_part_title) != self.first_part_title
+        ):
+            raise ValueError("first part title must be normalized")
         if self.first_part_seconds is not None:
             require_int(self.first_part_seconds, field_name="first part duration")
             if not MIN_CUSTOM_PART_SECONDS <= self.first_part_seconds <= MAX_PLANNED_PART_SECONDS:
@@ -1120,6 +1121,7 @@ def _validate_draft_entries(entries: object) -> None:
         identifier = raw.get("id", "")
         if identifier != "":
             require_identifier(identifier, field_name="id")
+
     for entry in entries:
         validate_entry(entry)
 
@@ -1220,9 +1222,21 @@ def _validate_custom_edit(command: EditCustomScheduleCommand) -> None:
     fields = _CUSTOM_EDIT_FIELDS.get(command.action)
     if fields is None:
         raise ValueError("unknown custom schedule action")
-    for key in ("part_id", "section_id", "before_id", "title", "icon", "color", "planned_seconds",
-                "start_time", "end_time", "adjustment_weight",
-                "untracked_seconds", "before_part_id", "estimated_seconds"):
+    for key in (
+        "part_id",
+        "section_id",
+        "before_id",
+        "title",
+        "icon",
+        "color",
+        "planned_seconds",
+        "start_time",
+        "end_time",
+        "adjustment_weight",
+        "untracked_seconds",
+        "before_part_id",
+        "estimated_seconds",
+    ):
         value = getattr(command, key)
         if key not in fields:
             if value is not None:
@@ -1233,7 +1247,10 @@ def _validate_custom_edit(command: EditCustomScheduleCommand) -> None:
                 continue
             if command.action == "set_pacing_transition" and key in ("before_part_id", "estimated_seconds"):
                 continue
-            if key in ("start_time", "end_time", "untracked_seconds") and command.action == "set_pacing_window":
+            if (
+                key in ("start_time", "end_time", "untracked_seconds")
+                and command.action == "set_pacing_window"
+            ):
                 continue
             if key in _EDIT_OPTIONAL_FIELDS and (
                 key != "section_id" or command.action in ("add_part", "move_part")
@@ -1417,7 +1434,7 @@ class SetPacingModeCommand(_ScheduleBoundTimerCommand):
         return result
 
 
-TimerRemoteCommand: TypeAlias = (
+type TimerRemoteCommand = (
     StartPartCommand
     | StopPartCommand
     | ResetPartCommand
@@ -1474,7 +1491,8 @@ class TimerCommandError:
         if self.available_seconds is not None or self.requested_seconds is not None:
             if (
                 self.code is not TimerCommandErrorCode.DURATION_BUDGET
-                or self.available_seconds is None or self.requested_seconds is None
+                or self.available_seconds is None
+                or self.requested_seconds is None
             ):
                 raise ValueError("duration budget errors require both durations")
             require_nonnegative_int(self.available_seconds, field_name="available_seconds")
@@ -1579,17 +1597,16 @@ def parse_timer_command(payload: Mapping[str, object]) -> TimerRemoteCommand:
         return SetPacingModeCommand(command_id, payload_int(payload, "scheduleRevision"), mode)
     if command_type in (TimerCommandType.RESET_ALL, TimerCommandType.SELECT_MEETING_SCHEDULE):
         reject_unknown_fields(payload, base)
-        cls = (
-            ResetAllCommand
-            if command_type is TimerCommandType.RESET_ALL
-            else SelectMeetingScheduleCommand
-        )
+        cls = ResetAllCommand if command_type is TimerCommandType.RESET_ALL else SelectMeetingScheduleCommand
         return cls(command_id, payload_int(payload, "scheduleRevision"))
     if command_type is TimerCommandType.EDIT_PART:
         reject_unknown_fields(payload, base | {"partId", "title", "plannedSeconds"})
         return EditPartCommand(
-            command_id, payload_int(payload, "scheduleRevision"), payload_string(payload, "partId"),
-            "title" in payload, payload_optional_string(payload, "title"),
+            command_id,
+            payload_int(payload, "scheduleRevision"),
+            payload_string(payload, "partId"),
+            "title" in payload,
+            payload_optional_string(payload, "title"),
             payload_int(payload, "plannedSeconds") if "plannedSeconds" in payload else None,
         )
     if command_type is TimerCommandType.RENAME_PART:
@@ -1610,7 +1627,9 @@ def parse_timer_command(payload: Mapping[str, object]) -> TimerRemoteCommand:
                 raise TypeError("firstPart must be an object")
             reject_unknown_fields(first_part, {"title", "plannedSeconds"})
         return CreateCustomScheduleCommand(
-            command_id, payload_int(payload, "scheduleRevision"), payload_string(payload, "title"),
+            command_id,
+            payload_int(payload, "scheduleRevision"),
+            payload_string(payload, "title"),
             payload_string(first_part, "title") if isinstance(first_part, Mapping) else None,
             payload_int(first_part, "plannedSeconds") if isinstance(first_part, Mapping) else None,
         )

@@ -6,9 +6,10 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
-from .binaries import Helper, find_helper
+from solin.core.hub.binaries import Helper, find_helper
+from solin.core.hub.processes import ProcessState, SupervisedProcess, free_tcp_port, http_ready
+
 from .galene_config import GaleneLayout, TurnServer
-from .processes import ProcessState, SupervisedProcess, free_tcp_port, http_ready
 
 log = logging.getLogger(__name__)
 
@@ -46,15 +47,23 @@ class GaleneServer:
         command = [
             binary,
             "-insecure",
-            "-http", f"127.0.0.1:{self.port}",
-            "-turn", "",
-            "-data", self.layout.data,
-            "-groups", self.layout.groups,
-            "-static", self.layout.static,
+            "-http",
+            f"127.0.0.1:{self.port}",
+            "-turn",
+            "",
+            "-data",
+            self.layout.data,
+            "-groups",
+            self.layout.groups,
+            "-static",
+            self.layout.static,
         ]
         self._process = SupervisedProcess(
-            "galene", command, cwd=self.layout.root,
-            ready=http_ready(f"http://127.0.0.1:{self.port}/"), ready_timeout=15.0,
+            "galene",
+            command,
+            cwd=self.layout.root,
+            ready=http_ready(f"http://127.0.0.1:{self.port}/"),
+            ready_timeout=15.0,
             on_state=self._on_state,
         )
         if not self._process.start(wait=True):

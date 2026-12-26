@@ -1,0 +1,26 @@
+import QtQuick.tooling 1.2
+
+// Tooling only. Runtime registration is provided by the compiled platform plugin.
+Module {
+    Component {
+        name: "solin::Surface"
+        accessSemantics: "reference"
+        prototype: "QQuickItem"
+        exports: ["Solin.Surface/GpuSurface 1.0"]
+        exportMetaObjectRevisions: [256]
+        Property { name: "epoch"; type: "int"; notify: "epochChanged" }
+        Property { name: "error"; type: "QString"; isReadonly: true; notify: "errorChanged" }
+        Property { name: "sourceSize"; type: "QSize"; notify: "sourceSizeChanged" }
+        Signal { name: "sourceSizeChanged" }
+        Signal { name: "epochChanged" }
+        Signal { name: "frameReady" }
+        Signal { name: "errorChanged" }
+        Signal {
+            name: "targetChanged"
+            Parameter { name: "endpoint"; type: "QString" }
+            Parameter { name: "pixelWidth"; type: "int" }
+            Parameter { name: "pixelHeight"; type: "int" }
+        }
+        Method { name: "retry" }
+    }
+}

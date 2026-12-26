@@ -1,15 +1,17 @@
+# pyright: strict
 """Resource transport and local filesystem failure contracts."""
 
 import hashlib
 import os
-from pathlib import Path
 import shutil
 import unicodedata
+from pathlib import Path
+from typing import Any
 
 import pytest
 
-from solin.core.ingest.sync import resources
-from solin.core.ingest.sync.discovery import (
+from solin.core.linked_sync import resources
+from solin.core.linked_sync.discovery import (
     ACKNOWLEDGED,
     DISCOVERED,
     OVERRIDE_PREFIX,
@@ -37,12 +39,12 @@ from solin.core.ingest.sync.discovery import (
         "",
     ],
 )
-def test_rejects_nonportable_resource_paths(tmp_path, name):
+def test_rejects_nonportable_resource_paths(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError):
         resources.portable_resource_key(name, tmp_path)
 
 
-def test_resource_keys_preserve_portable_paths_and_remote_urls(tmp_path):
+def test_resource_keys_preserve_portable_paths_and_remote_urls(tmp_path: Path) -> None:
     path = tmp_path / "Dé glória.jpg"
     path.write_bytes(b"image")
     assert resources.portable_resource_key(str(path), tmp_path) == path.name
@@ -53,14 +55,14 @@ def test_resource_keys_preserve_portable_paths_and_remote_urls(tmp_path):
     )
 
 
-def test_automatic_identity_agrees_on_case_unicode_and_separators():
+def test_automatic_identity_agrees_on_case_unicode_and_separators() -> None:
     nfc = "Media/Dé glória.jpg"
     nfd = unicodedata.normalize("NFD", nfc).upper().replace("/", "\\")
     assert resources.automatic_occurrence_id(nfc) == resources.automatic_occurrence_id(nfd)
     assert resources.automatic_occurrence_id(nfc) != resources.automatic_occurrence_id("other.jpg")
 
 
-def test_case_collisions_fail_explicitly(tmp_path):
+def test_case_collisions_fail_explicitly(tmp_path: Path) -> None:
     first = tmp_path / "Image.jpg"
     second = tmp_path / "image.jpg"
     first.write_bytes(b"one")
@@ -71,10 +73,12 @@ def test_case_collisions_fail_explicitly(tmp_path):
         resources.portable_resource_key("Image.jpg", tmp_path)
 
 
-def test_collision_policy_is_identical_on_case_insensitive_machines(tmp_path, monkeypatch):
+def test_collision_policy_is_identical_on_case_insensitive_machines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     original = Path.iterdir
 
-    def colliding_names(path):
+    def colliding_names(path: Path):
         if path == tmp_path:
             return iter([tmp_path / "Image.jpg", tmp_path / "image.jpg"])
         return original(path)
@@ -84,15 +88,17 @@ def test_collision_policy_is_identical_on_case_insensitive_machines(tmp_path, mo
         resources.portable_resource_key("Image.jpg", tmp_path)
 
 
-def test_name_validation_indexes_an_unchanged_directory_once(tmp_path, monkeypatch):
+def test_name_validation_indexes_an_unchanged_directory_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     for index in range(100):
         (tmp_path / f"image{index}.jpg").write_bytes(b"image")
     original = Path.iterdir
-    calls = []
+    calls: list[bool] = []
 
-    def counting_names(path):
+    def counting_names(path: Path):
         if path == tmp_path:
-            calls.append(path)
+            calls.append(True)
         return original(path)
 
     monkeypatch.setattr(Path, "iterdir", counting_names)
@@ -104,7 +110,7 @@ def test_name_validation_indexes_an_unchanged_directory_once(tmp_path, monkeypat
     assert len(calls) == 2
 
 
-def test_resource_symlink_cannot_escape_linked_folder(tmp_path):
+def test_resource_symlink_cannot_escape_linked_folder(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
     root = tmp_path / "root"
@@ -117,13 +123,15 @@ def test_resource_symlink_cannot_escape_linked_folder(tmp_path):
         resources.portable_resource_key("escape/image.jpg", root)
 
 
-def test_hash_is_portable_and_cached_but_return_value_is_not_mutable_cache(tmp_path, monkeypatch):
+def test_hash_is_portable_and_cached_but_return_value_is_not_mutable_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"image")
     digest = hashlib.file_digest
-    calls = []
+    calls: list[bool] = []
 
-    def track(*args):
+    def track(*args: Any):
         calls.append(True)
         return digest(*args)
 
@@ -135,7 +143,7 @@ def test_hash_is_portable_and_cached_but_return_value_is_not_mutable_cache(tmp_p
     assert len(calls) == (2 if os.name == "nt" else 1)
 
 
-def test_same_size_and_mtime_replacement_invalidates_hash(tmp_path):
+def test_same_size_and_mtime_replacement_invalidates_hash(tmp_path: Path) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"old")
     info = source.stat()
@@ -147,7 +155,7 @@ def test_same_size_and_mtime_replacement_invalidates_hash(tmp_path):
     assert resources.content_signature(source) != before
 
 
-def test_same_size_and_mtime_in_place_write_invalidates_hash(tmp_path):
+def test_same_size_and_mtime_in_place_write_invalidates_hash(tmp_path: Path) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"old")
     info = source.stat()
@@ -160,14 +168,14 @@ def test_same_size_and_mtime_in_place_write_invalidates_hash(tmp_path):
 @pytest.mark.parametrize("change_content", [False, True])
 @pytest.mark.parametrize("changes", [1, 2])
 def test_content_signature_recovers_from_a_transient_revision_change(
-    tmp_path, monkeypatch, change_content, changes,
-):
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change_content: bool, changes: int
+) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"original")
     digest = hashlib.file_digest
     remaining = changes
 
-    def change_during_hash(stream, *args):
+    def change_during_hash(stream: Any, *args: Any):
         nonlocal remaining
         result = digest(stream, *args)
         if remaining:
@@ -186,13 +194,15 @@ def test_content_signature_recovers_from_a_transient_revision_change(
 
 
 @pytest.mark.parametrize("failure_at", ["open", "revision", "read"])
-def test_content_signature_does_not_retry_unrelated_io_errors(tmp_path, monkeypatch, failure_at):
+def test_content_signature_does_not_retry_unrelated_io_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure_at: str
+) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"image")
     error = PermissionError("file access unavailable")
-    calls = []
+    calls: list[bool] = []
 
-    def fail(*_args, **_kwargs):
+    def fail(*_args: Any, **_kwargs: Any):
         calls.append(True)
         raise error
 
@@ -209,26 +219,28 @@ def test_content_signature_does_not_retry_unrelated_io_errors(tmp_path, monkeypa
 
 
 def test_content_signature_rejects_persistent_revision_changes_with_bounded_work(
-    tmp_path, monkeypatch,
-):
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"old")
-    revision = resources._revision
+    digest = hashlib.file_digest
     count = 0
 
-    def change_revision(fd):
+    def change_content(stream: Any, *args: Any):
         nonlocal count
         count += 1
-        assert count <= 6, "Signature verification did not stop retrying an unstable file"
-        result = revision(fd)
-        return (*result[:-1], result[-1] + count)
+        assert count <= 3
+        result = digest(stream, *args)
+        source.write_bytes(b"unstable" * count)
+        return result
 
-    monkeypatch.setattr(resources, "_revision", change_revision)
+    monkeypatch.setattr(hashlib, "file_digest", change_content)
     with pytest.raises(OSError, match="changed"):
         resources.content_signature(source)
+    assert count == 3
 
 
-def test_retired_file_recovers_after_archive_arrives_on_another_replica(tmp_path):
+def test_retired_file_recovers_after_archive_arrives_on_another_replica(tmp_path: Path) -> None:
     first = tmp_path / "first"
     second = tmp_path / "second"
     first.mkdir()
@@ -244,12 +256,14 @@ def test_retired_file_recovers_after_archive_arrives_on_another_replica(tmp_path
     assert not list(second.rglob("*.solin-stage"))
 
 
-def test_unlink_failure_preserves_original_and_recovery_copy(tmp_path, monkeypatch):
+def test_unlink_failure_preserves_original_and_recovery_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"image")
     unlink = Path.unlink
 
-    def locked(path, *args, **kwargs):
+    def locked(path: Path, *args: Any, **kwargs: Any):
         if path == source:
             raise PermissionError("locked")
         return unlink(path, *args, **kwargs)
@@ -264,11 +278,11 @@ def test_unlink_failure_preserves_original_and_recovery_copy(tmp_path, monkeypat
     assert resources.recover_file(tmp_path, source.name)
 
 
-def test_archive_publication_failure_keeps_original(tmp_path, monkeypatch):
+def test_archive_publication_failure_keeps_original(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"image")
 
-    def blocked(*_args):
+    def blocked(*_args: Any):
         raise PermissionError("cloud lock")
 
     monkeypatch.setattr(os, "replace", blocked)
@@ -278,7 +292,7 @@ def test_archive_publication_failure_keeps_original(tmp_path, monkeypatch):
     assert not list(tmp_path.rglob("*.solin-stage"))
 
 
-def test_recovery_keeps_new_visible_content(tmp_path):
+def test_recovery_keeps_new_visible_content(tmp_path: Path) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"old")
     resources.retire_file(tmp_path, source.name)
@@ -287,7 +301,7 @@ def test_recovery_keeps_new_visible_content(tmp_path):
     assert source.read_bytes() == b"new"
 
 
-def test_incompatible_archived_versions_require_resolution(tmp_path):
+def test_incompatible_archived_versions_require_resolution(tmp_path: Path) -> None:
     source = tmp_path / "image.jpg"
     for value in (b"old", b"new"):
         source.write_bytes(value)
@@ -297,7 +311,7 @@ def test_incompatible_archived_versions_require_resolution(tmp_path):
     assert not source.exists()
 
 
-def test_archive_metadata_before_content_keeps_resource_unavailable(tmp_path):
+def test_archive_metadata_before_content_keeps_resource_unavailable(tmp_path: Path) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"image")
     resources.retire_file(tmp_path, source.name)
@@ -307,7 +321,7 @@ def test_archive_metadata_before_content_keeps_resource_unavailable(tmp_path):
     assert not resources.recover_file(tmp_path, source.name)
 
 
-def test_corrupt_archive_does_not_publish_visible_resource(tmp_path):
+def test_corrupt_archive_does_not_publish_visible_resource(tmp_path: Path) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"image")
     resources.retire_file(tmp_path, source.name)
@@ -319,14 +333,16 @@ def test_corrupt_archive_does_not_publish_visible_resource(tmp_path):
     assert not source.exists()
 
 
-def test_recovery_does_not_overwrite_a_concurrent_visible_publication(tmp_path, monkeypatch):
+def test_recovery_does_not_overwrite_a_concurrent_visible_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"old")
     resources.retire_file(tmp_path, source.name)
     publish_name = "rename" if os.name == "nt" else "link"
     publish = getattr(os, publish_name)
 
-    def concurrent_publish(staging, destination):
+    def concurrent_publish(staging: Path, destination: Path):
         destination.write_bytes(b"concurrent")
         publish(staging, destination)
 
@@ -336,12 +352,14 @@ def test_recovery_does_not_overwrite_a_concurrent_visible_publication(tmp_path, 
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows rename has no-replace semantics")
-def test_windows_recovery_does_not_require_hardlink_support(tmp_path, monkeypatch):
+def test_windows_recovery_does_not_require_hardlink_support(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"recoverable")
     resources.retire_file(tmp_path, source.name)
 
-    def no_hardlinks(*_args, **_kwargs):
+    def no_hardlinks(*_args: Any, **_kwargs: Any):
         raise OSError("Filesystem does not support hard links")
 
     monkeypatch.setattr(os, "link", no_hardlinks)
@@ -350,13 +368,13 @@ def test_windows_recovery_does_not_require_hardlink_support(tmp_path, monkeypatc
     assert not list(tmp_path.rglob("*.solin-stage"))
 
 
-def test_missing_and_remote_resources_are_not_retired(tmp_path):
+def test_missing_and_remote_resources_are_not_retired(tmp_path: Path) -> None:
     assert not resources.retire_file(tmp_path, "missing.jpg")
     assert not resources.recover_file(tmp_path, "missing.jpg")
     assert not resources.retire_file(tmp_path, "https://example.org/image.jpg")
 
 
-def test_new_document_does_not_recover_previous_documents_file(tmp_path):
+def test_new_document_does_not_recover_previous_documents_file(tmp_path: Path) -> None:
     source = tmp_path / "image.jpg"
     source.write_bytes(b"previous document image")
     resources.retire_file(tmp_path, source.name, document_id="a" * 64)
@@ -364,7 +382,7 @@ def test_new_document_does_not_recover_previous_documents_file(tmp_path):
     assert resources.recover_file(tmp_path, source.name, document_id="a" * 64)
 
 
-def test_case_unicode_variants_absorb_fallback_without_changing_paths():
+def test_case_unicode_variants_absorb_fallback_without_changing_paths() -> None:
     explicit_path = "Media/Dé glória.jpg"
     fallback_path = unicodedata.normalize("NFD", explicit_path).upper()
     entities = {
@@ -376,7 +394,7 @@ def test_case_unicode_variants_absorb_fallback_without_changing_paths():
     assert visible["explicit"][RESOURCE] == explicit_path
 
 
-def test_case_variant_deletion_suppresses_late_claim_but_deliberate_readd_survives():
+def test_case_variant_deletion_suppresses_late_claim_but_deliberate_readd_survives() -> None:
     deletion_id, deletion = suppression_record("auto", "Image.jpg", automatic=True)
     base = {deletion_id: deletion, "old": {RESOURCE: "IMAGE.JPG"}}
     assert "old" not in reconcile_discoveries(base)
@@ -386,10 +404,11 @@ def test_case_variant_deletion_suppresses_late_claim_but_deliberate_readd_surviv
     assert "new" in reconcile_discoveries(result)
 
 
-def test_republished_occurrence_keeps_its_deletion_acknowledgement():
+def test_republished_occurrence_keeps_its_deletion_acknowledgement() -> None:
     deletion_id, deletion = suppression_record("old", "image.jpg")
     first = record_discovery_edits(
-        {deletion_id: deletion}, {"restored": {RESOURCE: "image.jpg"}},
+        {deletion_id: deletion},
+        {"restored": {RESOURCE: "image.jpg"}},
     )
     assert "restored" in reconcile_discoveries(first)
 
@@ -399,20 +418,22 @@ def test_republished_occurrence_keeps_its_deletion_acknowledgement():
     assert reconcile_discoveries(second)["restored"]["title"] == "Updated"
 
 
-def test_acknowledgement_is_not_inherited_when_occurrence_changes_resource():
+def test_acknowledgement_is_not_inherited_when_occurrence_changes_resource() -> None:
     deletion_id, deletion = suppression_record("old", "image.jpg")
     restored = record_discovery_edits(
-        {deletion_id: deletion}, {"media": {RESOURCE: "image.jpg"}},
+        {deletion_id: deletion},
+        {"media": {RESOURCE: "image.jpg"}},
     )
     moved = record_discovery_edits(
-        restored, {"media": {**restored["media"], RESOURCE: "another.jpg"}},
+        restored,
+        {"media": {**restored["media"], RESOURCE: "another.jpg"}},
     )
 
     assert ACKNOWLEDGED not in moved["media"]
     assert "media" in reconcile_discoveries(moved)
 
 
-def test_explicit_edits_update_absorbed_fallback_intentions():
+def test_explicit_edits_update_absorbed_fallback_intentions() -> None:
     base = {
         "fallback": {
             RESOURCE: "IMAGE.JPG",
@@ -434,14 +455,14 @@ def test_explicit_edits_update_absorbed_fallback_intentions():
     assert reconcile_discoveries(recorded)["explicit"]["caption"] == "new"
 
 
-def test_http_resource_identity_preserves_case():
+def test_http_resource_identity_preserves_case() -> None:
     assert resources.resource_identity_key(
         "https://example.org/Image.jpg"
     ) != resources.resource_identity_key("https://example.org/image.jpg")
 
 
-def test_content_scoped_deletion_preserves_different_discovery_and_late_placement():
-    from solin.core.ingest.sync.discovery import CONTENT, ResourceSuppressions
+def test_content_scoped_deletion_preserves_different_discovery_and_late_placement() -> None:
+    from solin.core.linked_sync.discovery import CONTENT, ResourceSuppressions
 
     old = {"size": 5, "sha256": "a" * 64}
     new = {"size": 5, "sha256": "b" * 64}
@@ -460,15 +481,17 @@ def test_content_scoped_deletion_preserves_different_discovery_and_late_placemen
     assert set(reconcile_discoveries(entities)) == {deletion_id, "organized-new"}
 
 
-def test_multiple_deleted_versions_and_unknown_signature_remain_blocked():
-    from solin.core.ingest.sync.discovery import ResourceSuppressions
+def test_multiple_deleted_versions_and_unknown_signature_remain_blocked() -> None:
+    from solin.core.linked_sync.discovery import ResourceSuppressions
 
     first = {"size": 5, "sha256": "a" * 64}
     second = {"size": 5, "sha256": "b" * 64}
-    entities = dict([
-        suppression_record("same-id", "photo.jpg", content=first),
-        suppression_record("same-id", "photo.jpg", content=second),
-    ])
+    entities = dict(
+        [
+            suppression_record("same-id", "photo.jpg", content=first),
+            suppression_record("same-id", "photo.jpg", content=second),
+        ]
+    )
     assert len(entities) == 2
     blocked = ResourceSuppressions(entities)
     assert blocked.blocks("photo.jpg", first)
@@ -479,34 +502,45 @@ def test_multiple_deleted_versions_and_unknown_signature_remain_blocked():
     assert ResourceSuppressions(entities).blocks("photo.jpg", {"size": 0, "sha256": "c" * 64})
 
 
-def test_conditional_retirement_does_not_archive_replacement(tmp_path):
+def test_conditional_retirement_does_not_archive_replacement(tmp_path: Path) -> None:
     source = tmp_path / "photo.jpg"
     source.write_bytes(b"original")
     original = resources.content_identity(resources.content_signature(source))
+    assert original is not None
     source.write_bytes(b"replaced")
     assert not resources.retire_file(tmp_path, source.name, expected_contents={original})
     assert source.read_bytes() == b"replaced"
     assert not (tmp_path / ".solin_sync").exists()
 
 
-def test_automatic_content_identity_is_portable_and_distinguishes_versions():
+def test_automatic_content_identity_is_portable_and_distinguishes_versions() -> None:
     content = {"size": 5, "sha256": "a" * 64}
     new = {"size": 5, "sha256": "b" * 64}
-    assert resources.automatic_occurrence_id("Image.jpg", content=content) == resources.automatic_occurrence_id(
-        "IMAGE.JPG", content=content,
+    assert resources.automatic_occurrence_id(
+        "Image.jpg", content=content
+    ) == resources.automatic_occurrence_id(
+        "IMAGE.JPG",
+        content=content,
     )
-    assert resources.automatic_occurrence_id("image.jpg", content=content) != resources.automatic_occurrence_id(
-        "image.jpg", content=new,
+    assert resources.automatic_occurrence_id(
+        "image.jpg", content=content
+    ) != resources.automatic_occurrence_id(
+        "image.jpg",
+        content=new,
     )
 
 
 @pytest.mark.parametrize("moment", ["flush", "capture", "after-capture"])
-def test_conditional_retirement_preserves_concurrent_replacement(tmp_path, monkeypatch, moment):
+def test_conditional_retirement_preserves_concurrent_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, moment: str
+) -> None:
     source = tmp_path / "photo.jpg"
     source.write_bytes(b"original")
     original = resources.content_identity(resources.content_signature(source))
+    assert original is not None
     rename = Path.rename
-    flush = resources._sync_directory
+    from solin.core.atomic import sync_directory as flush
+
     replaced = False
 
     def replace():
@@ -517,7 +551,7 @@ def test_conditional_retirement_preserves_concurrent_replacement(tmp_path, monke
             replacement.replace(source)
             replaced = True
 
-    def capture(path, target):
+    def capture(path: Path, target: Path):
         if path == source and moment == "capture":
             replace()
         result = rename(path, target)
@@ -525,7 +559,7 @@ def test_conditional_retirement_preserves_concurrent_replacement(tmp_path, monke
             replace()
         return result
 
-    def sync(directory):
+    def sync(directory: Path):
         if moment == "flush":
             replace()
         flush(directory)
@@ -542,13 +576,16 @@ def test_conditional_retirement_preserves_concurrent_replacement(tmp_path, monke
 
 
 @pytest.mark.parametrize("recover", [False, True])
-def test_interrupted_capture_preserves_replacement_on_retry(tmp_path, monkeypatch, recover):
+def test_interrupted_capture_preserves_replacement_on_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recover: bool
+) -> None:
     source = tmp_path / "photo.jpg"
     source.write_bytes(b"original")
     original = resources.content_identity(resources.content_signature(source))
+    assert original is not None
     rename = Path.rename
 
-    def interrupt(path, target):
+    def interrupt(path: Path, target: Path):
         if path == source:
             replacement = tmp_path / "replacement"
             replacement.write_bytes(b"replaced")
@@ -571,9 +608,10 @@ def test_interrupted_capture_preserves_replacement_on_retry(tmp_path, monkeypatc
     assert not list(tmp_path.rglob("*.solin-stage"))
 
 
-def test_replacement_edit_is_not_routed_to_deleted_fallback():
+def test_replacement_edit_is_not_routed_to_deleted_fallback() -> None:
     from copy import deepcopy
-    from solin.core.ingest.sync.discovery import CONTENT
+
+    from solin.core.linked_sync.discovery import CONTENT
 
     old = {"size": 5, "sha256": "a" * 64}
     new = {"size": 5, "sha256": "b" * 64}
@@ -589,17 +627,21 @@ def test_replacement_edit_is_not_routed_to_deleted_fallback():
     assert result["explicit"]["title"] == "User edit"
 
 
-def test_suppressed_legacy_fallback_does_not_override_replacement():
+def test_suppressed_legacy_fallback_does_not_override_replacement() -> None:
     from copy import deepcopy
-    from solin.core.ingest.sync.discovery import CONTENT
+
+    from solin.core.linked_sync.discovery import CONTENT
 
     old = {"size": 5, "sha256": "a" * 64}
     new = {"size": 5, "sha256": "b" * 64}
     deletion_id, deletion = suppression_record("fallback", "photo.jpg", automatic=True, content=old)
     base = {
         deletion_id: deletion,
-        "fallback": {RESOURCE: "photo.jpg", DISCOVERED: True,
-            OVERRIDE_PREFIX + "title": {"present": True, "value": "Old override"}},
+        "fallback": {
+            RESOURCE: "photo.jpg",
+            DISCOVERED: True,
+            OVERRIDE_PREFIX + "title": {"present": True, "value": "Old override"},
+        },
         "explicit": {RESOURCE: "photo.jpg", CONTENT: new, "title": "Replacement"},
     }
     projected = reconcile_discoveries(base)

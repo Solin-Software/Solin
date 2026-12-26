@@ -23,7 +23,7 @@ El **control remoto de contenido multimedia** ahora permite cambiar de escena e 
   - Al reiniciar o restablecer una parte completada, confirma la acción antes de cambiar el tiempo registrado.
 - En **Zoom para Windows**, cuando Solin identifica un tramo final sin sonido en un video local, **Silenciar el micrófono durante la reproducción** espera hasta ese momento para reactivar el micrófono. Así se evita que el micrófono se active y se silencie durante los silencios a mitad del video.
 - Si un video no aparece en **Explorar JW.org**, pulsa el icono verde de confirmación para volver a buscar en todas las categorías.
-- La **[guía de usuario](https://solinav.vercel.app/guide/)** ahora explica cómo configurar cámaras, crear escenas y usar los atajos durante la reunión.
+- La **[guía de usuario](https://solin.run/guide/)** ahora explica cómo configurar cámaras, crear escenas y usar los atajos durante la reunión.
 
 ### Corregido
 

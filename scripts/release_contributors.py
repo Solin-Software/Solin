@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
 import html
 import json
-from pathlib import Path
 import re
 import subprocess
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from solin.core.releases.version import ReleaseVersion
@@ -82,9 +82,7 @@ def _release_rules() -> tuple[dict[str, str], frozenset[str]]:
 
 
 class GitHubAPI(Protocol):
-    def __call__(
-        self, endpoint: str, *, method: str = "GET", payload: dict | None = None
-    ) -> object: ...
+    def __call__(self, endpoint: str, *, method: str = "GET", payload: dict | None = None) -> object: ...
 
 
 @dataclass(frozen=True)
@@ -126,9 +124,7 @@ class Change:
             text += ", by " + " and ".join(f"@{login}" for login in self.logins)
         text += "."
         issues = tuple(
-            issue
-            for issue in self.issues
-            if not mentioned.keys() & _references(issue.url, repository).keys()
+            issue for issue in self.issues if not mentioned.keys() & _references(issue.url, repository).keys()
         )
         if issues:
             text += " Related " + ("issue: " if len(issues) == 1 else "issues: ")
@@ -162,7 +158,8 @@ class Credits:
                 if labels & excluded:
                     continue
                 heading = next(
-                    (heading for label, heading in groups.items() if label in labels), "Other changes"
+                    (heading for label, heading in groups.items() if label in labels),
+                    "Other changes",
                 )
                 sections[heading].append(change.markdown())
             if any(sections.values()):
@@ -268,9 +265,7 @@ def _connection_nodes(connection: object, fetch_page: Callable[[str], object]) -
         connection = fetch_page(cursor)
 
 
-def _nodes(
-    api: GitHubAPI, repository: str, sha: str, field: str, connection: object
-) -> Iterator[dict]:
+def _nodes(api: GitHubAPI, repository: str, sha: str, field: str, connection: object) -> Iterator[dict]:
     def fetch_page(cursor: str) -> object:
         fields = (
             f'commit: object(expression: "{sha}") {{ ... on Commit {{ oid '
@@ -301,11 +296,7 @@ def _human_login(account: object) -> str | None:
 
 def _repository_name(value: object) -> str:
     name = value.get("nameWithOwner") if isinstance(value, dict) else None
-    if (
-        not isinstance(name, str)
-        or not _REPOSITORY.fullmatch(name)
-        or name.split("/", 1)[1] in {".", ".."}
-    ):
+    if not isinstance(name, str) or not _REPOSITORY.fullmatch(name) or name.split("/", 1)[1] in {".", ".."}:
         raise ValueError("Invalid GitHub reference repository")
     return name
 
@@ -389,8 +380,7 @@ def _pull_details(
             if field is None or field == name
         )
         fields = (
-            f"pullRequest(number: {pull.number}) {{ number body merged mergeCommit {{ oid }} "
-            f"{connections} }}"
+            f"pullRequest(number: {pull.number}) {{ number body merged mergeCommit {{ oid }} {connections} }}"
         )
         node = _repository_data(api, repository, fields).get("pullRequest")
         merge = node.get("mergeCommit") if isinstance(node, dict) else None
@@ -411,9 +401,7 @@ def _pull_details(
     initial = fetch_page()
 
     def nodes(field: str) -> Iterator[dict]:
-        return _connection_nodes(
-            initial.get(field), lambda cursor: fetch_page(field, cursor).get(field)
-        )
+        return _connection_nodes(initial.get(field), lambda cursor: fetch_page(field, cursor).get(field))
 
     result: dict[tuple[str, int], RelatedIssue] = {}
     for issue in nodes("closingIssuesReferences"):
@@ -422,9 +410,7 @@ def _pull_details(
         key = (issue_repo.lower(), number)
         if key in result:
             continue
-        reference = (
-            f"#{number}" if issue_repo.lower() == repository.lower() else f"{issue_repo}#{number}"
-        )
+        reference = f"#{number}" if issue_repo.lower() == repository.lower() else f"{issue_repo}#{number}"
         result[key] = RelatedIssue(reference, f"https://github.com/{issue_repo}/issues/{number}")
     labels: set[str] = set()
     for label in nodes("labels"):
@@ -438,11 +424,7 @@ def _pull_details(
         issue = _referenced_issue(api, issue_repo, key[1])
         if issue is not None:
             canonical_key = next(iter(_references(issue.url, repository)))
-            reference = (
-                f"#{canonical_key[1]}"
-                if canonical_key[0] == repository.lower()
-                else issue.reference
-            )
+            reference = f"#{canonical_key[1]}" if canonical_key[0] == repository.lower() else issue.reference
             result.setdefault(canonical_key, RelatedIssue(reference, issue.url))
     return tuple(result[key] for key in sorted(result)), tuple(sorted(labels))
 
@@ -458,9 +440,7 @@ def collect_credits(interval: ContributionRange, repository: str, api: GitHubAPI
         batch = interval.commits[offset : offset + 20]
         fields = " ".join(
             f'c{index}: object(expression: "{sha}") {{ ... on Commit {{ oid messageHeadline '
-            + " ".join(
-                f"{field}(first: 100) {{ {nodes} {_PAGE} }}" for field, nodes in _FIELDS.items()
-            )
+            + " ".join(f"{field}(first: 100) {{ {nodes} {_PAGE} }}" for field, nodes in _FIELDS.items())
             + " } }"
             for index, sha in enumerate(batch)
         )
@@ -495,8 +475,7 @@ def collect_credits(interval: ContributionRange, repository: str, api: GitHubAPI
                     raise ValueError("Invalid GitHub pull request attribution")
                 merge_sha = merge.get("oid") if isinstance(merge, dict) else None
                 if (
-                    merge is not None
-                    and (not isinstance(merge_sha, str) or not _SHA.fullmatch(merge_sha))
+                    merge is not None and (not isinstance(merge_sha, str) or not _SHA.fullmatch(merge_sha))
                 ) or (pull["merged"] and merge_sha is None):
                     raise ValueError("Invalid GitHub pull request merge identity")
                 # A PR merely associated with a commit may be open or merged elsewhere.

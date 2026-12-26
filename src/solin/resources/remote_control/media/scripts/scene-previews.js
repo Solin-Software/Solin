@@ -1,5 +1,6 @@
 const HEADER_OFFSET = 4;
 const VISIBLE_THRESHOLD = Number.EPSILON;
+const SMALL_CARD_WIDTH = 120;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 function clearPreview(canvas) {
@@ -28,6 +29,7 @@ function readBatch(data, batchSize) {
   }
   if (typeof header?.contextId !== "string" || !Number.isSafeInteger(header.subscriptionId) ||
       header.subscriptionId < 1 || !Number.isSafeInteger(header.sequence) || header.sequence < 1 ||
+      (header.mimeType !== undefined && header.mimeType !== "image/webp") ||
       !Array.isArray(header.frames) ||
       header.frames.length > batchSize) return null;
 
@@ -53,6 +55,7 @@ export class ScenePreviews {
   #targets = new Map();
   #visible = new Set();
   #observer = null;
+  #resize = null;
   #socket = null;
   #subscription = null;
   #nextSubscriptionId = 0;
@@ -86,6 +89,7 @@ export class ScenePreviews {
     for (const [id, canvas] of this.#targets) {
       if (targets.get(id) === canvas) continue;
       this.#observer?.unobserve(canvas);
+      this.#resize?.unobserve(canvas);
       this.#visible.delete(canvas);
     }
     for (const [id, canvas] of targets) {
@@ -108,11 +112,19 @@ export class ScenePreviews {
     if (this.#observer || typeof IntersectionObserver !== "function" ||
         typeof createImageBitmap !== "function") return;
 
+    if (typeof ResizeObserver === "function") {
+      this.#resize = new ResizeObserver(() => this.#syncSubscription());
+    }
     const observer = new IntersectionObserver((entries) => {
       if (this.#observer !== observer) return;
       for (const { target, isIntersecting, intersectionRatio } of entries) {
-        if (target.isConnected && isIntersecting && intersectionRatio >= VISIBLE_THRESHOLD) this.#visible.add(target);
-        else this.#visible.delete(target);
+        if (target.isConnected && isIntersecting && intersectionRatio >= VISIBLE_THRESHOLD) {
+          this.#visible.add(target);
+          this.#resize?.observe(target);
+        } else {
+          this.#visible.delete(target);
+          this.#resize?.unobserve(target);
+        }
       }
       this.#syncSubscription();
     }, { root: this.#root, threshold: VISIBLE_THRESHOLD });
@@ -123,6 +135,8 @@ export class ScenePreviews {
   #stopObserving() {
     this.#observer?.disconnect();
     this.#observer = null;
+    this.#resize?.disconnect();
+    this.#resize = null;
     this.#visible.clear();
     this.#close();
   }
@@ -148,11 +162,16 @@ export class ScenePreviews {
     }
     if (this.#socket.readyState !== WebSocket.OPEN) return;
 
+    // All previews use the same grid track or mobile thumbnail width, independent of bitmap resolution.
+    const cardWidth = Math.ceil(this.#targets.get(sceneIds[0]).getBoundingClientRect().width);
+    if (cardWidth <= 0) return;
     const selected = this.#subscription?.sceneIds;
-    if (selected?.size === sceneIds.length && sceneIds.every((id) => selected.has(id))) return;
+    if (selected?.size === sceneIds.length && sceneIds.every((id) => selected.has(id)) &&
+        (cardWidth <= SMALL_CARD_WIDTH) === (this.#subscription.cardWidth <= SMALL_CARD_WIDTH)) return;
     const subscription = {
       contextId: this.#contextId,
       subscriptionId: ++this.#nextSubscriptionId,
+      cardWidth,
       sceneIds: new Set(sceneIds),
     };
     for (const id of selected ?? []) {
@@ -211,7 +230,9 @@ export class ScenePreviews {
     if (subscription?.subscriptionId === batch.subscriptionId && subscription.contextId === batch.contextId) {
       const updates = [];
       for (const [id, bytes] of batch.frames) {
-        if (subscription.sceneIds.has(id)) updates.push(this.#replacePreview(socket, subscription, id, bytes));
+        if (subscription.sceneIds.has(id)) {
+          updates.push(this.#replacePreview(socket, subscription, id, bytes, batch.mimeType));
+        }
       }
       await Promise.all(updates);
     }
@@ -227,7 +248,7 @@ export class ScenePreviews {
       this.#targets.get(id) === canvas && this.#visible.has(canvas);
   }
 
-  async #replacePreview(socket, subscription, id, bytes) {
+  async #replacePreview(socket, subscription, id, bytes, mimeType = "image/jpeg") {
     const canvas = this.#targets.get(id);
     if (!this.#canDraw(socket, subscription, id, canvas)) return;
     if (bytes.byteLength === 0) {
@@ -236,7 +257,7 @@ export class ScenePreviews {
     }
     let bitmap;
     try {
-      bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+      bitmap = await createImageBitmap(new Blob([bytes], { type: mimeType }));
       if (!this.#canDraw(socket, subscription, id, canvas)) return;
       if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
       if (canvas.height !== bitmap.height) canvas.height = bitmap.height;

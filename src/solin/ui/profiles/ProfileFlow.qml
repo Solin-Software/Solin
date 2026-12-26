@@ -1,0 +1,300 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import "../design"
+
+Item {
+    id: flow
+    required property var controller
+    required property var delivery
+    required property var workspace
+    signal exitRequested()
+    signal leaveRequested(bool forCreation)
+    property bool forCreation: false
+    property var target: null
+    property string operation: ""
+    property list<string> reasons
+    property string version
+    readonly property bool endingSession: operation === "close" || operation === "install"
+        || controller.endsSession(operation, target?.key ?? "")
+    function reportError(reason: string, startup: bool) {
+        failure.reason = reason
+        failure.startup = startup
+        failure.open()
+    }
+
+    function choose(profile: var) {
+        if (profile.key === controller.activeId) return
+        target = profile
+        request("open")
+    }
+
+    function leave(create: bool) {
+        flyout.close()
+        forCreation = create
+        request("leave")
+    }
+
+    function edit(profile: var) {
+        target = profile
+        manager.close()
+        form.reset(profile)
+        editor.open()
+    }
+
+    function manage() {
+        manager.open()
+    }
+
+    function request(action: string) {
+        if (prepare(action)) commit()
+    }
+
+    function prepare(action: string): bool {
+        if (confirm.visible || controller.busy) return false
+        operation = action
+        version = action === "install" ? delivery.updates.availableVersion : ""
+        reasons = endingSession && workspace ? controller.session.interruptionReasons() : []
+        if (action === "remove" || action === "install" || reasons.length) {
+            confirm.open()
+            return false
+        }
+        return true
+    }
+
+    function commit() {
+        switch (operation) {
+        case "close": exitRequested(); break
+        case "install": delivery.confirmInstall(version, reasons); break
+        case "open": controller.activate(target.key); break
+        case "leave": leaveRequested(forCreation); break
+        case "rename": controller.rename(target.key, form.name); break
+        case "remove": controller.remove(target.key); break
+        }
+    }
+
+    function showPicker(button: Item) {
+        flyout.parent = button
+        flyout.open()
+    }
+
+    Connections {
+        target: flow.controller
+        function onSucceeded(action: string) {
+            editor.close()
+            if (action === "rename" || (action === "remove" && flow.controller.catalog.length
+                && flow.controller.activeId === manager.activeAtOpen)) manager.open()
+        }
+    }
+
+    AppFlyout {
+        id: flyout
+        background: Rectangle {
+            color: Theme.surface
+            radius: Theme.radius
+            border.color: Theme.line
+        }
+        width: 332
+        padding: 14
+        topPadding: 8
+        bottomPadding: 8
+        margins: 8
+        x: parent ? parent.width + 6 : 0
+        y: parent ? parent.height - height : 0
+        onAboutToShow: choices.focusList((parent as AbstractButton)?.visualFocus ? Qt.TabFocusReason : Qt.PopupFocusReason)
+        onActiveFocusChanged: if (opened && !activeFocus) close()
+        onClosed: {
+            if (parent && !flow.controller.busy && !editor.visible && !manager.visible && !confirm.visible)
+                parent.forceActiveFocus(Qt.PopupFocusReason)
+        }
+        contentItem: ProfilePicker {
+            id: choices
+            availableHeight: Math.min(488, flow.height - 48)
+            controller: flow.controller
+            compact: true
+            onChosen: profile => {
+                flyout.close()
+                flow.choose(profile)
+            }
+            onCreateRequested: flow.leave(true)
+            onLeaveRequested: flow.leave(false)
+            onManageRequested: {
+                flyout.close()
+                flow.manage()
+            }
+        }
+    }
+
+    component Panel: AppDialog {
+        width: Math.min(480, parent.width - 2 * Theme.gutter)
+        enabled: !flow.controller.busy
+        closePolicy: flow.controller.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
+    }
+
+    Panel {
+        id: manager
+        property string activeAtOpen
+        title: qsTr("Manage profiles")
+        onAboutToShow: activeAtOpen = flow.controller.activeId
+        onOpened: members.forceActiveFocus(Qt.TabFocusReason)
+        footer: DialogButtonBox {
+            EditDialog.ActionButton {
+                text: qsTr("Close")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+        contentItem: ProfileList {
+            id: members
+            managing: true
+            model: flow.controller.catalog
+            activeId: flow.controller.activeId
+            implicitHeight: heightFor(flow.height - 180)
+            onChosen: profile => flow.edit(profile)
+        }
+    }
+
+    Panel {
+        id: editor
+        title: qsTr("Edit profile")
+        onOpened: form.focusName()
+        onRejected: manager.open()
+        contentItem: ProfileNameField {
+            id: form
+            controller: flow.controller
+            onSubmitted: flow.request("rename")
+        }
+        footer: DialogButtonBox {
+            EditDialog.ActionButton {
+                text: qsTr("Delete profile")
+                enabled: !flow.controller.busy
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: flow.request("remove")
+            }
+            EditDialog.ActionButton {
+                text: qsTr("Save")
+                highlighted: enabled
+                enabled: form.canSubmit
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: form.submitted()
+            }
+            EditDialog.ActionButton {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+    }
+
+    Panel {
+        id: confirm
+        objectName: "sessionConfirmation"
+        readonly property bool exiting: flow.operation === "close"
+        readonly property bool installing: flow.operation === "install"
+        readonly property bool valid: !installing || (flow.delivery.packageReady
+            && flow.delivery.updates.availableVersion === flow.version && flow.delivery.updates.action === "install")
+        onValidChanged: if (!valid && visible) reject()
+        readonly property bool deleting: flow.operation === "remove"
+        readonly property bool leaving: flow.operation === "leave"
+        readonly property bool startingSetup: leaving && flow.forCreation
+        title: exiting ? qsTr("Close Solin?") : installing ? qsTr("Install Solin %1?").arg(flow.version)
+               : deleting ? qsTr("Delete profile?") : startingSetup ? qsTr("Leave to create a new profile?")
+               : leaving ? qsTr("Leave profile?") : qsTr("Switch profiles?")
+        onAboutToShow: cancel.forceActiveFocus(Qt.TabFocusReason)
+        onOpened: cancel.forceActiveFocus(Qt.TabFocusReason)
+        contentItem: DialogMessage {
+            text: {
+                const messages = []
+                if (confirm.installing) {
+                    if (flow.delivery.updates.isDowngrade)
+                        messages.push(qsTr("You’re switching to an older stable version."))
+                    messages.push(qsTr("Solin will close to install the update."))
+                } else if (confirm.deleting) {
+                    messages.push(qsTr("“%1” and all its settings will be permanently deleted.").arg(flow.target?.name ?? ""))
+                } else if (!confirm.exiting) {
+                    messages.push(confirm.startingSetup ? qsTr("If you cancel setup, you’ll return to profile selection.")
+                        : confirm.leaving ? qsTr("Return to the profile picker?")
+                        : qsTr("Switch to “%1”?").arg(flow.target?.name ?? ""))
+                }
+                if (flow.workspace && flow.reasons.length)
+                    messages.push(flow.reasons.map(reason => flow.workspace.impactMessage(reason)).join("\n"))
+                return messages.join("\n\n")
+            }
+            visible: !!text
+        }
+        footer: DialogButtonBox {
+            EditDialog.ActionButton {
+                text: confirm.exiting ? qsTr("Close") : confirm.installing ? qsTr("Install")
+                    : confirm.deleting ? qsTr("Delete") : confirm.leaving ? qsTr("Leave") : qsTr("Switch")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            EditDialog.ActionButton {
+                id: cancel
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+        property bool reviewAgain: false
+        onAccepted: {
+            if (!valid) return
+            if (flow.endingSession && flow.workspace
+                    && flow.controller.session.interruptionReasons().some(reason => !flow.reasons.includes(reason))) {
+                reviewAgain = true
+                return
+            }
+            flow.commit()
+        }
+        onClosed: {
+            if (reviewAgain) {
+                reviewAgain = false
+                flow.request(flow.operation)
+            }
+        }
+    }
+
+    Panel {
+        id: failure
+        property string reason
+        property bool startup
+        readonly property bool closingApp: reason === "close"
+        title: qsTr("Profile unavailable")
+        contentItem: DialogMessage {
+            text: failure.reason === "duplicate" ? qsTr("This profile name is already in use.")
+                : failure.reason === "import" ? qsTr("Could not import profiles. You can try again or continue without importing.")
+                : failure.reason === "save" || failure.closingApp ? qsTr("Changes could not be saved. Check local storage and try again.")
+                : qsTr("The profile operation failed. Check local storage and try again.")
+        }
+        closePolicy: startup ? Popup.NoAutoClose : Popup.CloseOnEscape
+        footer: DialogButtonBox {
+            EditDialog.ActionButton {
+                objectName: "skipProfileImport"
+                visible: failure.reason === "import"
+                text: qsTr("Skip for now")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    failure.close()
+                    flow.controller.skipImport()
+                }
+            }
+            EditDialog.ActionButton {
+                visible: failure.closingApp
+                text: qsTr("Exit without saving")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: flow.controller.discardAndClose()
+            }
+            EditDialog.ActionButton {
+                visible: failure.startup || failure.closingApp || failure.reason === "save"
+                text: qsTr("Retry")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            EditDialog.ActionButton {
+                text: failure.closingApp ? qsTr("Cancel") : qsTr("Close")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+        onAccepted: {
+            if (closingApp) flow.exitRequested()
+            else if (reason === "save") flow.controller.retrySave()
+            else flow.controller.start()
+        }
+        onRejected: if (startup) flow.exitRequested()
+    }
+}

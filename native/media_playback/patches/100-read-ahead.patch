@@ -1,0 +1,666 @@
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -196,8 +196,9 @@ bool mp_decode_init(mp_media_t *m, enum AVMediaType type, bool hw)
+ 		return false;
+ 	}
+ 
++	d->frame = av_frame_alloc();
+ 	d->sw_frame = av_frame_alloc();
+-	if (!d->sw_frame) {
++	if (!d->frame || !d->sw_frame) {
+ 		blog(LOG_WARNING, "MP: Failed to allocate %s frame", av_get_media_type_string(type));
+ 		return false;
+ 	}
+@@ -234,12 +235,34 @@ void mp_decode_clear_packets(struct mp_decode *d)
+ 		deque_pop_front(&d->packets, &pkt, sizeof(pkt));
+ 		mp_media_free_packet(d->m, pkt);
+ 	}
++	d->packet_bytes = 0;
++}
++
++static void clear_decoded_frames(struct mp_decode *d)
++{
++	pthread_mutex_lock(&d->m->read_ahead.mutex);
++	while (d->decoded.size) {
++		struct mp_frame next;
++		deque_pop_front(&d->decoded, &next, sizeof(next));
++		av_frame_free(&next.frame);
++	}
++	d->queued_ns = 0;
++	d->queued_bytes = 0;
++	d->drained = false;
++	pthread_mutex_unlock(&d->m->read_ahead.mutex);
+ }
+ 
+ void mp_decode_free(struct mp_decode *d)
+ {
++	/* A track that never opened owns nothing. */
++	if (!d->m)
++		return;
++
+ 	mp_decode_clear_packets(d);
+ 	deque_free(&d->packets);
++	clear_decoded_frames(d);
++	deque_free(&d->decoded);
++	av_frame_free(&d->frame);
+ 
+ 	av_packet_free(&d->pkt);
+ 	av_packet_free(&d->orig_pkt);
+@@ -266,26 +289,74 @@ void mp_decode_free(struct mp_decode *d)
+ 
+ void mp_decode_push_packet(struct mp_decode *decode, AVPacket *packet)
+ {
++	pthread_mutex_lock(&decode->m->read_ahead.mutex);
+ 	deque_push_back(&decode->packets, &packet, sizeof(packet));
++	decode->packet_bytes += packet->size;
++	pthread_mutex_unlock(&decode->m->read_ahead.mutex);
++}
++
++static inline int64_t packet_time(const AVPacket *packet)
++{
++	return packet->dts != AV_NOPTS_VALUE ? packet->dts : packet->pts;
++}
++
++int64_t mp_decode_packets_ns(const struct mp_decode *d)
++{
++	const size_t count = d->packets.size / sizeof(AVPacket *);
++	if (!count)
++		return 0;
++
++	/* Timestamps include the gaps that packet durations leave out. */
++	const AVPacket *first = *(AVPacket **)deque_data((struct deque *)&d->packets, 0);
++	const AVPacket *last = *(AVPacket **)deque_data((struct deque *)&d->packets, (count - 1) * sizeof(AVPacket *));
++	int64_t start = packet_time(first), end = packet_time(last);
++	int64_t span = start != AV_NOPTS_VALUE && end != AV_NOPTS_VALUE ? av_sat_sub64(end, start)
++									 : last->duration * (int64_t)count;
++	return av_rescale_q(span, d->stream->time_base, (AVRational){1, 1000000000});
+ }
+ 
+-static inline int64_t get_estimated_duration(struct mp_decode *d, int64_t last_pts)
++/* Takes the next packet, or the flush request that follows the last one. */
++static bool next_packet(struct mp_decode *d)
++{
++	AVPacket *packet = NULL;
++
++	pthread_mutex_lock(&d->m->read_ahead.mutex);
++	bool eof = d->m->eof;
++	if (d->packets.size) {
++		deque_pop_front(&d->packets, &packet, sizeof(packet));
++		d->packet_bytes -= packet->size;
++	}
++	pthread_mutex_unlock(&d->m->read_ahead.mutex);
++
++	if (packet) {
++		mp_media_free_packet(d->m, d->orig_pkt);
++		d->orig_pkt = packet;
++		av_packet_ref(d->pkt, d->orig_pkt);
++		d->packet_pending = true;
++	} else if (eof) {
++		d->pkt->data = NULL;
++		d->pkt->size = 0;
++	}
++	return packet || eof;
++}
++
++static inline int64_t get_estimated_duration(struct mp_decode *d, int64_t pts, int64_t last_pts)
+ {
+ 	if (d->audio) {
+ 		return av_rescale_q(d->in_frame->nb_samples, (AVRational){1, d->in_frame->sample_rate},
+ 				    (AVRational){1, 1000000000});
+ 	} else {
+ 		if (last_pts)
+-			return d->frame_pts - last_pts;
++			return pts - last_pts;
+ 
+-		if (d->last_duration)
+-			return d->last_duration;
++		if (d->decoded_duration)
++			return d->decoded_duration;
+ 
+ 		return av_rescale_q(d->decoder->time_base.num, d->decoder->time_base, (AVRational){1, 1000000000});
+ 	}
+ }
+ 
+-static int decode_packet(struct mp_decode *d, int *got_frame)
++static int decode_packet(struct mp_decode *d, int *got_frame, AVFrame **frame)
+ {
+ 	int ret;
+ 	*got_frame = 0;
+@@ -321,7 +392,7 @@ static int decode_packet(struct mp_decode *d, int *got_frame)
+ 
+ 	if (*got_frame && d->hw) {
+ 		if (d->hw_frame->format != d->hw_format) {
+-			d->frame = d->hw_frame;
++			*frame = d->hw_frame;
+ 			return ret;
+ 		}
+ 
+@@ -337,42 +408,99 @@ static int decode_packet(struct mp_decode *d, int *got_frame)
+ 		}
+ 	}
+ 
+-	d->frame = d->sw_frame;
++	*frame = d->sw_frame;
+ 	return ret;
+ }
+ 
++static bool queue_frame(struct mp_decode *d, AVFrame *frame)
++{
++	int64_t last_pts = d->decoded_pts;
++	struct mp_frame next = {0};
++
++	if (d->in_frame->best_effort_timestamp == AV_NOPTS_VALUE)
++		next.pts = d->decoded_end;
++	else
++		next.pts = av_rescale_q(d->in_frame->best_effort_timestamp, d->stream->time_base,
++					(AVRational){1, 1000000000});
++
++	next.duration = d->in_frame->duration;
++	if (!next.duration)
++		next.duration = get_estimated_duration(d, next.pts, last_pts);
++	else
++		next.duration = av_rescale_q(next.duration, d->stream->time_base, (AVRational){1, 1000000000});
++
++	for (int i = 0; i < AV_NUM_DATA_POINTERS && frame->buf[i]; i++)
++		next.bytes += (int64_t)frame->buf[i]->size;
++
++	next.frame = av_frame_alloc();
++	if (!next.frame)
++		return false;
++	av_frame_move_ref(next.frame, frame);
++
++	d->decoded_pts = next.pts;
++	d->decoded_duration = next.duration;
++	d->decoded_end = next.pts + next.duration;
++
++	pthread_mutex_lock(&d->m->read_ahead.mutex);
++	deque_push_back(&d->decoded, &next, sizeof(next));
++	d->queued_ns += next.duration;
++	d->queued_bytes += next.bytes;
++	pthread_mutex_unlock(&d->m->read_ahead.mutex);
++	return true;
++}
++
++static void set_drained(struct mp_decode *d)
++{
++	pthread_mutex_lock(&d->m->read_ahead.mutex);
++	d->drained = true;
++	pthread_mutex_unlock(&d->m->read_ahead.mutex);
++}
++
++bool mp_decode_take_locked(struct mp_decode *d)
++{
++	if (d->frame_ready)
++		return false;
++	if (!d->decoded.size) {
++		d->eof |= d->drained;
++		return false;
++	}
++
++	struct mp_frame next;
++	deque_pop_front(&d->decoded, &next, sizeof(next));
++	d->queued_ns -= next.duration;
++	d->queued_bytes -= next.bytes;
++	av_frame_unref(d->frame);
++	av_frame_move_ref(d->frame, next.frame);
++	av_frame_free(&next.frame);
++	d->frame_pts = next.pts;
++	d->last_duration = next.duration;
++	d->next_pts = next.pts + next.duration;
++	d->frame_ready = true;
++	return true;
++}
++
++bool mp_decode_take(struct mp_decode *d)
++{
++	pthread_mutex_lock(&d->m->read_ahead.mutex);
++	bool taken = mp_decode_take_locked(d);
++	pthread_mutex_unlock(&d->m->read_ahead.mutex);
++	return taken;
++}
++
+ bool mp_decode_next(struct mp_decode *d)
+ {
+-	bool eof = d->m->eof;
+-	int got_frame;
++	AVFrame *frame = NULL;
++	int got_frame = 0;
+ 	int ret;
+ 
+-	d->frame_ready = false;
+-
+-	if (!eof && !d->packets.size)
+-		return true;
+-
+-	while (!d->frame_ready) {
+-		if (!d->packet_pending) {
+-			if (!d->packets.size) {
+-				if (eof) {
+-					d->pkt->data = NULL;
+-					d->pkt->size = 0;
+-				} else {
+-					return true;
+-				}
+-			} else {
+-				mp_media_free_packet(d->m, d->orig_pkt);
+-				deque_pop_front(&d->packets, &d->orig_pkt, sizeof(d->orig_pkt));
+-				av_packet_ref(d->pkt, d->orig_pkt);
+-				d->packet_pending = true;
+-			}
+-		}
++	while (!got_frame) {
++		if (!d->packet_pending && !next_packet(d))
++			return true;
+ 
+-		ret = decode_packet(d, &got_frame);
++		ret = decode_packet(d, &got_frame, &frame);
+ 
+ 		if (!got_frame && ret == 0) {
+-			d->eof = true;
++			set_drained(d);
+ 			return true;
+ 		}
+ 		if (ret < 0) {
+@@ -388,8 +516,6 @@ bool mp_decode_next(struct mp_decode *d)
+ 			return true;
+ 		}
+ 
+-		d->frame_ready = !!got_frame;
+-
+ 		if (d->packet_pending) {
+ 			if (d->pkt->size) {
+ 				d->pkt->data += ret;
+@@ -404,37 +530,18 @@ bool mp_decode_next(struct mp_decode *d)
+ 		}
+ 	}
+ 
+-	if (d->frame_ready) {
+-		int64_t last_pts = d->decoded_pts;
+-
+-		if (d->in_frame->best_effort_timestamp == AV_NOPTS_VALUE)
+-			d->frame_pts = d->next_pts;
+-		else
+-			d->frame_pts = av_rescale_q(d->in_frame->best_effort_timestamp, d->stream->time_base,
+-						    (AVRational){1, 1000000000});
+-
+-		d->decoded_pts = d->frame_pts;
+-
+-		int64_t duration = d->in_frame->duration;
+-		if (!duration)
+-			duration = get_estimated_duration(d, last_pts);
+-		else
+-			duration = av_rescale_q(duration, d->stream->time_base, (AVRational){1, 1000000000});
+-
+-		d->last_duration = duration;
+-		d->next_pts = d->frame_pts + duration;
+-	}
+-
+-	return true;
++	return queue_frame(d, frame);
+ }
+ 
+ void mp_decode_flush(struct mp_decode *d)
+ {
+ 	avcodec_flush_buffers(d->decoder);
+ 	mp_decode_clear_packets(d);
++	clear_decoded_frames(d);
+ 	d->eof = false;
+ 	d->frame_pts = 0;
+ 	d->decoded_pts = 0;
++	d->decoded_end = 0;
+ 	d->frame_ready = false;
+ 	d->next_pts = 0;
+ }
+--- a/shared/media-playback/media-playback/decode.h
++++ b/shared/media-playback/media-playback/decode.h
+@@ -38,6 +38,14 @@ extern "C" {
+ 
+ struct mp_media;
+ 
++/* A decoded frame waiting to be presented. */
++struct mp_frame {
++	AVFrame *frame;
++	int64_t pts;
++	int64_t duration;
++	int64_t bytes;
++};
++
+ struct mp_decode {
+ 	struct mp_media *m;
+ 	AVStream *stream;
+@@ -47,14 +55,25 @@ struct mp_decode {
+ 	AVBufferRef *hw_ctx;
+ 	const AVCodec *codec;
+ 
++	/* The frame being presented */
+ 	int64_t last_duration;
+ 	int64_t frame_pts;
+-	int64_t decoded_pts;
+ 	int64_t next_pts;
+ 	AVFrame *in_frame;
+ 	AVFrame *sw_frame;
+ 	AVFrame *hw_frame;
+ 	AVFrame *frame;
++
++	/* The decoder's position, ahead of the frame being presented. The queue
++	 * and `drained` are guarded by the media's read-ahead mutex. */
++	int64_t decoded_pts;
++	int64_t decoded_duration;
++	int64_t decoded_end;
++	struct deque decoded;
++	int64_t queued_ns;
++	int64_t queued_bytes;
++	bool drained;
++
+ 	enum AVPixelFormat hw_format;
+ 	bool got_first_keyframe;
+ 	bool frame_ready;
+@@ -65,7 +84,10 @@ struct mp_decode {
+ 	AVPacket *orig_pkt;
+ 	AVPacket *pkt;
+ 	bool packet_pending;
++
++	/* Read ahead of the decoder, guarded by the media's read-ahead mutex. */
+ 	struct deque packets;
++	int64_t packet_bytes;
+ };
+ 
+ extern bool mp_decode_init(struct mp_media *media, enum AVMediaType type, bool hw);
+@@ -74,7 +96,13 @@ extern void mp_decode_free(struct mp_decode *decode);
+ extern void mp_decode_clear_packets(struct mp_decode *decode);
+ 
+ extern void mp_decode_push_packet(struct mp_decode *decode, AVPacket *pkt);
++/* Media time covered by the queued packets, with the read-ahead mutex held. */
++extern int64_t mp_decode_packets_ns(const struct mp_decode *decode);
++/* Decodes one frame into the queue, when enough packets are available. */
+ extern bool mp_decode_next(struct mp_decode *decode);
++/* Presents the next queued frame unless one is still pending. */
++extern bool mp_decode_take(struct mp_decode *decode);
++extern bool mp_decode_take_locked(struct mp_decode *decode);
+ extern void mp_decode_flush(struct mp_decode *decode);
+ 
+ #ifdef __cplusplus
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -189,27 +189,46 @@ static inline struct mp_decode *get_packet_decoder(mp_media_t *media, const AVPa
+ void mp_media_free_packet(struct mp_media *media, AVPacket *pkt)
+ {
+ 	av_packet_unref(pkt);
++	pthread_mutex_lock(&media->read_ahead.mutex);
+ 	da_push_back(media->packet_pool, &pkt);
++	pthread_mutex_unlock(&media->read_ahead.mutex);
+ }
+ 
+-static int mp_media_next_packet(mp_media_t *media)
++static AVPacket *mp_media_alloc_packet(mp_media_t *media)
+ {
+-	AVPacket *pkt;
++	AVPacket *pkt = NULL;
++	pthread_mutex_lock(&media->read_ahead.mutex);
+ 	AVPacket **const cached = da_end(media->packet_pool);
+ 	if (cached) {
+ 		pkt = *cached;
+ 		da_pop_back(media->packet_pool);
+-	} else {
+-		pkt = av_packet_alloc();
+ 	}
++	pthread_mutex_unlock(&media->read_ahead.mutex);
++	return pkt ? pkt : av_packet_alloc();
++}
++
++/* Whether a blocked input would currently hold back finite presentation. */
++bool mp_media_clock_running(mp_media_t *m)
++{
++	pthread_mutex_lock(&m->mutex);
++	bool running = m->is_local_file && !m->full_decode && m->active && !m->pause && !m->stopping && !m->kill &&
++		       m->next_ns;
++	pthread_mutex_unlock(&m->mutex);
++	return running;
++}
+ 
+-	pthread_mutex_lock(&media->mutex);
+-	bool finite_playback = media->is_local_file && !media->full_decode && media->active &&
+-	                       !media->pause && !media->stopping && !media->kill && media->next_ns;
+-	pthread_mutex_unlock(&media->mutex);
+-	solin_read_begin(&media->read_clock, os_gettime_ns(), finite_playback);
++static int mp_media_next_packet(mp_media_t *media)
++{
++	AVPacket *pkt = mp_media_alloc_packet(media);
++
++	/* The clock belongs to the media thread, which times its own wait for
++	 * decoded media while the read worker is the one reading. */
++	const bool ahead = mp_media_read_ahead_lent(media);
++	if (!ahead)
++		solin_read_begin(&media->read_clock, os_gettime_ns(), mp_media_clock_running(media));
+ 	int ret = av_read_frame(media->fmt, pkt);
+-	solin_read_end(&media->read_clock, os_gettime_ns());
++	if (!ahead)
++		solin_read_end(&media->read_clock, os_gettime_ns());
+ 	/* Demuxers can mask an exhausted transport as EOF (for example WAV). */
+ 	if (ret == AVERROR_EOF && media->fmt->pb && media->fmt->pb->error < 0 &&
+ 	    media->fmt->pb->error != AVERROR_EOF)
+@@ -254,7 +273,12 @@ static inline bool mp_media_ready_to_start(mp_media_t *m)
+ 
+ static inline bool mp_decode_frame(struct mp_decode *d)
+ {
+-	return d->frame_ready || mp_decode_next(d);
++	if (d->frame_ready || mp_decode_take(d))
++		return true;
++	if (!mp_decode_next(d))
++		return false;
++	mp_decode_take(d);
++	return true;
+ }
+ 
+ static inline int get_sws_colorspace(enum AVColorSpace cs)
+@@ -312,8 +336,28 @@ static bool mp_media_init_scaling(mp_media_t *m)
+ 	return true;
+ }
+ 
++/* One step of the read worker. The decode worker sees the end of the input only
++ * once every packet before it is queued. */
++bool mp_media_read_next(mp_media_t *m)
++{
++	int ret = mp_media_next_packet(m);
++	if (ret == AVERROR_EOF) {
++		pthread_mutex_lock(&m->read_ahead.mutex);
++		m->eof = true;
++		pthread_mutex_unlock(&m->read_ahead.mutex);
++	}
++	return ret >= 0 || ret == AVERROR_EOF;
++}
++
+ static bool prepare_frames(mp_media_t *m, bool stop_at_demux_eof)
+ {
++	if (mp_media_read_ahead_lent(m)) {
++		if (!mp_media_ready_to_start(m))
++			m->obsframe.data[0] = NULL;
++		if (!mp_media_read_ahead_take(m, false))
++			return false;
++	}
++
+ 	while (!mp_media_ready_to_start(m)) {
+ 		if (!m->eof) {
+ 			int ret = mp_media_next_packet(m);
+@@ -852,21 +896,23 @@ static void mp_media_calc_next_ns(mp_media_t *m)
+ 	int64_t delta;
+ 
+ 	if (m->seek_next_ts) {
+-		/* the clock starts over at the new position */
+-		min_next_ns = mp_media_get_next_min_pts(m);
+-		delta = 0;
++		/* The clock starts over at the new position, without inheriting
++		 * the time taken to get there as lateness. */
++		m->next_pts_ns = mp_media_get_next_min_pts(m);
++		m->next_ns = 0;
+ 		m->seek_next_ts = false;
+-	} else {
+-		min_next_ns = mp_media_get_next_event_pts(m);
+-		delta = min_next_ns - m->next_pts_ns;
++		return;
++	}
++
++	min_next_ns = mp_media_get_next_event_pts(m);
++	delta = min_next_ns - m->next_pts_ns;
+ #ifdef _DEBUG
+-		assert(delta >= 0);
++	assert(delta >= 0);
+ #endif
+-		if (delta < 0)
+-			delta = 0;
+-		if (delta > 3000000000 && !mp_media_has_video_tail(m))
+-			delta = 0;
+-	}
++	if (delta < 0)
++		delta = 0;
++	if (delta > 3000000000 && !mp_media_has_video_tail(m))
++		delta = 0;
+ 
+ 	m->next_ns += playback_time(delta, m->speed);
+ 	m->next_ns += read_delay;
+@@ -1011,6 +1057,7 @@ enum mp_seek_result { MP_SEEK_APPLIED, MP_SEEK_REJECTED, MP_SEEK_FAILED };
+ 
+ static enum mp_seek_result handle_seek(mp_media_t *m, int64_t pos)
+ {
++	mp_media_read_ahead_reclaim(m);
+ 	const int64_t start_us = mp_media_start_time(m);
+ 	if (m->start_offset_us)
+ 		pos = FFMAX(pos, av_sat_add64(start_us, m->start_offset_us));
+@@ -1055,6 +1102,7 @@ bool mp_media_reset(mp_media_t *m)
+ {
+ 	bool active;
+ 
++	mp_media_read_ahead_reclaim(m);
+ 	int64_t next_ts = mp_media_get_base_pts(m);
+ 	int64_t offset = playback_time(next_ts - m->next_pts_ns, m->speed);
+ 	const int64_t start_time = av_sat_add64(mp_media_start_time(m), m->start_offset_us);
+@@ -1184,8 +1232,9 @@ static int interrupt_callback(void *data)
+ 		pthread_mutex_lock(&m->mutex);
+ 		stop = m->kill || m->stopping;
+ 		pthread_mutex_unlock(&m->mutex);
++		stop |= mp_media_read_ahead_quitting(m);
+ 
+-		if (!stop && m->buffer_cb && solin_read_waiting(&m->read_clock, ts))
++		if (!stop && m->buffer_cb && !mp_media_read_ahead_lent(m) && solin_read_waiting(&m->read_clock, ts))
+ 			m->buffer_cb(m->opaque, true);
+ 		m->interrupt_poll_ts = ts;
+ 	}
+@@ -1302,6 +1351,12 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 	if (!m->has_video && m->tracks_cb)
+ 		m->tracks_cb(m->opaque, false);
+ 
++	/* Live inputs present each frame on arrival; there is nothing to buffer. */
++	if (m->is_local_file && !mp_media_read_ahead_start(m)) {
++		blog(LOG_WARNING, "MP: Could not create read-ahead threads");
++		return false;
++	}
++
+ 	bool reset_frame_pending = false;
+ 	for (;;) {
+ 		bool reset, kill, is_active, seek, pause, reset_time, preload_frame, speed_changed;
+@@ -1312,6 +1367,7 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 		pthread_mutex_lock(&m->mutex);
+ 		is_active = m->active;
+ 		pause = m->pause;
++		bool repositioning = m->seek || m->reset;
+ 		pthread_mutex_unlock(&m->mutex);
+ 
+ 		if (!is_active || pause) {
+@@ -1320,6 +1376,13 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 			if (pause)
+ 				reset_ts(m);
+ 		} else {
++			/* Start the clock with decoded media in hand, so that the
++			 * first frames after a start, seek or pause are not late. A
++			 * failure surfaces once the queued frames are presented. */
++			if (m->is_local_file && !m->next_ns && !repositioning) {
++				mp_media_read_ahead_lend(m);
++				mp_media_read_ahead_take(m, true);
++			}
+ 			interrupted = mp_media_sleep(m);
+ 		}
+ 
+@@ -1414,6 +1477,8 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 			if (m->has_audio)
+ 				mp_media_next_audio(m);
+ 
++			if (m->is_local_file)
++				mp_media_read_ahead_lend(m);
+ 			if (m->tempo_failed || !mp_media_prepare_frames(m)) {
+ 				/* A cancelled read leaves transport commands for this worker.
+ 				 * Keep it alive to process stop/reset or destruction. */
+@@ -1447,7 +1512,9 @@ static void *mp_media_thread_start(void *opaque)
+ {
+ 	mp_media_t *m = opaque;
+ 
+-	if (!mp_media_thread(m)) {
++	bool finished = mp_media_thread(m);
++	mp_media_read_ahead_stop(m);
++	if (!finished) {
+ 		pthread_mutex_lock(&m->mutex);
+ 		bool cancelled = m->kill || m->stopping;
+ 		pthread_mutex_unlock(&m->mutex);
+@@ -1468,6 +1535,10 @@ static inline bool mp_media_init_internal(mp_media_t *m, const struct mp_media_i
+ 		blog(LOG_WARNING, "MP: Failed to init wake event");
+ 		return false;
+ 	}
++	if (!mp_media_read_ahead_init(m)) {
++		blog(LOG_WARNING, "MP: Failed to init read-ahead");
++		return false;
++	}
+ 
+ 	m->path = info->path ? bstrdup(info->path) : NULL;
+ 	m->format_name = info->format ? bstrdup(info->format) : NULL;
+@@ -1489,6 +1560,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+ {
+ 	memset(media, 0, sizeof(*media));
+ 	pthread_mutex_init_value(&media->mutex);
++	pthread_mutex_init_value(&media->read_ahead.mutex);
+ 	media->opaque = info->opaque;
+ 	media->v_cb = info->v_cb;
+ 	media->a_cb = info->a_cb;
+@@ -1558,6 +1630,7 @@ void mp_media_free(mp_media_t *media)
+ 		av_packet_free(&media->packet_pool.array[i]);
+ 	da_free(media->packet_pool);
+ 	avformat_close_input(&media->fmt);
++	mp_media_read_ahead_free(media);
+ 	pthread_mutex_destroy(&media->mutex);
+ 	os_event_destroy(media->wake_event);
+ 	sws_freeContext(media->swscale);
+@@ -1566,6 +1639,7 @@ void mp_media_free(mp_media_t *media)
+ 	bfree(media->format_name);
+ 	memset(media, 0, sizeof(*media));
+ 	pthread_mutex_init_value(&media->mutex);
++	pthread_mutex_init_value(&media->read_ahead.mutex);
+ }
+ 
+ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -18,6 +18,7 @@
+ 
+ #include <obs.h>
+ #include "decode.h"
++#include "read_ahead.h"
+ #include "read_clock.h"
+ 
+ #ifdef __cplusplus
+@@ -124,6 +125,7 @@ struct mp_media {
+ 
+ 	uint64_t interrupt_poll_ts;
+ 	struct solin_read_clock read_clock;
++	struct solin_read_ahead read_ahead;
+ 
+ 	pthread_mutex_t mutex;
+ 	os_event_t *wake_event;
+@@ -163,6 +165,10 @@ extern int64_t mp_media_get_frames(mp_media_t *m);
+ extern int64_t mp_media_get_duration(mp_media_t *m);
+ extern void mp_media_seek(mp_media_t *m, int64_t pos);
+ 
++/* Read-ahead worker interface */
++extern bool mp_media_read_next(mp_media_t *m);
++extern bool mp_media_clock_running(mp_media_t *m);
++
+ /* #define DETAILED_DEBUG_INFO */
+ 
+ #ifdef __cplusplus

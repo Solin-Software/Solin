@@ -8,19 +8,19 @@ next Solin's tunnel stayed "connecting". A stand-in Solin starts a helper throug
 from __future__ import annotations
 
 import os
-from pathlib import Path
-import signal
 import subprocess
 import sys
+import threading
 import time
+from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="prctl(PR_SET_PDEATHSIG) is Linux")
+from solin.core.hub.processes import SupervisedProcess
 
 _STAND_IN = """
 import sys, time
-from solin.core.hosted_meeting.processes import SupervisedProcess
+from solin.core.hub.processes import SupervisedProcess
 helper = SupervisedProcess("helper", ["sleep", "60"])
 helper.start(wait=True)
 print(helper.pid, flush=True)
@@ -39,13 +39,15 @@ def _alive(pid: int) -> bool:
         return False
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="prctl(PR_SET_PDEATHSIG) is Linux")
 def test_a_helper_does_not_outlive_a_killed_solin():
     env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[2] / "src"))
     solin = subprocess.Popen([sys.executable, "-c", _STAND_IN], stdout=subprocess.PIPE, text=True, env=env)
     try:
+        assert solin.stdout is not None
         helper_pid = int(solin.stdout.readline())
         assert _alive(helper_pid)
-        solin.send_signal(signal.SIGKILL)
+        solin.kill()
         solin.wait(5)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and _alive(helper_pid):
@@ -54,3 +56,25 @@ def test_a_helper_does_not_outlive_a_killed_solin():
     finally:
         if solin.poll() is None:
             solin.kill()
+
+
+def test_stop_during_launch_cannot_leave_a_running_child():
+    entered = threading.Event()
+    release = threading.Event()
+
+    def startup() -> bytes:
+        entered.set()
+        assert release.wait(5)
+        return b"data"
+
+    helper = SupervisedProcess(
+        "launch-test", [sys.executable, "-c", "import sys; sys.stdin.read()"], startup_input=startup
+    )
+    helper.start(wait=False)
+    assert entered.wait(5)
+    try:
+        helper.stop(timeout=0)
+        assert not helper.start(wait=False)
+    finally:
+        release.set()
+        helper.stop()

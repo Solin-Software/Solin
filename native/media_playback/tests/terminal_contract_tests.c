@@ -40,7 +40,6 @@ typedef struct mp_decode { bool frame_ready, eof; } decoder;
 typedef void (*mp_stop_cb)(void *, bool);
 typedef struct {
 	AVFormatContext *fmt;
-	struct { AVPacket **array; unsigned num; } packet_pool;
 	bool kill, stopping, terminal_packet_corrupt;
 	bool has_audio, has_video, looping, active, completed, reset, reset_ts, reconnecting, seek;
 	bool is_local_file, full_decode, pause;
@@ -96,17 +95,17 @@ static int av_read_frame(AVFormatContext *fmt, AVPacket *pkt)
 	(void)fmt; (void)pkt;
 	return read_result;
 }
-static AVPacket *av_packet_alloc(void) { return &packet; }
-#define da_end(pool) ((pool).num ? &(pool).array[(pool).num - 1] : NULL)
-#define da_pop_back(pool) ((pool).num--)
 static decoder *get_packet_decoder(mp_media_t *m, AVPacket *pkt)
 {
 	(void)m; (void)pkt;
 	return NULL;
 }
 static void mp_decode_push_packet(decoder *d, AVPacket *pkt) { (void)d; (void)pkt; }
+static AVPacket *mp_media_alloc_packet(mp_media_t *m) { (void)m; return &packet; }
 static void mp_media_free_packet(mp_media_t *m, AVPacket *pkt) { (void)m; (void)pkt; }
 static bool mp_media_thread(mp_media_t *m) { (void)m; return thread_result; }
+static bool mp_media_read_ahead_lent(mp_media_t *m) { (void)m; return false; }
+static void mp_media_read_ahead_stop(mp_media_t *m) { (void)m; }
 static bool mp_cache_thread(mp_cache_t *c) { (void)c; return thread_result; }
 static bool mp_media_reset(mp_media_t *m) { (void)m; resets++; return reset_succeeds; }
 static bool mp_media_has_video_tail(const mp_media_t *m) { (void)m; return false; }

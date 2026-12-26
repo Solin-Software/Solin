@@ -13,31 +13,43 @@ the attendance count. It talks to the outside through :class:`CoreEffects`:
 * ``devices_changed(json)`` — the approved stage/moderator devices changed (persist them).
 
 Meeting rules (JW guidance): attendees cannot unmute themselves while the microphones
-are locked; the operator calls on one commenter at a time (microphone only); a raised
-hand is lowered when called on; remote part-holders may present camera and microphone;
+are locked; the operator calls on commenters (microphone only); a raised
+hand is lowered when called on; prepared participants can opt into private video and, on stage, audio;
 removed devices get no new tokens.
 
 Access: every page asks for the meeting password. Attendees also say how many people
 watch on their device (0 = "already counted"); the number is fixed once given. Stage
-devices, remote moderators and remote-control devices are approved by the operator (never
-by a moderator), then remembered (:mod:`.devices`). Moderators have the operator's power
-over people — lobby, calling on, microphones, hands, removal — but not over the program,
-the links or the end of the meeting. Remote-control devices control the program — media,
-scenes, recording, Timer (:mod:`.remote_control`) — and nothing about people.
+devices and remote moderators are approved by the operator (never by a moderator),
+then remembered (:mod:`.devices`). Moderators have the
+operator's power over people — lobby, calling on, microphones, hands, removal — but not
+over the program, the links or the end of the meeting.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
+import secrets
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
 
-from .devices import ApprovedDevice, DeviceRegistry, KeyKind, StaffRole, load_public_key, new_challenge, secret_hash
+from solin.core.diagnostics import report
+
+from .devices import (
+    ApprovedDevice,
+    DeviceRegistry,
+    KeyKind,
+    StaffRole,
+    load_public_key,
+    new_challenge,
+    secret_hash,
+)
 from .galene_client import GaleneUser
+from .participant_video import SLOT_COUNT, valid_slot
 from .tokens import OBSERVE, PRESENT
 
 MAX_NAME_LENGTH = 60
@@ -47,10 +59,21 @@ MAX_PENDING_STAFF = 20
 # Someone whose connection dropped still counts for this long (a bad network, a reload).
 RECONNECT_GRACE_S = 180.0
 # What a moderator may do: the operator's power over people, nothing else.
-# Next participants at once: one scene video slot each (solin.core.hosted_meeting.participant_video).
-PART_SLOTS = 2
-MODERATOR_COMMANDS = frozenset({"admit", "admit_all", "remove", "call_on", "done", "lower_hand", "lower_all_hands",
-                                "lock_mics", "set_part_holder", "set_next", "show_part", "end_part"})
+MODERATOR_COMMANDS = frozenset(
+    {
+        "admit",
+        "admit_all",
+        "remove",
+        "call_on",
+        "done",
+        "lower_hand",
+        "lower_all_hands",
+        "lock_mics",
+        "set_part_holder",
+        "set_next",
+        "end_part",
+    }
+)
 
 
 class AttendeeState(StrEnum):
@@ -67,10 +90,10 @@ class JoinStatus(StrEnum):
 
 
 class StaffStatus(StrEnum):
-    READY = "ready"            # approved and verified: the page may be used
-    CHALLENGE = "challenge"    # sign this challenge with the device key
-    LOGIN = "login"            # unknown device: ask for name and password
-    PENDING = "pending"        # waiting for the operator's approval
+    READY = "ready"  # approved and verified: the page may be used
+    CHALLENGE = "challenge"  # sign this challenge with the device key
+    LOGIN = "login"  # unknown device: ask for name and password
+    PENDING = "pending"  # waiting for the operator's approval
     REFUSED = "refused"
 
 
@@ -89,6 +112,7 @@ class StaffDecision:
 
 
 class CoreEffects(Protocol):
+    def can_notify(self, device_id: str) -> bool: ...
     def notify(self, device_id: str, message: dict[str, Any]) -> None: ...
     def notify_staff(self, device_id: str, message: dict[str, Any]) -> None: ...
     def present(self, galene_id: str) -> None: ...
@@ -98,7 +122,7 @@ class CoreEffects(Protocol):
     def devices_changed(self, devices: list[dict[str, Any]]) -> None: ...
 
 
-TokenMinter = Callable[[str, tuple[str, ...]], str]  # (username, permissions) -> token
+TokenMinter = Callable[[str, tuple[str, ...], str], str]  # username, permissions, device
 
 
 @dataclass(slots=True)
@@ -114,15 +138,59 @@ class Attendee:
     galene_ids: set[str] = field(default_factory=set)
     disconnected_at: float | None = None
     hand_raised_at: float | None = None
-    hand_value: Any = None      # the client's raisehand value currently counted as raised
-    hand_lowered: Any = None    # a value the hall lowered: ignored until the client sends a new one
-    live: bool = False  # the operator called on them (microphone open)
-    next_slot: int = 0  # a next participant's scene video slot (1 or 2): their camera is open; 0 otherwise
-    on_stage: bool = False  # a next participant whose slot is in a scene on air: microphone open too
+    hand_value: Any = None  # the client's raisehand value currently counted as raised
+    hand_lowered: Any = None  # a value the hall lowered: ignored until the client sends a new one
+    speaking_grant: str = ""
+    next_slot: int = 0
+    part_request: str = ""
+    camera_state: str = "idle"
+    camera_source: str = ""
+    camera_stream: str = ""
+    retired_camera: tuple[str, str] | None = None
+    on_stage: bool = False
 
     @property
     def connected(self) -> bool:
         return bool(self.galene_ids)
+
+    @property
+    def live(self) -> bool:
+        return bool(self.speaking_grant)
+
+    @property
+    def comment_grant(self) -> str:
+        """A stage microphone belongs to the part, independently of speaking turns."""
+        return "" if self.next_slot else self.speaking_grant
+
+    def part_message(self) -> dict[str, Any]:
+        """Replay the full assignment, including revocation after an offline change."""
+        if not self.next_slot:
+            return {"type": "next", "value": False, "slot": 0}
+        return {
+            "type": "next",
+            "value": True,
+            "slot": self.next_slot,
+            "request": self.part_request,
+            "sources": sorted(self.galene_ids),
+            "cameraState": self.camera_state,
+            "onStage": self.on_stage,
+        }
+
+    def stop_camera(self, state: str) -> None:
+        if self.camera_stream:
+            self.retired_camera = self.camera_source, self.camera_stream
+        self.camera_state = state
+        self.camera_source = self.camera_stream = ""
+
+
+@dataclass(eq=False, slots=True)
+class StaffConnection:
+    """One socket's identity and single-use challenge. A device can have several tabs."""
+
+    device_id: str
+    role: str
+    network: str
+    challenge: str = ""
 
 
 @dataclass(slots=True)
@@ -133,13 +201,16 @@ class StaffMember:
     role: StaffRole
     name: str
     network: str = ""
-    pending: bool = True
+    applicant: StaffConnection | None = None
     key_kind: KeyKind = KeyKind.SECRET
     key: str = ""
     requested_at: float = 0.0
-    challenge: str = ""
-    sockets: int = 0
+    verified: set[StaffConnection] = field(default_factory=set)
     network_changed: bool = False
+
+    @property
+    def pending(self) -> bool:
+        return self.applicant is not None and not self.applicant.challenge
 
 
 def clean_name(name: str) -> str:
@@ -185,7 +256,6 @@ class MeetingCore:
         self.ended = False
         self.stage_slots: frozenset[int] = frozenset()  # video slots in the scenes on air
         self.parts_ended = 0  # "End part" presses: the hall takes the participants' scene off air
-        self.parts_shown = 0  # "Show part" presses: the hall puts the participants' scene on air
         self.official_count: dict[str, Any] | None = None
 
     # ── password ──────────────────────────────────────────────────────────
@@ -237,7 +307,11 @@ class MeetingCore:
         if sum(1 for a in self.attendees.values() if a.state is AttendeeState.LOBBY) >= MAX_LOBBY:
             return JoinDecision(JoinStatus.REFUSED, reason="lobby full")
         self.attendees[device_id] = Attendee(
-            device_id=device_id, name=name, secret_hash=_hash(secret), count=people, requested_at=self._clock(),
+            device_id=device_id,
+            name=name,
+            secret_hash=_hash(secret),
+            count=people,
+            requested_at=self._clock(),
         )
         self._effects.changed()
         return JoinDecision(JoinStatus.LOBBY)
@@ -257,13 +331,14 @@ class MeetingCore:
         return JoinDecision(JoinStatus.ADMITTED, token=self._token(attendee))
 
     def is_authenticated(self, device_id: str, secret: str) -> bool:
-        return self._authenticate(device_id, secret) is not None
+        attendee = self._authenticate(device_id, secret)
+        return bool(attendee and attendee.state is not AttendeeState.REMOVED and not self.ended)
 
     def _permissions(self, attendee: Attendee) -> tuple[str, ...]:
         return PRESENT if attendee.next_slot else OBSERVE
 
     def _token(self, attendee: Attendee) -> str:
-        return self._mint(attendee.name, self._permissions(attendee))
+        return self._mint(attendee.name, self._permissions(attendee), attendee.device_id)
 
     # ── operator side ─────────────────────────────────────────────────────
 
@@ -273,7 +348,9 @@ class MeetingCore:
             return False
         attendee.state = AttendeeState.ADMITTED
         attendee.admitted_at = self._clock()
-        self._effects.notify(device_id, {"type": "admitted", "token": self._token(attendee), "name": attendee.name})
+        self._effects.notify(
+            device_id, {"type": "admitted", "token": self._token(attendee), "name": attendee.name}
+        )
         self._update_stage(attendee)
         self._effects.changed()
         return True
@@ -286,10 +363,11 @@ class MeetingCore:
         attendee = self.attendees.get(device_id)
         if attendee is None or attendee.state is AttendeeState.REMOVED:
             return False
+        self._clear_next(attendee)
         attendee.state = AttendeeState.REMOVED
         attendee.hand_raised_at = None
-        attendee.live = False
-        attendee.part_holder, attendee.next_slot, attendee.on_stage = False, 0, False
+        attendee.speaking_grant = ""
+        attendee.part_holder = False
         self._effects.notify(device_id, {"type": "removed"})
         for galene_id in list(attendee.galene_ids):
             self._effects.kick(galene_id, "Removed from the meeting")
@@ -309,10 +387,7 @@ class MeetingCore:
         return True
 
     def set_part_holder(self, device_id: str, part_holder: bool) -> bool:
-        """Part-holders (any number) have a part in the program; it only prepares their device.
-
-        Up to two of them are then made the next participants (:meth:`set_next`).
-        """
+        """Mark membership without requesting device access."""
         attendee = self.attendees.get(device_id)
         if attendee is None or attendee.state is AttendeeState.REMOVED or attendee.part_holder == part_holder:
             return False
@@ -324,93 +399,183 @@ class MeetingCore:
         self._effects.changed()
         return True
 
+    def prepare_group(self, devices: list[str]) -> bool:
+        """Validate the complete replacement before releasing the previous preview."""
+        if (
+            self.ended
+            or not isinstance(devices, list)
+            or not 1 <= len(devices) <= SLOT_COUNT
+            or not all(isinstance(d, str) for d in devices)
+            or len(set(devices)) != len(devices)
+        ):
+            return False
+        group: list[Attendee] = []
+        for device in devices:
+            attendee = self.attendees.get(device)
+            if attendee is None or attendee.state is not AttendeeState.ADMITTED or not attendee.connected:
+                return False
+            group.append(attendee)
+        for attendee in self._admitted():
+            self._clear_next(attendee)
+        for slot, attendee in enumerate(group, 1):
+            self._assign(attendee, slot)
+        self._effects.changed()
+        return True
+
     def set_next(self, device_id: str, value: bool) -> bool:
-        """Next participant (two at most): their camera opens now, in scene video slot 1 or 2,
-        so it is ready when a scene showing the slot goes on air (then the microphone opens too).
-        """
+        """Prepare or release one participant without changing other assignments."""
         attendee = self.attendees.get(device_id)
-        if attendee is None or attendee.state is not AttendeeState.ADMITTED or bool(attendee.next_slot) == value:
+        if (
+            self.ended
+            or attendee is None
+            or attendee.state is not AttendeeState.ADMITTED
+            or bool(attendee.next_slot) == value
+        ):
             return False
         if value:
             taken = {a.next_slot for a in self.attendees.values()}
-            free = [slot for slot in range(1, PART_SLOTS + 1) if slot not in taken]
-            if not free:
+            slot = next((n for n in range(1, SLOT_COUNT + 1) if n not in taken), None)
+            if slot is None or not attendee.connected or self.stage_slots:
                 return False
-            attendee.part_holder = True
-            attendee.next_slot = free[0]
-            self._effects.notify(device_id, {"type": "part_holder", "value": True})
-            self._effects.notify(device_id, {"type": "next", "value": True, "slot": attendee.next_slot})
-            self._sync_present(attendee)
-            self._update_stage(attendee)
+            self._assign(attendee, slot)
         else:
             self._clear_next(attendee)
         self._effects.changed()
         return True
 
-    def show_part(self) -> bool:
-        """Put the part on air: the hall takes the scene matching the next participants
-        (``partsShown``) on the projection and the program."""
-
-        if not any(a.next_slot for a in self._admitted()):
-            return False
-        self.parts_shown += 1
-        self._effects.changed()
-        return True
-
-    def move_next(self, device_id: str, slot: int) -> bool:
-        """A next participant changes video slot (a one-person scene showing the other slot)."""
-
-        attendee = self.attendees.get(device_id)
-        if (attendee is None or not attendee.next_slot or not isinstance(slot, int) or isinstance(slot, bool)
-                or not 1 <= slot <= PART_SLOTS or attendee.next_slot == slot
-                or any(a.next_slot == slot for a in self.attendees.values())):
-            return False
+    def _assign(self, attendee: Attendee, slot: int) -> None:
+        if attendee.live:
+            self.done(attendee.device_id)
+        attendee.part_holder = True
         attendee.next_slot = slot
-        self._effects.notify(device_id, {"type": "next", "value": True, "slot": slot})
-        attendee.on_stage = slot in self.stage_slots
-        self._effects.notify(device_id, {"type": "on_stage", "value": attendee.on_stage, "slot": slot})
+        attendee.part_request = secrets.token_urlsafe(16)
+        attendee.stop_camera("off")
+        self._effects.notify(attendee.device_id, {"type": "part_holder", "value": True})
+        self._effects.notify(attendee.device_id, attendee.part_message())
+        self._sync_present(attendee)
+
+    def camera_status(self, device_id: str, request: str, state: str, source: str, stream: str) -> bool:
+        """Only the assigned device can authorize its current Galene publication."""
+        attendee = self.attendees.get(device_id)
+        if (
+            self.ended
+            or attendee is None
+            or not attendee.next_slot
+            or request != attendee.part_request
+            or source not in attendee.galene_ids
+            or state not in ("ready", "off", "failed")
+            or (attendee.camera_source and attendee.camera_source != source)
+        ):
+            return False
+        if state == "ready":
+            if not stream or len(stream) > 128 or (source, stream) == attendee.retired_camera:
+                return False
+            if attendee.camera_stream and stream != attendee.camera_stream:
+                attendee.retired_camera = attendee.camera_source, attendee.camera_stream
+            attendee.camera_state = state
+            attendee.camera_source = source
+            attendee.camera_stream = stream
+        else:
+            if stream and attendee.camera_stream and attendee.camera_stream != stream:
+                return False
+            if state == "failed":
+                report("room.camera.failed", level=logging.WARNING)
+            attendee.stop_camera(state)
         self._effects.changed()
         return True
 
-    def end_part(self) -> int:
-        """The part is over: the next participants close camera and microphone and are no
-        longer part-holders; the hall takes their scene off air (``partsEnded``)."""
+    def interrupt_camera(self, device_id: str) -> None:
+        attendee = self.attendees.get(device_id)
+        if attendee and attendee.camera_source:
+            attendee.stop_camera("interrupted")
+            self._effects.changed()
 
-        ended = [a for a in self._admitted() if a.next_slot]
+    def allow_offer(self, source: str, label: str, sdp: str, stream: str) -> bool:
+        """Galene's present grant covers both tracks. Enforce their separate lifetimes."""
+        media = {line.split(" ", 1)[0] for line in sdp.splitlines() if line.startswith("m=")}
+        expected = "m=audio" if label == "camera" else "m=video"
+        return media == {expected} and self.may_publish(source, label, stream)
+
+    def may_publish(self, source: str, label: str, stream: str) -> bool:
+        attendee = self.attendees.get(self._by_galene.get(source, ""))
+        if self.ended or not attendee or attendee.state is not AttendeeState.ADMITTED or not stream:
+            return False
+        if label == "camera":
+            if attendee.next_slot:
+                return attendee.on_stage
+            return attendee.live or not self.mics_locked
+        return (
+            label == f"participant-{attendee.next_slot}"
+            and attendee.camera_source == source
+            and attendee.camera_stream == stream
+        )
+
+    def end_part(self, devices: dict[int, str] | None = None) -> int:
+        """Release only matching assignments when the caller owns a specific group."""
+        ended = [
+            a
+            for a in self._admitted()
+            if a.next_slot and (devices is None or devices.get(a.next_slot) == a.device_id)
+        ]
         for attendee in ended:
             self._clear_next(attendee)
             attendee.part_holder = False
             self._effects.notify(attendee.device_id, {"type": "part_holder", "value": False})
-        self.parts_ended += 1
-        self._effects.changed()
+        if devices is None:
+            self.parts_ended += 1
+        if devices is None or ended:
+            self._effects.changed()
         return len(ended)
+
+    def _unstage(self, attendee: Attendee) -> None:
+        if attendee.on_stage:
+            self.stage_slots = self.stage_slots - {attendee.next_slot}
+            self._update_stage(attendee)
 
     def _clear_next(self, attendee: Attendee) -> None:
         if not attendee.next_slot:
             return
+        self._unstage(attendee)
         attendee.next_slot = 0
-        attendee.on_stage = False
+        attendee.part_request = ""
+        attendee.stop_camera("idle")
         self._sync_present(attendee)
-        self._effects.notify(attendee.device_id, {"type": "next", "value": False, "slot": 0})
+        self._effects.notify(attendee.device_id, attendee.part_message())
 
-    def set_stage_slots(self, slots: Iterable[int]) -> None:
-        """The video slots shown by the scenes on air: their next participants speak."""
-
-        stage = frozenset(int(slot) for slot in slots)
-        if stage == self.stage_slots:
-            return
-        self.stage_slots = stage
-        for attendee in self._admitted():
-            self._update_stage(attendee)
-        self._effects.changed()
+    def set_stage_slots(self, slots: Iterable[int], devices: dict[int, str] | None = None) -> bool:
+        """Validate ownership independently of optional video and transient connectivity."""
+        requested = list(slots)
+        if any(not valid_slot(slot) for slot in requested):
+            return False
+        stage = frozenset(requested)
+        if len(stage) != len(requested) or (self.ended and stage):
+            return False
+        actual = {a.next_slot: a.device_id for a in self._admitted() if a.next_slot in stage}
+        if stage != actual.keys() or (devices is not None and devices != actual):
+            return False
+        if stage != self.stage_slots:
+            self.stage_slots = stage
+            for attendee in self._admitted():
+                self._update_stage(attendee)
+            self._effects.changed()
+        return True
 
     def _update_stage(self, attendee: Attendee) -> None:
-        on_stage = (bool(attendee.next_slot) and attendee.state is AttendeeState.ADMITTED
-                    and attendee.next_slot in self.stage_slots)
+        on_stage = attendee.next_slot in self.stage_slots
         if on_stage == attendee.on_stage:
             return
+        if not on_stage and attendee.live:
+            self.done(attendee.device_id)
         attendee.on_stage = on_stage
-        self._effects.notify(attendee.device_id, {"type": "on_stage", "value": on_stage, "slot": attendee.next_slot})
+        self._effects.notify(
+            attendee.device_id,
+            {
+                "type": "on_stage",
+                "value": on_stage,
+                "slot": attendee.next_slot,
+                "request": attendee.part_request,
+            },
+        )
 
     def _should_present(self, attendee: Attendee) -> bool:
         return bool(attendee.next_slot) or attendee.live or not self.mics_locked
@@ -439,24 +604,33 @@ class MeetingCore:
         attendee = self.attendees.get(device_id)
         if attendee is None or attendee.state is not AttendeeState.ADMITTED or not attendee.connected:
             return False
+        if attendee.next_slot and not attendee.on_stage:
+            return False
         # Several people may comment at once: the others keep the floor and their hands.
-        attendee.live = True
+        if attendee.live:
+            return True
+        if not self._effects.can_notify(device_id):
+            return False
+        attendee.speaking_grant = secrets.token_urlsafe(16)
         self._lower(attendee)
         for galene_id in attendee.galene_ids:
             self._effects.present(galene_id)
-        self._effects.notify(device_id, {"type": "called_on"})
+        self._effects.notify(device_id, {"type": "called_on", "grant": attendee.speaking_grant})
         self._effects.changed()
         return True
 
-    def done(self, device_id: str) -> bool:
+    def done(self, device_id: str, *, grant: str | None = None) -> bool:
         attendee = self.attendees.get(device_id)
         if attendee is None or not attendee.live:
             return False
-        attendee.live = False
+        if grant is not None and grant != attendee.speaking_grant:
+            return False
+        ended = attendee.speaking_grant
+        attendee.speaking_grant = ""
         if not self._should_present(attendee):
             for galene_id in attendee.galene_ids:
                 self._effects.unpresent(galene_id)
-        self._effects.notify(device_id, {"type": "done"})
+        self._effects.notify(device_id, {"type": "done", "grant": ended})
         self._effects.changed()
         return True
 
@@ -482,6 +656,7 @@ class MeetingCore:
         if self.ended:
             return
         self.ended = True
+        self.end_part()
         for attendee in self.attendees.values():
             if attendee.state is not AttendeeState.REMOVED:
                 self._effects.notify(attendee.device_id, {"type": "ended"})
@@ -491,60 +666,48 @@ class MeetingCore:
 
     # ── stage devices and moderators ──────────────────────────────────────
 
-    def staff_hello(self, device_id: str, role: str, secret: str, network: str) -> StaffDecision:
-        """A stage or moderator page opened: known devices skip the password and approval."""
-
+    def staff_hello(self, connection: StaffConnection, secret: str) -> StaffDecision:
+        """Only bind a returning connection after it proves its credential."""
         if self.ended:
             return StaffDecision(StaffStatus.REFUSED, reason="ended")
         try:
-            staff_role = StaffRole(role)
+            role = StaffRole(connection.role)
         except ValueError:
             return StaffDecision(StaffStatus.REFUSED, reason="invalid role")
-        if not device_id:
+        if not connection.device_id:
             return StaffDecision(StaffStatus.REFUSED, reason="invalid device")
         now = self._clock()
-        member = self.staff.get(device_id)
-        if member is not None and member.pending and member.role is staff_role:
-            member.network = network or member.network
-            return StaffDecision(StaffStatus.PENDING)
-        device = self.devices.get(device_id, now)
-        if device is None or device.role is not staff_role:
+        device = self.devices.get(connection.device_id, now)
+        if device is None or device.role is not role:
             return StaffDecision(StaffStatus.LOGIN)
         if device.key_kind is KeyKind.ECDSA:
-            challenge = new_challenge()
-            self.staff[device_id] = StaffMember(device_id, staff_role, device.name, network=network, pending=False,
-                                                key_kind=KeyKind.ECDSA, key=device.key, challenge=challenge,
-                                                sockets=self._sockets(device_id))
-            return StaffDecision(StaffStatus.CHALLENGE, challenge=challenge)
-        if self.devices.check_secret(device_id, secret, now) is None:
+            connection.challenge = new_challenge()
+            return StaffDecision(StaffStatus.CHALLENGE, challenge=connection.challenge)
+        if self.devices.check_secret(device.device_id, secret, now) is None:
             return StaffDecision(StaffStatus.LOGIN)
-        self._staff_ready(device, network)
+        self._staff_ready(device, connection)
         return StaffDecision(StaffStatus.READY)
 
-    def staff_proof(self, device_id: str, signature: str) -> StaffDecision:
-        """The signed challenge from a moderator device (see :func:`.devices.verify_signature`)."""
-
-        member = self.staff.get(device_id)
-        now = self._clock()
-        if member is None or not member.challenge:
-            return StaffDecision(StaffStatus.LOGIN)
-        challenge, member.challenge = member.challenge, ""
-        device = self.devices.check_signature(device_id, challenge, signature, now)
-        if device is None:
-            del self.staff[device_id]
+    def staff_proof(self, connection: StaffConnection, signature: str) -> StaffDecision:
+        challenge, connection.challenge = connection.challenge, ""
+        if self.ended or not challenge:
+            return StaffDecision(StaffStatus.REFUSED)
+        device = self.devices.check_signature(connection.device_id, challenge, signature, self._clock())
+        if device is None or device.role.value != connection.role:
+            self.disconnect_staff(connection)
             return StaffDecision(StaffStatus.LOGIN, reason="signature")
-        self._staff_ready(device, member.network)
+        self._staff_ready(device, connection)
         return StaffDecision(StaffStatus.READY)
 
     def staff_login(
-        self, device_id: str, role: str, name: str, password: str, *, key_kind: str, key: str, network: str
+        self, connection: StaffConnection, name: str, password: str, *, key_kind: str, key: str
     ) -> StaffDecision:
-        """An unknown device asks to become a stage device or a moderator."""
-
+        """Register a new device. A remembered key must be explicitly revoked before replacement."""
+        device_id = connection.device_id
         if self.ended:
             return StaffDecision(StaffStatus.REFUSED, reason="ended")
         try:
-            staff_role = StaffRole(role)
+            staff_role = StaffRole(connection.role)
             kind = KeyKind(key_kind)
         except ValueError:
             return StaffDecision(StaffStatus.REFUSED, reason="invalid request")
@@ -553,17 +716,27 @@ class MeetingCore:
             return StaffDecision(StaffStatus.REFUSED, reason="name required")
         if not self.password_ok(password):
             return StaffDecision(StaffStatus.LOGIN, reason="password")
+        now = self._clock()
+        if device_id in self.staff or self.devices.get(device_id, now) is not None:
+            return StaffDecision(StaffStatus.REFUSED, reason="registered")
         if kind is KeyKind.ECDSA and load_public_key(key) is None:
             return StaffDecision(StaffStatus.REFUSED, reason="invalid key")
         if kind is KeyKind.SECRET:
             if len(key) < 16:
                 return StaffDecision(StaffStatus.REFUSED, reason="invalid key")
             key = secret_hash(key)
-        if device_id not in self.staff and sum(1 for m in self.staff.values() if m.pending) >= MAX_PENDING_STAFF:
+        if sum(1 for m in self.staff.values() if m.pending) >= MAX_PENDING_STAFF:
             return StaffDecision(StaffStatus.REFUSED, reason="too many requests")
-        self.staff[device_id] = StaffMember(device_id, staff_role, name, network=network, pending=True,
-                                            key_kind=kind, key=key, requested_at=self._clock(),
-                                            sockets=self._sockets(device_id))
+        self.staff[device_id] = StaffMember(
+            device_id,
+            staff_role,
+            name,
+            network=connection.network,
+            applicant=connection,
+            key_kind=kind,
+            key=key,
+            requested_at=now,
+        )
         self._effects.changed()
         return StaffDecision(StaffStatus.PENDING)
 
@@ -571,19 +744,31 @@ class MeetingCore:
         """The operator approves a pending device: it is remembered from now on."""
 
         member = self.staff.get(device_id)
-        if member is None or not member.pending:
+        if self.ended or member is None or member.applicant is None or not member.pending:
             return False
+        applicant = member.applicant
         now = self._clock()
-        device = ApprovedDevice(device_id, member.role, member.name, member.key_kind, member.key,
-                                approved_at=now, last_seen=now, last_network=member.network)
+        if self.devices.get(device_id, now) is not None:
+            return False
+        device = ApprovedDevice(
+            device_id,
+            member.role,
+            member.name,
+            member.key_kind,
+            member.key,
+            approved_at=now,
+            last_seen=now,
+            last_network=member.network,
+        )
         self.devices.approve(device)
         self._devices_changed()
-        member.pending = False
         if member.key_kind is KeyKind.ECDSA:
-            # Prove the key before showing anything: approval alone is not possession.
-            member.challenge = new_challenge()
-            self._effects.notify_staff(device_id, {"type": "challenge", "challenge": member.challenge})
+            # Approval remembers the key. Only the applicant receives this challenge.
+            applicant.challenge = new_challenge()
+            self._effects.notify_staff(device_id, {"type": "challenge", "challenge": applicant.challenge})
         else:
+            member.applicant = None
+            member.verified.add(applicant)
             self._effects.notify_staff(device_id, {"type": "ready"})
         self._effects.changed()
         return True
@@ -620,55 +805,55 @@ class MeetingCore:
         self._devices_changed()
         self._effects.changed()
 
-    def staff_socket(self, device_id: str, opened: bool) -> None:
-        member = self.staff.get(device_id)
+    def disconnect_staff(self, connection: StaffConnection) -> None:
+        connection.challenge = ""
+        member = self.staff.get(connection.device_id)
         if member is None:
             return
-        member.sockets = max(0, member.sockets + (1 if opened else -1))
-        if not opened and member.sockets == 0 and member.pending:
-            del self.staff[device_id]  # gave up waiting
+        if member.applicant is connection:
+            member.applicant = None
+        elif connection in member.verified:
+            member.verified.remove(connection)
+        else:
+            return
+        if not member.verified and member.applicant is None:
+            del self.staff[connection.device_id]
         self._effects.changed()
 
-    def staff_role(self, device_id: str) -> StaffRole | None:
-        """The role of a verified, approved device that is online now."""
-
-        member = self.staff.get(device_id)
-        if member is None or member.pending or member.challenge:
+    def staff_role(self, connection: StaffConnection) -> StaffRole | None:
+        member = self.staff.get(connection.device_id)
+        if self.ended or member is None or connection not in member.verified:
             return None
         return member.role
 
-    def moderator_command(self, device_id: str, name: str, args: Iterable[Any]) -> bool:
-        if self.staff_role(device_id) is not StaffRole.MODERATOR or name not in MODERATOR_COMMANDS:
+    def moderator_command(self, connection: StaffConnection, name: str, args: Iterable[Any]) -> bool:
+        if self.staff_role(connection) is not StaffRole.MODERATOR or name not in MODERATOR_COMMANDS:
             return False
         args = list(args)
         if name == "lock_mics":
             self.lock_mics(bool(args[0]) if args else True)
             return True
-        if name in ("admit_all", "lower_all_hands", "show_part", "end_part"):
+        if name in ("admit_all", "lower_all_hands", "end_part"):
             getattr(self, name)()
             return True
         if name in ("set_part_holder", "set_next"):
-            if len(args) != 2 or not isinstance(args[0], str):
+            if len(args) != 2 or not isinstance(args[0], str) or not isinstance(args[1], bool):
                 return False
             return bool(getattr(self, name)(args[0], bool(args[1])))
         if len(args) != 1 or not isinstance(args[0], str):
             return False
         return bool(getattr(self, name)(args[0]))
 
-    def _staff_ready(self, device: ApprovedDevice, network: str) -> None:
-        now = self._clock()
-        changed_network = self.devices.seen(device.device_id, network, now)
+    def _staff_ready(self, device: ApprovedDevice, connection: StaffConnection) -> None:
+        member = self.staff.get(device.device_id)
+        if member is None:
+            member = self.staff[device.device_id] = StaffMember(device.device_id, device.role, device.name)
+        if member.applicant is connection:
+            member.applicant = None
+        member.verified.add(connection)
+        member.network_changed = self.devices.seen(device.device_id, connection.network, self._clock())
         self._devices_changed()
-        self.staff[device.device_id] = StaffMember(
-            device.device_id, device.role, device.name, network=network, pending=False,
-            key_kind=device.key_kind, key=device.key, network_changed=changed_network,
-            sockets=self._sockets(device.device_id),
-        )
         self._effects.changed()
-
-    def _sockets(self, device_id: str) -> int:
-        member = self.staff.get(device_id)
-        return member.sockets if member is not None else 0
 
     def _devices_changed(self) -> None:
         self._effects.devices_changed(self.devices.to_json())
@@ -695,8 +880,10 @@ class MeetingCore:
 
         self.official_count = {**self.totals(), "at": at}
         for member in self.staff.values():
-            if member.role is StaffRole.MODERATOR and not member.pending:
-                self._effects.notify_staff(member.device_id, {"type": "official_count", **self.official_count})
+            if member.role is StaffRole.MODERATOR and member.verified:
+                self._effects.notify_staff(
+                    member.device_id, {"type": "official_count", **self.official_count}
+                )
         self._effects.changed()
         return dict(self.official_count)
 
@@ -705,9 +892,17 @@ class MeetingCore:
     def export_admitted(self) -> list[dict[str, Any]]:
         """Who was admitted, so a restarted Solin lets them straight back in."""
 
-        return [{"device": a.device_id, "secret": a.secret_hash, "name": a.name, "count": a.count,
-                 "partHolder": a.part_holder, "nextSlot": a.next_slot}
-                for a in self.attendees.values() if a.state is AttendeeState.ADMITTED]
+        return [
+            {
+                "device": a.device_id,
+                "secret": a.secret_hash,
+                "name": a.name,
+                "count": a.count,
+                "partHolder": a.part_holder,
+            }
+            for a in self.attendees.values()
+            if a.state is AttendeeState.ADMITTED
+        ]
 
     def restore_admitted(self, rows: Iterable[Any]) -> int:
         restored = 0
@@ -715,18 +910,24 @@ class MeetingCore:
         for row in rows:
             if not isinstance(row, dict):
                 continue
-            device_id, secret, name = str(row.get("device") or ""), str(row.get("secret") or ""), clean_name(
-                str(row.get("name") or ""))
+            device_id, secret, name = (
+                str(row.get("device") or ""),
+                str(row.get("secret") or ""),
+                clean_name(str(row.get("name") or "")),
+            )
             count = clean_count(row.get("count"))
-            slot = row.get("nextSlot")
-            taken = {a.next_slot for a in self.attendees.values()}
-            if not isinstance(slot, int) or isinstance(slot, bool) or not 1 <= slot <= PART_SLOTS or slot in taken:
-                slot = 0
             if not device_id or len(secret) != 64 or not name or count is None or device_id in self.attendees:
                 continue
             self.attendees[device_id] = Attendee(
-                device_id=device_id, name=name, secret_hash=secret, count=count, state=AttendeeState.ADMITTED,
-                requested_at=now, admitted_at=now, part_holder=bool(row.get("partHolder")) or bool(slot), next_slot=slot, disconnected_at=now,
+                device_id=device_id,
+                name=name,
+                secret_hash=secret,
+                count=count,
+                state=AttendeeState.ADMITTED,
+                requested_at=now,
+                admitted_at=now,
+                part_holder=bool(row.get("partHolder")),
+                disconnected_at=now,
             )
             restored += 1
         if restored:
@@ -735,20 +936,42 @@ class MeetingCore:
 
     # ── Galene side ───────────────────────────────────────────────────────
 
-    def on_galene_user(self, kind: str, user: GaleneUser) -> None:
-        """Track Galene clients: their ``device`` data maps them to attendees."""
+    def _detach_source(self, attendee: Attendee, source: str, *, switched: bool) -> None:
+        self._by_galene.pop(source)
+        attendee.galene_ids.discard(source)
+        if not attendee.connected:
+            attendee.speaking_grant = ""
+            attendee.disconnected_at = self._clock()
+        if not attendee.next_slot:
+            return
+        if switched and (not attendee.connected or attendee.camera_source == source):
+            self._clear_next(attendee)
+            return
+        if attendee.camera_source == source:
+            attendee.stop_camera("interrupted")
+        if not attendee.connected:
+            report("room.part.media_disconnected")
+        self._effects.notify(attendee.device_id, attendee.part_message())
 
+    def drop_source(self, device_id: str, source: str) -> None:
+        """Release a connection already known to be dead, ahead of Galene's own notice."""
+        if self._by_galene.get(source) == device_id:
+            self._detach_source(self.attendees[device_id], source, switched=False)
+            self._effects.changed()
+
+    def on_galene_user(self, kind: str, user: GaleneUser) -> None:
+        """Track Galene clients: their marked device maps them to attendees."""
+        device_id = str(user.data.get("device") or "")
+        previous = self._by_galene.get(user.id)
         if kind == "delete":
-            device_id = self._by_galene.pop(user.id, None)
-            attendee = self.attendees.get(device_id or "")
-            if attendee is not None:
-                attendee.galene_ids.discard(user.id)
-                if not attendee.connected:
-                    attendee.live = False  # a commenter who drops out is no longer live
-                    attendee.disconnected_at = self._clock()
+            # A delayed delete for the former owner must not detach its successor.
+            if previous and (not device_id or previous == device_id):
+                self._detach_source(self.attendees[previous], user.id, switched=False)
                 self._effects.changed()
             return
-        device_id = str(user.data.get("device") or "")
+        if previous and previous != device_id:
+            self._detach_source(self.attendees[previous], user.id, switched=True)
+            self._effects.changed()
         attendee = self.attendees.get(device_id)
         if attendee is None or attendee.state is not AttendeeState.ADMITTED:
             if device_id and attendee is not None and attendee.state is AttendeeState.REMOVED:
@@ -764,6 +987,8 @@ class MeetingCore:
         elif not should_present and user.present:
             # Never let a client keep a microphone it was not given.
             self._effects.unpresent(user.id)
+        if new_client and attendee.next_slot:
+            self._effects.notify(device_id, attendee.part_message() | {"source": user.id})
         self._track_hand(attendee, user.data.get("raisehand"))
         self._effects.changed()
 
@@ -793,21 +1018,37 @@ class MeetingCore:
         return sorted(raised, key=lambda a: a.hand_raised_at or 0.0)
 
     def _staff_rows(self) -> list[dict[str, Any]]:
-        online = [m for m in self.staff.values() if not m.pending and not m.challenge and m.sockets > 0]
-        return [{"device": m.device_id, "name": m.name, "role": m.role.value, "networkChanged": m.network_changed}
-                for m in sorted(online, key=lambda m: (m.role.value, m.name.casefold()))]
+        online = [m for m in self.staff.values() if m.verified]
+        return [
+            {"device": m.device_id, "name": m.name, "role": m.role.value, "networkChanged": m.network_changed}
+            for m in sorted(online, key=lambda m: (m.role.value, m.name.casefold()))
+        ]
 
     def snapshot(self) -> dict[str, Any]:
         def row(a: Attendee) -> dict[str, Any]:
             return {
-                "device": a.device_id, "name": a.name, "state": a.state.value, "count": a.count,
-                "connected": a.connected, "live": a.live, "partHolder": a.part_holder,
-                "nextSlot": a.next_slot, "onStage": a.on_stage,
+                "device": a.device_id,
+                "name": a.name,
+                "state": a.state.value,
+                "count": a.count,
+                "connected": a.connected,
+                "live": a.live,
+                "canCall": a.connected and not a.next_slot and self._effects.can_notify(a.device_id),
+                "partHolder": a.part_holder,
+                "nextSlot": a.next_slot,
+                "onStage": a.on_stage,
+                "galeneIds": sorted(a.galene_ids),
+                "cameraState": a.camera_state,
+                "cameraReady": a.camera_state == "ready",
+                "cameraSource": a.camera_source,
+                "cameraStream": a.camera_stream,
                 "hand": a.hand_raised_at is not None,
             }
 
-        lobby = sorted((a for a in self.attendees.values() if a.state is AttendeeState.LOBBY),
-                       key=lambda a: a.requested_at)
+        lobby = sorted(
+            (a for a in self.attendees.values() if a.state is AttendeeState.LOBBY),
+            key=lambda a: a.requested_at,
+        )
         admitted = sorted(self._admitted(), key=lambda a: a.name.casefold())
         pending = sorted((m for m in self.staff.values() if m.pending), key=lambda m: m.requested_at)
         now = self._clock()
@@ -823,13 +1064,19 @@ class MeetingCore:
             "next": [row(a) for a in sorted((a for a in admitted if a.next_slot), key=lambda a: a.next_slot)],
             "stageSlots": sorted(self.stage_slots),
             "partsEnded": self.parts_ended,
-            "partsShown": self.parts_shown,
+            "slotCount": SLOT_COUNT,
             "staffRequests": [{"device": m.device_id, "name": m.name, "role": m.role.value} for m in pending],
             "staff": self._staff_rows(),
-            "approvedDevices": [{"device": d.device_id, "name": d.name, "role": d.role.value,
-                                 "lastSeen": d.last_seen, "online": d.device_id in self.staff
-                                 and self.staff[d.device_id].sockets > 0}
-                                for d in self.devices.all(now)],
+            "approvedDevices": [
+                {
+                    "device": d.device_id,
+                    "name": d.name,
+                    "role": d.role.value,
+                    "lastSeen": d.last_seen,
+                    "online": d.device_id in self.staff and bool(self.staff[d.device_id].verified),
+                }
+                for d in self.devices.all(now)
+            ],
             "officialCount": dict(self.official_count) if self.official_count else None,
         }
 
@@ -839,6 +1086,7 @@ class MeetingCore:
         snapshot = self.snapshot()
         snapshot.pop("approvedDevices", None)
         snapshot.pop("staffRequests", None)
+        snapshot["staff"] = [{"name": row["name"], "role": row["role"]} for row in snapshot["staff"]]
         return snapshot
 
     def stage_view(self) -> dict[str, Any]:
@@ -846,5 +1094,7 @@ class MeetingCore:
 
         hands = self.hands()
         raised = {a.device_id for a in hands}
-        others = sorted((a for a in self._admitted() if a.device_id not in raised), key=lambda a: a.name.casefold())
+        others = sorted(
+            (a for a in self._admitted() if a.device_id not in raised), key=lambda a: a.name.casefold()
+        )
         return {"hands": [a.name for a in hands], "others": [a.name for a in others], "ended": self.ended}

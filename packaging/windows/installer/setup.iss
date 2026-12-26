@@ -1,53 +1,23 @@
-; =============================================================================
-;  Solin — Full Installer
-;  setup.iss  |  Inno Setup 6.3+
-;
-;  REGISTRY STRUCTURE (detected from source):
-;    Global QSettings:
-;      HKCU\Software\Solin\ProjectionPrefs
-;      HKCU\Software\Solin\App
-;      HKCU\Software\Solin\GlobalApp
-;      HKCU\Software\Solin\MainWindowGeometry
-;      HKCU\Software\Solin\Timer
-;      HKCU\Software\Solin\Monitors
-;      HKCU\Software\Solin\Notifications
-;    Profile-scoped QSettings:
-;      HKCU\Software\Solin_<profile_id>\...
-;
-;  INSTALLER KEYS (read by the updater):
-;    HKA = HKLM if admin / HKCU if per-user
-;    HKA\Software\Solin\Solin
-;      InstallPath   REG_SZ  — install directory
-;      Version       REG_SZ  — installed version  (e.g. "1.0.0.0")
-;      InstallScope  REG_SZ  — "machine" | "user"
-;
-;  BUILD INSTRUCTIONS:
-;    1. Compile with Nuitka:
-;         nuitka --standalone --enable-plugin=pyside6 --windows-icon-from-ico=src\solin\resources\assets\icon.ico
-;                --output-dir=build --output-filename=Solin main.py
-;       (output directory must be named "main.dist" — or adjust MyDistDir below)
-;    2. The executable must be "Solin.exe" inside MyDistDir.
-;    3. Compile with ISCC.exe /DMyAppVersion=<display-version> /DMyWindowsVersion=<numeric-version> setup.iss.
-; =============================================================================
+; Full Windows installer. Compile the staged distribution with ISCC.exe
+; /DMyAppVersion=<display-version> /DMyWindowsVersion=<numeric-version> setup.iss.
+; Preserve the installation identity and update handshake for existing installations.
 
 #define MyAppName        "Solin"
 #define MyAppPublisher   "Solin Software"
-#define MyAppURL         "https://solinav.vercel.app"
+#define MyAppURL         "https://solin.run"
 #define MyAppExeName     "Solin.exe"
 #define MyAppMutex       "Solin_SingleInstance_Mutex"
 #define MyRegSubkey      "Software\Solin\Solin"
 #define MyPlaylistProgId "Solin.Playlist"
+#define MyCompositionProgId "Solin.Composition"
 #define MyPlaylistMime   "application/vnd.solin.playlist+zip"
+#define MyCompositionMime   "application/vnd.solin.composition+zip"
 #ifndef MyDistDir
   #define MyDistDir      "..\..\..\build\main.dist"
 #endif
 
 #ifndef MyAppVersion
   #error MyAppVersion must be supplied by the build pipeline.
-#endif
-
-#ifndef MyArtifactSuffix
-  #define MyArtifactSuffix ""
 #endif
 
 #ifndef MyWindowsVersion
@@ -74,7 +44,7 @@ AppMutex={#MyAppMutex}
 
 ; Directory resolved at runtime.
 ; IsAdminInstallMode() → {autopf}\Solin   (install for all users)
-;                     → {localappdata}\Solin  (install for current user only)
+;                     → {localappdata}\Programs\Solin  (install for current user only)
 DefaultDirName={code:GetDefaultInstallDir}
 ; Use Inno's localized, silent-aware existing-directory confirmation. Residue
 ; preserved by uninstall does not mean this is a foreign application directory.
@@ -95,7 +65,7 @@ RestartApplications=no
 
 ; ── Output ────────────────────────────────────────────────────────────────────
 OutputDir=..\..\..\build\installer_output
-OutputBaseFilename=Solin-{#MyAppVersion}-windows-x86_64{#MyArtifactSuffix}
+OutputBaseFilename=Solin-{#MyAppVersion}-windows-x86_64
 SetupIconFile=..\..\..\src\solin\resources\assets\icon.ico
 WizardStyle=modern
 
@@ -151,7 +121,10 @@ Type: filesandordirs; Name: "{app}\backports"
 ; Retire the previous engine, Qt bridge and private runtime without deleting
 ; sibling native payloads or the independently managed camera versions.
 Type: filesandordirs; Name: "{app}\native\media-engine"
-; Retire the old bytecode module before installing the QML resource archive.
+; Solin loads its UI from solin\ui and the private binding
+; from runtime\pylibobs. A top-level binding could shadow the staged one.
+Type: filesandordirs; Name: "{app}\pylibobs"
+Type: files; Name: "{app}\solin\qml\solin-qml.rcc"
 Type: filesandordirs; Name: "{app}\solin\qml\Solin"
 
 ; =============================================================================
@@ -160,57 +133,38 @@ Type: filesandordirs; Name: "{app}\solin\qml\Solin"
 ; These files and their COM registration have one shared lifecycle owner.
 Source: "{#MyDistDir}\native\virtual-camera\x64\solin-virtual-camera.dll"; DestName: "solin-virtual-camera-x64.dll"; Flags: dontcopy
 Source: "{#MyDistDir}\native\virtual-camera\x86\solin-virtual-camera.dll"; DestName: "solin-virtual-camera-x86.dll"; Flags: dontcopy
-; ── 1. Copy build output (DRY: one line copies the entire app) ────────────────
 Source: "{#MyDistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; ── 2. App icon (only if not already inside main.dist) ───────────────────────
-Source: "..\..\..\src\solin\resources\assets\icon.ico"; DestDir: "{app}\resources\assets"; Flags: ignoreversion
-Source: "..\..\..\src\solin\resources\assets\playlist.ico"; DestDir: "{app}\resources\assets"; Flags: ignoreversion
-
-; NOTE: Translations/lang folders are handled automatically via recursesubdirs
-;       above, as long as they reside inside main.dist/.
-
-; =============================================================================
-[Dirs]
-; Create writable data directories for the current user.
-; Essential for machine-wide installs where Program Files is read-only.
-; Name: "{app}\data";        Permissions: users-modify
-; Name: "{app}\cache";       Permissions: users-modify
-; Name: "{app}\cache\media"; Permissions: users-modify
-
-; =============================================================================
 [Icons]
-Name: "{group}\{#MyAppName}";           Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\resources\assets\icon.ico"
+Name: "{group}\{#MyAppName}";           Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\solin\resources\assets\icon.ico"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}";     Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\resources\assets\icon.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}";     Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\solin\resources\assets\icon.ico"; Tasks: desktopicon
 Name: "{autostartup}\{#MyAppName}";     Filename: "{app}\{#MyAppExeName}"; Tasks: startupicon
 
 ; =============================================================================
 [Registry]
 ; ── HKA = HKLM if admin, HKCU if per-user ────────────────────────────────────
 ; These keys identify the installation directory and scope.
-Root: HKA; Subkey: "{#MyRegSubkey}"; ValueType: string; ValueName: "InstallPath";  ValueData: "{app}";                   Flags: uninsdeletekey
+Root: HKA; Subkey: "{#MyRegSubkey}"; ValueType: string; ValueName: "InstallPath";  ValueData: "{app}";                   Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "{#MyRegSubkey}"; ValueType: string; ValueName: "Version";      ValueData: "{#MyAppVersion}";         Flags: uninsdeletevalue
 Root: HKA; Subkey: "{#MyRegSubkey}"; ValueType: string; ValueName: "InstallScope"; ValueData: "{code:GetInstallScope}";  Flags: uninsdeletevalue
 
 ; 1. Define Solin image, video, and audio file types.
-; Imagem
-Root: HKA; Subkey: "Software\Classes\Solin.Image"; ValueType: string; ValueName: ""; ValueData: "Arquivo de Imagem do Solin"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Solin.Image\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\resources\assets\icon.ico,0"
+Root: HKA; Subkey: "Software\Classes\Solin.Image"; ValueType: string; ValueName: ""; ValueData: "Solin Image"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Solin.Image\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Classes\Solin.Image\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
 ; Video
-Root: HKA; Subkey: "Software\Classes\Solin.Video"; ValueType: string; ValueName: ""; ValueData: "Arquivo de Vídeo do Solin"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Solin.Video\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\resources\assets\icon.ico,0"
+Root: HKA; Subkey: "Software\Classes\Solin.Video"; ValueType: string; ValueName: ""; ValueData: "Solin Video"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Solin.Video\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Classes\Solin.Video\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
 ; Audio
-Root: HKA; Subkey: "Software\Classes\Solin.Audio"; ValueType: string; ValueName: ""; ValueData: "Arquivo de Áudio do Solin"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Solin.Audio\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\resources\assets\icon.ico,0"
+Root: HKA; Subkey: "Software\Classes\Solin.Audio"; ValueType: string; ValueName: ""; ValueData: "Solin Audio"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Solin.Audio\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Classes\Solin.Audio\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
 ; 2. Add Solin to the "Open with..." list without changing default associations.
-; Imagens
 Root: HKA; Subkey: "Software\Classes\.png\OpenWithProgids"; ValueType: string; ValueName: "Solin.Image"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.jpg\OpenWithProgids"; ValueType: string; ValueName: "Solin.Image"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.jpeg\OpenWithProgids"; ValueType: string; ValueName: "Solin.Image"; ValueData: ""; Flags: uninsdeletevalue
@@ -222,24 +176,34 @@ Root: HKA; Subkey: "Software\Classes\.mp4\OpenWithProgids"; ValueType: string; V
 Root: HKA; Subkey: "Software\Classes\.mp3\OpenWithProgids"; ValueType: string; ValueName: "Solin.Audio"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.wav\OpenWithProgids"; ValueType: string; ValueName: "Solin.Audio"; ValueData: ""; Flags: uninsdeletevalue
 
-; ── Native Solin playlist format ─────────────────────────────────────────────
+; ── Native Solin documents ─────────────────────────────────────────────
 ; Do not write the extension's default value or Windows UserChoice. Registering
 ; through OpenWithProgids and Capabilities keeps an existing user-selected app
 ; intact while making Solin available in Open With and Default Apps.
-Root: HKA; Subkey: "Software\Classes\.solinplaylist\OpenWithProgids"; ValueType: none; ValueName: "{#MyPlaylistProgId}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.solinplaylist\OpenWithProgids"; ValueType: string; ValueData: ""; ValueName: "{#MyPlaylistProgId}"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\{#MyPlaylistProgId}"; ValueType: string; ValueName: ""; ValueData: "Solin Playlist"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\{#MyPlaylistProgId}"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "Solin Playlist"
 Root: HKA; Subkey: "Software\Classes\{#MyPlaylistProgId}"; ValueType: string; ValueName: "Content Type"; ValueData: "{#MyPlaylistMime}"
-Root: HKA; Subkey: "Software\Classes\{#MyPlaylistProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\resources\assets\playlist.ico,0"
+Root: HKA; Subkey: "Software\Classes\{#MyPlaylistProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\playlist.ico,0"
 Root: HKA; Subkey: "Software\Classes\{#MyPlaylistProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+
+Root: HKA; Subkey: "Software\Classes\.solincomposition\OpenWithProgids"; ValueType: string; ValueData: ""; ValueName: "{#MyCompositionProgId}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}"; ValueType: string; ValueName: ""; ValueData: "Solin Composition"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "Solin Composition"
+Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}"; ValueType: string; ValueName: "Content Type"; ValueData: "{#MyCompositionMime}"
+Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\composition.ico,0"
+Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\resources\assets\icon.ico,0"
-Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: none; ValueName: ".solinplaylist"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\icon.ico,0"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solinplaylist"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solincomposition"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Open native Solin playlists"
-Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\resources\assets\icon.ico,0"
+Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Open Solin playlists and compositions"
+Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solinplaylist"; ValueData: "{#MyPlaylistProgId}"
+Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solincomposition"; ValueData: "{#MyCompositionProgId}"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: "Software\Solin\Capabilities"; Flags: uninsdeletevalue
 
 
@@ -260,7 +224,7 @@ Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: IsUpd
     2. InstallScope → "machine" | "user" written to registry
     3. Detect app running before install → graceful close without terminating the process
     4. Ensure Microsoft Edge WebView2 Runtime is available when needed
-    5. Uninstaller: close app, clean runtime files, registry, temp files
+    5. Uninstaller: close app and remove installer-owned files and registrations
   ============================================================================
 *)
 
@@ -411,6 +375,7 @@ end;
 procedure MaybeInjectVirtualCameraX86RegistrationFailure();
 begin
 #ifdef MyVirtualCameraForceX86RegistrationFailure
+  Log('Injected x86 DirectShow registration failure.');
   RaiseException('Injected x86 DirectShow registration failure.');
 #endif
 end;

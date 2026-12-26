@@ -1,9 +1,8 @@
-// Solin hosted meeting — sign-in shared by the stage, moderator and remote-control pages.
+// Solin hosted meeting — sign-in shared by the stage page and the moderator page.
 //
 // The first time, the page asks for a name and the meeting password, and waits until
 // the operator approves this device. Approved devices are remembered:
-//   * moderators and remote-control devices keep an ECDSA P-256 key pair in IndexedDB,
-//     created non-extractable,
+//   * moderators keep an ECDSA P-256 key pair in IndexedDB, created non-extractable,
 //     and sign a fresh challenge on every visit (a copied link, cookie or password is
 //     useless on another device). Without a secure context (plain HTTP on the hall
 //     network) WebCrypto is unavailable, so they fall back to a random secret;
@@ -51,7 +50,7 @@ const StaffSession = (() => {
   // ui: { login(reason), pending(), ready(), view(msg), message(type, msg), offline() }
   function start(role, ui) {
     const storeKey = `solin-meeting-device:${role}`;
-    const useKey = role !== 'stage' && !!(window.crypto && crypto.subtle && window.indexedDB);
+    const useKey = role === 'moderator' && !!(window.crypto && crypto.subtle && window.indexedDB);
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(storeKey) || 'null') || {}; } catch (e) { saved = {}; }
     if (!saved.device) saved.device = randomId(16);
@@ -62,11 +61,11 @@ const StaffSession = (() => {
     let ws = null, retry = 0, closedForGood = false;
     const send = msg => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); };
 
-    async function sign(challenge) {
+    async function sign(socket, challenge) {
       const pair = await keyPair(role);
       const data = new TextEncoder().encode(`solin-meeting-device:${challenge}`);
       const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, data);
-      send({ type: 'proof', signature: b64(sig) });
+      if (socket === ws) send({ type: 'proof', signature: b64(sig) });
     }
 
     function connect() {
@@ -81,12 +80,13 @@ const StaffSession = (() => {
         switch (m.type) {
           case 'login': ui.login(m.reason || ''); break;
           case 'pending': ui.pending(); break;
-          case 'challenge': await sign(m.challenge); break;
+          case 'challenge': await sign(e.currentTarget, m.challenge); break;
           case 'ready': ui.ready(); break;
           case 'view': ui.view(m); break;
           case 'refused': case 'removed': case 'ended':
             closedForGood = true;
-            if (m.type !== 'ended' && useKey) await forgetKey(role);
+            // A rejected second tab must not erase the credential shared by this browser.
+            if (m.type === 'removed' && useKey) await forgetKey(role);
             ui.message(m.type, m);
             break;
           default: ui.message(m.type, m);
@@ -110,7 +110,7 @@ const StaffSession = (() => {
     }
 
     connect();
-    return { login, send, command: (name, ...args) => send({ type: 'command', name, args }) };
+    return { login, command: (name, ...args) => send({ type: 'command', name, args }) };
   }
 
   return { start };

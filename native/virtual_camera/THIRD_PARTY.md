@@ -8,8 +8,8 @@
   `d59e5f1dc9c768615e4e1ab1f0f009e6a3ed747c`.
 - License: MIT; see `third_party/directshow-baseclasses.LICENSE`.
 - Build integrity: the source archive and SHA-256 are pinned in
-  `cmake/SolinVirtualCameraFilter.cmake`. BaseClasses use the same static MSVC runtime as the
-  filter; no SDK `strmbase.lib` ABI is mixed into it.
+  [the native builder](../../tools/native/virtual_camera.py). BaseClasses and the
+  filter use the same static MSVC runtime.
 
 ## libyuv
 
@@ -21,5 +21,5 @@
   upstream Gitiles archives are gzip-time-dependent.
 - License: BSD-3-Clause; see `third_party/libyuv.LICENSE`.
 - Build integrity: the mirror archive and SHA-256 are pinned in
-  `cmake/SolinVirtualCameraFilter.cmake`; it is linked privately and statically only into the
-  virtual-camera filter.
+  [the native builder](../../tools/native/virtual_camera.py). The filter links
+  libyuv statically.

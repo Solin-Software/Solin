@@ -1,0 +1,157 @@
+"""Native build failures must leave installed environments and working runtimes intact."""
+
+import hashlib
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+from packaging.tags import Tag
+
+from tools.native import __main__ as builder
+from tools.native import common, core, extract, inputs, obs_sources
+
+
+def test_cache_rejects_changed_download_and_tampered_archive(tmp_path: Path) -> None:
+    source = tmp_path / "upstream"
+    source.write_bytes(b"upstream")
+    cache = tmp_path / "cache" / "artifact"
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        inputs.download(cache, source.as_uri(), "0" * 64)
+    assert not cache.exists()
+    assert inputs.download(cache, source.as_uri(), digest).read_bytes() == source.read_bytes()
+    cache.write_bytes(b"tampered")
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        inputs.download(cache, source.as_uri(), digest)
+
+
+def test_wheel_stages_only_the_binding_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    system, arch = "windows", "x86_64"
+    wheel = tmp_path / "binding.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("pylibobs/__init__.py", b"")
+        archive.writestr(f"pylibobs/_libs/{system}/{arch}/lib", b"runtime")
+        archive.writestr(f"pylibobs/_libs/{system}/{arch}/obs-ffmpeg-mux.exe", b"unused")
+        archive.writestr("other/__init__.py", b"")
+    monkeypatch.setattr(inputs, "download", lambda *_: wheel)
+    monkeypatch.setattr(inputs, "sys_tags", lambda: [Tag("py3", "none", "win_amd64")])
+    stage = tmp_path / "runtime"
+    before = list(sys.path)
+    root = inputs.stage_wheel(tmp_path, stage, system, arch)
+    assert (root / "lib").read_bytes() == b"runtime"
+    assert not (root / "obs-ffmpeg-mux.exe").exists()
+    assert not (stage / "other").exists()
+    assert sys.path == before
+    with zipfile.ZipFile(wheel, "a") as archive:
+        archive.writestr("pylibobs/../../escaped", b"unexpected")
+    with pytest.raises(RuntimeError, match="wheel path"):
+        inputs.stage_wheel(tmp_path, stage, system, arch)
+    assert not (tmp_path / "escaped").exists()
+
+
+def test_sdk_reuse_checks_contents_and_rejects_shadow_headers(tmp_path: Path) -> None:
+    folder = tmp_path / "sdk"
+    with zipfile.ZipFile(tmp_path / "sdk.zip", "w") as bundle:
+        bundle.writestr("include/av.h", b"header")
+    with zipfile.ZipFile(tmp_path / "sdk.zip") as bundle:
+        bundle.extractall(folder)
+        assert inputs.matches_sdk(folder, bundle)
+        extra = folder / "include/override.h"
+        extra.write_bytes(b"override")
+        assert not inputs.matches_sdk(folder, bundle)
+        extra.unlink()
+        (folder / "include/av.h").write_bytes(b"forged")
+        assert not inputs.matches_sdk(folder, bundle)
+
+
+def test_patch_requires_predecessor_before_changing_source(tmp_path: Path) -> None:
+    data = {"file": "fix.patch", "purpose": "test", "upstream": "pending", "requires": ["base.patch"]}
+    (tmp_path / "series.json").write_text(json.dumps([data]), encoding="utf-8")
+    with pytest.raises(obs_sources.ObsSourceError, match="prerequisites"):
+        obs_sources.patch_receipts(tmp_path)
+
+
+def test_missing_core_exports_prevent_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = tmp_path / "original.dll"
+    monkeypatch.setattr(
+        core, "_exports", lambda _, binary: {"startup", "shutdown"} if binary == original else {"startup"}
+    )
+    with pytest.raises(core.ObsRuntimeBuildError, match="shutdown"):
+        core.verify_exports(tmp_path / "link", tmp_path / "candidate.dll", original)
+
+
+def test_extraction_abi_checks_private_paths_and_versions(tmp_path: Path) -> None:
+    root = tmp_path / "runtime"
+    root.mkdir()
+    abi = {}
+    for name, major in extract._MEDIA_EXTRACT_ABI.items():
+        library = root / f"{name}-{major}.dll"
+        library.write_bytes(b"lib")
+        abi[name] = {"library": str(library), "compiled": major << 16, "runtime": major << 16}
+    extract._verify_media_extract_abi({"abi": abi}, root, "windows")
+    external = tmp_path / Path(abi["avcodec"]["library"]).name
+    external.write_bytes(b"lib")
+    original = abi["avcodec"]["library"]
+    abi["avcodec"]["library"] = str(external)
+    with pytest.raises(RuntimeError, match="unbundled"):
+        extract._verify_media_extract_abi({"abi": abi}, root, "windows")
+    abi["avcodec"]["library"] = original
+    abi["avcodec"]["compiled"] += 1
+    with pytest.raises(RuntimeError, match="ABI"):
+        extract._verify_media_extract_abi({"abi": abi}, root, "windows")
+
+
+def test_build_lock_rejects_reentry_and_releases_after_error(tmp_path: Path) -> None:
+    path = tmp_path / "build.lock"
+    with pytest.raises(RuntimeError, match="lock"), common.build_lock(path), common.build_lock(path):
+        pytest.fail("second writer acquired the build tree")
+    with common.build_lock(path):
+        assert path.is_file()
+
+
+def test_failed_publish_restores_previous_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    destination = tmp_path / "runtime"
+    destination.mkdir()
+    (destination / "helper").write_bytes(b"previous")
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / "helper").write_bytes(b"new")
+    replace = common._replace_with_retry
+
+    def fail_candidate(source: Path, target: Path) -> None:
+        if source == stage:
+            raise PermissionError("busy")
+        replace(source, target)
+
+    monkeypatch.setattr(common, "_replace_with_retry", fail_candidate)
+    with pytest.raises(PermissionError):
+        builder.publish(stage, destination)
+    assert (destination / "helper").read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize("reject", [True, False])
+def test_skip_surface_retains_plugin_and_publishes_only_on_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reject: bool
+) -> None:
+    destination = tmp_path / "runtime"
+    plugin = destination / "qml" / "plugin"
+    plugin.parent.mkdir(parents=True)
+    plugin.write_bytes(b"surface")
+    helper = destination / "helper"
+    helper.write_bytes(b"old")
+
+    def prepare(stage: Path, *, skip_surface: bool) -> None:
+        assert skip_surface
+        (stage / "helper").write_bytes(b"new")
+        if reject:
+            raise RuntimeError("qualification failed")
+
+    monkeypatch.setattr(builder, "prepare", prepare)
+    monkeypatch.setattr(builder, "BUILD", tmp_path)
+    monkeypatch.setattr(builder, "NATIVE", tmp_path / "native")
+    monkeypatch.setattr(sys, "argv", ["tools.native", "prepare", "--skip-surface"])
+    assert builder.main() == int(reject)
+    assert plugin.read_bytes() == b"surface"
+    assert helper.read_bytes() == (b"old" if reject else b"new")

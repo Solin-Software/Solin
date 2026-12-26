@@ -1,0 +1,3 @@
+module Solin.Surface
+depends QtQuick auto
+typeinfo surface.qmltypes

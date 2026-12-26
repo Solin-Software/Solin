@@ -1,0 +1,365 @@
+from unittest.mock import patch
+
+from PySide6.QtCore import QObject, QSize
+from PySide6.QtQuick import QQuickItem
+
+from solin.core.cameras.ptz.engine import PtzExecutor
+from solin.core.cameras.ptz.model import PtzProtocol
+from solin.features.scenes.camera import CameraSettings
+from solin.features.scenes.presenter import Scenes
+from solin.features.scenes.ptz import PtzControls
+from tests.support.playback import Transport, simulate_playback
+from tests.support.qml import qml, require_type
+from tests.support.signals import wait_for_signal
+from tests.support.window_case import WindowTestCase
+
+
+class ScenePageTests(WindowTestCase):
+    def setUp(self):
+        simulate_playback(self)
+        self.enterContext(patch("solin.features.scenes.devices.subscribe"))
+        self.create_window()
+        self.open_section("scenes")
+        self.editor = require_type(self.workspace.property("session").property("scenes"), Scenes)
+        self.transport = require_type(self.profiles.findChild(Transport), Transport)
+        if self.editor.busy:
+            wait_for_signal(self.editor.saved)
+        self.assertTrue(self.editor.ready, self.editor.property("error"))
+        self.page = next(
+            item for item in self.visual_items(self.workspace) if item.objectName() == "scenesPage"
+        )
+
+    def control(self, name: str):
+        return qml(require_type(self.page.findChild(QObject, name), QObject))
+
+    def test_canvas_remains_reachable_and_scene_edits_survive_navigation(self):
+        for width in (1366, 720, 1024):
+            self.resize_window(self.window, QSize(width, 660))
+            for item in self.visual_items(self.page):
+                item.ensurePolished()
+            project = require_type(self.page.findChild(QQuickItem, "projectScene"), QQuickItem)
+            self.assertTrue(project.isVisible())
+            self.assertGreater(project.width(), 0)
+        self.editor.execute("createScene", {"name": "Wide"})
+        wait_for_signal(self.editor.saved)
+        selected = self.editor.property("sceneId")
+        self.editor.execute("addLayer", {"kind": "content", "sourceId": "content", "name": "Test"})
+        wait_for_signal(self.editor.saved)
+        self.open_section("settings")
+        self.open_section("scenes")
+        self.assertEqual(selected, self.editor.property("sceneId"))
+        self.assertEqual(self.editor.property("layer")["sourceId"], "content")
+        self.editor.execute("undo", {})
+        wait_for_signal(self.editor.saved)
+        self.assertFalse(self.editor.property("scene")["layers"])
+
+    def resize_editor(self, width: int):
+        self.resize_window(self.window, QSize(width, 680))
+        for item in self.visual_items(self.workspace):
+            item.ensurePolished()
+
+    def test_sources_stay_docked_longer_than_scenes_in_both_directions(self):
+        scenes, sources = self.control("sceneList"), self.control("sourceList")
+        self.editor.selectLayer(self.editor.property("scene")["layers"][0]["id"])
+        selected = self.editor.property("layerId")
+        for width, left, right in (
+            (1366, True, True),
+            (1024, False, True),
+            (760, False, False),
+            (1024, False, True),
+            (1280, True, True),
+        ):
+            with self.subTest(width=width):
+                self.resize_editor(width)
+                self.assertEqual(scenes.isVisible(), left)
+                self.assertEqual(sources.isVisible(), right)
+                self.assertEqual(self.editor.property("layerId"), selected)
+
+    def test_intermediate_scenes_flyout_closes_on_docking_and_keeps_manual_collapse(self):
+        self.resize_editor(1366)
+        self.control("toggleScenes").click()
+        self.resize_editor(1024)
+        self.control("toggleScenes").click()
+        flyout = self.control("scenesFlyout")
+        self.assertTrue(flyout.property("visible"))
+        self.assertTrue(self.control("sourceList").isVisible())
+        self.resize_editor(1366)
+        if flyout.property("visible"):
+            wait_for_signal(flyout.closed)
+        self.assertFalse(self.control("sceneList").isVisible())
+        self.control("toggleScenes").click()
+        self.assertTrue(self.control("sceneList").isVisible())
+
+    def test_compact_panels_fill_their_flyout_and_return_to_the_split(self):
+        self.resize_editor(760)
+        for name in ("Scenes", "Sources"):
+            toggle = self.control(f"toggle{name}")
+            panel = self.control(f"{name.lower()}Flyout")
+            toggle.click()
+            if not panel.property("opened"):
+                wait_for_signal(panel.opened)
+            listing = self.control("sceneList" if name == "Scenes" else "sourceList")
+            for item in self.visual_items(panel.property("contentItem")):
+                item.ensurePolished()
+            self.assertTrue(listing.isVisible())
+            self.assertGreater(listing.width(), 0)
+            self.assertGreater(listing.height(), 0)
+            self.assertEqual(panel.property("availableWidth"), panel.property("width"))
+            self.assertEqual(panel.property("availableHeight"), panel.property("height"))
+            panel.close()
+            if panel.property("visible"):
+                wait_for_signal(panel.closed)
+        self.resize_editor(1280)
+        for name in ("sceneList", "sourceList"):
+            self.assertTrue(require_type(self.page.findChild(QQuickItem, name), QQuickItem).isVisible())
+
+    def test_source_menu_reorders_from_canvas_with_the_list_collapsed(self):
+        self.resize_editor(760)
+        self.assertFalse(self.control("sourceList").isVisible())
+        self.editor.execute("addLayer", {"kind": "content", "sourceId": "content", "name": "Second"})
+        wait_for_signal(self.editor.saved)
+        layers = self.editor.property("scene")["layers"]
+        self.editor.selectLayer(layers[-1]["id"])
+        self.control("sceneCanvas").optionsRequested.emit(12, 12)
+        menu = self.control("sourceMenu")
+        if not menu.property("opened"):
+            wait_for_signal(menu.opened)
+        order = self.control("sourceOrderMenu")
+        qml(order.property("parent")).click()
+        if not order.property("opened"):
+            wait_for_signal(order.opened)
+        self.assertFalse(require_type(order.findChild(QQuickItem, "moveUp"), QQuickItem).isEnabled())
+        qml(require_type(order.findChild(QQuickItem, "moveDown"), QQuickItem)).click()
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(self.editor.property("scene")["layers"], layers[::-1])
+        self.assertFalse(menu.property("visible"))
+
+    def test_source_fit_submenu_preserves_parent_and_quick_edits_are_undoable(self):
+        self.editor.selectLayer(self.editor.property("scene")["layers"][0]["id"])
+        canvas = self.control("sceneCanvas")
+        menu = self.control("sourceMenu")
+        fit = self.control("sourceFitMenu")
+        mirror = self.control("mirrorSource")
+        original = self.editor.property("layer")
+        canvas.optionsRequested.emit(12, 12)
+        if not menu.property("opened"):
+            wait_for_signal(menu.opened)
+        qml(fit.property("parent")).click()
+        if not fit.property("opened"):
+            wait_for_signal(fit.opened)
+        self.assertTrue(menu.property("visible"))
+        choices = {
+            item.objectName(): qml(item)
+            for item in self.visual_items(self.window.contentItem())
+            if item.objectName().startswith("fit_")
+        }
+        self.assertTrue(choices["fit_" + original["fit"]].property("checked"))
+        choices["fit_cover"].click()
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(self.editor.property("layer"), original | {"fit": "cover"})
+        self.assertFalse(menu.property("visible"))
+        canvas.optionsRequested.emit(12, 12)
+        mirror.click()
+        wait_for_signal(self.editor.saved)
+        self.assertTrue(self.editor.property("layer")["mirror"])
+        self.editor.execute("undo", {})
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(self.editor.property("layer"), original | {"fit": "cover"})
+        self.assertFalse(mirror.property("checked"))
+
+    def test_canvas_properties_are_cancelable_and_apply_as_one_edit(self):
+        self.editor.selectLayer(self.editor.property("scene")["layers"][0]["id"])
+        self.control("sceneCanvas").optionsRequested.emit(12, 12)
+        menu = self.control("sourceMenu")
+        self.assertTrue(menu.property("visible"))
+        original = self.editor.property("layer").copy()
+        properties = self.control("sourcePropertiesDialog")
+        self.control("showProperties").click()
+        if not properties.property("opened"):
+            wait_for_signal(properties.opened)
+        mirror = qml(properties.findChild(QObject, "sourceMirror"))
+        fit = qml(properties.findChild(QObject, "sourceFit"))
+        mirror.click()
+        properties.reject()
+        if properties.property("visible"):
+            wait_for_signal(properties.closed)
+        self.assertEqual(self.editor.property("layer"), original)
+        self.control("editSourceProperties").click()
+        if not properties.property("opened"):
+            wait_for_signal(properties.opened)
+        self.assertEqual(mirror.property("checked"), original["mirror"])
+        mirror.click()
+        fit.setProperty("currentValue", "stretch")
+        properties.accept()
+        self.assertTrue(self.editor.busy)
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(
+            self.editor.property("layer"), original | {"mirror": not original["mirror"], "fit": "stretch"}
+        )
+        self.editor.execute("undo", {})
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(self.editor.property("layer"), original)
+
+    def test_shared_camera_diagnostics_follow_nested_usage_recovery_and_offline(self):
+        editor = self.editor
+        settings = require_type(editor.property("cameras"), CameraSettings)
+        scene = editor.property("scene")
+        settings.begin(editor.property("document"), scene["id"], "", True)
+        settings.save(
+            dict(
+                id="",
+                kind="rtsp",
+                name="Front",
+                uri="rtsp://camera.invalid/live",
+                transport="tcp",
+                latency=200,
+            ),
+            "",
+            "",
+        )
+        wait_for_signal(editor.saved)
+        camera = editor.property("layer")["sourceId"]
+        editor.execute("createScene", {"name": "Upper deck"})
+        wait_for_signal(editor.saved)
+        for name in ("View", "Inset"):
+            editor.execute("addLayer", dict(kind="scene", sourceId=scene["id"], name=name))
+            wait_for_signal(editor.saved)
+            editor.execute("updateLayer", dict(id=editor.property("layerId"), visible=False))
+            wait_for_signal(editor.saved)
+        editor.selectScene(scene["id"])
+        editor.bindSurface("test", 640, 360)
+        for command in self.transport.commands:
+            if command["action"] == "scenes":
+                self.transport.sceneEvent.emit(
+                    dict(
+                        type="scene_result",
+                        serial=command["serial"],
+                        error="",
+                        errors={camera: "private"},
+                        projectionCameras=[camera],
+                        programCameras=[],
+                    )
+                )
+        status = editor.property("cameraDiagnostics")[camera]
+        self.assertCountEqual(status["scenes"], [scene["name"], "Upper deck"])
+        self.assertTrue(status["projection"])
+        self.assertFalse(status["program"])
+        self.assertEqual(status["error"], "camera_unavailable")
+        dialog = self.control("cameraDialog")
+        dialog.openCamera(camera, False)
+        if not dialog.property("opened"):
+            wait_for_signal(dialog.opened)
+        self.assertIn("Upper deck", self.control("cameraUsage").property("text"))
+        warning = self.control("cameraWarning")
+        self.assertTrue(warning.isVisible())
+        self.assertNotIn("private", warning.property("text"))
+        serial = next(c["serial"] for c in reversed(self.transport.commands) if c["action"] == "scenes")
+        self.transport.sceneEvent.emit(dict(type="scene_status", serial=serial, errors={}))
+        self.assertFalse(warning.isVisible())
+        self.transport.sceneEvent.emit(dict(type="scene_offline"))
+        self.assertFalse(editor.property("cameraDiagnostics")[camera]["projection"])
+        dialog.reject()
+        editor.bindSurface("", 0, 0)
+
+    def test_camera_controls_commit_the_acknowledged_token_outside_the_video_graph(self):
+        calls = []
+
+        class Camera:
+            protocol = PtzProtocol.ONVIF
+
+            def control(self, request, cancellation):
+                calls.append(request.kind.value)
+                return "close-up"
+
+            def recall(self, request, cancellation):
+                calls.append(request.preset.remote_token)
+
+        executor = PtzExecutor({PtzProtocol.ONVIF: Camera()}, request_id_factory=lambda: "test")
+        self.enterContext(patch("solin.features.scenes.ptz.create_executor", return_value=executor))
+        editor = self.editor
+        settings = require_type(editor.property("cameras"), CameraSettings)
+        ptz = require_type(editor.property("ptz"), PtzControls)
+        self.assertFalse(self.control("openPtz").isVisible())
+        settings.begin(editor.property("document"), editor.property("sceneId"), "", True)
+        settings.save(
+            dict(
+                id="",
+                kind="rtsp",
+                name="Stage",
+                uri="rtsp://camera.invalid/live",
+                transport="tcp",
+                latency=200,
+                ptz=dict(protocol="onvif", endpoint="http://camera.invalid/ptz", profileToken="hd"),
+            ),
+            "",
+            "",
+        )
+        self.assertFalse(settings.property("error"))
+        wait_for_signal(editor.saved)
+        if ptz.busy:
+            wait_for_signal(ptz.stateChanged)
+        self.assertTrue(self.control("openPtz").isVisible())
+        self.window.show()
+        self.control("openPtz").click()
+        panel = self.control("ptzPanel")
+        self.assertTrue(panel.property("visible"))
+        if not panel.property("opened"):
+            wait_for_signal(panel.opened)
+        self.assertFalse(calls)
+        ptz.store("Stage", "", "")
+        wait_for_signal(editor.saved)
+        preset = ptz.property("camera")["presets"][0]
+        self.assertEqual(preset["remoteToken"], "close-up")
+        self.control("ptzRecall").click()
+        wait_for_signal(ptz.stateChanged)
+        self.assertEqual(calls, ["create_preset", "close-up"])
+        panel.close()
+        # Stop CanvasPreview before taking ownership of the test surface. A late
+        # target from the render thread would otherwise submit another document.
+        self.window.hide()
+        self.assertFalse(self.control("sceneVideo").property("active"))
+        editor.bindSurface("test", 640, 360)
+
+        def last_document():
+            return next(item for item in reversed(self.transport.commands) if item["action"] == "scenes")
+
+        command = last_document()
+        self.transport.sceneEvent.emit(dict(type="scene_result", serial=command["serial"], error=""))
+        camera = last_document()["document"]["cameras"][0]
+        self.assertNotIn("ptz", camera)
+        self.assertNotIn("presets", camera)
+        self.transport.sceneEvent.emit(dict(type="scene_result", serial=last_document()["serial"], error=""))
+        before = last_document()["serial"]
+        action = dict(presetId=preset["id"], timeoutMs=4000, onTimeout="keep_current")
+        choices = editor.property("entryCameras")
+        self.assertEqual([p["id"] for c in choices for p in c["presets"]], [preset["id"]])
+        editor.execute("setEntryActions", dict(id=editor.property("sceneId"), entryActions=[action]))
+        wait_for_signal(editor.saved)
+        self.assertEqual(editor.property("scene")["entryActions"], [action])
+        self.assertEqual(last_document()["serial"], before)
+        self.assertEqual(calls, ["create_preset", "close-up"])
+        editor.bindSurface("", 0, 0)
+
+    def test_only_last_draft_is_sent_and_commit_supersedes_pending_motion(self):
+        editor, engine = self.editor, self.transport
+        editor.bindSurface("test", 640, 360)
+
+        def reply():
+            command = engine.commands[-1]
+            engine.sceneEvent.emit(dict(type="scene_result", serial=command["serial"], error=""))
+
+        reply()
+        layer = editor.property("scene")["layers"][0]
+        editor.selectLayer(layer["id"])
+        for i in range(100):
+            editor.draft(layer | {"x": i / 100})
+        self.assertEqual(sum(c["action"] == "scene_draft" for c in engine.commands), 1)
+        reply()
+        self.assertEqual(engine.commands[-1]["layer"]["x"], 0.99)
+        editor.draft(layer | {"x": 0.3})
+        editor.execute("updateLayer", {"id": layer["id"], "x": 0.5})
+        wait_for_signal(editor.saved)
+        reply()
+        self.assertEqual(engine.commands[-1]["action"], "scenes")
+        self.assertEqual(engine.commands[-1]["document"]["scenes"][0]["layers"][0]["x"], 0.5)
+        editor.bindSurface("", 0, 0)

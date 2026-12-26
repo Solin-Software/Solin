@@ -1,2 +1,1 @@
-"""JW.org metadata, media catalog, and publication services."""
-
+"""JW publication and media adapters."""

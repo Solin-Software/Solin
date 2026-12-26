@@ -7,6 +7,6 @@ Exec=solin %F
 Icon=com.solin.Solin
 Terminal=false
 Categories=AudioVideo;
-MimeType=application/vnd.solin.playlist+zip;
+MimeType=application/vnd.solin.playlist+zip;application/vnd.solin.composition+zip;
 StartupNotify=true
 StartupWMClass=Solin

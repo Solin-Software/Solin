@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from typing import Final
 
-
 MAX_PUBLIC_TEXT_LENGTH: Final = 4_096
 
 _WINDOWS_ABSOLUTE_PATH: Final = re.compile(r"^[A-Za-z]:[\\/]")
@@ -43,11 +42,7 @@ def public_title(value: object, fallback: str) -> str:
 
 def public_subtitle(value: object) -> str:
     subtitle = str(value or "").strip()
-    return (
-        ""
-        if not subtitle or looks_private_location(subtitle)
-        else subtitle[:MAX_PUBLIC_TEXT_LENGTH]
-    )
+    return "" if not subtitle or looks_private_location(subtitle) else subtitle[:MAX_PUBLIC_TEXT_LENGTH]
 
 
 def public_reason(value: object, *, fallback: str = "Unavailable") -> str | None:

@@ -1,2 +1,1 @@
-"""Media playback, caching, and local media helpers."""
-
+"""Shared file probing and asynchronous scan lifecycle."""

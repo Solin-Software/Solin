@@ -1,258 +1,198 @@
-"""
-MediaCacheManager — manage remote media caching and prefetching.
+"""Offline HTTP media shared by the profiles of one installation."""
 
-Centralize the global prefetch queue so batch actions do not create dozens
-of simultaneous SongDownloader instances. UIs query active/queued states
-separately: active shows progress; queued shows waiting without a misleading spinner.
-"""
-from __future__ import annotations
-
-import os
-import stat
+import filecmp
+import re
+import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import closing
+from dataclasses import dataclass, field, replace
+from logging import getLogger
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal, Slot
 
-from .application import (
-    MediaPrefetchQueue,
-    PrefetchAction,
-    PrefetchPlan,
-    QueuedPrefetch,
-)
-from .qt_contracts import PrefetchDownloader, PrefetchDownloaderFactory
-from .download_storage import completed_cached_path, is_remote_url, is_url_cached
+from .catalog import Asset, MediaCatalog, download_path
+from .deletion import DeletionReason, FileIdentity, MediaDeletionError, MediaLease, delete_file
+from .remote import is_remote, valid_url
 
 
-def remove_cached_entry(
-    media_cache_dir: str | os.PathLike[str],
-    path: str | os.PathLike[str],
-) -> bool:
-    """Safely remove one regular cache file and its completion sidecar."""
+class PlaybackLease(MediaLease):
+    """Resolve remote downloads and protect local sources through decoder retirement."""
 
-    if not path:
-        return False
-    cache_root = os.path.normcase(os.path.abspath(os.fspath(media_cache_dir)))
-    media_path = os.path.normcase(os.path.abspath(os.fspath(path)))
+    def acquire(self, catalog: MediaCatalog | None, source: str) -> str:
+        if not is_remote(source):
+            self.pin(Path(source))
+            return source
+        local = catalog.cached_path(source) if catalog else ""
+        if local:
+            path = Path(local)
+            self.pin(path)
+            # A deletion may have completed between catalog lookup and admission.
+            if path.is_file():
+                return local
+        self.release()
+        return source
+
+
+_NAME = re.compile(r"[a-f0-9]{64}\.(?:mp4|m4a|mp3|webm|ogg|opus|mov|aac|mkv|wav|flac|media)")
+_PROFILE = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
+
+
+@dataclass(frozen=True, slots=True)
+class CachedMedia(FileIdentity):
+    title: str = field(default="", compare=False)
+    url: str = field(default="", compare=False)
+    media_type: str = field(default="", compare=False)
+
+
+def _directory(path: Path) -> bool:
+    return path.is_dir() and not path.is_symlink() and not path.is_junction()
+
+
+def _item(path: Path) -> CachedMedia | None:
+    if not _NAME.fullmatch(path.name):
+        return None
     try:
-        inside_cache = os.path.commonpath((cache_root, media_path)) == cache_root
-    except ValueError:
-        inside_cache = False
-    if not inside_cache or media_path == cache_root:
-        raise ValueError("Cached media path is outside the media cache directory")
-
-    existing_targets: list[str] = []
-    # Remove the sidecar first so a sidecar permission failure cannot leave a
-    # deleted media file represented as a failed, stale row in the UI.
-    for target in (f"{media_path}.done", media_path):
-        try:
-            mode = os.lstat(target).st_mode
-        except FileNotFoundError:
-            continue
-        if stat.S_ISLNK(mode) or not stat.S_ISREG(mode):
-            raise ValueError("Cached media targets must be regular files")
-        existing_targets.append(target)
-
-    for target in existing_targets:
-        os.remove(target)
-    return bool(existing_targets)
+        item = CachedMedia.capture(path)
+    except MediaDeletionError as exc:
+        if exc.reason in (DeletionReason.MISSING, DeletionReason.PROTECTED):
+            return None
+        raise
+    return item if item.size else None
 
 
-class MediaCacheManager(QObject):
-    """Owns the application media-cache queue on the Qt main thread."""
+def _items(root: Path, cancelled: Callable[[], bool]) -> Iterator[CachedMedia]:
+    if _directory(root):
+        for path in root.iterdir():
+            if cancelled():
+                break
+            if item := _item(path):
+                yield item
 
-    _notify_cached_requested = Signal(str)
-    # URL now cached (via prefetch or a player notification)
-    cache_changed      = Signal(str)
-    # local path removed from cache (main file; .done is removed too)
-    cache_removed      = Signal(str)
-    _cache_removed_requested = Signal(str)
-    # prefetch progress: (url, bytes_downloaded, bytes_total)
-    prefetch_progress  = Signal(str, int, int)
-    # erro no prefetch: (url, mensagem)
-    prefetch_error     = Signal(str, str)
-    # URL waiting for a queue slot
-    prefetch_queued    = Signal(str)
-    # URL left the pending queue (started, canceled, or discarded)
-    prefetch_dequeued  = Signal(str)
-    # status de lote: batch_id, queued, active, done, failed
-    prefetch_batch_changed = Signal(str, int, int, int, int)
-    # batch error emitted once when the remaining work is aborted
-    prefetch_batch_error = Signal(str, str)
 
-    def __init__(
-        self,
-        media_cache_dir: str | os.PathLike[str],
-        *,
-        downloader_factory: PrefetchDownloaderFactory,
-        parent=None,
-    ) -> None:
-        super().__init__(parent)
-        self._cache_removed_requested.connect(self.cache_removed.emit)
-        self.media_cache_dir = Path(media_cache_dir)
-        self._prefetch_queue = MediaPrefetchQueue(self)
-        self._downloaders: dict[str, PrefetchDownloader] = {}
-        self._downloader_factory = downloader_factory
-        self._notify_cached_requested.connect(self.notify_cached)
+def _local_paths(database: Path) -> set[Path]:
+    with closing(sqlite3.connect(database.absolute().as_uri() + "?mode=ro", uri=True)) as db:
+        return {
+            Path(path)
+            for (path,) in db.execute("SELECT DISTINCT path FROM media_nodes WHERE path<>''")
+            if Path(path).is_absolute()
+        }
 
-    @property
-    def max_concurrent_prefetches(self) -> int:
-        return self._prefetch_queue.max_concurrent
 
-    @max_concurrent_prefetches.setter
-    def max_concurrent_prefetches(self, value: int) -> None:
-        self._prefetch_queue.max_concurrent = max(0, int(value))
-
-    # Public API
-
-    def is_cached(self, url: str) -> bool:
-        return is_url_cached(url, self.media_cache_dir)
-
-    def cached_path(self, url: str) -> str | None:
-        """Return the verified completed cache path for an exact URL."""
-        return completed_cached_path(url, self.media_cache_dir)
-
-    @staticmethod
-    def is_remote(url: str) -> bool:
-        """True if the URL uses HTTP/HTTPS and is therefore cacheable."""
-        return is_remote_url(url)
-
-    def is_prefetching(self, url: str) -> bool:
-        """True if a prefetch is active for the URL."""
-        return self._prefetch_queue.is_prefetching(url)
-
-    def is_queued(self, url: str) -> bool:
-        """True if the URL is waiting for a prefetch queue slot."""
-        return self._prefetch_queue.is_queued(url)
-
-    @Slot(str)
-    def prefetch(self, url: str, priority: bool = False) -> None:
-        """
-        Start a background download to pre-cache media.
-        Do nothing if already cached; wait for a slot if the queue is full.
-        """
-        self._apply_plan(self._prefetch_queue.prefetch(url, priority=priority))
-
-    def prefetch_many(self, urls: list[str], batch_id: str) -> int:
-        """Enqueue a deduplicated batch and return the number of URLs added."""
-        plan = self._prefetch_queue.prefetch_many(urls, batch_id)
-        self._apply_plan(plan)
-        return plan.added
-
-    def batch_counts(self, batch_id: str) -> tuple[int, int, int, int]:
-        return self._prefetch_queue.batch_counts(batch_id)
-
-    def batch_is_active(self, batch_id: str) -> bool:
-        return self._prefetch_queue.batch_is_active(batch_id)
-
-    def cancel_prefetch(self, url: str) -> None:
-        """
-        Cancel the active prefetch for the URL, if any.
-        MediaController must call this BEFORE starting its own download
-        to avoid concurrent writes to the same .tmp file.
-        """
-        self._apply_plan(self._prefetch_queue.cancel_prefetch(url))
-
-    def cancel_all(self) -> None:
-        """Cancel all active prefetches (e.g. when closing the application)."""
-        self._apply_plan(self._prefetch_queue.cancel_all())
-
-    def cancel_batch(self, batch_id: str) -> None:
-        self._apply_plan(self._prefetch_queue.cancel_batch(batch_id))
-
-    def notify_cached(self, url: str) -> None:
-        """
-        Called by MediaController when ITS download finishes.
-        Ensure any concurrent prefetch is removed from the dict and emit
-        cache_changed to update the UI.
-        """
-        self._downloaders.pop(url, None)
-        self._apply_plan(self._prefetch_queue.notify_cached(url))
-
-    def notify_cached_threadsafe(self, url: str) -> None:
-        """Queue a cache notification onto the manager's owning Qt thread."""
-        self._notify_cached_requested.emit(url)
-
-    def remove_cached_file(self, path: str) -> bool:
-        """
-        Remove a cached file and its .done marker, emitting cache_removed.
-
-        Return True if the main file or marker was removed. Centralizing this
-        flow prevents stale UI state after manual deletion.
-        """
-        removed = remove_cached_entry(self.media_cache_dir, path)
-
-        if removed:
-            self.cache_removed.emit(path)
-        return removed
-
-    def notify_cache_removed_threadsafe(self, path: str) -> None:
-        """Publish a worker-thread cache removal on this object's Qt thread."""
-
-        if path:
-            self._cache_removed_requested.emit(path)
-
-    # ── Slots internos ────────────────────────────────────────────────────
-
-    def _create_downloader(self) -> PrefetchDownloader:
-        return self._downloader_factory(self)
-
-    def _pump_queue(self) -> None:
-        self._apply_plan(self._prefetch_queue.pump())
-
-    def _start_entry(self, entry: QueuedPrefetch) -> None:
-        dl = self._create_downloader()
-        dl.progress.connect(
-            lambda d, t, u=entry.url: self._on_prefetch_progress(u, d, t)
-        )
-        dl.finished.connect(
-            lambda path, u=entry.url: self._on_prefetch_done(u)
-        )
-        dl.error.connect(
-            lambda msg, u=entry.url: self._on_prefetch_error(u, msg)
-        )
-        self._downloaders[entry.url] = dl
-        dl.start(entry.url)
-
-    def _on_prefetch_progress(self, url: str, downloaded: int, total: int) -> None:
-        self._apply_plan(
-            self._prefetch_queue.start_progress(url, downloaded, total)
-        )
-
-    def _on_prefetch_done(self, url: str) -> None:
-        self._downloaders.pop(url, None)
-        self._apply_plan(self._prefetch_queue.complete(url))
-
-    def _on_prefetch_error(self, url: str, msg: str) -> None:
-        self._downloaders.pop(url, None)
-        self._apply_plan(self._prefetch_queue.fail(url, msg))
-
-    def _emit_batch_changed(self, batch_id: str) -> None:
-        if not batch_id:
+def _adopt_downloads(database: Path, cancelled: Callable[[], bool]) -> None:
+    """Adopt completed downloads only. Keep conflicts, local references and failed links."""
+    old = database.parent / "profiles"
+    if cancelled() or not _directory(old):
+        return
+    shared = MediaCatalog(database).downloads
+    local = _local_paths(database)
+    for profile in old.iterdir():
+        if cancelled():
             return
-        queued, active, done, failed = self.batch_counts(batch_id)
-        self.prefetch_batch_changed.emit(batch_id, queued, active, done, failed)
+        if not _PROFILE.fullmatch(profile.name) or not _directory(profile):
+            continue
+        for item in _items(profile / "media", cancelled):
+            target = shared / item.path.name
+            try:
+                shared.mkdir(exist_ok=True)
+                if not _directory(shared):
+                    return
+                try:
+                    target.hardlink_to(item.path)
+                except FileExistsError:
+                    if not _item(target) or not filecmp.cmp(item.path, target, shallow=False):
+                        continue
+                if item.path not in local:
+                    delete_file(item.path, expected=item)
+            except OSError:
+                getLogger(__name__).warning("Skipped unavailable offline media during upgrade", exc_info=True)
 
-    def _apply_plan(self, plan: PrefetchPlan) -> None:
-        for action in plan.actions:
-            self._apply_action(action)
 
-    def _apply_action(self, action: PrefetchAction) -> None:
-        if action.kind == "queued":
-            self.prefetch_queued.emit(action.url)
-        elif action.kind == "dequeued":
-            self.prefetch_dequeued.emit(action.url)
-        elif action.kind == "cache_changed":
-            self.cache_changed.emit(action.url)
-        elif action.kind == "progress":
-            self.prefetch_progress.emit(action.url, action.downloaded, action.total)
-        elif action.kind == "error":
-            self.prefetch_error.emit(action.url, action.message)
-        elif action.kind == "batch_changed":
-            self._emit_batch_changed(action.batch_id)
-        elif action.kind == "batch_error":
-            self.prefetch_batch_error.emit(action.batch_id, action.message)
-        elif action.kind == "cancel_active":
-            downloader = self._downloaders.pop(action.url, None)
-            if downloader is not None:
-                downloader.cancel()
-        elif action.kind == "start" and action.entry is not None:
-            self._start_entry(action.entry)
+def migrate_media_cache(database: Path, cancelled: Callable[[], bool]) -> None:
+    """Recover legacy files before the old trees and their URL mappings expire."""
+    if cancelled():
+        return
+    _adopt_downloads(database, cancelled)
+    catalog = MediaCatalog(database)
+    root = catalog.downloads
+    if cancelled() or (root.exists() and not _directory(root)):
+        return
+    existing = {row.basename: row for row in catalog.entries("download")}
+    sources = None
+    for item in _items(root, cancelled):
+        row = existing.pop(item.path.name, None)
+        if row and row.url and row.title and row.size == item.size:
+            continue
+        if sources is None:
+            with catalog.connect() as db:
+                sources = {}
+                for url, title in db.execute(
+                    """SELECT path,title FROM media_nodes WHERE path<>'' AND media_type IN ('audio','video')
+                    ORDER BY profile_id,context,id"""
+                ):
+                    if valid_url(url):
+                        sources.setdefault(download_path(root, url), (url, title))
+        url, title = sources.get(item.path, ("", ""))
+        if not row or row.size != item.size or (url and not row.url):
+            catalog.record_download(item.path, item.size, url, title=title)
+        elif title:
+            catalog.fill_download_title(row.digest, title)
+    if not cancelled():
+        catalog.forget(
+            "download", [entry.digest for entry in existing.values() if not (root / entry.basename).exists()]
+        )
+
+
+def _describe(path: Path, row: Asset) -> CachedMedia | None:
+    if item := _item(path):
+        return replace(
+            item, title=row.title or row.filename or row.basename, url=row.url, media_type=row.media_type
+        )
+    return None
+
+
+def published_download(catalog: MediaCatalog, path: Path) -> CachedMedia | None:
+    """Apply the same identity checks to a single completed transfer as to a full scan."""
+    if path.parent != catalog.downloads or not _directory(path.parent):
+        return None
+    row = catalog.get("download", path.stem)
+    return _describe(path, row) if row and row.basename == path.name else None
+
+
+def list_cached_media(database: Path, cancelled: Callable[[], bool]) -> list[CachedMedia]:
+    catalog = MediaCatalog(database)
+    root = catalog.downloads
+    if not _directory(root):
+        return []
+    items = []
+    for row in catalog.entries("download"):
+        if cancelled():
+            break
+        if item := _describe(root / row.basename, row):
+            items.append(item)
+    return items
+
+
+def delete_cached_media(database: Path, item: CachedMedia) -> bool:
+    catalog = MediaCatalog(database)
+    root = catalog.downloads
+
+    def authorized() -> bool:
+        return (
+            item.path.parent == root
+            and bool(_NAME.fullmatch(item.path.name))
+            and item.size > 0
+            and _directory(root)
+            and item.path not in _local_paths(database)
+        )
+
+    try:
+        delete_file(item.path, expected=item, authorize=authorized)
+    except MediaDeletionError as exc:
+        if exc.reason in (DeletionReason.PERMISSION_DENIED, DeletionReason.IO):
+            raise
+        return False
+    try:
+        catalog.forget("download", [item.path.stem])
+    except sqlite3.Error:
+        # The file is already gone. The next cache reconciliation retires orphaned rows.
+        getLogger(__name__).warning("Could not retire deleted download", exc_info=True)
+    return True

@@ -1,68 +1,45 @@
-"""HostedMeetingService: one hosted meeting from start to end, for the Qt UI.
+"""Profile-scoped meeting host. The owner thread publishes state and owns all settings writes.
 
-Links (:mod:`.links`): every meeting is reached at ``<origin>/<code>`` with a password;
-the stage page is ``/<code>/s``, the moderator page ``/<code>/m`` and the remote-control
-page ``/<code>/r``. In "same link"
-mode one permanent code serves every meeting; in "per meeting" mode each scheduled
-meeting has its own code and password, prepared four weeks ahead from the
-congregation's meeting days. With a meeting server (:mod:`.hub_client`), codes come
-from the server: a new link first gets a local code, which works on this network right
-away, and is then exchanged for the server's code and its owner secret; the server also
-learns each code's start time (its waiting page counts down) and which codes are retired.
-Without a server, or until it answers, links use this computer's LAN address.
-
-Start (on a worker thread, so the UI never blocks):
-
-1. Galene (with TURN credentials the server issues for this meeting) and a fresh group for this
-   meeting (the code, a per-meeting HS256 key);
-2. the meeting runtime: web server + operator client + rules (password, approved
-   stage/moderator devices, and the people admitted before Solin restarted, if this
-   meeting was already running);
-3. the tunnel to the server (``solin-galene-bridge tunnel``, over wss:443), for the code and authorized by its secret,
-   giving the meeting its public HTTPS address — without a server (or a server code) the
-   meeting is reachable on the LAN only;
-4. the commenter-audio player (``solin-galene-bridge receive`` → remote-audio device),
-   which also forwards remote part-holders' video to the scenes' video slots
-   (``participant_video``); its slot events reach the scene engine so a slot whose
-   part-holder left is cleared;
-5. the program output in the libobs sidecar (``start_meeting_output``), on the Qt thread.
-
-A scheduled meeting opens by itself when its window opens (30 minutes before the
-start; ``auto_start``), and its official attendance count is taken at 0.75 of the
-meeting. End reverses the start. Operator actions are forwarded to the meeting rules.
+Meeting startup and teardown run serially on a worker. The operator selects private
+video slots independently of the program output. Only an explicit stage command
+allows the participants to publish microphone audio.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import secrets
 import socket
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
-from solin.core.meetings.schedule_settings import MeetingScheduleSettingsStore
+from solin.core.diagnostics import report
+from solin.core.hub.binaries import Helper, find_bridge, find_helper
+from solin.core.hub.http import HubError
+from solin.core.hub.processes import ProcessState, SupervisedProcess
+from solin.core.hub.settings import HubServer, resolve_hub
+from solin.core.hub.tunnel import HubTunnel, TunnelState
+from solin.core.media.protocol import MeetingOutputSettings
+from solin.core.tasks import Tasks
 
-from .binaries import Helper, find_helper
-from .galene_config import TurnServer
-from .galene_server import GaleneServer, GaleneUnavailable
-from .hub_client import CodeState, HubClient, HubError, new_secret
 from .devices import DeviceRegistry
+from .galene_config import TurnServer
+from .galene_server import GaleneServer
+from .hub_client import CodeState, HubClient, new_secret
 from .links import UNSCHEDULED, LinkMode, LinksState, ScheduledMeeting, clean_password
-from .participant_video import bridge_ports_argument, part_scene, slots_on_air, valid_slot
-from .processes import ProcessState, SupervisedProcess
+from .participant_video import SLOT_COUNT, bridge_ports_argument, valid_slot
 from .runtime import MeetingRuntime, MeetingRuntimeConfig
-from .settings import HostedMeetingSettingsStore, HubServer, MeetingProvider, MeetingQuality
+from .settings import HostedMeetingSettingsStore, MeetingQuality
 from .tokens import OBSERVE, PRESENT, new_group_key, sign_token
-from .tunnel import HubTunnel, TunnelState
 
 log = logging.getLogger(__name__)
 
@@ -70,12 +47,70 @@ PROGRAM_USERNAME = "Solin program"
 HALL_LISTENER_USERNAME = "Solin hall"
 _LONG_TOKEN_TTL = 24 * 3600
 _AUTO_START_TICK_MS = 30_000
-_OUTPUT_RETRY_MS = 5_000   # the program output failed to start: try again
-_HUB_SYNC_DELAY_MS = 300   # changes come in bursts (a dialog saves, then the list refreshes)
+_OUTPUT_RETRY_MS = 5_000  # the program output failed to start: try again
+_HUB_SYNC_DELAY_MS = 300  # changes come in bursts (a dialog saves, then the list refreshes)
 # Solin restarted after the count time: give people a moment to reconnect first.
 _LATE_COUNT_DELAY = timedelta(minutes=2)
-# The people admitted before a restart are let back in only within this time.
-_ADMITTED_MAX_AGE_S = 4 * 3600
+
+# An assignment may outlive many publications from the same device.
+type Publication = tuple[str, str, str]  # device, Galene client, stream
+type AdmissionRows = tuple[dict[str, object], ...]
+
+
+class AdmissionStore(Protocol):
+    """Worker-only access to one profile's recovery record."""
+
+    def load(self, code: str) -> AdmissionRows: ...
+    def save(self, code: str, rows: AdmissionRows) -> None: ...
+    def clear(self) -> None: ...
+
+
+class _AdmissionWriter:
+    """One in-flight write and at most one pending replacement for this runtime."""
+
+    def __init__(self, store: AdmissionStore, code: str) -> None:
+        self._store = store
+        self._code = code
+        self._changed = threading.Condition()
+        self._pending: AdmissionRows | None = None
+        self._closed = False
+        self._thread = threading.Thread(target=self._run, name="room-admissions")
+        self._thread.start()
+
+    def submit(self, rows: list[dict[str, object]]) -> None:
+        snapshot = tuple(row.copy() for row in rows)
+        with self._changed:
+            if not self._closed:
+                self._pending = snapshot
+                self._changed.notify()
+
+    def _run(self) -> None:
+        saved: AdmissionRows | None = None
+        while True:
+            with self._changed:
+                self._changed.wait_for(lambda: self._closed or self._pending is not None)
+                rows, self._pending = self._pending, None
+                if rows is None:
+                    return
+            if rows == saved:
+                continue
+            try:
+                self._store.save(self._code, rows)
+                saved = rows
+            except Exception:  # noqa: BLE001 - keep accepting newer snapshots after a storage failure
+                log.warning("Could not save room admissions", exc_info=True)
+                saved = None
+                # Never deliberately retain a prior grant after a failed revocation.
+                try:
+                    self._store.clear()
+                except Exception:  # noqa: BLE001 - the store may be unavailable
+                    log.warning("Could not invalidate room admissions", exc_info=True)
+
+    def close(self) -> None:
+        with self._changed:
+            self._closed = True
+            self._changed.notify()
+        self._thread.join()
 
 
 def free_udp_port() -> int:
@@ -97,27 +132,26 @@ class MeetingState(StrEnum):
 @dataclass(slots=True)
 class MeetingInfo:
     state: MeetingState = MeetingState.IDLE
-    slug: str = ""                 # the code in use (or offered next)
+    slug: str = ""  # the code in use (or offered next)
     password: str = ""
     invitation_url: str = ""
     lan_url: str = ""
     stage_url: str = ""
     moderator_url: str = ""
-    remote_url: str = ""
-    link_scope: str = "lan"        # lan (this network only) / hub (from anywhere) / pending (server code coming)
-    server: str = ""               # the meeting server's address ("" = none)
+    link_scope: str = "lan"  # lan (this network only) / hub (from anywhere) / pending (server code coming)
+    server: str = ""  # the meeting server's address ("" = none)
     link_mode: str = LinkMode.SAME.value
-    meeting_id: str = ""           # the scheduled meeting this link belongs to
-    starts_at: str = ""            # ISO; empty for an unscheduled meeting
-    count_at: str = ""             # ISO; when the official count is taken
+    meeting_id: str = ""  # the scheduled meeting this link belongs to
+    starts_at: str = ""  # ISO; empty for an unscheduled meeting
+    count_at: str = ""  # ISO; when the official count is taken
     official_count: dict[str, Any] | None = None
     auto_started: bool = False
     upcoming: list[dict[str, Any]] = field(default_factory=list)
     low_on_codes: bool = False
     devices: list[dict[str, Any]] = field(default_factory=list)
-    hub_error: str = ""            # why the server has not answered ("" = it has)
-    output: str = "idle"           # program output: idle/starting/live/reconnecting/failed
-    tunnel: str = "off"            # off/connecting/online/refused/failed
+    hub_error: str = ""  # why the server has not answered ("" = it has)
+    output: str = "idle"  # program output: idle/starting/live/reconnecting/failed
+    tunnel: str = "off"  # off/connecting/online/refused/failed
     galene: str = "stopped"
     commenter_audio: str = "stopped"
     participant_video: dict[int, str] = field(default_factory=dict)  # slot → part-holder name
@@ -126,18 +160,33 @@ class MeetingInfo:
 
     def as_dict(self) -> dict[str, Any]:
         return {
-            "state": self.state.value, "slug": self.slug, "code": self.slug, "password": self.password,
-            "invitationUrl": self.invitation_url, "lanUrl": self.lan_url, "stageUrl": self.stage_url,
-            "moderatorUrl": self.moderator_url, "remoteUrl": self.remote_url, "linkScope": self.link_scope, "linkMode": self.link_mode,
-            "meetingId": self.meeting_id, "startsAt": self.starts_at, "countAt": self.count_at,
+            "state": self.state.value,
+            "slug": self.slug,
+            "code": self.slug,
+            "password": self.password,
+            "invitationUrl": self.invitation_url,
+            "lanUrl": self.lan_url,
+            "stageUrl": self.stage_url,
+            "moderatorUrl": self.moderator_url,
+            "linkScope": self.link_scope,
+            "linkMode": self.link_mode,
+            "meetingId": self.meeting_id,
+            "startsAt": self.starts_at,
+            "countAt": self.count_at,
             "officialCount": dict(self.official_count) if self.official_count else None,
-            "autoStarted": self.auto_started, "upcoming": [dict(m) for m in self.upcoming],
-            "lowOnCodes": self.low_on_codes, "devices": [dict(d) for d in self.devices],
-            "hubError": self.hub_error, "server": self.server,
-            "output": self.output, "tunnel": self.tunnel, "galene": self.galene,
+            "autoStarted": self.auto_started,
+            "upcoming": [dict(m) for m in self.upcoming],
+            "lowOnCodes": self.low_on_codes,
+            "devices": [dict(d) for d in self.devices],
+            "hubError": self.hub_error,
+            "server": self.server,
+            "output": self.output,
+            "tunnel": self.tunnel,
+            "galene": self.galene,
             "commenterAudio": self.commenter_audio,
             "participantVideo": {str(slot): user for slot, user in sorted(self.participant_video.items())},
-            "error": self.error, "warnings": list(self.warnings),
+            "error": self.error,
+            "warnings": list(self.warnings),
         }
 
 
@@ -153,11 +202,16 @@ def lan_address() -> str:
 
 
 class HostedMeetingService(QObject):
-    info_changed = Signal(object)       # dict (MeetingInfo.as_dict)
-    snapshot_changed = Signal(object)   # dict (MeetingCore.snapshot)
-    auto_started = Signal(object)       # dict (the scheduled meeting that opened by itself)
-    official_count_taken = Signal(object)   # dict {"people", "devices", "at"}
-    levels_changed = Signal(object)     # dict {"hall", "program", "gain"} in dB; {} when no meeting
+    info_changed = Signal(object)  # dict (MeetingInfo.as_dict)
+    snapshot_changed = Signal(object)  # dict (MeetingCore.snapshot)
+    auto_started = Signal(object)  # dict (the scheduled meeting that opened by itself)
+    official_count_taken = Signal(object)  # dict {"people", "devices", "at"}
+    levels_changed = Signal(object)  # dict {"hall", "program", "gain"} in dB; {} when no meeting
+    output_requested = Signal(MeetingOutputSettings)
+    output_stop_requested = Signal()
+    slot_ready_changed = Signal(int, bool)
+    stage_rejected = Signal()
+    idle = Signal()
     _call_on_main = Signal(object)
 
     def __init__(
@@ -165,7 +219,8 @@ class HostedMeetingService(QObject):
         settings: HostedMeetingSettingsStore,
         data_dir: Path,
         *,
-        scene_runtime: Any = None,
+        admissions: AdmissionStore,
+        page_texts: Callable[[str, str], Mapping[str, str]],
         auto_start: bool = False,
         clock: Callable[[], datetime] | None = None,
         hub_client: Callable[[HubServer], HubClient] = HubClient,
@@ -173,34 +228,36 @@ class HostedMeetingService(QObject):
     ) -> None:
         super().__init__(parent)
         self._settings = settings
+        self._admissions = admissions
+        self._page_texts = page_texts
+        self._writer: _AdmissionWriter | None = None
         self._data_dir = Path(data_dir) / "hosted_meeting"
-        self._scene_runtime = scene_runtime
         self._clock = clock or (lambda: datetime.now().astimezone())
-        self._lock = threading.RLock()
+        self._lifecycle = Tasks(self, concurrency=1)
+        self._hub_tasks = Tasks(self, concurrency=1)
+        self._lifecycle.idle.connect(self._check_idle)
+        self._hub_tasks.idle.connect(self._check_idle)
+        self._shutdown = False
+        self._cancelled = threading.Event()
+        self._streams: dict[int, tuple[str, str, str]] = {}
+        self._ready: dict[int, Publication] = {}
+        self._retired: dict[int, Publication] = {}
+        self._preview_generation = 0
         self._galene: GaleneServer | None = None
         self._runtime: MeetingRuntime | None = None
-        # The remote-control page's Solin side (/<code>/r; set once the app is ready).
-        self._remote_control: Any = None
         self._tunnel: HubTunnel | None = None
         self._receiver: SupervisedProcess | None = None
         self._echo_port = 0  # hall echo reference: receive → publish, on 127.0.0.1 (0 = off)
         self._group_key = b""
         self._snapshot: dict[str, Any] = {}
-        self._worker: threading.Thread | None = None
-        self._unsubscribe_engine: Callable[[], None] | None = None
-        self._meeting: ScheduledMeeting | None = None   # the scheduled meeting running now
+        self._meeting: ScheduledMeeting | None = None  # the scheduled meeting running now
         self._code = ""
         self._password = ""
-        self._handled: set[str] = set()   # meetings opened (by hand or automatically) or ended
+        self._handled: set[str] = set()  # meetings opened (by hand or automatically) or ended
         self._count_timer = QTimer(self)
         self._count_timer.setSingleShot(True)
         self._count_timer.timeout.connect(self._take_official_count)
-        # The program sent to the meeting: started when the scene engine is ready, again after
-        # the engine restarts, and retried while it fails (a meeting reopened as Solin starts
-        # comes before the engine; it must not stay without its program).
-        self._output_slug = ""
-        self._output_pending = False
-        self._output_warned = False
+        self._output_active = False
         self._output_retry = QTimer(self)
         self._output_retry.setSingleShot(True)
         self._output_retry.setInterval(_OUTPUT_RETRY_MS)
@@ -217,18 +274,6 @@ class HostedMeetingService(QObject):
         self._hub_timer.setInterval(_HUB_SYNC_DELAY_MS)
         self._hub_timer.timeout.connect(self._sync_hub_codes)
         self._info = MeetingInfo()
-        # Next participants speak while a scene on air shows their slot; "End part" puts back
-        # what each output showed before that scene (remembered as the outputs change).
-        self._before_part: dict[Any, tuple[str, Any]] = {}  # bus -> (scene id, output mode)
-        self._parts_ended = self._parts_shown = 0
-        for name in ("applied_scenes_changed", "document_changed"):
-            signal = getattr(scene_runtime, name, None)
-            if signal is not None:
-                signal.connect(lambda *_: self._push_stage_slots())
-        signal = getattr(scene_runtime, "runtime_changed", None)
-        if signal is not None:
-            signal.connect(self._remember_scenes)
-        self._remember_current_scenes()  # the participants' scene may be the first switch
         self._auto_timer: QTimer | None = None
         if auto_start:
             self._auto_timer = QTimer(self)
@@ -240,8 +285,7 @@ class HostedMeetingService(QObject):
 
     @property
     def info(self) -> dict[str, Any]:
-        with self._lock:
-            return self._info.as_dict()
+        return self._info.as_dict()
 
     @property
     def snapshot(self) -> dict[str, Any]:
@@ -253,30 +297,27 @@ class HostedMeetingService(QObject):
 
     @staticmethod
     def available() -> bool:
-        return find_helper(Helper.GALENE) is not None
+        return find_helper(Helper.GALENE) is not None and find_bridge() is not None
 
     def is_active(self) -> bool:
         return self.state in (MeetingState.STARTING, MeetingState.LIVE, MeetingState.ENDING)
 
     # ── links ─────────────────────────────────────────────────────────────
 
-    def _origin(self, *, use_hub: bool = True) -> tuple[str, str]:
+    def _origin(self, hub: HubServer | None) -> tuple[str, str]:
         """(public origin, LAN origin)."""
 
-        settings = self._settings
-        hub = settings.hub() if use_hub else None
-        lan = f"http://{lan_address()}:{settings.web_port()}"
+        lan = f"http://{lan_address()}:{self._settings.web_port()}"
         return (hub.public_origin if hub else lan), lan
-
-    def _schedule(self) -> Any:
-        return MeetingScheduleSettingsStore(self._settings.settings).load()
 
     def _prepared_links(self) -> LinksState:
         """The stored links, topped up to four weeks ahead (and saved if that changed them)."""
 
         mode = self._settings.link_mode()
         state = self._settings.links()
-        updated = state.top_up(self._schedule(), self._clock(), with_links=mode is LinkMode.PER_MEETING)
+        updated = state.top_up(
+            self._settings.schedule(), self._clock(), with_links=mode is LinkMode.PER_MEETING
+        )
         if mode is LinkMode.SAME:
             updated = updated.with_permanent()
         if updated != state:
@@ -286,19 +327,33 @@ class HostedMeetingService(QObject):
     def _link_fields(self, code: str, password: str, *, use_hub: bool = True) -> dict[str, Any]:
         """The links for a code: on the server once it issued the code, on this network until then."""
 
-        hub = self._settings.hub()
-        public, lan = self._origin(use_hub=use_hub)
+        hub = resolve_hub()
+        public, lan = self._origin(hub if use_hub else None)
         issued = use_hub and hub is not None and bool(code) and self._settings.links().issued(code)
         origin = public if issued else lan
         scope = "hub" if issued else "pending" if use_hub and hub is not None and code else "lan"
         server = hub.domain if hub is not None else ""
         if not code:
-            return {"slug": "", "password": "", "invitation_url": "", "lan_url": "", "stage_url": "",
-                    "moderator_url": "", "remote_url": "", "link_scope": scope, "server": server}
-        return {"slug": code, "password": password, "invitation_url": f"{origin}/{code}", "lan_url": f"{lan}/{code}",
-                "stage_url": f"{origin}/{code}/s", "moderator_url": f"{origin}/{code}/m",
-                "remote_url": f"{origin}/{code}/r",
-                "link_scope": scope, "server": server}
+            return {
+                "slug": "",
+                "password": "",
+                "invitation_url": "",
+                "lan_url": "",
+                "stage_url": "",
+                "moderator_url": "",
+                "link_scope": scope,
+                "server": server,
+            }
+        return {
+            "slug": code,
+            "password": password,
+            "invitation_url": f"{origin}/{code}",
+            "lan_url": f"{lan}/{code}",
+            "stage_url": f"{origin}/{code}/s",
+            "moderator_url": f"{origin}/{code}/m",
+            "link_scope": scope,
+            "server": server,
+        }
 
     def _idle_fields(self) -> dict[str, Any]:
         """What the console shows before a meeting: the link to share, the meetings ahead."""
@@ -306,37 +361,56 @@ class HostedMeetingService(QObject):
         state = self._prepared_links()
         mode = self._settings.link_mode()
         now = self._clock()
-        origin, _lan = self._origin()
+        origin, lan = self._origin(resolve_hub())
         upcoming = []
         for meeting in state.upcoming(now):
-            code = meeting.code if mode is LinkMode.PER_MEETING else (state.permanent.code if state.permanent else "")
-            password = meeting.password if mode is LinkMode.PER_MEETING else (
-                state.permanent.password if state.permanent else "")
-            upcoming.append({"id": meeting.id, "kind": meeting.kind, "startsAt": meeting.starts_at.isoformat(),
-                             "code": code, "password": password,
-                             "url": (f"{origin if state.issued(code) else self._origin(use_hub=False)[1]}/{code}"
-                                     if code else ""),
-                             "cancelled": meeting.cancelled, "moved": meeting.moved,
-                             "open": meeting.in_window(now), "running": meeting.id == self._info.meeting_id
-                             and self.is_active()})
+            code = (
+                meeting.code
+                if mode is LinkMode.PER_MEETING
+                else (state.permanent.code if state.permanent else "")
+            )
+            password = (
+                meeting.password
+                if mode is LinkMode.PER_MEETING
+                else (state.permanent.password if state.permanent else "")
+            )
+            upcoming.append(
+                {
+                    "id": meeting.id,
+                    "kind": meeting.kind,
+                    "startsAt": meeting.starts_at.isoformat(),
+                    "code": code,
+                    "password": password,
+                    "url": (f"{origin if state.issued(code) else lan}/{code}" if code else ""),
+                    "cancelled": meeting.cancelled,
+                    "moved": meeting.moved,
+                    "open": meeting.in_window(now),
+                    "running": meeting.id == self._info.meeting_id and self.is_active(),
+                }
+            )
         if mode is LinkMode.SAME and state.permanent is not None:
             code, password = state.permanent.code, state.permanent.password
         else:
             following = next((m for m in state.upcoming(now) if not m.cancelled and m.code), None)
             code, password = (following.code, following.password) if following else ("", "")
         fields = self._link_fields(code, password)
-        fields.update(link_mode=mode.value, upcoming=upcoming,
-                      low_on_codes=mode is LinkMode.PER_MEETING and state.low_on_codes(self._schedule(), now),
-                      devices=self._device_rows())
+        fields.update(
+            link_mode=mode.value,
+            upcoming=upcoming,
+            low_on_codes=mode is LinkMode.PER_MEETING and state.low_on_codes(self._settings.schedule(), now),
+            devices=self._device_rows(),
+        )
         return fields
 
     def _device_rows(self) -> list[dict[str, Any]]:
         registry = DeviceRegistry.from_json(self._settings.devices())
-        return [{"device": d.device_id, "name": d.name, "role": d.role.value, "lastSeen": d.last_seen}
-                for d in registry.all(time.time())]
+        return [
+            {"device": d.device_id, "name": d.name, "role": d.role.value, "lastSeen": d.last_seen}
+            for d in registry.all(time.time())
+        ]
 
     def _hosting_enabled(self) -> bool:
-        return not self._closed and self._settings.provider() is MeetingProvider.SOLIN
+        return not self._closed and self._settings.enabled()
 
     def _stop_link_updates(self) -> None:
         if self._auto_timer is not None:
@@ -346,21 +420,25 @@ class HostedMeetingService(QObject):
         if self._hub_request is not None:
             self._hub_request.set()
 
+    @Slot()
     def refresh_links(self) -> None:
         """Show the current links after a settings or schedule change; a running meeting keeps its own."""
 
         if not self._hosting_enabled():
             self._stop_link_updates()
+            if self.state in (MeetingState.STARTING, MeetingState.LIVE):
+                self.end_meeting()
             return
         if self._auto_timer is not None and not self._auto_timer.isActive():
             self._auto_timer.start()
-            QTimer.singleShot(0, self.check_schedule)
+            QTimer.singleShot(0, self, self.check_schedule)
         fields = self._idle_fields()
         if self.is_active():
             # Keep the running meeting's link; refresh only the list of meetings ahead.
             fields = {key: fields[key] for key in ("upcoming", "low_on_codes", "devices", "link_mode")}
         self._update(**fields)
-        self._hub_timer.start()
+        if self._hosting_enabled():
+            self._hub_timer.start()
 
     # ── the meeting server ────────────────────────────────────────────────
 
@@ -375,11 +453,16 @@ class HostedMeetingService(QObject):
         if self._settings.link_mode() is LinkMode.SAME:
             if state.permanent is not None:
                 following = next((m for m in state.upcoming(now) if not m.cancelled), None)
-                active[state.permanent.code] = (following.starts_at.isoformat(), following.kind) if following else ("", "")
+                active[state.permanent.code] = (
+                    (following.starts_at.isoformat(), following.kind) if following else ("", "")
+                )
         else:
             for meeting in state.meetings:
                 if meeting.code:
-                    active[meeting.code] = (meeting.starts_at.isoformat() if meeting.scheduled else "", meeting.kind)
+                    active[meeting.code] = (
+                        meeting.starts_at.isoformat() if meeting.scheduled else "",
+                        meeting.kind,
+                    )
         if self.is_active() and self._code:
             active.setdefault(self._code, ("", self._running_kind(state)))
         return active
@@ -396,7 +479,7 @@ class HostedMeetingService(QObject):
 
         if not self._hosting_enabled():
             return
-        hub = self._settings.hub()
+        hub = resolve_hub()
         if hub is None:
             if self._info.hub_error:
                 self._update(hub_error="")
@@ -428,20 +511,36 @@ class HostedMeetingService(QObject):
                         break
                     secret = new_secret()
                     starts_at, kind = active[local]
-                    issued.append((local, client.create_code(secret, starts_at, title=title, kind=kind), secret))
+                    issued.append(
+                        (local, client.create_code(secret, starts_at, title=title, kind=kind), secret)
+                    )
                 if not pending and not cancelled.is_set():
                     rejected = client.sync_codes(states)
             except HubError as failure:
                 error = str(failure)
-            self._main(lambda: self._hub_done(hub.domain, states, issued, rejected, error, synced=not pending))
+            self._main(
+                lambda: self._hub_done(hub.domain, states, issued, rejected, error, synced=not pending)
+            )
 
-        threading.Thread(target=work, name="solin-hub-codes", daemon=True).start()
+        self._hub_tasks.start(lambda _: work(), lambda _: None)
 
-    def _hub_done(self, domain: str, states: list[CodeState], issued: list[tuple[str, str, str]],
-                  rejected: set[str], error: str, *, synced: bool) -> None:
+    def _hub_done(
+        self,
+        domain: str,
+        states: list[CodeState],
+        issued: list[tuple[str, str, str]],
+        rejected: set[str],
+        error: str,
+        *,
+        synced: bool,
+    ) -> None:
         request, self._hub_request = self._hub_request, None
         again, self._hub_again = self._hub_again, False
         if not self._hosting_enabled():
+            return
+        hub = resolve_hub()
+        if hub is None or hub.domain != domain:
+            self.refresh_links()
             return
         if request is not None and request.is_set():
             # Hosting was disabled and re-enabled before the previous request returned.
@@ -451,7 +550,9 @@ class HostedMeetingService(QObject):
         before = self._settings.links()
         state = before
         for local, code, secret in issued:
-            if local in state.codes_in_use() - set(state.retired):   # not renewed meanwhile
+            if self.is_active() and local == self._code:
+                continue
+            if local in state.codes_in_use() - set(state.retired):  # not renewed meanwhile
                 state = state.issue(local, code, secret)
         if rejected:
             # The server does not know these as ours (e.g. it lost its registry): they get new codes.
@@ -465,36 +566,29 @@ class HostedMeetingService(QObject):
         if (state != before or again) and not error:
             self.refresh_links()
 
-    def _issue_for_start(self, hub: HubServer) -> str:
-        """Worker thread, opening a meeting: the code's secret, getting a server code first if needed.
-
-        Returns "" when the server cannot be reached: the meeting then runs on this network only.
-        """
-
+    def _issue_for_start(self, hub: HubServer, local: str) -> tuple[str, str]:
+        """Exchange a pending code without blocking the worker on the Qt event loop."""
         state = self._settings.links()
-        if state.issued(self._code):
-            return state.secrets[self._code]
+        if state.issued(local):
+            return local, state.secrets[local]
         secret = new_secret()
         try:
-            code = self._hub_client(hub).create_code(secret, self._info.starts_at, title=self._settings.hall_name(),
-                                                     kind=self._running_kind(state))
+            code = self._hub_client(hub).create_code(
+                secret, self._info.starts_at, title=self._settings.hall_name(), kind=self._running_kind(state)
+            )
         except HubError as error:
-            self._warn(f"No public link: {error}. The meeting is reachable on this network only.")
-            return ""
-        local, self._code = self._code, code
-        applied = threading.Event()
+            self._post_warning(f"No public link: {error}. The meeting is reachable on this network only.")
+            self._post(lambda: self._update(**self._link_fields(local, self._password, use_hub=False)))
+            return local, ""
 
         def apply() -> None:
+            self._code = code
             self._settings.set_links(self._settings.links().issue(local, code, secret))
-            applied.set()
+            self._update(**self._link_fields(code, self._password))
+            self.refresh_links()
 
-        self._main(apply)
-        applied.wait(5)
-        self._update(**self._link_fields(code, self._password))
-        return secret
-
-    def _changing_links(self) -> bool:
-        return self.state not in (MeetingState.IDLE, MeetingState.FAILED)
+        self._post(apply)
+        return code, secret
 
     def new_link(self, meeting_id: str = "") -> bool:
         """Replace a link (and its password); every approved stage/moderator device is forgotten.
@@ -506,7 +600,7 @@ class HostedMeetingService(QObject):
         now = self._clock()
         state = self._prepared_links()
         if self._settings.link_mode() is LinkMode.SAME:
-            if self._changing_links():
+            if self.is_active():
                 return False
             state = state.new_permanent(now)
         else:
@@ -533,7 +627,7 @@ class HostedMeetingService(QObject):
         """Change only the password (the code and approved devices stay)."""
 
         cleaned = clean_password(password)
-        if cleaned is None:
+        if cleaned is None or self.state in (MeetingState.STARTING, MeetingState.ENDING):
             return False
         state = self._prepared_links()
         if self._settings.link_mode() is LinkMode.SAME:
@@ -588,8 +682,11 @@ class HostedMeetingService(QObject):
 
         state = self._prepared_links()
         meeting = state.find(meeting_id)
-        if meeting is None or meeting.kind in ("midweek", "weekend") or (
-                self.is_active() and meeting_id == self._info.meeting_id):
+        if (
+            meeting is None
+            or meeting.kind in ("midweek", "weekend")
+            or (self.is_active() and meeting_id == self._info.meeting_id)
+        ):
             return False
         self._settings.set_links(state.remove_meeting(meeting_id, self._clock()))
         self.refresh_links()
@@ -620,11 +717,8 @@ class HostedMeetingService(QObject):
             self._update(devices=self._device_rows())
 
     def _on_devices(self, devices: list[dict[str, Any]]) -> None:
-        def save() -> None:
-            self._settings.set_devices(devices)
-            self._update(devices=self._device_rows())
-
-        self._main(save)
+        self._settings.set_devices(devices)
+        self._update(devices=self._device_rows())
 
     # ── the schedule ──────────────────────────────────────────────────────
 
@@ -637,33 +731,46 @@ class HostedMeetingService(QObject):
             self.refresh_links()
         else:
             self._hub_timer.start()
-        if self.is_active() or not self.available():
+        if self._auto_timer is None or self.is_active():
             return
         meeting = self._prepared_links().in_window(self._clock())
         if meeting is None or not meeting.scheduled or meeting.id in self._handled:
             return
-        if self.start_meeting(auto=True):
-            self.auto_started.emit({"id": meeting.id, "kind": meeting.kind,
-                                    "startsAt": meeting.starts_at.isoformat()})
+        if self.start_meeting(meeting.id, auto=True):
+            self.auto_started.emit(
+                {"id": meeting.id, "kind": meeting.kind, "startsAt": meeting.starts_at.isoformat()}
+            )
 
     def _update(self, **changes: Any) -> None:
-        with self._lock:
-            for key, value in changes.items():
-                setattr(self._info, key, value)
-            info = self._info.as_dict()
-        self.info_changed.emit(info)
+        for key, value in changes.items():
+            setattr(self._info, key, value)
+        self.info_changed.emit(self.info)
 
     def _warn(self, message: str) -> None:
-        with self._lock:
-            warnings = [*self._info.warnings, message]
-        self._update(warnings=warnings)
+        if message not in self._info.warnings:
+            self._update(warnings=[*self._info.warnings, message])
 
     @Slot(object)
     def _run_on_main(self, fn: Callable[[], None]) -> None:
-        fn()
+        if not self._closed:
+            fn()
 
     def _main(self, fn: Callable[[], None]) -> None:
-        self._call_on_main.emit(fn)
+        if not self._closed:
+            self._call_on_main.emit(fn)
+
+    def _post(self, fn: Callable[[], None]) -> None:
+        """Discard session callbacks queued before cancellation."""
+        cancelled = self._cancelled
+
+        def deliver() -> None:
+            if not cancelled.is_set():
+                fn()
+
+        self._main(deliver)
+
+    def _post_warning(self, message: str) -> None:
+        self._post(lambda: self._warn(message))
 
     # ── lifecycle ─────────────────────────────────────────────────────────
 
@@ -694,9 +801,8 @@ class HostedMeetingService(QObject):
 
         if not self._hosting_enabled():
             return False
-        with self._lock:
-            if self.is_active():
-                return False
+        if self.is_active() or (auto and self._auto_timer is None) or not self.available():
+            return False
         if meeting_id:
             chosen = self._prepared_links().find(meeting_id)
             if chosen is None or chosen.cancelled:
@@ -706,20 +812,24 @@ class HostedMeetingService(QObject):
         if meeting is not None:
             self._handled.add(meeting.id)
         scheduled = meeting is not None and meeting.scheduled
-        with self._lock:
-            self._info = MeetingInfo(
-                state=MeetingState.STARTING, **self._link_fields(code, password),
-                meeting_id=meeting.id if meeting else "", auto_started=auto,
-                starts_at=meeting.starts_at.isoformat() if scheduled and meeting else "",
-                count_at=meeting.count_at.isoformat() if scheduled and meeting else "",
-            )
+        self._cancelled = threading.Event()
+        self._info = MeetingInfo(
+            state=MeetingState.STARTING,
+            **self._link_fields(code, password),
+            meeting_id=meeting.id if meeting else "",
+            auto_started=auto,
+            starts_at=meeting.starts_at.isoformat() if scheduled and meeting else "",
+            count_at=meeting.count_at.isoformat() if scheduled and meeting else "",
+        )
+        self._lifecycle.start(lambda _: self._start_worker(), lambda _: None)
         self.refresh_links()
-        self.info_changed.emit(self.info)
-        if scheduled and meeting is not None:
-            self._schedule_count(meeting)
-        self._worker = threading.Thread(target=self._start_worker, name="solin-meeting-start", daemon=True)
-        self._worker.start()
         return True
+
+    def _started(self) -> None:
+        if self._meeting is not None and self._meeting.scheduled:
+            self._schedule_count(self._meeting)
+        self._update(state=MeetingState.LIVE)
+        self._request_output()
 
     def _schedule_count(self, meeting: ScheduledMeeting) -> None:
         now = self._clock()
@@ -728,25 +838,37 @@ class HostedMeetingService(QObject):
             if now >= meeting.closes_at:
                 return
             count_at = now + _LATE_COUNT_DELAY
-        self._count_timer.start(max(0, int((count_at - now).total_seconds() * 1000)))
+        # A manually opened future meeting can be more than one Qt timer interval away.
+        self._count_timer.start(min(2**31 - 1, max(0, int((count_at - now).total_seconds() * 1000))))
 
     def _take_official_count(self) -> None:
         runtime = self._runtime
         if runtime is None or not runtime.running or self.state is not MeetingState.LIVE:
             return
-        future = runtime.command("take_official_count", self._clock().isoformat(timespec="minutes"))
+        if self._meeting and self._clock() < self._meeting.count_at:
+            self._schedule_count(self._meeting)
+            return
+        try:
+            future = runtime.command("take_official_count", self._clock().isoformat(timespec="minutes"))
+        except RuntimeError:
+            log.warning("Meeting closed before the official count")
+            return
 
-        def done(f: Any) -> None:
+        def done(f: Future[Any]) -> None:
+            if f.cancelled():
+                return
             if f.exception() is not None:
                 log.warning("official count failed: %s", f.exception())
                 return
             result = f.result()
 
             def publish() -> None:
+                if self._runtime is not runtime:
+                    return
                 self._update(official_count=result)
                 self.official_count_taken.emit(result)
 
-            self._main(publish)
+            self._post(publish)
 
         future.add_done_callback(done)
 
@@ -756,388 +878,452 @@ class HostedMeetingService(QObject):
         except Exception as error:  # noqa: BLE001 - reported to the operator
             log.exception("could not start the hosted meeting")
             self._stop_services()
-            self._update(state=MeetingState.FAILED, error=str(error))
+            message = str(error) or type(error).__name__
+            self._post(lambda: self._failed(message))
 
-    def _admitted_file(self, code: str) -> Path:
-        return self._data_dir / f"admitted-{code}.json"
+    def _failed(self, message: str) -> None:
+        self._cancelled.set()
+        self._clear_preview()
+        if self._closed or self.state is not MeetingState.STARTING:
+            return
+        self._update(
+            state=MeetingState.FAILED,
+            error=message,
+            galene="stopped",
+            tunnel="off",
+            commenter_audio="stopped",
+        )
 
-    def _load_admitted(self, code: str) -> tuple[dict[str, Any], ...]:
-        path = self._admitted_file(code)
+    def _load_admitted(self, code: str) -> AdmissionRows:
         try:
-            if time.time() - path.stat().st_mtime > _ADMITTED_MAX_AGE_S:
-                return ()
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            return self._admissions.load(code)
+        except Exception:  # noqa: BLE001 - an unavailable recovery store must never grant entry
+            log.warning("Could not load room admissions", exc_info=True)
             return ()
-        return tuple(row for row in data if isinstance(row, dict)) if isinstance(data, list) else ()
-
-    def _save_admitted(self, code: str, rows: list[dict[str, Any]]) -> None:
-        path = self._admitted_file(code)
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(rows), encoding="utf-8")
-            tmp.replace(path)
-        except OSError:
-            log.debug("could not save the admitted attendees", exc_info=True)
-
-    def _forget_admitted(self) -> None:
-        try:
-            for path in self._data_dir.glob("admitted-*.json"):
-                path.unlink()
-        except OSError:
-            pass
 
     def _start_services(self) -> None:
+        if self._cancelled.is_set():
+            return
         settings = self._settings
-        hub = settings.hub()
-        secret = self._issue_for_start(hub) if hub is not None else ""
+        hub = resolve_hub()
+        slug, secret = self._issue_for_start(hub, self._code) if hub else (self._code, "")
+        if self._cancelled.is_set():
+            return
         turn: TurnServer | None = None
         if hub is not None and secret:
             try:
-                credentials = self._hub_client(hub).turn_credentials(self._code, secret)
+                credentials = self._hub_client(hub).turn_credentials(slug, secret)
                 if credentials is not None:
-                    turn = TurnServer(urls=credentials.urls, secret=credentials.credential,
-                                      username=credentials.username, credential_type="")
+                    turn = TurnServer(
+                        urls=credentials.urls,
+                        secret=credentials.credential,
+                        username=credentials.username,
+                        credential_type="",
+                    )
             except HubError as error:
                 # The public link does not depend on it: attendees whose network allows a direct
                 # connection still join; the others need the relay.
-                self._warn(f"No TURN relay: {error}. Some attendees' networks may not connect.")
-        self._galene = GaleneServer(self._data_dir / "galene", on_state=self._on_galene_state)
-        try:
-            self._galene.start(turn=turn)
-        except GaleneUnavailable as error:
-            raise RuntimeError(str(error)) from error
+                self._post_warning(f"No TURN relay: {error}. Some attendees' networks may not connect.")
+        cancelled = self._cancelled
+        if cancelled.is_set():
+            return
+
+        def galene_state(state: ProcessState, detail: str) -> None:
+            if not cancelled.is_set():
+                self._post(lambda: self._on_galene_state(state, detail))
+
+        self._galene = GaleneServer(self._data_dir / "galene", on_state=galene_state)
+        self._galene.start(turn=turn)
+        if cancelled.is_set():
+            return
         title = settings.hall_name() or "Meeting"
-        slug = self._code
         self._group_key = new_group_key()
         self._galene.layout.clear_groups()
         self._galene.layout.write_group(slug, self._group_key, display_name=title)
 
         port = settings.web_port()
-        self._parts_ended = self._parts_shown = 0
         # Hall echo cancellation needs a hall feed to clean and the bridge's reference port.
-        self._echo_port = (free_udp_port() if settings.echo_cancellation()
-                           and settings.hall_feed().get("mode") != "none" else 0)
+        self._echo_port = (
+            free_udp_port()
+            if settings.echo_cancellation() and settings.hall_feed().get("mode") != "none"
+            else 0
+        )
+        admitted = self._load_admitted(slug)
+        if cancelled.is_set():
+            return
+        self._writer = _AdmissionWriter(self._admissions, slug)
         self._runtime = MeetingRuntime(
-            MeetingRuntimeConfig(slug=slug, title=title, group_key=self._group_key,
-                                 galene_port=self._galene.port, web_port=port, password=self._password,
-                                 starts_at=self._info.starts_at, devices=tuple(settings.devices()),
-                                 admitted=self._load_admitted(slug),
-                                 hall_echo_cancelled=bool(self._echo_port)),
-            on_snapshot=self._on_snapshot,
-            on_devices=self._on_devices,
-            on_admitted=lambda rows: self._save_admitted(slug, rows),
-            remote=self._remote_control,
+            MeetingRuntimeConfig(
+                slug=slug,
+                title=title,
+                group_key=self._group_key,
+                galene_port=self._galene.port,
+                web_port=port,
+                page_texts=self._page_texts,
+                bind_host="0.0.0.0",
+                password=self._password,
+                starts_at=self._info.starts_at,
+                devices=tuple(settings.devices()),
+                admitted=admitted,
+                hall_echo_cancelled=bool(self._echo_port),
+            ),
+            on_snapshot=lambda rows: (
+                self._post(lambda: self._on_snapshot(rows)) if not cancelled.is_set() else None
+            ),
+            on_devices=lambda rows: (
+                self._post(lambda: self._on_devices(rows)) if not cancelled.is_set() else None
+            ),
+            on_admitted=self._writer.submit,
         )
         self._runtime.start()
-        kind = self._meeting.kind if self._meeting is not None else ""
-        self._main(lambda: self._activate_remote_control(True, kind))
-
-        if hub is not None and secret:
-            self._start_tunnel(hub, secret, port)
-        self._start_receiver(slug)
-        self._main(lambda: self._start_output(slug))
-        self._update(state=MeetingState.LIVE)
-
-    def _start_tunnel(self, hub: HubServer, secret: str, port: int) -> None:
-        binary = find_helper(Helper.BRIDGE)
-        if binary is None:
-            self._warn("The meeting bridge is not installed; the meeting is reachable on this network only.")
-            self._update(tunnel="failed", **self._link_fields(self._code, self._password, use_hub=False))
+        if cancelled.is_set():
             return
-        refusals: set[str] = set()
+        if hub is not None and secret:
+            self._start_tunnel(hub, slug, secret, port)
+        self._start_receiver(slug)
+        self._post(self._started)
+
+    def _start_tunnel(self, hub: HubServer, slug: str, secret: str, port: int) -> None:
+        binary = find_bridge()
+        if binary is None:
+            self._post_warning("The meeting bridge is not installed. Only local links are available.")
+            self._post(
+                lambda: self._update(
+                    tunnel="failed", **self._link_fields(slug, self._password, use_hub=False)
+                )
+            )
+            return
+        cancelled = self._cancelled
 
         def on_state(state: TunnelState, detail: str) -> None:
-            self._update(tunnel=state.value)
-            if state is TunnelState.REFUSED and detail and detail not in refusals:
-                refusals.add(detail)
-                self._warn(f"The meeting server refused the public link: {detail}.")
+            if cancelled.is_set():
+                return
+            self._post(lambda: self._update(tunnel=state.value))
+            if state is TunnelState.REFUSED and detail:
+                self._post_warning(f"The meeting server refused the public link: {detail}.")
 
-        self._tunnel = HubTunnel(binary, hub, code=self._code, secret=secret, local_port=port, on_state=on_state)
-        self._update(tunnel="connecting")
+        self._tunnel = HubTunnel(binary, hub, code=slug, secret=secret, local_port=port, on_state=on_state)
+        self._post(lambda: self._update(tunnel="connecting"))
         self._tunnel.start()
 
     def _start_receiver(self, slug: str) -> None:
-        binary = find_helper(Helper.BRIDGE)
+        binary = find_bridge()
         if binary is None or self._galene is None:
-            self._warn("The meeting bridge is not installed; commenters will not be heard in the hall.")
+            self._post_warning("The meeting bridge is missing. Remote audio and video are unavailable.")
             return
-        token = sign_token(self._group_key, username=HALL_LISTENER_USERNAME, audience=self._audience(slug),
-                           permissions=OBSERVE, ttl_seconds=_LONG_TOKEN_TTL)
+        token = sign_token(
+            self._group_key,
+            username=HALL_LISTENER_USERNAME,
+            audience=self._audience(slug),
+            permissions=OBSERVE,
+            ttl_seconds=_LONG_TOKEN_TTL,
+        )
         device = self._settings.remote_audio_device()
-        command: list[str | Path] = [binary, "receive", "--ws", f"ws://127.0.0.1:{self._galene.port}/ws",
-                                     "--group", slug, "--token", token, "--ignore-user", PROGRAM_USERNAME,
-                                     "--video-ports", bridge_ports_argument()]
+        command: list[str | Path] = [
+            binary,
+            "receive",
+            "--ws",
+            f"ws://127.0.0.1:{self._galene.port}/ws",
+            "--group",
+            slug,
+            "--token",
+            token,
+            "--ignore-user",
+            PROGRAM_USERNAME,
+            "--video-ports",
+            bridge_ports_argument(),
+        ]
         if device.get("id"):
             command += ["--device", device["id"]]
         if self._echo_port:
             command += ["--echo-ref-addr", f"127.0.0.1:{self._echo_port}"]
 
+        cancelled = self._cancelled
+
         def on_state(state: ProcessState, _detail: str) -> None:
-            self._update(commenter_audio=state.value)
-            if state is not ProcessState.RUNNING:
-                self._main(self._clear_participant_video)  # the slots' streams stopped with it
+            def apply() -> None:
+                if state is not ProcessState.RUNNING:
+                    self._streams.clear()
+                    self._sync_video()
+                self._update(commenter_audio=state.value)
+
+            if not cancelled.is_set():
+                self._post(apply)
+
+        def on_line(line: str) -> None:
+            if not cancelled.is_set() and line.startswith("{"):
+                self._post(lambda: self._on_receiver_line(line))
 
         self._receiver = SupervisedProcess(
-            "commenter-audio", command, max_restarts=20, on_state=on_state, on_line=self._on_receiver_line,
+            "commenter-audio",
+            command,
+            max_restarts=20,
+            on_state=on_state,
+            on_line=on_line,
         )
         self._receiver.start(wait=False)
 
     def _on_receiver_line(self, line: str) -> None:
-        """Bridge stdout events (supervisor thread); only video slot changes matter here."""
-        if not line.startswith("{"):
-            return
         try:
             event = json.loads(line)
         except ValueError:
             return
-        if not isinstance(event, dict) or event.get("event") != "video":
+        if not isinstance(event, dict):
             return
-        slot, state = event.get("slot"), event.get("state")
-        if not valid_slot(slot) or state not in ("started", "stopped"):
+        if event.get("event") == "state" and event.get("state") == "reconnecting":
+            if self._streams:
+                report("room.part.receiver_disconnected")
+                self._streams.clear()
+                self._sync_video()
             return
-        active = state == "started"
-        with self._lock:
-            slots = dict(self._info.participant_video)
-        if active:
-            slots[slot] = str(event.get("user") or "")
+        if event.get("event") != "video":
+            return
+        slot = event.get("slot")
+        source, stream = event.get("source"), event.get("id")
+        if not valid_slot(slot) or not isinstance(slot, int):
+            return
+        if not isinstance(source, str) or not source or not isinstance(stream, str) or not stream:
+            return
+        if event.get("state") == "started":
+            self._streams[slot] = (source, stream, str(event.get("user") or ""))
+        elif event.get("state") == "stopped" and self._streams.get(slot, ())[:2] == (source, stream):
+            del self._streams[slot]
         else:
-            slots.pop(slot, None)
-        self._update(participant_video=slots)
-        self._main(lambda: self._send_participant_video(slot, active))
-
-    def _send_participant_video(self, slot: int, active: bool) -> None:
-        runtime = self._scene_runtime
-        engine = getattr(runtime, "scene_engine", None) if runtime is not None else None
-        if engine is None or not hasattr(engine, "set_participant_video"):
             return
-        try:
-            engine.set_participant_video(slot, active, request_id=f"meeting-video-{secrets.token_hex(4)}",
-                                         deadline_ms=5_000)
-        except Exception:  # noqa: BLE001 - engine boundary
-            log.debug("set_participant_video failed", exc_info=True)
+        self._sync_video()
 
-    def _clear_participant_video(self) -> None:
-        with self._lock:
-            slots = list(self._info.participant_video)
-        if not slots:
-            return
-        self._update(participant_video={})
-        for slot in slots:
-            self._send_participant_video(slot, False)
+    @property
+    def ready_slots(self) -> frozenset[int]:
+        """Confirmed publishers forwarding RTP. Decoded frame checks belong to the preview."""
+        return frozenset(self._ready)
+
+    def video_slots_for(self, devices: dict[int, str]) -> frozenset[int]:
+        """Return receiving slots still owned by the caller's assigned participants."""
+        return frozenset(slot for slot, (device, _, _) in self._ready.items() if devices.get(slot) == device)
+
+    def _sync_video(self) -> None:
+        # The first packet and the browser confirmation may arrive in either order.
+        ready: dict[int, Publication] = {}
+        for row in self._snapshot.get("next", ()):
+            slot = row.get("nextSlot")
+            if not valid_slot(slot) or slot not in self._streams:
+                continue
+            source, stream, _ = self._streams[slot]
+            publication = row["device"], source, stream
+            if (
+                row["connected"]
+                and row["cameraReady"]
+                and source == row["cameraSource"]
+                and source in row["galeneIds"]
+                and stream == row["cameraStream"]
+                and self._retired.get(slot) != publication
+            ):
+                ready[slot] = publication
+
+        # A coalesced snapshot may replace a publication without an intervening off
+        # row. Retire its decoder before exposing the new one, even for the same user.
+        previous = self._ready
+        for slot, publication in list(previous.items()):
+            if ready.get(slot) != publication:
+                # Keep a first packet from a new publisher that beat its snapshot.
+                if self._streams.get(slot, ())[:2] == publication[1:]:
+                    del self._streams[slot]
+                    ready.pop(slot, None)
+                del previous[slot]
+                self.slot_ready_changed.emit(slot, False)
+                if self._ready is not previous:
+                    return
+        self._ready = ready
+        video = {slot: self._streams[slot][2] for slot in ready}
+        if video != self._info.participant_video:
+            self._update(participant_video=video)
+        for slot in ready.keys() - previous.keys():
+            if self._ready is not ready:
+                return
+            self.slot_ready_changed.emit(slot, True)
+
+    def prepare_group(self, devices: list[str]) -> bool:
+        """Assign participants in order. The runtime commits the entire group or rejects it."""
+        if not 1 <= len(devices) <= SLOT_COUNT or not all(isinstance(d, str) and d for d in devices):
+            return False
+        connected = {row["device"] for row in self._snapshot.get("attendees", ()) if row["connected"]}
+        if len(set(devices)) != len(devices) or not connected.issuperset(devices):
+            return False
+        return self._command("prepare_group", devices.copy())
+
+    def set_stage_slots(self, slots: Iterable[int], devices: dict[int, str] | None = None) -> bool:
+        """Validate assignment ownership here and again when the runtime applies the take."""
+        requested = list(slots)
+        if not all(valid_slot(slot) for slot in requested) or len(set(requested)) != len(requested):
+            return False
+        assigned = {
+            row["nextSlot"]: row["device"]
+            for row in self._snapshot.get("next", ())
+            if row["nextSlot"] in requested
+        }
+        if len(assigned) != len(requested) or (devices is not None and devices != assigned):
+            return False
+        return self._command("set_stage_slots", sorted(requested), assigned)
+
+    def _retire_video(self, devices: dict[int, str] | None) -> None:
+        # A queued bridge start must not restore a publication while the runtime
+        # processes a local revocation and publishes its next snapshot.
+        for row in self._snapshot.get("next", ()):
+            slot, device = row["nextSlot"], row["device"]
+            if row["cameraReady"] and (devices is None or devices.get(slot) == device):
+                self._retired[slot] = device, row["cameraSource"], row["cameraStream"]
+        self._sync_video()
+
+    def _clear_preview(self) -> None:
+        self._retired.clear()
+        self._streams.clear()
+        self._snapshot = {}
+        self._sync_video()
+        self.snapshot_changed.emit({})
 
     def _audience(self, slug: str) -> str:
         return f"https://solin.invalid/group/{slug}/"
 
-    def _push_stage_slots(self) -> None:
-        runtime, scenes = self._runtime, self._scene_runtime
-        if runtime is None or not runtime.running or scenes is None:
+    def _request_output(self) -> None:
+        galene = self._galene
+        if self._closed or self.state is not MeetingState.LIVE or galene is None:
             return
-        try:
-            slots = slots_on_air(scenes.document, scenes.applied_scenes)
-        except Exception:  # noqa: BLE001 - a scene document mid-change: the next signal retries
-            log.debug("could not read the scenes on air", exc_info=True)
-            return
-        runtime.command("set_stage_slots", sorted(slots))
-
-    def _start_output(self, slug: str) -> None:
-        self._remember_current_scenes()
-        self._push_stage_slots()
-        runtime = self._scene_runtime
-        if runtime is None or not hasattr(runtime, "scene_engine") or find_helper(Helper.BRIDGE) is None \
-                or self._galene is None:
-            self._warn("The program cannot be sent to the meeting (scene engine or bridge unavailable).")
+        binary = find_bridge()
+        if binary is None:
             self._update(output="failed")
             return
-        from solin.core.scenes.engine import MeetingAudioLevelsEvent, MeetingOutputEvent
-
-        def on_event(event: object) -> None:
-            if isinstance(event, MeetingOutputEvent):
-                self._update(output=event.state)
-                if event.state == "failed":
-                    self._main(self._output_retry.start)
-            elif isinstance(event, MeetingAudioLevelsEvent):
-                self.levels_changed.emit({"hall": event.hall_db, "program": event.program_db, "gain": event.gain_db})
-
-        def on_ready(ready: bool) -> None:
-            if ready:
-                self._request_output()      # (re)started engine: it has no meeting output yet
-            else:
-                self._output_pending = False
-                self._update(output="starting")
-
-        unsubscribers: list[Callable[[], None]] = []
-        for name, slot in (("engine_event", on_event), ("engine_ready_changed", on_ready)):
-            signal = getattr(runtime, name, None)
-            if signal is not None:
-                signal.connect(slot)
-                unsubscribers.append(lambda signal=signal, slot=slot: signal.disconnect(slot))
-        self._unsubscribe_engine = lambda: [unsubscribe() for unsubscribe in unsubscribers]
-        runtime.set_meeting_output_required(True)
-        self._output_slug = slug
-        self._output_warned = False
-        self._update(output="starting")
-        self._request_output()
-
-    def _output_settings(self, slug: str) -> Any:
-        from solin.core.scenes.engine import MeetingOutputSettings
-        from solin.core.scenes.recording import AudioDeviceSelection, AudioSelectionMode
-
-        assert self._galene is not None
         quality = self._settings.quality()
-        video = quality.video
+        width, height, bitrate = quality.video or (640, 360, 0)
         feed = self._settings.hall_feed()
-        try:
-            mode = AudioSelectionMode(feed.get("mode") or "system_default")
-            hall_feed = (AudioDeviceSelection(mode, feed["device_id"], feed["display_name"] or feed["device_id"])
-                         if mode is AudioSelectionMode.DEVICE else AudioDeviceSelection(mode))
-        except (ValueError, KeyError):
-            hall_feed = AudioDeviceSelection()
-        token = sign_token(self._group_key, username=PROGRAM_USERNAME, audience=self._audience(slug),
-                           permissions=PRESENT, ttl_seconds=_LONG_TOKEN_TTL)
-        return MeetingOutputSettings(
-            bridge=str(find_helper(Helper.BRIDGE)), whip_url=f"http://127.0.0.1:{self._galene.port}/group/{slug}/.whip",
-            token=token, width=video[0] if video else 640, height=video[1] if video else 360,
-            video_kbps=video[2] if video else 0, audio_only=quality is MeetingQuality.AUDIO, hall_feed=hall_feed,
-            hall_feed_delay_ms=self._settings.hall_feed_delay_ms(), hall_level=self._settings.hall_level(),
+        token = sign_token(
+            self._group_key,
+            username=PROGRAM_USERNAME,
+            audience=self._audience(self._code),
+            permissions=PRESENT,
+            ttl_seconds=_LONG_TOKEN_TTL,
+        )
+        request = MeetingOutputSettings(
+            bridge=str(binary),
+            whip_url=f"http://127.0.0.1:{galene.port}/group/{self._code}/.whip",
+            token=token,
+            width=width,
+            height=height,
+            video_kbps=bitrate,
+            audio_only=quality is MeetingQuality.AUDIO,
+            hall_feed_mode=feed.get("mode", "system_default"),
+            hall_feed_device=feed.get("device_id", ""),
+            hall_feed_delay_ms=self._settings.hall_feed_delay_ms(),
+            hall_level=self._settings.hall_level(),
             echo_ref_port=self._echo_port,
         )
+        self._output_active = True
+        self.set_output_state("starting")
+        if self._output_active:
+            self.output_requested.emit(request)
 
-    def _request_output(self) -> None:
-        """Ask the scene engine for the meeting's program, once it can take it (main thread)."""
-
-        slug = self._output_slug
-        runtime = self._scene_runtime
-        if not slug or self._output_pending or self._galene is None or runtime is None \
-                or self.state not in (MeetingState.STARTING, MeetingState.LIVE):
+    @Slot(str)
+    def set_output_state(self, state: str) -> None:
+        if not self._output_active:
             return
-        engine = getattr(runtime, "scene_engine", None)
-        if engine is None or not getattr(runtime, "engine_ready", True):
-            return                          # engine_ready_changed(True) asks again
-        self._output_retry.stop()
-        self._output_pending = True
-        future = engine.start_meeting_output(self._output_settings(slug),
-                                             request_id=f"meeting-{secrets.token_hex(4)}", deadline_ms=10_000)
+        if state == "failed":
+            self._output_retry.start()
+        else:
+            self._output_retry.stop()
+        self._update(output=state)
 
-        def done(f: Any) -> None:
-            error = ""
-            try:
-                ack = f.result()
-                if not getattr(ack, "applied", False):
-                    error = getattr(ack, "error_message", "") or "refused"
-            except Exception as failure:  # noqa: BLE001 - engine boundary
-                error = str(failure) or type(failure).__name__
-
-            def settle() -> None:
-                self._output_pending = False
-                if not error or slug != self._output_slug:
-                    return
-                self._update(output="failed")
-                if not self._output_warned:
-                    self._output_warned = True
-                    self._warn(f"The program output did not start: {error}. Trying again.")
-                self._output_retry.start()
-
-            self._main(settle)
-
-        future.add_done_callback(done)
+    @Slot(float, float, float)
+    def set_levels(self, hall: float, program: float, gain: float) -> None:
+        if self._output_active:
+            self.levels_changed.emit({"hall": hall, "program": program, "gain": gain})
 
     def end_meeting(self) -> None:
-        """The operator's End meeting: attendees see "ended", and the meeting stays closed."""
-
-        with self._lock:
-            if self._info.state not in (MeetingState.STARTING, MeetingState.LIVE, MeetingState.FAILED):
-                return
-        self._count_timer.stop()
-        self._update(state=MeetingState.ENDING)
+        """End explicitly, including during startup. Release the output on the owner thread."""
+        if self._closed or self.state not in (MeetingState.STARTING, MeetingState.LIVE, MeetingState.FAILED):
+            return
+        self._cancelled.set()
+        self._info.state = MeetingState.ENDING
+        self._lifecycle.start(lambda _: self._end_worker(), self._ended)
         self._stop_output()
-        threading.Thread(target=self._end_worker, name="solin-meeting-end", daemon=True).start()
+        if not self._closed:
+            self.info_changed.emit(self.info)
 
     def _end_worker(self) -> None:
-        worker = self._worker
-        if worker is not None and worker is not threading.current_thread():
-            worker.join(30)
         self._stop_services()
-        self._forget_admitted()
+        self._admissions.clear()
+
+    def _ended(self, _result: None) -> None:
+        if self._closed:
+            return
         self._meeting = None
-        self._update(state=MeetingState.IDLE, output="idle", tunnel="off", galene="stopped",
-                     commenter_audio="stopped", official_count=None, auto_started=False, meeting_id="",
-                     starts_at="", count_at="")
-        self._main(self.refresh_links)
+        self._info = MeetingInfo()
+        if self._hosting_enabled():
+            self.refresh_links()
+        else:
+            self.info_changed.emit(self.info)
 
     def _stop_output(self) -> None:
-        self._output_slug = ""
-        self._output_pending = False
+        self._count_timer.stop()
         self._output_retry.stop()
-        self._clear_participant_video()
-        runtime = self._scene_runtime
-        engine = getattr(runtime, "scene_engine", None) if runtime is not None else None
-        if engine is not None:
-            try:
-                engine.stop_meeting_output(request_id=f"meeting-stop-{secrets.token_hex(4)}", deadline_ms=5_000)
-            except Exception:  # noqa: BLE001 - engine boundary
-                log.debug("stop_meeting_output failed", exc_info=True)
-        if runtime is not None and hasattr(runtime, "set_meeting_output_required"):
-            runtime.set_meeting_output_required(False)
-        unsubscribe, self._unsubscribe_engine = self._unsubscribe_engine, None
-        if unsubscribe is not None:
-            try:
-                unsubscribe()
-            except (RuntimeError, TypeError):
-                pass
-
-    def set_remote_control(self, remote: Any) -> None:
-        """The remote-control page's Solin side (``MeetingRemoteControl``); on the Qt thread."""
-
-        self._remote_control = remote
-        runtime = self._runtime
-        if runtime is not None and runtime.running:
-            runtime.set_remote_control(remote)
-            self._activate_remote_control(True, self._meeting.kind if self._meeting is not None else "")
-
-    def _activate_remote_control(self, active: bool, kind: str = "") -> None:
-        remote = self._remote_control
-        if remote is None:
-            return
-        if active and not (self._runtime is not None and self._runtime.running):
-            return  # the meeting ended before this ran
-        try:
-            remote.set_active(active, kind)
-        except Exception:  # noqa: BLE001 - remote control must not break the meeting
-            log.exception("could not switch the meeting's remote control")
+        if self._output_active:
+            self._output_active = False
+            self.output_stop_requested.emit()
+            self.levels_changed.emit({})
+        self._clear_preview()
 
     def _stop_services(self) -> None:
-        self._main(lambda: self._activate_remote_control(False))
-        for name in ("_runtime", "_receiver", "_tunnel", "_galene"):
-            component = getattr(self, name)
-            setattr(self, name, None)
+        runtime, writer = self._runtime, self._writer
+        self._writer = None
+        components = (runtime, self._receiver, self._tunnel, self._galene)
+        self._runtime = self._receiver = self._tunnel = self._galene = None
+        self._group_key = b""
+        for component in components:
             if component is None:
                 continue
             try:
                 component.stop()
-            except Exception:  # noqa: BLE001 - keep stopping the rest
-                log.warning("stopping %s failed", name, exc_info=True)
+            except Exception:  # noqa: BLE001 - a failed stop must not leak the other helpers
+                log.warning("Could not stop %s", type(component).__name__, exc_info=True)
+        if writer is not None:
+            try:
+                # The runtime debounces notifications. After its thread exits the final
+                # roster is authoritative, including changes made during retirement.
+                if runtime and runtime.keep_attendees_waiting and not runtime.running and runtime.core:
+                    writer.submit(runtime.core.export_admitted())
+            finally:
+                writer.close()
+
+    @property
+    def running(self) -> bool:
+        return not self._shutdown and (self.is_active() or self._lifecycle.running or self._hub_tasks.running)
+
+    @Slot()
+    def _check_idle(self) -> None:
+        if not self.running:
+            self.idle.emit()
+
+    def retire(self) -> None:
+        """Detach immediately on a profile switch. Retain the owner until idle."""
+        if self._closed:
+            return
+        self._closed = True
+        self._cancelled.set()
+        self._stop_link_updates()
+        if self.state in (MeetingState.STARTING, MeetingState.LIVE):
+            self._lifecycle.start(lambda _: self._retire_worker(), lambda _: None)
+        self._stop_output()
+        self._info = MeetingInfo()
+
+    def _retire_worker(self) -> None:
+        if self._runtime is not None:
+            self._runtime.keep_attendees_waiting = True
+        self._stop_services()
 
     def shutdown(self) -> None:
-        """App shutdown: stop everything synchronously.
-
-        Not an "end": the admitted attendees are kept, so if Solin comes back during the
-        meeting they go straight back in, and their pages only show "reconnecting".
-        """
-
-        self._closed = True
-        self._count_timer.stop()
-        self._stop_link_updates()
-        if self._info.state is MeetingState.IDLE:
-            return
-        self._stop_output()
-        runtime = self._runtime
-        if runtime is not None:
-            runtime.keep_attendees_waiting = True
-        self._stop_services()
-        with self._lock:
-            self._info = MeetingInfo()
+        """Process exit only. Drain queued teardown even if Qt stops dispatching."""
+        self.retire()
+        self._lifecycle.shutdown(cancel_pending=False)
+        self._hub_tasks.shutdown()
+        self._shutdown = True
 
     # ── observers ─────────────────────────────────────────────────────────
 
@@ -1148,92 +1334,39 @@ class HostedMeetingService(QObject):
 
     def _on_snapshot(self, snapshot: dict[str, Any]) -> None:
         self._snapshot = snapshot
-        ended, shown = int(snapshot.get("partsEnded") or 0), int(snapshot.get("partsShown") or 0)
-        if shown > self._parts_shown:
-            self._main(self._take_part_scene_on_air)
-        if ended > self._parts_ended:
-            self._main(self._take_part_scene_off_air)
-        self._parts_ended, self._parts_shown = ended, shown
-        self.snapshot_changed.emit(snapshot)
+        self._sync_video()
+        if self._snapshot is snapshot:
+            self.snapshot_changed.emit(snapshot)
 
-    def _remember_scenes(self, state: Any) -> None:
-        """Each output's last scene without a participant slot, to return to after a part."""
-
-        from solin.core.scenes.model import DELIVERY_BUSES
-
-        scenes = self._scene_runtime
-        try:
-            for bus in DELIVERY_BUSES:
-                output = state.output(bus)
-                if not slots_on_air(scenes.document, ((bus, output.base_scene_id),)):
-                    self._before_part[bus] = (output.base_scene_id, output.mode)
-        except Exception:  # noqa: BLE001 - a document mid-change: the next state retries
-            log.debug("could not read the outputs", exc_info=True)
-
-    def _remember_current_scenes(self) -> None:
-        state = getattr(getattr(self._scene_runtime, "runtime", None), "state", None)
-        if state is not None:
-            self._remember_scenes(state)
-
-    def _take_part_scene_on_air(self) -> None:
-        """Show part: the scene matching the next participants, on the projection and the program."""
-
-        from solin.core.scenes.model import DELIVERY_BUSES
-
-        scenes, runtime = self._scene_runtime, self._runtime
-        rows = [row for row in self._snapshot.get("next") or [] if row.get("nextSlot")]
-        if scenes is None or runtime is None or not rows:
-            return
-        try:
-            found = part_scene(scenes.document, frozenset(int(row["nextSlot"]) for row in rows))
-        except Exception:  # noqa: BLE001 - a document mid-change
-            log.warning("could not find the participants' scene", exc_info=True)
-            return
-        if found is None:
-            self._warn("No scene shows the participants' boxes for this part. Add a scene with "
-                       "\"Remote participant\" sources for one and for two participants.")
-            return
-        scene_id, slots = found
-        if len(rows) == 1 and int(rows[0]["nextSlot"]) not in slots:
-            # A one-person scene showing the other box: the participant moves to it.
-            runtime.command("move_next", str(rows[0]["device"]), next(iter(slots)))
-        for bus in DELIVERY_BUSES:
-            try:
-                scenes.take_scene(bus, scene_id)
-            except Exception:  # noqa: BLE001 - the output is off or the engine is busy
-                log.warning("could not put the participants' scene on air", exc_info=True)
-
-    def _take_part_scene_off_air(self) -> None:
-        """End part: outputs showing a participant slot go back to what they showed before."""
-
-        from solin.core.scenes.model import DELIVERY_BUSES
-        from solin.core.scenes.model import OutputMode
-
-        scenes = self._scene_runtime
-        if scenes is None or getattr(scenes, "runtime", None) is None:
-            return
-        for bus in DELIVERY_BUSES:
-            try:
-                output = scenes.runtime.state.output(bus)
-                previous = self._before_part.get(bus)
-                if previous is None or not slots_on_air(scenes.document, ((bus, output.base_scene_id),)):
-                    continue
-                scene_id, mode = previous
-                if mode is OutputMode.AUTO:
-                    scenes.select_scene(bus, scene_id)
-                else:
-                    scenes.take_scene(bus, scene_id)
-            except Exception:  # noqa: BLE001 - the scene was deleted meanwhile, or the engine is busy
-                log.warning("could not take the participants' scene off air", exc_info=True)
-
-    # ── operator actions ──────────────────────────────────────────────────
-
-    def _command(self, name: str, *args: Any) -> None:
+    def _command(self, name: str, *args: object) -> bool:
         runtime = self._runtime
-        if runtime is None or not runtime.running:
-            return
-        future = runtime.command(name, *args)
-        future.add_done_callback(lambda f: f.exception() and log.warning("meeting %s failed: %s", name, f.exception()))
+        if self._closed or self.state is not MeetingState.LIVE or runtime is None or not runtime.running:
+            return False
+        try:
+            future = runtime.command(name, *args)
+        except RuntimeError:
+            # The runtime loop may have closed between the liveness check and submission.
+            return False
+
+        if name in ("prepare_group", "end_part"):
+            self._preview_generation += 1
+        generation = self._preview_generation
+
+        def done(result: Future[Any]) -> None:
+            if result.cancelled() or result.exception() is not None:
+                log.warning("Meeting command failed: %s", name)
+            elif result.result() is not False:
+                return
+            if name in ("prepare_group", "set_stage_slots"):
+
+                def reject() -> None:
+                    if self._runtime is runtime and self._preview_generation == generation:
+                        self.stage_rejected.emit()
+
+                self._post(reject)
+
+        future.add_done_callback(done)
+        return True
 
     def admit(self, device: str) -> None:
         self._command("admit", device)
@@ -1241,8 +1374,15 @@ class HostedMeetingService(QObject):
     def admit_all(self) -> None:
         self._command("admit_all")
 
+    def _retire_device(self, device: str) -> None:
+        for row in self._snapshot.get("next", ()):
+            if row["device"] == device:
+                self._retire_video({row["nextSlot"]: device})
+                break
+
     def remove(self, device: str) -> None:
-        self._command("remove", device)
+        if self._command("remove", device):
+            self._retire_device(device)
 
     def rename(self, device: str, name: str) -> None:
         self._command("rename", device, name)
@@ -1260,16 +1400,17 @@ class HostedMeetingService(QObject):
         self._command("lower_all_hands")
 
     def set_part_holder(self, device: str, value: bool) -> None:
-        self._command("set_part_holder", device, bool(value))
+        if self._command("set_part_holder", device, bool(value)) and not value:
+            self._retire_device(device)
 
     def set_next(self, device: str, value: bool) -> None:
-        self._command("set_next", device, bool(value))
+        if self._command("set_next", device, bool(value)) and not value:
+            self._retire_device(device)
 
-    def end_part(self) -> None:
-        self._command("end_part")
-
-    def show_part(self) -> None:
-        self._command("show_part")
+    def end_part(self, devices: dict[int, str] | None = None) -> None:
+        args = () if devices is None else (devices.copy(),)
+        if self._command("end_part", *args):
+            self._retire_video(devices)
 
     def lock_mics(self, locked: bool) -> None:
         self._command("lock_mics", bool(locked))

@@ -18,6 +18,9 @@ class Effects:
         self.devices: list[list[dict[str, Any]]] = []
         self.changes = 0
 
+    def can_notify(self, device_id: str) -> bool:
+        return True
+
     def notify(self, device_id: str, message: dict[str, Any]) -> None:
         self.notes.append((device_id, message))
 
@@ -44,7 +47,11 @@ class Effects:
 def core():
     effects = Effects()
     tick = iter(range(1, 10_000))
-    meeting = MeetingCore(effects, lambda name, perms: f"token:{name}:{','.join(perms)}", clock=lambda: float(next(tick)))
+    meeting = MeetingCore(
+        effects,
+        lambda name, perms, device: f"token:{name}:{','.join(perms)}",
+        clock=lambda: float(next(tick)),
+    )
     meeting.fx = effects  # type: ignore[attr-defined]
     return meeting
 
@@ -54,8 +61,15 @@ def admit(core: MeetingCore, device: str, name: str = "Ana") -> None:
     assert core.admit(device)
 
 
-def connect(core: MeetingCore, device: str, galene_id: str, *, present: bool = False, **data: Any) -> GaleneUser:
-    user = GaleneUser(id=galene_id, username="x", permissions=("present",) if present else (), data={"device": device, **data})
+def connect(
+    core: MeetingCore, device: str, galene_id: str, *, present: bool = False, **data: Any
+) -> GaleneUser:
+    user = GaleneUser(
+        id=galene_id,
+        username="x",
+        permissions=("present",) if present else (),
+        data={"device": device, **data},
+    )
     core.on_galene_user("add", user)
     return user
 
@@ -121,6 +135,18 @@ def test_cannot_call_on_someone_not_connected(core):
     assert not core.call_on("d1")
 
 
+def test_a_late_done_cannot_end_a_new_speaking_turn(core):
+    admit(core, "d1")
+    connect(core, "d1", "g1")
+    assert core.call_on("d1")
+    grant = core.fx.notes[-1][1]["grant"]
+    assert grant and core.done("d1", grant=grant)
+    assert core.call_on("d1")
+    assert not core.done("d1", grant=grant)
+    assert core.snapshot()["live"] == ["d1"]
+    assert core.done("d1")
+
+
 def test_unlocked_mics_let_everyone_present(core):
     admit(core, "d1")
     connect(core, "d1", "g1")
@@ -133,22 +159,32 @@ def test_unlocked_mics_let_everyone_present(core):
     assert ("unpresent", "g1") in core.fx.actions and ("unpresent", "g2") in core.fx.actions
 
 
-def test_any_number_of_part_holders_and_two_next_participants(core):
-    for device in ("d1", "d2", "d3", "d4"):
+def test_four_private_previews_and_slot_reuse(core):
+    for device in ("a", "b", "c", "d", "e"):
         admit(core, device)
-        assert core.set_part_holder(device, True)  # no limit: a meeting has several parts
-    assert core.fx.notes[-1] == ("d4", {"type": "part_holder", "value": True})
-    assert core.set_next("d1", True) and core.set_next("d2", True)
-    assert [core.attendees[d].next_slot for d in ("d1", "d2")] == [1, 2]
-    assert ("d2", {"type": "next", "value": True, "slot": 2}) in core.fx.notes
-    assert not core.set_next("d3", True)  # one scene video slot each, and there are two
-    assert [row["device"] for row in core.snapshot()["next"]] == ["d1", "d2"]
-    assert core.set_next("d1", False)
-    assert core.attendees["d1"].part_holder and core.attendees["d1"].next_slot == 0
-    assert core.set_next("d3", True) and core.attendees["d3"].next_slot == 1
+        assert core.set_part_holder(device, True)
+        assert not core.set_next(device, True)
+        connect(core, device, "g" + device)
+    assert all(core.set_next(device, True) for device in "abcd")
+    assert not core.set_next("e", True)
+    rows = core.snapshot()["next"]
+    assert [(r["nextSlot"], r["galeneIds"]) for r in rows] == [
+        (i, ["g" + d]) for i, d in enumerate("abcd", 1)
+    ]
+    assert all(not row["onStage"] and not row["cameraReady"] for row in rows)
+    assert core.set_next("b", False)
+    assert core.attendees["b"].part_holder
+    assert core.set_next("e", True) and core.attendees["e"].next_slot == 2
 
 
-def test_next_opens_the_camera_and_the_scene_on_air_the_microphone(core):
+def ready(core: MeetingCore, device: str) -> None:
+    attendee = core.attendees[device]
+    assert core.camera_status(
+        device, attendee.part_request, "ready", next(iter(attendee.galene_ids)), "video"
+    )
+
+
+def test_preparing_authorizes_optional_video_and_spotlight_authorizes_audio(core):
     admit(core, "d1")
     connect(core, "d1", "g1")
     assert core.set_part_holder("d1", True)
@@ -156,20 +192,22 @@ def test_next_opens_the_camera_and_the_scene_on_air_the_microphone(core):
     assert ("present", "g1") not in core.fx.actions
     assert core.token_for("d1", SECRET).token.endswith(":")
     assert core.set_next("d1", True)
-    # Next: allowed to send (the page opens the camera only), and its token says so.
+    # The token allows publication. The proxy gates each track separately.
     assert core.fx.actions[-1] == ("present", "g1")
     assert core.token_for("d1", SECRET).token.endswith("present,message")
-    core.set_stage_slots([2])  # the other slot's scene: not on air
+    request = core.attendees["d1"].part_request
+    assert not core.set_stage_slots([2])
+    assert not core.set_stage_slots([1, 2])
     assert core.attendees["d1"].on_stage is False
-    core.set_stage_slots([1, 2])
-    assert core.fx.notes[-1] == ("d1", {"type": "on_stage", "value": True, "slot": 1})
+    assert core.set_stage_slots([1], {1: "d1"})
+    assert core.fx.notes[-1] == ("d1", {"type": "on_stage", "value": True, "slot": 1, "request": request})
     assert core.snapshot()["attendees"][0]["onStage"] is True
     core.lock_mics(False)
     core.lock_mics(True)
     assert ("unpresent", "g1") not in core.fx.actions
     core.set_stage_slots([])
-    assert core.fx.notes[-1] == ("d1", {"type": "on_stage", "value": False, "slot": 1})
-    assert ("unpresent", "g1") not in core.fx.actions  # still next: the camera stays open
+    assert core.fx.notes[-1] == ("d1", {"type": "on_stage", "value": False, "slot": 1, "request": request})
+    assert ("unpresent", "g1") not in core.fx.actions  # still prepared: video remains optional
     assert core.set_part_holder("d1", False)  # no longer a part-holder: no longer next either
     assert core.fx.actions[-1] == ("unpresent", "g1")
     assert ("d1", {"type": "next", "value": False, "slot": 0}) in core.fx.notes
@@ -182,7 +220,9 @@ def test_end_part_closes_the_next_participants_and_drops_their_tags(core):
         core.set_part_holder(device, True)
     core.set_next("d1", True)
     core.set_next("d2", True)
-    core.set_stage_slots([1, 2])
+    ready(core, "d1")
+    ready(core, "d2")
+    assert core.set_stage_slots([1, 2])
     assert core.end_part() == 2
     for device, galene_id in (("d1", "g1"), ("d2", "g2")):
         attendee = core.attendees[device]
@@ -191,24 +231,61 @@ def test_end_part_closes_the_next_participants_and_drops_their_tags(core):
         assert (device, {"type": "part_holder", "value": False}) in core.fx.notes
     assert core.attendees["d3"].part_holder  # a later part keeps its part-holder
     snapshot = core.snapshot()
-    assert snapshot["next"] == [] and snapshot["partsEnded"] == 1
+    assert snapshot["next"] == [] and snapshot["stageSlots"] == [] and snapshot["partsEnded"] == 1
 
 
-def test_show_part_and_moving_a_next_participant(core):
-    admit(core, "d1")
-    admit(core, "d2")
-    assert not core.show_part()  # nobody is next
-    core.set_next("d1", True)
-    core.set_next("d2", True)
-    core.set_next("d1", False)  # Bia alone, in slot 2
-    assert core.show_part() and core.snapshot()["partsShown"] == 1
-    assert not core.move_next("d2", 2) and not core.move_next("d2", 3) and not core.move_next("d1", 1)
-    core.set_stage_slots([1])  # a one-person scene showing slot 1 went on air
-    assert core.attendees["d2"].on_stage is False
-    assert core.move_next("d2", 1)
-    assert core.attendees["d2"].next_slot == 1 and core.attendees["d2"].on_stage is True
-    assert core.fx.notes[-2:] == [("d2", {"type": "next", "value": True, "slot": 1}),
-                                  ("d2", {"type": "on_stage", "value": True, "slot": 1})]
+def test_consent_is_scoped_to_the_assignment_and_current_device(core):
+    admit(core, "a")
+    user = connect(core, "a", "ga")
+    assert core.set_next("a", True)
+    assert not core.call_on("a")
+    previous = core.attendees["a"].part_request
+    core.end_part()
+    assert core.set_next("a", True)
+    request = core.attendees["a"].part_request
+    assert request != previous
+    assert not core.camera_status("a", previous, "ready", "ga", "stale")
+    assert not core.camera_status("a", request, "ready", "unknown", "stream")
+    assert not core.camera_status("a", request, "ready", "ga", "")
+    ready(core, "a")
+    for slots in ([0], [True], [1.0], [5], [1, 1], [1, 2]):
+        assert not core.set_stage_slots(slots)
+    assert not core.set_stage_slots([1], {1: "b"})
+    assert core.set_stage_slots([1], {1: "a"})
+    core.on_galene_user("delete", user)
+    (row,) = core.snapshot()["next"]
+    assert row["onStage"] and not row["connected"] and not row["cameraReady"]
+    assert not row["cameraSource"] and not row["cameraStream"]
+    assert core.set_stage_slots([]) and core.set_stage_slots([1], {1: "a"})
+    connect(core, "a", "gb")
+    assert core.attendees["a"].part_request == request
+    assert not core.camera_status("a", request, "ready", "ga", "stale")
+    assert core.camera_status("a", request, "ready", "gb", "fresh")
+    assert core.snapshot()["next"][0]["onStage"]
+
+
+@pytest.mark.parametrize("state", ["off", "failed"])
+def test_camera_toggle_and_failure_leave_stage_and_voice_intact(core, state):
+    admit(core, "a")
+    connect(core, "a", "ga")
+    assert core.set_next("a", True)
+    request = core.attendees["a"].part_request
+    assert core.set_stage_slots([1])
+    assert not core.snapshot()["live"]
+    assert core.allow_offer("ga", "camera", "m=audio 9", "mic")
+    ready(core, "a")
+    assert core.camera_status("a", request, state, "ga", "video")
+    assert not core.allow_offer("ga", "participant-1", "m=video 9", "video")
+    assert core.allow_offer("ga", "camera", "m=audio 9", "mic")
+    assert core.snapshot()["stageSlots"] == [1]
+    assert not core.camera_status("a", request, "ready", "ga", "video")
+    assert core.camera_status("a", request, "ready", "ga", "fresh")
+    assert not core.camera_status("a", request, "off", "ga", "video")
+    assert not core.allow_offer("ga", "participant-1", "m=video 9", "video")
+    assert core.allow_offer("ga", "participant-1", "m=video 9", "fresh")
+    core.remove("a")
+    assert not core.snapshot()["stageSlots"]
+    assert not core.camera_status("a", request, "ready", "ga", "stale")
 
 
 def test_a_participant_on_air_who_comments_keeps_the_microphone(core):
@@ -216,23 +293,28 @@ def test_a_participant_on_air_who_comments_keeps_the_microphone(core):
     connect(core, "d1", "g1")
     core.set_next("d1", True)  # next makes a part-holder too
     assert core.attendees["d1"].part_holder
-    core.set_stage_slots([1])
+    ready(core, "d1")
+    assert core.set_stage_slots([1])
     assert core.call_on("d1") and core.done("d1")
     assert ("unpresent", "g1") not in core.fx.actions
 
 
-def test_next_participants_survive_a_restart(core):
+def test_restart_preserves_membership_without_restoring_consent(core):
     admit(core, "d1", "Ana")
     admit(core, "d2", "Bia")
+    connect(core, "d1", "ga")
+    connect(core, "d2", "gb")
     core.set_part_holder("d1", True)
     core.set_next("d2", True)
     core.set_next("d1", True)
     core.set_next("d2", False)  # Ana keeps slot 2
     rows = core.export_admitted()
-    fresh = MeetingCore(Effects(), lambda name, perms: "token", clock=lambda: 0.0)
+    fresh = MeetingCore(Effects(), lambda name, perms, device: "token", clock=lambda: 0.0)
     assert fresh.restore_admitted(rows) == 2
     assert [(a.name, a.part_holder, a.next_slot) for a in fresh.attendees.values()] == [
-        ("Ana", True, 2), ("Bia", True, 0)]
+        ("Ana", True, 0),
+        ("Bia", True, 0),
+    ]
 
 
 def test_remove_kicks_and_refuses_new_tokens(core):
@@ -249,7 +331,10 @@ def test_remove_kicks_and_refuses_new_tokens(core):
 def test_rename_sends_a_token_in_the_new_name(core):
     admit(core, "d1", "Ana")
     assert core.rename("d1", "Ana e Bia Souza")
-    assert core.fx.notes[-1] == ("d1", {"type": "renamed", "name": "Ana e Bia Souza", "token": "token:Ana e Bia Souza:"})
+    assert core.fx.notes[-1] == (
+        "d1",
+        {"type": "renamed", "name": "Ana e Bia Souza", "token": "token:Ana e Bia Souza:"},
+    )
 
 
 def test_hand_and_disconnect_tracking(core):
@@ -301,7 +386,10 @@ def test_lower_all_hands(core):
         connect(core, device, galene_id, raisehand=device != "d3")
     assert core.lower_all_hands() == 2
     assert core.hands() == []
-    assert ("d1", {"type": "hand_lowered"}) in core.fx.notes and ("d2", {"type": "hand_lowered"}) in core.fx.notes
+    assert ("d1", {"type": "hand_lowered"}) in core.fx.notes and (
+        "d2",
+        {"type": "hand_lowered"},
+    ) in core.fx.notes
     assert core.lower_all_hands() == 0
 
 
@@ -311,15 +399,130 @@ def test_a_lowered_hand_does_not_come_back_from_stale_galene_data(core):
     assert core.call_on("d1")
     assert core.done("d1")
     # Galene re-sends the user (permissions changed) with the old raisehand value.
-    core.on_galene_user("change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 111}))
+    core.on_galene_user(
+        "change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 111})
+    )
     assert core.snapshot()["hands"] == []
     # The operator lowers a hand; the stale value is ignored the same way.
-    core.on_galene_user("change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 222}))
+    core.on_galene_user(
+        "change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 222})
+    )
     assert [h["name"] for h in core.snapshot()["hands"]] == ["Ana"]
     assert core.lower_hand("d1")
-    core.on_galene_user("change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 222}))
+    core.on_galene_user(
+        "change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 222})
+    )
     assert core.snapshot()["hands"] == []
     # A new raise (a new value) counts again, as does clearing and raising.
-    core.on_galene_user("change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": None}))
-    core.on_galene_user("change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 333}))
+    core.on_galene_user(
+        "change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": None})
+    )
+    core.on_galene_user(
+        "change", GaleneUser(id="g1", username="Ana", data={"device": "d1", "raisehand": 333})
+    )
     assert [h["name"] for h in core.snapshot()["hands"]] == ["Ana"]
+
+
+def test_prepare_group_is_atomic_and_ordered(core):
+    for device in "abcde":
+        admit(core, device)
+        if device != "e":
+            connect(core, device, "g" + device)
+    assert core.prepare_group(["b", "a"])
+    ready(core, "a")
+    ready(core, "b")
+    assert core.set_stage_slots([1, 2], {1: "b", 2: "a"})
+    for invalid in ([], ["a", "a"], ["c", "e"], ["d", "missing"], list("abcde")):
+        assert not core.prepare_group(invalid)
+        assert core.snapshot()["stageSlots"] == [1, 2]
+    assert core.prepare_group(list("dcba"))
+    assert core.snapshot()["stageSlots"] == []
+    assert [r["device"] for r in core.snapshot()["next"]] == list("dcba")
+    assert all(not r["cameraReady"] for r in core.snapshot()["next"])
+
+
+def test_publication_rules_separate_private_camera_from_spotlight_microphone(core):
+    for name in "abcd":
+        admit(core, name)
+        connect(core, name, "g" + name)
+    core.lock_mics(False)
+    assert core.prepare_group(list("abcd"))
+    audio = "m=audio 9 UDP/TLS/RTP/SAVPF 111"
+    video = "m=video 9 UDP/TLS/RTP/SAVPF 96"
+    assert not core.allow_offer("gd", "camera", audio, "mic")
+    ready(core, "d")
+    assert core.allow_offer("gd", "participant-4", video, "video")
+    assert not core.allow_offer("gd", "participant-3", video, "video")
+    assert not core.allow_offer("gd", "participant-4", video + "\r\n" + audio, "video")
+    assert not core.allow_offer("gd", "camera", audio, "mic")
+    assert core.set_stage_slots([4], {4: "d"})
+    assert core.allow_offer("gd", "camera", audio, "mic")
+    assert core.set_stage_slots([])
+    assert not core.allow_offer("gd", "camera", audio, "mic")
+    core.end_part()
+    assert not core.allow_offer("gd", "participant-4", video, "video")
+
+
+def test_overlapping_media_connections_do_not_transfer_camera_consent(core):
+    admit(core, "a")
+    first = connect(core, "a", "ga")
+    assert core.prepare_group(["a"])
+    ready(core, "a")
+    request = core.attendees["a"].part_request
+    connect(core, "a", "gb")
+    assert not core.camera_status("a", request, "ready", "gb", "copy")
+    assert not core.camera_status("a", request, "off", "gb", "")
+    core.on_galene_user("delete", first)
+    (row,) = core.snapshot()["next"]
+    assert row["connected"] and not row["cameraReady"]
+    assert core.camera_status("a", request, "ready", "gb", "new")
+    core.on_galene_user("delete", first)
+    assert core.snapshot()["next"][0]["cameraStream"] == "new"
+
+
+def test_delayed_group_release_only_removes_remaining_owners(core):
+    for device in "abc":
+        admit(core, device)
+        connect(core, device, "g" + device)
+    assert core.prepare_group(["a", "b"])
+    original = {1: "a", 2: "b"}
+    assert core.prepare_group(["a", "c"])
+    assert not core.set_stage_slots([1, 2], original)
+    assert core.set_stage_slots([1, 2], {1: "a", 2: "c"})
+    ready(core, "c")
+    assert core.end_part(original) == 1
+    assert core.end_part(original) == 0
+    (remaining,) = core.snapshot()["next"]
+    assert remaining["device"] == "c" and remaining["onStage"] and remaining["cameraReady"]
+
+
+def test_reassignment_does_not_transfer_old_publication_or_stage(core):
+    for device in "ab":
+        admit(core, device)
+        connect(core, device, "g" + device)
+    assert core.prepare_group(["a"])
+    ready(core, "a")
+    old = core.attendees["a"].part_request
+    assert core.set_stage_slots([1])
+    assert core.prepare_group(["b"])
+    assert not core.allow_offer("ga", "participant-1", "m=video 9", "video")
+    assert not core.allow_offer("ga", "camera", "m=audio 9", "mic")
+    assert not core.camera_status("a", old, "ready", "ga", "video")
+    assert not core.camera_status("b", old, "ready", "gb", "video")
+    assert not core.set_stage_slots([1], {1: "a"})
+    assert not core.snapshot()["stageSlots"]
+
+
+def test_media_id_switch_revokes_previous_device_and_ignores_late_delete(core):
+    for device in "ab":
+        admit(core, device)
+    previous = connect(core, "a", "peer")
+    assert core.prepare_group(["a"])
+    ready(core, "a")
+    assert core.set_stage_slots([1])
+    connect(core, "b", "peer")
+    assert not core.snapshot()["next"] and not core.stage_slots
+    assert not core.allow_offer("peer", "camera", "m=audio 9", "mic")
+    assert core.prepare_group(["b"])
+    core.on_galene_user("delete", previous)
+    assert core.snapshot()["next"][0]["connected"]

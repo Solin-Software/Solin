@@ -468,4 +468,3 @@ bool mp_media_tempo_process(mp_media_t *m, const AVFrame *f, int sample_offset, 
 	mp_media_tempo_raise_lookahead(m, fed_end_pts - m->tempo_out_end_pts + TEMPO_LOOKAHEAD_MARGIN);
 	return true;
 }
-

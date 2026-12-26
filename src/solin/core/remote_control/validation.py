@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import math
-from typing import Final, TypeAlias
 import uuid
+from collections.abc import Mapping
+from typing import Final
 
-
-JsonValue: TypeAlias = (
-    str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
-)
-JsonObject: TypeAlias = dict[str, JsonValue]
+type JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
+type JsonObject = dict[str, JsonValue]
 
 MAX_IDENTIFIER_LENGTH: Final = 512
 MAX_DISPLAY_TEXT_LENGTH: Final = 4_096

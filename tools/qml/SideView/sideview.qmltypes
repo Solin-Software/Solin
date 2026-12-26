@@ -1,0 +1,118 @@
+import QtQuick.tooling 1.2
+
+// Tooling only. sideview.quick registers the public SideView component at runtime.
+Module {
+    Component {
+        name: "QuickBrowser"
+        accessSemantics: "reference"
+        prototype: "QQuickItem"
+        exports: ["SideView/SideView 1.0"]
+        exportMetaObjectRevisions: [256]
+
+        Property { name: "url"; type: "QUrl"; notify: "urlChanged" }
+        Property { name: "title"; type: "QString"; isReadonly: true; notify: "titleChanged" }
+        Property { name: "loading"; type: "bool"; isReadonly: true; notify: "loadingChanged" }
+        Property { name: "loadProgress"; type: "int"; isReadonly: true; notify: "loadProgressChanged" }
+        Property { name: "canGoBack"; type: "bool"; isReadonly: true; notify: "historyChanged" }
+        Property { name: "canGoForward"; type: "bool"; isReadonly: true; notify: "historyChanged" }
+        Property { name: "initializationState"; type: "QString"; isReadonly: true; notify: "initializationStateChanged" }
+        Property { name: "errorString"; type: "QString"; isReadonly: true; notify: "errorStringChanged" }
+        Property { name: "capabilities"; type: "QVariantMap"; isReadonly: true; notify: "capabilitiesChanged" }
+        Property { name: "sessionId"; type: "QString"; notify: "sessionIdChanged" }
+        Property { name: "sessionDataRoot"; type: "QString"; notify: "sessionDataRootChanged" }
+        Property { name: "documentScript"; type: "QString"; notify: "documentScriptChanged" }
+        Property { name: "zoomFactor"; type: "double"; notify: "zoomFactorChanged" }
+        Property { name: "reloadShortcutsEnabled"; type: "bool"; notify: "reloadShortcutsEnabledChanged" }
+        Property { name: "overlayRequested"; type: "bool"; notify: "overlayRequestedChanged" }
+        Property { name: "overlayState"; type: "QString"; isReadonly: true; notify: "overlayStateChanged" }
+        Property { name: "nativeHostVisible"; type: "bool"; isReadonly: true; notify: "nativeHostVisibleChanged" }
+        Property { name: "projectionEnabled"; type: "bool"; notify: "projectionSettingsChanged" }
+        Property { name: "projectionMaxFps"; type: "int"; notify: "projectionSettingsChanged" }
+        Property { name: "projectionMaxWidth"; type: "int"; notify: "projectionSettingsChanged" }
+        Property { name: "projectionMaxHeight"; type: "int"; notify: "projectionSettingsChanged" }
+        Property { name: "projectionMode"; type: "QString"; isReadonly: true; notify: "projectionModeChanged" }
+
+        Signal { name: "urlChanged" }
+        Signal { name: "titleChanged" }
+        Signal { name: "loadingChanged" }
+        Signal { name: "loadProgressChanged" }
+        Signal { name: "historyChanged" }
+        Signal { name: "initializationStateChanged" }
+        Signal { name: "errorStringChanged" }
+        Signal { name: "capabilitiesChanged" }
+        Signal { name: "ready" }
+        Signal { name: "sessionIdChanged" }
+        Signal { name: "sessionDataRootChanged" }
+        Signal { name: "documentScriptChanged" }
+        Signal { name: "reloadShortcutsEnabledChanged" }
+        Signal { name: "overlayRequestedChanged" }
+        Signal { name: "overlayStateChanged" }
+        Signal { name: "nativeHostVisibleChanged" }
+        Signal { name: "projectionSettingsChanged" }
+        Signal { name: "projectionModeChanged" }
+        Signal {
+            name: "navigationStarted"
+            Parameter { name: "url"; type: "QUrl" }
+        }
+        Signal {
+            name: "navigationFinished"
+            Parameter { name: "url"; type: "QUrl" }
+        }
+        Signal {
+            name: "navigationFailed"
+            Parameter { name: "error"; type: "QString" }
+        }
+        Signal {
+            name: "newWindowRequested"
+            Parameter { name: "url"; type: "QString" }
+        }
+        Signal {
+            name: "downloadRequested"
+            Parameter { name: "url"; type: "QString" }
+        }
+        Signal {
+            name: "zoomFactorChanged"
+            Parameter { name: "factor"; type: "double" }
+        }
+        Signal {
+            name: "reloadRequested"
+            Parameter { name: "clearSite"; type: "bool" }
+        }
+        Signal {
+            name: "siteCookiesCleared"
+            Parameter { name: "requestId"; type: "int" }
+        }
+        Signal {
+            name: "siteCookiesFailed"
+            Parameter { name: "requestId"; type: "int" }
+            Parameter { name: "error"; type: "QString" }
+        }
+        Signal {
+            name: "scriptMessageReceived"
+            Parameter { name: "message"; type: "QString" }
+        }
+        Signal {
+            name: "javaScriptFinished"
+            Parameter { name: "requestId"; type: "int" }
+            Parameter { name: "result"; type: "QVariant" }
+            Parameter { name: "error"; type: "QString" }
+        }
+        Signal {
+            name: "projectionFailed"
+            Parameter { name: "error"; type: "QString" }
+        }
+
+        Method { name: "goBack" }
+        Method { name: "goForward" }
+        Method { name: "reload" }
+        Method { name: "stop" }
+        Method { name: "clearSiteCookies"; type: "int" }
+        Method {
+            name: "runJavaScript"
+            type: "int"
+            Parameter { name: "script"; type: "QString" }
+        }
+        Method { name: "snapshotImage"; type: "QImage" }
+    }
+    Component { isTypeOpaque: true; name: "QImage"; accessSemantics: "value" }
+}

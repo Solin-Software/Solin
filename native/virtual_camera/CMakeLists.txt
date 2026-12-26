@@ -3,17 +3,15 @@ cmake_minimum_required(VERSION 3.25)
 project(solin_virtual_camera VERSION 0.1.0 LANGUAGES CXX)
 
 option(SOLIN_VIRTUAL_CAMERA_BUILD_TESTS "Build virtual-camera transport and filter tests" ON)
-option(SOLIN_VIRTUAL_CAMERA_QUALIFY_PRODUCTION
-    "Qualify the production filter using the current user's broker endpoint" OFF
-)
+option(SOLIN_VIRTUAL_CAMERA_BENCHMARK "Run the frame adapter performance budget" ON)
+
+# The filter runs in consumer processes with no Solin runtime search path.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 function(solin_camera_target target)
     target_compile_features(${target} PUBLIC cxx_std_20)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /WX /permissive- /EHsc)
-        set_property(TARGET ${target} PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-        )
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     endif()

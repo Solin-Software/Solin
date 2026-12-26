@@ -47,9 +47,7 @@ class ReleaseVersion:
 
     @property
     def canonical(self) -> str:
-        return ".".join(map(str, self.value.release)) + (
-            f"b{self.value.pre[1]}" if self.is_beta else ""
-        )
+        return ".".join(map(str, self.value.release)) + (f"b{self.value.pre[1]}" if self.value.pre else "")
 
     def __str__(self) -> str:
         return self.canonical
@@ -72,7 +70,7 @@ class ReleaseVersion:
 
     @property
     def base(self) -> tuple[int, int, int]:
-        return self.value.release[:3]
+        return self.value.major, self.value.minor, self.value.micro
 
     def _require_distributable(self) -> None:
         if self.base[0] < 10:
@@ -100,5 +98,5 @@ class ReleaseVersion:
     @property
     def notification_version(self) -> str:
         """Preserve the numerical version contract of the notification API."""
-        notification_build = self.value.pre[1] if self.is_beta else 0
+        notification_build = self.value.pre[1] if self.value.pre else 0
         return ".".join(map(str, (*self.base, notification_build)))

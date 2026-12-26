@@ -4,50 +4,8 @@
 // end of the meeting. The device is approved once by the operator (see staff.js).
 'use strict';
 
-const STRINGS = {
-  en: { title: 'Moderator', yourName: 'Your name', password: 'Meeting password', continue: 'Continue',
-        approvalHint: 'The meeting operator approves this device the first time.',
-        pending: 'Waiting for the operator to approve this device…', lobby: 'Lobby', hands: 'Raised hands', commenting: 'Commenting', lowerAll: 'Lower all', more: 'More', part: 'Part',
-        partHolder: 'Part-holder', notPartHolder: 'Not a part-holder', next: 'Next participant (camera on)', notNext: 'Not next', nextTag: 'Next', onAir: 'On air', endPart: 'End part', showPart: 'Show part',
-        attendees: 'Attendees', admit: 'Admit', refuse: 'Refuse', callOn: 'Call on',
-        done: 'Done', lower: 'Lower', remove: 'Remove', lockMics: 'Lock microphones', unlockMics: 'Unlock microphones',
-        officialTitle: 'Attendance count', officialDetail: 'people on {d} devices', copy: 'Copy', copied: 'Copied',
-        ok: 'OK', lost: 'Reconnecting…', ended: 'The meeting has ended.',
-        refused: 'The operator did not approve this device.', removed: 'This device is no longer approved.',
-        wrongPassword: 'Wrong password. Check it and try again.',
-        tooMany: 'Too many attempts. Wait a few minutes and try again.', needBoth: 'Type your name and the password.',
-        stage: 'Stage', moderator: 'Moderator', remote: 'Remote control', confirmRemove: 'Remove {n} from the meeting?', options: 'More options', watching: '{p} people watching', watchingOne: '1 person watching', lobbySound: 'Beep on arrivals and raised hands', startsIn: 'The meeting starts in' },
-  pt: { title: 'Moderador', yourName: 'Seu nome', password: 'Senha da reunião', continue: 'Continuar',
-        approvalHint: 'O operador da reunião aprova este aparelho na primeira vez.',
-        pending: 'Aguardando o operador aprovar este aparelho…', lobby: 'Sala de espera', hands: 'Mãos levantadas', commenting: 'Comentando', lowerAll: 'Abaixar todas', more: 'Mais', part: 'Parte',
-        partHolder: 'Tem parte', notPartHolder: 'Não tem parte', next: 'Próximo participante (câmera ligada)', notNext: 'Não é o próximo', nextTag: 'Próximo', onAir: 'No ar', endPart: 'Encerrar parte', showPart: 'Mostrar parte',
-        attendees: 'Assistência', admit: 'Admitir', refuse: 'Recusar', callOn: 'Dar a palavra',
-        done: 'Encerrar', lower: 'Abaixar', remove: 'Remover', lockMics: 'Bloquear microfones', unlockMics: 'Liberar microfones',
-        officialTitle: 'Contagem da assistência', officialDetail: 'pessoas em {d} aparelhos', copy: 'Copiar', copied: 'Copiado',
-        ok: 'OK', lost: 'Reconectando…', ended: 'A reunião terminou.',
-        refused: 'O operador não aprovou este aparelho.', removed: 'Este aparelho não está mais aprovado.',
-        wrongPassword: 'Senha incorreta. Confira e tente de novo.',
-        tooMany: 'Tentativas demais. Aguarde alguns minutos e tente de novo.', needBoth: 'Digite seu nome e a senha.',
-        stage: 'Tribuna', moderator: 'Moderador', remote: 'Controle remoto', confirmRemove: 'Remover {n} da reunião?', options: 'Mais opções', watching: '{p} pessoas assistindo', watchingOne: '1 pessoa assistindo', lobbySound: 'Bipe ao chegar e ao levantar a mão', startsIn: 'A reunião começa em' },
-  es: { title: 'Moderador', yourName: 'Su nombre', password: 'Contraseña de la reunión', continue: 'Continuar',
-        approvalHint: 'El operador de la reunión aprueba este dispositivo la primera vez.',
-        pending: 'Esperando que el operador apruebe este dispositivo…', lobby: 'Sala de espera', hands: 'Manos levantadas', commenting: 'Comentando', lowerAll: 'Bajar todas', more: 'Más', part: 'Asignación',
-        partHolder: 'Tiene asignación', notPartHolder: 'Sin asignación', next: 'Siguiente participante (cámara encendida)', notNext: 'No es el siguiente', nextTag: 'Siguiente', onAir: 'Al aire', endPart: 'Terminar asignación', showPart: 'Mostrar asignación',
-        attendees: 'Asistentes', admit: 'Admitir', refuse: 'Rechazar', callOn: 'Dar la palabra',
-        done: 'Terminar', lower: 'Bajar', remove: 'Retirar', lockMics: 'Bloquear micrófonos', unlockMics: 'Desbloquear micrófonos',
-        officialTitle: 'Conteo de asistencia', officialDetail: 'personas en {d} dispositivos', copy: 'Copiar', copied: 'Copiado',
-        ok: 'OK', lost: 'Reconectando…', ended: 'La reunión ha terminado.',
-        refused: 'El operador no aprobó este dispositivo.', removed: 'Este dispositivo ya no está aprobado.',
-        wrongPassword: 'Contraseña incorrecta. Revísela e inténtelo de nuevo.',
-        tooMany: 'Demasiados intentos. Espere unos minutos e inténtelo de nuevo.', needBoth: 'Escriba su nombre y la contraseña.',
-        stage: 'Plataforma', moderator: 'Moderador', remote: 'Control remoto', confirmRemove: '¿Retirar a {n} de la reunión?', options: 'Más opciones', watching: '{p} personas viendo', watchingOne: '1 persona viendo', lobbySound: 'Pitido al llegar y al levantar la mano', startsIn: 'La reunión empieza en' },
-};
-const LANG = (navigator.language || 'en').slice(0, 2);
-const T = STRINGS[LANG] || STRINGS.en;
+const T = JSON.parse(document.body.dataset.texts);
 const $ = id => document.getElementById(id);
-for (const el of document.querySelectorAll('[data-t]')) if (T[el.dataset.t]) el.textContent = T[el.dataset.t];
-document.documentElement.lang = STRINGS[LANG] ? LANG : 'en';
-document.title = T.title;
 
 function show(view) {
   for (const v of ['login', 'pending', 'console']) $(`view-${v}`).hidden = v !== view;
@@ -141,24 +99,23 @@ function render(m) {
   // and whoever has the floor stays in it too; before it, hands lead the list instead.
   // People who are offline go last, before the stage and moderator devices.
   const handOrder = m.hands.map(a => a.device);
-  const speakers = m.attendees.filter(a => a.live);   // several may comment at once
-  const nextUp = m.next || [];   // next participants: camera open, on air while their scene is shown
+  const speakers = m.attendees.filter(a => a.live && !a.nextSlot);
+  const nextUp = m.next;
   const handsCard = nextUp.length > 0 || (!beforeMeeting && (handOrder.length > 0 || speakers.length > 0));
   $('hands-panel').classList.toggle('empty', !handsCard);
   // "Commenting" only while someone has the floor; otherwise it holds raised hands
   $('hands-title').textContent = speakers.length ? T.commenting : nextUp.length ? T.part : T.hands;
   $('hands').replaceChildren(...(handsCard ? [
-    ...nextUp.map(nextRow),
+    ...nextUp.map(a => partRow(a, handOrder.includes(a.device))),
     ...speakers.map(speakerRow),
-    ...m.hands.filter(a => !a.live).map(a => row(a.name, countLabel(a), [  // the speaker is listed once
-      iconButton(MIC, T.callOn, () => session.command('call_on', a.device), 'mic filled'),
+    ...m.hands.filter(a => !a.live && !a.nextSlot).map(a => row(a.name, countLabel(a), [
+      callButton(a, 'mic filled'),
       iconButton(HAND, T.lower, () => session.command('lower_hand', a.device), 'lower'),
+      rowMenuButton(a),
     ])),
   ] : []));
   $('lower-all').hidden = m.hands.length < 2;
-  // Show part until the part is on air; End part throughout.
   $('part-actions').hidden = nextUp.length === 0;
-  $('show-part').hidden = nextUp.some(a => a.onStage);
   const rank = a => (beforeMeeting && handOrder.includes(a.device) ? handOrder.indexOf(a.device) : handOrder.length);
   // with the card, the people in it are listed only there
   const inCard = a => handsCard && (handOrder.includes(a.device) || a.live || !!a.nextSlot);
@@ -171,8 +128,8 @@ function render(m) {
       ...(a.live ? [button(T.done, () => session.command('done', a.device), 'danger')]
         // offline: nothing to call on, and no menu, while away
         : !a.connected ? []
-        : [iconButton(MIC, T.callOn, () => session.command('call_on', a.device), 'mic')]),
-      ...(a.connected ? [iconButton(DOTS, T.more, e => openRowMenu(e.currentTarget, a), 'row-more')] : []),
+        : [callButton(a, 'mic')]),
+      ...(a.connected ? [rowMenuButton(a)] : []),
     ], undefined, partTag(a));
     li.classList.toggle('offline', !a.connected);
     li.classList.toggle('live', !!a.live);
@@ -182,34 +139,51 @@ function render(m) {
   if (m.officialCount) showOfficial(m.officialCount);
 }
 
+function callButton(a, style) {
+  const button = iconButton(MIC, T.callOn, () => session.command('call_on', a.device), style);
+  button.disabled = !a.canCall;
+  return button;
+}
+
 // Whoever has the floor, at the top of the card: their name and Done.
 function speakerRow(a) {
-  const li = row(a.name, countLabel(a), [button(T.done, () => session.command('done', a.device), 'danger')],
+  const li = row(a.name, countLabel(a), [button(T.done, () => session.command('done', a.device), 'danger'), rowMenuButton(a)],
                  undefined, partTag(a));
   li.classList.add('live');
   return li;
 }
 
-// Part-holders (any number) are prepared; up to two of them are the next participants.
 const partTag = a => (a.partHolder ? T.part : '');
 
-// A next participant, in the card: "Next" (camera open), then "On air" with their scene.
-function nextRow(a) {
-  const li = row(a.name, countLabel(a), [iconButton(DOTS, T.more, e => openRowMenu(e.currentTarget, a), 'row-more')],
-                 undefined, a.onStage ? T.onAir : T.nextTag);
+function partRow(a, raised) {
+  const li = row(a.name, countLabel(a), [
+    ...(a.live ? [button(T.done, () => session.command('done', a.device), 'danger')] : []),
+    ...(raised ? [iconButton(HAND, T.lower, () => session.command('lower_hand', a.device), 'lower')] : []),
+    rowMenuButton(a),
+  ], undefined, a.onStage ? T.onAir : T.prepared);
+  const media = document.createElement('span');
+  media.className = 'part-media';
+  media.innerHTML = a.cameraReady
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg>';
+  li.prepend(media);
+  li.classList.toggle('offline', !a.connected);
   li.classList.toggle('live', !!a.onStage);
   return li;
 }
 
-// The ⋯ menu of a line: part-holder on or off (two at most, one per video slot), and remove.
+function rowMenuButton(a) {
+  return iconButton(DOTS, T.more, e => openRowMenu(e.currentTarget, a), 'row-more');
+}
+
 function openRowMenu(anchor, a) {
   const menu = $('row-menu');
   const item = (label, onClick, cls = '') => button(label, () => { closeRowMenu(); onClick(); }, cls);
-  const nextFull = ((lastView && lastView.next) || []).length >= 2;
+  const nextFull = lastView.next.length >= lastView.slotCount || lastView.stageSlots.length > 0;
   menu.replaceChildren(
+    ...(a.nextSlot ? [item(T.cancelPreparation, () => session.command('set_next', a.device, false))]
+      : a.connected && !nextFull ? [item(T.preparePart, () => session.command('set_next', a.device, true))] : []),
     item(a.partHolder ? T.notPartHolder : T.partHolder, () => session.command('set_part_holder', a.device, !a.partHolder)),
-    ...(a.nextSlot ? [item(T.notNext, () => session.command('set_next', a.device, false))]
-      : a.partHolder && !nextFull ? [item(T.next, () => session.command('set_next', a.device, true))] : []),
     item(T.remove, () => { if (confirm(fill(T.confirmRemove, { n: a.name }))) session.command('remove', a.device); }, 'danger-text'),
   );
   menu.hidden = false;
@@ -294,7 +268,6 @@ document.addEventListener('pointerdown', () => {
 
 $('lower-all').addEventListener('click', () => session.command('lower_all_hands'));
 $('end-part').addEventListener('click', () => session.command('end_part'));
-$('show-part').addEventListener('click', () => session.command('show_part'));
 
 // Before the meeting: a countdown to the start (on the hall's clock, not the phone's).
 let startsAt = 0, clockOffset = 0;
@@ -321,8 +294,6 @@ function setOptionsOpen(open) {
   $('options').hidden = !open;
   $('more').setAttribute('aria-expanded', String(open));
 }
-$('more').setAttribute('aria-label', T.options);
-$('more').title = T.options;
 $('more').addEventListener('click', e => { e.stopPropagation(); setOptionsOpen($('options').hidden); });
 document.addEventListener('click', e => {
   if (!$('options').hidden && !$('options').contains(e.target)) setOptionsOpen(false);

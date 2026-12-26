@@ -1,21 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import threading
+import uuid
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-import re
-import threading
 from typing import Any, cast
-import uuid
 from unittest.mock import patch
 
+import pytest
 from aiohttp import WSServerHandshakeError, web
 from aiohttp.test_utils import TestClient, TestServer
-import pytest
 
-from solin.core.foundation.settings_store import ProfileAppSettingsStore
-from solin.core.i18n.remote_control import remote_device_setup_localization
 from solin.core.remote_control import server as server_module
 from solin.core.remote_control.certificates import TLSCertificateStore
 from solin.core.remote_control.device_setup import RemoteTrustCertificate
@@ -50,7 +48,6 @@ from solin.core.remote_control.security import (
     ScryptParameters,
     ScryptPasswordHasher,
 )
-from solin.core.remote_control.urls import RemoteProfileRoutes
 from solin.core.remote_control.server import (
     MEDIA_SESSION_COOKIE_NAME,
     TIMER_SESSION_COOKIE_NAME,
@@ -74,9 +71,10 @@ from solin.core.remote_control.timer.state import (
     RemoteTimerStateStore,
     TimerCommandSession,
 )
-from solin.core.timer.hand_alert import TimerHandAlert
-from solin.core.timer.models import PartState
-
+from solin.core.remote_control.urls import RemoteProfileRoutes
+from solin.features.remote.localization import remote_device_setup_localization
+from solin.features.timer.hand_alert import TimerHandAlert
+from solin.features.timer.models import PartState
 
 _ORIGIN = "https://192.168.1.10:8765"
 _HOST = "192.168.1.10:8765"
@@ -117,22 +115,6 @@ def test_tls_hot_reload_validates_candidate_before_mutating_live_context(tmp_pat
     validate.assert_called_once_with(identity)
     assert context.loaded == (str(identity.certificate_path), str(identity.private_key_path))
     assert app.certificate == RemoteTrustCertificate.from_identity(identity)
-
-
-class _MemorySettings:
-    def __init__(self) -> None:
-        self.values: dict[str, object] = {}
-
-    def string(self, key: str, default: str = "") -> str:
-        return str(self.values.get(key, default) or "")
-
-    def set_value(self, key: str, value: object, *, sync: bool = True) -> None:
-        del sync
-        self.values[key] = value
-
-    def remove(self, key: str, *, sync: bool = True) -> None:
-        del sync
-        self.values.pop(key, None)
 
 
 @dataclass(slots=True)
@@ -214,6 +196,8 @@ async def _harness(
     *,
     credentials_override: Any | None = None,
     timer_credentials_configured: bool = True,
+    timer_credentials_override: RemoteControlCredentialsStore | None = None,
+    internet_origin: str = "",
     timer_hand_alert_policy: TimerRemoteHandAlertPolicy = TIMER_REMOTE_HAND_ALERT_POLICY,
     sessions: InMemorySessionStore | None = None,
     timer_sessions: InMemorySessionStore | None = None,
@@ -254,23 +238,15 @@ async def _harness(
         "utf-8",
     )
 
-    hasher = ScryptPasswordHasher(
-        ScryptParameters(n=1_024, r=8, p=1, max_memory_bytes=8 * 1024 * 1024)
-    )
-    profile_settings = ProfileAppSettingsStore(cast(Any, _MemorySettings()))
-    credentials = credentials_override or RemoteControlCredentialsStore.for_media(
-        profile_settings,
-        password_hasher=hasher,
-    )
+    hasher = ScryptPasswordHasher(ScryptParameters(n=1_024, r=8, p=1, max_memory_bytes=8 * 1024 * 1024))
+    credentials = credentials_override or RemoteControlCredentialsStore(password_hasher=hasher)
     if credentials_override is None:
-        credentials.set_credentials("operator", "correct horse battery staple")
-
-    timer_credentials = RemoteControlCredentialsStore.for_timer(
-        profile_settings,
-        password_hasher=hasher,
-    )
-    if timer_credentials_configured:
-        timer_credentials.set_credentials("timer.op", "timer secret battery staple")
+        credentials.set_record(credentials.create_record("operator", "correct horse battery staple"))
+    timer_credentials = timer_credentials_override or RemoteControlCredentialsStore(password_hasher=hasher)
+    if timer_credentials_configured and timer_credentials_override is None:
+        timer_credentials.set_record(
+            timer_credentials.create_record("timer.op", "timer secret battery staple")
+        )
 
     state = RemoteControlStateStore()
     timer_state = RemoteTimerStateStore(hand_alert_policy=timer_hand_alert_policy)
@@ -317,7 +293,7 @@ async def _harness(
             thumbnail_handler=thumbnail_handler,
             collection_thumbnail_handler=collection_thumbnail_handler,
             profile_id=profile_id,
-            profile_name="Sala principal",
+            profile_name=lambda: "Sala principal",
             meeting_week_start=lambda: date(2026, 7, 13),
             scenes=scenes,
         )
@@ -335,14 +311,15 @@ async def _harness(
             enabled_predicate=lambda: timer_enabled[0],
             theme_provider=lambda: "dark",
             profile_id=profile_id,
-            profile_name="Sala principal",
+            profile_name=lambda: "Sala principal",
             clock_ms=lambda: 1_721_130_000_000,
         )
     )
 
     application = RemoteControlHttpApplication(
         (media_module, timer_module),
-        allowed_origin=_ORIGIN,
+        allowed_origin=internet_origin or _ORIGIN,
+        internet=bool(internet_origin),
         installation_id=installation_id,
         routes=RemoteProfileRoutes(remote_code),
         setup_localization_provider=lambda: remote_device_setup_localization("en"),
@@ -434,9 +411,7 @@ def test_static_shell_has_strict_security_headers(tmp_path: Path) -> None:
                 headers={"Host": _HOST},
             )
             assert service_worker.status == 200
-            assert service_worker.headers["Cache-Control"] == (
-                "no-cache, no-store, must-revalidate"
-            )
+            assert service_worker.headers["Cache-Control"] == ("no-cache, no-store, must-revalidate")
             assert service_worker.headers["Pragma"] == "no-cache"
             assert service_worker.headers["Expires"] == "0"
             assert service_worker.headers["Service-Worker-Allowed"] == "/remote/K7M4/media/"
@@ -454,9 +429,7 @@ def test_static_shell_has_strict_security_headers(tmp_path: Path) -> None:
                 headers={"Host": _HOST},
             )
             assert immutable_script.status == 200
-            assert immutable_script.headers["Cache-Control"] == (
-                "public, max-age=31536000, immutable"
-            )
+            assert immutable_script.headers["Cache-Control"] == ("public, max-age=31536000, immutable")
 
             certificate = await harness.client.get(
                 "/remote/trust-certificate.cer",
@@ -496,7 +469,9 @@ def test_shared_device_guide_lists_only_serving_applications(tmp_path: Path) -> 
                 assert "Sala principal" not in body
 
             redirect = await harness.client.get(
-                "/remote/K7M4/setup", headers={"Host": _HOST}, allow_redirects=False,
+                "/remote/K7M4/setup",
+                headers={"Host": _HOST},
+                allow_redirects=False,
             )
             assert redirect.status == 302
             assert redirect.headers["Location"] == "/remote/K7M4/setup/"
@@ -513,7 +488,9 @@ def test_shared_device_guide_lists_only_serving_applications(tmp_path: Path) -> 
 
 @pytest.mark.parametrize(("code", "inactive_code"), [("K7M4", "T3Q9"), ("T3Q9", "K7M4")])
 def test_profile_links_are_installable_and_only_serve_the_active_profile(
-    tmp_path: Path, code: str, inactive_code: str,
+    tmp_path: Path,
+    code: str,
+    inactive_code: str,
 ) -> None:
     async def scenario() -> None:
         base_path = f"/remote/{code}"
@@ -564,7 +541,9 @@ def test_app_name_changes_in_place_in_manifest_shell_and_device_guide(tmp_path: 
         name = "Sala <A>"
         localization = {"locale": "pt-BR", "messages": {"app.title": name}}
         harness = await _harness(
-            tmp_path, localization_provider=lambda: localization, remote_code="T3Q9",
+            tmp_path,
+            localization_provider=lambda: localization,
+            remote_code="T3Q9",
         )
         harness.timer_enabled[0] = False
         headers = {"Host": _HOST}
@@ -610,7 +589,8 @@ def test_media_login_localization_is_public_and_only_contains_strings(tmp_path: 
 
             for scope in ("media", "timer"):
                 removed = await harness.client.get(
-                    f"/remote/K7M4/{scope}/api/setup", headers={"Host": _HOST},
+                    f"/remote/K7M4/{scope}/api/setup",
+                    headers={"Host": _HOST},
                 )
                 assert removed.status == 404
         finally:
@@ -729,9 +709,7 @@ def test_login_bootstrap_and_idempotent_command_flow(tmp_path: Path) -> None:
             assert "scenes" not in bootstrap_payload
             assert bootstrap_payload["profile"]["name"] == "Sala principal"
             assert bootstrap_payload["profile"]["locale"] == "pt-BR"
-            assert bootstrap_payload["profile"]["messages"] == {
-                "app.mediaControl": "Controle de mídia"
-            }
+            assert bootstrap_payload["profile"]["messages"] == {"app.mediaControl": "Controle de mídia"}
             assert bootstrap_payload["currentMeetingWeekStart"] == "2026-07-13"
 
             command_id = str(uuid.uuid4())
@@ -841,6 +819,7 @@ def test_scene_commands_are_scoped_versioned_and_idempotent(tmp_path: Path) -> N
 
 def test_timer_custom_catalog_auth_policy_and_command_replay(tmp_path: Path) -> None:
     from dataclasses import replace
+
     from solin.core.remote_control.timer.contracts import (
         CustomScheduleCatalogWireSnapshot,
         CustomScheduleWireItem,
@@ -853,9 +832,7 @@ def test_timer_custom_catalog_auth_policy_and_command_replay(tmp_path: Path) -> 
 
         async def catalog(query):
             calls.append(query)
-            return CustomScheduleCatalogWireSnapshot(
-                (CustomScheduleWireItem("s", "Private", 1, ()),)
-            )
+            return CustomScheduleCatalogWireSnapshot((CustomScheduleWireItem("s", "Private", 1, ()),))
 
         try:
             harness.timer_module._dependencies = replace(
@@ -917,6 +894,7 @@ def test_timer_custom_catalog_auth_policy_and_command_replay(tmp_path: Path) -> 
 
 def test_timer_catalog_rechecks_session_after_main_thread_query(tmp_path: Path) -> None:
     from dataclasses import replace
+
     from solin.core.remote_control.timer.contracts import (
         CustomScheduleCatalogWireSnapshot,
         TimerControlCapabilities,
@@ -1013,10 +991,14 @@ def test_timer_create_and_duplicate_commands_fail_when_handler_omits_created_id(
                 },
             ):
                 first = await (
-                    await harness.client.post("/remote/K7M4/timer/api/commands", headers=headers, json=payload)
+                    await harness.client.post(
+                        "/remote/K7M4/timer/api/commands", headers=headers, json=payload
+                    )
                 ).json()
                 replay = await (
-                    await harness.client.post("/remote/K7M4/timer/api/commands", headers=headers, json=payload)
+                    await harness.client.post(
+                        "/remote/K7M4/timer/api/commands", headers=headers, json=payload
+                    )
                 ).json()
                 assert first["ok"] is False
                 assert first["error"]["code"] == "failed"
@@ -1033,7 +1015,7 @@ def test_public_timer_endpoints_omit_custom_section_ids_while_auth_preserves_the
     tmp_path: Path,
 ) -> None:
     from solin.core.remote_control.timer.contracts import TimerLiveWireSnapshot
-    from solin.core.timer.models import Direction, PartState, Section
+    from solin.features.timer.models import Direction, PartState, Section
 
     async def scenario() -> None:
         harness = await _harness(tmp_path)
@@ -1066,7 +1048,8 @@ def test_public_timer_endpoints_omit_custom_section_ids_while_auth_preserves_the
             assert auth_boot["live"]["activeSection"] == "custom-section-uuid"
 
             public_ws = await harness.client.ws_connect(
-                "/remote/K7M4/timer/api/ws/public", headers=public_headers,
+                "/remote/K7M4/timer/api/ws/public",
+                headers=public_headers,
             )
             snap = await public_ws.receive_json(timeout=2)
             assert snap["type"] == "public.snapshot"
@@ -1202,9 +1185,7 @@ def test_timer_public_viewer_works_without_login_and_isolates_public_ws_pool(
                     elapsed_seconds=5.0,
                 )
             )
-            harness.timer_state.update_schedule(
-                TimerScheduleWireSnapshot.empty(week_monday="2026-07-13")
-            )
+            harness.timer_state.update_schedule(TimerScheduleWireSnapshot.empty(week_monday="2026-07-13"))
             await harness.application.publish_snapshot(RemoteScope.TIMER)
 
             pub_live = await public_ws.receive_json()
@@ -1625,14 +1606,10 @@ def test_cancelled_login_keeps_hash_slot_reserved_until_worker_finishes(tmp_path
         harness = await _harness(tmp_path, credentials_override=credentials)
         try:
             first = asyncio.create_task(
-                harness.application._authenticate_credentials(
-                    credentials, "operator", "password-one"
-                )
+                harness.application._authenticate_credentials(credentials, "operator", "password-one")
             )
             second = asyncio.create_task(
-                harness.application._authenticate_credentials(
-                    credentials, "operator", "password-two"
-                )
+                harness.application._authenticate_credentials(credentials, "operator", "password-two")
             )
             assert await asyncio.to_thread(credentials.two_active.wait, 1)
 
@@ -1640,9 +1617,7 @@ def test_cancelled_login_keeps_hash_slot_reserved_until_worker_finishes(tmp_path
             second.cancel()
             await asyncio.gather(first, second, return_exceptions=True)
             third = asyncio.create_task(
-                harness.application._authenticate_credentials(
-                    credentials, "operator", "password-three"
-                )
+                harness.application._authenticate_credentials(credentials, "operator", "password-three")
             )
             await asyncio.sleep(0.05)
 
@@ -1917,9 +1892,7 @@ def test_websocket_snapshot_fanout_sends_to_clients_concurrently(
             active -= 1
 
         try:
-            harness.media_module._auth_websockets.update(
-                (socket, asyncio.Lock()) for socket in sockets
-            )
+            harness.media_module._auth_websockets.update((socket, asyncio.Lock()) for socket in sockets)
             monkeypatch.setattr(harness.media_module, "_send_many_to_map", send_many)
             harness.state.update_catalog((), change_token="concurrent-fanout")
             publish = asyncio.create_task(harness.application.publish_snapshot(RemoteScope.MEDIA))
@@ -1947,8 +1920,7 @@ def test_login_publishes_safe_client_metadata_for_desktop_inventory(tmp_path: Pa
                     "Host": _HOST,
                     "Origin": _ORIGIN,
                     "User-Agent": (
-                        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 "
-                        "Chrome/130.0 Mobile Safari/537.36"
+                        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"
                     ),
                     "X-Solin-Display-Mode": "standalone",
                 },
@@ -2083,5 +2055,90 @@ def test_expired_websocket_session_publishes_updated_session_count(
             assert harness.session_inventories[-1] == ()
         finally:
             await harness.client.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("scope", list(RemoteScope))
+@pytest.mark.parametrize("internet", [False, True])
+def test_remembered_http_session_inventory_restore_and_logout(tmp_path, scope, internet):
+    credentials = RemoteControlCredentialsStore(
+        password_hasher=ScryptPasswordHasher(ScryptParameters(n=1024))
+    )
+    login = {"username": "operator", "password": "test password"}
+    credentials.set_record(credentials.create_record(**login))
+    origin = "https://solin.example" if internet else _ORIGIN
+    headers = {"Host": origin.removeprefix("https://"), "Origin": origin}
+    if internet:
+        headers.update({"X-Forwarded-Proto": "https", "X-Forwarded-For": "192.0.2.17"})
+    api = f"/remote/K7M4/{scope.value}/api"
+
+    async def start(name):
+        path = tmp_path / name
+        path.mkdir()
+        sessions = InMemorySessionStore(
+            directory=tmp_path / "sessions",
+            profile_id="profile-1",
+            scope=scope,
+            credentials=credentials,
+        )
+        return await _harness(
+            path,
+            credentials_override=credentials if scope == RemoteScope.MEDIA else None,
+            timer_credentials_override=credentials if scope == RemoteScope.TIMER else None,
+            sessions=sessions if scope == RemoteScope.MEDIA else None,
+            timer_sessions=sessions if scope == RemoteScope.TIMER else None,
+            internet_origin=origin if internet else "",
+        )
+
+    async def scenario():
+        first = await start("first")
+        async with first.client as client:
+            for invalid in ({"staySignedIn": "true"}, {"staySignedIn": 1}, {"unknown": False}):
+                bad = await client.post(f"{api}/auth/login", headers=headers, json=login | invalid)
+                assert bad.status == 400 and not bad.cookies
+            standard = await client.post(f"{api}/auth/login", headers=headers, json=login)
+            assert standard.status == 200
+            cookie = next(iter(standard.cookies.values()))
+            assert not cookie["max-age"] and not cookie["expires"]
+            temporary = {"Cookie": f"{cookie.key}={cookie.value}"}
+            response = await client.post(
+                f"{api}/auth/login", headers=headers, json=login | {"staySignedIn": True}
+            )
+            assert response.status == 200
+            csrf = (await response.json())["csrfToken"]
+            cookie = next(iter(response.cookies.values()))
+            assert cookie.key.startswith("__Host-")
+            assert cookie["secure"] and cookie["httponly"] and cookie["samesite"] == "Strict"
+            assert not cookie["domain"] and cookie["path"] == "/"
+            assert int(cookie["max-age"]) == 30 * 86400
+            remembered = headers | {"Cookie": f"{cookie.key}={cookie.value}"}
+            inventory = first.session_inventories[-1]
+            assert len(inventory) == 2
+            device = inventory[0].global_management_id
+        second = await start("second")
+        async with second.client as client:
+            enabled = second.media_enabled if scope == RemoteScope.MEDIA else second.timer_enabled
+            enabled[0] = False
+            await second.application.sync_module_states()
+            enabled[0] = True
+            await second.application.sync_module_states()
+            assert [row.global_management_id for row in second.session_inventories[-1]] == [device]
+            assert (await client.get(f"{api}/bootstrap", headers=headers | temporary)).status == 401
+            if scope == RemoteScope.TIMER:
+                public = await client.get(f"{api}/public", headers=remembered)
+                assert (await public.json())["authenticated"]
+            restored = await client.get(f"{api}/bootstrap", headers=remembered)
+            assert restored.status == 200 and not restored.cookies
+            new_csrf = (await restored.json())["csrfToken"]
+            assert new_csrf != csrf
+            stale = await client.post(f"{api}/logout", headers=remembered | {"X-CSRF-Token": csrf})
+            assert stale.status == 403
+            logout = await client.post(f"{api}/logout", headers=remembered | {"X-CSRF-Token": new_csrf})
+            assert logout.status == 200 and logout.cookies[cookie.key]["max-age"] == "0"
+            assert second.session_inventories[-1] == ()
+        third = await start("third")
+        async with third.client as client:
+            assert (await client.get(f"{api}/bootstrap", headers=remembered)).status == 401
 
     asyncio.run(scenario())

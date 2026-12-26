@@ -1,6 +1,5 @@
 #include "recording_audio.h"
 
-#include <string.h>
 #include <util/bmem.h>
 
 OBS_DECLARE_MODULE()
@@ -51,7 +50,7 @@ OBS_DECLARE_MODULE()
 @end
 
 struct audio_capture {
-    void *backend;
+    void *tap;
     const char *error;
 };
 
@@ -73,25 +72,16 @@ static obs_properties_t *source_properties(void *data)
     obs_properties_t *props = obs_properties_create();
     const struct audio_capture *capture = data;
     if (capture) {
-        const char *error = capture->error;
-        if (capture->backend) {
-            if (@available(macOS 14.2, *)) {
-                error = solin_coreaudio_error(capture->backend);
-            } else {
-                error = solin_screen_audio_error(capture->backend);
-            }
-        }
+        const char *error = capture->tap ? solin_coreaudio_error(capture->tap) : capture->error;
         // A hidden, read-only property supplies status for the live source.
         obs_property_t *status = obs_properties_add_text(
             props, "solin_capture_error", error ? error : "", OBS_TEXT_INFO);
         obs_property_set_visible(status, false);
         return props;
     }
-    if (@available(macOS 14.2, *)) {
-        obs_property_t *devices = obs_properties_add_list(
-            props, "device_id", "Device", OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
-        solin_coreaudio_add_devices(devices);
-    }
+    obs_property_t *devices = obs_properties_add_list(
+        props, "device_id", "Device", OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+    solin_coreaudio_add_devices(devices);
     return props;
 }
 
@@ -101,11 +91,7 @@ static void *source_create(obs_data_t *settings, obs_source_t *source)
     struct audio_capture *capture = bzalloc(sizeof(*capture));
     capture->error = SOLIN_CAPTURE_DEVICE_UNAVAILABLE;
     proc_handler_add(obs_source_get_proc_handler(source), "void stop_capture()", source_stop, capture);
-    if (@available(macOS 14.2, *)) {
-        capture->backend = solin_coreaudio_start(source, device, &capture->error);
-    } else if (strcmp(device, "default") == 0) {
-        capture->backend = solin_screen_audio_start(source, &capture->error);
-    }
+    capture->tap = solin_coreaudio_start(source, device, &capture->error);
     return capture;
 }
 
@@ -113,15 +99,10 @@ static void source_stop(void *data, calldata_t *params)
 {
     UNUSED_PARAMETER(params);
     struct audio_capture *capture = data;
-    void *backend = capture->backend;
-    capture->backend = NULL;
-    if (!backend)
-        return;
-    if (@available(macOS 14.2, *)) {
-        solin_coreaudio_stop(backend);
-    } else {
-        solin_screen_audio_stop(backend);
-    }
+    void *tap = capture->tap;
+    capture->tap = NULL;
+    if (tap)
+        solin_coreaudio_stop(tap);
 }
 
 static void source_destroy(void *data)

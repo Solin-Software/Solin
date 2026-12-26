@@ -23,7 +23,7 @@ The **media remote** now lets you switch scenes and start or stop recordings fro
   - Restarting or resetting a completed part now asks for confirmation before changing its recorded time.
 - In **Zoom on Windows**, when Solin identifies a silent ending in a local video, **Mute microphone during playback** now waits until that point to unmute the microphone. This prevents the microphone from toggling during silent stretches in the middle of the video.
 - If a video is missing in **Browse JW.org**, select the green checkmark to search all categories again.
-- The **[user guide](https://solinav.vercel.app/guide/)** now explains how to set up cameras, build scenes, and use shortcuts during a meeting.
+- The **[user guide](https://solin.run/guide/)** now explains how to set up cameras, build scenes, and use shortcuts during a meeting.
 
 ### Fixed
 

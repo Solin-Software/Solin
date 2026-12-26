@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="page" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#292E45"/>
+      <stop offset="1" stop-color="#101420"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#B983FF"/>
+      <stop offset="1" stop-color="#5FBEFF"/>
+    </linearGradient>
+  </defs>
+  <path d="M116 54h210l86 86v286a44 44 0 0 1-44 44H116a44 44 0 0 1-44-44V98a44 44 0 0 1 44-44Z"
+        fill="url(#page)" stroke="#48506B" stroke-width="2"/>
+  <path d="M326 54v58a28 28 0 0 0 28 28h58Z" fill="url(#accent)"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M133 334l109 59 109-59" stroke="#63C4FF" stroke-width="20"/>
+    <path d="M133 281l109 59 109-59" stroke="#929BFF" stroke-width="20"/>
+    <path d="M133 228l109 59 109-59-109-59Z" fill="url(#accent)" stroke="url(#accent)" stroke-width="20"/>
+  </g>
+</svg>

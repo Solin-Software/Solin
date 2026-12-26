@@ -4,7 +4,7 @@ import pytest
 
 from solin.core.releases.compatibility import ReleaseCompatibility, ReleaseTarget
 from solin.core.releases.manifest import ReleaseAsset
-from solin.core.remote import release_target
+from solin.core.updates import target as release_target
 
 
 @pytest.mark.parametrize(
@@ -18,9 +18,7 @@ from solin.core.remote import release_target
         ("unknown", ReleaseCompatibility.UNVERIFIED),
     ],
 )
-def test_system_requirement_comparison_is_numeric_and_unknown_is_not_incompatible(
-    detected, expected
-):
+def test_system_requirement_comparison_is_numeric_and_unknown_is_not_incompatible(detected, expected):
     asset = ReleaseAsset("linux", "x86_64", "appimage", "Solin.AppImage", 1, "a" * 64, "2.43")
     assert ReleaseTarget("linux", "x86_64", detected).compatibility(asset) == expected
 

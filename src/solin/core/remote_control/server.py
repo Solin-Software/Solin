@@ -1,27 +1,29 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
-from concurrent.futures import Future
-from contextlib import asynccontextmanager
-from dataclasses import dataclass
 import json
-from itertools import chain
 import logging
-from pathlib import Path
 import re
 import ssl
 import threading
 import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator, Sequence
+from concurrent.futures import Future
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass, replace
+from functools import partial
+from itertools import chain
+from pathlib import Path
 from typing import Any, Final, Protocol, cast
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
-from ..foundation.resources import application_resource_path
+from ..local_http import SECURITY_HEADERS, HttpThread
 from .certificates import TLSIdentity
 from .device_setup import RemoteDeviceSetupPage, RemoteTrustCertificate
+from .paths import WEB_ROOT
+from .remembered import REMEMBERED_TTL_SECONDS, SessionStorageError
 from .security import (
-    DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
     InMemorySessionStore,
     LoginRateLimiter,
     RemoteControlCredentialsStore,
@@ -32,6 +34,7 @@ from .security import (
     parse_global_management_id,
 )
 from .settings import REMOTE_CONTROL_PORT
+from .transport import InternetBinding, configure_relay
 from .urls import TRUST_CERTIFICATE_ROUTE, RemoteProfileRoutes, remote_https_origin
 from .validation import JsonObject, JsonValue
 from .web_assets import (
@@ -40,7 +43,6 @@ from .web_assets import (
     WEB_ASSET_CONTENT_TYPES,
     RemoteControlWebAssets,
 )
-
 
 log = logging.getLogger(__name__)
 
@@ -62,14 +64,6 @@ _MAX_LOGIN_HASHES: Final = 2
 _DEFAULT_MAX_AUTH_WEBSOCKETS: Final = 32
 _DEFAULT_MAX_WEBSOCKETS_PER_SESSION: Final = 4
 
-_SECURITY_HEADERS: Final = {
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Cross-Origin-Resource-Policy": "same-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-    "Referrer-Policy": "no-referrer",
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-}
 _CSP: Final = (
     "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; "
     "object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -123,6 +117,7 @@ class RemoteHostContext:
     authenticate_with_slot: Callable[[RemoteControlCredentialsStore, str, str], Awaitable[bool]]
     notify_session_inventory_changed: Callable[[], None]
     notify_public_viewers_changed: Callable[[], None]
+    internet: bool = False
 
 
 class RemoteRouteModule(Protocol):
@@ -179,7 +174,7 @@ class ScopedRemoteHttpModule:
         allow_login_predicate: Callable[[], bool] | None = None,
         theme_provider: Callable[[], str] | None = None,
         profile_id: str = "",
-        profile_name: str = "",
+        profile_name: Callable[[], str] = str,
         max_auth_websockets: int = _DEFAULT_MAX_AUTH_WEBSOCKETS,
         max_websockets_per_session: int = _DEFAULT_MAX_WEBSOCKETS_PER_SESSION,
     ) -> None:
@@ -230,6 +225,8 @@ class ScopedRemoteHttpModule:
 
     @property
     def cookie_name(self) -> str:
+        if self._host and self._sessions.persistent:
+            return f"{self._cookie_name}_{self._host.routes.code}"
         return self._cookie_name
 
     @property
@@ -253,12 +250,14 @@ class ScopedRemoteHttpModule:
 
     def bind_host(self, host: RemoteHostContext) -> None:
         self._host = host
+        self._sessions.bind_origin(host.allowed_origin)
         self._shutting_down = False
         self._web_assets = RemoteControlWebAssets(
             self._assets_directory,
             installation_id=host.installation_id,
             url_prefix=self.url_prefix,
             shared_root=self._shared_assets_directory,
+            internet=host.internet,
         )
 
     def _host_context(self) -> RemoteHostContext:
@@ -300,7 +299,7 @@ class ScopedRemoteHttpModule:
 
     def _require_session(self, request: web.Request) -> str:
         self._require_enabled()
-        token = request.cookies.get(self._cookie_name, "")
+        token = request.cookies.get(self.cookie_name, "")
         self._publish_expired_sessions()
         if not token or self._sessions.resolve(token) is None:
             raise web.HTTPUnauthorized()
@@ -310,7 +309,7 @@ class ScopedRemoteHttpModule:
         self._require_enabled()
         self._require_same_origin(request)
         self._publish_expired_sessions()
-        token = request.cookies.get(self._cookie_name, "")
+        token = request.cookies.get(self.cookie_name, "")
         csrf_token = request.headers.get("X-CSRF-Token", "")
         if not token or self._sessions.authorize_mutation(token, csrf_token) is None:
             raise web.HTTPForbidden(text="Invalid session or CSRF token")
@@ -411,8 +410,12 @@ class ScopedRemoteHttpModule:
         if not self._allow_login_predicate() or not self._credentials.has_credentials():
             raise web.HTTPForbidden(text="Control sign-in is not available")
 
+        session_generation = self._sessions.generation
+        existing_token = request.cookies.get(self.cookie_name, "")
+        replacing = bool(existing_token and self._sessions.resolve(existing_token))
         payload = await self._strict_json(request, MAX_LOGIN_BODY_BYTES)
-        if set(payload) != {"username", "password"}:
+        stay_signed_in = payload.get("staySignedIn", False)
+        if not isinstance(stay_signed_in, bool) or payload.keys() - {"username", "password", "staySignedIn"}:
             raise web.HTTPBadRequest(text="Invalid login request")
         username = payload.get("username")
         password = payload.get("password")
@@ -426,29 +429,35 @@ class ScopedRemoteHttpModule:
                 headers={"Retry-After": str(max(1, int(rate_limit.retry_after_seconds + 0.999)))},
                 text="Too many login attempts",
             )
-        session_generation = self._sessions.generation
         authenticated = await self._host_context().authenticate_with_slot(
             self._credentials,
             username,
             password,
         )
-        if not authenticated:
+        principal = self._credentials.configured_username()
+        if not authenticated or not principal or not self.is_enabled() or self._shutting_down:
             raise web.HTTPUnauthorized(text="Invalid username or password")
         self._rate_limiter.reset_identity(client_address, username)
-        existing_token = request.cookies.get(self._cookie_name, "")
-        if existing_token and self._sessions.revoke(existing_token):
-            await self._close_session_websockets(existing_token, "signed_in_again")
         try:
-            session_credentials = self._sessions.create(
-                self._credentials.configured_username(),
+            session_credentials = await asyncio.to_thread(
+                self._sessions.create,
+                principal,
                 **client_metadata(request),
                 expected_generation=session_generation,
+                stay_signed_in=stay_signed_in,
+                replace_token=existing_token if replacing else "",
             )
         except SessionGenerationChangedError as error:
             raise web.HTTPUnauthorized(text="Invalid username or password") from error
         except SessionLimitReachedError as error:
             raise web.HTTPServiceUnavailable(text="Session limit reached") from error
+        except SessionStorageError as error:
+            raise web.HTTPServiceUnavailable(text="Could not save session") from error
+        if replacing:
+            await self._close_session_websockets(existing_token, "signed_in_again")
         self._notify_inventory_changed()
+        if not self.is_enabled() or self._sessions.resolve(session_credentials.session_token) is None:
+            raise web.HTTPUnauthorized()
 
         response = self._json_response(
             {
@@ -458,23 +467,26 @@ class ScopedRemoteHttpModule:
             }
         )
         response.set_cookie(
-            self._cookie_name,
+            self.cookie_name,
             session_credentials.session_token,
             secure=True,
             httponly=True,
             samesite="Strict",
             path="/",
-            max_age=DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
+            max_age=REMEMBERED_TTL_SECONDS if stay_signed_in else None,
         )
         return response
 
     async def _logout(self, request: web.Request) -> web.Response:
         token = self._authorize_mutation(request)
-        self._sessions.revoke(token)
+        try:
+            await asyncio.to_thread(self._sessions.revoke, token)
+        except SessionStorageError as error:
+            raise web.HTTPServiceUnavailable(text="Could not revoke session") from error
         await self._close_session_websockets(token, "signed_out")
         self._notify_inventory_changed()
         response = self._json_response({"ok": True})
-        response.del_cookie(self._cookie_name, path="/", secure=True, httponly=True)
+        response.del_cookie(self.cookie_name, path="/", secure=True, httponly=True, samesite="Strict")
         return response
 
     async def _bootstrap(self, request: web.Request) -> web.Response:
@@ -495,10 +507,11 @@ class ScopedRemoteHttpModule:
 
     def _profile_payload(self) -> JsonObject:
         theme = "light" if self._theme_provider() == "light" else "dark"
+        name = self._profile_name()
         return {
             "id": self._profile_id,
-            "name": self._profile_name,
-            "displayName": self._profile_name,
+            "name": name,
+            "displayName": name,
             "theme": theme,
             **self._localization_payload(),
         }
@@ -507,14 +520,9 @@ class ScopedRemoteHttpModule:
         return validated_localization_payload(self._localization_provider())
 
     def _reserve_auth_websocket(self, session_token: str) -> None:
-        active_for_session = sum(
-            token == session_token for token in self._websocket_sessions.values()
-        )
+        active_for_session = sum(token == session_token for token in self._websocket_sessions.values())
         reserved_for_session = self._websocket_reservations.get(session_token, 0)
-        if (
-            len(self._websocket_sessions) + self._websocket_reservation_count
-            >= self._max_auth_websockets
-        ):
+        if len(self._websocket_sessions) + self._websocket_reservation_count >= self._max_auth_websockets:
             raise web.HTTPServiceUnavailable(text="WebSocket connection limit reached")
         if active_for_session + reserved_for_session >= self._max_websockets_per_session:
             raise web.HTTPTooManyRequests(text="Session WebSocket limit reached")
@@ -566,9 +574,10 @@ class ScopedRemoteHttpModule:
             self._require_enabled()
             if self.websocket_session_timeout(session_token) is None:
                 raise web.HTTPUnauthorized()
-            if sum(
-                token == session_token for token in self._auxiliary_websocket_sessions.values()
-            ) >= per_session_limit:
+            if (
+                sum(token == session_token for token in self._auxiliary_websocket_sessions.values())
+                >= per_session_limit
+            ):
                 raise web.HTTPTooManyRequests(text="Session auxiliary WebSocket limit reached")
             await socket.prepare(request)
             admitted = self.websocket_session_timeout(session_token) is not None
@@ -641,10 +650,14 @@ class ScopedRemoteHttpModule:
         state_sockets = [
             socket for socket, token in self._websocket_sessions.items() if token == session_token
         ]
-        await asyncio.gather(*(
-            socket.close(code=4401, message=b"Session revoked", drain=False)
-            for socket, token in self._auxiliary_websocket_sessions.items() if token == session_token
-        ), return_exceptions=True)
+        await asyncio.gather(
+            *(
+                socket.close(code=4401, message=b"Session revoked", drain=False)
+                for socket, token in self._auxiliary_websocket_sessions.items()
+                if token == session_token
+            ),
+            return_exceptions=True,
+        )
         if not state_sockets:
             return
         event = self._revocation_event(reason)
@@ -663,9 +676,7 @@ class ScopedRemoteHttpModule:
         for _, token in self._registered_websockets():
             snapshot = self._sessions.resolve(token)
             if snapshot is not None:
-                socket_counts[snapshot.management_id] = (
-                    socket_counts.get(snapshot.management_id, 0) + 1
-                )
+                socket_counts[snapshot.management_id] = socket_counts.get(snapshot.management_id, 0) + 1
         return tuple(
             RemoteSessionInfo(
                 scope=self._scope,
@@ -683,25 +694,30 @@ class ScopedRemoteHttpModule:
         )
 
     async def revoke_session(self, management_id: str) -> bool:
-        token = self._sessions.revoke_management_id(management_id)
-        if token is None:
-            self._notify_inventory_changed()
-            return False
-        await self._close_session_websockets(token, "revoked_device")
+        revoked = await asyncio.to_thread(self._sessions.revoke_management_id, management_id)
+        if revoked:
+            await self._close_revoked_websockets("revoked_device")
         self._notify_inventory_changed()
-        return True
+        return revoked
+
+    async def _close_revoked_websockets(self, reason: str) -> None:
+        tokens = {token for _, token in self._registered_websockets()}
+        for token in tokens:
+            if self._sessions.resolve(token) is None:
+                await self._close_session_websockets(token, reason)
 
     async def revoke_all_sessions(self) -> int:
-        tokens = {token for _, token in self._registered_websockets()}
-        revoked = self._sessions.revoke_all()
-        for token in tokens:
-            await self._close_session_websockets(token, "revoked_all")
-        self._notify_inventory_changed()
+        revoked = self._sessions.invalidate()
+        try:
+            await asyncio.to_thread(self._sessions.flush_revocations)
+        finally:
+            await self._close_revoked_websockets("revoked_all")
+            self._notify_inventory_changed()
         return revoked
 
     async def close_disabled_connections(self) -> None:
         tokens = {token for _, token in self._registered_websockets()}
-        self._sessions.revoke_all()
+        self._sessions.suspend()
         for token in tokens:
             await self._close_session_websockets(token, "service_disabled")
         remaining = tuple(socket for socket, _ in self._registered_websockets())
@@ -748,6 +764,11 @@ class ScopedRemoteHttpModule:
 
     async def shutdown(self) -> None:
         self._shutting_down = True
+        self._sessions.suspend()
+        try:
+            await asyncio.to_thread(self._sessions.save_activity)
+        except SessionStorageError:
+            log.warning("Could not save remote session activity")
         await asyncio.gather(
             *(
                 socket.close(
@@ -788,6 +809,10 @@ class ScopedRemoteHttpModule:
         return json_no_store_response(payload)
 
 
+class _Verifier(Protocol):
+    def authenticate(self, username: str, password: str, /) -> bool: ...
+
+
 class RemoteControlHttpApplication:
     """Host aiohttp application serving shared TLS trust and isolated remote modules."""
 
@@ -800,6 +825,7 @@ class RemoteControlHttpApplication:
         routes: RemoteProfileRoutes,
         setup_localization_provider: LocalizationProvider,
         trust_certificate: RemoteTrustCertificate | None = None,
+        internet: bool = False,
         theme_provider: Callable[[], str] | None = None,
         session_inventory_changed: SessionInventoryCallback | None = None,
         public_viewer_count_changed: PublicViewerCountCallback | None = None,
@@ -818,16 +844,14 @@ class RemoteControlHttpApplication:
 
         self._modules = tuple(modules)
         self._modules_by_scope = {module.scope: module for module in self._modules}
-        self._api_prefixes = tuple(
-            f"{routes.app_prefix(module.scope)}/api/" for module in self._modules
-        )
+        self._api_prefixes = tuple(f"{routes.app_prefix(module.scope)}/api/" for module in self._modules)
         self._setup_path = routes.setup_path
         self._allowed_origin = allowed_origin.rstrip("/")
         self._allowed_host = self._allowed_origin.removeprefix("https://").casefold()
         self._trust_certificate_data = trust_certificate
         self._setup_localization_provider = setup_localization_provider
         self._theme_provider = theme_provider or (lambda: "dark")
-        self._setup_page = RemoteDeviceSetupPage(application_resource_path("remote_control"))
+        self._setup_page = RemoteDeviceSetupPage(WEB_ROOT)
         self._session_inventory_changed = session_inventory_changed
         self._public_viewer_count_changed = public_viewer_count_changed
         self._login_hash_tasks: set[asyncio.Task[bool]] = set()
@@ -844,11 +868,15 @@ class RemoteControlHttpApplication:
             authenticate_with_slot=self._authenticate_credentials,
             notify_session_inventory_changed=self.publish_session_inventory,
             notify_public_viewers_changed=self.publish_public_viewer_counts,
+            internet=internet,
         )
-        self._app.router.add_get(TRUST_CERTIFICATE_ROUTE, self._trust_certificate)
-        self._app.router.add_get(self._setup_path.rstrip("/"), self._redirect_to_device_setup)
-        self._app.router.add_get(self._setup_path, self._device_setup)
-        self._app.router.add_get(f"{self._setup_path}style.css", self._device_setup_stylesheet)
+        if internet:
+            configure_relay(self._app)
+        else:
+            self._app.router.add_get(TRUST_CERTIFICATE_ROUTE, self._trust_certificate)
+            self._app.router.add_get(self._setup_path.rstrip("/"), self._redirect_to_device_setup)
+            self._app.router.add_get(self._setup_path, self._device_setup)
+            self._app.router.add_get(f"{self._setup_path}style.css", self._device_setup_stylesheet)
         for module in self._modules:
             module.bind_host(host_context)
             module.register_routes(self._app)
@@ -958,7 +986,10 @@ class RemoteControlHttpApplication:
         error: web.HTTPException | None = None
         is_api = request.path.startswith(self._api_prefixes)
         try:
-            if request.headers.get("Host", "").casefold() != self._allowed_host:
+            if (
+                len(request.headers.getall("Host", [])) != 1
+                or request.headers.get("Host", "").casefold() != self._allowed_host
+            ):
                 raise web.HTTPForbidden(text="Host rejected")
             response = await handler(request)
         except web.HTTPException as caught:
@@ -992,7 +1023,7 @@ class RemoteControlHttpApplication:
                 },
             )
             error = None
-        for name, value in _SECURITY_HEADERS.items():
+        for name, value in SECURITY_HEADERS.items():
             response.headers[name] = value
         response.headers["Content-Security-Policy"] = _CSP
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
@@ -1009,9 +1040,7 @@ class RemoteControlHttpApplication:
     async def _device_setup(self, request: web.Request) -> web.Response:
         localization = validated_localization_payload(self._setup_localization_provider())
         applications = [
-            (module.app_name, f"{module.url_prefix}/")
-            for module in self._modules
-            if module.is_enabled()
+            (module.app_name, f"{module.url_prefix}/") for module in self._modules if module.is_enabled()
         ]
         return web.Response(
             text=self._setup_page.render(
@@ -1049,7 +1078,7 @@ class RemoteControlHttpApplication:
 
     async def _authenticate_credentials(
         self,
-        credentials: RemoteControlCredentialsStore,
+        credentials: _Verifier,
         username: str,
         password: str,
     ) -> bool:
@@ -1107,182 +1136,117 @@ class RemoteControlServer:
 
     def __init__(self, dependencies: RemoteControlHostDependencies) -> None:
         self._dependencies = dependencies
-        self._thread: threading.Thread | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread = HttpThread("solin-remote-control")
         self._application: RemoteControlHttpApplication | None = None
-        self._runner: web.AppRunner | None = None
         self._ssl_context: ssl.SSLContext | None = None
-        self._started = threading.Event()
-        self._start_error: BaseException | None = None
-        self._binding: RemoteControlServerBinding | None = None
+        self._binding: RemoteControlServerBinding | InternetBinding | None = None
+        self._port = 0
         self._lock = threading.RLock()
 
     @property
-    def binding(self) -> RemoteControlServerBinding | None:
+    def binding(self) -> RemoteControlServerBinding | InternetBinding | None:
         with self._lock:
             return self._binding
 
     @property
     def is_running(self) -> bool:
-        thread = self._thread
-        return thread is not None and thread.is_alive() and self._start_error is None
+        return self._thread.is_running
 
-    def start(self, binding: RemoteControlServerBinding, *, timeout_seconds: float = 8.0) -> None:
+    @property
+    def port(self) -> int:
+        return self._port
+
+    def start(
+        self, binding: RemoteControlServerBinding | InternetBinding, *, timeout_seconds: float = 8.0
+    ) -> None:
         with self._lock:
             if self.is_running:
                 if self._binding == binding:
                     return
                 raise RuntimeError("Remote-control server is already running")
             self._binding = binding
-            self._started.clear()
-            self._start_error = None
-            self._thread = threading.Thread(
-                target=self._thread_main,
-                name="solin-remote-control",
-                daemon=False,
-            )
-            self._thread.start()
-        if not self._started.wait(timeout_seconds):
-            self.stop()
-            raise TimeoutError("Timed out starting the remote-control server")
-        if self._start_error is not None:
-            error = self._start_error
-            self.stop()
-            raise RuntimeError("Could not start the remote-control server") from error
+        self._thread.start(partial(self._launch, binding), timeout_seconds=timeout_seconds)
+
+    def _submit[T](
+        self, call: Callable[[RemoteControlHttpApplication], Coroutine[Any, Any, T]]
+    ) -> Future[T] | None:
+        application = self._application
+        return self._thread.submit(lambda: call(application)) if application else None
 
     def publish_snapshot(self, scope: RemoteScope | None = None) -> None:
-        loop = self._loop
-        application = self._application
-        if loop is None or application is None or not loop.is_running():
-            return
-        asyncio.run_coroutine_threadsafe(application.publish_snapshot(scope), loop)
+        self._submit(lambda application: application.publish_snapshot(scope))
 
     def publish_profile(self, scope: RemoteScope | None = None) -> None:
-        loop = self._loop
-        application = self._application
-        if loop is None or application is None or not loop.is_running():
-            return
-        asyncio.run_coroutine_threadsafe(application.publish_profile(scope), loop)
+        self._submit(lambda application: application.publish_profile(scope))
 
     def sync_module_states(self) -> Future[None] | None:
-        loop = self._loop
-        application = self._application
-        if loop is None or application is None or not loop.is_running():
-            return None
-        return asyncio.run_coroutine_threadsafe(application.sync_module_states(), loop)
+        return self._submit(lambda application: application.sync_module_states())
 
     def revoke_session(self, identifier: str) -> Future[bool] | None:
-        loop = self._loop
-        application = self._application
-        if loop is None or application is None or not loop.is_running():
-            return None
-        return asyncio.run_coroutine_threadsafe(
-            application.revoke_session(identifier),
-            loop,
-        )
+        return self._submit(lambda application: application.revoke_session(identifier))
 
     def revoke_all_sessions(self, scope: RemoteScope | None = None) -> Future[int] | None:
-        loop = self._loop
-        application = self._application
-        if loop is None or application is None or not loop.is_running():
-            return None
-        return asyncio.run_coroutine_threadsafe(application.revoke_all_sessions(scope), loop)
+        return self._submit(lambda application: application.revoke_all_sessions(scope))
 
     def reload_tls(self, identity: TLSIdentity, *, timeout_seconds: float = 8.0) -> None:
         """Replace the leaf certificate without interrupting clients or sessions."""
 
-        loop = self._loop
         context = self._ssl_context
-        application = self._application
-        if loop is None or context is None or application is None or not loop.is_running():
-            raise RuntimeError("Remote-control server is not running")
-        future = asyncio.run_coroutine_threadsafe(
-            self._reload_tls_identity(context, application, identity),
-            loop,
+        future = context and self._submit(
+            lambda application: self._reload_tls_identity(context, application, identity)
         )
+        if future is None:
+            raise RuntimeError("Remote-control server is not running")
         try:
             future.result(timeout_seconds)
+            with self._lock:
+                if isinstance(self._binding, RemoteControlServerBinding):
+                    self._binding = replace(self._binding, tls_identity=identity)
         except TimeoutError:
             future.cancel()
             raise TimeoutError("Timed out reloading the remote-control certificate") from None
 
     def stop(self, *, timeout_seconds: float = 8.0) -> None:
-        with self._lock:
-            thread = self._thread
-            loop = self._loop
-        if thread is None:
-            return
-        if loop is not None and loop.is_running():
-            loop.call_soon_threadsafe(loop.stop)
-        if thread is not threading.current_thread():
-            thread.join(timeout_seconds)
-        if thread.is_alive():
-            raise TimeoutError("Timed out stopping the remote-control server")
-        with self._lock:
-            self._thread = None
-            self._loop = None
-            self._application = None
-            self._runner = None
+        self._thread.stop(timeout_seconds=timeout_seconds)
+        self._application = None
+        self._ssl_context = None
+        self._port = 0
 
-    def _thread_main(self) -> None:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        self._loop = loop
-        try:
-            loop.run_until_complete(self._start_async())
-            self._started.set()
-            loop.run_forever()
-        except BaseException as error:  # noqa: BLE001 - thread startup boundary
-            self._start_error = error
-            self._started.set()
-            log.exception("Remote-control server thread failed")
-        finally:
-            try:
-                loop.run_until_complete(self._cleanup_async())
-                loop.run_until_complete(loop.shutdown_asyncgens())
-                loop.run_until_complete(loop.shutdown_default_executor())
-            finally:
-                loop.close()
-
-    async def _start_async(self) -> None:
-        binding = self._binding
-        if binding is None:
-            raise RuntimeError("Missing remote-control binding")
+    async def _launch(
+        self, binding: RemoteControlServerBinding | InternetBinding, resources: AsyncExitStack
+    ) -> None:
+        identity = binding.tls_identity if isinstance(binding, RemoteControlServerBinding) else None
         application = RemoteControlHttpApplication(
             self._dependencies.modules,
             allowed_origin=binding.origin,
-            installation_id=binding.tls_identity.installation_id,
+            installation_id=identity.installation_id if identity else binding.origin,
+            internet=isinstance(binding, InternetBinding),
             routes=binding.routes,
             setup_localization_provider=self._dependencies.setup_localization_provider,
-            trust_certificate=RemoteTrustCertificate.from_identity(binding.tls_identity),
+            trust_certificate=RemoteTrustCertificate.from_identity(identity) if identity else None,
             theme_provider=self._dependencies.theme_provider,
             session_inventory_changed=self._dependencies.session_inventory_changed,
             public_viewer_count_changed=self._dependencies.public_viewer_count_changed,
         )
         runner = web.AppRunner(
             application.app,
-            access_log=log,
+            access_log=None,
             keepalive_timeout=30.0,
+            shutdown_timeout=5.0,
         )
+        resources.push_async_callback(runner.cleanup)
         await runner.setup()
-        ssl_context = _build_ssl_context(binding.tls_identity)
+        ssl_context = _build_ssl_context(identity) if identity else None
         self._ssl_context = ssl_context
         site = web.TCPSite(
             runner,
-            binding.host,
-            binding.port,
+            binding.host if isinstance(binding, RemoteControlServerBinding) else "127.0.0.1",
+            binding.port if isinstance(binding, RemoteControlServerBinding) else 0,
             ssl_context=ssl_context,
-            shutdown_timeout=5.0,
         )
         await site.start()
+        self._port = int(runner.addresses[0][1])
         self._application = application
-        self._runner = runner
-
-    async def _cleanup_async(self) -> None:
-        runner = self._runner
-        if runner is not None:
-            await runner.cleanup()
-        self._ssl_context = None
 
     @staticmethod
     async def _reload_tls_identity(
