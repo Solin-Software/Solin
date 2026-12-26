@@ -1,24 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2172" height="724" viewBox="0 0 2172 724" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="2172" height="724" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
   <title id="title">Solin</title>
   <desc id="desc">Open-source media management and presentation</desc>
   <defs>
-    <linearGradient id="background" x1="0" y1="0" x2="1" y2="0.35">
-      <stop offset="0" stop-color="#030918"/>
-      <stop offset="0.48" stop-color="#0c1739"/>
-      <stop offset="1" stop-color="#263f88"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.93" cy="0.54" r="0.65">
-      <stop offset="0" stop-color="#9b8df3" stop-opacity="0.9"/>
-      <stop offset="0.35" stop-color="#6672d8" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#23376d" stop-opacity="0"/>
+    <radialGradient id="backdrop" cx=".76" cy=".38" r=".72">
+      <stop stop-color="#324967"/>
+      <stop offset=".46" stop-color="#1b2534"/>
+      <stop offset="1" stop-color="#0d1117"/>
     </radialGradient>
+    <linearGradient id="glass" x2=".95" y2="1">
+      <stop stop-color="#b1d3f8" stop-opacity=".55"/>
+      <stop offset=".55" stop-color="#96bfee" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#96bfee" stop-opacity=".05"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".5" y2="1">
+      <stop stop-color="#ffffff" stop-opacity=".62"/>
+      <stop offset="1" stop-color="#b1d3f8" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#548bd4"/>
+      <stop offset=".38" stop-color="#a4cafa"/>
+      <stop offset=".68" stop-color="#ddd7ff"/>
+      <stop offset="1" stop-color="#ffdbbc"/>
+    </linearGradient>
+    <radialGradient id="sunlight">
+      <stop stop-color="#fffad9"/>
+      <stop offset=".42" stop-color="#ffe7ca" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#ffd2d8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#b9c9f9"/>
+      <stop offset="1" stop-color="#5073ab"/>
+    </linearGradient>
+    <clipPath id="screen">
+      <rect width="400" height="225" rx="16"/>
+    </clipPath>
   </defs>
-  <g>
-    <rect width="2172" height="724" rx="32" fill="url(#background)"/>
-    <rect width="2172" height="724" rx="32" fill="url(#glow)"/>
-    <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
-      <text x="360" y="374" fill="#ffffff" font-size="210" font-weight="600" textLength="495" lengthAdjust="spacingAndGlyphs">Solin</text>
-      <text x="360" y="438" fill="#aaa4ff" font-size="50" textLength="1165" lengthAdjust="spacingAndGlyphs">Open-source media management and presentation</text>
+
+  <rect x=".75" y=".75" width="1198.5" height="398.5" rx="18" fill="url(#backdrop)" stroke="#343b44" stroke-width="1.5"/>
+  <g font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+    <text x="94" y="192" font-size="116" font-weight="600" letter-spacing="-3" fill="#f5f8fc">Solin</text>
+    <text x="100" y="253" font-size="30" fill="#c2cfdf">Open-source media management</text>
+    <text x="100" y="293" font-size="30" fill="#c2cfdf">and presentation</text>
+  </g>
+
+  <!-- Layered media preview -->
+  <g transform="translate(650 111)">
+    <g stroke="url(#rim)" stroke-width="1.5">
+      <rect x="50" y="-48" width="400" height="225" rx="16" fill="url(#glass)" opacity=".64"/>
+      <rect x="25" y="-24" width="400" height="225" rx="16" fill="url(#glass)"/>
     </g>
+    <g clip-path="url(#screen)">
+      <rect y="175" width="400" height="50" fill="#13171d"/>
+      <rect width="400" height="135" fill="url(#sky)"/>
+      <circle cx="238" cy="72" r="98" fill="url(#sunlight)"/>
+      <circle cx="238" cy="72" r="23" fill="#fffce8"/>
+
+      <!-- Morning light on the lake -->
+      <path fill="#989acb" d="M0 102 106 83 135 93 166 84 223 111 270 94 299 98 365 62 400 81V140H0Z"/>
+      <path fill="#697fb5" d="M0 77 41 70 80 90 108 80 177 113 212 119 248 111 273 115 356 80 400 89V140H0Z"/>
+      <rect y="131" width="400" height="44" fill="url(#water)"/>
+      <path fill="#415e92" d="M0 52 39 68 78 104 110 110 150 127 196 136H0ZM400 46 367 60 339 91 317 94 295 115 254 127 238 133H400Z"/>
+      <path fill="#233e67" d="M0 91 35 97 64 120 90 128 105 137 155 146H0ZM400 82 367 98 350 120 308 132 296 139 267 143H400Z"/>
+      <path fill="#142844" d="M0 117 49 136 73 151 118 160 158 175H0ZM400 106 363 128 339 134 321 149 277 159 249 175H400Z"/>
+      <path d="M220 134h26m-16 4h24m-37 4h20m-4 5h16m-33 6h26m-12 8h24" fill="none" stroke="#ffeed7" stroke-width="2" stroke-linecap="round" opacity=".76"/>
+
+      <!-- Player controls -->
+      <path transform="translate(17 188)" d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z" fill="#e6e9ed"/>
+      <path d="M62 200H339" stroke="#656f7c" stroke-width="4" stroke-linecap="round"/>
+      <path d="M62 200H175" stroke="#b1d3f8" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="175" cy="200" r="8" fill="#96bfee" stroke="#25303e" stroke-width="3"/>
+      <path transform="translate(358 188)" d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14"
+            fill="none" stroke="#e6e9ed" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <rect width="400" height="225" rx="16" fill="none" stroke="url(#rim)" stroke-width="1.5"/>
   </g>
 </svg>

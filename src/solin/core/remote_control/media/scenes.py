@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from threading import Lock
-import time
 from typing import TYPE_CHECKING
 
 from ..command_gate import CommandIdempotencyGate
@@ -92,9 +92,7 @@ def parse_scene_command(payload: Mapping[str, object]) -> SceneCommand:
             reject_unknown_fields(payload, common_fields | {"sceneId", "output"})
             scene_id = require_identifier(payload_string(payload, "sceneId"), field_name="sceneId")
             output = SceneOutput(payload_string(payload, "output"))
-            return SelectSceneCommand(
-                command_id, context_id, revision, command_type, scene_id, output
-            )
+            return SelectSceneCommand(command_id, context_id, revision, command_type, scene_id, output)
         case SceneCommandType.SET_VIRTUAL_CAMERA:
             reject_unknown_fields(payload, common_fields | {"enabled", "confirmStop"})
             enabled = payload.get("enabled")
@@ -157,9 +155,7 @@ class SceneRecordingSnapshot:
             "canStart": self.can_start,
             "canStop": self.can_stop,
             "startedAtEpochMs": self.started_at_epoch_ms,
-            "elapsedMs": None
-            if started is None
-            else max(0, int((time.monotonic() - started) * 1000)),
+            "elapsedMs": None if started is None else max(0, int((time.monotonic() - started) * 1000)),
             "errorCode": self.error_code,
         }
 

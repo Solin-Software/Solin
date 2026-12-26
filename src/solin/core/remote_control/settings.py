@@ -1,25 +1,37 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from ipaddress import IPv4Address
 import json
 import unicodedata
+from dataclasses import dataclass
+from ipaddress import IPv4Address
 from typing import Final
 
 from PySide6.QtCore import QTextBoundaryFinder
 
-from solin.core.foundation.settings_keys import SettingsKey
-from solin.core.foundation.settings_store import ProfileAppSettingsStore
-from solin.core.remote_control.private_network import parse_private_lan_ipv4
+from ..lan import parse_private_lan_ipv4
+from .security import CredentialRecord
 
-
+# Omit confusable characters from short profile URLs.
+REMOTE_PROFILE_CODE_ALPHABET: Final = "23456789ACDEFGHJKMNPQRTUVWXY"
+REMOTE_PROFILE_CODE_LENGTH: Final = 4
 REMOTE_CONTROL_PORT: Final = 8765
 _NETWORK_SELECTION_VERSION: Final = 1
 _INTERFACE_IDENTIFIER_MAX_LENGTH: Final = 256
 LOCATION_NAME_MAX_LENGTH: Final = 8
 
 
+def validate_remote_profile_code(code: str) -> None:
+    if (
+        not isinstance(code, str)
+        or len(code) != REMOTE_PROFILE_CODE_LENGTH
+        or any(character not in REMOTE_PROFILE_CODE_ALPHABET for character in code)
+    ):
+        raise ValueError("Invalid remote profile code.")
+
+
 def validate_location_name(name: str) -> str:
+    if not isinstance(name, str):
+        raise ValueError("Location name must be text")
     if any(unicodedata.category(character) in {"Cc", "Cs", "Zl", "Zp"} for character in name):
         raise ValueError("Location name must be single-line text")
     normalized = name.strip()
@@ -48,6 +60,14 @@ class NetworkInterfaceSelection:
     interface_identifier: str
     ipv4_address: IPv4Address
 
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "interface_identifier", validate_interface_identifier(self.interface_identifier)
+        )
+        if not isinstance(self.ipv4_address, IPv4Address):
+            raise ValueError("Expected an IPv4 address")
+        parse_private_lan_ipv4(self.ipv4_address)
+
     @property
     def selection_key(self) -> str:
         return f"{self.interface_identifier}|{self.ipv4_address}"
@@ -58,10 +78,9 @@ class NetworkInterfaceSelection:
         interface_identifier: str,
         ipv4_address: str | IPv4Address,
     ) -> NetworkInterfaceSelection:
-        return cls(
-            interface_identifier=validate_interface_identifier(interface_identifier),
-            ipv4_address=parse_private_lan_ipv4(ipv4_address),
-        )
+        if not isinstance(ipv4_address, (str, IPv4Address)):
+            raise ValueError("A valid private LAN IPv4 address is required")
+        return cls(interface_identifier, IPv4Address(ipv4_address))
 
     def serialize(self) -> str:
         return json.dumps(
@@ -79,7 +98,7 @@ class NetworkInterfaceSelection:
     def deserialize(cls, raw: str) -> NetworkInterfaceSelection | None:
         try:
             value = json.loads(raw)
-        except (json.JSONDecodeError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             return None
         if not isinstance(value, dict) or value.get("version") != _NETWORK_SELECTION_VERSION:
             return None
@@ -94,119 +113,25 @@ class NetworkInterfaceSelection:
 
 @dataclass(frozen=True, slots=True)
 class RemoteControlSettingsSnapshot:
-    enabled: bool
-    media_enabled: bool
-    timer_enabled: bool
-    network_selection: NetworkInterfaceSelection | None
+    enabled: bool = False
+    media_enabled: bool = False
+    timer_enabled: bool = False
+    network_selection: NetworkInterfaceSelection | None = None
+    onboarding_seen: bool = False
+    location_name: str = ""
+    media_credentials: CredentialRecord | None = None
+    timer_credentials: CredentialRecord | None = None
+    internet: bool = False
 
-
-@dataclass(frozen=True, slots=True)
-class RemoteControlSettingsStore:
-    """Typed profile-scoped settings for the fixed-port remote-control service."""
-
-    profile_settings: ProfileAppSettingsStore
-
-    @classmethod
-    def create(cls, profile_settings: ProfileAppSettingsStore) -> RemoteControlSettingsStore:
-        return cls(profile_settings)
-
-    def snapshot(self) -> RemoteControlSettingsSnapshot:
-        return RemoteControlSettingsSnapshot(
-            enabled=self.enabled(),
-            media_enabled=self.media_enabled(),
-            timer_enabled=self.timer_enabled(),
-            network_selection=self.network_selection(),
-        )
-
-    def enabled(self) -> bool:
-        return bool(
-            self.profile_settings.settings.value(
-                SettingsKey.REMOTE_CONTROL_ENABLED,
-                False,
-                bool,
-            )
-        )
-
-    def set_enabled(self, enabled: bool) -> None:
-        self.profile_settings.settings.set_value(
-            SettingsKey.REMOTE_CONTROL_ENABLED,
-            bool(enabled),
-        )
-
-    def media_enabled(self) -> bool:
-        return bool(
-            self.profile_settings.settings.value(
-                SettingsKey.REMOTE_CONTROL_MEDIA_ENABLED,
-                False,
-                bool,
-            )
-        )
-
-    def set_media_enabled(self, enabled: bool) -> None:
-        self.profile_settings.settings.set_value(
-            SettingsKey.REMOTE_CONTROL_MEDIA_ENABLED,
-            bool(enabled),
-        )
-
-    def timer_enabled(self) -> bool:
-        return bool(
-            self.profile_settings.settings.value(
-                SettingsKey.REMOTE_CONTROL_TIMER_ENABLED,
-                False,
-                bool,
-            )
-        )
-
-    def set_timer_enabled(self, enabled: bool) -> None:
-        self.profile_settings.settings.set_value(
-            SettingsKey.REMOTE_CONTROL_TIMER_ENABLED,
-            bool(enabled),
-        )
-
-    def onboarding_seen(self) -> bool:
-        return bool(
-            self.profile_settings.settings.value(
-                SettingsKey.REMOTE_CONTROL_ONBOARDING_SEEN,
-                False,
-                bool,
-            )
-        )
-
-    def mark_onboarding_seen(self) -> None:
-        self.profile_settings.settings.set_value(
-            SettingsKey.REMOTE_CONTROL_ONBOARDING_SEEN,
-            True,
-        )
-
-    def location_name(self) -> str:
-        try:
-            return validate_location_name(
-                self.profile_settings.settings.string(SettingsKey.REMOTE_CONTROL_LOCATION_NAME),
-            )
-        except ValueError:
-            return ""
-
-    def set_location_name(self, name: str) -> str:
-        normalized = validate_location_name(name)
-        self.profile_settings.settings.set_value(
-            SettingsKey.REMOTE_CONTROL_LOCATION_NAME, normalized, rollback_on_error=True,
-        )
-        return normalized
-
-    def network_selection(self) -> NetworkInterfaceSelection | None:
-        raw = self.profile_settings.settings.string(SettingsKey.REMOTE_CONTROL_NETWORK_SELECTION)
-        return NetworkInterfaceSelection.deserialize(raw) if raw else None
-
-    def set_network_selection(
-        self,
-        interface_identifier: str,
-        ipv4_address: str | IPv4Address,
-    ) -> None:
-        selection = NetworkInterfaceSelection.create(interface_identifier, ipv4_address)
-        self.profile_settings.settings.set_value(
-            SettingsKey.REMOTE_CONTROL_NETWORK_SELECTION,
-            selection.serialize(),
-        )
-
-    def clear_network_selection(self) -> None:
-        self.profile_settings.settings.remove(SettingsKey.REMOTE_CONTROL_NETWORK_SELECTION)
+    def __post_init__(self) -> None:
+        flags = self.enabled, self.media_enabled, self.timer_enabled, self.onboarding_seen, self.internet
+        if any(type(flag) is not bool for flag in flags):
+            raise ValueError("Invalid remote control flag")
+        if self.network_selection is not None and not isinstance(
+            self.network_selection, NetworkInterfaceSelection
+        ):
+            raise ValueError("Invalid network selection")
+        for record in (self.media_credentials, self.timer_credentials):
+            if record is not None and not isinstance(record, CredentialRecord):
+                raise ValueError("Invalid credential record")
+        object.__setattr__(self, "location_name", validate_location_name(self.location_name))

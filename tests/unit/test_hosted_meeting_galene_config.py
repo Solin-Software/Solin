@@ -31,8 +31,9 @@ def test_invalid_group_names_are_rejected(tmp_path):
 
 def test_ice_servers_use_time_limited_credentials(tmp_path):
     layout = GaleneLayout(tmp_path)
-    turn = TurnServer(urls=("turn:hub.example:3478?transport=udp", "turn:hub.example:3478?transport=tcp"),
-                      secret="s3cret")
+    turn = TurnServer(
+        urls=("turn:hub.example:3478?transport=udp", "turn:hub.example:3478?transport=tcp"), secret="s3cret"
+    )
     layout.write_ice_servers(turn)
     servers = json.loads((tmp_path / "data" / "ice-servers.json").read_text())
     assert servers[0] == {"urls": ["stun:hub.example:3478"]}
@@ -45,6 +46,8 @@ def test_ice_servers_use_time_limited_credentials(tmp_path):
 def test_server_config_lists_origins(tmp_path):
     layout = GaleneLayout(tmp_path)
     layout.write_server_config(["https://b", "https://a", ""])
-    assert json.loads((tmp_path / "data" / "config.json").read_text()) == {"allowOrigin": ["https://a", "https://b"]}
+    assert json.loads((tmp_path / "data" / "config.json").read_text()) == {
+        "allowOrigin": ["https://a", "https://b"]
+    }
     layout.write_server_config([])
     assert json.loads((tmp_path / "data" / "config.json").read_text()) == {}

@@ -1,23 +1,16 @@
-"""Configure release metadata and the native playlist UTI in a macOS app bundle."""
+"""Configure release metadata and native document types in a macOS app bundle."""
 
 from __future__ import annotations
 
 import argparse
 import os
-from pathlib import Path
 import plistlib
 import stat
 import tempfile
-import sys
+from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from solin.bootstrap.macos_bundle import capture_usage_metadata
-
-PLAYLIST_UTI = "com.solin.playlist"
-PLAYLIST_MIME = "application/vnd.solin.playlist+zip"
-PLAYLIST_EXTENSION = "solinplaylist"
+_DOCUMENTS = ("playlist", "composition")
 
 
 def configure_bundle(
@@ -26,16 +19,11 @@ def configure_bundle(
     short_version: str,
     bundle_version: str,
     minimum_system_version: str,
-    icon_name: str = "playlist.icns",
 ) -> None:
-    """Atomically apply release metadata and Solin's document declaration."""
+    """Atomically apply release metadata and Solin's document declarations."""
     plist_path = bundle / "Contents" / "Info.plist"
-    icon_path = bundle / "Contents" / "Resources" / icon_name
     if not plist_path.is_file():
         raise FileNotFoundError(f"App bundle Info.plist not found: {plist_path}")
-    if not icon_path.is_file() or icon_path.stat().st_size <= 0:
-        raise FileNotFoundError(f"Playlist document icon not found: {icon_path}")
-
     with plist_path.open("rb") as stream:
         plist = plistlib.load(stream)
     if not isinstance(plist, dict):
@@ -52,62 +40,63 @@ def configure_bundle(
     plist["CFBundleShortVersionString"] = short_version
     plist["CFBundleVersion"] = bundle_version
     plist["LSMinimumSystemVersion"] = minimum_system_version
-    plist.update(capture_usage_metadata())
+    plist.update(
+        NSLocalNetworkUsageDescription="Solin lets participants join your room on the local network.",
+        NSAppleEventsUsageDescription="Solin sends screen sharing shortcuts through System Events.",
+        NSCameraUseContinuityCameraDeviceType=True,
+        NSCameraUsageDescription="Solin uses your camera as a video source in scenes.",
+        NSMicrophoneUsageDescription="Solin uses your microphone for audio capture and recording.",
+        NSAudioCaptureUsageDescription="Solin records system audio with your scenes.",
+    )
 
-    document_type = {
-        "CFBundleTypeName": "Solin Playlist",
-        "CFBundleTypeRole": "Editor",
-        "CFBundleTypeIconFile": icon_name,
-        "CFBundleTypeExtensions": [PLAYLIST_EXTENSION],
-        "LSHandlerRank": "Owner",
-        "LSItemContentTypes": [PLAYLIST_UTI],
-    }
-    exported_type = {
-        "UTTypeIdentifier": PLAYLIST_UTI,
-        "UTTypeDescription": "Solin Playlist",
-        "UTTypeConformsTo": ["public.zip-archive"],
-        "UTTypeIconFile": icon_name,
-        "UTTypeTagSpecification": {
-            "public.filename-extension": [PLAYLIST_EXTENSION],
-            "public.mime-type": [PLAYLIST_MIME],
-        },
-    }
-    plist["CFBundleDocumentTypes"] = _replace_document_type(
-        plist.get("CFBundleDocumentTypes"), document_type
-    )
-    plist["UTExportedTypeDeclarations"] = _replace_exported_type(
-        plist.get("UTExportedTypeDeclarations"), exported_type
-    )
+    for kind in _DOCUMENTS:
+        icon = bundle / "Contents" / "Resources" / f"{kind}.icns"
+        if not icon.is_file() or not icon.stat().st_size:
+            raise FileNotFoundError(f"Document icon not found: {icon}")
+        _register_document(plist, kind, icon.name)
     _write_plist_atomically(plist_path, plist)
 
 
-def _replace_document_type(value: object, replacement: dict[str, Any]) -> list[object]:
-    entries = list(value) if isinstance(value, list) else []
-    retained = [
-        entry
-        for entry in entries
-        if not (
-            isinstance(entry, dict)
-            and (
-                PLAYLIST_UTI in entry.get("LSItemContentTypes", [])
-                or PLAYLIST_EXTENSION in entry.get("CFBundleTypeExtensions", [])
-            )
+def _register_document(plist: dict[str, Any], kind: str, icon_name: str) -> None:
+    uti = f"com.solin.{kind}"
+    extension = f"solin{kind}"
+    name = f"Solin {kind.capitalize()}"
+    documents = plist.setdefault("CFBundleDocumentTypes", [])
+    declarations = plist.setdefault("UTExportedTypeDeclarations", [])
+    if not isinstance(documents, list) or not isinstance(declarations, list):
+        raise ValueError("Document types and exported declarations must be arrays")
+    plist["CFBundleDocumentTypes"] = [
+        item
+        for item in documents
+        if not isinstance(item, dict)
+        or (
+            uti not in item.get("LSItemContentTypes", [])
+            and extension not in item.get("CFBundleTypeExtensions", [])
         )
+    ] + [
+        {
+            "CFBundleTypeName": name,
+            "CFBundleTypeRole": "Editor",
+            "CFBundleTypeIconFile": icon_name,
+            "CFBundleTypeExtensions": [extension],
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [uti],
+        }
     ]
-    return [*retained, replacement]
-
-
-def _replace_exported_type(value: object, replacement: dict[str, Any]) -> list[object]:
-    entries = list(value) if isinstance(value, list) else []
-    retained = [
-        entry
-        for entry in entries
-        if not (
-            isinstance(entry, dict)
-            and entry.get("UTTypeIdentifier") == PLAYLIST_UTI
-        )
+    plist["UTExportedTypeDeclarations"] = [
+        item for item in declarations if not isinstance(item, dict) or item.get("UTTypeIdentifier") != uti
+    ] + [
+        {
+            "UTTypeIdentifier": uti,
+            "UTTypeDescription": name,
+            "UTTypeConformsTo": ["public.zip-archive"],
+            "UTTypeIconFile": icon_name,
+            "UTTypeTagSpecification": {
+                "public.filename-extension": [extension],
+                "public.mime-type": [f"application/vnd.solin.{kind}+zip"],
+            },
+        }
     ]
-    return [*retained, replacement]
 
 
 def _write_plist_atomically(path: Path, value: dict[str, Any]) -> None:
@@ -132,20 +121,18 @@ def _write_plist_atomically(path: Path, value: dict[str, Any]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Configure release metadata and .solinplaylist in a built macOS app bundle."
+        description="Configure release metadata and Solin document types in a built macOS app bundle."
     )
     parser.add_argument("--bundle", required=True, type=Path)
     parser.add_argument("--short-version", required=True)
     parser.add_argument("--bundle-version", required=True)
     parser.add_argument("--minimum-system-version", required=True)
-    parser.add_argument("--icon-name", default="playlist.icns")
     args = parser.parse_args()
     configure_bundle(
         args.bundle,
         short_version=args.short_version,
         bundle_version=args.bundle_version,
         minimum_system_version=args.minimum_system_version,
-        icon_name=args.icon_name,
     )
     return 0
 

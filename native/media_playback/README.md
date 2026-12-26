@@ -1,23 +1,23 @@
 # Media playback module
 
 `solin-media-source` registers `solin_media_source`, using the media source and
-playback implementation from the [pinned OBS sources](../../scripts/obs_sources.py).
-It links the installed pylibobs libobs and matching FFmpeg libraries; it does not
-replace upstream modules or libraries.
+playback implementation from the [pinned OBS sources](../../tools/native/obs_sources.py).
+It links the staged libobs and matching FFmpeg libraries alongside the upstream modules.
 
 ```text
-python scripts/build_media_playback.py
+uv run python -m tools.native prepare --skip-surface
 ```
 
-The builder requires Git, CMake 3.25+ and a native C compiler: MSVC x64 on Windows,
+The builder requires Git, CMake 3.28+ on Windows or 3.25+ elsewhere, and a native
+C/C++ toolchain. Use MSVC x64 on Windows,
 Apple Clang on macOS, or the Ubuntu 26.04 toolchain on Linux. Supported targets
 are Windows/Linux x86_64 and macOS x86_64/arm64. Linux additionally requires
 `libavdevice-dev`, `libavfilter-dev`, `libsimde-dev` and the
-[media-extraction development packages](../../docs/building.md#linux-development).
+FFmpeg 8 development headers.
 Windows/macOS reuse the checksum-pinned OBS dependencies SDK from the extraction
 builder. macOS imports and rpaths resolve inside the private `Frameworks` tree.
 
-The module follows the [runtime staging layout](../../scripts/package_libobs_runtime.py):
+The module follows the [runtime staging layout](../../tools/native/common.py):
 `core/solin-media-source` on Windows, `obs-modules/core` on Linux, and `obs-plugins`
 on macOS. Locale and license data follow the corresponding module data directory.
 
@@ -65,10 +65,38 @@ The private source rejects `full_decode`, which Solin does not request. Upstream
 or video). Attached artwork is excluded by the decoder's stream selection.
 Selecting a video track still requires a decoded frame for visual readiness.
 
-Finite input starvation publishes `BUFFERING` from FFmpeg's interrupt callback.
-Read service time shares the remaining presentation interval, bounded below by
+Finite playback runs in three threads, so a slow read no longer delays decoding
+and neither delays audio already decoded. [`read_ahead.c`](read_ahead.c) bounds
+both queues per track; the first limit reached applies, and an empty track is
+always served.
+
+| Queue | Time | Memory | Outlasts |
+|---|---|---|---|
+| Compressed packets | 2 s from a file, 10 s from a network | 162 MiB per input | slow disk or network |
+| Decoded frames | 250 ms, up to 64 frames | 64 MiB per track | scheduling, decoder or GPU transfer stall |
+
+The demuxer and decoders have one owner at a time. The media thread lends them
+during playback and reclaims them, waiting for the operations in progress, before
+a seek, reset or trim. An accepted seek discards the queues, a rejected one keeps
+them. The clock starts, or restarts after a seek or pause, once the frame queues
+are full; the packet queue fills meanwhile and never delays a start. Running out of
+frames refills them before resuming. An input or decoder failure is reported after
+the frames already decoded. Live inputs read and decode on arrival instead.
+
+```mermaid
+flowchart LR
+  Input[Demuxer] --> Reader[Read worker]
+  Reader -->|packets| Decoder[Decode worker]
+  Decoder -->|frames| Media[Media thread]
+  Media -->|tempo and deadlines| OBS[libobs source]
+  Media -.->|lend or reclaim| Reader & Decoder
+```
+
+Finite input starvation publishes `BUFFERING` when the media thread runs out of
+decoded frames, or from FFmpeg's interrupt callback while it reads by itself.
+The wait shares the remaining presentation interval, bounded below by
 decoder cadence rather than gaps between interleaved events; only its excess
-suspends the clock. Decode/filter work and late worker wake-ups do not accumulate
+suspends the clock. Filter work and late worker wake-ups do not accumulate
 gaps in audio timestamps. Internal filter-feed events do not set the read budget.
 The UI notification debounce is independent of clock accounting. Accepted seeks
 and clock resets discard pending read accounting. Pause/stop/error/completion take
@@ -87,12 +115,18 @@ source selects the newest available frame at each render tick. An initial burst
 or a jump in sender timestamps therefore does not create a playback backlog.
 Other media retain timestamp scheduling for playback and A/V synchronization.
 
+For live video, [the diagnostics patch](patches/090-camera-diagnostics.patch)
+suppresses the source settings dump and substitutes `[live video]` for the
+address in media error messages. The sidecar checks the decoder's
+`private_live_input` marker before resolving credentials for an authenticated
+stream. Verify redaction with the synthetic loopback failure in
+[`test_camera_backend.py`](../../tests/integration/test_camera_backend.py).
+
 The builder qualifies a candidate in a separate process before installing the
 module and its matching data directory.
 `media-playback-manifest.json` records the relative plugin path, plugin SHA-256,
 upstream version, source archive SHA-256 and each applied patch with its SHA-256.
-Packaging requires the current patch receipts. A failed load or ABI
-check does not install the candidate; there is no decoder fallback.
+A failed load or ABI check prevents publication of the staged runtime.
 
 CTest exercises the patched upstream seek function with controlled decoder and
 FFmpeg boundaries, including rejected seeks, EOF reset and nonzero stream indices.
@@ -104,9 +138,5 @@ Terminal contracts cover failure/EOF mapping, masked I/O errors, corrupt final
 packets, cancellation, state-transition races and immediate Play/Restart after
 failure. The rate contract runs the decoder worker with a controlled clock to
 verify position continuity and frame deadlines across both timely and late
-wakes. Native integration tests cover local/HTTP transport, output pitch,
-audio continuity, A/V synchronization, non-unity EOF drain and finite starvation:
-
-```text
-python -m pytest tests/integration/native/test_native_media_startup.py tests/integration/native/test_native_media_rate.py tests/integration/native/test_native_media_buffering.py tests/integration/native/test_native_media_cancellation.py tests/integration/native/test_native_audio_monitoring.py
-```
+wakes. The read-ahead contract holds presentation or input to verify independent
+decoding, queue bounds, complete recovery, failure order, seek and teardown.

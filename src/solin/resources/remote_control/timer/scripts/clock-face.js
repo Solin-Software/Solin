@@ -252,276 +252,173 @@ function drawDigitalReadout(ctx, face, x, y, width, height, displayPct) {
   ctx.restore();
 }
 
+// Match the desktop ClockDial coordinate space, regardless of size and pixel density.
+const CLASSIC = {
+  ink: "#ffffff", minuteInk: "#9aa8bc",
+  markTop: 50, labelRadius: 350, labelSize: 100,
+  hourLength: 30, quarterLength: 30, hourWidth: 14, minuteLength: 20,
+};
+const SIGNATURE = {
+  ink: "#172331", minuteInk: "#718090",
+  markTop: 87, labelRadius: 308, labelSize: 60,
+  hourLength: 34, quarterLength: 48, hourWidth: 7, minuteLength: 16,
+};
+
+const SIGNATURE_HOUR = new Path2D("M500 279 L510 317 L514 500 L510 539 L490 539 L486 500 L490 317 Z");
+const SIGNATURE_MINUTE = new Path2D("M500 173 L506 209 L509 500 L506 546 L494 546 L491 500 L494 209 Z");
+
 function drawAnalogDial(ctx, face, cx, cy, size) {
   if (size <= 4) return;
-  if (face.analog_style === "classic") {
-    drawClassicDial(ctx, face, cx, cy, size);
-  } else {
-    drawSignatureDial(ctx, face, cx, cy, size);
-  }
-}
-
-function drawSector(ctx, sector, cx, cy, size) {
-  if (!sector || sector.visible !== true) return;
-  const outerRadius = size * 0.372;
-  const innerRadius = size * 0.1;
-
-  const paintArc = (startDeg, endDeg, fillStyle, strokeStyle) => {
-    let sweep = (endDeg - startDeg) % 360;
-    if (sweep < 0) sweep += 360;
-    if (sweep <= 0.05) return;
-    const startRad = ((startDeg - 90) * Math.PI) / 180;
-    const endRad = startRad + (sweep * Math.PI) / 180;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(
-      cx + Math.cos(startRad) * outerRadius,
-      cy + Math.sin(startRad) * outerRadius,
-    );
-    ctx.arc(cx, cy, outerRadius, startRad, endRad, false);
-    ctx.lineTo(
-      cx + Math.cos(endRad) * innerRadius,
-      cy + Math.sin(endRad) * innerRadius,
-    );
-    ctx.arc(cx, cy, innerRadius, endRad, startRad, true);
-    ctx.closePath();
-    ctx.fillStyle = fillStyle;
-    ctx.fill();
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = Math.max(1, size * 0.0018);
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  if (sector.show_remaining) {
-    paintArc(
-      Number(sector.current_angle) || 0,
-      Number(sector.end_angle) || 0,
-      "rgba(45, 192, 105, 0.22)",
-      "rgba(23, 142, 79, 0.30)",
-    );
-  }
-  if (sector.show_overrun) {
-    paintArc(
-      Number(sector.end_angle) || 0,
-      Number(sector.current_angle) || 0,
-      "rgba(255, 72, 72, 0.34)",
-      "rgba(217, 36, 53, 0.42)",
-    );
-  }
-}
-
-function drawClassicDial(ctx, face, cx, cy, size) {
-  const r = size / 2 - 4;
-  if (r <= 0) return;
-
+  const classic = face.analog_style === "classic";
   ctx.save();
-  ctx.lineWidth = Math.max(2, r * 0.02);
-  ctx.strokeStyle = "#2a2f36";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, TAU);
-  ctx.stroke();
+  ctx.translate(cx, cy);
+  ctx.scale(size / 1000, size / 1000);
+  ctx.translate(-500, -500);
 
-  drawSector(ctx, face.duration_sector, cx, cy, size);
-
-  ctx.strokeStyle = "#5a636d";
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i / 12) * TAU;
-    const inner = r * (i % 3 === 0 ? 0.82 : 0.88);
-    ctx.lineWidth = i % 3 === 0 ? Math.max(3, r * 0.03) : Math.max(1, r * 0.015);
-    ctx.beginPath();
-    ctx.moveTo(cx + inner * Math.sin(a), cy - inner * Math.cos(a));
-    ctx.lineTo(cx + r * 0.96 * Math.sin(a), cy - r * 0.96 * Math.cos(a));
-    ctx.stroke();
+  if (classic) {
+    circle(ctx, 498, "#111215", "#888d95", 4);
+  } else {
+    drawSignatureRings(ctx);
   }
-
-  const hand = (angleDeg, length, widthPx, color) => {
-    const a = (angleDeg * Math.PI) / 180;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = widthPx;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + length * Math.sin(a), cy - length * Math.cos(a));
-    ctx.stroke();
-  };
-
-  hand(face.hour_angle || 0, r * 0.5, Math.max(4, r * 0.045), "#ffffff");
-  hand(face.minute_angle || 0, r * 0.75, Math.max(3, r * 0.03), "#ffffff");
-  hand(face.second_angle || 0, r * 0.85, Math.max(1, r * 0.012), "#ff5555");
-
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.arc(cx, cy, Math.max(3, r * 0.03), 0, TAU);
-  ctx.fill();
+  drawSector(ctx, face.duration_sector);
+  drawMarkings(ctx, classic ? CLASSIC : SIGNATURE);
+  if (classic) {
+    drawClassicHands(ctx, face);
+  } else {
+    drawSignatureHands(ctx, face);
+  }
   ctx.restore();
 }
 
-function drawSignatureDial(ctx, face, cx, cy, size) {
-  const r = size * 0.485;
-  if (r <= 0) return;
-
-  const circle = (radius, fillStyle, strokeStyle, lineWidth) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, TAU);
-    if (fillStyle) {
-      ctx.fillStyle = fillStyle;
-      ctx.fill();
-    }
-    if (strokeStyle && lineWidth > 0) {
-      ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-    }
-  };
-
-  const point = (angleDeg, radius) => {
-    const a = (angleDeg * Math.PI) / 180;
-    return {
-      x: cx + radius * Math.sin(a),
-      y: cy - radius * Math.cos(a),
-    };
-  };
-
-  ctx.save();
-  const rimGradient = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  rimGradient.addColorStop(0.0, "#eef3f7");
-  rimGradient.addColorStop(0.24, "#ffffff");
-  rimGradient.addColorStop(0.55, "#bdc8d2");
-  rimGradient.addColorStop(0.78, "#f9fbfd");
-  rimGradient.addColorStop(1.0, "#8d9aa6");
-  circle(r, rimGradient, "#0f1720", Math.max(1, r * 0.008));
-  circle(r * 0.955, "#d9e1e8", "#f9fbfd", Math.max(1, r * 0.01));
-  circle(r * 0.922, "#f9fbfd", "#aeb8c2", Math.max(1, r * 0.006));
-
-  const faceGradient = ctx.createRadialGradient(
-    cx - r * 0.18,
-    cy - r * 0.22,
-    r * 0.08,
-    cx,
-    cy,
-    r * 0.9,
-  );
-  faceGradient.addColorStop(0.0, "#ffffff");
-  faceGradient.addColorStop(0.62, "#fbfcfd");
-  faceGradient.addColorStop(1.0, "#edf2f6");
-  circle(r * 0.895, faceGradient, "#d7dee5", Math.max(1, r * 0.005));
-
-  drawSector(ctx, face.duration_sector, cx, cy, size);
-
-  for (let i = 0; i < 60; i += 1) {
-    const isHour = i % 5 === 0;
-    const isQuarter = i % 15 === 0;
-    const outer = point(i * 6, r * 0.838);
-    const inner = point(i * 6, r * (isQuarter ? 0.74 : isHour ? 0.77 : 0.805));
-    ctx.beginPath();
-    ctx.moveTo(inner.x, inner.y);
-    ctx.lineTo(outer.x, outer.y);
-    ctx.lineCap = "round";
-    ctx.lineWidth = isQuarter
-      ? Math.max(2.5, r * 0.017)
-      : isHour
-        ? Math.max(1.8, r * 0.012)
-        : Math.max(1, r * 0.0048);
-    ctx.strokeStyle = isHour ? "#17202a" : "#8f9aa5";
+function circle(ctx, radius, fill, stroke, width) {
+  ctx.beginPath();
+  ctx.arc(500, 500, radius, 0, TAU);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
     ctx.stroke();
   }
+}
+
+function drawSignatureRings(ctx) {
+  const rim = ctx.createLinearGradient(500, 6, 500, 994);
+  rim.addColorStop(0, "#f5f8fb");
+  rim.addColorStop(0.23, "#ffffff");
+  rim.addColorStop(0.54, "#b5c2ce");
+  rim.addColorStop(0.78, "#f9fbff");
+  rim.addColorStop(1, "#8897a5");
+  circle(ctx, 492.5, rim, "#677583", 3);
+  circle(ctx, 471.5, "#d4dee7", "#f9fbfd", 5);
+  circle(ctx, 456.5, "#fbfdff", "#9faebb", 3);
+
+  const dial = ctx.createRadialGradient(403, 386, 0, 500, 500, 446);
+  dial.addColorStop(0, "#ffffff");
+  dial.addColorStop(0.67, "#fbfcfe");
+  dial.addColorStop(1, "#e3eaf0");
+  circle(ctx, 446, dial, "#d6dfe7", 2);
+  circle(ctx, 244, null, "#2a374619", 2);
+  circle(ctx, 77, null, "#2a374620", 2);
+}
+
+function drawSector(ctx, sector) {
+  if (!sector?.visible) return;
+  const overrun = sector.show_overrun;
+  const start = (sector.current_angle - 90) * TAU / 360;
+  const end = (sector.end_angle - 90) * TAU / 360;
+  ctx.beginPath();
+  ctx.arc(500, 500, 236, start, end, overrun);
+  ctx.lineCap = "butt";
+  ctx.lineWidth = 272;
+  ctx.strokeStyle = overrun ? "#ff484859" : "#2dc06940";
+  ctx.stroke();
+}
+
+// Rounded strokes extend half a line width past each endpoint.
+function roundBar(ctx, x, top, bottom, width, color) {
+  ctx.beginPath();
+  ctx.moveTo(x, top + width / 2);
+  ctx.lineTo(x, bottom - width / 2);
+  ctx.lineCap = "round";
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+function drawMarkings(ctx, dial) {
+  ctx.save();
+  ctx.translate(500, 500);
+  const top = dial.markTop - 500;
+  for (let i = 0; i < 60; i += 1) {
+    const hour = i % 5 === 0;
+    const quarter = i % 15 === 0;
+    const length = quarter ? dial.quarterLength : hour ? dial.hourLength : dial.minuteLength;
+    const width = hour ? dial.hourWidth * (quarter ? 1.2 : 1) : 4;
+    roundBar(ctx, 0, top, top + length, width, hour ? dial.ink : dial.minuteInk);
+    ctx.rotate(TAU / 60);
+  }
+  ctx.restore();
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#17202a";
-  ctx.font = `700 ${Math.round(Math.max(13, r * 0.105))}px ${FONT_STACK}`;
+  ctx.fillStyle = dial.ink;
+  ctx.font = `600 ${dial.labelSize}px ${FONT_STACK}`;
   for (let n = 1; n <= 12; n += 1) {
-    const labelPoint = point(n * 30, r * 0.635);
-    ctx.fillText(String(n), labelPoint.x, labelPoint.y);
+    const angle = n * TAU / 12;
+    ctx.fillText(
+      String(n),
+      500 + Math.sin(angle) * dial.labelRadius,
+      500 - Math.cos(angle) * dial.labelRadius,
+    );
   }
+}
 
-  const taperedHand = (angleDeg, length, tail, halfWidth, fillStyle, strokeStyle) => {
-    const a = (angleDeg * Math.PI) / 180;
-    const dx = Math.sin(a);
-    const dy = -Math.cos(a);
-    const px = Math.cos(a);
-    const py = Math.sin(a);
-    const shoulder = Math.max(halfWidth * 1.5, length * 0.12);
-    const tipX = cx + dx * length;
-    const tipY = cy + dy * length;
-    const neckX = cx + dx * shoulder;
-    const neckY = cy + dy * shoulder;
-    const tailX = cx - dx * tail;
-    const tailY = cy - dy * tail;
+function rotateHand(ctx, degrees) {
+  ctx.translate(500, 500);
+  ctx.rotate(degrees * TAU / 360);
+  ctx.translate(-500, -500);
+}
 
+function drawClassicHands(ctx, face) {
+  const hand = (angle, length, width, color) => {
     ctx.save();
-    ctx.shadowColor = "rgba(15, 23, 32, 0.28)";
-    ctx.shadowBlur = Math.max(2, r * 0.015);
-    ctx.shadowOffsetY = Math.max(1, r * 0.008);
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(neckX + px * halfWidth, neckY + py * halfWidth);
-    ctx.lineTo(tailX + px * halfWidth * 0.58, tailY + py * halfWidth * 0.58);
-    ctx.lineTo(tailX - px * halfWidth * 0.58, tailY - py * halfWidth * 0.58);
-    ctx.lineTo(neckX - px * halfWidth, neckY - py * halfWidth);
-    ctx.closePath();
-    ctx.fillStyle = fillStyle;
-    ctx.fill();
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = Math.max(1, halfWidth * 0.22);
-    ctx.stroke();
+    rotateHand(ctx, angle);
+    roundBar(ctx, 500, 500 - length, 500, width, color);
     ctx.restore();
   };
+  hand(face.hour_angle, 230, 36, CLASSIC.ink);
+  hand(face.minute_angle, 360, 20, CLASSIC.ink);
+  hand(face.second_angle, 420, 7.4, "#ff8278");
+  circle(ctx, 20, "#ff8278");
+}
 
-  taperedHand(
-    face.hour_angle || 0,
-    r * 0.445,
-    r * 0.08,
-    Math.max(4, r * 0.037),
-    "#202a35",
-    "#0e1720",
-  );
-  taperedHand(
-    face.minute_angle || 0,
-    r * 0.65,
-    r * 0.092,
-    Math.max(3, r * 0.026),
-    "#1a2430",
-    "#0b121a",
-  );
+function drawSignatureHands(ctx, face) {
+  const hand = (angle, path) => {
+    ctx.save();
+    rotateHand(ctx, angle);
+    ctx.fillStyle = "#202d3b";
+    ctx.strokeStyle = "#101924";
+    ctx.lineWidth = 2;
+    ctx.fill(path);
+    ctx.stroke(path);
+    ctx.restore();
+  };
+  hand(face.hour_angle, SIGNATURE_HOUR);
+  hand(face.minute_angle, SIGNATURE_MINUTE);
 
-  const secA = ((face.second_angle || 0) * Math.PI) / 180;
-  const secDx = Math.sin(secA);
-  const secDy = -Math.cos(secA);
   ctx.save();
-  ctx.strokeStyle = "#d42435";
-  ctx.lineWidth = Math.max(1.8, r * 0.008);
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(cx - secDx * r * 0.18, cy - secDy * r * 0.18);
-  ctx.lineTo(cx + secDx * r * 0.735, cy + secDy * r * 0.735);
-  ctx.stroke();
-  ctx.fillStyle = "#d42435";
-  ctx.beginPath();
-  ctx.arc(
-    cx - secDx * r * 0.205,
-    cy - secDy * r * 0.205,
-    Math.max(2.5, r * 0.017),
-    0,
-    TAU,
-  );
-  ctx.fill();
+  rotateHand(ctx, face.second_angle);
+  roundBar(ctx, 500, 137, 599, 5, "#d42435");
+  ctx.translate(0, 100);
+  circle(ctx, 10, "#d42435");
   ctx.restore();
 
-  const capGradient = ctx.createRadialGradient(
-    cx - r * 0.018,
-    cy - r * 0.024,
-    r * 0.008,
-    cx,
-    cy,
-    r * 0.056,
-  );
-  capGradient.addColorStop(0.0, "#ffffff");
-  capGradient.addColorStop(0.34, "#dce4eb");
-  capGradient.addColorStop(1.0, "#52606d");
-  circle(r * 0.06, capGradient, "#17202a", Math.max(1, r * 0.006));
-  circle(r * 0.025, "#d42435", "#ffffff", Math.max(1, r * 0.004));
-  ctx.restore();
+  const cap = ctx.createLinearGradient(500, 471, 500, 529);
+  cap.addColorStop(0, "#ffffff");
+  cap.addColorStop(1, "#667883");
+  circle(ctx, 27.5, cap, SIGNATURE.ink, 3);
+  circle(ctx, 11, "#d42435", "#ffffff", 2);
 }

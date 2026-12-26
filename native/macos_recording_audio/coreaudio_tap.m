@@ -201,7 +201,6 @@ static bool object_retired(OSStatus status, const char *operation)
     return false;
 }
 
-API_AVAILABLE(macos(14.2))
 @interface SolinCoreAudioTap : NSObject {
     SolinObsAudioSink *_sink;
     SolinTapDelivery *_delivery;
@@ -303,12 +302,8 @@ API_AVAILABLE(macos(14.2))
     if (!uid.length || (_requestedUID && ![uid isEqualToString:_requestedUID]))
         return kAudioHardwareBadDeviceError;
 
-    // Load the class lazily on the Core Audio path. An empty exclusion list
-    // captures every process, including Solin, on the selected device stream.
-    Class tapClass = NSClassFromString(@"CATapDescription");
-    CATapDescription *description = [[tapClass alloc] init];
-    if (!description)
-        return capture_error("loading the output tap class", kAudioHardwareUnsupportedOperationError);
+    // An empty exclusion list includes Solin and other apps on the selected stream.
+    CATapDescription *description = [[CATapDescription alloc] init];
     description.processes = @[];
     description.exclusive = YES;
     description.mixdown = NO;

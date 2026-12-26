@@ -108,5 +108,24 @@
     "requires": [
       "070-trim-start.patch"
     ]
+  },
+  {
+    "file": "090-camera-diagnostics.patch",
+    "purpose": "Omit authenticated live input addresses from source and playback diagnostics",
+    "upstream": "private",
+    "requires": [
+      "080-live-video-clock.patch"
+    ]
+  },
+  {
+    "file": "100-read-ahead.patch",
+    "purpose": "Read and decode finite media ahead of presentation on separate workers",
+    "upstream": "candidate",
+    "requires": [
+      "030-finite-buffering.patch",
+      "070-trim-start.patch",
+      "080-live-video-clock.patch",
+      "090-camera-diagnostics.patch"
+    ]
   }
 ]

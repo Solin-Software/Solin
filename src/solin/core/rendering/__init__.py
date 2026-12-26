@@ -1,2 +1,0 @@
-"""Document/font rendering services."""
-

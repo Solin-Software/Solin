@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from _thread import RLock as ReentrantLock
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-import hashlib
-import json
-from typing import Generic, Protocol, TypeVar
+from typing import Protocol
 
 from .validation import JsonObject
 
@@ -26,11 +26,6 @@ class WireCommandResult(Protocol):
     def command_id(self) -> str: ...
 
 
-CommandT = TypeVar("CommandT", bound=WireCommand)
-ErrorT = TypeVar("ErrorT")
-ResultT = TypeVar("ResultT", bound=WireCommandResult)
-
-
 class CommandDisposition(StrEnum):
     ACCEPTED = "accepted"
     REPLAYED = "replayed"
@@ -39,7 +34,7 @@ class CommandDisposition(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class CommandDecision(Generic[ResultT]):
+class CommandDecision[ResultT: WireCommandResult]:
     disposition: CommandDisposition
     result: ResultT | None = None
 
@@ -58,12 +53,12 @@ class CommandDecision(Generic[ResultT]):
 
 
 @dataclass(slots=True)
-class _CommandRecord(Generic[ResultT]):
+class _CommandRecord[ResultT: WireCommandResult]:
     fingerprint: str
     result: ResultT | None = None
 
 
-class CommandIdempotencyGate(Generic[CommandT, ErrorT, ResultT]):
+class CommandIdempotencyGate[CommandT: WireCommand, ErrorT, ResultT: WireCommandResult]:
     """Bounded idempotency and optimistic-concurrency gate for remote commands."""
 
     def __init__(
@@ -164,11 +159,7 @@ class CommandIdempotencyGate(Generic[CommandT, ErrorT, ResultT]):
     def _make_room(self) -> bool:
         while len(self._records) >= self._limit:
             completed_id = next(
-                (
-                    command_id
-                    for command_id, record in self._records.items()
-                    if record.result is not None
-                ),
+                (command_id for command_id, record in self._records.items() if record.result is not None),
                 None,
             )
             if completed_id is None:

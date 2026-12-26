@@ -7,7 +7,9 @@ there are no private symbols or manually reconstructed ABI layouts.
 
 ## Build interface
 
-Supply `SOLIN_FFMPEG_ROOT`, containing `include/libavformat/avformat.h` and the
+Run `uv run python -m tools.native prepare --skip-surface` to stage and qualify the helper
+with the matching libraries under `build/runtime`. For a standalone build,
+supply `SOLIN_FFMPEG_ROOT`, containing `include/libavformat/avformat.h` and the
 other FFmpeg headers. Linux can omit the root to discover the matching development
 headers using `pkg-config`; `/usr` roots also support the architecture-specific
 include directory. No import libraries are required: the helper resolves the
@@ -41,8 +43,8 @@ before allocating FFmpeg objects and requires those majors and versions at least
 as new as the SDK used to compile. The packaged libraries are loaded using
 absolute paths below the executable directory, without searching `PATH` or the
 working directory. `SOLIN_FFMPEG_RUNTIME_SUBDIR` is a CMake setting, default `.`;
-the macOS builder can use `Frameworks`. The builder is
-responsible for placing the libraries and their dependencies there.
+the builder points it at the platform directory under `pylibobs/_libs`,
+including `Frameworks` on macOS.
 
 ## Protocol 1
 
@@ -68,7 +70,7 @@ Stdout is binary on Windows. Every response begins with exactly one UTF-8 JSON
 line terminated by a single LF. Successful extraction returns:
 
 ```json
-{"protocol":1,"status":"ok","title":"","duration_ms":0,"has_video":false,"image":null}
+{"protocol":1,"status":"ok","title":"","duration_ms":0,"has_video":false,"has_audio":false,"image":null}
 ```
 
 When present, `image` contains integer `width`, `height`, `stride`, `bytes` and
@@ -78,7 +80,8 @@ The image contains its aspect-preserving dimensions rather than letterboxing.
 Display matrix rotation and reflection, sample aspect ratio and color range are
 applied. Maximum payload is 921,600 bytes. Headers stay below 64 KiB; titles are
 normalized to valid UTF-8 and capped at 8,192 UTF-8 bytes before JSON escaping.
-Disabled title/duration requests return `""`/0 while preserving `has_video`.
+Disabled title/duration requests return `""`/0 while preserving both stream flags.
+The audio flag indicates the presence of at least one audio stream.
 
 Terminal silence adds a `terminal_silence` field. An object with integer
 `start_us` identifies the start in microseconds from container start.
@@ -142,4 +145,4 @@ images and singular/perspective display matrices return format errors.
 The native tests cover strict argument parsing, UTF-8 normalization and JSON
 escaping, binary payload invariants, all quarter-turn/reflection permutations,
 aspect-preserving containment and deterministic phase/total/cancellation
-deadlines. Real-media and HTTP integration tests live in the parent test suite.
+deadlines. The builder exercises audio, video, image and subtitle classification.

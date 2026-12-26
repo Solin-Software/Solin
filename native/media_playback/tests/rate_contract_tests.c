@@ -20,6 +20,8 @@ static int seek_after_selection(AVFormatContext *format, int stream, int64_t tim
 #include <media-playback/media.c>
 #undef av_seek_frame
 #undef os_event_timedwait
+/* Waiting for the decode worker consumes no time on the controlled clock. */
+#include <read_ahead.c>
 #undef os_gettime_ns
 
 #define NS_PER_MS UINT64_C(1000000)

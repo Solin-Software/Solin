@@ -23,7 +23,7 @@ O **controle remoto de mídia** agora permite trocar de cena e iniciar ou parar 
   - Ao reiniciar ou zerar uma parte concluída, confirme a ação antes de mudar o tempo registrado.
 - No **Zoom para Windows**, quando o Solin identifica o trecho final sem som de um vídeo local, a opção **Silenciar microfone durante a reprodução** espera até lá para reativar o microfone. Isso evita que ele fique ligando e desligando durante silêncios no meio do vídeo.
 - Se um vídeo não aparecer em **Explorar JW.org**, clique no ícone verde de confirmação para refazer a busca em todas as categorias.
-- O **[guia do usuário](https://solinav.vercel.app/guide/)** agora ensina a configurar câmeras, montar cenas e usar os atalhos durante a reunião.
+- O **[guia do usuário](https://solin.run/guide/)** agora ensina a configurar câmeras, montar cenas e usar os atalhos durante a reunião.
 
 ### Corrigido
 

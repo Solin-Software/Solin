@@ -227,12 +227,13 @@ void test_json_escaping() {
 void test_success_headers() {
     require(success_header(Result{}) ==
                 "{\"protocol\":1,\"status\":\"ok\",\"title\":\"\",\"duration_ms\":0,"
-                "\"has_video\":false,\"image\":null}",
+                "\"has_video\":false,\"has_audio\":false,\"image\":null}",
             "exact empty success envelope");
     Result result;
     result.title = u8"Vídeo \"one\"\n<tag/>";
     result.duration_ms = std::numeric_limits<std::int64_t>::max();
     result.has_video = true;
+    result.has_audio = true;
     Image image;
     image.width = 2;
     image.height = 1;
@@ -243,7 +244,7 @@ void test_success_headers() {
     const auto header = success_header(result);
     require(header ==
                 u8"{\"protocol\":1,\"status\":\"ok\",\"title\":\"Vídeo \\\"one\\\"\\n<tag\\/>\","
-                "\"duration_ms\":9223372036854775807,\"has_video\":true,"
+                "\"duration_ms\":9223372036854775807,\"has_video\":true,\"has_audio\":true,"
                 "\"image\":{\"width\":2,\"height\":1,\"stride\":8,\"kind\":\"cover\",\"bytes\":8}}",
             "exact image envelope including 64-bit duration");
     require(header.find('\n') == std::string::npos && header.find('\r') == std::string::npos &&
@@ -307,7 +308,7 @@ void test_metadata_limits() {
     Result result;
     constexpr std::size_t title_bytes = 8192;
     constexpr std::string_view prefix = "{\"protocol\":1,\"status\":\"ok\",\"title\":";
-    constexpr std::string_view suffix = ",\"duration_ms\":0,\"has_video\":false,\"image\":null}";
+    constexpr std::string_view suffix = ",\"duration_ms\":0,\"has_video\":false,\"has_audio\":false,\"image\":null}";
     const auto require_title = [&](const std::string& expected) {
         require(success_header(result) ==
                     std::string(prefix) + json_string(expected) + std::string(suffix),

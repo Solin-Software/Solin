@@ -16,7 +16,6 @@ permissions:
   contents: read
 
 env:
-  PYTHON_VERSION: "3.13.18"
   QT_QPA_PLATFORM: offscreen
   PYTHONFAULTHANDLER: "1"
 
@@ -31,10 +30,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: ./.github/actions/setup-environment
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: python -m pip install packaging==26.0
+          profile: release
       - name: Detect documentation and version-only changes
         id: classify
         env:
@@ -49,18 +47,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: ./.github/actions/setup-environment
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - run: python -m pip install ruff==0.15.16 packaging==26.0
+          profile: checks
       - run: python -m ruff check .
-      - run: python scripts/check_locales.py
+      - run: python -m ruff format --check .
       - name: Validate release notes
         run: python scripts/release.py check-notes
       - name: Validate release preparation
         if: needs.changes.outputs.release_preparation == 'true'
         run: |
-          python -m pip install pytest==9.0.3
+          export PYTHONPATH=src
           python -m pytest --noconftest tests/unit/test_release_metadata.py tests/unit/test_quality_changes.py
           python scripts/release.py metadata
           python - <<'PY'
@@ -103,13 +100,19 @@ jobs:
             platform: Darwin
     runs-on: ${{ matrix.target.runner }}
     env:
-      NATIVE_INTEGRATION_DIR: tests/integration/native
-      PYTHON_VERSION: ${{ matrix.target.platform == 'Linux' && '3.13.18' || '3.13.17' }}
-      QT_QPA_PLATFORM: ${{ matrix.target.platform == 'Darwin' && 'cocoa' || 'offscreen' }}
-      SOLIN_TEST_PROGRESS_LOG: build/test-progress-${{ matrix.target.runner }}-${{ matrix.suite }}.jsonl
+      QT_QPA_PLATFORM: ${{ matrix.target.platform == 'Darwin' && 'cocoa' || matrix.target.platform == 'Windows' && 'windows' || 'offscreen' }}
+      SOLIN_RUNTIME: ${{ github.workspace }}/build/runtime
+      SOLIN_TEST_REPORT: build/test-report-${{ matrix.target.runner }}-${{ matrix.suite }}.xml
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Provide a desktop wide enough for docked views
+        if: runner.os == 'Windows' && matrix.suite == 'general'
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-DisplayResolution
 
       - name: Install Linux runtime dependencies
         if: runner.os == 'Linux'
@@ -122,87 +125,50 @@ jobs:
             -o Acquire::https::Timeout=30
           )
           sudo apt-get "${apt_options[@]}" update
-          mapfile -t libobs_packages < <(bash scripts/build_solin.sh --print-native-packages)
-          # FFmpeg executables supply test fixtures only; extraction uses bundled libraries.
+          packages="$(bash scripts/build_solin.sh --print-native-packages)"
+          mapfile -t libobs_packages <<< "$packages"
           sudo apt-get "${apt_options[@]}" install --no-install-recommends -y \
-            "${libobs_packages[@]}" \
-            binutils \
-            build-essential \
-            cmake \
-            ffmpeg \
-            gdb \
-            libegl1 \
-            libgl1 \
-            libgtk-3-dev \
-            libopengl0 \
-            libpulse0 \
-            libwebkit2gtk-4.1-dev \
-            libxcb-cursor0 \
-            libxkbcommon-x11-0 \
-            pkg-config \
-            patchelf \
-            xauth \
-            xvfb
+            "${libobs_packages[@]}" binutils build-essential cmake pkg-config patchelf xauth xvfb \
+            libepoxy-dev libdrm-dev libgl-dev libopengl-dev libegl-dev libegl-mesa0 libgl1-mesa-dri libx11-dev \
+            libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0 \
+            gdb libdbus-1-3 libgl1 libva-x11-2 libwebkit2gtk-4.1-dev
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: ./.github/actions/setup-environment
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
+          profile: quality
 
-      - name: Install dependencies
+      - name: Build and qualify the native media runtime
         shell: bash
         run: |
-          python -m pip install -r requirements-dev.txt -e .
+          python -m tools.native.qt_sdk
+          export CMAKE_PREFIX_PATH="$(python -c 'from pathlib import Path; print(Path("build/qt-sdk").resolve())')"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run --auto-servernum python -m tools.native prepare
+          else
+            python -m tools.native prepare
+          fi
 
-      - name: Build and qualify bundled media extraction
-        run: python scripts/build_media_extract.py
+      - name: Test camera transport and isolated DirectShow filters
+        if: matrix.suite == 'native'
+        run: python -m tools.native virtual-camera --skip-benchmark
 
-      - name: Build corrected Windows audio monitoring core
-        if: runner.os == 'Windows'
-        run: python scripts/build_obs_runtime.py
-
-      - name: Build corrected native media playback on Linux
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum python scripts/build_media_playback.py
-
-      - name: Build corrected native media playback
-        if: runner.os != 'Linux'
-        run: python scripts/build_media_playback.py
+      - name: Check Qt translations and QML types
+        if: matrix.suite == 'general'
+        run: python tools/qt.py
 
       - name: Type check
         if: matrix.suite == 'general'
-        run: python scripts/typecheck.py --pythonplatform ${{ matrix.target.platform }}
-
-      - name: Windows virtual-camera filter tests
-        if: runner.os == 'Windows' && matrix.suite == 'native'
-        env:
-          SOLIN_TEST_PRODUCTION_CAMERA: "1"
-        run: |
-          python scripts/build_virtual_camera.py --configuration Release --qualify-production --exclude-test-label '^performance$'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest "$env:NATIVE_INTEGRATION_DIR/test_native_virtual_camera.py" -k filter_qualification -q
-
-      - name: Virtual-camera transport tests
-        if: runner.os == 'Linux' && matrix.suite == 'native'
-        run: |
-          cmake -S native/virtual_camera -B build/native/virtual-camera-ci -DCMAKE_BUILD_TYPE=Release -DSOLIN_VIRTUAL_CAMERA_BUILD_TESTS=ON
-          cmake --build build/native/virtual-camera-ci --config Release --parallel
-          ctest --test-dir build/native/virtual-camera-ci -C Release --output-on-failure
+        run: pyright --pythonplatform ${{ matrix.target.platform }}
 
       - name: Run Python suites
         shell: bash
         env:
           QUALITY_SUITE: ${{ matrix.suite }}
         run: |
-          launcher=()
           case "$RUNNER_OS" in
             Linux)
               sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/solin-core.%p"
               ulimit -c unlimited
-              launcher=(xvfb-run --auto-servernum)
               ;;
             macOS)
               # Intentional fatal diagnostics must retain reports without covering native UI tests.
@@ -212,34 +178,16 @@ jobs:
               ;;
           esac
 
-          run_pytest() {
-            "${launcher[@]}" python -m pytest "$@" --durations=20
-          }
-
-          general_integration=(tests/integration "--ignore=$NATIVE_INTEGRATION_DIR")
-          case "$QUALITY_SUITE:$RUNNER_OS" in
-            general:Linux)
-              run_pytest tests/contract "${general_integration[@]}"
-              run_pytest tests/unit
-              ;;
-            general:Windows)
-              run_pytest tests/contract
-              run_pytest "${general_integration[@]}"
-              run_pytest tests/unit
-              ;;
-            general:macOS)
-              run_pytest tests/contract
-              run_pytest tests/unit
-              run_pytest "${general_integration[@]}"
-              ;;
-            native:*)
-              run_pytest "$NATIVE_INTEGRATION_DIR"
-              ;;
-            *)
-              printf 'Unsupported suite %s on %s\n' "$QUALITY_SUITE" "$RUNNER_OS" >&2
-              exit 1
-              ;;
+          case "$QUALITY_SUITE" in
+            general) suites=(tests/unit tests/integration tests/ui) ;;
+            native) suites=(tests/platform) ;;
+            *) exit 1 ;;
           esac
+          prefix=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            prefix=(xvfb-run --auto-servernum)
+          fi
+          "${prefix[@]}" python -m pytest "${suites[@]}" --durations=20 --junitxml="$SOLIN_TEST_REPORT"
 
       - name: Report macOS native crashes
         if: failure() && runner.os == 'macOS'
@@ -285,7 +233,7 @@ jobs:
               --ex "set pagination off" \
               --ex "info sharedlibrary" \
               --ex "thread apply all bt full" \
-              "$(command -v python)" "$core" > "$report" 2>&1; then
+              ".venv/bin/python" "$core" > "$report" 2>&1; then
               echo "::warning::Native backtrace collection did not complete for $(basename "$core")" >> "$report"
             fi
             cat "$report"
@@ -297,7 +245,7 @@ jobs:
         with:
           name: test-diagnostics-${{ matrix.target.runner }}-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
-            ${{ env.SOLIN_TEST_PROGRESS_LOG }}
+            ${{ env.SOLIN_TEST_REPORT }}
             ${{ runner.temp }}/solin-native-crashes
 
   gate:

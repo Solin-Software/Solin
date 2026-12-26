@@ -8,7 +8,7 @@ on:
     inputs:
       release:
         type: boolean
-        default: true
+        default: false
       retention_days:
         type: number
         default: 5
@@ -23,7 +23,7 @@ on:
         description: Run app replacement smoke test against a previous DMG
         required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -35,8 +35,6 @@ concurrency:
 env:
   SOLIN_E2E_STRICT: "1"
   APP_NAME: Solin
-  PYTHON_VERSION: "3.13.17"
-  MACOSX_DEPLOYMENT_TARGET: "13.0"
   BUILD_DIR: build
   DIST_DIR: dist
   NUITKA_CACHE_DIR: ${{ github.workspace }}/.cache/nuitka
@@ -59,452 +57,115 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Go (hosted-meeting helpers)
+      - name: Set up Go for room helpers
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: tools/solin-galene-bridge/go.mod
-          cache-dependency-path: tools/solin-galene-bridge/go.sum
+          go-version-file: native/room/go.mod
+          cache-dependency-path: native/room/go.sum
 
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: ./.github/actions/setup-environment
+        id: environment
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          profile: build
 
-      - name: Install meson and ninja (meeting bridge echo canceller)
-        run: python -m pip install "meson==1.6.1" "ninja==1.11.1.3"
-
-      - name: Cache pip packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/pip
-          key: ${{ runner.os }}-${{ runner.arch }}-pip-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt', 'requirements-build.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-pip-${{ env.PYTHON_VERSION }}-
-            ${{ runner.os }}-${{ runner.arch }}-pip-
-
-      # Release compiler caches may contain the embedded key material.
-      - if: ${{ !inputs.release }}
-        name: Cache Nuitka and C compilation
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.NUITKA_CACHE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-nuitka-v2-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-nuitka-v2-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}-
-
-      - name: Verify required macOS inputs
-        shell: bash
-        run: |
-          test -f main.py
-          test -f src/solin/resources/assets/icon.icns
-          test -d src/solin/qml
-          test -d src/solin/resources/translations/locales
-          test -d src/solin/resources/translations
-
-      - name: Install Python dependencies
-        shell: bash
-        env:
-          PIP_DISABLE_PIP_VERSION_CHECK: "1"
-          PIP_NO_INPUT: "1"
-        run: |
-          python -m pip install --upgrade --retries 10 --timeout 120 pip
-          python -m pip install --retries 10 --timeout 120 -r requirements-dev.txt
-          python -m pip install --no-deps -e .
-          python -m pip install --retries 10 --timeout 120 --prefer-binary -r requirements-build.txt
-
-      - name: Build and qualify bundled media extraction
-        shell: bash
-        run: python scripts/build_media_extract.py
-
-      - name: Build native playback and recording audio
-        shell: bash
-        run: python scripts/build_media_playback.py
+      - name: Install static Opus and pkg-config
+        run: brew install opus pkg-config
 
       - name: Read app version
         id: version
         run: python scripts/release.py metadata --github-output
 
-      - name: Build Qt QML resource archive
+      - name: Cache Nuitka and C compilation
+        if: ${{ !inputs.release }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NUITKA_CACHE_DIR }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-
+
+      - name: Compile and verify the app and volume icon
+        run: python -m scripts.macos_icons src/solin/resources/assets/icon-1024.png "${BUILD_DIR}/icon.icns"
+
+      - name: Build media, Qt Quick surface and room helpers
         shell: bash
         run: |
-          python scripts/package_qml_runtime.py \
-            --source-dir src/solin/qml \
-            --archive "${BUILD_DIR}/qml-runtime/solin-qml.rcc" \
-            --qt-qml-output-dir "${BUILD_DIR}/qml-runtime/PySide6/qml" \
-            --qt-framework-output-dir "${BUILD_DIR}/qml-runtime/qt-libs"
+          python -m tools.native.qt_sdk
+          export CMAKE_PREFIX_PATH="${PWD}/build/qt-sdk"
+          python -m tools.native prepare
+          python -m tools.native room
 
-      - name: Compile translation catalogs
-        shell: bash
-        run: python scripts/compile_translations.py --output-dir "${BUILD_DIR}/translations/macos"
-
-      - name: Remove Homebrew OpenSSL unversioned symlinks
-        shell: bash
-        run: |
-          brew unlink openssl@3 2>/dev/null || true
-          brew unlink openssl@1.1 2>/dev/null || true
-
-      - name: Embed Hub release key
+      - name: Prepare the Hub key for release compilation
         if: inputs.release
         env:
           SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
+          SOLIN_BUILD_RUNNER: ${{ runner.environment }}
         run: python scripts/embed_hub_key.py
 
       - name: Build app bundle with Nuitka
         shell: bash
         run: |
-          SIDEVIEW_DYLIB="$(
-            python -c \
-              'from pathlib import Path; import sideview; print(Path(sideview.__file__).resolve().parent / "libsideview_native.dylib")'
-          )"
-          test -f "${SIDEVIEW_DYLIB}"
-
-          qml_binary_args=()
-          if find "${BUILD_DIR}/qml-runtime/PySide6/qml" -name "*.dylib" -print -quit | grep -q .; then
-            qml_binary_args+=("--include-data-files=${BUILD_DIR}/qml-runtime/PySide6/qml=PySide6/qml/=**/*.dylib")
-          fi
-          if find "${BUILD_DIR}/qml-runtime/PySide6/qml" -name "*.so" -print -quit | grep -q .; then
-            qml_binary_args+=("--include-data-files=${BUILD_DIR}/qml-runtime/PySide6/qml=PySide6/qml/=**/*.so")
-          fi
-
-          python -m nuitka \
-            --standalone \
-            --user-package-configuration-file="packaging/macos/solin.nuitka-package.config.yml" \
+          python -m scripts.package_runtime build \
+            --output-dir="${BUILD_DIR}" \
+            --python-flag=dont_write_bytecode \
             --macos-create-app-bundle \
             --macos-app-console-mode=disable \
-            --output-dir="${BUILD_DIR}" \
             --macos-app-name="${APP_NAME}" \
+            --macos-signed-app-name=com.solin.Solin \
             --macos-app-version="${MACOS_VERSION}" \
-            --macos-app-icon="src/solin/resources/assets/icon.icns" \
-            --assume-yes-for-downloads \
-            --follow-imports \
-            --follow-import-to=solin \
-            --follow-import-to=solin.core \
-            --follow-import-to=solin.styles \
-            --follow-import-to=solin.widgets \
-            --nofollow-import-to=PySide6.QtTranslations \
-            --include-package=solin \
-            --include-package=solin.core \
-            --include-package=solin.styles \
-            --include-package=solin.widgets \
-            --include-package=sideview \
-            --include-package=pylibobs \
-            --include-module=websocket \
-            --include-module=websocket._core \
-            --include-module=websocket._app \
-            --include-package=ephem \
-            --include-package=keyring \
-            --include-package-data=pyqttoast \
-            --include-data-dir=src/solin/resources/assets=solin/resources/assets \
-            --include-data-dir=src/solin/resources/remote_control=solin/resources/remote_control \
-            --include-data-dir=src/solin/resources/hosted_meeting_web=solin/resources/hosted_meeting_web \
-            --include-data-dir=src/solin/resources/translations/locales=solin/resources/translations/locales \
-            --include-data-files="${BUILD_DIR}/qml-runtime/solin-qml.rcc=solin/qml/solin-qml.rcc" \
-            --include-data-dir="${BUILD_DIR}/qml-runtime/PySide6/qml=PySide6/qml" \
-            "${qml_binary_args[@]}" \
-            --include-data-files="${BUILD_DIR}/translations/macos/*.qm=solin/resources/translations/" \
-            --include-data-files="${SIDEVIEW_DYLIB}=sideview/libsideview_native.dylib" \
-            --enable-plugin=pyside6 \
-            --include-qt-plugins=platforms,styles,imageformats,position \
-            main.py
+            --macos-app-macos-min-version="${MACOSX_DEPLOYMENT_TARGET}" \
+            --macos-app-icon="${BUILD_DIR}/icon.icns" \
+            --include-qt-plugins=platforms,styles,imageformats,iconengines,networkinformation,tls,position \
+            --include-package=objc \
+            --include-package=AppKit \
+            --include-package=Foundation \
+            --include-package=CoreFoundation \
+            --include-package=Quartz \
+            --include-package=AVFoundation \
+            --include-package=CoreAudio \
+            --include-package=CoreMedia
 
-      - name: Rename bundle
+      - name: Restore the keyless source after compilation
+        if: always() && inputs.release
+        run: git restore --source=HEAD -- src/solin/core/hub/hub_access.py
+
+      - name: Stage application resources and the private runtime
         shell: bash
         run: |
-          echo "=== ${BUILD_DIR} contents after Nuitka ==="
-          ls -la "${BUILD_DIR}/"
-          if [ -d "${BUILD_DIR}/main.app" ]; then
+          if [[ -d "${BUILD_DIR}/main.app" ]]; then
             mv "${BUILD_DIR}/main.app" "${BUILD_DIR}/${APP_NAME}.app"
           fi
-          test -d "${BUILD_DIR}/${APP_NAME}.app"
+          test -x "${BUILD_DIR}/${APP_NAME}.app/Contents/MacOS/main"
+          python -m scripts.package_runtime stage --dist-dir "${BUILD_DIR}/${APP_NAME}.app/Contents/MacOS"
 
-      - name: Stage hosted-meeting helpers (Galene, bridge)
-        shell: bash
-        run: |
-          set -euo pipefail
-          brew install opus pkg-config
-          case "$(uname -m)" in arm64) platform=darwin-arm64 ;; *) platform=darwin-amd64 ;; esac
-          python scripts/stage_hosted_meeting_helpers.py \
-            --application-dir "${BUILD_DIR}/${APP_NAME}.app/Contents/MacOS" --platform "$platform"
-
-      - name: Configure macOS bundle metadata and playlist type
+      - name: Configure macOS bundle metadata and document types
         shell: bash
         run: |
           set -euo pipefail
           BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
           RESOURCES="$BUNDLE/Contents/Resources"
-          ICONSET="${BUILD_DIR}/playlist.iconset"
-          SOURCE_ICON="src/solin/resources/assets/playlist-1024.png"
-          mkdir -p "$RESOURCES" "$ICONSET"
-
-          sips -z 16 16 "$SOURCE_ICON" --out "$ICONSET/icon_16x16.png" >/dev/null
-          sips -z 32 32 "$SOURCE_ICON" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
-          sips -z 32 32 "$SOURCE_ICON" --out "$ICONSET/icon_32x32.png" >/dev/null
-          sips -z 64 64 "$SOURCE_ICON" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
-          sips -z 128 128 "$SOURCE_ICON" --out "$ICONSET/icon_128x128.png" >/dev/null
-          sips -z 256 256 "$SOURCE_ICON" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-          sips -z 256 256 "$SOURCE_ICON" --out "$ICONSET/icon_256x256.png" >/dev/null
-          sips -z 512 512 "$SOURCE_ICON" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
-          sips -z 512 512 "$SOURCE_ICON" --out "$ICONSET/icon_512x512.png" >/dev/null
-          cp "$SOURCE_ICON" "$ICONSET/icon_512x512@2x.png"
-          iconutil --convert icns --output "$RESOURCES/playlist.icns" "$ICONSET"
+          for document in playlist composition; do
+            python -m scripts.macos_icons "src/solin/resources/assets/${document}-1024.png" "$RESOURCES/${document}.icns"
+          done
 
           python scripts/configure_macos_bundle.py \
             --bundle "$BUNDLE" \
             --short-version "${MACOS_VERSION}" \
             --bundle-version "${MACOS_BUILD}" \
-            --minimum-system-version "13.0" \
-            --icon-name "playlist.icns"
+            --minimum-system-version "$MACOSX_DEPLOYMENT_TARGET"
 
           plutil -lint "$BUNDLE/Contents/Info.plist"
-          test -s "$RESOURCES/playlist.icns"
-          rm -rf "$ICONSET"
 
-      - name: Normalize macOS Qt QML runtime links
+      - name: Normalize Qt dependencies, validate architecture and ad-hoc sign
         shell: bash
         run: |
-          BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
-          MACOS_DIR="$BUNDLE/Contents/MacOS"
-          QT_LIB_SOURCE="${BUILD_DIR}/qml-runtime/qt-libs"
-          test -d "$QT_LIB_SOURCE"
+          python -m scripts.finalize_macos_bundle \
+            --bundle "${BUILD_DIR}/${APP_NAME}.app" --architecture "${{ matrix.architecture }}"
 
-          while IFS= read -r library; do
-            name="$(basename "$library")"
-            target="$MACOS_DIR/$name"
-            if [ ! -f "$target" ]; then
-              cp "$library" "$target"
-              chmod 755 "$target"
-              echo "Staged $name"
-            fi
-          done < <(find "$QT_LIB_SOURCE" -maxdepth 1 -type f -name "Qt*" | sort)
-
-          for duplicate_dir in "$BUNDLE/Contents/Frameworks/PySide6/lib" "$BUNDLE/Contents/MacOS/PySide6/lib"; do
-            if [ -d "$duplicate_dir" ]; then
-              find "$duplicate_dir" -maxdepth 1 -name "Qt*.framework" -type d -prune -exec rm -rf {} +
-            fi
-          done
-
-          runtime_binaries=()
-          while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
-            find "$BUNDLE" \
-              \( -path "*/PySide6/qml/QtQuick/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Layouts/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/Basic/*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Templates/*.dylib" \
-              -o -path "*/PySide6/qml/QtQml/*.dylib" \
-              \) \
-              -type f
-          )
-          while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
-            find "$MACOS_DIR" -maxdepth 1 -type f -name "Qt*"
-          )
-
-          missing=()
-          for binary in "${runtime_binaries[@]}"; do
-            chmod u+w "$binary"
-            name="$(basename "$binary")"
-            if [[ "$name" == Qt* ]]; then
-              install_name_tool -id "@executable_path/$name" "$binary" || true
-            fi
-            while IFS='|' read -r dependency framework; do
-              if [ -z "$dependency" ]; then
-                continue
-              fi
-              if [ ! -f "$MACOS_DIR/$framework" ]; then
-                missing+=("${binary} -> ${framework}")
-                continue
-              fi
-              install_name_tool -change "$dependency" "@executable_path/$framework" "$binary"
-            done < <(otool -L "$binary" | sed -n 's#^[[:space:]]*\(@rpath/\(Qt[^./]*\)\.framework/[^[:space:]]*\).*#\1|\2#p' | sort -u)
-          done
-
-          if [ "${#missing[@]}" -gt 0 ]; then
-            printf '%s\n' "${missing[@]}" | sed 's/^/::error::Missing flat Qt runtime library: /'
-            exit 1
-          fi
-
-      - name: Verify QML deployment
+      - name: Verify signed media, room and sidecar runtimes
         shell: bash
         run: |
-          BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
-          if ! find "$BUNDLE" -type f -path "*/solin/qml/solin-qml.rcc" -print -quit | grep -q .; then
-            echo "::error::Solin QML resource archive was not packaged in the app bundle."
-            exit 1
-          fi
-          if find "$BUNDLE" -type f -path "*/solin/qml/*" ! -name "solin-qml.rcc" -print -quit | grep -q .; then
-            echo "::error::Unexpected loose Solin QML files in the app bundle."
-            exit 1
-          fi
-          if ! find "$BUNDLE" -path "*/PySide6/qml/QtQuick/qmldir" -print -quit | grep -q .; then
-            echo "::error::QtQuick QML runtime was not packaged in the app bundle."
-            exit 1
-          fi
-          if ! find "$BUNDLE" -path "*/PySide6/qml/QtQml/qmldir" -print -quit | grep -q .; then
-            echo "::error::QtQml QML runtime was not packaged in the app bundle."
-            exit 1
-          fi
-          if ! find "$BUNDLE" \( -path "*/PySide6/qml/QtQuick/Layouts/*qquicklayoutsplugin*.dylib" -o -path "*/PySide6/qml/QtQuick/Layouts/*qquicklayoutsplugin*.so" \) -print -quit | grep -q .; then
-            echo "::error::qquicklayoutsplugin binary was not packaged in the app bundle."
-            exit 1
-          fi
-          if ! find "$BUNDLE" \( -path "*/PySide6/qml/QtQuick/Controls/*qtquickcontrols2plugin*.dylib" -o -path "*/PySide6/qml/QtQuick/Controls/*qtquickcontrols2plugin*.so" \) -print -quit | grep -q .; then
-            echo "::error::qtquickcontrols2plugin binary was not packaged in the app bundle."
-            exit 1
-          fi
-          if ! find "$BUNDLE" \( -path "*/PySide6/qml/QtQuick/Controls/Basic/*qtquickcontrols2basicstyleplugin*.dylib" -o -path "*/PySide6/qml/QtQuick/Controls/Basic/*qtquickcontrols2basicstyleplugin*.so" \) -print -quit | grep -q .; then
-            echo "::error::qtquickcontrols2basicstyleplugin binary was not packaged in the app bundle."
-            exit 1
-          fi
-          if ! find "$BUNDLE" \( -path "*/PySide6/qml/QtQuick/Templates/*qtquicktemplates2plugin*.dylib" -o -path "*/PySide6/qml/QtQuick/Templates/*qtquicktemplates2plugin*.so" \) -print -quit | grep -q .; then
-            echo "::error::qtquicktemplates2plugin binary was not packaged in the app bundle."
-            exit 1
-          fi
-          if find "$BUNDLE" -path "*/PySide6/lib/Qt*.framework" -print -quit | grep -q .; then
-            echo "::error::Qt frameworks must not be packaged under PySide6/lib because they duplicate Nuitka's Qt runtime."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQuickLayouts"; then
-            echo "::error::QtQuickLayouts runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQuickControls2Basic"; then
-            echo "::error::QtQuickControls2Basic runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQuickControls2BasicStyleImpl"; then
-            echo "::error::QtQuickControls2BasicStyleImpl runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQml"; then
-            echo "::error::QtQml runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQmlMeta"; then
-            echo "::error::QtQmlMeta runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQuick"; then
-            echo "::error::QtQuick runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtCore"; then
-            echo "::error::QtCore runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtDBus"; then
-            echo "::error::QtDBus runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtOpenGL"; then
-            echo "::error::QtOpenGL runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQuickControls2Impl"; then
-            echo "::error::QtQuickControls2Impl runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          if ! test -f "$BUNDLE/Contents/MacOS/QtQuickTemplates2"; then
-            echo "::error::QtQuickTemplates2 runtime library was not packaged in Contents/MacOS."
-            exit 1
-          fi
-          runtime_binaries=()
-          while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
-            find "$BUNDLE" \
-              \( -path "*/PySide6/qml/QtQuick/libqtquick2plugin.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Layouts/*qquicklayoutsplugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/*qtquickcontrols2plugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Controls/Basic/*qtquickcontrols2basicstyleplugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQuick/Templates/*qtquicktemplates2plugin*.dylib" \
-              -o -path "*/PySide6/qml/QtQml/*.dylib" \
-              \) \
-              -type f
-          )
-          while IFS= read -r binary; do runtime_binaries+=("$binary"); done < <(
-            find "$BUNDLE/Contents/MacOS" -maxdepth 1 -type f -name "Qt*"
-          )
-
-          missing=()
-          for binary in "${runtime_binaries[@]}"; do
-            while IFS= read -r dependency; do
-              missing+=("${binary} -> ${dependency}")
-            done < <(otool -L "$binary" | sed -n 's#.*\(@rpath/Qt[^[:space:]]*\.framework/[^[:space:]]*\).*#\1#p' | sort -u)
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            printf '%s\n' "${missing[@]}" | sed 's/^/::error::Unnormalized Qt framework dependency: /'
-            exit 1
-          fi
-          echo "Solin QML resource archive verified."
-
-      - name: Stage and qualify packaged libobs runtime
-        shell: bash
-        run: |
-          set -euo pipefail
-          BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
-          python scripts/package_libobs_runtime.py \
-            --application-dir "$BUNDLE/Contents/MacOS" \
-            --executable "$BUNDLE/Contents/MacOS/main"
-
-      - name: Validate architecture
-        shell: bash
-        env:
-          EXPECTED_ARCH: ${{ matrix.architecture }}
-        run: |
-          bundle="${BUILD_DIR}/${APP_NAME}.app"
-          while IFS= read -r -d '' binary; do
-            if file "$binary" | grep -q 'Mach-O'; then
-              lipo "$binary" -verify_arch "$EXPECTED_ARCH"
-            fi
-          done < <(find "$bundle" -type f -print0)
-
-      - name: Ad-hoc sign app bundle
-        shell: bash
-        run: |
-          codesign --force --deep --sign - "${BUILD_DIR}/${APP_NAME}.app"
-          codesign --verify --deep --strict --verbose=2 "${BUILD_DIR}/${APP_NAME}.app"
-
-      - name: Qualify packaged Cocoa presentation and camera helper
-        shell: python
-        run: |
-          import os
-          import subprocess
-          import tempfile
-          from pathlib import Path
-
-          bundle = Path(os.environ["BUILD_DIR"]) / (os.environ["APP_NAME"] + ".app")
-          executable = (bundle / "Contents/MacOS/main").resolve(strict=True)
-          environment = os.environ.copy()
-          for name in ("PYTHONPATH", "PYTHONHOME", "DYLD_LIBRARY_PATH",
-                       "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES",
-                       "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
-              environment.pop(name, None)
-          environment["QT_QPA_PLATFORM"] = "cocoa"
-          with tempfile.TemporaryDirectory(prefix="solin-macos-runtime-") as directory:
-              environment["HOME"] = directory
-              subprocess.run([str(executable), "--verify-macos-runtime"],
-                             check=True, timeout=30, env=environment, cwd=directory)
-
-      - name: Inspect app bundle
-        shell: bash
-        run: |
-          BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
-          echo "=== Top-level bundle layout ==="
-          find "$BUNDLE/Contents" -maxdepth 2 -type d | sort
-          echo ""
-          echo "=== SideView native libraries ==="
-          find "$BUNDLE" -iname "*sideview_native*.dylib" -o -iname "sideview_native.dll" | sort
-          echo ""
-          echo "=== Bundle size ==="
-          du -sh "$BUNDLE"
-
-      - name: Verify executable
-        shell: bash
-        run: |
-          BINARY="${BUILD_DIR}/${APP_NAME}.app/Contents/MacOS/main"
-          if [ ! -x "$BINARY" ]; then
-            echo "::error::Executable not found at $BINARY"
-            exit 1
-          fi
-          echo "[OK] $BINARY"
+          python -m scripts.package_runtime verify --executable "${BUILD_DIR}/${APP_NAME}.app/Contents/MacOS/main"
 
       - name: Install create-dmg
         shell: bash
@@ -519,7 +180,7 @@ jobs:
           mkdir -p "${DIST_DIR}"
           create-dmg \
             --volname "${APP_NAME} ${APP_VERSION}" \
-            --volicon "src/solin/resources/assets/icon.icns" \
+            --volicon "${BUILD_DIR}/icon.icns" \
             --window-pos 200 120 \
             --window-size 660 420 \
             --icon-size 128 \
@@ -530,12 +191,12 @@ jobs:
             "${DIST_DIR}/${APP_NAME}-${APP_VERSION}-macos-${{ matrix.architecture }}.dmg" \
             "${BUILD_DIR}/${APP_NAME}.app" \
           || [ $? -eq 2 ]
+          codesign --verify --deep --strict "${BUILD_DIR}/${APP_NAME}.app"
 
           shasum -a 256 "${DIST_DIR}"/*.dmg > "${DIST_DIR}/SHA256SUMS-macos.txt"
           ls -lh "${DIST_DIR}/"
 
       - name: Locate newly built macOS DMG
-        if: ${{ (inputs.release || inputs.run_release_smoke_tests) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -560,8 +221,7 @@ jobs:
           SOLIN_TRANSITION_MACOS_SHA256: ${{ vars.SOLIN_TRANSITION_MACOS_SHA256 }}
         run: python scripts/release.py download-predecessor --platform macos --architecture ${{ matrix.architecture }} --output build/previous-dmg/Solin.dmg --github-env SOLIN_OLD_MACOS_DMG
 
-      - name: Extract macOS release apps
-        if: ${{ (inputs.release || inputs.run_release_smoke_tests) }}
+      - name: Verify the volume icon and extract macOS release apps
         shell: bash
         run: |
           set -euo pipefail
@@ -593,6 +253,9 @@ jobs:
             mount_points+=("$mount_point")
 
             hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount_point" -quiet
+            if [[ "$dmg" == "$SOLIN_NEW_MACOS_DMG" ]]; then
+              cmp "${BUILD_DIR}/icon.icns" "$mount_point/.VolumeIcon.icns"
+            fi
             app_source="$(find "$mount_point" -maxdepth 2 -name "${APP_NAME}.app" -type d -print -quit)"
             if [ -z "$app_source" ]; then
               echo "::error::${APP_NAME}.app was not found in $dmg"
@@ -614,21 +277,11 @@ jobs:
           fi
           extract_app "$SOLIN_NEW_MACOS_DMG" "${BUILD_DIR}/new-dmg-app" "SOLIN_NEW_MACOS_APP"
 
-      - name: Run macOS app replacement smoke
-        if: ${{ steps.predecessor.outputs.has_predecessor == 'true' }}
+      - name: Qualify Cocoa, graphics, camera loader and packaged startup
         shell: bash
-        env:
-          SOLIN_E2E_STARTUP_SECONDS: "8"
         run: |
-          python -m pytest tests/e2e/test_macos_app_upgrade_smoke.py -q
-
-      - name: Run packaged startup smoke
-        shell: bash
-        env:
-          SOLIN_E2E_STARTUP_SECONDS: "8"
-        run: |
-          export SOLIN_PACKAGED_EXE="${SOLIN_NEW_MACOS_APP:-${PWD}/${BUILD_DIR}/${APP_NAME}.app}/Contents/MacOS/main"
-          python -m pytest tests/e2e/test_packaged_app_smoke.py -q
+          export SOLIN_PACKAGED_EXE="${SOLIN_NEW_MACOS_APP}/Contents/MacOS/main"
+          python -m pytest tests/e2e/test_macos_app_upgrade_smoke.py -q -rA
 
       - name: Upload macOS DMG
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -3,9 +3,8 @@
 from dataclasses import dataclass
 from typing import Final
 
-from ..profiles.models import validate_remote_profile_code
 from .security import RemoteScope
-
+from .settings import validate_remote_profile_code
 
 REMOTE_CONTROL_PREFIX: Final = "/remote"
 TRUST_CERTIFICATE_ROUTE: Final = f"{REMOTE_CONTROL_PREFIX}/trust-certificate.cer"

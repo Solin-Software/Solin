@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="tile" x1="0" y1=".3" x2="1" y2=".72">
+      <stop stop-color="#0a0e16"/>
+      <stop offset="1" stop-color="#141c28"/>
+    </linearGradient>
+    <linearGradient id="first" gradientUnits="userSpaceOnUse" x1="256" y1="112.6" x2="412.2" y2="268.8">
+      <stop stop-color="#357aff"/>
+      <stop offset="1" stop-color="#239eff"/>
+    </linearGradient>
+    <linearGradient id="second" gradientUnits="userSpaceOnUse" x1="412.2" y1="268.8" x2="256" y2="425">
+      <stop stop-color="#239eff"/>
+      <stop offset="1" stop-color="#10c1ff"/>
+    </linearGradient>
+    <linearGradient id="third" gradientUnits="userSpaceOnUse" x1="256" y1="425" x2="101.3" y2="290.6">
+      <stop stop-color="#10c1ff"/>
+      <stop offset="1" stop-color="#00e0ff"/>
+    </linearGradient>
+    <linearGradient id="crown" x2="0" y2="1">
+      <stop stop-color="#52a4ff"/>
+      <stop offset="1" stop-color="#3989f4"/>
+    </linearGradient>
+    <filter id="glow" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <path id="quarter" d="M256 137.8v14.6 M387.1 268.8h-14.6 M256 399.8v-14.6 M124.9 268.8h14.6"/>
+    <g id="face" stroke-linecap="round">
+      <g stroke-width="29.2">
+        <path d="M256 112.6A156.2 156.2 0 0 1 412.2 268.8" stroke="url(#first)"/>
+        <path d="M412.2 268.8A156.2 156.2 0 0 1 256 425" stroke="url(#second)"/>
+        <path d="M256 425A156.2 156.2 0 0 1 101.3 290.6" stroke="url(#third)"/>
+      </g>
+      <path d="M256 268.8v-68.6" stroke="#e2f2ff" stroke-width="16.4"/>
+      <path d="M256 268.8 160 282.3" stroke="#00e0ff" stroke-width="18.5"/>
+      <circle cx="256" cy="268.8" r="20.5" fill="#ebf6ff"/>
+      <circle cx="256" cy="268.8" r="9.2" fill="#1480ff"/>
+    </g>
+  </defs>
+  <rect x="2" y="2" width="508" height="508" rx="111" fill="url(#tile)" stroke="#172338" stroke-width="3"/>
+  <rect x="246.8" y="79" width="18.4" height="32" fill="#3473d9"/>
+  <rect x="222.2" y="62.5" width="67.6" height="20.5" rx="10.25" fill="url(#crown)"/>
+  <g fill="none">
+    <circle cx="256" cy="268.8" r="148.5" stroke="#1e314b" stroke-width="15.4"/>
+    <use href="#quarter" stroke="#76a4cf" stroke-width="6.5"/>
+    <g stroke="#416080" stroke-width="3" transform="translate(256 268.8)">
+      <path id="minor" d="M0-130v8 M130 0h-8 M0 130v-8 M-130 0h8" transform="rotate(30)"/>
+      <use href="#minor" transform="rotate(30)"/>
+    </g>
+    <use href="#face" opacity=".36" filter="url(#glow)"/>
+    <use href="#face"/>
+  </g>
+</svg>

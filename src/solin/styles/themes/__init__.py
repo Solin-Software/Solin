@@ -1,1 +1,0 @@
-"""Theme definitions for Solin."""

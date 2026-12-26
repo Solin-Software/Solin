@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from _thread import RLock as ReentrantLock
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
-import uuid
 
 from ..command_gate import CommandDecision, CommandDisposition, CommandIdempotencyGate
 from .contracts import (
@@ -21,7 +21,6 @@ from .contracts import (
     RemoteCommand,
     SessionProjectionCommand,
 )
-
 
 __all__ = [
     "CommandDecision",

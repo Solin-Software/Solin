@@ -1,0 +1,1 @@
+"""External OBS Studio integration."""

@@ -43,7 +43,7 @@ class TurnServer:
         hosts: list[str] = []
         for url in self.urls:
             if url.startswith("turn:"):
-                host = url[len("turn:"):].split("?", 1)[0]
+                host = url[len("turn:") :].split("?", 1)[0]
                 stun = f"stun:{host}"
                 if stun not in hosts:
                     hosts.append(stun)
@@ -86,7 +86,11 @@ class GaleneLayout:
         stun = turn.stun_urls()
         if stun:
             servers.append({"urls": list(stun)})
-        server: dict[str, object] = {"urls": list(turn.urls), "username": turn.username, "credential": turn.secret}
+        server: dict[str, object] = {
+            "urls": list(turn.urls),
+            "username": turn.username,
+            "credential": turn.secret,
+        }
         if turn.credential_type:
             server["credentialType"] = turn.credential_type
         servers.append(server)

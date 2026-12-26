@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 800 400">
+  <defs>
+    <linearGradient id="room" x1=".36" y1="0" x2=".44" y2="1">
+      <stop stop-color="#1b292f"/><stop offset=".37" stop-color="#2c4049"/>
+      <stop offset=".56" stop-color="#627986"/><stop offset=".72" stop-color="#263941"/>
+    </linearGradient>
+    <linearGradient id="surface" x2=".94" y2=".28">
+      <stop stop-color="#b0b1b0"/><stop offset=".55" stop-color="#82898b"/><stop offset="1" stop-color="#485b64"/>
+    </linearGradient>
+    <linearGradient id="paper">
+      <stop stop-color="#f8f8f7"/><stop offset=".18" stop-color="#dedfe1"/>
+      <stop offset=".25" stop-color="#8e959b"/><stop offset=".29" stop-color="#f7f8f9"/>
+      <stop offset=".52" stop-color="#ecebed"/><stop offset=".78" stop-color="#aeb5bd"/><stop offset="1" stop-color="#f2f3f3"/>
+    </linearGradient>
+    <linearGradient id="pages" x1=".48" y1="0" x2=".45" y2="1">
+      <stop stop-color="#41484e"/><stop offset=".3" stop-color="#787d83"/>
+      <stop offset=".62" stop-color="#979a9d"/><stop offset="1" stop-color="#494c53"/>
+    </linearGradient>
+    <linearGradient id="ribbon">
+      <stop stop-color="#d9c7bc"/><stop offset=".11" stop-color="#fff5e8"/>
+      <stop offset=".54" stop-color="#f2e2d4"/><stop offset="1" stop-color="#908c88"/>
+    </linearGradient>
+    <radialGradient id="shade" cx=".5" cy=".46" r=".50">
+      <stop stop-color="#111e29" stop-opacity=".79"/><stop offset=".37" stop-color="#111e29" stop-opacity=".67"/>
+      <stop offset=".8" stop-color="#18242f" stop-opacity=".09"/><stop offset="1" stop-color="#18242f" stop-opacity=".02"/>
+    </radialGradient>
+    <filter id="soften"><feGaussianBlur stdDeviation="4"/></filter>
+  </defs>
+  <path fill="url(#room)" d="M14 0H786Q800 0 800 14V400H0V14Q0 0 14 0Z"/>
+  <g filter="url(#soften)">
+    <path fill="url(#surface)" d="M-20 336L820 340V420H-20Z"/>
+    <ellipse cx="271" cy="333" rx="473" ry="9" fill="#12191e"/>
+    <path fill="#0d131a" d="M-20 242H560L742 329Q490 317 290 337L-20 335Z"/>
+
+    <!-- Rounded spine and the curved edges of the page block. -->
+    <path fill="#51565e" stroke="#a7acaf" stroke-width="4" d="M-20 255L728 318Q757 332 728 331C510 310 296 267 259 333Q255 338 240 333Q184 300 139 332Q127 340 115 327Q95 301-20 300Z"/>
+    <path fill="url(#pages)" d="M-20 197Q158 144 187 293Q201 174 339 180L624 224L735 326C496 298 295 262 252 328Q192 295 127 328Q107 291-20 294Z"/>
+    <g fill="none" stroke="#272b31" stroke-width="2" opacity=".34">
+      <path d="M-20 222Q134 187 177 302M-20 251Q118 219 163 311M-20 274Q105 250 143 317"/>
+      <path d="M202 306C246 159 448 235 632 251M218 315C258 209 443 252 669 282M234 318C290 245 460 270 691 304"/>
+    </g>
+    <path fill="url(#paper)" d="M-20 135Q117 93 176 174C214 84 374 132 534 151Q564 155 585 178L735 326Q667 241 617 230C416 206 213 126 187 293Q161 167-20 209Z"/>
+    <path fill="none" stroke="#fafbff" stroke-width="6" d="M-20 208Q162 166 187 293C214 126 415 206 617 230Q667 241 735 326"/>
+    <path fill="#24272e" opacity=".6" d="M230 265Q302 341 507 344L493 350Q321 352 220 283Z"/>
+    <path fill="url(#ribbon)" d="M230 256C282 301 366 339 494 339L505 345Q322 355 221 278Z"/>
+  </g>
+  <path fill="url(#shade)" d="M14 0H786Q800 0 800 14V400H0V14Q0 0 14 0Z"/>
+</svg>

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import argparse
 import ast
-from collections.abc import Mapping
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
+from pathlib import Path
 from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,8 +34,10 @@ class GitHubError(RuntimeError):
 
 
 def authorize(environment: Mapping[str, str]) -> None:
-    if (environment.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
-            or environment.get("GITHUB_REF") != "refs/heads/main"):
+    if (
+        environment.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        or environment.get("GITHUB_REF") != "refs/heads/main"
+    ):
         raise ValueError("Generate beta must be dispatched from main")
     actors = re.split(r"[\s,]+", environment.get("BETA_RELEASE_ACTORS", "").strip())
     if not actors or any(LOGIN.fullmatch(actor) is None for actor in actors):
@@ -59,7 +61,9 @@ def version_at(revision: str) -> release.ReleaseVersion:
     """Read remote version data without executing recovered branch code."""
     tree = ast.parse(git("show", f"{revision}:{VERSION_PATH}"))
     assignments = [
-        node.value for node in tree.body if isinstance(node, ast.Assign)
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
         and any(isinstance(target, ast.Name) and target.id == "VERSION" for target in node.targets)
     ]
     if len(assignments) != 1:
@@ -98,7 +102,8 @@ def validate_preparation(base: str, head: str) -> release.ReleaseVersion:
 class BetaPreparation:
     def __init__(self, run_id: str, bot: str):
         if not re.fullmatch(r"[1-9][0-9]*", run_id) or not re.fullmatch(
-            r"[A-Za-z0-9-]+\[bot\]", bot,
+            r"[A-Za-z0-9-]+\[bot\]",
+            bot,
         ):
             raise ValueError("Invalid workflow run or App identity")
         self.branch = PREFIX + run_id
@@ -107,17 +112,24 @@ class BetaPreparation:
         self.endpoint = f"repos/{self.repository}"
         self.marker = f"<!-- solin-beta-run:{run_id} -->"
 
-    def api(self, path: str, *, method: str = "GET", payload: dict | None = None):
+    def api(self, path: str, *, method: str = "GET", payload: dict | None = None) -> object:
         try:
             return release.gh_api(f"{self.endpoint}/{path}", method=method, payload=payload)
         except subprocess.CalledProcessError as error:
             raise GitHubError(method, path, error) from error
 
+    def api_object(self, path: str, *, method: str = "GET", payload: dict | None = None) -> dict:
+        result = self.api(path, method=method, payload=payload)
+        if not isinstance(result, dict):
+            raise ValueError(f"Expected a GitHub object for {method} {path}")
+        return result
+
     def pulls(self, branch: str) -> list[dict]:
-        query = urlencode({"state": "all", "head": f"{self.repository.split('/')[0]}:{branch}",
-                           "per_page": 100})
+        query = urlencode(
+            {"state": "all", "head": f"{self.repository.split('/')[0]}:{branch}", "per_page": 100}
+        )
         pulls = self.api(f"pulls?{query}")
-        if not isinstance(pulls, list) or len(pulls) > 1:
+        if not isinstance(pulls, list) or len(pulls) > 1 or any(not isinstance(p, dict) for p in pulls):
             raise ValueError("Expected at most one PR for the preparation branch")
         return pulls
 
@@ -126,11 +138,15 @@ class BetaPreparation:
         return git("rev-parse", "origin/main")
 
     def validate_pull(self, pull: dict) -> None:
-        if (pull["head"]["ref"] != self.branch
-                or pull["head"]["repo"]["full_name"] != self.repository
-                or pull["base"]["repo"]["full_name"] != self.repository
-                or pull["base"]["ref"] != "main" or pull["user"]["login"] != self.bot
-                or self.marker not in (pull.get("body") or "") or pull["draft"]):
+        if (
+            pull["head"]["ref"] != self.branch
+            or pull["head"]["repo"]["full_name"] != self.repository
+            or pull["base"]["repo"]["full_name"] != self.repository
+            or pull["base"]["ref"] != "main"
+            or pull["user"]["login"] != self.bot
+            or self.marker not in (pull.get("body") or "")
+            or pull["draft"]
+        ):
             raise ValueError("PR does not belong to this automated beta preparation")
 
     def needs_preparation(self, main: str) -> bool:
@@ -149,9 +165,9 @@ class BetaPreparation:
         if current.is_beta and f"refs/tags/{current.tag}" not in refs:
             raise ValueError("The current beta is not tagged; finish its existing release preparation")
         return not any(
-            target == main and release.ReleaseVersion.from_tag(
-                ref.removeprefix("refs/tags/").removesuffix("^{}")
-            ) is not None
+            target == main
+            and release.ReleaseVersion.from_tag(ref.removeprefix("refs/tags/").removesuffix("^{}"))
+            is not None
             for ref, target in refs.items()
         )
 
@@ -182,41 +198,71 @@ class BetaPreparation:
             validate_preparation(main, head)
             git("push", "origin", f"HEAD:refs/heads/{self.branch}")
         version = version_at(head)
-        pull = self.api("pulls", method="POST", payload={
-            "title": f"chore(release): prepare {version.tag}", "head": self.branch, "base": "main",
-            "body": (
-                f"Prepare `{version.tag}` with automatic PR and issue notes.\n\n"
-                "The Generate beta workflow waits for required checks, squash-merges this PR, "
-                "and tags its exact merge commit. The existing Release workflow validates, "
-                "builds, and publishes all platforms.\n\n" + self.marker
-            ),
-        })
+        pull = self.api_object(
+            "pulls",
+            method="POST",
+            payload={
+                "title": f"chore(release): prepare {version.tag}",
+                "head": self.branch,
+                "base": "main",
+                "body": (
+                    f"Prepare `{version.tag}` with automatic PR and issue notes.\n\n"
+                    "The Generate beta workflow waits for required checks, squash-merges this PR, "
+                    "and tags its exact merge commit. The existing Release workflow validates, "
+                    "builds, and publishes all platforms.\n\n" + self.marker
+                ),
+            },
+        )
         self.validate_pull(pull)
         return pull
 
     def required_checks(self, number: int) -> bool:
         result = subprocess.run(
-            ["gh", "pr", "checks", str(number), "--repo", self.repository,
-             "--required", "--json", "name,bucket,workflow,event"],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=False,
+            [
+                "gh",
+                "pr",
+                "checks",
+                str(number),
+                "--repo",
+                self.repository,
+                "--required",
+                "--json",
+                "name,bucket,workflow,event",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
         )
-        if (result.returncode == 1 and not result.stdout.strip()
-                and re.match(r"no (?:required )?checks reported\b", result.stderr.strip(), re.I)):
+        if (
+            result.returncode == 1
+            and not result.stdout.strip()
+            and re.match(r"no (?:required )?checks reported\b", result.stderr.strip(), re.I)
+        ):
             return False  # GitHub may not have registered the new revision's checks yet.
         if result.returncode not in (0, 1, 8) or not result.stdout.strip():
             raise RuntimeError(result.stderr.strip() or "Could not read required PR checks")
         checks = json.loads(result.stdout)
-        quality = [item for item in checks if item["name"] == "Quality Gate"
-                   and item["workflow"] == "Quality" and item["event"] == "pull_request"]
+        quality = [
+            item
+            for item in checks
+            if item["name"] == "Quality Gate"
+            and item["workflow"] == "Quality"
+            and item["event"] == "pull_request"
+        ]
         if any(item["bucket"] in {"fail", "cancel"} for item in checks):
             raise ValueError("Required PR checks failed; inspect the PR and rerun after resolving them")
-        return (len(quality) == 1 and quality[0]["bucket"] == "pass"
-                and all(item["bucket"] in {"pass", "skipping"} for item in checks))
+        return (
+            len(quality) == 1
+            and quality[0]["bucket"] == "pass"
+            and all(item["bucket"] in {"pass", "skipping"} for item in checks)
+        )
 
     def merge(self, number: int, *, timeout: float = 1800) -> dict:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            pull = self.api(f"pulls/{number}")
+            pull = self.api_object(f"pulls/{number}")
             self.validate_pull(pull)
             if pull["merged"]:
                 return pull
@@ -234,19 +280,28 @@ class BetaPreparation:
             if version_at(main) != version_at(base):
                 raise ValueError("main has another release version; close this stale beta PR")
             if main != base:
-                self.api(f"pulls/{number}/update-branch", method="PUT",
-                         payload={"expected_head_sha": head})
+                self.api(
+                    f"pulls/{number}/update-branch",
+                    method="PUT",
+                    payload={"expected_head_sha": head},
+                )
             elif self.required_checks(number) and pull["mergeable_state"] == "clean":
                 # The expected head and strict branch rules reject concurrent changes.
                 try:
-                    result = self.api(f"pulls/{number}/merge", method="PUT", payload={
-                        "sha": head, "merge_method": "squash", "commit_title": pull["title"],
-                        "commit_message": f"Automated beta preparation (#{number}).",
-                    })
+                    result = self.api_object(
+                        f"pulls/{number}/merge",
+                        method="PUT",
+                        payload={
+                            "sha": head,
+                            "merge_method": "squash",
+                            "commit_title": pull["title"],
+                            "commit_message": f"Automated beta preparation (#{number}).",
+                        },
+                    )
                 except GitHubError as error:
                     if error.status not in {405, 409}:
                         raise
-                    latest = self.api(f"pulls/{number}")
+                    latest = self.api_object(f"pulls/{number}")
                     if latest["merged"] or self.refresh_main() != main:
                         continue  # Revalidate and update after a concurrent merge/base advance.
                     raise
@@ -272,8 +327,13 @@ class BetaPreparation:
         version = validate_preparation(parents[1], sha)
         if pull["title"] != f"chore(release): prepare {version.tag}":
             raise ValueError("PR title no longer matches the prepared beta")
-        remote = git("ls-remote", "--tags", "origin", f"refs/tags/{version.tag}",
-                     f"refs/tags/{version.tag}^{{}}")
+        remote = git(
+            "ls-remote",
+            "--tags",
+            "origin",
+            f"refs/tags/{version.tag}",
+            f"refs/tags/{version.tag}^{{}}",
+        )
         if remote:
             refs = dict(line.split()[::-1] for line in remote.splitlines())
             target = refs.get(f"refs/tags/{version.tag}^{{}}", refs.get(f"refs/tags/{version.tag}"))
@@ -295,8 +355,11 @@ class BetaPreparation:
             pull = self.merge(pull["number"])
             version, sha, created = self.tag(pull)
             url = f"https://github.com/{self.repository}/pull/{pull['number']}"
-            status = ("Tag pushed; follow the Release workflow for build and publication results."
-                      if created else "Tag already exists. If publication failed, rerun the Release workflow.")
+            status = (
+                "Tag pushed; follow the Release workflow for build and publication results."
+                if created
+                else "Tag already exists. If publication failed, rerun the Release workflow."
+            )
             summary = f"### {version.tag}\n\nPreparation: {url}\n\nCommit: `{sha}`\n\n{status}\n"
         print(summary)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -314,6 +377,8 @@ def main() -> None:
             raise ValueError("Beta automation is restricted to the release repository")
         automation = BetaPreparation(os.environ["GITHUB_RUN_ID"], os.environ["BETA_RELEASE_BOT"])
         identity = release.gh_api(f"users/{automation.bot}")
+        if not isinstance(identity, dict) or type(identity.get("id")) is not int:
+            raise ValueError("Invalid GitHub App identity")
         git("config", "user.name", automation.bot)
         git("config", "user.email", f"{identity['id']}+{automation.bot}@users.noreply.github.com")
         command("gh", "auth", "setup-git")

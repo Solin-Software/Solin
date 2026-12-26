@@ -28,7 +28,7 @@
     "color": "0366d6",
     "description": "Changes to dependency manifests and locks",
     "title_types": ["deps"],
-    "files": ["requirements*.txt", "pyproject.toml"],
+    "files": ["pyproject.toml", "uv.lock"],
     "release_heading": "Dependencies"
   },
   {
@@ -36,7 +36,7 @@
     "color": "fbca04",
     "description": "Changes to translation catalogs and locale metadata",
     "title_types": ["i18n", "l10n"],
-    "files": ["src/solin/resources/translations/*.ts", "src/solin/resources/translations/locales/*.json"],
+    "files": ["src/solin/ui/i18n/*.ts"],
     "release_heading": "Translations"
   },
   {

@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import hashlib
-from html import escape
 import json
-from pathlib import Path
 import re
+from html import escape
+from pathlib import Path
 from typing import Final, Protocol
-
 
 REMOTE_SHELL_ASSET_ROUTE: Final = "_assets"
 REMOTE_MANIFEST_NAME: Final = "manifest.webmanifest"
@@ -51,13 +50,10 @@ class _HashWriter(Protocol):
     def update(self, data: bytes, /) -> None: ...
 
 
-def _icon_symbol(key: str, svg: str) -> str:
-    match = re.fullmatch(r'<svg(?P<attrs>[^>]*)>(?P<body>.*)</svg>', svg, flags=re.DOTALL)
-    namespace = ' xmlns="http://www.w3.org/2000/svg"'
-    if match is None or match.group("attrs").count(namespace) != 1:
-        raise ValueError(f"Invalid canonical SVG: {key}")
-    attrs = match.group("attrs").replace(namespace, "")
-    return f'<symbol id="icon-{key}"{attrs}>{match.group("body")}</symbol>'
+def _symbols(scope: str) -> bytes:
+    from .paths import WEB_ROOT
+
+    return (WEB_ROOT / f"{scope}-symbols.html").read_bytes()
 
 
 class RemoteControlWebAssets:
@@ -81,12 +77,11 @@ class RemoteControlWebAssets:
         installation_id: str,
         url_prefix: str,
         shared_root: Path | None = None,
+        internet: bool = False,
     ) -> None:
         resolved_root = Path(root).resolve()
         if not resolved_root.is_dir():
-            raise FileNotFoundError(
-                f"Remote-control asset directory does not exist: {resolved_root}"
-            )
+            raise FileNotFoundError(f"Remote-control asset directory does not exist: {resolved_root}")
 
         resolved_shared_root: Path | None = None
         if shared_root is not None:
@@ -111,14 +106,31 @@ class RemoteControlWebAssets:
         worker_root = resolved_shared_root or resolved_root
         worker_template = self._read_required(worker_root / _SERVICE_WORKER_NAME)
 
+        manifest = json.loads(self._read_required(resolved_root / REMOTE_MANIFEST_NAME))
+        icons = manifest.get("icons", [])
+        if internet:
+            index_template = re.sub(
+                rb"<!-- local-setup -->.*?<!-- /local-setup -->", b"", index_template, flags=re.DOTALL
+            )
+            # Only installation links change. In-app images keep the original artwork.
+            index_template = index_template.replace(b'href="./icons/', b'href="./icons/internet-')
+            for icon in icons:
+                icon["src"] = icon["src"].replace("./icons/", "./icons/internet-", 1)
+
+        try:
+            index = index_template.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise ValueError("Remote-control index must be valid UTF-8") from error
+
+        referenced = {icon["src"].removeprefix("./") for icon in icons}
+        referenced.update(m["path"] for m in _INDEX_ASSET_REFERENCE.finditer(index) if m["rel"] == "./")
         asset_owners: dict[str, tuple[Path, str]] = {}
-        app_relative_paths = self._discover_shell_assets(resolved_root)
-        if resolved_shared_root is None:
-            for relative in app_relative_paths:
-                asset_owners[relative] = (resolved_root, relative)
-        else:
-            for relative in app_relative_paths:
-                asset_owners[f"app/{relative}"] = (resolved_root, relative)
+        app_prefix = "app/" if resolved_shared_root is not None else ""
+        for relative in self._discover_shell_assets(resolved_root):
+            if relative.startswith("icons/") and relative not in referenced:
+                continue
+            asset_owners[app_prefix + relative] = (resolved_root, relative)
+        if resolved_shared_root is not None:
             for relative in self._discover_shell_assets(resolved_shared_root):
                 asset_owners[f"shared/{relative}"] = (resolved_shared_root, relative)
 
@@ -138,14 +150,16 @@ class RemoteControlWebAssets:
         self._asset_owners = asset_owners
         self._revision = revision
         self._versioned_route_prefix = route_prefix
-        self._index_html = self._render_index(index_template, url_prefix_with_revision)
+        self._index_html = self._render_index(index, url_prefix_with_revision)
         scope = f"{normalized_url_prefix}/"
-        manifest = json.loads(self._read_required(resolved_root / REMOTE_MANIFEST_NAME))
+        for icon in icons:
+            logical = app_prefix + icon["src"].removeprefix("./")
+            if logical not in asset_owners:
+                raise ValueError(f"Remote-control manifest references an unknown icon: {logical}")
+            icon["src"] = f"{url_prefix_with_revision}/{logical}"
         manifest.update(id=scope, scope=scope, start_url=scope)
         self._manifest = manifest
-        self._service_worker = self._render_service_worker(
-            worker_template, revision, logical_paths
-        )
+        self._service_worker = self._render_service_worker(worker_template, revision, logical_paths)
 
     @property
     def revision(self) -> str:
@@ -213,24 +227,13 @@ class RemoteControlWebAssets:
         if template.count(_TIMER_SPRITE_PLACEHOLDER) != 1:
             raise ValueError("Timer sprite placeholder must occur exactly once")
 
-        from solin.core.timer.models import CUSTOM_SECTION_COLOR_PRESETS, CUSTOM_SECTION_ICON_CATALOG
-        from solin.styles.icons import ICON_BAN, ICON_CLOSE, ICON_EDIT, ICON_EXPORT, ICON_SLIDERS
-        from solin.styles.timer_section_icons import TIMER_SECTION_ICONS
+        from solin.features.timer.models import CUSTOM_SECTION_COLOR_PRESETS, CUSTOM_SECTION_ICON_CATALOG
 
         icons = escape(json.dumps([icon.value for icon in CUSTOM_SECTION_ICON_CATALOG]), quote=True)
         colors = escape(json.dumps(CUSTOM_SECTION_COLOR_PRESETS), quote=True)
 
-        symbols = [f'<g id="timer-section-catalog" data-icons="{icons}" data-colors="{colors}"></g>']
-        glyphs = {
-            **{f"sec-{key if key != 'section_group' else 'default'}": svg for key, svg in TIMER_SECTION_ICONS.items()},
-            "edit": ICON_EDIT,
-            "ban": ICON_BAN,
-            "close": ICON_CLOSE,
-            "export": ICON_EXPORT,
-            "sliders": ICON_SLIDERS,
-        }
-        symbols.extend(_icon_symbol(key, svg) for key, svg in glyphs.items())
-        return template.replace(_TIMER_SPRITE_PLACEHOLDER, "\n        ".join(symbols).encode())
+        catalog = f'<g id="timer-section-catalog" data-icons="{icons}" data-colors="{colors}"></g>'
+        return template.replace(_TIMER_SPRITE_PLACEHOLDER, catalog.encode() + _symbols("timer"))
 
     @staticmethod
     def _render_media_template(template: bytes) -> bytes:
@@ -239,12 +242,10 @@ class RemoteControlWebAssets:
         if template.count(_MEDIA_SPRITE_PLACEHOLDER) != 1:
             raise ValueError("Media sprite placeholder must occur exactly once")
 
-        from solin.core.scenes.engine import MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE
-        from solin.core.scenes.model import MAX_SCENES
-        from solin.styles.icons import ICON_CLAPPERBOARD
+        from .media.scene_previews import MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE, MAX_SCENES
 
+        template = template.replace(_MEDIA_SPRITE_PLACEHOLDER, _symbols("media"))
         for placeholder, value in (
-            (_MEDIA_SPRITE_PLACEHOLDER, _icon_symbol("nav-scenes", ICON_CLAPPERBOARD)),
             (b"__SCENE_PREVIEW_BATCH_SIZE__", str(MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE)),
             (b"__SCENE_PREVIEW_SCENE_LIMIT__", str(MAX_SCENES)),
         ):
@@ -256,9 +257,7 @@ class RemoteControlWebAssets:
         try:
             return path.read_bytes()
         except OSError as error:
-            raise FileNotFoundError(
-                f"Required remote-control asset is unavailable: {path}"
-            ) from error
+            raise FileNotFoundError(f"Required remote-control asset is unavailable: {path}") from error
 
     @staticmethod
     def _discover_shell_assets(root: Path) -> tuple[str, ...]:
@@ -300,12 +299,7 @@ class RemoteControlWebAssets:
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
 
-    def _render_index(self, template: bytes, versioned_url_prefix: str) -> bytes:
-        try:
-            source = template.decode("utf-8")
-        except UnicodeDecodeError as error:
-            raise ValueError("Remote-control index must be valid UTF-8") from error
-
+    def _render_index(self, source: str, versioned_url_prefix: str) -> bytes:
         has_shared = self._shared_root is not None
 
         def replace_reference(match: re.Match[str]) -> str:
@@ -323,9 +317,7 @@ class RemoteControlWebAssets:
                 logical = f"app/{relative}" if has_shared else relative
             if logical not in self._asset_owners:
                 raise ValueError(f"Remote-control index references an unknown asset: {relative}")
-            return (
-                f"{match.group('prefix')}{versioned_url_prefix}/{logical}{match.group('suffix')}"
-            )
+            return f"{match.group('prefix')}{versioned_url_prefix}/{logical}{match.group('suffix')}"
 
         return _INDEX_ASSET_REFERENCE.sub(replace_reference, source).encode("utf-8")
 

@@ -13,7 +13,7 @@ endforeach()
 set(playback "${SOLIN_OBS_ROOT}/shared/media-playback/media-playback")
 add_library(solin-media-runtime INTERFACE)
 add_library(solin-media-source MODULE
-    module.c rate_tempo.c
+    module.c rate_tempo.c read_ahead.c
     "${SOLIN_OBS_ROOT}/plugins/obs-ffmpeg/obs-ffmpeg-source.c"
     "${playback}/media-playback.c" "${playback}/media.c"
     "${playback}/decode.c" "${playback}/cache.c")
@@ -156,6 +156,18 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SOLIN_OBS_RUNTIME}")
 endif()
 
+add_executable(solin-media-read-ahead-tests tests/read_ahead_contract_tests.c rate_tempo.c read_ahead.c)
+target_link_libraries(solin-media-read-ahead-tests PRIVATE solin-media-runtime)
+set_target_properties(solin-media-read-ahead-tests PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES
+    BUILD_RPATH "${SOLIN_OBS_RUNTIME};${SOLIN_OBS_RUNTIME}/Frameworks")
+add_test(NAME media_read_ahead_contract COMMAND solin-media-read-ahead-tests video.mp4)
+set_tests_properties(media_read_ahead_contract PROPERTIES TIMEOUT 30
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/fixtures/media_extract")
+if(WIN32)
+    set_tests_properties(media_read_ahead_contract PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${SOLIN_OBS_RUNTIME}")
+endif()
+
 add_executable(solin-media-seek-tests tests/seek_contract_tests.c)
 target_include_directories(solin-media-seek-tests SYSTEM PRIVATE "${SOLIN_FFMPEG_ROOT}/include")
 target_include_directories(solin-media-seek-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
@@ -220,7 +232,7 @@ append_test_span("${source}" "static void media_buffering(" "static void ffmpeg_
 append_test_span("${source}" "static void ffmpeg_source_start(" "static void *ffmpeg_source_reconnect(" "${terminal_header}")
 append_test_span("${source}" "static void *ffmpeg_source_reconnect(" "#define RIST_PROTO" "${terminal_header}")
 append_test_span("${source}" "static void ffmpeg_source_cancel_decoder(" "static int64_t ffmpeg_source_get_duration(" "${terminal_header}")
-append_test_span("${playback}/media.c" "static int mp_media_next_packet(" "static inline bool mp_media_ready_to_start(" "${terminal_header}")
+append_test_span("${playback}/media.c" "bool mp_media_clock_running(" "static inline bool mp_media_ready_to_start(" "${terminal_header}")
 append_test_span("${playback}/media.c" "static void *mp_media_thread_start(" "static inline bool mp_media_init_internal(" "${terminal_header}")
 append_test_span("${playback}/media.c" "static bool mp_media_stop_requested(" "static int interrupt_callback(" "${terminal_header}")
 append_test_span("${playback}/media.c" "void mp_media_play(" "void mp_media_play_pause(" "${terminal_header}")

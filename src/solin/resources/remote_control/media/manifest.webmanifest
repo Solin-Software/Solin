@@ -1,7 +1,7 @@
 {
   "name": "Solin Media",
   "short_name": "Solin Media",
-  "description": "Control Solin projection securely over the local network.",
+  "description": "Control Solin projection remotely.",
   "lang": "en",
   "dir": "ltr",
   "display": "standalone",

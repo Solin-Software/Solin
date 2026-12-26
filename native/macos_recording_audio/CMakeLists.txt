@@ -1,6 +1,7 @@
 enable_language(OBJC)
 
 add_library(solin-recording-audio MODULE)
+install(TARGETS solin-recording-audio LIBRARY DESTINATION "${module_destination}")
 set_target_properties(solin-recording-audio PROPERTIES
     PREFIX "" SUFFIX ".dylib"
     OBJC_STANDARD 17 OBJC_STANDARD_REQUIRED YES OBJC_VISIBILITY_PRESET hidden
@@ -13,19 +14,17 @@ target_include_directories(solin-recording-audio SYSTEM PRIVATE
     "${SOLIN_FFMPEG_ROOT}/include")
 target_link_libraries(solin-recording-audio PRIVATE
     "${SOLIN_OBS_RUNTIME}/Frameworks/libobs.framework/Versions/A/libobs")
-foreach(framework AudioToolbox CoreAudio CoreGraphics CoreMedia Foundation IOKit ScreenCaptureKit)
+foreach(framework CoreAudio Foundation)
     find_library(${framework}_LIBRARY ${framework} REQUIRED)
     target_link_libraries(solin-recording-audio PRIVATE "${${framework}_LIBRARY}")
 endforeach()
 
 add_executable(solin-recording-audio-queue-tests)
-add_executable(solin-recording-audio-screen-recovery-tests)
-set_target_properties(solin-recording-audio-queue-tests solin-recording-audio-screen-recovery-tests
+set_target_properties(solin-recording-audio-queue-tests
     PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED YES)
 target_link_libraries(solin-recording-audio-queue-tests PRIVATE Threads::Threads)
 add_test(NAME recording_audio_packet_queue COMMAND solin-recording-audio-queue-tests)
-add_test(NAME recording_audio_screen_recovery COMMAND solin-recording-audio-screen-recovery-tests)
-set_tests_properties(recording_audio_packet_queue recording_audio_screen_recovery PROPERTIES TIMEOUT 10)
+set_tests_properties(recording_audio_packet_queue PROPERTIES TIMEOUT 10)
 
 # Packaging hashes the same declared files used by these targets.
 set(inputs_file "${CMAKE_CURRENT_SOURCE_DIR}/build-inputs.txt")

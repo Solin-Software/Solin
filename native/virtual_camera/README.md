@@ -1,47 +1,44 @@
-# Native virtual camera
+# Virtual camera
 
-This component provides the Windows DirectShow virtual-camera filter. Solin's
-libobs sidecar produces NV12 frames and publishes the ring location through a
-per-user named-pipe broker; the filter reads that ring and adapts frames to the
-consumer's negotiated format. This component does not decode media or compose
-scenes.
+The Windows DirectShow filter consumes the sidecar's NV12 program. Its
+[COM identity](include/solin/virtual_camera/windows_virtual_camera_contract.hpp),
+[v3 handshake](include/solin/virtual_camera/virtual_camera_broker_protocol.hpp)
+and [v2 shared ring](src/shared_video_frame_channel.cpp) are common to x64
+and x86. The broker name is scoped to the user and session. A filter opens
+the advertised file read-only and keeps the pipe open for the consumer lease.
+A stalled heartbeat or frame sequence switches output to standby. The
+[media profiles](windows/directshow_virtual_camera/media_profiles.hpp) support
+NV12 and YUY2 at 30 fps.
 
-The filter is built for both x64 and x86 consumers. Its COM identity, broker
-protocol, frame layout, and registration behavior are independent of the scene
-engine implementation. Dependencies are pinned by digest and linked statically;
-see [THIRD_PARTY.md](THIRD_PARTY.md).
-
-Build and test both Windows architectures with:
-
-```text
-python scripts/build_virtual_camera.py --configuration Release
+```mermaid
+flowchart LR
+    Producer[Sidecar] -->|NV12| Ring[Three shared slots]
+    Ring -->|Read only| Filter[DirectShow filter]
+    Producer <-->|Broker handshake and lease| Filter
+    Filter -->|Negotiated samples| Consumer[Capture application]
 ```
 
-Portable frame-layout and broker-protocol tests can also run on Linux or macOS:
+Run from the checkout root with the project interpreter and CMake. Windows
+requires MSVC with both x64 and x86 tools installed.
 
-```text
-cmake -S native/virtual_camera -B build/native/virtual-camera-tests -DCMAKE_BUILD_TYPE=Release
-cmake --build build/native/virtual-camera-tests --parallel
-ctest --test-dir build/native/virtual-camera-tests --output-on-failure
+```sh
+python -m tools.native virtual-camera
+python -m pytest tests/platform/test_directshow_filter.py tests/unit/test_virtual_camera_packaging.py
 ```
 
-On Windows the suite additionally exercises frame transport, the DirectShow
-consumer, backpressure, cadence, frame adaptation, and the frame-adapter
-benchmark. A separate test filter uses process-local broker endpoints without
-registering COM classes or connecting to an installed application's producer.
-
-Windows CI opts into production DLL qualification with `--qualify-production`.
-The harness uses `--production-broker`, also used by installer smoke tests, to
-reserve the current user's broker endpoint before loading the filter. It fails
-if another producer owns that endpoint and does not change COM registration.
-Close Solin and other production-filter tests before opting in locally. The
-ownership integration tests additionally require `SOLIN_TEST_PRODUCTION_CAMERA=1`.
-Quality runs the functional suite; platform builds also enforce the `performance`
-benchmark budget.
-
-Output readiness requires published frames, not just an enabled setting or a
-running broker. The sidecar observes publication progress and recreates stalled
-outputs with bounded backoff. The consumer independently checks both heartbeat
-and frame-sequence progress, shows standby for stale frames, and reconnects when
-the producer generation changes. Unchanged pixels remain valid as long as new
-frames are published.
+- Windows builds and tests both Release filters. The isolated DLL under
+  `build/native/foundation/virtual-camera-{x64,x86}/test/Release` uses a
+  process-specific broker. The harness and broker probe are under
+  `build/native/foundation/virtual-camera-{x64,x86}/Release`. The probe accepts an explicit local test pipe and
+  either a duration in milliseconds or `--first-frame`. No registration is needed.
+- The builder never reserves a production endpoint. Only the standalone
+  harness's explicit `--production-broker` mode for installer testing uses
+  that endpoint. It requires exclusive ownership before loading the filter.
+- Quality uses `--skip-benchmark` for functional tests. The default Windows
+  build also checks the adaptation budget. Linux and macOS only run portable
+  contract tests.
+- The default Windows payload is `build/native/foundation/virtual-camera`.
+  To stage directly for the [installer](../../packaging/windows/installer/setup.iss),
+  pass `--application-dir build/main.dist` after building the application.
+  Both DLLs, [notices](THIRD_PARTY.md) and the verified manifest are staged
+  together under `native/virtual-camera` in that directory.

@@ -1,23 +1,21 @@
 from __future__ import annotations
 
 import json
-import sys
-import time
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
-from PySide6.QtCore import QByteArray, QCoreApplication, QProcess, QSettings
+from PySide6.QtCore import QByteArray, QProcess
+from PySide6.QtGui import QGuiApplication
 
-from solin.core.foundation.settings_store import SettingsStore
-from solin.core.integrations.automation.settings import ZoomSettingsStore
-from solin.core.integrations.automation.zoom import service as zoom_service_module
-from solin.core.integrations.automation.zoom.protocol import (
+from solin.features.zoom import service as zoom_service_module
+from solin.features.zoom.protocol import (
     PLAYBACK_MICROPHONE,
     PROTOCOL_VERSION,
     RAISED_HANDS,
 )
-from solin.core.integrations.automation.zoom.service import ZoomService, _Request
-from solin.core.integrations.automation.zoom.state import (
+from solin.features.zoom.service import ZoomService, _Request
+from solin.features.zoom.state import (
     ParticipantAction,
     ParticipantStepResult,
     ParticipantStepStatus,
@@ -26,21 +24,20 @@ from solin.core.integrations.automation.zoom.state import (
     SequenceResult,
     StepFailure,
 )
+from tests.support.qt import dispose
+
+
+@pytest.fixture(scope="module", autouse=True)
+def application():
+    return QGuiApplication.instance() or QGuiApplication([])
 
 
 @pytest.fixture
-def zoom_settings(tmp_path, monkeypatch):
-    path = str(tmp_path / "prefs.ini")
-    monkeypatch.setattr(SettingsStore, "_settings", lambda _: QSettings(path, QSettings.Format.IniFormat))
-    return ZoomSettingsStore(SettingsStore.for_namespace("test", "prefs"))
-
-
-@pytest.fixture
-def service(zoom_settings):
-    service = ZoomService(zoom_settings)
+def service():
+    service = ZoomService()
     yield service
     service.stop(wait=True)
-    service.deleteLater()
+    dispose(service)
 
 
 def test_sequences_are_coalesced_and_wait_for_current_probe(service, monkeypatch):
@@ -151,42 +148,24 @@ def test_repeated_worker_failures_back_off_and_success_resets_delay(service):
     assert service._restart_delay_ms == 1000
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows worker discovery")
-def test_worker_startup_and_discovery_are_read_only(service):
-    connections = []
-    errors = []
-    service.connection_changed.connect(connections.append)
-    service.error.connect(errors.append)
-    service.start()
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and (not service._ready or service._pending is not None):
-        QCoreApplication.processEvents()
-        time.sleep(0.005)
-    assert service._ready, errors
-    assert service._pending is None
-    assert service._process is not None
-    # The persistent worker rejects commands outside the meeting automation API.
-    process = service._process
-    process.write(json.dumps({"id": 500, "command": "start_share"}).encode() + b"\n")
-    process.waitForFinished(2000)
-    assert process.exitCode() == 2
-
-
 @pytest.fixture
-def monitor(zoom_settings):
-    service = ZoomService(zoom_settings, raised_hands_enabled=True)
+def monitor():
+    service = ZoomService()
     # Drive the real supervisor using an in-memory process queue.
     messages = []
     service._active = service._ready = True
-    service._process = SimpleNamespace(
-        write=lambda payload: messages.append(json.loads(payload)) or len(payload),
-        state=lambda: QProcess.ProcessState.NotRunning,
-        deleteLater=lambda: None,
-        waitForFinished=lambda _: True,
+    service._process = cast(
+        QProcess,
+        SimpleNamespace(
+            write=lambda payload: messages.append(json.loads(payload)) or len(payload),
+            state=lambda: QProcess.ProcessState.NotRunning,
+            deleteLater=lambda: None,
+            waitForFinished=lambda _: True,
+        ),
     )
     yield service, messages
     service.stop(wait=True)
-    service.deleteLater()
+    dispose(service)
 
 
 def _reply(service, messages, **fields):
@@ -197,13 +176,11 @@ _PLAYBACK_OWNER = [123, 456]
 
 
 def test_playback_microphone_reconciles_latest_state_after_pending_commands(
-    monitor, monkeypatch, zoom_settings,
+    monitor,
 ):
-    monkeypatch.setattr(ZoomService, "is_available", property(lambda _: True))
     service, messages = monitor
     service.refresh()
-    service.set_playback_audio_expected(True)
-    service.set_mute_during_playback(True)
+    service.set_microphone_demand(True)
     assert [message["command"] for message in messages] == ["meeting"]
 
     _reply(service, messages, connected=True)
@@ -211,38 +188,35 @@ def test_playback_microphone_reconciles_latest_state_after_pending_commands(
     assert messages[-1]["muted"] is True
     assert not service.is_busy
 
-    service.set_playback_audio_expected(False)
-    service.set_playback_audio_expected(True)
-    service.set_playback_audio_expected(False)
+    service.set_microphone_demand(False)
+    service.set_microphone_demand(True)
+    service.set_microphone_demand(False)
     assert len(messages) == 2
     _reply(service, messages, owner=_PLAYBACK_OWNER)
     assert messages[-1]["muted"] is False
     _reply(service, messages, owner=None)
     assert len(messages) == 3
 
-    service.set_playback_audio_expected(True)
+    service.set_microphone_demand(True)
     assert messages[-1]["muted"] is True
     _reply(service, messages, owner=_PLAYBACK_OWNER)
-    assert zoom_settings.mute_during_playback()
-    service.set_mute_during_playback(False)
+    service.set_microphone_demand(False)
     assert messages[-1]["muted"] is False
     _reply(service, messages, owner=None)
-    assert not zoom_settings.mute_during_playback()
 
 
 def test_playback_microphone_retries_a_failed_restore_without_retrying_immediately(
-    monitor, monkeypatch,
+    monitor,
+    monkeypatch,
 ):
-    monkeypatch.setattr(ZoomService, "is_available", property(lambda _: True))
     clock = [0.0]
     monkeypatch.setattr(zoom_service_module, "monotonic", lambda: clock[0])
     service, messages = monitor
     service.refresh()
     _reply(service, messages, connected=True)
-    service.set_mute_during_playback(True)
-    service.set_playback_audio_expected(True)
+    service.set_microphone_demand(True)
     _reply(service, messages, owner=_PLAYBACK_OWNER)
-    service.set_playback_audio_expected(False)
+    service.set_microphone_demand(False)
     failed_restore = messages[-1]
     _reply(service, messages, error="microphone_not_changed")
     assert messages[-1] == failed_restore
@@ -262,14 +236,14 @@ def test_playback_microphone_retries_a_failed_restore_without_retrying_immediate
 
 @pytest.mark.parametrize("playing_after_restart", [False, True])
 def test_cancelling_another_action_preserves_playback_mute_until_restored(
-    monitor, monkeypatch, playing_after_restart,
+    monitor,
+    monkeypatch,
+    playing_after_restart,
 ):
-    monkeypatch.setattr(ZoomService, "is_available", property(lambda _: True))
     service, messages = monitor
     service.refresh()
     _reply(service, messages, connected=True)
-    service.set_mute_during_playback(True)
-    service.set_playback_audio_expected(True)
+    service.set_microphone_demand(True)
     _reply(service, messages, owner=_PLAYBACK_OWNER)
 
     worker = service._process
@@ -284,7 +258,7 @@ def test_cancelling_another_action_preserves_playback_mute_until_restored(
     assert results == [SequenceResult("pre_meeting", cancelled=True)]
 
     if not playing_after_restart:
-        service.set_playback_audio_expected(False)
+        service.set_microphone_demand(False)
     replacement = SimpleNamespace(
         write=worker.write,
         state=lambda: QProcess.ProcessState.NotRunning,
@@ -292,6 +266,8 @@ def test_cancelling_another_action_preserves_playback_mute_until_restored(
         waitForFinished=lambda _: True,
     )
     monkeypatch.setattr(service, "_launch", lambda: setattr(service, "_process", replacement))
+    worker.exitStatus = lambda: QProcess.ExitStatus.CrashExit
+    service._exited(worker)
     service.refresh()
     service._receive({"ready": PROTOCOL_VERSION})
     _reply(service, messages, connected=True)
@@ -300,30 +276,35 @@ def test_cancelling_another_action_preserves_playback_mute_until_restored(
         assert messages[-1]["muted"] is True
         assert messages[-1]["owner"] == _PLAYBACK_OWNER
         _reply(service, messages, owner=_PLAYBACK_OWNER)
-        service.set_playback_audio_expected(False)
+        service.set_microphone_demand(False)
     assert messages[-1]["command"] == PLAYBACK_MICROPHONE
     assert messages[-1]["muted"] is False
     assert messages[-1]["owner"] == _PLAYBACK_OWNER
     _reply(service, messages, owner=None)
 
-    service.set_playback_audio_expected(True)
+    service.set_microphone_demand(True)
     assert messages[-1]["owner"] is None
 
 
-@pytest.mark.parametrize(("exit_code", "exit_status", "should_restore"), [
-    (0, QProcess.ExitStatus.NormalExit, False),
-    (1, QProcess.ExitStatus.NormalExit, True),
-    (0, QProcess.ExitStatus.CrashExit, True),
-])
+@pytest.mark.parametrize(
+    ("exit_code", "exit_status", "should_restore"),
+    [
+        (0, QProcess.ExitStatus.NormalExit, False),
+        (1, QProcess.ExitStatus.NormalExit, True),
+        (0, QProcess.ExitStatus.CrashExit, True),
+    ],
+)
 def test_zoom_disable_waits_for_worker_and_only_discards_confirmed_restores(
-    monitor, monkeypatch, exit_code, exit_status, should_restore,
+    monitor,
+    monkeypatch,
+    exit_code,
+    exit_status,
+    should_restore,
 ):
-    monkeypatch.setattr(ZoomService, "is_available", property(lambda _: True))
     service, messages = monitor
     service.refresh()
     _reply(service, messages, connected=True)
-    service.set_mute_during_playback(True)
-    service.set_playback_audio_expected(True)
+    service.set_microphone_demand(True)
     _reply(service, messages, owner=_PLAYBACK_OWNER)
 
     replacement = service._process
@@ -343,7 +324,7 @@ def test_zoom_disable_waits_for_worker_and_only_discards_confirmed_restores(
 
     monkeypatch.setattr(service, "_launch", launch)
     service.stop()
-    service.set_playback_audio_expected(False)
+    service.set_microphone_demand(False)
     service.start()
     assert events == ["eof"]
     service._exited(worker)
@@ -370,39 +351,6 @@ def _ready():
         "chronological": True,
         "error": None,
     }
-
-
-def test_raised_hands_flag_defaults_to_off(service):
-    service._active = True
-    assert not service.set_raised_hands_monitoring(True)
-    assert service.raised_hands_snapshot.status is RaisedHandsStatus.INACTIVE
-
-
-def test_monitoring_preference_is_restored_on_service_start(monkeypatch, zoom_settings):
-    monkeypatch.setattr(ZoomService, "is_available", property(lambda _: True))
-    monkeypatch.setattr(ZoomService, "refresh", lambda self: None)
-    first = ZoomService(zoom_settings, raised_hands_enabled=True)
-    first.start()
-    try:
-        assert first.raised_hands_snapshot.status is RaisedHandsStatus.INACTIVE
-        assert first.set_raised_hands_monitoring(True)
-    finally:
-        first.stop()
-    assert first.raised_hands_snapshot.status is RaisedHandsStatus.INACTIVE
-
-    restored = ZoomService(zoom_settings, raised_hands_enabled=True)
-    restored.start()
-    try:
-        assert restored.raised_hands_snapshot.status is RaisedHandsStatus.NO_MEETING
-        assert restored.set_raised_hands_monitoring(False)
-    finally:
-        restored.stop()
-
-    restored.start()
-    try:
-        assert restored.raised_hands_snapshot.status is RaisedHandsStatus.INACTIVE
-    finally:
-        restored.stop()
 
 
 def test_raised_hands_opens_once_then_pauses_and_resumes_passively(monitor):
@@ -504,8 +452,37 @@ def test_worker_timeout_keeps_verified_participant_steps(monitor):
         RaisedHandsStatus.UNAVAILABLE, error="worker_timeout"
     )
     assert len(results) == 1
-    assert results[0].completed_steps == (
-        ParticipantStepResult("mute", ParticipantStepStatus.CHANGED),
-    )
+    assert results[0].completed_steps == (ParticipantStepResult("mute", ParticipantStepStatus.CHANGED),)
     assert results[0].failure == StepFailure("worker", "worker_timeout")
     assert [r["command"] for r in messages].count("mute_and_lower") == 1
+
+
+def test_loss_during_probe_cancels_queued_sequence(monitor):
+    service, messages = monitor
+    service._set_connected(True)
+    service.refresh()
+    results = []
+    service.operation_finished.connect(results.append)
+    assert service.request_pre_meeting()
+    _reply(service, messages, connected=False)
+    assert not service.is_busy
+    assert len(messages) == 1
+    assert results[0].failed_steps[0].code == "meeting_not_found"
+
+
+def test_shutdown_waits_for_terminated_worker_to_exit(service):
+    waits = []
+    worker = SimpleNamespace(
+        state=lambda: QProcess.ProcessState.Running,
+        kill=lambda: None,
+        waitForFinished=lambda ms: waits.append(ms) or True,
+        exitStatus=lambda: QProcess.ExitStatus.CrashExit,
+        deleteLater=lambda: None,
+    )
+    service._process = worker
+    service.stop()
+    assert not waits
+    service.stop(wait=True, timeout=1)
+    service._exited(worker)
+    assert 0 < waits[0] <= 1000
+    assert not service.running

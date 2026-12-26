@@ -1,2 +1,0 @@
-"""Remote Solin service clients."""
-

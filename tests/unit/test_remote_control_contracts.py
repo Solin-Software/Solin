@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
-from datetime import date
 import json
 import uuid
+from dataclasses import FrozenInstanceError
+from datetime import date
 
 import pytest
 
@@ -26,8 +26,8 @@ from solin.core.remote_control.media.contracts import (
     ProjectionQueueItem,
     ProjectionSnapshot,
     ProjectionSource,
-    RemoteMeetingType,
     RemoteMediaKind,
+    RemoteMeetingType,
     ResumeCommand,
     SeekCommand,
     SetVolumeCommand,

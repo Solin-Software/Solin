@@ -10,14 +10,12 @@
   ``GET  /<code>``               attendee app (name, password, count → lobby → program)
   ``GET  /<code>/s``             stage page (raised hands, read-only; approved device)
   ``GET  /<code>/m``             remote moderator page (approved device)
-  ``GET  /<code>/r``             remote-control page (approved device; :mod:`.remote_control`)
   ``GET  /<code>/assets/<file>`` the pages' scripts and styles
   ``GET  /<code>/api/info``      title, start time, whether the code is still valid
   ``POST /<code>/api/join``      ask to join (device id + secret + name + password + count)
   ``POST /<code>/api/token``     a fresh Galene join token for an admitted device
   ``GET  /<code>/api/events``    WebSocket: lobby/admit/hand/rename/removed/ended
-  ``GET  /<code>/api/staff``     WebSocket: stage, moderator and remote-control pages
-                                 (approval, views, commands, scene pictures)
+  ``GET  /<code>/api/staff``     WebSocket: stage and moderator pages (approval, views, commands)
   ``GET  /<code>/ws``            Galene's WebSocket, proxied (one origin for attendees)
   ============================== ==================================================
 
@@ -35,35 +33,34 @@ operator snapshot is delivered through ``on_snapshot`` on the loop thread.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import json
 import logging
+import re
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from html import escape
 from pathlib import Path
 from typing import Any
+from weakref import WeakSet
 
 import aiohttp
 from aiohttp import WSMsgType, web
 
-from ..foundation.resources import application_resource_path
+from solin.core.diagnostics import report
+from solin.core.languages import accepted_locale
+
 from .devices import DeviceRegistry, StaffRole, network_of
 from .galene_client import GaleneClient, GaleneUser
 from .links import normalize_code
-from .meeting_core import JoinStatus, MeetingCore, StaffStatus
-from .remote_control import (
-    MAX_COMMAND_BYTES,
-    MAX_THUMBNAILS_PER_REQUEST,
-    CommandLimiter,
-    PictureCache,
-    RemoteControlHost,
-    error_result,
-)
-from .tokens import OPERATOR, sign_token
+from .meeting_core import JoinStatus, MeetingCore, StaffConnection, StaffDecision, StaffStatus
+from .participant_video import SLOT_COUNT
+from .tokens import OPERATOR, decode_claims, sign_token, verify_token
 
 log = logging.getLogger(__name__)
 
@@ -72,14 +69,13 @@ _MAX_BODY = 4096
 # click without a visible delay (the console updates its rows in place).
 _SNAPSHOT_DEBOUNCE_S = 0.05
 _OPERATOR_RETRY_S = 2.0
+_PART_RECONNECT_GRACE_S = 30.0
 # Refreshes the snapshot now and then: people who dropped stop counting after a grace period.
 _TOTALS_REFRESH_S = 15.0
 # Wrong passwords: per client address, and for the whole meeting (addresses can rotate).
 _FAILURES_PER_CLIENT = 10
 _FAILURES_PER_MEETING = 200
 _FAILURE_WINDOW_S = 600.0
-# Coalesces the remote page's view while media, scenes and the Timer change together.
-_REMOTE_VIEW_DEBOUNCE_S = 0.15
 
 _CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -96,7 +92,6 @@ _HEADERS = {
 _ASSET_TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
-    ".html": "text/html; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".json": "application/json",
@@ -104,24 +99,25 @@ _ASSET_TYPES = {
 
 
 def default_assets_dir() -> Path:
-    return application_resource_path("hosted_meeting_web")
+    return Path(__file__).resolve().parents[2] / "resources" / "hosted_meeting_web"
 
 
 @dataclass(frozen=True, slots=True)
 class MeetingRuntimeConfig:
-    slug: str                   # the meeting's short code (also its Galene group)
+    slug: str  # the meeting's short code (also its Galene group)
     title: str
     group_key: bytes
     galene_port: int
     web_port: int
+    page_texts: Callable[[str, str], Mapping[str, str]]  # by page file and interface locale
     password: str = ""
-    starts_at: str = ""         # ISO start of a scheduled meeting (the attendee countdown)
-    devices: tuple[dict[str, Any], ...] = ()    # approved stage/moderator devices (JSON)
-    admitted: tuple[dict[str, Any], ...] = ()   # restored after Solin restarted mid-meeting
+    starts_at: str = ""  # ISO start of a scheduled meeting (the attendee countdown)
+    devices: tuple[dict[str, Any], ...] = ()  # approved stage/moderator devices (JSON)
+    admitted: tuple[dict[str, Any], ...] = ()  # restored after Solin restarted mid-meeting
     # The hall removes remote voices from the program (echo cancellation): commenters' devices
     # can keep the meeting's sound on while they speak.
     hall_echo_cancelled: bool = False
-    bind_host: str = "0.0.0.0"
+    bind_host: str = "127.0.0.1"
     assets_dir: Path = field(default_factory=default_assets_dir)
 
     @property
@@ -138,11 +134,36 @@ class MeetingRuntimeConfig:
         return f"https://solin.invalid/group/{self.slug}/"
 
 
+@dataclass(slots=True)
+class _PartConnection:
+    deadline: asyncio.TimerHandle | None = None
+    publisher: web.WebSocketResponse | None = None
+
+
+@dataclass(slots=True)
+class _MediaConnection:
+    source: str
+    upstream: aiohttp.ClientWebSocketResponse
+
+
+@dataclass(slots=True)
+class _Publication:
+    device: str
+    request: str
+    comment_grant: str
+    label: str
+    upstream: aiohttp.ClientWebSocketResponse
+    browser: web.WebSocketResponse
+
+
 class _Effects:
     """CoreEffects on the loop thread."""
 
     def __init__(self, runtime: MeetingRuntime) -> None:
         self._rt = runtime
+
+    def can_notify(self, device_id: str) -> bool:
+        return any(not ws.closed for ws in self._rt._device_sockets.get(device_id, ()))
 
     def notify(self, device_id: str, message: dict[str, Any]) -> None:
         self._rt._push_device(device_id, message)
@@ -163,6 +184,7 @@ class _Effects:
         self._rt._galene_action("kick", galene_id, reason)
 
     def changed(self) -> None:
+        self._rt._sync_parts()
         self._rt._schedule_snapshot()
 
 
@@ -175,17 +197,8 @@ class MeetingRuntime:
         on_operator_state: Callable[[bool], None] | None = None,
         on_devices: Callable[[list[dict[str, Any]]], None] | None = None,
         on_admitted: Callable[[list[dict[str, Any]]], None] | None = None,
-        remote: RemoteControlHost | None = None,
     ) -> None:
         self.config = config
-        self._remote = remote
-        self._remote_unsubscribe: Callable[[], None] | None = None
-        self._remote_view_handle: asyncio.TimerHandle | None = None
-        self._remote_sent: dict[str, str] = {}     # device → the last view text sent to it
-        self._remote_limiter = CommandLimiter()
-        self._thumbnail_limiter = CommandLimiter()   # apart: thumbnails never hold commands back
-        self._pictures = PictureCache()
-        self._picture_task: asyncio.Task[dict[str, str]] | None = None
         self._on_snapshot = on_snapshot
         self._on_operator_state = on_operator_state
         self._on_devices = on_devices
@@ -196,14 +209,19 @@ class MeetingRuntime:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._started = threading.Event()
+        self._stop_requested = threading.Event()
+        self._sockets: WeakSet[web.WebSocketResponse] = WeakSet()
         self._start_error: BaseException | None = None
         self._runner: web.AppRunner | None = None
         self._stopping: asyncio.Event | None = None
         self.core: MeetingCore | None = None
         self._client: GaleneClient | None = None
         self._operator_task: asyncio.Task[None] | None = None
+        self._parts: dict[str, _PartConnection] = {}
+        self._publications: dict[tuple[str, str], _Publication] = {}
+        self._pages: dict[tuple[str, str], _MediaConnection] = {}  # by device and loaded page
         self._device_sockets: dict[str, set[web.WebSocketResponse]] = {}
-        self._staff_sockets: dict[str, set[web.WebSocketResponse]] = {}
+        self._staff_sockets: dict[str, dict[StaffConnection, web.WebSocketResponse]] = {}
         self._snapshot_handle: asyncio.TimerHandle | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self.operator_connected = False
@@ -220,6 +238,7 @@ class MeetingRuntime:
         if self.running:
             return
         self._started.clear()
+        self._stop_requested.clear()
         self._start_error = None
         self._thread = threading.Thread(target=self._thread_main, name="solin-hosted-meeting", daemon=True)
         self._thread.start()
@@ -232,63 +251,64 @@ class MeetingRuntime:
             raise RuntimeError(f"could not start the meeting web server: {error}") from error
 
     def stop(self, timeout: float = 5.0) -> None:
+        self._stop_requested.set()
         loop, stopping = self._loop, self._stopping
         if loop is not None and stopping is not None and loop.is_running():
-            loop.call_soon_threadsafe(stopping.set)
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(stopping.set)
         thread = self._thread
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
-        self._thread = None
-
-    def set_remote_control(self, remote: RemoteControlHost | None) -> None:
-        """Give the meeting Solin's remote-control side (any thread); None takes it away."""
-
-        loop = self._loop
-        if loop is None or not loop.is_running():
-            self._remote = remote
-            return
-        loop.call_soon_threadsafe(self._attach_remote, remote)
+        if thread is not None and not thread.is_alive():
+            self._thread = None
 
     def command(self, name: str, *args: Any) -> Future[Any]:
         """Run ``MeetingCore.<name>(*args)`` on the loop; the future holds its result."""
 
         future: Future[Any] = Future()
         loop = self._loop
-        if loop is None or not loop.is_running() or self.core is None:
+        if self._stop_requested.is_set() or loop is None or not loop.is_running() or self.core is None:
             future.set_exception(RuntimeError("the meeting is not running"))
             return future
 
         def run() -> None:
+            if not future.set_running_or_notify_cancel():
+                return
             try:
                 future.set_result(getattr(self.core, name)(*args))
             except Exception as error:  # noqa: BLE001 - delivered to the caller
                 future.set_exception(error)
 
-        loop.call_soon_threadsafe(run)
+        try:
+            loop.call_soon_threadsafe(run)
+        except RuntimeError as error:
+            future.set_exception(error)
         return future
 
     # ── loop thread ───────────────────────────────────────────────────────
 
     def _thread_main(self) -> None:
-        loop = asyncio.new_event_loop()
-        self._loop = loop
-        asyncio.set_event_loop(loop)
         try:
-            loop.run_until_complete(self._main())
-        except BaseException as error:  # noqa: BLE001 - reported to start()
+            asyncio.run(self._main())
+        except BaseException as error:  # noqa: BLE001 - report startup failure to the owner
             if not self._started.is_set():
                 self._start_error = error
                 self._started.set()
             else:
                 log.exception("meeting runtime crashed")
         finally:
-            loop.close()
             self._loop = None
+            self._snapshot_handle = None
 
     async def _main(self) -> None:
+        self._loop = asyncio.get_running_loop()
         self._stopping = asyncio.Event()
-        self.core = MeetingCore(_Effects(self), self._mint, password=self.config.password,
-                                devices=DeviceRegistry.from_json(list(self.config.devices)))
+        self.core = MeetingCore(
+            _Effects(self),
+            self._mint,
+            password=self.config.password,
+            devices=DeviceRegistry.from_json(list(self.config.devices)),
+        )
         if self.core.devices.prune(time.time()):
             self._devices_changed(self.core.devices.to_json())
         self.core.restore_admitted(self.config.admitted)
@@ -297,7 +317,6 @@ class MeetingRuntime:
         app.router.add_get("/{code}", self._page("index.html"))
         app.router.add_get("/{code}/s", self._page("stage.html"))
         app.router.add_get("/{code}/m", self._page("moderator.html"))
-        app.router.add_get("/{code}/r", self._page("remote.html"))
         app.router.add_get("/{code}/assets/{name}", self._asset)
         app.router.add_get("/{code}/api/info", self._info)
         app.router.add_post("/{code}/api/join", self._join)
@@ -305,16 +324,20 @@ class MeetingRuntime:
         app.router.add_get("/{code}/api/events", self._events)
         app.router.add_get("/{code}/api/staff", self._staff_events)
         app.router.add_get("/{code}/ws", self._galene_proxy)
-        self._runner = web.AppRunner(app, access_log=None, handle_signals=False)
+        self._runner = web.AppRunner(app, access_log=None, handle_signals=False, shutdown_timeout=1.0)
         await self._runner.setup()
         site = web.TCPSite(self._runner, self.config.bind_host, self.config.web_port, reuse_address=True)
-        await site.start()
+        try:
+            await site.start()
+        except OSError:
+            await self._runner.cleanup()
+            raise
         self._operator_task = asyncio.create_task(self._operator_loop())
-        self._attach_remote(self._remote)
         refresher = asyncio.create_task(self._refresh_totals())
         self._started.set()
         self._schedule_snapshot()
-        await self._stopping.wait()
+        if not self._stop_requested.is_set():
+            await self._stopping.wait()
         refresher.cancel()
         await self._shutdown()
 
@@ -324,34 +347,49 @@ class MeetingRuntime:
             self._schedule_snapshot()
 
     async def _shutdown(self) -> None:
-        self._detach_remote()
         if self.core is not None and not self.keep_attendees_waiting:
             self.core.end()
-            await asyncio.sleep(0.2)  # let "ended" reach the browsers
+            if self._tasks:
+                await asyncio.wait(self._tasks, timeout=1.0)
+        for part in self._parts.values():
+            if part.deadline:
+                part.deadline.cancel()
+        self._parts.clear()
+        self._publications.clear()
+        self._pages.clear()
         if self._operator_task is not None:
             self._operator_task.cancel()
         if self._client is not None:
             await self._client.close()
-        for sockets in list(self._device_sockets.values()) + list(self._staff_sockets.values()):
-            for ws in list(sockets):
-                await ws.close()
+        # Include sockets still waiting for authentication and open Galene proxies.
+        await asyncio.gather(*(ws.close() for ws in list(self._sockets)), return_exceptions=True)
         if self._runner is not None:
             await self._runner.cleanup()
 
-    def _mint(self, username: str, permissions: tuple[str, ...]) -> str:
-        return sign_token(self.config.group_key, username=username, audience=self.config.audience,
-                          permissions=permissions)
+    def _mint(self, username: str, permissions: tuple[str, ...], device_id: str) -> str:
+        return sign_token(
+            self.config.group_key,
+            username=username,
+            audience=self.config.audience,
+            permissions=permissions,
+            device_id=device_id,
+        )
 
     # ── operator client ───────────────────────────────────────────────────
 
     async def _operator_loop(self) -> None:
         while True:
-            token = sign_token(self.config.group_key, username="Solin", audience=self.config.audience,
-                               permissions=OPERATOR)
+            token = sign_token(
+                self.config.group_key, username="Solin", audience=self.config.audience, permissions=OPERATOR
+            )
             closed = asyncio.Event()
-            client = GaleneClient(self.config.galene_ws, self.config.slug, token,
-                                  on_user=self._on_galene_user,
-                                  on_closed=lambda _r, event=closed: event.set())
+            client = GaleneClient(
+                self.config.galene_ws,
+                self.config.slug,
+                token,
+                on_user=self._on_galene_user,
+                on_closed=lambda _r, event=closed: event.set(),
+            )
             try:
                 await client.connect()
             except Exception as error:  # noqa: BLE001 - Galene may still be starting
@@ -365,6 +403,8 @@ class MeetingRuntime:
             await closed.wait()
             self._client = None
             self._set_operator(False)
+            for user in list(client.users.values()):
+                self._on_galene_user("delete", user)
             await client.close()
             await asyncio.sleep(_OPERATOR_RETRY_S)
 
@@ -401,11 +441,16 @@ class MeetingRuntime:
 
     # ── snapshots ─────────────────────────────────────────────────────────
 
-    def _schedule_snapshot(self) -> None:
+    def _schedule_snapshot(self, *, urgent: bool = False) -> None:
         loop = self._loop
-        if loop is None or self._snapshot_handle is not None:
+        if loop is None:
             return
-        self._snapshot_handle = loop.call_later(_SNAPSHOT_DEBOUNCE_S, self._emit_snapshot)
+        if self._snapshot_handle is not None:
+            if not urgent:
+                return
+            self._snapshot_handle.cancel()
+        delay = 0 if urgent else _SNAPSHOT_DEBOUNCE_S
+        self._snapshot_handle = loop.call_later(delay, self._emit_snapshot)
 
     def _emit_snapshot(self) -> None:
         self._snapshot_handle = None
@@ -427,164 +472,20 @@ class MeetingRuntime:
                 except Exception:  # noqa: BLE001 - observer boundary
                     log.exception("admitted observer failed")
         for device_id in list(self._staff_sockets):
-            if self.core.staff_role(device_id) is not StaffRole.REMOTE:
-                self._send_staff_view(device_id)
+            self._send_staff_view(device_id)
 
-    def _staff_view(self, device_id: str) -> dict[str, Any] | None:
-        role = self.core.staff_role(device_id) if self.core is not None else None
-        if role is StaffRole.REMOTE:
-            return {"type": "view", "role": role.value, "ended": self.core.ended,  # type: ignore[union-attr]
-                    "remote": self._remote_view()}
-        if role is StaffRole.MODERATOR:
-            return {"type": "view", "role": role.value, **self.core.moderator_view()}  # type: ignore[union-attr]
-        if role is StaffRole.STAGE:
-            return {"type": "view", "role": role.value, **self.core.stage_view()}  # type: ignore[union-attr]
-        return None
-
-    def _send_staff_view(self, device_id: str, *, only_changes: bool = False) -> None:
-        view = self._staff_view(device_id)
-        if view is None:
-            return
-        text = json.dumps(view)
-        if view.get("role") == StaffRole.REMOTE.value:
-            # Through the hub every byte counts: an unchanged view is not sent again. "now"
-            # (this computer's clock) lets the page run the Timer and recording clocks itself.
-            if only_changes and self._remote_sent.get(device_id) == text:
-                return
-            self._remote_sent[device_id] = text
-            text = json.dumps({**view, "now": int(time.time() * 1000)})
-        for ws in list(self._staff_sockets.get(device_id, ())):
-            self._spawn(self._send_quiet(ws, text))
-
-    # ── remote control (/r) ───────────────────────────────────────────────
-
-    def _attach_remote(self, remote: RemoteControlHost | None) -> None:
-        self._detach_remote()
-        self._remote = remote
-        loop = self._loop
-        if remote is None or loop is None:
-            self._schedule_remote_views()
-            return
-
-        def changed() -> None:  # any thread
-            try:
-                loop.call_soon_threadsafe(self._schedule_remote_views)
-            except RuntimeError:
-                pass  # the loop closed
-
-        try:
-            self._remote_unsubscribe = remote.subscribe(changed)
-        except Exception:  # noqa: BLE001 - host boundary
-            log.exception("could not follow the remote-control state")
-        self._schedule_remote_views()
-
-    def _detach_remote(self) -> None:
-        unsubscribe, self._remote_unsubscribe = self._remote_unsubscribe, None
-        if unsubscribe is not None:
-            try:
-                unsubscribe()
-            except Exception:  # noqa: BLE001 - host boundary
-                log.debug("remote-control unsubscribe failed", exc_info=True)
-
-    def _remote_view(self) -> dict[str, Any] | None:
-        remote = self._remote
-        if remote is None:
-            return None
-        try:
-            return remote.view()
-        except Exception:  # noqa: BLE001 - host boundary
-            log.exception("remote-control view failed")
-            return None
-
-    def _schedule_remote_views(self) -> None:
-        loop = self._loop
-        if loop is None or self._remote_view_handle is not None:
-            return
-        self._remote_view_handle = loop.call_later(_REMOTE_VIEW_DEBOUNCE_S, self._send_remote_views)
-
-    def _send_remote_views(self) -> None:
-        self._remote_view_handle = None
+    def _send_staff_view(self, device_id: str) -> None:
         if self.core is None:
             return
-        for device_id in list(self._staff_sockets):
-            if self.core.staff_role(device_id) is StaffRole.REMOTE:
-                self._send_staff_view(device_id, only_changes=True)
-
-    async def _remote_command(self, device_id: str, data: dict[str, Any], send: Callable[..., Any]) -> None:
-        request_id = str(data.get("id") or "")[:64]
-        family = str(data.get("family") or "")
-        payload = data.get("payload")
-        remote = self._remote
-
-        async def answer(result: dict[str, Any]) -> None:
-            await send({"type": "result", "id": request_id, **result})
-
-        if self.core is None or self.core.staff_role(device_id) is not StaffRole.REMOTE:
-            await answer(error_result("forbidden", "This device may not control Solin."))
-            return
-        if remote is None:
-            await answer(error_result("unavailable", "Remote control is not available right now."))
-            return
-        if not isinstance(payload, dict) or len(json.dumps(payload)) > MAX_COMMAND_BYTES:
-            await answer(error_result("invalid", "The command is not valid."))
-            return
-        if not self._remote_limiter.allow(device_id):
-            await answer(error_result("busy", "Too many commands. Wait a moment."))
-            return
-        try:
-            result = await remote.command(family, payload)
-        except Exception:  # noqa: BLE001 - host boundary
-            log.exception("remote-control command failed")
-            result = error_result("failed", "The command could not be completed.")
-        # The device may have been removed while Solin carried the command out.
-        if self.core is not None and self.core.staff_role(device_id) is StaffRole.REMOTE:
-            await answer(result)
-        self._schedule_remote_views()
-
-    async def _remote_pictures(self, device_id: str, send: Callable[..., Any]) -> None:
-        remote = self._remote
-        if self.core is None or self.core.staff_role(device_id) is not StaffRole.REMOTE or remote is None:
-            return
-        cache = self._pictures
-        if not cache.may_ask(device_id):
-            await send({"type": "pictures", "pictures": cache.pictures, "early": True})
-            return
-        cache.asked(device_id)
-        if not cache.fresh():
-            task = self._picture_task
-            if task is None or task.done():
-                task = self._picture_task = asyncio.ensure_future(remote.pictures())
-            try:
-                cache.store(await asyncio.shield(task))
-            except Exception:  # noqa: BLE001 - host boundary
-                log.debug("scene pictures failed", exc_info=True)
-        if self.core is not None and self.core.staff_role(device_id) is StaffRole.REMOTE:
-            await send({"type": "pictures", "pictures": cache.pictures})
-
-    async def _remote_thumbnails(self, device_id: str, data: dict[str, Any], send: Callable[..., Any]) -> None:
-        """Media thumbnails the page lacks; the page keeps them, so each is sent about once."""
-
-        remote = self._remote
-        items = data.get("items")
-        if (self.core is None or self.core.staff_role(device_id) is not StaffRole.REMOTE or remote is None
-                or not isinstance(items, list) or not items):
-            return
-        if not self._thumbnail_limiter.allow(device_id):
-            await send({"type": "thumbnails", "thumbnails": {}, "busy": True})
-            return
-        try:
-            thumbnails = await remote.thumbnails(items[:MAX_THUMBNAILS_PER_REQUEST])
-        except Exception:  # noqa: BLE001 - host boundary
-            log.debug("media thumbnails failed", exc_info=True)
-            thumbnails = {}
-        if self.core is not None and self.core.staff_role(device_id) is StaffRole.REMOTE:
-            await send({"type": "thumbnails", "thumbnails": thumbnails})
-
-    def _forget_remote_device(self, device_id: str) -> None:
-        self._remote_sent.pop(device_id, None)
-        self._remote_limiter.forget(device_id)
-        self._thumbnail_limiter.forget(device_id)
-        self._pictures.forget(device_id)
+        text = None
+        for connection, ws in self._staff_sockets.get(device_id, {}).items():
+            role = self.core.staff_role(connection)
+            if role is None:
+                continue
+            if text is None:
+                view = self.core.moderator_view() if role is StaffRole.MODERATOR else self.core.stage_view()
+                text = json.dumps({"type": "view", "role": role.value, **view})
+            self._spawn(self._send_quiet(ws, text))
 
     def _devices_changed(self, devices: list[dict[str, Any]]) -> None:
         if self._on_devices is not None:
@@ -595,34 +496,108 @@ class MeetingRuntime:
 
     @staticmethod
     async def _send_quiet(ws: web.WebSocketResponse, text: str) -> None:
-        try:
+        with contextlib.suppress(ConnectionError, RuntimeError):
             await ws.send_str(text)
-        except (ConnectionError, RuntimeError):
-            pass
 
     def _push_device(self, device_id: str, message: dict[str, Any]) -> None:
+        if message["type"] == "next":
+            if message["value"]:
+                self._parts.setdefault(device_id, _PartConnection())
+            elif part := self._parts.pop(device_id, None):
+                if part.deadline:
+                    part.deadline.cancel()
+                self._schedule_snapshot(urgent=True)
         text = json.dumps(message)
         for ws in list(self._device_sockets.get(device_id, ())):
             self._spawn(self._send_quiet(ws, text))
 
+    def _sync_parts(self) -> None:
+        """Retire lost part media and revoked speaking turns independently."""
+        if not self.core:
+            return
+        for device, part in self._parts.items():
+            attendee = self.core.attendees[device]
+            if part.publisher is not None and not attendee.camera_source:
+                part.publisher = None
+                self._schedule_snapshot(urgent=True)
+            if attendee.connected and self._device_sockets.get(device):
+                if part.deadline:
+                    part.deadline.cancel()
+                    part.deadline = None
+            elif not part.deadline:
+                part.deadline = asyncio.get_running_loop().call_later(
+                    _PART_RECONNECT_GRACE_S, self._expire_part, device, part
+                )
+        # Revoking one track must not unpresent the other. Close the publication at
+        # Galene too, including when the browser never receives the revocation.
+        for key, publication in list(self._publications.items()):
+            source, stream = key
+            attendee = self.core.attendees[publication.device]
+            # Calling on someone who already unmuted while mics were unlocked
+            # takes ownership of that stream until this particular turn ends.
+            if not publication.request and not publication.comment_grant:
+                publication.comment_grant = attendee.comment_grant
+            if (
+                (publication.comment_grant or self._device_sockets.get(publication.device))
+                and publication.comment_grant == attendee.comment_grant
+                and attendee.part_request == publication.request
+                and self.core.may_publish(source, publication.label, stream)
+            ):
+                continue
+            del self._publications[key]
+            self._spawn(self._close_publication(publication.upstream, stream))
+            if publication.comment_grant:
+                # The events channel may be unavailable, and an unlocked room
+                # keeps Galene's present permission even after the turn ends.
+                self._spawn(
+                    self._send_quiet(
+                        publication.browser,
+                        json.dumps(
+                            {
+                                "type": "usermessage",
+                                "kind": "comment-ended",
+                                "privileged": True,
+                                "value": publication.comment_grant,
+                            }
+                        ),
+                    )
+                )
+
+    @staticmethod
+    async def _close_publication(upstream: aiohttp.ClientWebSocketResponse, stream: str) -> None:
+        with contextlib.suppress(ConnectionError, RuntimeError):
+            await upstream.send_json({"type": "close", "id": stream})
+
+    def _expire_part(self, device_id: str, part: _PartConnection) -> None:
+        if self.core and self._parts.get(device_id) is part:
+            report("room.part.reconnect_expired")
+            self.core.set_next(device_id, False)
+
     def _push_staff(self, device_id: str, message: dict[str, Any]) -> None:
-        sockets = list(self._staff_sockets.get(device_id, ()))
+        kind = message["type"]
+        closing = kind in ("removed", "refused", "ended")
+        sockets = self._staff_sockets.get(device_id, {})
+        if closing:
+            self._staff_sockets.pop(device_id, None)
         text = json.dumps(message)
-        for ws in sockets:
+        for connection, ws in sockets.items():
+            if (
+                not closing
+                and kind != "challenge"
+                and (not self.core or not self.core.staff_role(connection))
+            ):
+                continue
             self._spawn(self._send_quiet(ws, text))
-        if message.get("type") == "ready":
-            self._send_staff_view(device_id)
-        elif message.get("type") in ("removed", "refused", "ended"):
-            for ws in sockets:
+            if closing:
                 self._spawn(self._close_quiet(ws))
+        if kind == "ready":
+            self._send_staff_view(device_id)
 
     @staticmethod
     async def _close_quiet(ws: web.WebSocketResponse) -> None:
         await asyncio.sleep(0.1)  # let the last message out first
-        try:
+        with contextlib.suppress(ConnectionError, RuntimeError):
             await ws.close()
-        except (ConnectionError, RuntimeError):
-            pass
 
     # ── HTTP ──────────────────────────────────────────────────────────────
 
@@ -648,28 +623,28 @@ class MeetingRuntime:
             code = request.match_info["code"]
             if normalize_code(code) is None:
                 raise web.HTTPNotFound()
-            return await self._file_response(name, base=f"/{code}")
+            locale = accepted_locale(request.headers.get("Accept-Language", ""))
+            texts = self.config.page_texts(name, locale)
+            # Pages are served at /<code>, /<code>/s and /<code>/m: their links need the code.
+            values = dict(texts, BASE=f"/{code}", LANG=locale.replace("_", "-"))
+            values["TEXTS"] = json.dumps(dict(texts), ensure_ascii=False)
+            page = (self.config.assets_dir / name).read_text(encoding="utf-8")
+            body = re.sub(r"\{\{(\w+)\}\}", lambda match: escape(values[match[1]]), page)
+            return web.Response(text=body, content_type="text/html")
 
         return handler
 
     async def _asset(self, request: web.Request) -> web.StreamResponse:
         name = request.match_info["name"]
-        if "/" in name or "\\" in name or name.startswith(".") or name.endswith(".html"):
+        if "/" in name or "\\" in name or name.startswith("."):
             raise web.HTTPNotFound()
         if normalize_code(request.match_info["code"]) is None:
             raise web.HTTPNotFound()
-        return await self._file_response(name)
-
-    async def _file_response(self, name: str, *, base: str = "") -> web.StreamResponse:
         path = self.config.assets_dir / name
         suffix = path.suffix.lower()
         if suffix not in _ASSET_TYPES or not path.is_file():
             raise web.HTTPNotFound()
-        body = path.read_bytes()
-        if suffix == ".html":
-            # Pages are served at /<code>, /<code>/s and /<code>/m: their links need the code.
-            body = body.replace(b"{{BASE}}", base.encode("ascii"))
-        return web.Response(body=body, headers={"Content-Type": _ASSET_TYPES[suffix]})
+        return web.Response(body=path.read_bytes(), headers={"Content-Type": _ASSET_TYPES[suffix]})
 
     async def _health(self, _request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "operator": self.operator_connected})
@@ -677,8 +652,15 @@ class MeetingRuntime:
     async def _info(self, request: web.Request) -> web.Response:
         if not self._code(request):
             return web.json_response({"valid": False})
-        return web.json_response({"valid": True, "title": self.config.title, "startsAt": self.config.starts_at,
-                                  "now": time.time(), "ended": bool(self.core and self.core.ended)})
+        return web.json_response(
+            {
+                "valid": True,
+                "title": self.config.title,
+                "startsAt": self.config.starts_at,
+                "now": time.time(),
+                "ended": bool(self.core and self.core.ended),
+            }
+        )
 
     # ── wrong passwords ───────────────────────────────────────────────────
 
@@ -701,8 +683,10 @@ class MeetingRuntime:
         for queue in (self._failures.get(client), self._all_failures):
             while queue and now - queue[0] > _FAILURE_WINDOW_S:
                 queue.popleft()
-        return (len(self._failures.get(client, ())) >= _FAILURES_PER_CLIENT
-                or len(self._all_failures) >= _FAILURES_PER_MEETING)
+        return (
+            len(self._failures.get(client, ())) >= _FAILURES_PER_CLIENT
+            or len(self._all_failures) >= _FAILURES_PER_MEETING
+        )
 
     def _failed(self, client: str) -> None:
         now = time.monotonic()
@@ -736,9 +720,13 @@ class MeetingRuntime:
             return web.json_response({"status": "refused", "reason": "too many attempts"}, status=429)
         body = await self._read_json(request)
         assert self.core is not None
-        decision = self.core.request_join(str(body.get("device") or ""), str(body.get("secret") or ""),
-                                          str(body.get("name") or ""), password=str(body.get("password") or ""),
-                                          count=body.get("count"))
+        decision = self.core.request_join(
+            str(body.get("device") or ""),
+            str(body.get("secret") or ""),
+            str(body.get("name") or ""),
+            password=str(body.get("password") or ""),
+            count=body.get("count"),
+        )
         if decision.reason == "password":
             self._failed(client)
         return self._decision_response(decision)
@@ -750,73 +738,150 @@ class MeetingRuntime:
         decision = self.core.token_for(str(body.get("device") or ""), str(body.get("secret") or ""))
         return self._decision_response(decision)
 
-    async def _events(self, request: web.Request) -> web.WebSocketResponse:
+    async def _socket(self, request: web.Request, *, media: bool = False) -> web.WebSocketResponse:
         self._require_code(request)
-        ws = web.WebSocketResponse(heartbeat=20.0, max_msg_size=_MAX_BODY)
+        if self._stop_requested.is_set():
+            raise web.HTTPServiceUnavailable()
+        ws = web.WebSocketResponse(
+            timeout=1.0, heartbeat=None if media else 20.0, max_msg_size=(1 << 20) if media else _MAX_BODY
+        )
         await ws.prepare(request)
+        self._sockets.add(ws)
+        return ws
+
+    async def _events(self, request: web.Request) -> web.WebSocketResponse:
+        ws = await self._socket(request)
         device_id = ""
         try:
             first = await asyncio.wait_for(ws.receive(), 10.0)
             if first.type != WSMsgType.TEXT:
                 return ws
             auth = json.loads(first.data)
+            if not isinstance(auth, dict):
+                return ws
             device_id = str(auth.get("device") or "")
             assert self.core is not None
-            if auth.get("type") != "auth" or not self.core.is_authenticated(device_id, str(auth.get("secret") or "")):
+            if auth.get("type") != "auth" or not self.core.is_authenticated(
+                device_id, str(auth.get("secret") or "")
+            ):
                 await ws.close(code=4401, message=b"unauthorized")
                 return ws
             self._device_sockets.setdefault(device_id, set()).add(ws)
-            await ws.send_str(json.dumps({"type": "hello", "hall_echo_cancelled": self.config.hall_echo_cancelled}))
-            # A page that reconnects (a reload) learns again that it holds a part.
-            attendee = self.core.attendees.get(device_id)
-            if attendee is not None and attendee.part_holder:
-                await ws.send_str(json.dumps({"type": "part_holder", "value": True}))
-                if attendee.next_slot:
-                    await ws.send_str(json.dumps({"type": "next", "value": True, "slot": attendee.next_slot}))
-                if attendee.on_stage:
-                    await ws.send_str(json.dumps({"type": "on_stage", "value": True, "slot": attendee.next_slot}))
+            self._schedule_snapshot()
+            attendee = self.core.attendees[device_id]
+            hello = {"type": "hello", "hall_echo_cancelled": self.config.hall_echo_cancelled}
+            if attendee.comment_grant:
+                hello["commentGrant"] = attendee.comment_grant
+            await ws.send_json(hello)
+            self._sync_parts()
+            if attendee.part_holder:
+                await ws.send_json({"type": "part_holder", "value": True})
+            if attendee.admitted_at is not None:
+                await ws.send_json(attendee.part_message())
             async for message in ws:
                 if message.type != WSMsgType.TEXT:
                     continue
-                self._device_message(device_id, json.loads(message.data))
+                await self._device_message(device_id, ws, json.loads(message.data))
         except (TimeoutError, json.JSONDecodeError, ConnectionError):
             pass
         finally:
-            if device_id:
-                sockets = self._device_sockets.get(device_id)
-                if sockets is not None:
-                    sockets.discard(ws)
-                    if not sockets:
-                        self._device_sockets.pop(device_id, None)
+            sockets = self._device_sockets.get(device_id)
+            if sockets and ws in sockets:
+                sockets.remove(ws)
+                if not sockets:
+                    del self._device_sockets[device_id]
+                    # Retain a published comment, never a call lost in transit
+                    # or a permission prompt that the page has cancelled.
+                    if self.core:
+                        grant = self.core.attendees[device_id].comment_grant
+                        if grant and not any(
+                            pub.device == device_id and pub.comment_grant == grant
+                            for pub in self._publications.values()
+                        ):
+                            self.core.done(device_id, grant=grant)
+                    self._schedule_snapshot()
+                part = self._parts.get(device_id)
+                if part and self.core and (not sockets or part.publisher is ws):
+                    report("room.part.events_disconnected")
+                    self.core.interrupt_camera(device_id)
+                self._sync_parts()
         return ws
 
-    def _device_message(self, device_id: str, message: dict[str, Any]) -> None:
-        # The browser reports "done speaking" itself; everything else goes through Galene.
-        if message.get("type") == "done" and self.core is not None:
-            self.core.done(device_id)
+    async def _device_message(self, device_id: str, ws: web.WebSocketResponse, message: Any) -> None:
+        if self.core is None or not isinstance(message, dict):
+            return
+        if message.get("type") == "done":
+            grant = message.get("grant")
+            if isinstance(grant, str):
+                self.core.done(device_id, grant=grant)
+        elif message.get("type") == "camera":
+            request = message.get("request")
+            source = message.get("source")
+            stream = message.get("stream", "")
+            state = message.get("state")
+            if not (
+                isinstance(request, str)
+                and isinstance(source, str)
+                and isinstance(stream, str)
+                and isinstance(state, str)
+            ):
+                return
+            part = self._parts.get(device_id)
+            accepted = (
+                part is not None
+                # A replacement events socket can beat the old TCP close. Only a
+                # fresh publication may transfer ownership of its media source.
+                and (
+                    part.publisher is None
+                    or part.publisher is ws
+                    or (state == "ready" and stream != self.core.attendees[device_id].camera_stream)
+                )
+                and self.core.camera_status(device_id, request, state, source, stream)
+            )
+            if state == "ready":
+                if accepted and part is not None:
+                    part.publisher = ws
+                # Only negotiate after this acknowledgement. Control and SDP use
+                # independent sockets, so an unacknowledged offer can race consent.
+                await ws.send_json(
+                    {
+                        "type": "camera",
+                        "state": "ready" if accepted else "failed",
+                        "request": request,
+                        "source": source,
+                        "stream": stream,
+                    }
+                )
 
     async def _staff_events(self, request: web.Request) -> web.WebSocketResponse:
         """Stage and moderator pages: hello → (login → pending →) challenge/ready → views."""
 
-        self._require_code(request)
-        ws = web.WebSocketResponse(heartbeat=20.0, max_msg_size=_MAX_BODY)
-        await ws.prepare(request)
+        ws = await self._socket(request)
         client = self.client_address(request)
         network = network_of(client)
-        device_id = ""
-        attached = False
+        connection: StaffConnection | None = None
+        awaiting_login = False
         core = self.core
         assert core is not None
+
+        def detach(session: StaffConnection) -> None:
+            sockets = self._staff_sockets.get(session.device_id)
+            if sockets is not None:
+                sockets.pop(session, None)
+                if not sockets:
+                    self._staff_sockets.pop(session.device_id, None)
+            core.disconnect_staff(session)
 
         async def send(message: dict[str, Any]) -> None:
             await self._send_quiet(ws, json.dumps(message))
 
-        async def answer(decision: Any) -> None:
-            nonlocal attached
-            if decision.status in (StaffStatus.PENDING, StaffStatus.CHALLENGE, StaffStatus.READY) and not attached:
-                attached = True
-                self._staff_sockets.setdefault(device_id, set()).add(ws)
-                core.staff_socket(device_id, True)
+        async def answer(session: StaffConnection, decision: StaffDecision) -> None:
+            nonlocal awaiting_login
+            awaiting_login = decision.status is StaffStatus.LOGIN
+            if awaiting_login:
+                detach(session)
+            elif decision.status in (StaffStatus.PENDING, StaffStatus.READY):
+                self._staff_sockets.setdefault(session.device_id, {})[session] = ws
             payload: dict[str, Any] = {"type": decision.status.value}
             if decision.challenge:
                 payload["challenge"] = decision.challenge
@@ -824,19 +889,22 @@ class MeetingRuntime:
                 payload["reason"] = decision.reason
             await send(payload)
             if decision.status is StaffStatus.READY:
-                self._send_staff_view(device_id)
+                self._send_staff_view(session.device_id)
             elif decision.status is StaffStatus.REFUSED:
                 await ws.close()
 
         try:
             first = await asyncio.wait_for(ws.receive(), 10.0)
             hello = json.loads(first.data) if first.type == WSMsgType.TEXT else {}
+            if not isinstance(hello, dict):
+                return ws
             device_id = str(hello.get("device") or "")[:64]
             role = str(hello.get("role") or "")
             if hello.get("type") != "hello" or not device_id:
                 await ws.close(code=4400, message=b"bad request")
                 return ws
-            await answer(core.staff_hello(device_id, role, str(hello.get("secret") or ""), network))
+            connection = StaffConnection(device_id, role, network)
+            await answer(connection, core.staff_hello(connection, str(hello.get("secret") or "")))
             async for message in ws:
                 if message.type != WSMsgType.TEXT:
                     continue
@@ -844,48 +912,53 @@ class MeetingRuntime:
                 if not isinstance(data, dict):
                     continue
                 kind = data.get("type")
-                if kind == "login":
+                if kind == "login" and awaiting_login:
                     if self._blocked(client):
                         await send({"type": "login", "reason": "too many attempts"})
                         continue
                     decision = core.staff_login(
-                        device_id, role, str(data.get("name") or ""), str(data.get("password") or ""),
-                        key_kind=str(data.get("keyKind") or ""), key=str(data.get("key") or ""), network=network,
+                        connection,
+                        str(data.get("name") or ""),
+                        str(data.get("password") or ""),
+                        key_kind=str(data.get("keyKind") or ""),
+                        key=str(data.get("key") or ""),
                     )
                     if decision.reason == "password":
                         self._failed(client)
-                    await answer(decision)
-                elif kind == "proof":
-                    await answer(core.staff_proof(device_id, str(data.get("signature") or "")))
+                    await answer(connection, decision)
+                elif kind == "proof" and connection.challenge:
+                    await answer(connection, core.staff_proof(connection, str(data.get("signature") or "")))
                 elif kind == "command":
-                    args = data.get("args") if isinstance(data.get("args"), list) else []
-                    core.moderator_command(device_id, str(data.get("name") or ""), args)
-                elif kind == "remote":
-                    self._spawn(self._remote_command(device_id, data, send))
-                elif kind == "pictures":
-                    self._spawn(self._remote_pictures(device_id, send))
-                elif kind == "thumbnails":
-                    self._spawn(self._remote_thumbnails(device_id, data, send))
+                    args = data["args"] if isinstance(data.get("args"), list) else []
+                    core.moderator_command(connection, str(data.get("name") or ""), args)
         except (TimeoutError, json.JSONDecodeError, ConnectionError):
             pass
         finally:
-            if attached:
-                sockets = self._staff_sockets.get(device_id)
-                if sockets is not None:
-                    sockets.discard(ws)
-                    if not sockets:
-                        self._staff_sockets.pop(device_id, None)
-                        self._forget_remote_device(device_id)
-                core.staff_socket(device_id, False)
+            if connection is not None:
+                detach(connection)
         return ws
 
+    async def _replace_connection(self, device_id: str, page: str, connection: _MediaConnection) -> None:
+        """Retire the connection this page left behind, such as after changing networks.
+
+        The old TCP connection can look alive long after the page has returned. Close it
+        at Galene before the new one joins, so its tracks never compete with the new ones.
+        """
+        stale = self._pages.get((device_id, page))
+        self._pages[device_id, page] = connection
+        if stale is None or stale.upstream is connection.upstream:
+            return
+        if self.core is not None:
+            self.core.drop_source(device_id, stale.source)
+        await stale.upstream.close()
+
     async def _galene_proxy(self, request: web.Request) -> web.WebSocketResponse:
-        client_ws = web.WebSocketResponse(max_msg_size=1 << 20)
-        await client_ws.prepare(request)
+        client_ws = await self._socket(request, media=True)
         async with aiohttp.ClientSession() as session:
             try:
                 upstream = await session.ws_connect(
-                    self.config.galene_ws, headers={"Origin": self.config.galene_origin},
+                    self.config.galene_ws,
+                    headers={"Origin": self.config.galene_origin},
                     max_msg_size=1 << 20,
                 )
             except (aiohttp.ClientError, OSError):
@@ -893,20 +966,115 @@ class MeetingRuntime:
                 return client_ws
 
             async def pump(source: Any, sink: Any) -> None:
+                client_id = ""
+                device_id = ""
                 async for message in source:
-                    if message.type == WSMsgType.TEXT:
+                    if message.type != WSMsgType.TEXT:
+                        return
+                    if source is upstream:
                         await sink.send_str(message.data)
-                    elif message.type == WSMsgType.BINARY:
-                        await sink.send_bytes(message.data)
-                    else:
-                        break
+                        continue
+                    try:
+                        data = json.loads(message.data)
+                    except ValueError:
+                        return
+                    if not isinstance(data, dict):
+                        return
+                    kind = data.get("type")
+                    if kind == "handshake":
+                        if client_id:
+                            return
+                        client_id = str(data.get("id") or "")
+                    elif kind == "join" and data.get("kind") == "join":
+                        # Bind the media connection to the admitted device. Galene
+                        # independently verifies the token's group and expiration.
+                        token = str(data.get("token") or "")
+                        if not verify_token(self.config.group_key, token):
+                            return
+                        device_id = str(decode_claims(token).get("device") or "")
+                        if not device_id or not client_id:
+                            return
+                        extra = data.get("data")
+                        page = extra.get("page") if isinstance(extra, dict) else None
+                        if page and isinstance(page, str):
+                            await self._replace_connection(
+                                device_id, page, _MediaConnection(client_id, upstream)
+                            )
+                        data["data"] = {"device": device_id}
+                    elif kind == "useraction" and data.get("kind") == "setdata":
+                        if (
+                            not device_id
+                            or data.get("dest") != client_id
+                            or not isinstance(data.get("value"), dict)
+                        ):
+                            return
+                        data["value"] = {"device": device_id, "raisehand": data["value"].get("raisehand")}
+                    elif kind == "request":
+                        # A browser may subscribe only to the program and voices.
+                        what = data.get("request")
+                        if not isinstance(what, dict):
+                            return
+                        data["request"] = {
+                            "": what.get("", []),
+                            "participant": [],
+                            **{f"participant-{n}": [] for n in range(1, SLOT_COUNT + 1)},
+                        }
+                    elif kind == "requestStream":
+                        continue
+                    elif kind == "offer":
+                        label, stream = data.get("label"), data.get("id")
+                        attendee = self.core.attendees.get(device_id) if self.core else None
+                        # A delayed comment offer must never become a new unlocked
+                        # microphone. Strip the turn ID before forwarding to Galene.
+                        if (
+                            attendee
+                            and attendee.comment_grant
+                            and label == f"comment:{attendee.comment_grant}"
+                        ):
+                            label = data["label"] = "camera"
+                        if (
+                            not self.core
+                            or not attendee
+                            or client_id not in attendee.galene_ids
+                            or not self._device_sockets.get(device_id)
+                            or not isinstance(stream, str)
+                            or not isinstance(label, str)
+                            or not self.core.allow_offer(client_id, label, str(data.get("sdp")), stream)
+                        ):
+                            await client_ws.send_json({"type": "abort", "id": stream})
+                            continue
+                        self._publications[client_id, stream] = _Publication(
+                            device_id,
+                            attendee.part_request,
+                            attendee.comment_grant,
+                            label,
+                            upstream,
+                            client_ws,
+                        )
+                    elif kind == "close" and isinstance(data.get("id"), str):
+                        key = client_id, data["id"]
+                        if (publication := self._publications.get(key)) and publication.upstream is upstream:
+                            del self._publications[key]
+                            if publication.comment_grant and self.core:
+                                self.core.done(publication.device, grant=publication.comment_grant)
+                    await sink.send_json(data)
 
-            tasks = [asyncio.create_task(pump(client_ws, upstream)), asyncio.create_task(pump(upstream, client_ws))]
+            tasks = [
+                asyncio.create_task(pump(client_ws, upstream)),
+                asyncio.create_task(pump(upstream, client_ws)),
+            ]
             try:
                 await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             finally:
                 for task in tasks:
                     task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                for key, publication in list(self._publications.items()):
+                    if publication.upstream is upstream:
+                        del self._publications[key]
+                for key, connection in list(self._pages.items()):
+                    if connection.upstream is upstream:
+                        del self._pages[key]
                 await upstream.close()
                 await client_ws.close()
         return client_ws

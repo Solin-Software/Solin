@@ -8,7 +8,7 @@ on:
     inputs:
       release:
         type: boolean
-        default: true
+        default: false
       retention_days:
         type: number
         default: 5
@@ -39,10 +39,8 @@ concurrency:
 
 env:
   SOLIN_E2E_STRICT: "1"
-  APP_NAME: Solin
-  PYTHON_VERSION: "3.13.18"
   NUITKA_CACHE_DIR: ${{ github.workspace }}/.cache/nuitka
-  DIST_DIR: dist
+  SOLIN_BUILD_DIR: ${{ github.workspace }}/build/linux
 
 jobs:
   build:
@@ -64,8 +62,8 @@ jobs:
             -o Acquire::https::Timeout=30
           )
           sudo apt-get "${apt_options[@]}" update
-          mapfile -t libobs_packages < <(bash scripts/build_solin.sh --print-native-packages)
-          # FFmpeg executables are available for fixtures; the delivered helper uses private libraries.
+          packages="$(bash scripts/build_solin.sh --print-native-packages)"
+          mapfile -t libobs_packages <<< "$packages"
           sudo apt-get "${apt_options[@]}" install --yes --no-install-recommends \
             "${libobs_packages[@]}" \
             binutils \
@@ -75,7 +73,7 @@ jobs:
             desktop-file-utils \
             curl \
             dpkg \
-            ffmpeg \
+            libglib2.0-bin \
             shared-mime-info \
             patchelf \
             appstream \
@@ -84,6 +82,15 @@ jobs:
             xdotool \
             xauth \
             xvfb \
+            libepoxy-dev \
+            libdrm-dev \
+            libgl-dev \
+            libopengl-dev \
+            libegl-dev \
+            libegl-mesa0 \
+            libgl1-mesa-dri \
+            libx11-dev \
+            libxkbcommon-dev \
             libgtk-3-dev \
             libwebkit2gtk-4.1-dev \
             libsoup-3.0-0 \
@@ -98,64 +105,9 @@ jobs:
             libxcb-xinerama0 \
             libxkbcommon-x11-0 \
             libopus-dev \
+            meson \
+            ninja-build \
             pkg-config
-
-      - name: Set up Go (hosted-meeting helpers)
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: tools/solin-galene-bridge/go.mod
-          cache-dependency-path: tools/solin-galene-bridge/go.sum
-
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Install meson and ninja (meeting bridge echo canceller)
-        run: python -m pip install "meson==1.6.1" "ninja==1.11.1.3"
-
-      - name: Cache pip packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-${{ runner.arch }}-pip-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt', 'requirements-build.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-pip-${{ env.PYTHON_VERSION }}-
-            ${{ runner.os }}-${{ runner.arch }}-pip-
-
-      # Release compiler caches may contain the embedded key material.
-      - if: ${{ !inputs.release }}
-        name: Cache Nuitka compilation cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.NUITKA_CACHE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-nuitka-v2-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-nuitka-v2-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}-
-
-      - name: Install Python dependencies
-        shell: bash
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-dev.txt
-          python -m pip install --no-deps -e .
-          python -m pip install -r requirements-build.txt
-
-      - name: Read app version
-        id: version
-        run: python scripts/release.py metadata --github-output
-
-      - name: Embed Hub release key
-        if: inputs.release
-        env:
-          SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
-        run: python scripts/embed_hub_key.py
-
-      - name: Build Linux standalone
-        shell: bash
-        env:
-          SOLIN_BUILD_DIR: ${{ github.workspace }}/build/linux
-        run: xvfb-run --auto-servernum env SOLIN_PYTHON="$(command -v python)" bash scripts/build_solin.sh
 
       - name: Validate Linux packaging scripts
         shell: bash
@@ -166,31 +118,59 @@ jobs:
             packaging/linux/appimage/AppRun \
             packaging/linux/appimage/solin
 
+      - name: Set up Go for room helpers
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: native/room/go.mod
+          cache-dependency-path: native/room/go.sum
+
+      - uses: ./.github/actions/setup-environment
+        id: environment
+        with:
+          profile: build
+
+      - name: Cache Nuitka compilation cache
+        if: ${{ !inputs.release }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NUITKA_CACHE_DIR }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-
+
+      - name: Read app version
+        id: version
+        run: python scripts/release.py metadata --github-output
+
+      - name: Prepare the Hub key for release compilation
+        if: inputs.release
+        env:
+          SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
+          SOLIN_BUILD_RUNNER: ${{ runner.environment }}
+        run: python scripts/embed_hub_key.py
+
+      - name: Build Linux standalone
+        shell: bash
+        run: xvfb-run --auto-servernum env SOLIN_PYTHON="$(command -v python)" bash scripts/build_solin.sh
+
+      - name: Restore the keyless source after compilation
+        if: always() && inputs.release
+        run: git restore --source=HEAD -- src/solin/core/hub/hub_access.py
+
       - name: Package AppImage
         shell: bash
         env:
           SOLIN_APPIMAGE_SKIP_BUILD: "1"
-          SOLIN_BUILD_DIR: ${{ github.workspace }}/build/linux
           SOLIN_APPIMAGE_OUTPUT_DIR: ${{ github.workspace }}/dist
         run: SOLIN_PYTHON="$(command -v python)" bash scripts/package_solin_appimage.sh
 
-      - name: Run AppImage startup smoke
-        if: ${{ (inputs.release || inputs.run_packaged_smoke_test) }}
-        shell: bash
+      - name: Qualify AppImage graphics and video playback
         env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-          SOLIN_E2E_STARTUP_SECONDS: "15"
           SOLIN_PACKAGED_EXE: ${{ github.workspace }}/dist/Solin-${{ env.APP_VERSION }}-linux-x86_64.AppImage
-        run: |
-          xvfb-run --auto-servernum \
-            --server-args="-screen 0 1280x720x24" \
-            python -m pytest \
-              tests/e2e/test_packaged_app_smoke.py::test_packaged_app_survives_startup_window \
-              tests/e2e/test_packaged_app_smoke.py::test_packaged_media_runtime \
-              tests/e2e/test_packaged_app_smoke.py::test_packaged_qml_runtime \
-              tests/e2e/test_packaged_app_smoke.py::test_packaged_http_runtime -q
+        run: xvfb-run --auto-servernum python -m pytest -q -rA tests/e2e/test_linux_appimage.py::test_appimage_graphics
 
       - name: Download verified predecessor
+        id: predecessor
         if: ${{ inputs.release || inputs.run_release_smoke_tests }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -198,11 +178,21 @@ jobs:
           SOLIN_TRANSITION_LINUX_SHA256: ${{ vars.SOLIN_TRANSITION_LINUX_SHA256 }}
         run: python scripts/release.py download-predecessor --platform linux --architecture x86_64 --output build/previous-app/Solin.AppImage --github-env SOLIN_OLD_APPIMAGE
 
-      - name: AppImage replacement smoke
-        if: ${{ inputs.release || inputs.run_release_smoke_tests }}
+      - name: Smoke-test AppImage startup and file handling
+        if: inputs.release || inputs.run_packaged_smoke_test
         env:
-          SOLIN_NEW_APPIMAGE: ${{ github.workspace }}/dist/Solin-${{ env.APP_VERSION }}-linux-x86_64.AppImage
-        run: xvfb-run --auto-servernum python -m pytest tests/e2e/test_linux_app_upgrade_smoke.py -q
+          SOLIN_PACKAGED_EXE: ${{ github.workspace }}/dist/Solin-${{ env.APP_VERSION }}-linux-x86_64.AppImage
+        run: |
+          xvfb-run --auto-servernum python -m pytest -q \
+            tests/e2e/test_linux_appimage.py::test_appimage_file_open
+
+      - name: AppImage replacement smoke
+        if: steps.predecessor.outputs.has_predecessor == 'true'
+        env:
+          SOLIN_PACKAGED_EXE: ${{ github.workspace }}/dist/Solin-${{ env.APP_VERSION }}-linux-x86_64.AppImage
+        run: |
+          xvfb-run --auto-servernum python -m pytest -q \
+            tests/e2e/test_linux_appimage.py::test_appimage_replacement
 
       - name: Upload Linux AppImage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

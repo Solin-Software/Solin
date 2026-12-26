@@ -1,7 +1,5 @@
 include_guard(GLOBAL)
 
-include(FetchContent)
-
 function(solin_add_virtual_camera_filter)
     if(NOT WIN32 OR NOT MSVC)
         message(FATAL_ERROR
@@ -9,35 +7,10 @@ function(solin_add_virtual_camera_filter)
         )
     endif()
 
-    FetchContent_Declare(
-        solin_directshow_baseclasses_source
-        URL https://github.com/microsoft/Windows-classic-samples/archive/d59e5f1dc9c768615e4e1ab1f0f009e6a3ed747c.tar.gz
-        URL_HASH SHA256=21ab0b0cfdad99f83a0b1bf866441eab3d5d2bf8159f6a516d6ea8c7655ad65b
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    )
-    FetchContent_Declare(
-        solin_libyuv_source
-        # GitHub mirror archive of the exact upstream libyuv revision. Gitiles
-        # archives are gzip-time-dependent and therefore cannot be SHA-256 pinned.
-        URL https://github.com/lemenkov/libyuv/archive/eb6e7bb63738e29efd82ea3cf2a115238a89fa51.tar.gz
-        URL_HASH SHA256=0442ca69a608985bd8c220d9decfa9eba8331a2791957fcd2bec94a654b10562
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    )
-    if(POLICY CMP0169)
-        cmake_policy(SET CMP0169 OLD)
-    endif()
-    FetchContent_GetProperties(solin_directshow_baseclasses_source)
-    if(NOT solin_directshow_baseclasses_source_POPULATED)
-        FetchContent_Populate(solin_directshow_baseclasses_source)
-    endif()
-    FetchContent_GetProperties(solin_libyuv_source)
-    if(NOT solin_libyuv_source_POPULATED)
-        FetchContent_Populate(solin_libyuv_source)
+    if(NOT IS_DIRECTORY "${SOLIN_BASECLASSES}" OR NOT IS_DIRECTORY "${SOLIN_LIBYUV}")
+        message(FATAL_ERROR "Prepare the pinned sources with python -m tools.native virtual-camera")
     endif()
 
-    set(baseclasses_dir
-        "${solin_directshow_baseclasses_source_SOURCE_DIR}/Samples/Win7Samples/multimedia/directshow/baseclasses"
-    )
     set(baseclasses_sources
         amextra.cpp amfilter.cpp amvideo.cpp arithutil.cpp combase.cpp cprop.cpp
         ctlutil.cpp ddmm.cpp dllentry.cpp dllsetup.cpp mtype.cpp outputq.cpp
@@ -46,9 +19,9 @@ function(solin_add_virtual_camera_filter)
         videoctl.cpp vtrans.cpp winctrl.cpp winutil.cpp wxdebug.cpp wxlist.cpp
         wxutil.cpp
     )
-    list(TRANSFORM baseclasses_sources PREPEND "${baseclasses_dir}/")
+    list(TRANSFORM baseclasses_sources PREPEND "${SOLIN_BASECLASSES}/")
     add_library(solin_directshow_baseclasses STATIC ${baseclasses_sources})
-    target_include_directories(solin_directshow_baseclasses PUBLIC "${baseclasses_dir}")
+    target_include_directories(solin_directshow_baseclasses PUBLIC "${SOLIN_BASECLASSES}")
     target_compile_definitions(solin_directshow_baseclasses
         PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN
                 WINVER=0x0A00 _WIN32_WINNT=0x0A00
@@ -57,25 +30,19 @@ function(solin_add_virtual_camera_filter)
         PRIVATE /W3 /wd4100 /wd4244 /wd4267 /wd4596 /wd4996
                 /permissive /Zc:strictStrings- /EHsc
     )
-    set_property(TARGET solin_directshow_baseclasses PROPERTY
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-    )
 
     file(GLOB libyuv_sources CONFIGURE_DEPENDS
-        "${solin_libyuv_source_SOURCE_DIR}/source/*.cc"
+        "${SOLIN_LIBYUV}/source/*.cc"
     )
     add_library(solin_virtual_camera_libyuv STATIC ${libyuv_sources})
     target_include_directories(solin_virtual_camera_libyuv
-        PUBLIC "${solin_libyuv_source_SOURCE_DIR}/include"
+        PUBLIC "${SOLIN_LIBYUV}/include"
     )
     target_compile_definitions(solin_virtual_camera_libyuv
         PRIVATE LIBYUV_DISABLE_JPEG
     )
     target_compile_options(solin_virtual_camera_libyuv
         PRIVATE /W3 /wd4100 /wd4244 /wd4267 /wd4701 /permissive- /EHsc
-    )
-    set_property(TARGET solin_virtual_camera_libyuv PROPERTY
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
     )
 
     add_library(solin_virtual_camera_frame_adapter STATIC
@@ -87,20 +54,14 @@ function(solin_add_virtual_camera_filter)
             "${CMAKE_CURRENT_SOURCE_DIR}/include"
             "${CMAKE_CURRENT_SOURCE_DIR}/windows/directshow_virtual_camera"
     )
-    target_compile_features(solin_virtual_camera_frame_adapter PUBLIC cxx_std_20)
+    solin_camera_target(solin_virtual_camera_frame_adapter)
     target_compile_definitions(solin_virtual_camera_frame_adapter
         PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
                 WINVER=0x0A00 _WIN32_WINNT=0x0A00
     )
-    target_compile_options(solin_virtual_camera_frame_adapter
-        PRIVATE /W4 /WX /permissive- /EHsc
-    )
     target_link_libraries(solin_virtual_camera_frame_adapter
         PUBLIC solin_virtual_camera_libyuv
         PRIVATE gdi32 user32
-    )
-    set_property(TARGET solin_virtual_camera_frame_adapter PROPERTY
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
     )
 
     set(filter_targets solin-virtual-camera)
@@ -148,14 +109,6 @@ function(solin_add_virtual_camera_filter)
                 uuid
                 winmm
         )
-        set_property(TARGET ${filter_target} PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-        )
-        set_target_properties(${filter_target} PROPERTIES
-            PREFIX ""
-            OUTPUT_NAME "${filter_target}"
-        )
-
     endforeach()
     if(SOLIN_VIRTUAL_CAMERA_BUILD_TESTS)
         target_compile_definitions(solin-virtual-camera-test
@@ -179,16 +132,12 @@ function(solin_add_virtual_camera_filter)
         RUNTIME DESTINATION "virtual-camera/${filter_architecture}"
     )
     install(FILES
-        "${solin_directshow_baseclasses_source_SOURCE_DIR}/LICENSE"
-        DESTINATION share/licenses/solin-virtual-camera/directshow-baseclasses
-    )
-    install(FILES
-        "${solin_libyuv_source_SOURCE_DIR}/LICENSE"
-        DESTINATION share/licenses/solin-virtual-camera/libyuv
+        third_party/directshow-baseclasses.LICENSE
+        third_party/libyuv.LICENSE
+        DESTINATION virtual-camera/share/licenses/solin-virtual-camera
     )
 
     if(SOLIN_VIRTUAL_CAMERA_BUILD_TESTS)
-        enable_testing()
         add_executable(solin-virtual-camera-broker-probe
             tests/broker_frame_probe.cpp
             windows/directshow_virtual_camera/broker_client.cpp
@@ -211,7 +160,7 @@ function(solin_add_virtual_camera_filter)
             PRIVATE
                 "${CMAKE_CURRENT_SOURCE_DIR}/include"
                 "${CMAKE_CURRENT_SOURCE_DIR}/windows/directshow_virtual_camera"
-                "${baseclasses_dir}"
+                "${SOLIN_BASECLASSES}"
         )
         target_compile_features(solin-virtual-camera-filter-tests PRIVATE cxx_std_20)
         target_compile_definitions(solin-virtual-camera-filter-tests
@@ -232,106 +181,47 @@ function(solin_add_virtual_camera_filter)
                 uuid
                 winmm
         )
-        set_property(TARGET solin-virtual-camera-filter-tests PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-        )
         add_dependencies(solin-virtual-camera-filter-tests
             solin-virtual-camera-test solin-virtual-camera
         )
-        add_test(NAME directshow-virtual-camera-filter
-            COMMAND solin-virtual-camera-filter-tests
-                    $<TARGET_FILE:solin-virtual-camera-test>
-        )
-        if(SOLIN_VIRTUAL_CAMERA_QUALIFY_PRODUCTION)
-            add_test(NAME directshow-virtual-camera-production-filter
-                COMMAND solin-virtual-camera-filter-tests
-                        $<TARGET_FILE:solin-virtual-camera> --production-broker
+        function(camera_graph_test name)
+            add_test(NAME ${name} COMMAND solin-virtual-camera-filter-tests
+                $<TARGET_FILE:solin-virtual-camera-test> ${ARGN}
             )
-            set_tests_properties(directshow-virtual-camera-production-filter PROPERTIES
-                RESOURCE_LOCK solin_virtual_camera_production_broker
-                LABELS production
-                TIMEOUT 30
-            )
-        endif()
-        add_test(NAME directshow-virtual-camera-filter-backpressure
-            COMMAND solin-virtual-camera-filter-tests
-                    $<TARGET_FILE:solin-virtual-camera-test> --slow-consumer
-        )
-        foreach(freshness_format IN ITEMS nv12 yuy2)
-            if(freshness_format STREQUAL "nv12")
-                set(freshness_argument --frame-freshness)
-            else()
-                set(freshness_argument --frame-freshness-yuy2)
-            endif()
-            add_test(NAME directshow-virtual-camera-freshness-${freshness_format}
-                COMMAND solin-virtual-camera-filter-tests
-                        $<TARGET_FILE:solin-virtual-camera-test> ${freshness_argument}
-            )
-        endforeach()
-        add_test(NAME directshow-virtual-camera-stale-reconnect
-            COMMAND solin-virtual-camera-filter-tests
-                    $<TARGET_FILE:solin-virtual-camera-test> --stale-reconnect
-        )
-        add_executable(solin-virtual-camera-frame-cadence-tests
-            tests/directshow_frame_cadence_tests.cpp
-        )
+            set_tests_properties(${name} PROPERTIES TIMEOUT 45)
+        endfunction()
+
+        camera_graph_test(directshow-virtual-camera-filter)
+        camera_graph_test(directshow-virtual-camera-filter-backpressure --slow-consumer)
+        camera_graph_test(directshow-virtual-camera-freshness-nv12 --frame-freshness)
+        camera_graph_test(directshow-virtual-camera-freshness-yuy2 --frame-freshness-yuy2)
+        camera_graph_test(directshow-virtual-camera-stale-reconnect --stale-reconnect)
+
+        function(camera_frame_test name source suffix)
+            set(target solin-virtual-camera-${name}${suffix})
+            add_executable(${target} tests/${source}.cpp)
+            solin_camera_target(${target})
+            add_test(NAME directshow-virtual-camera-${name} COMMAND ${target})
+        endfunction()
+
+        camera_frame_test(frame-cadence directshow_frame_cadence_tests -tests)
         target_include_directories(solin-virtual-camera-frame-cadence-tests
             PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/windows/directshow_virtual_camera"
         )
-        target_compile_features(solin-virtual-camera-frame-cadence-tests
-            PRIVATE cxx_std_20
-        )
-        target_compile_options(solin-virtual-camera-frame-cadence-tests
-            PRIVATE /W4 /WX /permissive- /EHsc
-        )
-        set_property(TARGET solin-virtual-camera-frame-cadence-tests PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-        )
-        add_test(NAME directshow-virtual-camera-frame-cadence
-            COMMAND solin-virtual-camera-frame-cadence-tests
-        )
-        add_executable(solin-virtual-camera-frame-adapter-tests
-            tests/directshow_frame_adapter_tests.cpp
-        )
+        camera_frame_test(frame-adapter directshow_frame_adapter_tests -tests)
         target_link_libraries(solin-virtual-camera-frame-adapter-tests
             PRIVATE solin_virtual_camera_frame_adapter
         )
-        target_compile_features(solin-virtual-camera-frame-adapter-tests
-            PRIVATE cxx_std_20
-        )
-        target_compile_options(solin-virtual-camera-frame-adapter-tests
-            PRIVATE /W4 /WX /permissive- /EHsc
-        )
-        set_property(TARGET solin-virtual-camera-frame-adapter-tests PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-        )
-        add_test(NAME directshow-virtual-camera-frame-adapter
-            COMMAND solin-virtual-camera-frame-adapter-tests
-        )
-        add_executable(solin-virtual-camera-frame-adapter-benchmark
-            tests/directshow_frame_adapter_benchmark.cpp
-        )
-        target_link_libraries(solin-virtual-camera-frame-adapter-benchmark
-            PRIVATE solin_virtual_camera_frame_adapter
-        )
-        target_compile_features(solin-virtual-camera-frame-adapter-benchmark
-            PRIVATE cxx_std_20
-        )
-        target_compile_options(solin-virtual-camera-frame-adapter-benchmark
-            PRIVATE /W4 /WX /permissive- /EHsc
-        )
-        set_property(TARGET solin-virtual-camera-frame-adapter-benchmark PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-        )
-        add_test(NAME directshow-virtual-camera-frame-adapter-benchmark
-            COMMAND solin-virtual-camera-frame-adapter-benchmark
-        )
-        set_tests_properties(
-            directshow-virtual-camera-frame-adapter-benchmark
-            PROPERTIES
+        if(SOLIN_VIRTUAL_CAMERA_BENCHMARK)
+            camera_frame_test(frame-adapter-benchmark directshow_frame_adapter_benchmark "")
+            target_link_libraries(solin-virtual-camera-frame-adapter-benchmark
+                PRIVATE solin_virtual_camera_frame_adapter
+            )
+            set_tests_properties(directshow-virtual-camera-frame-adapter-benchmark PROPERTIES
                 CONFIGURATIONS "Release;RelWithDebInfo"
                 LABELS performance
                 TIMEOUT 60
-        )
+            )
+        endif()
     endif()
 endfunction()

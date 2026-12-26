@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
-from itertools import islice
 import json
 import struct
 import threading
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from enum import Enum
+from itertools import islice
+from time import monotonic
 
 from aiohttp import WSMsgType, web
 
-from solin.core.scenes.engine import MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE
-from solin.core.scenes.model import MAX_SCENES
+from solin.core.media.sidecar.scene_previews import BATCH_SIZE, SIZE
 
 from ..security import RemoteScope
 from ..server import (
@@ -21,8 +22,12 @@ from ..server import (
     WEBSOCKET_HEARTBEAT_SECONDS,
     ScopedRemoteHttpModule,
 )
+from ..transport import is_internet_request
 
-MAX_PREVIEW_JPEG_BYTES = 16 * 1024
+MAX_SCENES = 256
+MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE = BATCH_SIZE
+MAX_PREVIEW_BYTES = 16 * 1024
+_SMALL_CARD_WIDTH = 120
 _MAX_SOCKETS = 4
 _MAX_SOCKETS_PER_SESSION = 3
 _MAX_MESSAGE_BYTES = (MAX_SCENES + 1) * (MAX_OPAQUE_ROUTE_ID_LENGTH + 3) + 128
@@ -31,15 +36,45 @@ _ACK_TIMEOUT_SECONDS = 5.0
 _SESSION_ENDED = (4401, b"Session ended")
 
 
+class PreviewProfile(Enum):
+    LAN = (SIZE, 0, (75, 45, 15))
+    SMALL = ((144, 81), 15, (50,))
+    LARGE = (SIZE, 40, (65,))
+
+    def __init__(self, size: tuple[int, int], interval: int, qualities: tuple[int, ...]):
+        self.size = size
+        self.interval = interval
+        self.qualities = qualities
+
+
+type PreviewKey = tuple[str, PreviewProfile]
+
+
 @dataclass(frozen=True, slots=True)
 class ScenePreviewDemand:
     generation: int = 0
-    scene_ids: tuple[str, ...] = ()
+    variants: tuple[PreviewKey, ...] = ()
+    wake_at: float | None = None
+
+    @property
+    def scene_ids(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(scene_id for scene_id, _ in self.variants))
+
+    @property
+    def internet(self) -> bool:
+        return bool(self.variants) and self.variants[0][1] is not PreviewProfile.LAN
+
+
+@dataclass(frozen=True, slots=True)
+class _Frame:
+    data: bytes
+    refresh_at: float
 
 
 @dataclass(eq=False, slots=True)
 class _Client:
     loop: asyncio.AbstractEventLoop
+    profile: PreviewProfile
     wake: asyncio.Event = field(default_factory=asyncio.Event)
     notified: bool = False
     stopped: bool = False
@@ -50,11 +85,12 @@ class _Client:
     in_flight: int = 0
     ack_deadline: float = 0.0
     pending: dict[str, None] = field(default_factory=dict)
-    sent: set[str] = field(default_factory=set)
+    sent: dict[str, bytes | None] = field(default_factory=dict)
+    sending: set[str] = field(default_factory=set)
 
 
 class RemoteScenePreviewHub:
-    """Shares the latest JPEG for each demanded scene across Media sockets."""
+    """Share captures across visible cards and enforce deadlines per scene and profile."""
 
     def __init__(self, demand_changed: Callable[[], None]) -> None:
         self._lock = threading.Lock()
@@ -66,30 +102,27 @@ class RemoteScenePreviewHub:
         self._stopped = True
         self._clients: dict[_Client, None] = {}
         self._demand = ScenePreviewDemand()
-        self._frames: dict[str, bytes] = {}
+        self._frames: dict[PreviewKey, _Frame] = {}
 
     def set_context(self, context_id: str, scene_ids: tuple[str, ...], ready: bool) -> None:
         authorized = frozenset(scene_ids)
         ready = bool(context_id and ready)
         with self._lock:
             changed = context_id != self._context_id
-            if (
-                not self._stopped
-                and not changed
-                and authorized == self._authorized
-                and ready == self._ready
-            ):
+            if not self._stopped and not changed and authorized == self._authorized and ready == self._ready:
                 return
             self._context_id = context_id
             self._authorized = authorized
             self._ready = ready
             self._stopped = False
             if changed:
+                self._frames.clear()
                 for client in self._clients:
                     client.subscription_context = ""
                     client.scene_ids = ()
                     client.pending.clear()
                     client.sent.clear()
+                    client.sending.clear()
             self._update_demand()
 
     def stop(self) -> None:
@@ -106,30 +139,39 @@ class RemoteScenePreviewHub:
 
     def take_demand(self) -> ScenePreviewDemand:
         with self._lock:
+            if self._demand.wake_at is not None and monotonic() >= self._demand.wake_at:
+                self._update_demand(notify=False)
             self._demand_notified = False
             return self._demand
 
-    def publish(self, generation: int, frames: Mapping[str, bytes]) -> None:
+    def publish(self, generation: int, frames: Mapping[PreviewKey, bytes]) -> None:
         """Apply a sample, using empty bytes for an unavailable scene in that sample."""
         with self._lock:
             if generation != self._demand.generation:
                 return
+            now = monotonic()
             updated = set()
-            for scene_id in self._demand.scene_ids:
-                jpeg = frames.get(scene_id)
-                if jpeg is None:
+            for key in self._demand.variants:
+                data = frames.get(key)
+                if data is None:
                     continue
-                if 0 < len(jpeg) <= MAX_PREVIEW_JPEG_BYTES:
-                    self._frames[scene_id] = jpeg
-                    updated.add(scene_id)
-                elif self._frames.pop(scene_id, None) is not None:
-                    updated.add(scene_id)
+                profile = key[1]
+                if len(data) > MAX_PREVIEW_BYTES:
+                    data = b""
+                self._frames[key] = _Frame(data, now + profile.interval)
+                updated.add(key)
             self._queue_updates(updated)
+            if frames and self._demand.internet:
+                self._update_demand()
 
-    def _queue_updates(self, updated: set[str]) -> None:
+    def _queue_updates(self, updated: set[PreviewKey]) -> None:
         if updated:
             for client in self._clients:
-                client.pending.update(dict.fromkeys(scene_id for scene_id in client.scene_ids if scene_id in updated))
+                client.pending.update(
+                    dict.fromkeys(
+                        scene_id for scene_id in client.scene_ids if (scene_id, client.profile) in updated
+                    )
+                )
                 if client.pending and not client.in_flight:
                     self._notify(client)
 
@@ -139,60 +181,45 @@ class RemoteScenePreviewHub:
             client.notified = True
             client.loop.call_soon_threadsafe(client.wake.set)
 
-    def _update_demand(self) -> None:
-        scene_ids = ()
+    def _update_demand(self, *, notify: bool = True) -> None:
+        now = monotonic()
+        requested: dict[PreviewKey, None] = {}
         if self._ready:
-            requested = dict.fromkeys(scene_id for client in self._clients for scene_id in client.scene_ids)
-            # Keep shared scenes in order when another client changes its selection.
-            ordered = dict.fromkeys((*self._demand.scene_ids, *requested))
-            scene_ids = tuple(scene_id for scene_id in ordered if scene_id in requested and scene_id in self._authorized)
-        if scene_ids == self._demand.scene_ids:
-            return
-        self._demand = ScenePreviewDemand(self._demand.generation + 1, scene_ids)
-        removed = self._frames.keys() - set(scene_ids)
-        for scene_id in removed:
-            del self._frames[scene_id]
+            requested = dict.fromkeys(
+                (scene_id, client.profile)
+                for client in self._clients
+                for scene_id in client.scene_ids
+                if scene_id in self._authorized
+            )
+        # Keep fresh WAN frames through scrolling or reconnects, never through revocation.
+        removed = {
+            key
+            for key, frame in self._frames.items()
+            if not self._ready
+            or key[0] not in self._authorized
+            or (key not in requested and frame.refresh_at <= now)
+        }
+        for key in removed:
+            del self._frames[key]
         self._queue_updates(removed)
-        if not self._demand_notified:
+
+        wake_at = None
+        due = []
+        for key in dict.fromkeys((*self._demand.variants, *requested)):
+            if key not in requested:
+                continue
+            frame = self._frames.get(key)
+            if frame is None or frame.refresh_at <= now:
+                due.append(key)
+            elif wake_at is None or frame.refresh_at < wake_at:
+                wake_at = frame.refresh_at
+        variants = tuple(due)
+        if variants == self._demand.variants and wake_at == self._demand.wake_at:
+            return
+        self._demand = ScenePreviewDemand(self._demand.generation + 1, variants, wake_at)
+        if notify and not self._demand_notified:
             self._demand_notified = True
             self._demand_changed()
-
-    async def capture(self, scene_ids: tuple[str, ...], timeout: float) -> dict[str, bytes]:
-        """One still JPEG of each scene (those Solin could render within ``timeout``).
-
-        For pages that show a picture now and then instead of a live preview (the hosted
-        meeting's remote page): the scenes are demanded only until their pictures arrive.
-        """
-
-        loop = asyncio.get_running_loop()
-        client = _Client(loop)
-        with self._lock:
-            wanted = tuple(dict.fromkeys(scene_id for scene_id in scene_ids if scene_id in self._authorized))
-            if self._stopped or not self._ready or not wanted:
-                return {}
-            client.scene_ids = wanted
-            self._clients[client] = None
-            self._update_demand()
-        deadline = loop.time() + max(0.0, timeout)
-        try:
-            while True:
-                with self._lock:
-                    frames = {scene_id: self._frames[scene_id] for scene_id in wanted if scene_id in self._frames}
-                    if len(frames) == len(wanted) or client.stopped:
-                        return frames
-                    client.notified = False
-                    client.wake.clear()
-                remaining = deadline - loop.time()
-                if remaining <= 0:
-                    return frames
-                try:
-                    await asyncio.wait_for(client.wake.wait(), remaining)
-                except TimeoutError:
-                    pass
-        finally:
-            with self._lock:
-                self._clients.pop(client, None)
-                self._update_demand()
 
     async def websocket(
         self,
@@ -202,7 +229,8 @@ class RemoteScenePreviewHub:
         if scope.scope is not RemoteScope.MEDIA:
             raise web.HTTPNotFound()
         session_token = scope.require_websocket_session(request)
-        client = _Client(asyncio.get_running_loop())
+        profile = PreviewProfile.SMALL if is_internet_request(request) else PreviewProfile.LAN
+        client = _Client(asyncio.get_running_loop(), profile)
         with self._lock:
             if self._stopped or len(self._clients) >= _MAX_SOCKETS:
                 raise web.HTTPServiceUnavailable(text="Scene preview connections unavailable")
@@ -218,9 +246,7 @@ class RemoteScenePreviewHub:
                 request, socket, session_token, per_session_limit=_MAX_SOCKETS_PER_SESSION
             ) as admitted:
                 if admitted:
-                    await self._serve(
-                        socket, client, lambda: scope.websocket_session_timeout(session_token)
-                    )
+                    await self._serve(socket, client, lambda: scope.websocket_session_timeout(session_token))
         finally:
             with self._lock:
                 self._clients.pop(client)
@@ -280,15 +306,12 @@ class RemoteScenePreviewHub:
             with self._lock:
                 if client.in_flight == sequence and client.loop.time() < client.ack_deadline:
                     client.in_flight = 0
+                    client.sending.clear()
                     client.ack_deadline = 0.0
                     self._notify(client)
             return True
-        if kind != "subscribe" or payload.keys() != {
-            "type",
-            "contextId",
-            "subscriptionId",
-            "sceneIds",
-        }:
+        width = payload.pop("cardWidth", _SMALL_CARD_WIDTH)
+        if kind != "subscribe" or payload.keys() != {"type", "contextId", "subscriptionId", "sceneIds"}:
             return False
         context_id, subscription_id, scene_ids = (
             payload["contextId"],
@@ -296,7 +319,8 @@ class RemoteScenePreviewHub:
             payload["sceneIds"],
         )
         if (
-            not _wire_id(context_id)
+            not _wire_integer(width)
+            or not _wire_id(context_id)
             or not _wire_integer(subscription_id)
             or not isinstance(scene_ids, list)
             or len(scene_ids) > MAX_SCENES
@@ -304,21 +328,28 @@ class RemoteScenePreviewHub:
         ):
             return False
         with self._lock:
-            if (
-                client.stopped
-                or context_id != self._context_id
-                or subscription_id <= client.subscription_id
-            ):
+            if client.stopped or context_id != self._context_id or subscription_id <= client.subscription_id:
                 return True
             client.subscription_context = context_id
             client.subscription_id = subscription_id
+            if client.profile is not PreviewProfile.LAN:
+                client.profile = PreviewProfile.SMALL if width <= _SMALL_CARD_WIDTH else PreviewProfile.LARGE
             client.scene_ids = tuple(
                 dict.fromkeys(scene_id for scene_id in scene_ids if scene_id in self._authorized)
             )
-            client.sent.intersection_update(client.scene_ids)
-            client.pending = dict.fromkeys(
-                scene_id for scene_id in client.scene_ids if scene_id in self._frames or scene_id in client.sent
-            )
+            # The browser may discard a batch still decoding for the previous subscription.
+            client.sent = {
+                scene_id: None if scene_id in client.sending else client.sent[scene_id]
+                for scene_id in client.scene_ids
+                if scene_id in client.sent or scene_id in client.sending
+            }
+            now = monotonic()
+            client.pending.clear()
+            for scene_id in client.scene_ids:
+                frame = self._frames.get((scene_id, client.profile))
+                fresh = frame is not None and (client.profile is PreviewProfile.LAN or frame.refresh_at > now)
+                if fresh or (not self._ready and scene_id in client.sent):
+                    client.pending[scene_id] = None
             self._update_demand()
             self._notify(client)
         return True
@@ -374,11 +405,19 @@ class RemoteScenePreviewHub:
         frames = []
         for scene_id in tuple(islice(client.pending, MAX_REMOTE_SCENE_PREVIEW_BATCH_SIZE)):
             del client.pending[scene_id]
-            jpeg = self._frames.get(scene_id, b"")
-            if jpeg:
-                client.sent.add(scene_id)
-            if scene_id in client.sent:
-                frames.append((scene_id, jpeg))
+            frame = self._frames.get((scene_id, client.profile))
+            data = frame.data if frame else b""
+            if not data and scene_id not in client.sent:
+                continue
+            # A new viewer can still need an unchanged frame after the cache deadline.
+            if client.profile is not PreviewProfile.LAN and data == client.sent.get(scene_id):
+                continue
+            if data:
+                client.sent[scene_id] = data
+            else:
+                client.sent.pop(scene_id, None)
+            client.sending.add(scene_id)
+            frames.append((scene_id, data))
         if not frames:
             if client.pending:
                 self._notify(client)
@@ -391,11 +430,12 @@ class RemoteScenePreviewHub:
                 "contextId": self._context_id,
                 "subscriptionId": client.subscription_id,
                 "sequence": client.sequence,
-                "frames": [{"sceneId": scene_id, "length": len(jpeg)} for scene_id, jpeg in frames],
+                **({"mimeType": "image/webp"} if client.profile is not PreviewProfile.LAN else {}),
+                "frames": [{"sceneId": scene_id, "length": len(data)} for scene_id, data in frames],
             },
             separators=(",", ":"),
         ).encode("utf-8")
-        return b"".join((struct.pack(">I", len(header)), header, *(jpeg for _, jpeg in frames)))
+        return b"".join((struct.pack(">I", len(header)), header, *(data for _, data in frames)))
 
 
 def _wire_integer(value: object) -> bool:

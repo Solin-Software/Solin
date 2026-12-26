@@ -12,17 +12,23 @@ RELEASE_REPOSITORY = "Solin-Software/Solin"
 MANIFEST_FILENAME = "release-manifest.json"
 SCHEMA_VERSION = 1
 MAX_MANIFEST_BYTES = 2_000_000
+MACOS_MINIMUM_VERSION = "14.4"
 # Exact distribution inventory; diagnostic output is never eligible.
 REQUIRED_ASSETS = {
     ("windows", "x86_64", "installer"): ("exe", "10.0.17763"),
-    ("macos", "x86_64", "dmg"): ("dmg", "13.0"),
-    ("macos", "arm64", "dmg"): ("dmg", "13.0"),
+    ("macos", "x86_64", "dmg"): ("dmg", MACOS_MINIMUM_VERSION),
+    ("macos", "arm64", "dmg"): ("dmg", MACOS_MINIMUM_VERSION),
     ("linux", "x86_64", "appimage"): ("AppImage", "2.43"),
 }
 _HASH = re.compile(r"^[a-f0-9]{64}$")
 _SHA = re.compile(r"^[a-f0-9]{40}$")
 _LOCALE = re.compile(r"^[a-z]{2,3}(?:_[A-Za-z0-9]{2,8})*$")
 _OS_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,3}")
+
+
+def is_release_note_locale(value: object) -> bool:
+    """Validate a release-note key independently of the installed UI catalogs."""
+    return isinstance(value, str) and _LOCALE.fullmatch(value) is not None
 
 
 def asset_filename(version: ReleaseVersion, platform: str, architecture: str, kind: str) -> str:
@@ -97,8 +103,11 @@ class ReleaseManifest:
             platform = item.get("platform")
             architecture = item.get("architecture")
             kind = item.get("kind")
-            if (not isinstance(platform, str) or not isinstance(architecture, str)
-                    or not isinstance(kind, str)):
+            if (
+                not isinstance(platform, str)
+                or not isinstance(architecture, str)
+                or not isinstance(kind, str)
+            ):
                 return None
             key = (platform, architecture, kind)
             if key not in REQUIRED_ASSETS or key in seen:
@@ -111,8 +120,11 @@ class ReleaseManifest:
             if not isinstance(digest, str) or not _HASH.fullmatch(digest):
                 return None
             minimum_os = item.get("minimum_os")
-            if (not isinstance(minimum_os, str) or len(minimum_os) > 64
-                    or not _OS_VERSION.fullmatch(minimum_os)):
+            if (
+                not isinstance(minimum_os, str)
+                or len(minimum_os) > 64
+                or not _OS_VERSION.fullmatch(minimum_os)
+            ):
                 return None
             assets.append(ReleaseAsset(*key, item["filename"], size, digest, minimum_os))
             seen.add(key)
@@ -128,8 +140,10 @@ class ReleaseManifest:
             if not isinstance(translations, dict) or not translations.get("en"):
                 return None
             if not all(
-                isinstance(locale, str) and _LOCALE.fullmatch(locale)
-                and isinstance(markdown, str) and markdown.strip() and len(markdown) <= 200_000
+                is_release_note_locale(locale)
+                and isinstance(markdown, str)
+                and markdown.strip()
+                and len(markdown) <= 200_000
                 for locale, markdown in translations.items()
             ):
                 return None
@@ -152,7 +166,6 @@ class ReleaseManifest:
             "commit_sha": self.commit_sha,
             "assets": [asdict(asset) for asset in self.assets],
             "notes": [
-                {"version": note.version.canonical, "translations": note.translations}
-                for note in self.notes
+                {"version": note.version.canonical, "translations": note.translations} for note in self.notes
             ],
         }

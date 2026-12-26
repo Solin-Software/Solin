@@ -81,9 +81,7 @@ def test_catalog_revision_is_monotonic_and_identical_updates_are_noops() -> None
 
     first = state.update_catalog(collections)
     duplicate = state.update_catalog(collections)
-    second = state.update_catalog(
-        (CatalogCollection("playlist-1", CatalogKind.PLAYLIST, "Renamed"),)
-    )
+    second = state.update_catalog((CatalogCollection("playlist-1", CatalogKind.PLAYLIST, "Renamed"),))
 
     assert first.catalog_revision == 1
     assert duplicate is first

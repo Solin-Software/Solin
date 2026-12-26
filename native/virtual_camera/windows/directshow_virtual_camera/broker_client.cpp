@@ -11,6 +11,9 @@
 
 #ifdef SOLIN_VIRTUAL_CAMERA_TEST_ENDPOINT
 #include "broker_test_endpoint.hpp"
+
+// The harness must identify an isolated binary before it opens a graph.
+extern "C" __declspec(dllexport) void SolinTestEndpoint() {}
 #endif
 
 #include <array>

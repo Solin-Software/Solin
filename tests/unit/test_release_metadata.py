@@ -7,15 +7,15 @@ import pytest
 from scripts import release as release_script
 from scripts.release import calculate_next, resolve_predecessor
 from scripts.release_contributors import (
-    Change,
-    Credits,
-    ContributionRange,
     HISTORICAL_BASE,
+    Change,
+    ContributionRange,
+    Credits,
     RelatedIssue,
 )
 from solin.core.releases.manifest import (
-    LocalizedReleaseNotes,
     REQUIRED_ASSETS,
+    LocalizedReleaseNotes,
     ReleaseAsset,
     ReleaseManifest,
     asset_filename,
@@ -51,6 +51,29 @@ def manifest_payload(value: str = "26.32.0") -> dict:
         ],
         "notes": [{"version": release.canonical, "translations": {"en": "Changes"}}],
     }
+
+
+def test_release_notes_follow_the_manifest_independently_of_desktop_catalogs(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(release_script, "ROOT", tmp_path)
+    folder = tmp_path / "26.33.0"
+    folder.mkdir()
+    for locale in ("en", "es", "pt_BR"):
+        (folder / f"{locale}.md").write_text(locale, encoding="utf-8")
+    note = release_script.load_note_directory(folder)
+    payload = manifest_payload(note.version.canonical)
+    payload["notes"][0]["translations"] = note.translations
+    parsed = ReleaseManifest.parse(payload)
+    assert parsed is not None
+    assert set(parsed.notes[0].translations) == {"en", "es", "pt_BR"}
+
+
+def test_invalid_note_locale_is_rejected_before_publication(tmp_path) -> None:
+    folder = tmp_path / "26.33.0"
+    folder.mkdir()
+    (folder / "en.md").write_text("Changes", encoding="utf-8")
+    (folder / "pt-BR.md").write_text("Changes", encoding="utf-8")
+    with pytest.raises(ValueError):
+        release_script.load_note_directory(folder)
 
 
 def test_calver_projects_beta_and_stable_native_versions() -> None:
@@ -115,24 +138,35 @@ def test_manifest_rejects_malformed_os_requirements(minimum_os) -> None:
 
 @pytest.mark.parametrize("platform,architecture,kind", REQUIRED_ASSETS)
 def test_predecessor_preserves_historical_os_requirements(
-    monkeypatch, platform, architecture, kind,
+    monkeypatch,
+    platform,
+    architecture,
+    kind,
 ) -> None:
     payload = manifest_payload("26.33.0b6")
-    next(asset for asset in payload["assets"] if asset["platform"] == "linux")["minimum_os"] = "2.38"
+    historical = {"linux": "2.38", "macos": "13.0"}
+    for entry in payload["assets"]:
+        if entry["platform"] in historical:
+            entry["minimum_os"] = historical[entry["platform"]]
     manifest = ReleaseManifest.parse(payload)
     assert manifest is not None
     monkeypatch.setattr(release_script, "read_remote_manifest", lambda _tag: manifest)
 
     result = resolve_predecessor(
-        platform, architecture, version("26.33.0b7"),
-        [{"draft": False, "tag_name": manifest.tag,
-          "assets": [{"name": release_script.MANIFEST_FILENAME}]}],
+        platform,
+        architecture,
+        version("26.33.0b7"),
+        [{"draft": False, "tag_name": manifest.tag, "assets": [{"name": release_script.MANIFEST_FILENAME}]}],
     )
 
-    asset = next(asset for asset in manifest.assets if asset.kind == kind
-                 and asset.platform == platform and asset.architecture == architecture)
+    asset = next(
+        asset
+        for asset in manifest.assets
+        if asset.kind == kind and asset.platform == platform and asset.architecture == architecture
+    )
     assert result == (asset.download_url(manifest.tag), asset.sha256)
-    assert next(asset for asset in manifest.assets if asset.platform == "linux").minimum_os == "2.38"
+    if platform in historical:
+        assert asset.minimum_os == historical[platform]
 
 
 def test_first_centralized_release_uses_pinned_transition_predecessor(
@@ -193,9 +227,7 @@ def test_publisher_refuses_to_modify_an_already_published_release(monkeypatch, t
         release_script.publish(tmp_path, manifest.tag, manifest.commit_sha)
 
 
-def test_publisher_keeps_partial_draft_unpublished(
-    monkeypatch, tmp_path, publication_credits
-) -> None:
+def test_publisher_keeps_partial_draft_unpublished(monkeypatch, tmp_path, publication_credits) -> None:
     manifest = publish_manifest()
     marker = f"<!-- source-commit: {manifest.commit_sha} -->"
     (tmp_path / "release-notes.md").write_text("Changes", encoding="utf-8")
@@ -216,9 +248,7 @@ def test_publisher_keeps_partial_draft_unpublished(
         release_script.publish(tmp_path, manifest.tag, manifest.commit_sha)
 
 
-def test_publisher_rejects_uploaded_checksum_divergence(
-    monkeypatch, tmp_path, publication_credits
-) -> None:
+def test_publisher_rejects_uploaded_checksum_divergence(monkeypatch, tmp_path, publication_credits) -> None:
     manifest = publish_manifest()
     marker = f"<!-- source-commit: {manifest.commit_sha} -->"
     expected = {manifest.assets[0].filename, "release-manifest.json", "SHA256SUMS"}
@@ -249,11 +279,14 @@ def test_publisher_rejects_uploaded_checksum_divergence(
         release_script.publish(tmp_path, manifest.tag, manifest.commit_sha)
 
 
-@pytest.mark.parametrize(("value", "previous_stable", "promotes"), [
-    ("26.32.0", "26.31.0", True),
-    ("26.32.1", "26.33.0", False),
-    ("26.32.0b1", "26.31.0", False),
-])
+@pytest.mark.parametrize(
+    ("value", "previous_stable", "promotes"),
+    [
+        ("26.32.0", "26.31.0", True),
+        ("26.32.1", "26.33.0", False),
+        ("26.32.0b1", "26.31.0", False),
+    ],
+)
 def test_publisher_preserves_credits_and_reports_latest_publication(
     monkeypatch,
     tmp_path,
@@ -289,9 +322,13 @@ def test_publisher_preserves_credits_and_reports_latest_publication(
         return uploaded
 
     monkeypatch.setattr(release_script, "create_manifest", lambda *_args, **_kwargs: manifest)
-    monkeypatch.setattr(release_script, "published_releases", lambda: [
-        {"tag_name": previous_stable, "draft": False, "prerelease": False},
-    ])
+    monkeypatch.setattr(
+        release_script,
+        "published_releases",
+        lambda: [
+            {"tag_name": previous_stable, "draft": False, "prerelease": False},
+        ],
+    )
     monkeypatch.setattr(release_script.subprocess, "run", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(release_script, "gh_api", api)
     assert release_script.publish(tmp_path, manifest.tag, manifest.commit_sha) is promotes
@@ -328,9 +365,7 @@ def test_publisher_does_not_create_a_draft_when_related_metadata_collection_fail
         raise ValueError("GitHub related pull request identity mismatch")
 
     monkeypatch.setattr(release_script, "release_credits", fail_collection)
-    monkeypatch.setattr(
-        release_script, "gh_api", lambda *args, **kwargs: calls.append((args, kwargs))
-    )
+    monkeypatch.setattr(release_script, "gh_api", lambda *args, **kwargs: calls.append((args, kwargs)))
     monkeypatch.setattr(
         release_script.subprocess, "run", lambda *args, **kwargs: calls.append((args, kwargs))
     )

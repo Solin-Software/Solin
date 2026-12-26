@@ -299,8 +299,7 @@ begin
   ExtractTemporaryFile('solin-virtual-camera-x86.dll');
   X64Hash := GetSHA256OfFile(ExpandConstant('{tmp}\solin-virtual-camera-x64.dll'));
   X86Hash := GetSHA256OfFile(ExpandConstant('{tmp}\solin-virtual-camera-x86.dll'));
-  // Match the development registrar's immutable pair identity. App versions do
-  // not identify binaries: a diagnostic rebuild can keep the same app version.
+  // Use the binary pair as the identity. A rebuild can keep the same app version.
   // StageCameraFilter verifies the complete digest before reusing either file.
   GCameraPairId := Copy(GetSHA256OfString(X64Hash + ':' + X86Hash), 1, 20);
 end;

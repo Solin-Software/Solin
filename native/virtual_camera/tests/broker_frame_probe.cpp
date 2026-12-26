@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <thread>
 
 // Registration-free qualification bridge for a real out-of-process producer.
@@ -13,7 +14,7 @@ int wmain(const int argument_count, wchar_t** arguments) {
     using namespace solin::virtual_camera;
     using namespace solin::virtual_camera::windows_virtual_camera;
     if (argument_count < 2 || argument_count > 3) {
-        std::cerr << "pipe-name [duration-ms] required\n";
+        std::cerr << "pipe-name [duration-ms|--first-frame] required\n";
         return 2;
     }
     try {
@@ -21,7 +22,11 @@ int wmain(const int argument_count, wchar_t** arguments) {
         if (!pipe_name.starts_with(L"\\\\.\\pipe\\") || pipe_name.size() <= 9U) {
             return 2;
         }
-        const auto duration_ms = argument_count == 3 ? std::stoul(arguments[2]) : 10000UL;
+        const bool first_frame =
+            argument_count == 3 && std::wstring_view{arguments[2]} == L"--first-frame";
+        const auto duration_ms = argument_count == 3 && !first_frame
+                                     ? std::stoul(arguments[2])
+                                     : 10000UL;
         if (duration_ms == 0UL || duration_ms > 60000UL) {
             return 2;
         }
@@ -55,12 +60,15 @@ int wmain(const int argument_count, wchar_t** arguments) {
                           << ",\"bytes\":[" << sample[0] << ',' << sample[1] << "]}\n"
                           << std::flush;
                 previous = state;
+                if (first_frame && live) {
+                    break;
+                }
                 first = false;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{10});
         }
         provider.stop();
-        return 0;
+        return first_frame && !previous[0] ? 1 : 0;
     } catch (...) {
         return 1;
     }

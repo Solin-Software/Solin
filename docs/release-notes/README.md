@@ -1,7 +1,10 @@
 # Release notes
 
 Each distributed version owns a directory named exactly like its GitHub tag.
-An `en.md` file is mandatory and other translations use existing Solin locale codes:
+Every directory requires `en.md`. Optional translations use the
+[manifest locale format](../../src/solin/core/releases/manifest.py), independent
+of the desktop's installed languages. Keep historical translations intact.
+Run `python scripts/release.py check-notes` from the repository root.
 
 ```text
 docs/release-notes/26.32.0/en.md
@@ -9,15 +12,15 @@ docs/release-notes/26.32.0/pt_BR.md
 docs/release-notes/26.33.0-beta.1/en.md
 ```
 
-Write user-visible behavior rather than commit messages. The GitHub Release,
-release manifest, and in-app update dialog all consume these files. Missing
-translations fall back to English.
+Describe changes visible to users. Publication packages the notes in
+`release-manifest.json` for clients and uses the English notes for the GitHub
+release body. Missing translations fall back to English.
 
 ## Editorial format
 
 Use this format for manually written notes. The change categories follow
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version numbers still
-follow Solin's [CalVer contract](../releases.md#calver-contract).
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
+Solin's [CalVer contract](../../src/solin/core/releases/version.py).
 
 An optional opening paragraph is reserved for stable releases with several
 notable changes. Summarize the main benefits or a useful new workflow in two or
@@ -47,9 +50,7 @@ emojis. Omit every section that has no relevant entries.
   Omit implementation logs and routine dependency, CI, or test changes with no
   user impact.
 - Stable notes compare the final behavior with the previous stable release,
-  consolidating all betas. For the first GitHub-hosted stable release, use the
-  verified historical stable reference documented in the
-  [contribution range rules](../releases.md#contributor-credits). Fold refinements
+  consolidating all betas. Fold refinements
   of new features into their descriptions; omit fixes for regressions introduced
   and resolved only during that beta cycle. Written beta notes describe changes
   since the preceding published version; they need no opening summary.
@@ -89,29 +90,7 @@ marker.
 
 ## Generated contributions
 
-The English **Related pull requests and issues** block is generated separately
-in the GitHub Release body during publication. It includes every merged PR in
-the verified release interval, including documentation, build, and release
-preparation, grouped by current PR labels without a Conventional Commit title
-requirement. Each entry appears once, and unclassified PRs and direct commits use
-**Other changes**.
-The `skip-changelog` label excludes a PR and its related issue links from this
-block regardless of its category. It is assigned automatically to `chore(release):`
-PRs and can also be applied manually; manual additions and removals override
-automation for that PR. It does not affect reviewed
-notes, the commit interval, builds, or publication. Removing it restores the
-entry on the next generation.
-Empty categories are omitted; the label catalog and priority are documented in
-[contributor credits](../releases.md#contributor-credits).
-Prefixes are removed only for presentation. PR entries credit the PR author and
-Git coauthors, excluding bots; direct commits use linked titles and their authors
-and coauthors as a fallback. Related issues come from the included PR's closing
-links and explicit references in its title or description, regardless of issue
-state or closure. They provide context without asserting a fix or crediting issue
-authors. References already in the PR title are not appended again.
-
-Keep generated entries out of the source localized note files. The manifest and
-in-app notes use them only as the empty-beta fallback described above. See
-[contributor credits](../releases.md#contributor-credits) for
-the frozen range rules, permissions, and the body-only manual workflow for
-existing releases.
+The [contribution generator](../../scripts/release_contributors.py) builds the
+English credits appendix separately. The `skip-changelog` label excludes a
+pull request and its related issues from automatic listings. It does not
+change the reviewed notes or the release interval.

@@ -1,26 +1,26 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Network
 from pathlib import Path
-import re
 
+import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-import pytest
 
+from solin.core.lan import (
+    PRIVATE_LAN_NETWORKS,
+    parse_private_lan_ipv4,
+)
 from solin.core.remote_control.certificates import (
     TLSCertificateStore,
     TLSProvisioningState,
     TrustAnchorRotationRequiredError,
     verification_code,
-)
-from solin.core.remote_control.private_network import (
-    PRIVATE_LAN_NETWORKS,
-    parse_private_lan_ipv4,
 )
 from solin.core.remote_control.server import RemoteControlServerBinding
 from solin.core.remote_control.urls import RemoteProfileRoutes
@@ -54,6 +54,7 @@ def _public_key_bytes(key: ec.EllipticCurvePublicKey) -> bytes:
 def _assert_signed_by(certificate: x509.Certificate, issuer: x509.Certificate) -> None:
     issuer_key = issuer.public_key()
     assert isinstance(issuer_key, ec.EllipticCurvePublicKey)
+    assert certificate.signature_hash_algorithm is not None
     issuer_key.verify(
         certificate.signature,
         certificate.tbs_certificate_bytes,
@@ -211,8 +212,9 @@ def test_corrupt_leaf_rotates_only_leaf_material(tmp_path: Path) -> None:
     assert recovered.issuer_certificate_path.read_bytes() == issuer_bytes
     leaf = x509.load_pem_x509_certificates(recovered.certificate_path.read_bytes())[0]
     leaf_key = _private_key(recovered.private_key_path)
-    assert isinstance(leaf.public_key(), ec.EllipticCurvePublicKey)
-    assert _public_key_bytes(leaf.public_key()) == _public_key_bytes(leaf_key.public_key())
+    public = leaf.public_key()
+    assert isinstance(public, ec.EllipticCurvePublicKey)
+    assert _public_key_bytes(public) == _public_key_bytes(leaf_key.public_key())
 
 
 def test_corrupt_issuer_rotates_issuer_and_leaf_but_preserves_root(tmp_path: Path) -> None:
@@ -337,9 +339,7 @@ def test_server_binding_requires_the_certificate_ip_and_fixed_port(tmp_path: Pat
     assert binding.media_url == "https://192.168.1.5:8765/remote/K7M4/media/"
     assert binding.timer_url == "https://192.168.1.5:8765/remote/K7M4/timer/"
     assert binding.setup_url == "https://192.168.1.5:8765/remote/K7M4/setup/"
-    assert binding.trust_certificate_url == (
-        "https://192.168.1.5:8765/remote/trust-certificate.cer"
-    )
+    assert binding.trust_certificate_url == ("https://192.168.1.5:8765/remote/trust-certificate.cer")
     with pytest.raises(ValueError, match="certificate IPv4"):
         RemoteControlServerBinding("192.168.1.6", 8765, identity, routes)
     with pytest.raises(ValueError, match="fixed port"):

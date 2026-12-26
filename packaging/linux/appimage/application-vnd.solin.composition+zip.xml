@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.solin.composition+zip">
+    <comment>Solin composition</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="application-vnd.solin.composition+zip"/>
+    <glob pattern="*.solincomposition" weight="90"/>
+    <magic priority="80">
+      <match type="string" value="PK\003\004" offset="0">
+        <match type="string" value="application/vnd.solin.composition+zip" offset="38"/>
+      </match>
+    </magic>
+  </mime-type>
+</mime-info>

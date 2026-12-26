@@ -93,6 +93,7 @@ static void mp_media_next_video(mp_media_t *m, bool preload)
 	video_calls++;
 }
 static void mp_media_tempo_reset(mp_media_t *m) { (void)m; }
+static void mp_media_read_ahead_reclaim(mp_media_t *m) { (void)m; }
 static void apply_speed(mp_media_t *m, int speed) { (void)m; (void)speed; }
 static int64_t mp_media_get_next_min_pts(mp_media_t *m) { return m->v.frame_pts; }
 static void reset_ts(mp_media_t *m) { (void)m; }

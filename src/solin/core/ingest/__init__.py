@@ -1,2 +1,0 @@
-"""Local media ingest sources."""
-

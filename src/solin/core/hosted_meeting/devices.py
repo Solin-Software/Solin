@@ -1,10 +1,10 @@
-"""Approved stage, moderator and remote-control devices (Qt-free).
+"""Approved stage and moderator devices (Qt-free).
 
 The first time a stage device or a remote moderator opens their page, they give
 their name and the meeting password, and the operator approves them. After that the
-device is remembered (for :data:`APPROVAL_LIFETIME`) and skips both steps:
+device is remembered (for :data:`APPROVAL_LIFETIME_S`) and skips both steps:
 
-* a **moderator** or **remote-control** device proves itself with a key pair its browser created at
+* a **moderator** device proves itself with a key pair its browser created at
   approval (WebCrypto ECDSA P-256, private key non-extractable, kept in
   IndexedDB): every visit it signs a fresh challenge, so a copied cookie, link or
   password is useless on another device. On a page that is not a secure context
@@ -32,7 +32,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
-APPROVAL_LIFETIME_S = 183 * 24 * 3600   # about six months
+APPROVAL_LIFETIME_S = 183 * 24 * 3600  # about six months
 MAX_DEVICES = 100
 CHALLENGE_PREFIX = b"solin-meeting-device:"
 
@@ -40,12 +40,11 @@ CHALLENGE_PREFIX = b"solin-meeting-device:"
 class StaffRole(StrEnum):
     STAGE = "stage"
     MODERATOR = "moderator"
-    REMOTE = "remote"   # remote control: media, scenes, recording, Timer (see .remote_control)
 
 
 class KeyKind(StrEnum):
-    ECDSA = "ecdsa"     # P-256 public key (SPKI, base64)
-    SECRET = "secret"   # sha256 of a random secret
+    ECDSA = "ecdsa"  # P-256 public key (SPKI, base64)
+    SECRET = "secret"  # sha256 of a random secret
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +53,7 @@ class ApprovedDevice:
     role: StaffRole
     name: str
     key_kind: KeyKind
-    key: str                 # base64 SPKI (ecdsa) or hex sha256 (secret)
+    key: str  # base64 SPKI (ecdsa) or hex sha256 (secret)
     approved_at: float
     last_seen: float = 0.0
     last_network: str = ""
@@ -73,10 +72,16 @@ class ApprovedDevice:
         if not isinstance(data, dict):
             return None
         try:
-            return cls(device_id=str(data["device_id"]), role=StaffRole(data["role"]), name=str(data["name"]),
-                       key_kind=KeyKind(data["key_kind"]), key=str(data["key"]),
-                       approved_at=float(data["approved_at"]), last_seen=float(data.get("last_seen") or 0),
-                       last_network=str(data.get("last_network") or ""))
+            return cls(
+                device_id=str(data["device_id"]),
+                role=StaffRole(data["role"]),
+                name=str(data["name"]),
+                key_kind=KeyKind(data["key_kind"]),
+                key=str(data["key"]),
+                approved_at=float(data["approved_at"]),
+                last_seen=float(data.get("last_seen") or 0),
+                last_network=str(data.get("last_network") or ""),
+            )
         except (KeyError, ValueError, TypeError):
             return None
 
@@ -153,7 +158,9 @@ class DeviceRegistry:
         return [d.to_json() for d in self._devices.values()]
 
     def all(self, now: float) -> list[ApprovedDevice]:
-        return sorted((d for d in self._devices.values() if not d.expired(now)), key=lambda d: d.name.casefold())
+        return sorted(
+            (d for d in self._devices.values() if not d.expired(now)), key=lambda d: d.name.casefold()
+        )
 
     def get(self, device_id: str, now: float) -> ApprovedDevice | None:
         device = self._devices.get(device_id)
@@ -185,7 +192,9 @@ class DeviceRegistry:
             return None
         return device if hmac.compare_digest(device.key, secret_hash(secret)) else None
 
-    def check_signature(self, device_id: str, challenge: str, signature: str, now: float) -> ApprovedDevice | None:
+    def check_signature(
+        self, device_id: str, challenge: str, signature: str, now: float
+    ) -> ApprovedDevice | None:
         device = self.get(device_id, now)
         if device is None or device.key_kind is not KeyKind.ECDSA:
             return None

@@ -1,0 +1,3 @@
+singleton Theme 1.0 Theme.qml
+singleton Typography 1.0 Typography.qml
+singleton ScrollPolicy 1.0 ScrollPolicy.qml

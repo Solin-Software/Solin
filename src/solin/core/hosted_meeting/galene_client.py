@@ -75,7 +75,7 @@ class GaleneClient:
         self._closing = False
         self._session = aiohttp.ClientSession()
         try:
-            self._ws = await self._session.ws_connect(self.url, heartbeat=None, timeout=aiohttp.ClientWSTimeout(ws_close=5.0))
+            self._ws = await self._session.ws_connect(self.url, heartbeat=None)
             await self._send({"type": "handshake", "version": ["2"], "id": self.id})
             await self._send({"type": "join", "kind": "join", "group": self.group, "token": self._token})
             joined = await asyncio.wait_for(self._await_joined(), timeout)
@@ -199,7 +199,13 @@ class GaleneClient:
         await self.user_action("kick", dest, message)
 
     async def user_message(self, dest: str, kind: str, value: Any = None) -> None:
-        await self._send({
-            "type": "usermessage", "kind": kind, "source": self.id, "dest": dest,
-            "privileged": True, "value": value,
-        })
+        await self._send(
+            {
+                "type": "usermessage",
+                "kind": kind,
+                "source": self.id,
+                "dest": dest,
+                "privileged": True,
+                "value": value,
+            }
+        )

@@ -8,7 +8,7 @@ on:
     inputs:
       release:
         type: boolean
-        default: true
+        default: false
       retention_days:
         type: number
         default: 5
@@ -33,11 +33,9 @@ concurrency:
 
 env:
   SOLIN_E2E_STRICT: "1"
-  APP_NAME: Solin
-  PYTHON_VERSION: "3.13.17"
   NUITKA_CACHE_DIR: ${{ github.workspace }}/.cache/nuitka
   BUILD_DIR: build
-  DIST_DIR: dist
+  APP_DIR: build/main.dist
   COMPANY_NAME: Solin Software
   PRODUCT_NAME: Solin
   FILE_DESCRIPTION: Solin - Audio and Video for Kingdom Hall meetings
@@ -53,13 +51,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Go (hosted-meeting helpers)
+      - name: Set up Go for room helpers
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: tools/solin-galene-bridge/go.mod
-          cache-dependency-path: tools/solin-galene-bridge/go.sum
+          go-version-file: native/room/go.mod
+          cache-dependency-path: native/room/go.sum
 
-      - name: Set up MSYS2 MinGW (libopus for the meeting bridge)
+      - name: Set up MSYS2 MinGW for the room bridge
         id: msys2
         uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
         with:
@@ -70,332 +68,115 @@ jobs:
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-opus
 
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: ./.github/actions/setup-environment
+        id: environment
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          profile: build
 
-      - name: Install meson and ninja (meeting bridge echo canceller)
-        run: python -m pip install "meson==1.6.1" "ninja==1.11.1.3"
-
-      - name: Cache pip packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~\AppData\Local\pip\Cache
-          key: ${{ runner.os }}-${{ runner.arch }}-pip-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt', 'requirements-build.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-pip-${{ env.PYTHON_VERSION }}-
-            ${{ runner.os }}-${{ runner.arch }}-pip-
-
-      # Release compiler caches may contain the embedded key material.
-      - if: ${{ !inputs.release }}
-        name: Cache Nuitka compilation cache
+      - name: Cache Nuitka compilation cache
+        if: ${{ !inputs.release }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.NUITKA_CACHE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-nuitka-v2-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-nuitka-v2-${{ env.PYTHON_VERSION }}-${{ hashFiles('requirements*.txt', 'pyproject.toml') }}-
+            ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-
 
-      - name: Install Python dependencies
-        shell: bash
+      - name: Install the matching Qt development SDK
+        run: python -m tools.native.qt_sdk
+
+      - name: Build and qualify media runtime and Qt surface
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
-          pip install --no-deps -e .
-          pip install -r requirements-build.txt
+          $env:CMAKE_PREFIX_PATH = (Resolve-Path "build/qt-sdk").Path
+          python -m tools.native prepare
 
-      - name: Build and qualify bundled media extraction
-        shell: pwsh
-        run: python scripts/build_media_extract.py
-
-      - name: Build corrected Windows audio monitoring core
-        shell: pwsh
-        run: python scripts/build_obs_runtime.py
-
-      - name: Build corrected native media playback
-        shell: pwsh
-        run: python scripts/build_media_playback.py
+      - name: Build and stage the room helpers
+        env:
+          MINGW_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+          CC: gcc
+          CXX: g++
+        run: |
+          $env:PATH = "$env:MINGW_ROOT\mingw64\bin;$env:PATH"
+          python -m tools.native room
 
       - name: Read app version
-        id: version
         run: python scripts/release.py metadata --github-output
 
-      - name: Build and test DirectShow virtual-camera filters
-        shell: pwsh
-        run: python scripts\build_virtual_camera.py --configuration Release --qualify-production
-
       - name: Install Inno Setup
-        shell: pwsh
         run: choco install innosetup --version=6.5.4 --yes --no-progress --allow-downgrade
 
-      - name: Verify required build inputs
-        shell: pwsh
-        run: |
-          $required = @(
-            "main.py",
-            "src\solin\resources\assets\icon.ico",
-            "src\solin\qml",
-            "src\solin\resources\translations\locales",
-            "src\solin\resources\translations",
-            "packaging\windows\installer\setup.iss"
-          )
+      - name: Generate Windows UI Automation bindings
+        run: python scripts/prepare_zoom_bindings.py
 
-          foreach ($path in $required) {
-            if (-not (Test-Path $path)) {
-              throw "Required build input is missing: $path"
-            }
-          }
-
-      - name: Build Qt QML resource archive
-        shell: pwsh
-        run: |
-          python scripts\package_qml_runtime.py `
-            --source-dir "src\solin\qml" `
-            --archive "$env:BUILD_DIR\qml-runtime\solin-qml.rcc" `
-            --qt-qml-output-dir "$env:BUILD_DIR\qml-runtime\PySide6\qml" `
-            --qt-library-output-dir "$env:BUILD_DIR\qml-runtime\qt-libs" `
-            --qt-qml-module "QtQuick/Controls/impl" `
-            --qt-qml-module "QtQuick/Controls/Basic/impl"
-
-      - name: Compile translation catalogs
-        shell: pwsh
-        run: |
-          python scripts/compile_translations.py --output-dir "$env:BUILD_DIR/translations/windows"
-          if ($LASTEXITCODE -ne 0) { throw "Translation compilation failed." }
-
-      - name: Embed Hub release key
+      - name: Prepare the Hub key for release compilation
         if: inputs.release
         env:
           SOLIN_HUB_API_KEY: ${{ secrets.SOLIN_HUB_API_KEY }}
+          SOLIN_BUILD_RUNNER: ${{ runner.environment }}
         run: python scripts/embed_hub_key.py
 
       - name: Build standalone app with Nuitka
-        shell: pwsh
         run: |
-          $sideviewDir = python -c "from pathlib import Path; import sideview; print(Path(sideview.__file__).resolve().parent)"
-          $sideviewDll = Join-Path $sideviewDir "sideview_native.dll"
-          if (-not (Test-Path -LiteralPath $sideviewDll)) {
-            throw "The installed SideView package is missing its Windows native backend: $sideviewDll"
-          }
-
-          python scripts/prepare_zoom_bindings.py
-          if ($LASTEXITCODE -ne 0) { throw "UI Automation bindings could not be prepared." }
-
-          python -m nuitka `
-            --standalone `
-            --user-package-configuration-file="packaging/windows/solin.nuitka-package.config.yml" `
+          python -m scripts.package_runtime build `
+            --user-package-configuration-file=packaging/windows/solin.nuitka-package.config.yml `
             --output-dir="$env:BUILD_DIR" `
-            --output-filename="$env:APP_NAME" `
-            --windows-icon-from-ico="src\solin\resources\assets\icon.ico" `
+            --output-filename=Solin.exe `
+            --windows-icon-from-ico=src/solin/resources/assets/icon.ico `
             --windows-console-mode=attach `
-            --assume-yes-for-downloads `
-            --windows-file-version="$env:WINDOWS_VERSION" `
-            --windows-product-version="$env:WINDOWS_VERSION" `
-            --windows-product-name="$env:PRODUCT_NAME" `
-            --windows-company-name="$env:COMPANY_NAME" `
-            --windows-file-description="$env:FILE_DESCRIPTION" `
+            --file-version="$env:WINDOWS_VERSION" `
+            --product-version="$env:WINDOWS_VERSION" `
+            --product-name="$env:PRODUCT_NAME" `
+            --company-name="$env:COMPANY_NAME" `
+            --file-description="$env:FILE_DESCRIPTION" `
             --copyright="$env:COPYRIGHT" `
-            --follow-imports `
-            --follow-import-to=solin `
-            --follow-import-to=solin.core `
-            --follow-import-to=solin.styles `
-            --follow-import-to=solin.widgets `
-            --nofollow-import-to=PySide6.QtTranslations `
-            --include-package=solin `
-            --include-package=solin.core `
-            --include-package=solin.styles `
-            --include-package=solin.widgets `
-            --include-package=sideview `
-            --include-package=pylibobs `
-            --include-module=websocket `
-            --include-module=websocket._core `
-            --include-module=websocket._app `
-            --include-package=ephem `
-            --include-package=keyring `
             --include-package=comtypes `
             --include-package=comtypes.gen `
             --nofollow-import-to=comtypes.test `
-            --include-package-data=pyqttoast `
-            --include-data-dir="src\solin\resources\assets=solin/resources/assets" `
-            --include-data-dir="src\solin\resources\remote_control=solin/resources/remote_control" `
-            --include-data-dir="src\solin\resources\hosted_meeting_web=solin/resources/hosted_meeting_web" `
-            --include-data-dir="src\solin\resources\translations\locales=solin/resources/translations/locales" `
-            --include-data-files="$env:BUILD_DIR\qml-runtime\solin-qml.rcc=solin/qml/solin-qml.rcc" `
-            --include-data-dir="$env:BUILD_DIR\qml-runtime\PySide6\qml=PySide6/qml" `
-            --include-data-files="$env:BUILD_DIR\qml-runtime\PySide6\qml=PySide6/qml/=**/*.dll" `
-            --include-data-files="$env:BUILD_DIR\qml-runtime\qt-libs\*.dll=./" `
-            --include-data-files="$env:BUILD_DIR/translations/windows/*.qm=solin/resources/translations/" `
-            --include-data-files="$sideviewDll=sideview/sideview_native.dll" `
-            --enable-plugin=pyside6 `
-            --include-qt-plugins=platforms,styles,imageformats,position `
-            main.py
+            --include-qt-plugins=platforms,styles,imageformats,iconengines,networkinformation,tls
 
-      - name: Qualify packaged Zoom automation runtime
-        shell: python
-        run: |
-          import os
-          import subprocess
-          from pathlib import Path
+      - name: Restore the keyless source after compilation
+        if: always() && inputs.release
+        run: git restore --source=HEAD -- src/solin/core/hub/hub_access.py
 
-          executable = Path(os.environ["BUILD_DIR"]) / "main.dist" / "Solin.exe"
-          subprocess.run([str(executable), "--verify-zoom-runtime"], check=True, timeout=30)
+      - name: Stage application resources and native runtime
+        run: python -m scripts.package_runtime stage --dist-dir "$env:APP_DIR"
 
-      - name: Stage and qualify packaged libobs runtime
-        shell: pwsh
-        run: |
-          python scripts\package_libobs_runtime.py `
-            --application-dir "$env:BUILD_DIR\main.dist" `
-            --executable "$env:BUILD_DIR\main.dist\Solin.exe"
-          if ($LASTEXITCODE -ne 0) { throw "Packaged libobs qualification failed." }
+      - name: Build, test and package DirectShow virtual-camera filters
+        run: python -m tools.native virtual-camera --application-dir "$env:APP_DIR"
 
-      - name: Stage hosted-meeting helpers (Galene, bridge)
-        shell: pwsh
-        run: |
-          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;$env:PATH"
-          python scripts\stage_hosted_meeting_helpers.py `
-            --application-dir "$env:BUILD_DIR\main.dist" --platform windows-amd64
-          if ($LASTEXITCODE -ne 0) { throw "Hosted-meeting helper staging failed." }
+      - name: Verify packaged media and room outside MinGW
+        run: python -m scripts.package_runtime verify --executable "$env:APP_DIR/Solin.exe"
 
-      - name: Package DirectShow virtual-camera filters
-        shell: pwsh
-        run: |
-          python scripts\package_virtual_camera_windows.py `
-            --application-dir "$env:BUILD_DIR\main.dist"
-          if ($LASTEXITCODE -ne 0) { throw "Virtual-camera packaging failed." }
-
-      - name: Post-build cleanup
-        shell: pwsh
-        run: |
-          $dist = Join-Path $env:BUILD_DIR "main.dist"
-          if (-not (Test-Path "$dist\Solin.exe")) {
-            throw "Solin.exe was not produced at $dist"
-          }
-          if (-not (Test-Path "$dist\native\virtual-camera\x64\solin-virtual-camera.dll") -or
-              -not (Test-Path "$dist\native\virtual-camera\x86\solin-virtual-camera.dll")) {
-            throw "The x86/x64 DirectShow virtual-camera filters were not packaged."
-          }
-          if (-not (Test-Path "$dist\sideview\sideview_native.dll")) {
-            throw "The SideView Windows backend was not packaged."
-          }
-
-          $remove = @(
-            "$dist\qtwebengine_devtools_resources.debug.pak"
-            "$dist\PIL\_avif.pyd"
-          )
-
-          foreach ($path in $remove) {
-            if (Test-Path $path) {
-              Remove-Item -LiteralPath $path -Force
-              Write-Host "Removed $path"
-            }
-          }
-
-          $qmlDir = Join-Path $dist "solin\qml"
-          if (-not (Test-Path -LiteralPath (Join-Path $qmlDir "solin-qml.rcc") -PathType Leaf)) {
-            throw "Solin QML resource archive was not packaged in $qmlDir."
-          }
-          if (Get-ChildItem -LiteralPath $qmlDir -Recurse -File | Where-Object Name -ne "solin-qml.rcc") {
-            throw "Unexpected loose QML files in $qmlDir."
-          }
-          if (-not (Test-Path (Join-Path $dist "PySide6\qml\QtQuick\qmldir"))) {
-            throw "QtQuick QML runtime was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "PySide6\qml\QtQml\qmldir"))) {
-            throw "QtQml QML runtime was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "PySide6\qml\QtQuick\Layouts\qquicklayoutsplugin.dll"))) {
-            throw "qquicklayoutsplugin.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "PySide6\qml\QtQuick\Controls\qtquickcontrols2plugin.dll"))) {
-            throw "qtquickcontrols2plugin.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "PySide6\qml\QtQuick\Controls\impl\qtquickcontrols2implplugin.dll"))) {
-            throw "qtquickcontrols2implplugin.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "PySide6\qml\QtQuick\Controls\Basic\impl\qtquickcontrols2basicstyleimplplugin.dll"))) {
-            throw "qtquickcontrols2basicstyleimplplugin.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "PySide6\qml\QtQuick\Templates\qtquicktemplates2plugin.dll"))) {
-            throw "qtquicktemplates2plugin.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "Qt6QuickLayouts.dll"))) {
-            throw "Qt6QuickLayouts.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "opengl32sw.dll"))) {
-            throw "Qt software OpenGL fallback was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "Qt6QuickControls2.dll"))) {
-            throw "Qt6QuickControls2.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "Qt6QuickControls2Impl.dll"))) {
-            throw "Qt6QuickControls2Impl.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "Qt6QuickControls2BasicStyleImpl.dll"))) {
-            throw "Qt6QuickControls2BasicStyleImpl.dll was not packaged."
-          }
-          if (-not (Test-Path (Join-Path $dist "Qt6QuickTemplates2.dll"))) {
-            throw "Qt6QuickTemplates2.dll was not packaged."
-          }
-          Write-Host "Solin QML resource archive verified."
+      - name: Qualify packaged Windows integrations
+        env:
+          SOLIN_BUILD_RUNNER: ${{ runner.environment }}
+          SOLIN_E2E_DESKTOP: ${{ (inputs.release || inputs.run_release_smoke_tests) && '1' || '0' }}
+          SOLIN_PACKAGED_EXE: ${{ env.APP_DIR }}/Solin.exe
+        run: python -m pytest tests/e2e/test_packaged_windows_smoke.py -q -rA
 
       - name: Build full installer with Inno Setup
-        shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            throw "ISCC.exe was not found at $iscc"
-          }
-
-          Push-Location "packaging\windows\installer"
-          try {
-            $arguments = @("/DMyAppVersion=$env:APP_VERSION", "/DMyWindowsVersion=$env:WINDOWS_VERSION")
-            & $iscc @arguments setup.iss
-            if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
-          }
-          finally {
-            Pop-Location
-          }
+          & $iscc "/DMyAppVersion=$env:APP_VERSION" "/DMyWindowsVersion=$env:WINDOWS_VERSION" packaging/windows/installer/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+          $installer = Get-Item "build/installer_output/Solin-$env:APP_VERSION-windows-x86_64.exe" -ErrorAction Stop
+          "SOLIN_NEW_INSTALLER=$($installer.FullName)" >> $env:GITHUB_ENV
 
       - name: Build DirectShow rollback-injection installer
-        if: ${{ (inputs.release || inputs.run_release_smoke_tests) }}
-        shell: pwsh
+        if: ${{ inputs.release || inputs.run_release_smoke_tests }}
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          $suffix = "-rollback-injection"
-          Push-Location "packaging\windows\installer"
-          try {
-            $arguments = @(
-              "/DMyAppVersion=$env:APP_VERSION",
-              "/DMyWindowsVersion=$env:WINDOWS_VERSION",
-              "/DMyArtifactSuffix=$suffix",
-              "/DMyVirtualCameraForceX86RegistrationFailure=1"
-            )
-            & $iscc @arguments setup.iss
-            if ($LASTEXITCODE -ne 0) {
-              throw "Rollback-injection installer compilation failed."
-            }
-          }
-          finally {
-            Pop-Location
-          }
-          $rollbackInstaller = Get-Item "build\installer_output\Solin-*-windows-x86_64$suffix.exe"
-          $rollbackDirectory = New-Item -ItemType Directory -Force -Path "build\rollback-test"
-          $rollbackTarget = Join-Path $rollbackDirectory.FullName $rollbackInstaller.Name
-          Move-Item -LiteralPath $rollbackInstaller.FullName -Destination $rollbackTarget -Force
-          "SOLIN_ROLLBACK_INSTALLER=$rollbackTarget" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
-      - name: Locate newly built Windows installer
-        if: ${{ (inputs.release || inputs.run_release_smoke_tests) }}
-        shell: pwsh
-        run: |
-          $installers = @(Get-ChildItem "build\installer_output" -Filter "Solin-*-windows-x86_64*.exe" -File)
-          if ($installers.Count -ne 1) {
-            $found = $installers | ForEach-Object { $_.FullName }
-            throw "Expected exactly one newly built installer, found $($installers.Count): $found"
-          }
-          "SOLIN_NEW_INSTALLER=$($installers[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "SOLIN_NEW_INSTALLER=$($installers[0].FullName)"
+          $arguments = @(
+            "/DMyAppVersion=$env:APP_VERSION",
+            "/DMyWindowsVersion=$env:WINDOWS_VERSION",
+            "/DMyVirtualCameraForceX86RegistrationFailure=1",
+            "/O$env:GITHUB_WORKSPACE\build\rollback-test",
+            "/Frollback-injection"
+          )
+          & $iscc @arguments packaging/windows/installer/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Rollback-injection installer compilation failed." }
+          $installer = Get-Item "build/rollback-test/rollback-injection.exe" -ErrorAction Stop
+          "SOLIN_ROLLBACK_INSTALLER=$($installer.FullName)" >> $env:GITHUB_ENV
 
       - name: Download verified predecessor
         if: ${{ inputs.release || inputs.run_release_smoke_tests }}
@@ -405,40 +186,17 @@ jobs:
           SOLIN_TRANSITION_WINDOWS_SHA256: ${{ vars.SOLIN_TRANSITION_WINDOWS_SHA256 }}
         run: python scripts/release.py download-predecessor --platform windows --architecture x86_64 --output build/previous-installer/Solin.exe --github-env SOLIN_OLD_INSTALLER
 
-      - name: Run full-installer upgrade smoke
-        if: ${{ (inputs.release || inputs.run_release_smoke_tests) }}
-        shell: pwsh
+      - name: Run full-installer upgrade and rollback smoke
+        if: ${{ inputs.release || inputs.run_release_smoke_tests }}
         env:
           SOLIN_E2E_ALLOW_INSTALLER_MUTATION: "1"
-          SOLIN_E2E_STARTUP_SECONDS: "8"
-          SOLIN_E2E_INSTALLER_TIMEOUT: "240"
-          SOLIN_DIRECTSHOW_HARNESS_X64: 'build\native\virtual-camera-x64\Release\solin-virtual-camera-filter-tests.exe'
-          SOLIN_DIRECTSHOW_HARNESS_X86: 'build\native\virtual-camera-x86\Release\solin-virtual-camera-filter-tests.exe'
-        run: |
-          python -m pytest tests\e2e\test_installer_upgrade_smoke.py -q
-
-      - name: Run packaged startup smoke
-        if: ${{ (inputs.release || inputs.run_release_smoke_tests) }}
-        shell: pwsh
-        env:
-          SOLIN_PACKAGED_EXE: 'build\main.dist\Solin.exe'
-          SOLIN_E2E_STARTUP_SECONDS: "8"
-        run: |
-          python -m pytest tests\e2e\test_packaged_app_smoke.py tests\e2e\test_packaged_windows_smoke.py -q
-
-      - name: Collect installer artifacts
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path $env:DIST_DIR | Out-Null
-          $installers = @(Get-ChildItem "build/installer_output" -Filter "Solin-*-windows-x86_64*.exe" -File)
-          if ($installers.Count -ne 1) { throw "Expected exactly one full installer." }
-          Copy-Item -LiteralPath $installers[0].FullName -Destination "$env:DIST_DIR/Solin-$env:APP_VERSION-windows-x86_64.exe"
+          SOLIN_BUILD_RUNNER: ${{ runner.environment }}
+        run: python -m pytest tests/e2e/test_installer_upgrade_smoke.py -q
 
       - name: Upload Windows packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows-x86_64
-          path: |
-            dist/Solin-${{ env.APP_VERSION }}-windows-x86_64.exe
+          path: build/installer_output/Solin-${{ env.APP_VERSION }}-windows-x86_64.exe
           if-no-files-found: error
           retention-days: ${{ inputs.retention_days }}

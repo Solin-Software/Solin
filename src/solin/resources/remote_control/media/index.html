@@ -17,7 +17,7 @@
     <title>__SOLIN_REMOTE_APP_NAME__</title>
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" sizes="192x192" href="./icons/icon-192.png">
-    <link rel="apple-touch-icon" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
     <link rel="stylesheet" href="../shared/styles/tokens.css">
     <link rel="stylesheet" href="../shared/styles/base.css">
     <link rel="stylesheet" href="./styles/layout.css">
@@ -121,7 +121,7 @@
           </div>
         </div>
         <p class="login-intro" data-i18n="login.intro">
-          Sign in to control this Solin projection on the local network.
+          Sign in to control this Solin projection.
         </p>
         <div id="login-offline" class="notice notice--warning" role="status" hidden>
           <span class="notice-icon" aria-hidden="true">!</span>
@@ -167,6 +167,10 @@
               </button>
             </div>
           </div>
+          <label class="login-remember">
+            <input type="checkbox" name="staySignedIn" autocomplete="off">
+            <span data-i18n="login.staySignedIn">Stay signed in on this device</span>
+          </label>
           <p id="login-error" class="form-error" role="alert" hidden></p>
           <button id="login-submit" class="button button--primary button--full" type="submit">
             <span class="button-label" data-i18n="login.signIn">Sign in</span>
@@ -181,11 +185,13 @@
           <svg class="ui-icon" aria-hidden="true" focusable="false">
             <use href="#icon-shield"></use>
           </svg>
-          <span data-i18n="login.localProtection">Protected connection limited to your local network</span>
+          <span data-i18n="login.protection">Protected connection</span>
         </p>
+        <!-- local-setup -->
         <a class="login-setup-link" href="../setup/" data-i18n="login.setUpDevice">
           Set up this device
         </a>
+        <!-- /local-setup -->
       </section>
     </main>
 

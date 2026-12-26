@@ -1,0 +1,3 @@
+singleton MeetingDates 1.0 MeetingDates.qml
+singleton MeetingSections 1.0 MeetingSections.qml
+singleton MeetingPreferences 1.0 MeetingPreferences.qml

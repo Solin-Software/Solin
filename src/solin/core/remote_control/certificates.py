@@ -1,15 +1,15 @@
 from __future__ import annotations
 
+import json
+import os
+import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from ipaddress import IPv4Address
-import json
-import os
 from pathlib import Path
-import threading
 from typing import Final
 
 from cryptography import x509
@@ -18,12 +18,11 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from solin.core.storage.binary_files import write_bytes_atomic
-from solin.core.remote_control.private_network import (
+from solin.core.atomic import write_bytes_atomic
+from solin.core.lan import (
     PRIVATE_LAN_NETWORKS,
     parse_private_lan_ipv4,
 )
-
 
 DEFAULT_CERTIFICATE_VALIDITY: Final = timedelta(days=90)
 DEFAULT_RENEW_BEFORE: Final = timedelta(days=30)
@@ -121,12 +120,8 @@ class TLSCertificateStore:
         self._leaf_certificate_path = self._directory / "remote-control-leaf-cert.pem"
         self._chain_path = self._directory / "remote-control-chain.pem"
         self._leaf_private_key_path = self._directory / "remote-control-leaf-key.pem"
-        self._legacy_authority_certificate_path = (
-            self._directory / "remote-control-authority-cert.pem"
-        )
-        self._legacy_authority_private_key_path = (
-            self._directory / "remote-control-authority-key.pem"
-        )
+        self._legacy_authority_certificate_path = self._directory / "remote-control-authority-cert.pem"
+        self._legacy_authority_private_key_path = self._directory / "remote-control-authority-key.pem"
         self._legacy_leaf_certificate_path = self._directory / "remote-control-cert.pem"
         self._legacy_leaf_private_key_path = self._directory / "remote-control-key.pem"
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -210,9 +205,7 @@ class TLSCertificateStore:
         else:
             root_public_key = root_certificate.public_key()
             if not isinstance(root_public_key, ec.EllipticCurvePublicKey):
-                raise TrustAnchorRotationRequiredError(
-                    "The installed Solin Remote Root CA is not supported"
-                )
+                raise TrustAnchorRotationRequiredError("The installed Solin Remote Root CA is not supported")
             installation_id = _installation_id(root_public_key)
             if not self._is_root_usable(
                 root_certificate,
@@ -224,9 +217,9 @@ class TLSCertificateStore:
                     "The installed Solin Remote Root CA cannot be recovered safely"
                 )
             backup_key = self._load_private_key(self._root_private_key_backup_path)
-            if backup_key is None or _public_key_bytes(
-                backup_key.public_key()
-            ) != _public_key_bytes(root_key.public_key()):
+            if backup_key is None or _public_key_bytes(backup_key.public_key()) != _public_key_bytes(
+                root_key.public_key()
+            ):
                 self._write_private_key(self._root_private_key_backup_path, root_key)
             backup_certificate = self._load_certificate(self._root_backup_path)
             if backup_certificate is None or backup_certificate.fingerprint(
@@ -384,9 +377,7 @@ class TLSCertificateStore:
             key = serialization.load_pem_private_key(raw, password=None)
         except (OSError, ValueError, TypeError):
             return None
-        if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(
-            key.curve, ec.SECP256R1
-        ):
+        if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
             return None
         if os.name != "nt":
             path.chmod(0o600)
@@ -482,9 +473,7 @@ class TLSCertificateStore:
         if certificate.not_valid_after_utc - now <= self._renew_before:
             return False
         try:
-            san_extension = certificate.extensions.get_extension_for_class(
-                x509.SubjectAlternativeName
-            )
+            san_extension = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName)
             basic = certificate.extensions.get_extension_for_class(x509.BasicConstraints).value
             usage = certificate.extensions.get_extension_for_class(x509.KeyUsage).value
             eku = certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
@@ -643,8 +632,7 @@ class TLSCertificateStore:
     def _write_chain(self, leaf: x509.Certificate, issuer: x509.Certificate) -> None:
         write_bytes_atomic(
             self._chain_path,
-            leaf.public_bytes(serialization.Encoding.PEM)
-            + issuer.public_bytes(serialization.Encoding.PEM),
+            leaf.public_bytes(serialization.Encoding.PEM) + issuer.public_bytes(serialization.Encoding.PEM),
             mode=0o644,
         )
 
@@ -655,10 +643,8 @@ class TLSCertificateStore:
             self._legacy_leaf_certificate_path,
             self._legacy_leaf_private_key_path,
         ):
-            try:
+            with suppress(OSError):
                 path.unlink(missing_ok=True)
-            except OSError:
-                pass
 
     def _now(self) -> datetime:
         now = self._clock()
@@ -668,9 +654,7 @@ class TLSCertificateStore:
 
 
 def verification_code(fingerprint: str) -> str:
-    compact = "".join(
-        character for character in fingerprint.upper() if character in "0123456789ABCDEF"
-    )
+    compact = "".join(character for character in fingerprint.upper() if character in "0123456789ABCDEF")
     if len(compact) < 16:
         return ""
     return " · ".join(compact[index : index + 4] for index in range(0, 16, 4))

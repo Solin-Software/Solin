@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import date
-import logging
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Final
 
 from aiohttp import web
 
-from ...meetings.meeting_weeks import current_monday
 from ..security import (
     InMemorySessionStore,
     LoginRateLimiter,
@@ -24,10 +23,10 @@ from ..server import (
     MAX_COMMAND_BODY_BYTES,
     MEDIA_SESSION_COOKIE_NAME,
     OPAQUE_ROUTE_ID,
-    LocalizationProvider,
-    ScopedRemoteHttpModule,
     WEBSOCKET_CLOSE_TIMEOUT_SECONDS,
     WEBSOCKET_HEARTBEAT_SECONDS,
+    LocalizationProvider,
+    ScopedRemoteHttpModule,
 )
 from ..validation import JsonObject
 from .contracts import (
@@ -50,7 +49,6 @@ from .state import (
     RemoteControlStateStore,
 )
 
-
 log = logging.getLogger(__name__)
 
 _MAX_THUMBNAIL_BYTES: Final = 2 * 1024 * 1024
@@ -58,6 +56,11 @@ _MAX_THUMBNAIL_BYTES: Final = 2 * 1024 * 1024
 MediaCommandHandler = Callable[[RemoteCommand], Awaitable[CommandError | None]]
 ThumbnailHandler = Callable[[str, str, str], Awaitable[bytes | None]]
 CollectionThumbnailHandler = Callable[[str, str], Awaitable[bytes | None]]
+
+
+def current_monday() -> date:
+    today = date.today()
+    return today - timedelta(days=today.weekday())
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +79,7 @@ class MediaRemoteDependencies:
     thumbnail_handler: ThumbnailHandler | None = None
     collection_thumbnail_handler: CollectionThumbnailHandler | None = None
     profile_id: str = ""
-    profile_name: str = ""
+    profile_name: Callable[[], str] = str
     meeting_week_start: Callable[[], date] = current_monday
     scenes: SceneRemoteOperations | None = None
 
@@ -103,9 +106,7 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
         self._last_catalog_revision = dependencies.state.catalog_revision
         self._last_playback_revision = dependencies.state.playback_revision
         self._last_scenes_revision = -1
-        self._scene_commands = (
-            SceneCommandSession(dependencies.scenes.state) if dependencies.scenes else None
-        )
+        self._scene_commands = SceneCommandSession(dependencies.scenes.state) if dependencies.scenes else None
 
     def register_routes(self, app: web.Application) -> None:
         self._register_common_shell_and_auth_routes(
@@ -346,9 +347,7 @@ class MediaRemoteHttpModule(ScopedRemoteHttpModule):
             log.exception("Remote scenes command failed")
             error = CommandError(CommandErrorCode.FAILED, "The command could not be completed.")
         result = (
-            session.complete_success(command)
-            if error is None
-            else session.complete_failure(command, error)
+            session.complete_success(command) if error is None else session.complete_failure(command, error)
         )
         await self._publish_after_command()
         return result

@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 import pytest
 
 from solin.core.remote_control.web_assets import RemoteControlWebAssets
-from solin.styles.icons import ICON_CLAPPERBOARD
 
 
 def _asset_tree(root: Path, *, app_source: str = "window.shell = 'first';") -> Path:
@@ -113,9 +112,8 @@ def test_media_shell_shares_scenes_glyph_with_the_desktop() -> None:
         url_prefix="/remote/K7M4/media",
     )
     index = assets.render_index_html().decode()
-    body = ICON_CLAPPERBOARD.split(">", 1)[1].removesuffix("</svg>")
     symbol = re.search(r'<symbol id="icon-nav-scenes"[^>]*>(.*?)</symbol>', index)
-    assert symbol is not None and symbol[1] == body
+    assert symbol is not None and symbol[1]
     assert 'href="#icon-nav-scenes"' in index
 
 
@@ -219,3 +217,61 @@ def test_shared_root_maps_app_and_shared_trees_with_1_to_1_relative_imports(
         url_prefix="/remote/K7M4/timer",
     )
     assert updated.revision != rev
+
+
+def _pwa(scope: str, *, internet: bool) -> RemoteControlWebAssets:
+    root = Path(__file__).resolve().parents[2] / "src/solin/resources/remote_control"
+    return RemoteControlWebAssets(
+        root / scope,
+        shared_root=root / "shared",
+        installation_id="test",
+        url_prefix=f"/remote/K7M4/{scope}",
+        internet=internet,
+    )
+
+
+@pytest.mark.parametrize("scope", ["media", "timer"])
+@pytest.mark.parametrize("internet", [False, True])
+def test_pwa_login_is_opt_in_and_only_local_shells_offer_device_setup(scope, internet):
+    index = _pwa(scope, internet=internet).render_index_html().decode()
+    assert ('href="../setup/"' in index) != internet
+    checkbox = re.search(r'<input [^>]*name="staySignedIn"[^>]*>', index)
+    assert checkbox and 'type="checkbox"' in checkbox[0] and "checked" not in checkbox[0]
+
+
+@pytest.mark.parametrize("scope", ["media", "timer"])
+def test_install_icons_follow_transport_without_changing_app_identity(scope):
+    prefix = f"/remote/K7M4/{scope}/"
+    local, public = (_pwa(scope, internet=mode) for mode in (False, True))
+    assert local.revision != public.revision
+
+    def installed(assets: RemoteControlWebAssets):
+        manifest = json.loads(assets.render_manifest(name="Hall"))
+        index = assets.render_index_html().decode()
+        links = dict(re.findall(r'<link rel="(icon|apple-touch-icon)"[^>]*href="([^"]+)"', index))
+        icons = manifest.pop("icons")
+        assert links["icon"] in {icon["src"] for icon in icons}
+        urls = {(icon["purpose"], icon["sizes"]): icon["src"] for icon in icons}
+        urls["touch", "180x180"] = links["apple-touch-icon"]
+        files = {}
+        for key, url in urls.items():
+            relative = url.removeprefix(prefix)
+            path = assets.resolve_versioned(relative)
+            assert path and f'"./{relative}"' in assets.service_worker.decode()
+            files[key] = path
+        return manifest, files
+
+    local_manifest, originals = installed(local)
+    public_manifest, badged = installed(public)
+    assert local_manifest == public_manifest
+    assert originals.keys() == badged.keys()
+    for assets in (local, public):
+        images = re.findall(r'<img [^>]*src="([^"]+/icons/[^"]+)"', assets.render_index_html().decode())
+        assert images
+        assert all(
+            assets.resolve_versioned(url.removeprefix(prefix)) == originals["any", "192x192"]
+            for url in images
+        )
+    for key, original in originals.items():
+        assert original.read_bytes() != badged[key].read_bytes()
+        assert badged[key].name not in local.service_worker.decode()

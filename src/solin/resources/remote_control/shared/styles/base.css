@@ -59,6 +59,24 @@ summary:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
+.login-remember {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.login-remember input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+
 [hidden] {
   display: none !important;
 }

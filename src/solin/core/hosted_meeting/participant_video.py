@@ -10,16 +10,13 @@ starts is already listening when the first part-holder turns on their camera.
 from __future__ import annotations
 
 import getpass
-import logging
 import tempfile
 from pathlib import Path
 
-log = logging.getLogger(__name__)
-
-SLOT_COUNT = 2
 # Even ports (RTP) with the odd one above free for RTCP, outside the usual
 # ephemeral ranges and clear of Galene's and Solin's own listeners.
-SLOT_PORTS: tuple[int, ...] = (47110, 47112)
+SLOT_PORTS: tuple[int, ...] = (47110, 47112, 47114, 47116)
+SLOT_COUNT = len(SLOT_PORTS)
 
 # Low-latency reading of a local RTP stream. ``buffer_size`` lets a keyframe burst
 # through the kernel socket buffer intact; ``reorder_queue_size=0`` because loopback
@@ -65,7 +62,7 @@ def sdp_text(slot: int) -> str:
 def default_sdp_directory() -> Path:
     try:
         user = getpass.getuser()
-    except Exception:  # noqa: BLE001 - no user name in odd environments
+    except OSError:
         user = "user"
     return Path(tempfile.gettempdir()) / f"solin-meeting-video-{user}"
 
@@ -79,7 +76,7 @@ def ensure_sdp_file(slot: int, directory: Path | None = None) -> Path:
     try:
         if path.read_text(encoding="utf-8") == text:
             return path
-    except OSError:
+    except (OSError, UnicodeError):
         pass
     folder.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
@@ -99,61 +96,8 @@ def source_settings(sdp_path: Path) -> dict[str, object]:
         "buffering_mb": 0,
         "hw_decode": False,
         # Read from creation, not only while on an output channel: the editor
-        # preview and the projection route only show the source (see rtsp_camera).
+        # preview and the projection route only show the source.
         "restart_on_activate": False,
         "close_when_inactive": False,
         "clear_on_media_end": True,
     }
-
-
-def slots_on_air(document: object, scenes: object) -> frozenset[int]:
-    """The video slots shown by the given scenes (nested scenes included).
-
-    ``scenes`` is the scene runtime's ``applied_scenes``: ``(bus, scene id)`` pairs. The
-    editor's canvas is not on air, so only the projection and program buses count.
-    """
-
-    from solin.core.scenes.model import BusId, RemoteParticipantConfig, SceneReferenceConfig
-
-    found: set[int] = set()
-    seen: set[str] = set()
-    pending = [scene_id for bus, scene_id in (scenes or ()) if bus is not BusId.EDITOR and scene_id]
-    while pending:
-        scene_id = pending.pop()
-        if scene_id in seen:
-            continue
-        seen.add(scene_id)
-        try:
-            scene = document.scene(scene_id)  # type: ignore[attr-defined]
-        except StopIteration:
-            continue
-        for layer in scene.layers:
-            if not layer.visible:
-                continue
-            try:
-                configuration = document.source(layer.source_id).configuration  # type: ignore[attr-defined]
-            except StopIteration:
-                continue
-            if isinstance(configuration, RemoteParticipantConfig):
-                found.add(configuration.slot)
-            elif isinstance(configuration, SceneReferenceConfig):
-                pending.append(configuration.target_scene_id)
-    return frozenset(found)
-
-
-def part_scene(document: object, slots: frozenset[int]) -> tuple[str, frozenset[int]] | None:
-    """The scene for a part with these next participants' slots: ``(scene id, its slots)``.
-
-    The first scene (in the scenes' order) showing exactly those slots. For one participant,
-    failing that, the first scene showing exactly one slot, whichever it is: the participant
-    is then moved to that slot. ``None`` when no scene fits.
-    """
-
-    from solin.core.scenes.model import BusId
-
-    shown = [(scene.id, slots_on_air(document, ((BusId.VIRTUAL_CAMERA, scene.id),)))
-             for scene in document.scenes]  # type: ignore[attr-defined]
-    exact = next(((scene_id, found) for scene_id, found in shown if found and found == slots), None)
-    if exact is not None or len(slots) != 1:
-        return exact
-    return next(((scene_id, found) for scene_id, found in shown if len(found) == 1), None)
