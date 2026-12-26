@@ -645,6 +645,20 @@ class ProfileTests(WindowTestCase):
             self.assertTrue(QSignalSpy(qml(self.window).popupBlockingChanged).wait(1500))
         self.assertFalse(self.window.property("popupBlocking"))
 
+    def test_save_error_keeps_keyboard_focus_when_the_profile_flyout_finishes_closing(self) -> None:
+        self.create_window()
+        self.open_flyout()
+        flyout = require_type(self.window.findChild(QObject, "profileFlyout"), QObject)
+        dialog = require_type(self.window.findChild(QObject, "profileFailure"), QObject)
+        self.key(Qt.Key.Key_Escape)
+        # Deliver the storage error before the event loop can finish the flyout's exit.
+        self.profiles.failed.emit("save")
+        self.assertTrue(wait_until(qml(flyout).closed, lambda: not flyout.property("visible")))
+        self.assertTrue(wait_until(qml(dialog).opened, lambda: bool(dialog.property("opened"))))
+        self.assertTrue(dialog.property("activeFocus"))
+        self.key(Qt.Key.Key_Escape)
+        self.wait_for_dismissal()
+
     def test_write_failure_stops_switch_and_retains_changes_for_retry(self) -> None:
         self.create_window()
         session = self.session

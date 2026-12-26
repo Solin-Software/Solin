@@ -15,6 +15,7 @@ Item {
     property string operation: ""
     property list<string> reasons
     property string version
+    property Panel activePanel: null
     readonly property bool endingSession: operation === "close" || operation === "install"
         || controller.endsSession(operation, target?.key ?? "")
     function reportError(reason: string, startup: bool) {
@@ -78,6 +79,13 @@ Item {
         flyout.open()
     }
 
+    // Qt can restore window focus at the end of an exit transition, after
+    // the next dialog has already taken focus.
+    function restorePanelFocus() {
+        if (activePanel && !activePanel.activeFocus)
+            activePanel.forceActiveFocus(Qt.PopupFocusReason)
+    }
+
     Connections {
         target: flow.controller
         function onSucceeded(action: string) {
@@ -89,6 +97,7 @@ Item {
 
     AppFlyout {
         id: flyout
+        objectName: "profileFlyout"
         background: Rectangle {
             color: Theme.surface
             radius: Theme.radius
@@ -104,7 +113,9 @@ Item {
         onAboutToShow: choices.focusList((parent as AbstractButton)?.visualFocus ? Qt.TabFocusReason : Qt.PopupFocusReason)
         onActiveFocusChanged: if (opened && !activeFocus) close()
         onClosed: {
-            if (parent && !flow.controller.busy && !editor.visible && !manager.visible && !confirm.visible)
+            if (flow.activePanel)
+                flow.restorePanelFocus()
+            else if (parent && !flow.controller.busy)
                 parent.forceActiveFocus(Qt.PopupFocusReason)
         }
         contentItem: ProfilePicker {
@@ -126,9 +137,13 @@ Item {
     }
 
     component Panel: AppDialog {
+        id: panel
         width: Math.min(480, parent.width - 2 * Theme.gutter)
         enabled: !flow.controller.busy
         closePolicy: flow.controller.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
+        onAboutToShow: flow.activePanel = panel
+        onAboutToHide: if (flow.activePanel === panel) flow.activePanel = null
+        onClosed: flow.restorePanelFocus()
     }
 
     Panel {
@@ -252,6 +267,7 @@ Item {
 
     Panel {
         id: failure
+        objectName: "profileFailure"
         property string reason
         property bool startup
         readonly property bool closingApp: reason === "close"
