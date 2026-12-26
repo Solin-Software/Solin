@@ -52,8 +52,8 @@ async def hall():
             assert (await ws.receive_json())["type"] == "hello"
             return ws
 
-        async def staff(secret=""):
-            ws = await client.ws_connect(base + "/api/staff")
+        async def staff(secret="", *, autoping=True):
+            ws = await client.ws_connect(base + "/api/staff", autoping=autoping)
             await ws.send_json(dict(type="hello", device="staff", role="moderator", secret=secret))
             return ws
 
@@ -330,13 +330,17 @@ def test_a_replaced_connection_ends_the_speaking_turn_in_the_hall():
 def test_staff_video_needs_approval_and_ends_with_it():
     async def scenario():
         async with hall() as (command, _, _, staff), aiohttp.ClientSession() as client:
-            page = await staff()
+            page = await staff(autoping=False)
             assert (await page.receive_json())["type"] == "login"
             # Ignored before approval: the next answer is the login's.
             await page.send_json(dict(type="video"))
             await page.send_json(dict(type="login", name="Hall", keyKind="secret", key=SECRET))
             assert (await page.receive_json())["type"] == "pending"
             await page.send_json(dict(type="video"))
+            # The operator command runs independently of this socket. A pong must be
+            # the next reply once the server has ignored the pending video request.
+            await page.ping()
+            assert (await page.receive()).type == WSMsgType.PONG
             assert await command("approve_staff", "staff")
             assert (await page.receive_json())["type"] == "ready"
             await page.send_json(dict(type="video"))
