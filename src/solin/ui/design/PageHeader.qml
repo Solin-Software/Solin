@@ -47,6 +47,8 @@ ColumnLayout {
                 visible: !heading.titleContent
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                // Keep the title row's width cap local so trailing controls stay at the edge.
+                Layout.maximumWidth: Infinity
                 spacing: 4
                 RowLayout {
                     Layout.alignment: Qt.AlignLeft

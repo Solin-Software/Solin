@@ -150,6 +150,32 @@ class NavigationTests(ShellCase):
             self.assertEqual(settings.mapToScene(QPointF()), footer)
             self.key(Qt.Key.Key_Escape)
 
+    def test_header_controls_stay_at_the_trailing_inset_with_or_without_a_badge(self) -> None:
+        with self.controls(b"""
+            PageHeader {
+                title: "Room"
+                horizontalInset: 12
+                controls: Button { text: "Settings" }
+            }
+        """) as (header,):
+            button = require_type(QQmlListReference(header, "controls").at(0), QQuickItem)
+            for badge in ("", "Beta"):
+                header.setProperty("titleBadge", badge)
+                badge_positions = []
+                for width in (560, 960):
+                    with self.subTest(badge=badge, width=width):
+                        header.setWidth(width)
+                        for item in self.visual_items(header):
+                            item.ensurePolished()
+                        end = button.mapToItem(header, QPointF(button.width(), 0)).x()
+                        self.assertAlmostEqual(end, width - header.property("horizontalInset"), delta=1)
+                        if badge:
+                            label = next(i for i in self.visual_items(header) if i.property("text") == badge)
+                            self.assertTrue(label.isVisible())
+                            badge_positions.append(label.mapToItem(header, QPointF()).x())
+                if badge:
+                    self.assertAlmostEqual(*badge_positions, delta=1)
+
     def test_secondary_header_commands_share_the_overflow_as_space_changes(self) -> None:
         with self.controls(b"""
             HeaderActions {
