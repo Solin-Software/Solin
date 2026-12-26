@@ -6886,6 +6886,18 @@
         <translation>Verbinding maken…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Video van de vergadering tonen</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Video van de vergadering verbergen</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Op dit moment geen video</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Hoeveel personen kijken op dit apparaat, jijzelf meegerekend?</translation>
     </message>

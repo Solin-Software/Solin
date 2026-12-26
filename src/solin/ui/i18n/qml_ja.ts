@@ -6872,6 +6872,18 @@
         <translation>接続中…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>集会の映像を表示</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>集会の映像を非表示</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>現在，映像はありません</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>このデバイスで視聴しているのは、ご自身を含めて何人ですか？</translation>
     </message>

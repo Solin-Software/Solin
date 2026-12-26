@@ -6872,6 +6872,18 @@
         <translation>연결 중…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>집회 영상 표시</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>집회 영상 숨기기</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>지금은 영상이 없습니다</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>본인을 포함해 이 기기로 몇 명이 보고 있나요?</translation>
     </message>

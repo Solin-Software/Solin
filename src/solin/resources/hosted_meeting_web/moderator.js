@@ -66,15 +66,18 @@ let seenCount = '';
 let beforeMeeting = false, lastView = null;  // re-drawn when the meeting starts
 const session = StaffSession.start('moderator', {
   login(reason) {
+    video.stop();
     show('login');
     $('form-error').hidden = !reason;
     $('form-error').textContent = reason === 'password' ? T.wrongPassword : reason ? T.tooMany : '';
   },
   pending() { $('state').textContent = ''; show('pending'); },
-  ready() { $('state').textContent = ''; show('console'); },
+  ready() { $('state').textContent = ''; show('console'); video.ready(); },
+  video(token) { video.token(token); },
   view(m) { lastView = m; render(m); },
   message(type, m) {
     if (type === 'official_count') { showOfficial(m); return; }
+    video.stop();
     show(null);
     $('state').textContent = T[type] || '';
   },
@@ -223,6 +226,11 @@ function showOfficial(c) {
   $('official-copy').onclick = () => { if (copyText(String(c.people))) $('official-copy').textContent = T.copied; };
   $('official-dismiss').onclick = () => { seenCount = key; $('official').hidden = true; };
 }
+// The meeting's video, small in the corner (see staff-video.js).
+const video = StaffVideo.start('moderator', () => session.requestVideo());
+$('show-video').checked = video.on;
+$('show-video').addEventListener('change', e => video.set(e.target.checked));
+
 // An optional beep when someone arrives in the lobby or raises a hand: off by
 // default, remembered on this device. A short tone made here (nothing to download);
 // the browser only lets it play after a tap, and switching it on is that tap.

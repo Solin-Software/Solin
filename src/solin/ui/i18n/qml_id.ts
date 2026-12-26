@@ -6872,6 +6872,18 @@
         <translation>Menghubungkan…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Tampilkan video perhimpunan</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Sembunyikan video perhimpunan</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Tidak ada video saat ini</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Berapa orang yang menonton di perangkat ini, termasuk Anda?</translation>
     </message>

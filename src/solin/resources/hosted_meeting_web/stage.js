@@ -17,12 +17,14 @@ function item(name) {
 
 const session = StaffSession.start('stage', {
   login(reason) {
+    video.stop();
     show('login');
     $('form-error').hidden = !reason;
     $('form-error').textContent = reason === 'password' ? T.wrongPassword : reason ? T.tooMany : '';
   },
   pending() { $('state').textContent = ''; show('pending'); },
-  ready() { $('state').textContent = ''; show('board'); },
+  ready() { $('state').textContent = ''; show('board'); video.ready(); },
+  video(token) { video.token(token); },
   view(m) {
     show('board');
     $('state').textContent = m.ended ? T.ended : '';
@@ -30,9 +32,19 @@ const session = StaffSession.start('stage', {
     $('empty').hidden = m.hands.length > 0;
     $('others').replaceChildren(...(m.others || []).map(name => item(name)));
   },
-  message(type) { show(null); $('state').textContent = T[type] || ''; },
+  message(type) { video.stop(); show(null); $('state').textContent = T[type] || ''; },
   offline() { $('state').textContent = T.lost; },
 });
+
+// The meeting's video, small in the corner (see staff-video.js).
+const video = StaffVideo.start('stage', () => session.requestVideo());
+function labelVideo() {
+  const text = video.on ? T.hideVideo : T.showVideo;
+  $('video-toggle').title = text;
+  $('video-toggle').setAttribute('aria-label', text);
+}
+labelVideo();
+$('video-toggle').addEventListener('click', () => { video.set(!video.on); labelVideo(); });
 
 // This device is the platform's, not a person's: suggest that name (an attendee name saved on
 // the device would be the wrong one here).

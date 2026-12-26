@@ -6886,6 +6886,18 @@
         <translation>Verbindung wird hergestellt…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Video der Zusammenkunft einblenden</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Video der Zusammenkunft ausblenden</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Zurzeit kein Video</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Wie viele Personen schauen auf diesem Gerät zu, Sie eingeschlossen?</translation>
     </message>

@@ -47,7 +47,7 @@ const StaffSession = (() => {
   }
 
   // ── the session ─────────────────────────────────────────────────────────
-  // ui: { login(reason), pending(), ready(), view(msg), message(type, msg), offline() }
+  // ui: { login(reason), pending(), ready(), view(msg), video(token), message(type, msg), offline() }
   function start(role, ui) {
     const storeKey = `solin-meeting-device:${role}`;
     const useKey = role === 'moderator' && !!(window.crypto && crypto.subtle && window.indexedDB);
@@ -83,6 +83,7 @@ const StaffSession = (() => {
           case 'challenge': await sign(e.currentTarget, m.challenge); break;
           case 'ready': ui.ready(); break;
           case 'view': ui.view(m); break;
+          case 'video': ui.video(m.token); break;
           case 'refused': case 'removed': case 'ended':
             closedForGood = true;
             // A rejected second tab must not erase the credential shared by this browser.
@@ -110,7 +111,8 @@ const StaffSession = (() => {
     }
 
     connect();
-    return { login, command: (name, ...args) => send({ type: 'command', name, args }) };
+    return { login, command: (name, ...args) => send({ type: 'command', name, args }),
+             requestVideo: () => send({ type: 'video' }) };
   }
 
   return { start };

@@ -76,6 +76,10 @@ MODERATOR_COMMANDS = frozenset(
 )
 
 
+# Marks a stage or moderator page's video in its join token, apart from attendees' devices.
+STAFF_VIDEO_PREFIX = "staff:"
+
+
 class AttendeeState(StrEnum):
     LOBBY = "lobby"
     ADMITTED = "admitted"
@@ -283,7 +287,7 @@ class MeetingCore:
     ) -> JoinDecision:
         if self.ended:
             return JoinDecision(JoinStatus.ENDED)
-        if not device_id or len(secret) < 16:
+        if not device_id or device_id.startswith(STAFF_VIDEO_PREFIX) or len(secret) < 16:
             return JoinDecision(JoinStatus.REFUSED, reason="invalid device")
         attendee = self.attendees.get(device_id)
         if attendee is not None:
@@ -825,6 +829,20 @@ class MeetingCore:
         if self.ended or member is None or connection not in member.verified:
             return None
         return member.role
+
+    def staff_video_token(self, connection: StaffConnection) -> str:
+        """A watch-only join token for a verified stage or moderator page; empty for others.
+
+        Its device is not an attendee: it is neither listed nor counted.
+        """
+        if self.staff_role(connection) is None:
+            return ""
+        device_id = connection.device_id
+        return self._mint(self.staff[device_id].name, OBSERVE, STAFF_VIDEO_PREFIX + device_id)
+
+    def staff_may_watch(self, video_device: str) -> bool:
+        device_id = video_device.removeprefix(STAFF_VIDEO_PREFIX)
+        return not self.ended and self.devices.get(device_id, self._clock()) is not None
 
     def moderator_command(self, connection: StaffConnection, name: str, args: Iterable[Any]) -> bool:
         if self.staff_role(connection) is not StaffRole.MODERATOR or name not in MODERATOR_COMMANDS:

@@ -6886,6 +6886,18 @@
         <translation>Ansluter…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Visa mötets video</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Dölj mötets video</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Ingen video just nu</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Hur många tittar på den här enheten, inklusive dig?</translation>
     </message>

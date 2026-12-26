@@ -29,7 +29,7 @@ import pytest
 from solin.core.hosted_meeting import participant_video
 from solin.core.hosted_meeting.galene_server import GaleneServer
 from solin.core.hosted_meeting.runtime import MeetingRuntime, MeetingRuntimeConfig
-from solin.core.hosted_meeting.tokens import OBSERVE, new_group_key, sign_token
+from solin.core.hosted_meeting.tokens import OBSERVE, PRESENT, new_group_key, sign_token
 from solin.core.hub.binaries import Helper, find_bridge, find_helper
 from solin.core.hub.processes import free_tcp_port
 from solin.features.room.pages import page_texts
@@ -976,3 +976,118 @@ def test_commenters_keep_the_meeting_sound_when_the_hall_cancels_the_echo(meetin
     # The hall removes their voices: nothing is muted and no warning is needed.
     assert report["commenter_True"] == [False, True, ""], report
     assert report["on_stage_True"] == [False, True, ""], report
+
+
+async def publish_program(session: aiohttp.ClientSession, page: Page, meeting) -> None:
+    """Publish moving video and sound as the hall's program, over WHIP like the bridge."""
+    offer = await page.evaluate(
+        """(async () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 640; canvas.height = 360;
+          const g = canvas.getContext('2d');
+          let n = 0;
+          setInterval(() => { g.fillStyle = `hsl(${n++ % 360} 80% 50%)`; g.fillRect(0, 0, 640, 360); }, 40);
+          const audio = new AudioContext(), tone = audio.createOscillator(), out = audio.createMediaStreamDestination();
+          tone.connect(out); tone.start();
+          const pc = window.programPc = new RTCPeerConnection();
+          for (const track of [...canvas.captureStream(25).getTracks(), ...out.stream.getTracks()])
+            pc.addTransceiver(track, { direction: 'sendonly' });
+          await pc.setLocalDescription();
+          while (pc.iceGatheringState !== 'complete') await new Promise(r => setTimeout(r, 50));
+          return pc.localDescription.sdp;
+        })()"""
+    )
+    token = sign_token(
+        meeting.group_key,
+        username="Solin program",
+        audience=f"https://solin.invalid/group/{SLUG}/",
+        permissions=PRESENT,
+    )
+    async with session.post(
+        f"http://127.0.0.1:{meeting.galene_port}/group/{SLUG}/.whip",
+        data=offer,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/sdp"},
+    ) as response:
+        assert response.status == 201, await response.text()
+        answer = await response.text()
+    await page.evaluate(
+        f"programPc.setRemoteDescription({{type: 'answer', sdp: {json.dumps(answer)}}}).then(() => true)"
+    )
+    await page.wait("programPc.connectionState === 'connected'")
+
+
+@pytest.mark.parametrize(("path", "toggle"), [("s", "video-toggle"), ("m", "show-video")])
+def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, toggle):
+    base = f"http://127.0.0.1:{meeting.config.web_port}/{SLUG}"
+    click = f"document.getElementById('{toggle}').click()"
+    playing = "(v => v.videoWidth > 0 && v.currentTime > 0)(document.getElementById('meeting-video-picture'))"
+    box_hidden = "document.getElementById('meeting-video').hidden"
+    ready = "document.readyState === 'complete' && typeof video !== 'undefined'"
+
+    def watchers() -> list[str]:
+        client = meeting._client
+        return [u.id for u in client.users.values() if u.username == "Helper"] if client else []
+
+    async def scenario() -> None:
+        async with aiohttp.ClientSession() as session:
+            program, _ = await open_page(session, chromium, base)
+            await program.wait("document.readyState === 'complete' && !!document.getElementById('name')")
+            await publish_program(session, program, meeting)
+
+            page, _ = await open_page(session, chromium, f"{base}/{path}")
+            await page.wait(f"{ready} && !document.getElementById('view-login').hidden")
+            await page.evaluate(
+                "document.getElementById('name').value = 'Helper';"
+                f"document.getElementById('password').value = {json.dumps(PASSWORD)};"
+                "document.getElementById('login-form').requestSubmit(); true"
+            )
+            request = await asyncio.to_thread(
+                wait_for, lambda: meeting.snapshots and meeting.snapshots[-1]["staffRequests"]
+            )
+            assert request, "the page never asked for approval"
+            device = request[0]["device"]
+            assert await asyncio.wrap_future(meeting.command("approve_staff", device))
+            await page.wait(
+                "document.getElementById('view-login').hidden && !document.querySelector('#view-pending:not([hidden])')"
+            )
+            assert await page.evaluate(box_hidden)
+            assert not watchers()  # off until asked: no connection at all
+
+            await page.evaluate(click)
+            await page.wait(playing)
+            assert (
+                await page.evaluate(
+                    "document.getElementById('meeting-video-picture').srcObject.getAudioTracks().length"
+                )
+                == 0
+            )
+            assert len(watchers()) == 1
+            snapshot = await asyncio.wrap_future(meeting.command("snapshot"))
+            assert snapshot["attendees"] == [] and snapshot["people"] == 0
+
+            # In the background (or with the phone locked) nothing streams; it returns by itself.
+            for state in ("hidden", "visible"):
+                await page.evaluate(
+                    f"Object.defineProperty(document, 'visibilityState', {{value: '{state}', configurable: true}});"
+                    "document.dispatchEvent(new Event('visibilitychange'))"
+                )
+                if state == "hidden":
+                    assert await asyncio.to_thread(wait_for, lambda: not watchers())
+            await page.wait(playing)
+
+            # The choice is remembered on this device.
+            await page.evaluate("location.reload()")
+            await page.wait(f"{ready} && {playing}")
+            assert await asyncio.to_thread(wait_for, lambda: len(watchers()) == 1)
+
+            await page.evaluate(click)
+            assert await page.evaluate(box_hidden)
+            assert await asyncio.to_thread(wait_for, lambda: not watchers())
+
+            await page.evaluate(click)
+            await page.wait(playing)
+            assert await asyncio.wrap_future(meeting.command("remove_device", device))
+            await page.wait("document.getElementById('meeting-video-picture').srcObject === null")
+            assert await asyncio.to_thread(wait_for, lambda: not watchers())
+
+    asyncio.run(scenario())

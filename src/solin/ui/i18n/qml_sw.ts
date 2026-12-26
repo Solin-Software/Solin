@@ -6886,6 +6886,18 @@
         <translation>Inaunganisha…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Onyesha video ya mkutano</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Ficha video ya mkutano</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>Hakuna video kwa sasa</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Ni watu wangapi wanaotazama kwenye kifaa hiki, ukiwemo wewe?</translation>
     </message>

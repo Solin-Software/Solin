@@ -64,11 +64,16 @@
       </section>
     </div>
     <p id="watching" class="watching"></p>
+    <div id="meeting-video" class="meeting-video" hidden>
+      <p id="meeting-video-note"></p>
+      <video id="meeting-video-picture" autoplay muted playsinline></video>
+    </div>
     <div class="more-wrap">
       <button id="more" class="more" aria-label="{{options}}" title="{{options}}" aria-haspopup="dialog" aria-expanded="false" aria-controls="options">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
       </button>
       <div id="options" class="options-pop" role="dialog" aria-labelledby="more" hidden>
+        <label class="toggle"><input type="checkbox" id="show-video"> <span>{{showVideo}}</span></label>
         <label class="toggle"><input type="checkbox" id="lobby-sound"> <span>{{lobbySound}}</span></label>
         <button id="mics"></button>
       </div>
@@ -76,7 +81,9 @@
   </section>
 </main>
 <div id="row-menu" class="row-menu" role="menu" hidden></div>
+<script src="{{BASE}}/assets/protocol.js"></script>
 <script src="{{BASE}}/assets/staff.js"></script>
+<script src="{{BASE}}/assets/staff-video.js"></script>
 <script src="{{BASE}}/assets/moderator.js"></script>
 </body>
 </html>

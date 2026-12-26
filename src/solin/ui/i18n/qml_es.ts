@@ -6886,6 +6886,18 @@
         <translation>Conectando…</translation>
     </message>
     <message>
+        <source>Show meeting video</source>
+        <translation>Mostrar video de la reunión</translation>
+    </message>
+    <message>
+        <source>Hide meeting video</source>
+        <translation>Ocultar video de la reunión</translation>
+    </message>
+    <message>
+        <source>No video at the moment</source>
+        <translation>No hay video en este momento</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>¿Cuántas personas están viendo en este dispositivo, incluido usted?</translation>
     </message>
