@@ -36,9 +36,6 @@ const StaffSession = (() => {
     }
     return pair;
   }
-  async function forgetKey(role) {
-    await idb('readwrite', store => store.delete(role)).catch(() => {});
-  }
 
   // ── the session ─────────────────────────────────────────────────────────
   // ui: { login(reason), pending(), ready(), view(msg), video(token), message(type, msg), offline() }
@@ -78,9 +75,9 @@ const StaffSession = (() => {
           case 'view': ui.view(m); break;
           case 'video': ui.video(m.token); break;
           case 'refused': case 'removed': case 'ended':
+            // Only the session ends here. Another tab may already have a new
+            // approval for the same browser key when this notice arrives.
             closedForGood = true;
-            // A rejected second tab must not erase the credential shared by this browser.
-            if (m.type === 'removed' && useKey) await forgetKey(role);
             ui.message(m.type, m);
             break;
           default: ui.message(m.type, m);

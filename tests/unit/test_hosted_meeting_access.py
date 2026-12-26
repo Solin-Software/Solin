@@ -10,7 +10,12 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
-from solin.core.hosted_meeting.devices import APPROVAL_LIFETIME_S, DeviceRegistry, challenge_message
+from solin.core.hosted_meeting.devices import (
+    APPROVAL_LIFETIME_S,
+    MAX_DEVICES,
+    DeviceRegistry,
+    challenge_message,
+)
 from solin.core.hosted_meeting.galene_client import GaleneUser
 from solin.core.hosted_meeting.meeting_core import (
     RECONNECT_GRACE_S,
@@ -305,6 +310,24 @@ def test_expiry_retires_only_due_sessions_and_allows_fresh_approval(core, clock)
     core.expire_devices()
     assert core.staff_role(second) is None
     assert core.staff_role(replacement) is not None
+
+
+@pytest.mark.parametrize("clock_change", [1, -2])
+def test_approval_at_capacity_retires_only_the_least_recent_device(core, clock, clock_change):
+    first = registry_moderator(core, "first")
+    clock.now += 1
+    for index in range(MAX_DEVICES - 2):
+        core.disconnect_staff(registry_moderator(core, f"offline-{index}"))
+    other = registry_moderator(core, "other")
+    # Even if the wall clock moves back, the new approval must survive.
+    clock.now += clock_change
+    newest = registry_moderator(core, "newest")
+    assert [device for device, msg in core.fx.staff_notes if msg["type"] == "removed"] == ["first"]
+    assert core.staff_role(first) is None
+    assert core.staff_role(other) is not None
+    assert core.staff_role(newest) is not None
+    assert len(core.fx.devices[-1]) == MAX_DEVICES
+    assert core.staff_role(registry_moderator(core, "first")) is not None
 
 
 def test_an_attendee_cannot_pose_as_a_staff_device(core):

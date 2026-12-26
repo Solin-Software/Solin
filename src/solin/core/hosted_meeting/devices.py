@@ -176,11 +176,15 @@ class DeviceRegistry:
             return None
         return device
 
-    def approve(self, device: ApprovedDevice) -> None:
-        self._devices[device.device_id] = device
-        if len(self._devices) > MAX_DEVICES:
+    def approve(self, device: ApprovedDevice) -> str | None:
+        """Remember the new approval and return the ID displaced at capacity."""
+        evicted = None
+        if device.device_id not in self._devices and len(self._devices) >= MAX_DEVICES:
             oldest = min(self._devices.values(), key=lambda d: max(d.last_seen, d.approved_at))
-            self._devices.pop(oldest.device_id, None)
+            evicted = oldest.device_id
+            del self._devices[evicted]
+        self._devices[device.device_id] = device
+        return evicted
 
     def remove(self, device_id: str) -> bool:
         return self._devices.pop(device_id, None) is not None

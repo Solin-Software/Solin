@@ -766,7 +766,9 @@ class MeetingCore:
             last_seen=now,
             last_network=member.network,
         )
-        self.devices.approve(device)
+        evicted = self.devices.approve(device)
+        if evicted is not None:
+            self._retire_staff(evicted)
         self._devices_changed()
         if member.key_kind is KeyKind.ECDSA:
             # Approval remembers the key. Only the applicant receives this challenge.
