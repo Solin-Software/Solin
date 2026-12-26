@@ -13,7 +13,7 @@ static int observed_receive(AVCodecContext *codec, AVFrame *frame);
 static int controlled_read(AVFormatContext *format, AVPacket *packet);
 
 /* The shipped workers, scheduler and FFmpeg decoder run on their own threads.
- * Only the arrival of input and the number of decoded frames are observed. */
+ * Control input and decoder progress at the FFmpeg boundary. */
 #define avcodec_receive_frame observed_receive
 #include <media-playback/decode.c>
 #undef avcodec_receive_frame
@@ -35,13 +35,13 @@ static struct {
 	const char *name;
 	void (*first_frame)(mp_media_t *media);
 	long blocked_packet;
-	bool repeated, large, slow_decoder;
+	bool repeated, large;
 	volatile long decoded, packets, presented, buffering, blocked;
 	long expected_ahead, outlasts;
 	int64_t refilled_ns;
 	bool after_buffering, undecoded;
 	int64_t seek_ms, first_after_seek_ms;
-	volatile bool release, failed;
+	volatile bool release, failed, hold_decoder;
 	os_event_t *decoded_event, *blocked_event, *buffering_event, *finished;
 } run;
 
@@ -55,9 +55,10 @@ static struct {
 
 static int observed_receive(AVCodecContext *codec, AVFrame *frame)
 {
-	/* Longer than a frame lasts at this speed, so presentation runs dry. */
-	if (run.slow_decoder)
-		os_sleep_ms(FRAME_MS * 100 / SPEED + 10);
+	if (os_atomic_exchange_bool(&run.hold_decoder, false)) {
+		REQUIRE(os_event_timedwait(run.buffering_event, TIMEOUT_MS) == 0);
+		REQUIRE(os_atomic_load_long(&run.presented) == os_atomic_load_long(&run.decoded));
+	}
 	int result = avcodec_receive_frame(codec, frame);
 	if (result == 0) {
 		os_atomic_inc_long(&run.decoded);
@@ -153,6 +154,20 @@ static bool byte_limited(mp_media_t *media)
 static bool complete(mp_media_t *media)
 {
 	return media->eof;
+}
+
+static bool reader_failed(mp_media_t *media)
+{
+	return media->read_ahead.reader.failed;
+}
+
+static void hold_decode_after_failure(mp_media_t *media)
+{
+	/* Let presentation drain its reserve while the decoder still owns a packet
+	 * from before the read error. Only a new underrun may release it. */
+	settle(media, reader_failed);
+	os_event_reset(run.buffering_event);
+	os_atomic_set_bool(&run.hold_decoder, true);
 }
 
 static void expect_time_limit(mp_media_t *media)
@@ -263,9 +278,10 @@ int main(int argc, char **argv)
 
 	begin("decodes what precedes a failure", FAILING);
 	run.blocked_packet = CLIP_PACKETS - 1;
-	run.slow_decoder = true;
+	run.first_frame = hold_decode_after_failure;
 	play(path);
 	finish();
+	REQUIRE(!run.hold_decoder && run.after_buffering);
 	REQUIRE(run.failed && !run.undecoded && run.presented == run.decoded);
 
 	begin("resumes complete after a blocked input", BLOCKED);
