@@ -725,6 +725,10 @@ def test_subscription_owns_preview_work_and_drains_on_retirement(tmp_path, monke
                     assert frames[key][8:12] == b"WEBP"
                     QCoreApplication.sendPostedEvents(None, QEvent.Type.MetaCall)
                     assert not scenes.needs_idle and not engine.commands[-1]["feeds"]
+                    # The sampler can fill its one slot again before retirement reaches it.
+                    # Hold that notification across the subscription change.
+                    late = samples.get(timeout=3)
+                    assert late["token"] == config["previewToken"]
                     sampler.configure(engine.commands[-1])
                     engine.sceneEvent.emit(dict(type="scene_result", serial=engine.commands[-1]["serial"]))
                     await _in_flight_after_message(
@@ -737,7 +741,11 @@ def test_subscription_owns_preview_work_and_drains_on_retirement(tmp_path, monke
                     assert scenes.needs_idle and list(config["feeds"].values()) == [key]
                     engine.sceneEvent.emit(dict(type="scene_result", serial=config["serial"]))
                     sampler.configure(config)
-                    engine.sceneEvent.emit(dict(type="scene_status", preview=samples.get(timeout=3)))
+                    engine.sceneEvent.emit(dict(type="scene_status", preview=late))
+                    assert not adapter.running
+                    current = samples.get(timeout=3)
+                    assert current["token"] == config["previewToken"]
+                    engine.sceneEvent.emit(dict(type="scene_status", preview=current))
                     assert wait_until(adapter.idle, lambda: not adapter.running)
                     await socket.send_json(dict(type="ack", sequence=header["sequence"]))
                     header, frames = _unpack(await socket.receive(timeout=2))

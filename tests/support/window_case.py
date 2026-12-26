@@ -107,9 +107,12 @@ class WindowTestCase(unittest.TestCase):
         window.installEventFilter(observer)
         try:
             yield
+            self.assertEqual(window.windowState(), state, "Qt did not request the expected window state")
+            # Switching macOS Spaces can outlast the usual five-second signal
+            # deadline on virtual desktops. Only a spontaneous event confirms it.
             self.assertTrue(
-                wait_until(observer.changed, lambda: observer.state == state),
-                f"Expected {state}, received {observer.state}, current {window.windowState()}",
+                wait_until(observer.changed, lambda: observer.state == state, timeout_ms=15000),
+                f"Cocoa did not confirm {state}, received {observer.state}, current {window.windowState()}",
             )
             if state == Qt.WindowState.WindowFullScreen:
                 self.assertTrue(QTest.qWaitForWindowFocused(window))
