@@ -21,6 +21,7 @@ import aiohttp
 log = logging.getLogger(__name__)
 
 PING_INTERVAL_SECONDS = 15.0
+PROGRAM_USERNAME = "Solin program"
 
 
 @dataclass(slots=True)

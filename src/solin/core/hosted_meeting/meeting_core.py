@@ -720,6 +720,8 @@ class MeetingCore:
             return StaffDecision(StaffStatus.REFUSED, reason="name required")
         if not self.password_ok(password):
             return StaffDecision(StaffStatus.LOGIN, reason="password")
+        # A reconnect can reach the loop just before the expiry callback.
+        self.expire_devices()
         now = self._clock()
         if device_id in self.staff or self.devices.get(device_id, now) is not None:
             return StaffDecision(StaffStatus.REFUSED, reason="registered")
@@ -786,14 +788,32 @@ class MeetingCore:
         self._effects.changed()
         return True
 
+    def device_expiry_delay(self) -> float | None:
+        deadline = self.devices.next_expiry()
+        return None if deadline is None else max(0.0, deadline - self._clock())
+
+    def expire_devices(self) -> None:
+        expired = self.devices.prune(self._clock())
+        if not expired:
+            return
+        for device_id in expired:
+            self._retire_staff(device_id)
+        self._devices_changed()
+        self._effects.changed()
+
+    def _retire_staff(self, device_id: str) -> bool:
+        if self.staff.pop(device_id, None) is None:
+            return False
+        self._effects.notify_staff(device_id, {"type": "removed"})
+        return True
+
     def remove_device(self, device_id: str) -> bool:
         """Forget an approved device; if it is online, its page closes at once."""
 
         removed = self.devices.remove(device_id)
         if removed:
             self._devices_changed()
-        if self.staff.pop(device_id, None) is not None:
-            self._effects.notify_staff(device_id, {"type": "removed"})
+        if self._retire_staff(device_id):
             removed = True
         if removed:
             self._effects.changed()
@@ -803,8 +823,7 @@ class MeetingCore:
         """New link: every approved device must be approved again."""
 
         for device_id in list(self.staff):
-            self._effects.notify_staff(device_id, {"type": "removed"})
-        self.staff.clear()
+            self._retire_staff(device_id)
         self.devices.clear()
         self._devices_changed()
         self._effects.changed()
@@ -826,7 +845,7 @@ class MeetingCore:
 
     def staff_role(self, connection: StaffConnection) -> StaffRole | None:
         member = self.staff.get(connection.device_id)
-        if self.ended or member is None or connection not in member.verified:
+        if member is None or connection not in member.verified or not self._approved(connection.device_id):
             return None
         return member.role
 
@@ -841,7 +860,9 @@ class MeetingCore:
         return self._mint(self.staff[device_id].name, OBSERVE, STAFF_VIDEO_PREFIX + device_id)
 
     def staff_may_watch(self, video_device: str) -> bool:
-        device_id = video_device.removeprefix(STAFF_VIDEO_PREFIX)
+        return self._approved(video_device.removeprefix(STAFF_VIDEO_PREFIX))
+
+    def _approved(self, device_id: str) -> bool:
         return not self.ended and self.devices.get(device_id, self._clock()) is not None
 
     def moderator_command(self, connection: StaffConnection, name: str, args: Iterable[Any]) -> bool:
@@ -1036,7 +1057,7 @@ class MeetingCore:
         return sorted(raised, key=lambda a: a.hand_raised_at or 0.0)
 
     def _staff_rows(self) -> list[dict[str, Any]]:
-        online = [m for m in self.staff.values() if m.verified]
+        online = [m for m in self.staff.values() if m.verified and self._approved(m.device_id)]
         return [
             {"device": m.device_id, "name": m.name, "role": m.role.value, "networkChanged": m.network_changed}
             for m in sorted(online, key=lambda m: (m.role.value, m.name.casefold()))

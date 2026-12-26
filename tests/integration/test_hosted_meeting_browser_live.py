@@ -1016,6 +1016,30 @@ async def publish_program(session: aiohttp.ClientSession, page: Page, meeting) -
     await page.wait("programPc.connectionState === 'connected'")
 
 
+async def check_moderator_lobby(page: Page, session: aiohttp.ClientSession, base: str) -> None:
+    await page.command(
+        "Emulation.setDeviceMetricsOverride", width=390, height=760, deviceScaleFactor=1, mobile=True
+    )
+    for i in range(4):
+        guest = dict(device=f"guest-{i}", secret=secrets.token_hex(16), name=f"Guest {i}", count=1)
+        async with session.post(f"{base}/api/join", json=dict(guest, password=PASSWORD)) as response:
+            assert (await response.json())["status"] == "lobby"
+    await page.wait("document.querySelectorAll('#lobby li').length === 4")
+    await page.wait("""(() => {
+        if ($('lobby-panel').getAnimations().length || $('meeting-video').getAnimations().length) return false;
+        const video = $('meeting-video-picture').getBoundingClientRect();
+        const lobby = $('lobby-panel').getBoundingClientRect();
+        const admit = document.querySelector('#lobby button.primary');
+        const button = admit.getBoundingClientRect();
+        return video.height > 0 && video.top >= 0 && video.bottom <= innerHeight &&
+            (video.bottom <= lobby.top || lobby.bottom <= video.top) &&
+            document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2) === admit;
+    })()""")
+    await page.evaluate("document.querySelector('#lobby button.primary').click()")
+    await page.wait("document.querySelectorAll('#lobby li').length === 3")
+    await page.command("Emulation.clearDeviceMetricsOverride")
+
+
 @pytest.mark.parametrize(("path", "toggle"), [("s", "video-toggle"), ("m", "show-video")])
 def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, toggle):
     base = f"http://127.0.0.1:{meeting.config.web_port}/{SLUG}"
@@ -1064,6 +1088,8 @@ def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, t
             assert len(watchers()) == 1
             snapshot = await asyncio.wrap_future(meeting.command("snapshot"))
             assert snapshot["attendees"] == [] and snapshot["people"] == 0
+            if path == "m":
+                await check_moderator_lobby(page, session, base)
 
             # In the background (or with the phone locked) nothing streams; it returns by itself.
             for state in ("hidden", "visible"):

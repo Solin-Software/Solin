@@ -10,14 +10,8 @@
 'use strict';
 
 const StaffSession = (() => {
-  const BASE = document.body.dataset.base;
   const DB = 'solin-meeting-devices';
 
-  function randomId(bytes) {
-    const a = new Uint8Array(bytes);
-    crypto.getRandomValues(a);
-    return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
-  }
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 
   // ── key pair in IndexedDB (moderators) ──────────────────────────────────
@@ -53,8 +47,8 @@ const StaffSession = (() => {
     const useKey = role === 'moderator' && !!(window.crypto && crypto.subtle && window.indexedDB);
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(storeKey) || 'null') || {}; } catch (e) { saved = {}; }
-    if (!saved.device) saved.device = randomId(16);
-    if (!useKey && !saved.secret) saved.secret = randomId(24);
+    if (!saved.device) saved.device = Meeting.randomId(16);
+    if (!useKey && !saved.secret) saved.secret = Meeting.randomId(24);
     const save = () => { try { localStorage.setItem(storeKey, JSON.stringify(saved)); } catch (e) { /* ignore */ } };
     save();
 
@@ -69,8 +63,7 @@ const StaffSession = (() => {
     }
 
     function connect() {
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}${BASE}/api/staff`);
+      ws = new WebSocket(Meeting.socketUrl('api/staff'));
       ws.onopen = () => {
         retry = 0;
         ws.send(JSON.stringify({ type: 'hello', role, device: saved.device, secret: useKey ? '' : saved.secret }));

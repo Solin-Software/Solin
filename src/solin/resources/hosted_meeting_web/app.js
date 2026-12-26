@@ -9,10 +9,8 @@
 'use strict';
 
 // The page is served at /<code>; every request stays under it.
-const BASE = document.body.dataset.base;
-const SLUG = BASE.split('/').filter(Boolean).pop().toLowerCase().replace(/[\s_.-]/g, '');
-const API = `${BASE}/api`;
-const STORE = `solin-meeting:${SLUG}`;
+const API = `${Meeting.base}/api`;
+const STORE = `solin-meeting:${Meeting.group}`;
 const PROFILE = 'solin-meeting:profile';  // name and count, remembered for the next meeting
 
 const T = JSON.parse(document.body.dataset.texts);
@@ -24,21 +22,14 @@ function label(el, key) {
 }
 
 // ── device identity ───────────────────────────────────────────────────────
-function randomId(bytes) {
-  const a = new Uint8Array(bytes);
-  crypto.getRandomValues(a);
-  return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
-}
 function loadDevice() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (saved && saved.device && saved.secret) return saved;
   } catch (e) { /* storage unavailable */ }
-  return { device: randomId(16), secret: randomId(24) };
+  return { device: Meeting.randomId(16), secret: Meeting.randomId(24) };
 }
 const me = loadDevice();
-// Tabs share the device. The hall retires a stale connection only for its own page.
-const PAGE = randomId(16);
 const profile = (() => {
   try { return JSON.parse(localStorage.getItem(PROFILE) || 'null') || {}; } catch (e) { return {}; }
 })();
@@ -95,8 +86,7 @@ const getToken = () => post('token', { device: me.device, secret: me.secret });
 let events = null, eventsRetry = 0, eventsReady = false;
 function openEvents() {
   if (finished) return;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  events = new WebSocket(`${proto}://${location.host}${API}/events`);
+  events = new WebSocket(Meeting.socketUrl('api/events'));
   events.onopen = () => {
     eventsRetry = 0;
     events.send(JSON.stringify({ type: 'auth', device: me.device, secret: me.secret }));
@@ -305,11 +295,6 @@ function tickCountdown() {
 setInterval(tickCountdown, 15000);
 
 // ── Galene ────────────────────────────────────────────────────────────────
-function galeneUrl() {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}${BASE}/ws`;
-}
-
 function startGalene(token) {
   if (finished || wantGalene) return;
   wantGalene = true;
@@ -330,7 +315,6 @@ function connectGalene(token) {
   connectionNote(T.connecting);
   const conn = new ServerConnection();
   sc = conn;
-  conn.onconnected = function () { this.join(SLUG, null, { type: 'token', token }, { page: PAGE }); };
   conn.onjoined = function (kind, group, perms) {
     if (conn !== sc) return;
     // Galene also emits leave during socket teardown, which is recoverable.
@@ -360,7 +344,7 @@ function connectGalene(token) {
     interruptMedia();
     scheduleReconnect();
   };
-  try { conn.connect(galeneUrl()); } catch { conn.onclose(); }
+  Meeting.connect(conn, token);
 }
 
 // Part-holders' cameras go up under their own label: the hall puts them in the
@@ -407,15 +391,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ── program playback ──────────────────────────────────────────────────────
-// The hall's program (published as PROGRAM_USER) is the only stream shown. Every
+// The hall's program is the only stream shown. Every
 // other stream is a commenter or a remote part-holder: their voices play here
 // directly (the hall feed is mix-minus), and part-holders' video already reaches
 // attendees inside the program.
-const PROGRAM_USER = 'Solin program';
 const voices = new Map();
 
 function attachDown(stream, ms) {
-  if (stream.username === PROGRAM_USER) { attachProgram(ms); return; }
+  if (Meeting.isProgram(stream)) { attachProgram(ms); return; }
   let a = voices.get(stream.id);
   if (!a) {
     a = document.createElement('audio');

@@ -7,16 +7,11 @@
 'use strict';
 
 const StaffVideo = (() => {
-  const BASE = document.body.dataset.base;
-  const SLUG = BASE.split('/').filter(Boolean).pop().toLowerCase().replace(/[\s_.-]/g, '');
-  const PROGRAM_USER = 'Solin program';
   const el = id => document.getElementById(id);
 
   // requestToken asks the hall for a fresh join token, which arrives in token().
   function start(role, requestToken) {
     const KEY = `solin-meeting:video:${role}`;
-    // The hall retires a stale connection only for its own page.
-    const PAGE = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     let on = false, approved = false;
     let conn = null, shown = '', timer = null, attempt = 0;
     try { on = localStorage.getItem(KEY) === '1'; } catch (e) { /* not remembered */ }
@@ -55,7 +50,6 @@ const StaffVideo = (() => {
     function token(value) {
       if (!wanted() || conn) return;  // no longer shown, or already connected, meanwhile
       const c = conn = new ServerConnection();
-      c.onconnected = function () { this.join(SLUG, null, { type: 'token', token: value }, { page: PAGE }); };
       c.onjoined = function (kind) {
         if (c !== conn) return;
         if (kind === 'fail') { c.close(); return; }
@@ -66,7 +60,7 @@ const StaffVideo = (() => {
         this.request({ '': ['video'] });
       };
       c.ondownstream = function (stream) {
-        if (stream.username !== PROGRAM_USER) return;
+        if (!Meeting.isProgram(stream)) return;
         stream.ondowntrack = (track, transceiver, ms) => {
           if (c !== conn) return;
           shown = stream.id;
@@ -83,8 +77,7 @@ const StaffVideo = (() => {
         note(T.connecting);
         timer = setTimeout(connect, Math.min(8000, 500 * 2 ** attempt++));
       };
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      try { c.connect(`${proto}://${location.host}${BASE}/ws`); } catch (e) { c.onclose(); }
+      Meeting.connect(c, value);
     }
 
     document.addEventListener('visibilitychange', () => {

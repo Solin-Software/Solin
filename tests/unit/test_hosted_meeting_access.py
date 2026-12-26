@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
-from solin.core.hosted_meeting.devices import DeviceRegistry, challenge_message
+from solin.core.hosted_meeting.devices import APPROVAL_LIFETIME_S, DeviceRegistry, challenge_message
 from solin.core.hosted_meeting.galene_client import GaleneUser
 from solin.core.hosted_meeting.meeting_core import (
     RECONNECT_GRACE_S,
@@ -269,6 +269,42 @@ def test_staff_video_stops_with_the_meeting(core):
     core.end()
     assert core.staff_video_token(session) == ""
     assert not core.staff_may_watch(STAFF_VIDEO_PREFIX + "m1")
+
+
+def test_expired_approval_blocks_access_even_before_the_deadline_callback(core, clock):
+    session = registry_moderator(core, "first")
+    clock.now += 1
+    other = registry_moderator(core, "second")
+    clock.now += APPROVAL_LIFETIME_S - 1
+    assert not core.staff_video_token(session)
+    assert not core.moderator_command(session, "lock_mics", [False])
+    assert not core.staff_may_watch(STAFF_VIDEO_PREFIX + "first")
+    assert [m["device"] for m in core.snapshot()["staff"]] == ["second"]
+    assert core.staff_video_token(other)
+    assert core.mics_locked
+
+
+def test_expiry_retires_only_due_sessions_and_allows_fresh_approval(core, clock):
+    first = registry_moderator(core, "first")
+    registry_moderator(core, "same-time")
+    clock.now += 10
+    second = registry_moderator(core, "second")
+    clock.now += APPROVAL_LIFETIME_S - 10
+    core.expire_devices()
+    assert {device for device, msg in core.fx.staff_notes if msg["type"] == "removed"} == {
+        "first",
+        "same-time",
+    }
+    assert [d["device_id"] for d in core.fx.devices[-1]] == ["second"]
+    assert core.staff_role(second) is not None
+    assert [m["device"] for m in core.snapshot()["staff"]] == ["second"]
+    replacement = registry_moderator(core, "first")
+    assert core.staff_role(first) is None
+    assert core.staff_role(replacement) is not None
+    clock.now += 10
+    core.expire_devices()
+    assert core.staff_role(second) is None
+    assert core.staff_role(replacement) is not None
 
 
 def test_an_attendee_cannot_pose_as_a_staff_device(core):
