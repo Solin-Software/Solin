@@ -10,7 +10,6 @@ ColumnLayout {
     readonly property bool acceptable: code.valid
     readonly property color color: draft.color
     readonly property color previous: draft.previous
-    readonly property Item firstField: area
     signal accepted
 
     spacing: 12
@@ -18,6 +17,8 @@ ColumnLayout {
     Keys.onEnterPressed: accept()
 
     function reset(color: color) {
+        // Set the initial focus before opening so the transition cannot interrupt an edit.
+        area.focus = true
         draft.hue = 0
         draft.saturation = 0
         draft.assign(alphaEnabled ? color : Qt.alpha(color, 1))

@@ -1,6 +1,6 @@
 """The color button and its flyout, independently of the feature that stores the color."""
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QObject, QPointF, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -33,10 +33,8 @@ class ColorPickerTests(ShellCase):
         self.button.setProperty("value", QColor(value))
         self.button.setProperty("choices", 0)
         qml(self.button).click()
-        focused = self.window.activeFocusItemChanged
-        self.assertTrue(
-            wait_until(focused, lambda: self.window.activeFocusItem().objectName() == "colorArea")
-        )
+        self.wait_for_open()
+        self.assertTrue(self.item("colorArea").hasActiveFocus())
 
     def item(self, name: str) -> QQuickItem:
         items = self.visual_items(self.window.contentItem())
@@ -50,6 +48,10 @@ class ColorPickerTests(ShellCase):
 
     def press(self, name: str) -> None:
         qml(require_type(self.item(name), QQuickItem)).click()
+
+    def wait_for_open(self) -> None:
+        flyout = require_type(self.button.findChild(QObject, "colorPickerFlyout"), QObject)
+        self.assertTrue(wait_until(qml(flyout).opened, lambda: bool(flyout.property("opened"))))
 
     def wait_for_close(self) -> None:
         changed = qml(self.window).popupBlockingChanged
@@ -79,6 +81,22 @@ class ColorPickerTests(ShellCase):
             self.key(Key.Key_Return)
             self.assertEqual((self.button.property("choices"), self.value), (1, QColor("#102030")))
             self.wait_for_close()
+
+    def test_finishing_the_open_transition_preserves_an_edit_in_progress(self) -> None:
+        self.start()
+        self.key(Key.Key_Escape)
+        self.wait_for_close()
+
+        # Reopening can restore focus before the enter transition finishes.
+        qml(self.button).click()
+        self.write("colorCode", "#10")
+        self.wait_for_open()
+        self.assertTrue(self.item("colorCode").hasActiveFocus())
+        for digit in "2030":
+            self.key(Key(ord(digit)))
+        self.key(Key.Key_Return)
+        self.assertEqual((self.button.property("choices"), self.value), (1, QColor("#102030")))
+        self.wait_for_close()
 
     def test_an_unchanged_color_is_not_reported(self) -> None:
         for color in ("#3a4e42", "#d2ffe6c9", "#000000", "#ffffff", "#010203", "#fefdfe"):
