@@ -6867,6 +6867,10 @@
         <translation>请输入您的姓名和密码。</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>已静音</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>加入</translation>
     </message>

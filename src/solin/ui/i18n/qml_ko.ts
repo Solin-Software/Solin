@@ -6867,6 +6867,10 @@
         <translation>이름과 비밀번호를 입력하세요.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>음소거됨</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>참가</translation>
     </message>

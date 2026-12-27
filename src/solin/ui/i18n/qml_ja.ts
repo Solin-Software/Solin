@@ -6867,6 +6867,10 @@
         <translation>お名前とパスワードを入力してください。</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>ミュート中</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>参加</translation>
     </message>

@@ -6881,6 +6881,10 @@
         <translation>Andika jina lako na nenosiri.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Sauti imezimwa</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Jiunge</translation>
     </message>
