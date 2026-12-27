@@ -151,6 +151,14 @@ class Projection(BibleWindow):
         self.enterContext(patch.object(epub, "read_verses", return_value=verses))
         super().setUp()
 
+    def wait_for_navigation(self) -> None:
+        workspace = self.workspace
+        self.assertTrue(
+            wait_until(
+                qml(workspace).navigationBlockedChanged, lambda: not workspace.property("navigationBlocked")
+            )
+        )
+
     def test_projection(self):
         self.activate_window()
         self.resize_window(self.window, QSize(1280, 800))
@@ -170,8 +178,21 @@ class Projection(BibleWindow):
         tab.selectChapter(3)
         self.assertTrue(wait_until(tab.changed, lambda: len(tab.verses) == 176))
         tab.setSeparate(True)
+        preview = next(
+            item for item in self.visual_items(self.workspace) if item.objectName() == "biblePagePreview"
+        )
         for i in range(_runs + 1):
+            if i:
+                # Creation opens the playlist before saved. The stack blocks navigation during the push.
+                self.wait_for_navigation()
+                self.open_section("book")
+            self.wait_for_navigation()
+            self.assertTrue(wait_until(preview.visibleChanged, preview.isVisible))
             tab.clearSelection()
+            # Present the cleared Bible view before measuring the next selection.
+            self.window.update()
+            self.assertTrue(wait_until(self.window.frameSwapped, None))
+            self.assertTrue(preview.isVisible())
             elapsed = {}
             start = perf_counter()
             tab.selectVerse(1)
