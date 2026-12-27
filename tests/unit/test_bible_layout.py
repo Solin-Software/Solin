@@ -149,8 +149,19 @@ def test_worker_document_survives_its_creator_and_renders_independently():
     with ThreadPoolExecutor(4) as workers:
         images = list(workers.map(doc.render, [0, 1, 0, 1]))
     assert images[0] == images[2] and images[1] == images[3]
+    original = images[2].copy()
     images[0].fill(0)
-    assert images[0] != images[2] == doc.render(0)
+    assert images[0] != images[2] == original
+
+
+def test_worker_rendering_is_independent_of_page_order():
+    verses = (Verse(1, ("The first line.", "Another line.")), Verse(3, ("The third verse.",)))
+    doc = paginate(verses, "John 3", Style("paper", "", 100, True), QSize(1920, 1080), lambda: False)
+    with ThreadPoolExecutor(1) as forward, ThreadPoolExecutor(1) as backward:
+        first, second = forward.map(doc.render, (0, 1))
+        other_second, other_first = backward.map(doc.render, (1, 0))
+    assert first != second
+    assert first == other_first and second == other_second
 
 
 def test_scale_changes_capacity_but_resolution_alone_does_not():

@@ -102,20 +102,26 @@ class BibleProjectionTests(ShellCase):
 
     def test_project_starts_on_preview_and_owns_the_whole_sequence_after_leaving(self):
         self.prepare()
+        self.tab.setPage(3)
+        self.settle()
+        third = self.tab.frames.image
+        self.tab.setPage(2)
+        self.settle()
+        second = self.tab.frames.image
+        self.assertNotEqual(second, third)
         player = self.session.player
         engine = require_type(player.engine, Transport)
         frames = QSignalSpy(engine.frameSubmitted)
-        source = self.tab.frames.document
         qml(self.item("projectBible")).click()
         self.tab.setTheme("night")
         self.tab.clearSelection()
         self.open_section("playlists")
         self.assertTrue(wait_until(engine.frameSubmitted, lambda: frames.count() > 0))
         self.assertEqual((player.count, player.index), (3, 1))
-        self.assertEqual(frames.at(0)[1], source.render(1))
+        self.assertEqual(frames.at(0)[1], second)
         player.skip(1)
         self.assertTrue(wait_until(engine.frameSubmitted, lambda: frames.count() > 1))
-        self.assertEqual(frames.at(1)[1], source.render(2))
+        self.assertEqual(frames.at(1)[1], third)
         player.stop()
 
     def test_add_offers_one_destination_and_freezes_the_chosen_scope(self):

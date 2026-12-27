@@ -56,7 +56,8 @@ class Canvas:
         with QPainter(image) as painter:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-            painter.scale(self.zoom, self.zoom)
+            zoom = self.zoom
+            painter.scale(zoom, zoom)
             background(painter, self.frame, self.theme, self.rtl)
             for run in runs:
                 if run.face not in fonts:
@@ -66,6 +67,9 @@ class Canvas:
                 painter.setLayoutDirection(
                     Qt.LayoutDirection.RightToLeft if run.rtl else Qt.LayoutDirection.LeftToRight
                 )
+                # A fractional x can rasterize differently on a worker's first use of the font.
+                # Snap only the origin to a device pixel, preserving advances and the measured baseline.
+                left = round(run.left * zoom) / zoom
                 # QTextLine excludes trailing spaces from its advance, including in RTL text.
-                painter.drawText(QPointF(run.left, run.baseline), run.text.rstrip())
+                painter.drawText(QPointF(left, run.baseline), run.text.rstrip())
         return image
