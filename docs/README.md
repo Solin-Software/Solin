@@ -7,7 +7,7 @@ See [Contributing](../CONTRIBUTING.md) for setup and verification or
 | Area | Topics |
 | --- | --- |
 | Desktop | [Architecture](#architecture), [profiles](#profiles), [migration](#profile-migration), [navigation](#window-and-navigation), [design system](#design-system) |
-| Preparation | [Meetings](#meetings), [JW music](#jw-music), [Bible audio](#bible-audio), [JW videos](#jw-videos), [Library](#library), [receiving files](#receiving-files), [playlists and media tree](#media-tree), [linked folders](#linked-folders), [browser](#browser) |
+| Preparation | [Meetings](#meetings), [JW music](#jw-music), [Bible projection](#bible-projection), [Bible audio](#bible-audio), [JW videos](#jw-videos), [Library](#library), [receiving files](#receiving-files), [playlists and media tree](#media-tree), [linked folders](#linked-folders), [browser](#browser) |
 | Presentation | [Projection](#quick-access-and-projection), [playback and import](#playback-and-import), [scenes](#scenes), [compositions](#compositions), [timers](#timers) |
 | Integrations | [Settings and automation](#settings-and-automation), [Hub transport](#hub-transport), [online room](#online-room), [remote access](#remote-access) |
 | Maintenance | [Performance](#responsiveness), [translation](#translation), [distribution and updates](#distribution-and-updates), [licensing](licensing.md), [release notes](release-notes/README.md), [architecture decisions](adr/README.md) |
@@ -117,7 +117,7 @@ On first startup, the [storage worker](../src/solin/features/profiles/worker.py)
 
 - **Unsupported meeting items** — Keep the occurrence, its title and its position. Store the original source details in meeting metadata. A media row with no type and no path is an inert placeholder. Exclude it from playback queues, artwork, file checks, downloads and bulk removal of additional media. The operator can still move, rename or remove it explicitly.
 - **Identity.** A fingerprint of the source ID and creation time maps to a UUID. Duplicate names receive numeric suffixes. Per-profile import revisions preserve local edits. Deletion retains a mapping with no destination, so another import cannot recreate a removed profile.
-- **SQLite upgrades.** [Schema initialization](../src/solin/features/profiles/schema.py) upgrades a versioned database in one transaction and validates the result before recording its `user_version`. Unknown or newer databases are rejected without modification.
+- **SQLite upgrades.** [Schema initialization](../src/solin/features/profiles/schema.py) upgrades a versioned database in one transaction and validates the result before recording its `user_version`. Unknown or newer databases are rejected without modification. To allow a downgrade, keep a backup from before the upgraded release first opens the database. A backup taken after migration still requires a release that supports the newer schema.
 - **Extending storage** — Model durable structured state in the feature and write it through the same local database. Keep large files and regenerable caches separate. Add a schema upgrade for layout changes. Extend the source adapter and the central import transaction for new legacy data, applying only missing revisions to the mapped, still-existing UUID. Never rerun earlier steps or use display names as identifiers. Test upgrades, failed batches, retries and deletion with disposable sources.
 
 ## Window and navigation
@@ -289,6 +289,29 @@ flowchart LR
 - [Songs and music videos](../src/solin/features/library/catalog.py) capture the full edition on playback. Direct play starts with the chosen track and keeps the saved order. Play all and Shuffle pass a temporary `order` to `Playback.request`. Manual changes through `Playback.setOrder` update the profile and supersede pending choices. Download all confirms the pending files across the entire edition. Requests keep their original variant and owner until completion or cancellation.
 - [Downloaded](../src/solin/features/library/offline.py) plays one local file. Sort by name (default, with numeric runs in natural order), modification date or size. The profile stores the field and direction. Use More, right-click, press and hold or Shift+F10 for file commands. Select or Ctrl+A enters multiple selection. Escape clears it. Filtering clears selection to keep destructive actions scoped to visible results.
 - [SharedDownloads](../src/solin/features/library/downloads.py) scans and removes files on a worker. Confirmation captures file identities. A removal affects all profiles. Replaced or in-use downloads remain protected. A batch invalidates consumers once, even after partial failure.
+
+## Bible projection
+
+Open **More → Bible → Projection**. Download the standard edition once in the profile's JW media language. The [offline catalog](../src/solin/features/bible/epub.py) resolves book names from the installed EPUB. It shares installation and [range gestures](../src/solin/features/bible/selection.py) with [Bible audio](#bible-audio). No recording or timing data is required.
+
+Search for a book and chapter separately. Select a range, several passages or the entire chapter. Whole verses share a page when they fit. **One verse per page** starts each verse on a fresh page. Oversized verses continue across pages. **Appearance** remembers the font and size for each theme in the active profile.
+
+```mermaid
+flowchart LR
+    EPUB --> Selection
+    Selection --> Layout
+    Appearance --> Layout
+    Output[First media output] --> Layout
+    Layout --> Pages[Immutable pages]
+    Pages --> Preview
+    Pages -->|all pages and starting index| Player
+    Pages -->|all or current| Ingest
+    Ingest -->|PNG batch| Destination
+```
+
+- **Preview.** The [layout worker](../src/solin/features/bible/projection/layout.py) measures the passage at the output aspect ratio, defaulting to 1920 × 1080. Frames are bounded to 4096 pixels per side. Resizing the window scales the current image. Changing style or output recomputes the layout around the displayed verse.
+- **Project.** The [player](../src/solin/features/playback/presenter.py) receives the entire [image sequence](../src/solin/core/media/pages.py) at the previewed page. It renders pages and thumbnails on demand. Editing the next passage leaves the player in control of the submitted sequence.
+- **Add to…** sends all pages by default. The adjacent menu offers just the current page. Choose a destination and position once. [Ingest](../src/solin/features/ingest/pipeline.py) prepares the PNGs sequentially before submitting the batch. The destination's normal image duplicate policy applies. [Linked folders](#linked-folders) publish individual files.
 
 ## Bible audio
 
@@ -766,6 +789,8 @@ The tree, queue, bar and audio preview share one [artwork service](../src/solin/
 Run `uv run --locked python -m benchmarks.media_assets path/to/video.mp4` with a prepared extractor to compare cold, disk and memory delivery. It measures submission through worker completion, excluding scene graph rendering and child process RSS.
 
 Run `uv run --locked python -m benchmarks.library` to measure synchronous batch submission and GUI timer intervals during 164 small loopback transfers in a hidden Library with 1,200 synthetic languages. The timer measures event delivery, excluding rendering. Use a visible window to investigate frame pacing. Keep download progress notifications separate from catalog and language bindings.
+
+Run `uv run --locked python -m benchmarks.bible_projection` for cold and warm text selection, pagination, theme changes and rendering at 1080p and 4K. The benchmark reports P50/P95 timings and sampled RSS for short and long synthetic passages. Use `uv run --locked python -m benchmarks.bible --projection` to include the Qt preview, simulated transport submission and a three-page playlist write. Neither benchmark measures physical display latency.
 
 Run `uv run --locked python -m benchmarks.bible` to measure the [Bible picker](#bible-audio) with a synthetic index of 66 books, 50 chapters in the selected book and a warm 176-verse text fixture. It times the open dialog, book selection, a two-range preview and the saved playlist batch through the next frame. It also reports synchronous GUI work, catalog payloads, chapter reads and sampled RSS. It excludes network and EPUB parsing time. [Download tests](../tests/integration/test_chapter_downloads.py) count transfers against a local HTTP server.
 

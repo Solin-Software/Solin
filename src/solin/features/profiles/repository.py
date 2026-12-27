@@ -40,6 +40,7 @@ from .legacy import LegacyProfile, LegacyRegistry, read_automation, read_obs
 from .model import (
     BOTTOM_DOCK,
     BackgroundSongOptions,
+    BibleFont,
     Changes,
     MonitorAllocations,
     Options,
@@ -395,6 +396,12 @@ class ProfileRepository:
             allocations = tuple(
                 db.execute("SELECT screen_key, owner FROM monitor_allocations WHERE profile_id = ?", key)
             )
+            fonts = tuple(
+                BibleFont(*row)
+                for row in db.execute(
+                    "SELECT theme, family, scale FROM bible_fonts WHERE profile_id = ?", key
+                )
+            )
             controls = automation.load(db, profile_id)
             connection = obs.read(db, profile_id)
             placement = db.execute(
@@ -407,6 +414,7 @@ class ProfileRepository:
             obs=obs.resolve(profile_id, connection),
             window=WindowPlacement(*placement) if placement else None,
             monitor_allocations=allocations,
+            bible_fonts=fonts,
             remote_code=code,
             remote=access,
             room=room_settings,
@@ -689,9 +697,29 @@ class ProfileRepository:
                 )
         if before.monitor_allocations != after.monitor_allocations:
             ProfileRepository._write_monitors(db, key, before.monitor_allocations, after.monitor_allocations)
+        if before.bible_fonts != after.bible_fonts:
+            ProfileRepository._write_bible_fonts(db, key, before, after)
         _write_preferences(db, key, _INSERT_ZOOM, before.zoom, after.zoom)
         _write_preferences(db, key, _INSERT_BACKGROUND_SONG, before.background_song, after.background_song)
         automation.update(db, key, before.automation, after.automation)
+
+    @staticmethod
+    def _write_bible_fonts(db: sqlite3.Connection, key: str, before: ProfileData, after: ProfileData) -> None:
+        # A stale session may reset one field while another changes the other.
+        for theme in {font.theme for font in before.bible_fonts + after.bible_fonts}:
+            old, new = before.bible_font(theme), after.bible_font(theme)
+            if old == new:
+                continue
+            assignments = ", ".join(
+                f"{field} = excluded.{field}"
+                for field in ("family", "scale")
+                if getattr(old, field) != getattr(new, field)
+            )
+            db.execute(
+                "INSERT INTO bible_fonts (profile_id, theme, family, scale) VALUES (?, ?, ?, ?) "
+                f"ON CONFLICT(profile_id, theme) DO UPDATE SET {assignments}",
+                (key, theme, new.family, new.scale),
+            )
 
     @staticmethod
     def _write_monitors(

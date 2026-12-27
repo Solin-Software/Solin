@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>테마 글꼴</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>현재 페이지를 다음에 추가…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>읽기</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>야간</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>파란색</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>종이</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>흑연</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>여백</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>%1 추가</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>미리보기를 생성하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>미리 볼 구절을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>전체 %2페이지 중 %1페이지</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>장을 불러오지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>한 페이지에 한 절씩 표시</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>구절을 화면에 띄우려면 성경을 다운로드하세요.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>선택한 언어로는 성경을 사용할 수 없습니다.</translation>
     </message>
 </context>
 <context>
@@ -1733,10 +1805,6 @@
     <message>
         <source>Save</source>
         <translation>저장</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>이미지 보내기…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9277,6 +9345,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Compositions</source>
         <translation>디자인</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>성경</translation>
     </message>
     <message>
         <source>Settings</source>

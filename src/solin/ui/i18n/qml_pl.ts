@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Czcionka motywu</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Dodaj bieżącą stronę do…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Czytanie</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Nocny</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Niebieski</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papier</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Grafit</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Margines</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Dodaj %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Nie udało się wygenerować podglądu.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Wybierz wersety, aby zobaczyć podgląd.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Strona %1 z %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Nie udało się wczytać rozdziału.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Jeden werset na stronę</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Pobierz Biblię, aby wyświetlać wersety.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Biblia jest niedostępna w wybranym języku.</translation>
     </message>
 </context>
 <context>
@@ -1741,10 +1813,6 @@
     <message>
         <source>Save</source>
         <translation>Zapisz</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Wyślij obraz do…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9313,6 +9381,10 @@ Dotyczy projekcji i kamery wirtualnej.</translation>
     <message>
         <source>Compositions</source>
         <translation>Kompozycje</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Biblia</translation>
     </message>
     <message>
         <source>Settings</source>

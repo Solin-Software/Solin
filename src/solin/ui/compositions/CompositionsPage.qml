@@ -114,7 +114,7 @@ AppPage {
             onTriggered: root.save()
         },
         Action {
-            text: qsTr("Send image to…")
+            text: qsTranslate("IngestDialogs", "Add to…")
             enabled: root.renderable
             onTriggered: root.render("send", "")
         }

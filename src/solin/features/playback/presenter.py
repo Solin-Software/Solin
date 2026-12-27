@@ -2,7 +2,6 @@
 
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
-from uuid import uuid4
 
 from PySide6.QtCore import Property, QAbstractItemModel, QObject, QSize, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QImage
@@ -10,11 +9,12 @@ from PySide6.QtGui import QGuiApplication, QImage
 from solin.core.media.assets.service import MediaAssetService
 from solin.core.media.catalog import MediaCatalog
 from solin.core.media.engine import PlaybackEngine
+from solin.core.media.pages import ImagePages, SingleImage
 from solin.core.projection import ProjectionGeometry
 
 from .framing import ImageFraming
-from .library import QueueRows, describe
-from .preparation import RenderedStill
+from .library import QueueRows
+from .preparation import image_selection
 from .queue import Order, Track
 from .service import PlaybackService
 
@@ -32,6 +32,7 @@ class Playback(QObject):
     lockedChanged = Signal()
     manualChangeBlocked = Signal()
     trackChanged = Signal()
+    currentChanged = Signal()
     orderChanged = Signal()
     selectionChanged = Signal()
     silenceChanged = Signal()
@@ -64,8 +65,10 @@ class Playback(QObject):
             animate_framing=_animate_framing,
         )
         self.audio = service.audio
-        self._assets = assets
         self._rows = QueueRows(self, assets)
+        self._rows.tasks.idle.connect(self.activityChanged)
+        self._rows.currentChanged.connect(self.currentChanged)
+        service.pageThumbnail.connect(self._rows.publish)
         self._attached = False
         self._preview_failed = False
         self.editor = ImageFraming(settings, geometry, self)
@@ -90,7 +93,8 @@ class Playback(QObject):
 
     @Slot()
     def _track_changed(self) -> None:
-        self._rows.replace(self.service.tracks)
+        self._rows.replace(self.service.tracks, self.service.index)
+        self.currentChanged.emit()
         self.trackChanged.emit()
 
     @Property(bool, notify=lockedChanged)
@@ -126,7 +130,7 @@ class Playback(QObject):
 
     @property
     def running(self) -> bool:
-        return self.service.running
+        return self.service.running or self._rows.tasks.running
 
     @Property(QObject, constant=True)
     def framing(self) -> ImageFraming:
@@ -160,10 +164,10 @@ class Playback(QObject):
     def epoch(self) -> int:
         return self.service.epoch
 
-    @Property(dict, notify=trackChanged)
+    @Property(dict, notify=currentChanged)
     def current(self) -> dict:
         if track := self.service.current:
-            return describe(track, self._assets, current=True)
+            return self._rows.describe(track, self.service.index, current=True)
         presentation = self.service.presentation
         return dict(
             key="",
@@ -243,11 +247,13 @@ class Playback(QObject):
 
     def request_image(self, image: QImage, title: str) -> None:
         """Route a rendered snapshot through normal queue selection without a disk round trip."""
-        if image.isNull():
+        self.request_images(SingleImage(image, title), 0)
+
+    def request_images(self, pages: ImagePages, start: int) -> None:
+        """Keep the whole immutable sequence and open its zero-based starting page."""
+        if not 0 <= start < pages.count:
             return
-        frame = QImage(image)
-        track = RenderedStill(uuid4().hex, "", title, 0, "image", image=frame)
-        self.request((track,), track.key)
+        self.request(*image_selection(pages, start))
 
     def cancel_selection(self) -> None:
         self.service.cancel_selection()
@@ -284,6 +290,7 @@ class Playback(QObject):
 
     def wait_for_shutdown(self) -> None:
         self.service.wait_for_shutdown()
+        self._rows.tasks.shutdown()
 
     @Slot(str, str, int, int)
     def output(self, targetId: str, endpoint: str, width: int, height: int) -> None:

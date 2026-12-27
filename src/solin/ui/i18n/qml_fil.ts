@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Font ng tema</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Idagdag ang kasalukuyang pahina sa…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Pagbabasa</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Gabi</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Asul</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papel</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Graphite</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Margin</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Idagdag ang %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Hindi nagawa ang preview.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Pumili ng mga talata para makita ang preview.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Pahina %1 ng %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Hindi na-load ang kabanata.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Isang talata bawat pahina</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>I-download ang Bibliya para makapag-project ng mga talata.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Hindi available ang Bibliya sa napiling wika.</translation>
     </message>
 </context>
 <context>
@@ -1737,10 +1809,6 @@
     <message>
         <source>Save</source>
         <translation>I-save</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Ipadala ang larawan sa…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9295,6 +9363,10 @@ Para sa projection at virtual camera.</translation>
     <message>
         <source>Compositions</source>
         <translation>Mga composition</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Bibliya</translation>
     </message>
     <message>
         <source>Settings</source>

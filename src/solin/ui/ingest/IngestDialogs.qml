@@ -50,6 +50,8 @@ Item {
     }
     AppDialog {
         id: progress
+        // Completion can navigate immediately. Release this modal guard in the same event.
+        exit: null
         title: qsTr("Preparing media…")
         contentItem: BusyIndicator { running: progress.visible }
         footer: DialogFooter { text: qsTranslate("EditDialog", "Cancel") }
@@ -102,6 +104,8 @@ Item {
     }
     DestinationDialog {
         id: send
+        // A fast save can open the playlist before an exit transition finishes.
+        exit: null
         service: host.service
         currentWeek: host.session.meetingWeeks.currentIndex
     }

@@ -4,21 +4,42 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Signal, Slot
 
 from solin.core.tasks import Tasks
 
+from ..profiles.preferences import Preferences
 from . import catalog, epub
 from .domain import Book, Chapter
 
 
-class BibleLibrary:
-    def __init__(self, database: Path, parent: QObject):
-        self.tasks = Tasks(parent, concurrency=3)
+class BibleLibrary(QObject):
+    """A single installation per session, shared by independent text and audio views."""
+
+    languageChanged = Signal()
+    textChanged = Signal()
+
+    def __init__(self, database: Path, preferences: Preferences, parent: QObject):
+        super().__init__(parent)
+        self.tasks = Tasks(self, concurrency=3)
+        self._preferences = preferences
+        self.language = preferences.media_code
+        self.state = ""
+        preferences.languageChanged.connect(self._change_language)
+        preferences.mediaLanguageChanged.connect(self._change_language)
         self._db = database
-        self._root = database.parent / "bible"
+        self.root = database.parent / "bible"
         self._catalog: Event | None = None
         self._preview: Event | None = None
+
+    @Slot()
+    def _change_language(self) -> None:
+        if self.language == self._preferences.media_code:
+            return
+        self.tasks.close()
+        self.language = self._preferences.media_code
+        self.state = ""
+        self.languageChanged.emit()
 
     def cancel_preview(self) -> None:
         if self._preview:
@@ -76,8 +97,14 @@ class BibleLibrary:
             refresh,
         )
 
-    def check_text(self, language: str, publish: Callable[[str | None], None]) -> None:
-        root = self._root
+    def _publish(self, state: str | None) -> None:
+        self.state = state or "error"
+        self.textChanged.emit()
+
+    def check_text(self, *, refresh: bool = False) -> None:
+        if self.state in ("downloading", "checking") or (self.state and not refresh):
+            return
+        root, language = self.root, self.language
 
         def check(stop: Event) -> str:
             if epub.installed(root, language):
@@ -86,14 +113,16 @@ class BibleLibrary:
                 if not stop.is_set() and catalog.epub_available(language):
                     return "available"
             except (OSError, ValueError):
-                # An optional availability probe must not report a failed user download.
-                return "unavailable"
+                return "network"
             return "unavailable"
 
-        self.tasks.start(check, publish)
+        self.tasks.start(check, self._publish)
+        self._publish("checking")
 
-    def install(self, language: str, publish: Callable[[str | None], None]) -> None:
-        root = self._root
+    def install(self) -> None:
+        if self.state not in ("available", "error", "ready"):
+            return
+        root, language = self.root, self.language
 
         def download(stop: Event) -> str:
             try:
@@ -102,13 +131,14 @@ class BibleLibrary:
                 return "error"
             return "ready"
 
-        self.tasks.start(download, publish)
+        self.tasks.start(download, self._publish)
+        self._publish("downloading")
 
     def preview(
         self, language: str, chapter: Chapter, publish: Callable[[dict[int, str] | None], None]
     ) -> None:
         self.cancel_preview()
-        root = self._root
+        root = self.root
 
         def read(_: Event) -> dict[int, str] | None:
             try:

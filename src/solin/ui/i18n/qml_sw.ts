@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Fonti ya mandhari</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Ongeza ukurasa huu kwenye…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Kusoma</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Usiku</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Bluu</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Karatasi</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Grafiti</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Pambizo</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Ongeza %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Imeshindwa kuunda hakikisho.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Chagua mistari ili uone hakikisho.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Ukurasa wa %1 kati ya %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Imeshindwa kupakia sura.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Mstari mmoja kwa kila ukurasa</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Pakua Biblia ili uonyeshe mistari kwenye projekta.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Biblia haipatikani katika lugha iliyochaguliwa.</translation>
     </message>
 </context>
 <context>
@@ -1737,10 +1809,6 @@
     <message>
         <source>Save</source>
         <translation>Hifadhi</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Tuma picha kwa…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9295,6 +9363,10 @@ Hutumika kwa projekta na kamera pepe.</translation>
     <message>
         <source>Compositions</source>
         <translation>Miundo</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Biblia</translation>
     </message>
     <message>
         <source>Settings</source>

@@ -6,12 +6,13 @@ from functools import partial
 from pathlib import Path
 from shutil import rmtree
 from threading import Event
+from typing import Literal
 from uuid import uuid4
 
 from PySide6.QtCore import Property, QObject, Qt, QUrl, Signal, SignalInstance, Slot
-from PySide6.QtGui import QImage
 
 from solin.core.documents import office_available
+from solin.core.media.pages import ImagePages
 from solin.core.tasks import Tasks
 
 from ..library.matching import search_key
@@ -43,7 +44,8 @@ class Import:
     tree: MediaTree | None = None
     position: Position | None = None
     paths: tuple[str, ...] = ()
-    image: tuple[QImage, str] | None = None
+    pages: ImagePages | None = None
+    awaiting: Literal["destination", "meeting", "position"] | None = None
     selections: dict[int, tuple[dict, ...]] = field(default_factory=dict)
     nodes: tuple[Node, ...] = ()
     external: bool = False
@@ -198,12 +200,15 @@ class Ingest(QObject):
 
     @Slot(QUrl)
     def selectPublication(self, url: QUrl) -> None:
-        if (job := self._job) and url.isLocalFile():
-            paths = list(job.paths or ("",))
-            index = max(0, job.waiting)
-            paths[index] = url.toLocalFile()
-            job.paths = tuple(paths)
-            self._next(job)
+        if not (job := self._job) or job.stop or not url.isLocalFile():
+            return
+        if not job.talk and job.waiting < 0:
+            return
+        paths = list(job.paths or ("",))
+        index = max(0, job.waiting)
+        paths[index] = url.toLocalFile()
+        job.paths = tuple(paths)
+        self._next(job)
 
     def _remember(self, path: str) -> None:
         if self._job and self._job.talk:
@@ -215,14 +220,19 @@ class Ingest(QObject):
             self._next(job)
 
     def _next(self, job: Import) -> None:
+        if self.settings.frozen:
+            self._finish("busy")
+            return
         for i, path in enumerate(job.paths):
             if path.lower().endswith(".jwpub") and i not in job.selections:
                 job.waiting = i
                 self._publication.open(path, job.stage, self.settings.media_code, job.talk)
                 return
-        if job.image:
-            prepare = partial(pipeline.prepare_image, *job.image, job.stage.parent)
-            job.image = None
+        if job.pages is not None:
+            prepare = partial(
+                pipeline.prepare_images, job.pages, job.stage.parent, new_playlist=job.tree is None
+            )
+            job.pages = None
         else:
             quality = self.settings.data.options.video_quality
             prepare = partial(pipeline.prepare, job.paths, job.selections, job.stage, quality)
@@ -242,14 +252,16 @@ class Ingest(QObject):
             self._finish()
             job.recipient(batch.nodes)
         elif job.tree:
-            job.nodes = tuple(n for n in batch.nodes if n.kind == "media")
+            job.nodes = batch.nodes if not job.paths else tuple(n for n in batch.nodes if n.kind == "media")
             self._place(job)
-        else:
+        elif job.external:
             self._finish()
-            if job.external and batch.standalone:
+            if batch.standalone:
                 self.present.emit(batch.nodes[0])
             else:
-                self.playlists.create(job.name or batch.name, batch.nodes, job.external)
+                self.playlists.create(batch.name, batch.nodes, temporary=True)
+        else:
+            self._create_playlist(job, job.name or batch.name, batch.nodes)
 
     def _export(self, entry: Entry, path: str) -> None:
         if job := self._new():
@@ -280,17 +292,20 @@ class Ingest(QObject):
     def offer_file(self, path: Path) -> None:
         if job := self._new():
             job.paths = (str(path),)
-            self.chooseDestination.emit()
+            self._choose_destination(job)
 
-    def offer_image(self, image: QImage, title: str) -> None:
-        """Snapshot a generated image and defer encoding until placement is confirmed."""
-        title = title.strip()[:255]
-        if image.isNull() or not title:
+    def offer_images(self, pages: ImagePages) -> None:
+        """Defer rendering the immutable sequence until placement is confirmed."""
+        if pages.count < 1:
             self.failed.emit("files")
             return
         if job := self._new():
-            job.image = QImage(image), title
-            self.chooseDestination.emit()
+            job.pages = pages
+            self._choose_destination(job)
+
+    def _choose_destination(self, job: Import) -> None:
+        job.awaiting = "destination"
+        self.chooseDestination.emit()
 
     def offer(
         self, nodes: tuple[Node, ...], origin: str = "", delivered: Callable[[], None] | None = None
@@ -305,7 +320,7 @@ class Ingest(QObject):
             job.nodes = copies
             job.origin = origin
             job.delivered = delivered
-            self.chooseDestination.emit()
+            self._choose_destination(job)
 
     def choose_publication(self, path: Path, recipient: Recipient) -> None:
         """Open the publication selector and return the confirmed media without placing them."""
@@ -395,20 +410,28 @@ class Ingest(QObject):
 
     @Slot(str, str)
     def send(self, key: str, name: str) -> None:
-        if not (job := self._job) or job.stop:
+        if not (job := self._job) or job.awaiting != "destination":
             return
+        job.awaiting = None
         if not key:
-            if job.paths or job.image:
+            if job.paths or job.pages is not None:
                 job.name = name.strip()
                 self._next(job)
             else:
-                self._finish()
-                if self.playlists.create(name, job.nodes):
-                    self._watch(self.playlists.saved, job)
+                self._create_playlist(job, name, job.nodes)
             return
         job.destination = key
-        if not self._notify(job):
-            return
+        if self._notify(job):
+            self._resolve_destination(job)
+
+    def _create_playlist(self, job: Import, name: str, nodes: tuple[Node, ...]) -> None:
+        if self.playlists.create(name, nodes):
+            self._watch(self.playlists.saved, job)
+        if job is self._job:
+            self._finish()
+
+    def _resolve_destination(self, job: Import) -> None:
+        key = job.destination
         try:
             job.tree = (
                 self.playlists.destination(key)
@@ -418,24 +441,25 @@ class Ingest(QObject):
                 else self.meetings.destination(key)
             )
         except ValueError:
-            self._finish("files")
+            if job is self._job:
+                self._finish("files")
             return
-        if not job.tree and not self.meetings.preparing(key):
-            self._finish("files")
+        if job is not self._job:
             return
-        self._loaded()
+        if job.tree:
+            self._loaded()
+        elif self.meetings.preparing(key):
+            job.awaiting = "meeting"
+        else:
+            self._finish("files")
 
     def _prepared(self) -> None:
-        if (
-            (job := self._job)
-            and job.destination
-            and not job.tree
-            and not self.meetings.preparing(job.destination)
-        ):
+        if (job := self._job) and job.awaiting == "meeting" and not self.meetings.preparing(job.destination):
+            job.awaiting = None
             if not self.meetings.prepared(job.destination):
                 self._finish("files")
             else:
-                self.send(job.destination, "")
+                self._resolve_destination(job)
 
     def _loaded(self) -> None:
         if (job := self._job) and job.destination and job.tree and not job.tree.loading:
@@ -468,25 +492,31 @@ class Ingest(QObject):
         if not job.position and (
             job.talk or len(self.sections()) >= 2 or sum(n.kind == "media" for n in tree.nodes) > 13
         ):
+            job.awaiting = "position"
             self.choosePosition.emit()
         else:
-            self.insert("", True)
+            self._insert(job, "", True)
 
     @Slot(str, bool)
     def insert(self, key: str, end: bool) -> None:
-        if not (job := self._job) or not job.tree or job.stop:
+        if not (job := self._job) or job.awaiting != "position":
             return
+        job.awaiting = None
+        self._insert(job, key, end)
+
+    def _insert(self, job: Import, key: str, end: bool) -> None:
         tree = job.tree
+        assert tree
         position = job.position or Position(key, tree.tree.count("") if end else 0)
-        if job.image:
+        if job.pages is not None:
             job.position = position
             self._next(job)
             return
-        self._finish()
-        if tree.insert(job.nodes, position):
+        accepted = tree.insert(job.nodes, position)
+        if accepted:
             self._watch(tree.saved, job)
-        else:
-            self.failed.emit("busy")
+        if job is self._job:
+            self._finish("" if accepted else "busy")
 
     def _watch(self, saved: SignalInstance, job: Import) -> None:
         """A destination accepts one write at a time, so its next result belongs to this job."""

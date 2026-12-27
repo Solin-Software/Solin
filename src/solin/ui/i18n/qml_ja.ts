@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>テーマのフォント</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>現在のページを追加…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>読書</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>夜間</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>青</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>用紙</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>グラファイト</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>余白</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>%1を追加</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>プレビューを作成できませんでした。</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>プレビューする節を選んでください。</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>%1ページ（全%2ページ）</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>章を読み込めませんでした。</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>1ページに1節ずつ表示</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>聖句を投影するには，聖書をダウンロードしてください。</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>選択した言語の聖書はありません。</translation>
     </message>
 </context>
 <context>
@@ -1733,10 +1805,6 @@
     <message>
         <source>Save</source>
         <translation>保存</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>画像の送信先…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9277,6 +9345,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Compositions</source>
         <translation>デザイン</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>聖書</translation>
     </message>
     <message>
         <source>Settings</source>

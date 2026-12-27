@@ -1,6 +1,7 @@
 """Offline NWT packages with the same navigation graph as the publisher's EPUB."""
 
 import hashlib
+import json
 from concurrent.futures import CancelledError
 from http.client import IncompleteRead
 from io import BytesIO
@@ -13,6 +14,11 @@ from solin.core.jw import publication_links, transport
 from solin.features.bible import epub
 
 _URL = "https://example.jw-cdn.org/nwt_T.epub"
+_BOOKS = '<a href="nav/biblebooknav.xhtml">Books</a>'
+_TITLES = (
+    '<a href="./single.xhtml">One <span>chapter</span></a>'
+    '<a href="nav/biblechapternav19.xhtml">Songs&#160; of\n praise</a>'
+)
 
 
 def _html(body: str) -> str:
@@ -22,15 +28,23 @@ def _html(body: str) -> str:
     )
 
 
-def _package(*, replace: tuple[str, str] | None = None, extra: str = "") -> bytes:
+def _toc(titles: str = "") -> str:
+    return f'<nav epub:type="toc">{_BOOKS}{titles}</nav>'
+
+
+def _package(*, replace: tuple[str, str] | None = None, extra: str = "", navigation: str = _toc()) -> bytes:
     documents = {
-        "toc.xhtml": _html('<nav epub:type="toc"><a href="nav/biblebooknav.xhtml">Books</a></nav>'),
+        "toc.xhtml": _html(
+            navigation + '<nav epub:type="page-list"><a href="single.xhtml#page1">1</a></nav>'
+        ),
         "nav/biblebooknav.xhtml": _html(
             '<table class="w_bibleBook"><tr><td><a href="biblechapternav19.xhtml">Poetry</a></td>'
             '<td><a href="../single.xhtml">Single</a></td></tr></table>'
         ),
         "nav/biblechapternav19.xhtml": _html(
-            '<table class="w_bibleChapter"><tr><td><a href="../song.xhtml">119</a></td></tr></table>'
+            '<a href="biblebooknav.xhtml">Poetry book</a>'
+            '<table class="w_bibleChapter"><tr><td><a href="../song.xhtml">119</a></td>'
+            '<td><a href="../other.xhtml">3</a></td></tr></table>'
         ),
         "nav/bibleversenav19_119.xhtml": _html(
             '<table class="w_bibleVerse"><tr>'
@@ -56,6 +70,10 @@ def _package(*, replace: tuple[str, str] | None = None, extra: str = "") -> byte
             '<p class="w_navigation"><a href="nav/bibleversenav31_1.xhtml">1</a></p>'
             '<header>Title</header><p><span id="chapter1_verse1"></span>'
             '<strong><sup>1</sup></strong> Alone.</p><p class="sd">End.</p>'
+        ),
+        "nav/bibleversenav19_3.xhtml": _html('<a href="../other.xhtml#chapter3_verse1">1</a>'),
+        "other.xhtml": _html(
+            '<a href="nav/bibleversenav19_3.xhtml">1</a><p id="chapter3_verse1">Another.</p>'
         ),
     }
     manifest = "".join(
@@ -113,27 +131,149 @@ def offer(monkeypatch: pytest.MonkeyPatch):
     return publish
 
 
+def _offline_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    monkeypatch.setattr(publication_links, "catalog", lambda _: pytest.fail("Unexpected catalog request"))
+    monkeypatch.setattr(transport, "open_resource", lambda _: pytest.fail("Unexpected download"))
+    opened: list[str] = []
+    original = ZipFile.open
+
+    def observe(self, name, *args, **kwargs):
+        opened.append(str(name))
+        return original(self, name, *args, **kwargs)
+
+    monkeypatch.setattr(ZipFile, "open", observe)
+    return opened
+
+
+def test_books_resolve_full_titles_offline_without_reading_chapters(tmp_path: Path, offer, monkeypatch):
+    offer(_package(navigation=_toc(_TITLES)))
+    epub.install(tmp_path, "T", lambda: False)
+    opened = _offline_reads(monkeypatch)
+    assert epub.books(tmp_path, "T") == (
+        epub.TextBook(19, "Songs of praise", (3, 119)),
+        epub.TextBook(31, "One chapter", (1,)),
+    )
+    assert not {"OPS/song.xhtml", "OPS/other.xhtml", "OPS/single.xhtml"}.intersection(opened)
+    opened.clear()
+    assert len(epub.books(tmp_path, "T")) == 2
+    assert not opened
+    with pytest.raises(FileNotFoundError):
+        epub.books(tmp_path, "E")
+
+
+def _existing_installation(
+    bundle: Path, single: str = "OPS/single.xhtml", *, navigation: str = _toc('<a href="single.xhtml"> </a>')
+) -> None:
+    # Reproduce the v1 publisher's output without passing through today's download validator.
+    rows = [
+        [19, 119, "OPS/song.xhtml", [1, 2, 3, 176]],
+        [19, 3, "OPS/other.xhtml", [1]],
+        [31, 1, single, [1]],
+    ]
+    with ZipFile(bundle, "w") as archive:
+        archive.writestr("nwt.epub", _package(navigation=navigation))
+        archive.writestr("index-v1.json", json.dumps(["T", rows], separators=(",", ":")), ZIP_DEFLATED)
+
+
+@pytest.mark.parametrize(
+    "navigation",
+    [
+        f"<div>{_BOOKS}{_TITLES}</div>",
+        f"<nav>{_BOOKS}{_TITLES}</nav>",
+        f'<nav epub:type="landmarks">{_BOOKS}{_TITLES}</nav>',
+        f'{_BOOKS}<nav epub:type="toc">{_TITLES}</nav>',
+        f'{_BOOKS}{_TITLES}<nav epub:type="toc"><a href="single.xhtml"> </a></nav>',
+        f'<section>{_BOOKS}{_TITLES}</section><section><a href="single.xhtml">Index</a></section>',
+    ],
+)
+def test_v1_books_outside_toc_are_read_offline(tmp_path: Path, monkeypatch, navigation: str):
+    bundle = tmp_path / "nwt_T.zip"
+    other = '<nav epub:type="page-list"><a href="single.xhtml">8</a><a href="single.xhtml">9</a></nav>'
+    _existing_installation(bundle, navigation=other + navigation)
+    original = bundle.read_bytes()
+    opened = _offline_reads(monkeypatch)
+    assert epub.installed(tmp_path, "T")
+    assert epub.read_chapter(tmp_path, "T", 31, 1) == {1: "Alone."}
+    opened.clear()
+    assert epub.books(tmp_path, "T") == (
+        epub.TextBook(19, "Songs of praise", (3, 119)),
+        epub.TextBook(31, "One chapter", (1,)),
+    )
+    assert not {"OPS/song.xhtml", "OPS/other.xhtml", "OPS/single.xhtml"}.intersection(opened)
+    assert bundle.read_bytes() == original
+
+
+def test_v1_book_list_ignores_unrelated_navigation(tmp_path: Path):
+    other = (
+        '<nav epub:type="landmarks"><a href="single.xhtml">Start reading</a>'
+        '<a href="unlisted.xhtml">Other</a></nav>'
+    )
+    _existing_installation(tmp_path / "nwt_T.zip", navigation=f"<nav>{_BOOKS}</nav>{other}")
+    assert [b.title for b in epub.books(tmp_path, "T")] == ["Poetry book", "Single"]
+
+
+@pytest.mark.parametrize(
+    "navigation",
+    [
+        _TITLES,
+        _BOOKS + '<a href="other/biblebooknav.xhtml">Other books</a>',
+        _BOOKS + '<a href="missing.xhtml">Missing</a>',
+        _BOOKS + _TITLES + '<a href="single.xhtml">Conflicting title</a>',
+        f'<nav epub:type="toc">{_BOOKS}</nav><nav epub:type="toc">{_TITLES}</nav>',
+        f'<nav epub:type="toc">{_BOOKS}<a href="missing.xhtml">Missing</a></nav>',
+        _BOOKS + '<a href="https://other.example/single.xhtml">External</a>',
+    ],
+)
+def test_installed_catalog_rejects_ambiguous_or_invalid_navigation(tmp_path: Path, navigation: str):
+    _existing_installation(tmp_path / "nwt_T.zip", navigation=navigation)
+    with pytest.raises(ValueError):
+        epub.books(tmp_path, "T")
+
+
+def test_v1_compatibility_does_not_allow_an_invalid_download_to_replace_the_bundle(tmp_path: Path, offer):
+    bundle = tmp_path / "nwt_T.zip"
+    navigation = f'{_BOOKS}<nav epub:type="toc">{_TITLES}</nav>'
+    _existing_installation(bundle, navigation=navigation)
+    original = bundle.read_bytes()
+    offer(_package(navigation=navigation))
+    with pytest.raises(ValueError):
+        epub.install(tmp_path, "T", lambda: False)
+    assert bundle.read_bytes() == original
+    assert epub.books(tmp_path, "T")[1].title == "One chapter"
+
+
+def test_books_reuse_an_existing_index_and_follow_replacements(tmp_path: Path, offer):
+    bundle = tmp_path / "nwt_T.zip"
+    _existing_installation(bundle)
+    original = bundle.read_bytes()
+    assert epub.books(tmp_path, "T") == (
+        epub.TextBook(19, "Poetry book", (3, 119)),
+        epub.TextBook(31, "Single", (1,)),
+    )
+    assert bundle.read_bytes() == original
+    offer(_package(navigation=_toc('<a href="single.xhtml">New title</a>')))
+    epub.install(tmp_path, "T", lambda: False)
+    assert epub.books(tmp_path, "T")[1].title == "New title"
+
+
+@pytest.mark.parametrize("single", ["OPS/other.xhtml", "OPS/missing.xhtml"])
+def test_books_reject_duplicate_or_divergent_index_paths(tmp_path: Path, single: str):
+    _existing_installation(tmp_path / "nwt_T.zip", single)
+    with pytest.raises(ValueError):
+        epub.books(tmp_path, "T")
+
+
 def test_chapters_are_lazy_offline_and_isolated(tmp_path: Path, offer, monkeypatch):
     offer(_package())
     assert not epub.installed(tmp_path, "T")
     epub.install(tmp_path, "T", lambda: False)
-    monkeypatch.setattr(publication_links, "catalog", lambda _: pytest.fail("Unexpected catalog request"))
-    monkeypatch.setattr(transport, "open_resource", lambda _: pytest.fail("Unexpected download"))
-    opened = []
-    original = ZipFile.open
-
-    def observe(self, name, *args, **kwargs):
-        if str(name).endswith(".xhtml"):
-            opened.append(name)
-        return original(self, name, *args, **kwargs)
-
-    monkeypatch.setattr(ZipFile, "open", observe)
+    opened = _offline_reads(monkeypatch)
     assert epub.installed(tmp_path, "T") and not epub.installed(tmp_path, "E")
     with pytest.raises(FileNotFoundError):
         epub.read_chapter(tmp_path, "E", 19, 119)
     with pytest.raises(epub.MissingChapter):
         epub.read_chapter(tmp_path, "T", 19, 120)
-    assert not opened
+    assert not any(name.endswith(".xhtml") for name in opened)
     chapter = epub.read_chapter(tmp_path, "T", 19, 119)
     assert chapter == {1: "First line.\nSecond line.", 2: "Keep 2 & 3.\nNext.", 3: "", 176: "Last."}
     chapter.clear()
@@ -141,7 +281,7 @@ def test_chapters_are_lazy_offline_and_isolated(tmp_path: Path, offer, monkeypat
     verses = epub.read_verses(tmp_path, "T", 19, 119)
     assert verses[0].paragraphs == ("First line.", "Second line.")
     assert verses[2].editorial and not verses[2].paragraphs
-    assert opened == ["OPS/song.xhtml"]
+    assert [name for name in opened if name.endswith(".xhtml")] == ["OPS/song.xhtml"]
     assert epub.read_chapter(tmp_path, "T", 31, 1) == {1: "Alone."}
 
 
@@ -151,6 +291,13 @@ def test_chapters_are_lazy_offline_and_isolated(tmp_path: Path, offer, monkeypat
         ("nwt-T", "nwt-E"),
         ("ml-T", "ml-E"),
         ("pub-nwt", "pub-other"),
+        ('epub:type="toc"', 'epub:type="landmarks"'),
+        ('epub:type="page-list"', 'epub:type="toc"'),
+        ('xml:lang="pt"><nav', 'xml:lang="en"><nav'),
+        ("Books</a>", 'Books</a><a href="missing.xhtml">Missing</a>'),
+        ("Books</a>", 'Books</a><a href="single.xhtml">A</a><a href="./single.xhtml">B</a>'),
+        (">Single</a>", "> </a>"),
+        ('href="../other.xhtml">3', 'href="../other.xhtml">4'),
         ("../song.xhtml#", "../../song.xhtml#"),
         ("../song.xhtml#", "https://other.example/song.xhtml#"),
         ("#chapter119_verse2", "#chapter119_verse3"),
@@ -181,10 +328,13 @@ def test_numbered_text_after_verse_label_is_not_another_label(tmp_path: Path, of
 def test_corrupt_local_installation_invalidates_cached_text(tmp_path: Path, offer):
     offer(_package())
     epub.install(tmp_path, "T", lambda: False)
+    assert epub.books(tmp_path, "T")
     assert epub.read_chapter(tmp_path, "T", 31, 1)
     (bundle,) = tmp_path.iterdir()
     bundle.write_bytes(b"truncated")
     assert not epub.installed(tmp_path, "T")
+    with pytest.raises(ValueError):
+        epub.books(tmp_path, "T")
     with pytest.raises(ValueError):
         epub.read_chapter(tmp_path, "T", 31, 1)
 

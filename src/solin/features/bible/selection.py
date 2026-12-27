@@ -1,4 +1,4 @@
-"""One chapter's selection and its proposed coverage, independent of the dialog."""
+"""Shared verse range gestures and audio-specific recording coverage."""
 
 from dataclasses import dataclass, field
 
@@ -20,41 +20,21 @@ def numbers(intervals: Intervals) -> list[int]:
     return [v for first, last in intervals for v in range(first, last + 1)]
 
 
-@dataclass(slots=True)
-class Selection:
-    chapter: Chapter
+@dataclass(slots=True, kw_only=True)
+class VerseSelection:
+    verses: tuple[int, ...] = ()
     whole: bool = False
     intervals: Intervals = ()
     anchor: int = 0
-    text: dict[int, str] | None = None
-    timeline: domain.Timeline = field(init=False)
-    clips: tuple[Clip, ...] = field(init=False)
-
-    def __post_init__(self) -> None:
-        self.timeline = domain.Timeline(self.chapter)
-        self.recalculate()
-
-    @property
-    def verses(self) -> tuple[int, ...]:
-        return self.timeline.verses
 
     @property
     def selected(self) -> list[int]:
-        return list(self.verses) if self.whole else numbers(self.intervals)
-
-    def supply_text(self, text: dict[int, str]) -> None:
-        self.text = text
-        if not text:
-            return
-        spoken = frozenset(v for v, value in text.items() if value.strip())
-        self.timeline = domain.Timeline(self.chapter, spoken)
-        self.recalculate()
-
-    def recalculate(self) -> None:
-        if not self.whole and not self.intervals:
-            self.clips = ()
-            return
-        self.clips = self.timeline.plan(self.intervals)
+        if self.whole:
+            return list(self.verses)
+        if not self.intervals:
+            return []
+        wanted = set(numbers(self.intervals))
+        return [number for number in self.verses if number in wanted]
 
     def choose(self, verse: int) -> None:
         if verse not in self.verses:
@@ -68,7 +48,6 @@ class Selection:
             if len(self.verses) > 1 and set(self.verses).issubset(self.selected):
                 self.reset(True)
                 return
-        self.recalculate()
 
     def _without(self, verse: int) -> Intervals:
         """Split at selectable neighbors, skipping editorial gaps in the numbering."""
@@ -90,22 +69,53 @@ class Selection:
         self.anchor = 0
         self.whole = whole
         self.intervals = ()
-        self.recalculate()
 
     def remove(self, index: int) -> None:
         if 0 <= index < len(self.intervals):
             self.intervals = self.intervals[:index] + self.intervals[index + 1 :]
             self.anchor = 0
-            self.recalculate()
+
+
+@dataclass(slots=True)
+class Selection(VerseSelection):
+    chapter: Chapter
+    text: dict[int, str] | None = None
+    timeline: domain.Timeline = field(init=False)
+    _planned: tuple[domain.Timeline, Intervals] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _clips: tuple[Clip, ...] = field(default=(), init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self.timeline = domain.Timeline(self.chapter)
+        self.verses = self.timeline.verses
+
+    def supply_text(self, text: dict[int, str]) -> None:
+        self.text = text
+        if not text:
+            return
+        spoken = frozenset(v for v, value in text.items() if value.strip())
+        self.timeline = domain.Timeline(self.chapter, spoken)
+        self.verses = self.timeline.verses
+
+    @property
+    def clips(self) -> tuple[Clip, ...]:
+        if not self.whole and not self.intervals:
+            return ()
+        key = self.timeline, self.intervals
+        if key != self._planned:
+            self._clips = self.timeline.plan(self.intervals)
+            self._planned = key
+        return self._clips
 
     @property
     def extra(self) -> list[int]:
-        if self.whole or not self.clips:
+        if self.whole or not (clips := self.clips):
             return []
-        if any(not c.first for c in self.clips):
+        if any(not c.first for c in clips):
             covered = self.verses
         else:
-            covered = numbers(tuple((c.first, c.last) for c in self.clips))
+            covered = numbers(tuple((c.first, c.last) for c in clips))
         return sorted(set(covered).difference(numbers(self.intervals)))
 
     @property

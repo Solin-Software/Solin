@@ -393,6 +393,44 @@ class PlayerTests(ShellCase):
         self.assertFalse(bar.property("expanded"))
         self.assertFalse(self.stack().property("busy"))
 
+    def test_generated_pages_update_the_bar_and_queue_without_reselecting_the_track(self):
+        class Pages:
+            count = 3
+
+            def title(self, index: int) -> str:
+                return str(index)
+
+            def render(self, index: int) -> QImage:
+                image = QImage(192, 108, QImage.Format.Format_RGB32)
+                image.fill(0xFF001100 + index)
+                return image
+
+        def loaded(root: QQuickItem) -> int:
+            return sum(
+                1 for item in self.visual_items(root) if item.property("loaded") and item.property("source")
+            )
+
+        self.window.show()
+        changes = QSignalSpy(self.player.trackChanged)
+        self.player.request_images(Pages(), 1)
+        wait_for_signal(self.transport.frameSubmitted)
+        self.transport.report("playing", video=True)
+        bar = self.player_bar()
+        self.assertTrue(wait_until(self.window.afterAnimating, lambda: loaded(bar) == 1))
+        qml(bar).togglePreview.emit()
+        preview = self.stack().property("currentItem")
+        (toggle,) = (
+            i for i in self.visual_items(preview) if i.property("checkable") and not i.property("glyph")
+        )
+        toggle.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        self.key(Qt.Key.Key_Return)
+        self.assertTrue(wait_until(self.window.afterAnimating, lambda: loaded(preview) == Pages.count))
+        self.assertEqual(changes.count(), 1)
+        self.key(Qt.Key.Key_Down)
+        self.key(Qt.Key.Key_Return)
+        self.assertEqual(self.player.index, 2)
+        self.assertEqual(changes.count(), 2)
+
     def test_image_preview_keeps_drafts_private_and_applies_only_to_the_current_occurrence(self):
         self.open_image()
         editor = self.player.editor

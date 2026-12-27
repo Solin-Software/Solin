@@ -20,6 +20,8 @@ from .model import (
     MONITOR_OVERRIDES,
     PANEL_FIELDS,
     RATES,
+    BibleFont,
+    BibleStyle,
     Changes,
     Options,
     ProfileData,
@@ -92,6 +94,7 @@ class Preferences(QObject):
     meetingsAutoDownloadChanged = Signal()
     mediaLanguageChanged = Signal()
     videoQualityChanged = Signal()
+    bibleStyleChanged = Signal()
     linkedFolderPathChanged = Signal()
     linkedFolderOpened = Signal(bool)
     monitorAllocationsChanged = Signal()
@@ -357,6 +360,42 @@ class Preferences(QObject):
             return
         if self._publish_options(options):
             self.videoQualityChanged.emit()
+
+    @property
+    def bible_style(self) -> BibleStyle:
+        options = self.data.options
+        font = self.data.bible_font(options.bible_theme)
+        return BibleStyle(font.theme, font.family, font.scale, options.bible_separate)
+
+    def set_bible_style(
+        self,
+        *,
+        theme: str | None = None,
+        family: str | None = None,
+        scale: int | None = None,
+        separate: bool | None = None,
+    ) -> None:
+        """Apply font edits to the requested theme. Pagination belongs to the profile."""
+        current = self.data.options
+        try:
+            options = replace(
+                current,
+                bible_theme=current.bible_theme if theme is None else theme,
+                bible_separate=current.bible_separate if separate is None else separate,
+            )
+            previous = self.data.bible_font(options.bible_theme)
+            font = BibleFont(
+                options.bible_theme,
+                previous.family if family is None else family,
+                previous.scale if scale is None else scale,
+            )
+        except ValueError:
+            return
+        fonts = self.data.bible_fonts
+        if font != previous:
+            fonts = tuple(item for item in fonts if item.theme != font.theme) + (font,)
+        if self._publish(replace(self.data, options=options, bible_fonts=fonts)):
+            self.bibleStyleChanged.emit()
 
     def set_download_sort(self, value: str) -> bool:
         try:

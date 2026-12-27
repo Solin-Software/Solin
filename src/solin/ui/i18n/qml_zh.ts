@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>主题字体</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>将当前页面添加到…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>阅读</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>夜间</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>蓝色</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>纸张</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>石墨</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>页边距</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>添加%1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>无法生成预览。</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>请选择要预览的经文。</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>第 %1 页，共 %2 页</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>无法加载这一章。</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>每页一节经文</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>下载圣经即可投影经文。</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>所选语言没有圣经。</translation>
     </message>
 </context>
 <context>
@@ -1733,10 +1805,6 @@
     <message>
         <source>Save</source>
         <translation>保存</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>将图片发送到…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9277,6 +9345,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Compositions</source>
         <translation>图文</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>圣经</translation>
     </message>
     <message>
         <source>Settings</source>

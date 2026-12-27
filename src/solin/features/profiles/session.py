@@ -12,6 +12,7 @@ from solin.core.jw.language_catalog import LanguageCatalog
 from solin.core.media.assets.service import MediaAssetService
 from solin.core.media.catalog import MediaCatalog
 from solin.core.media.downloads import DownloadService
+from solin.core.media.pages import SingleImage
 from solin.core.projection import ProjectionGeometry
 
 from ..automations.commands import MediaCommands
@@ -21,6 +22,8 @@ from ..automations.service import Automations
 from ..automations.targets import ControlTargets
 from ..background_songs.service import BackgroundSongs
 from ..bible.presenter import BiblePicker
+from ..bible.projection.presenter import BibleProjection
+from ..bible.service import BibleLibrary
 from ..browser.presenter import Browser
 from ..compositions.presenter import Compositions
 from ..ingest.controller import Ingest, single_item
@@ -110,8 +113,9 @@ class ProfileSession(QObject):
         self.videos = VideoLibrary(worker.database, self.settings, self)
         self.videos.tasks.idle.connect(self.activityChanged)
         self._video_picker = VideoPicker(self.videos, self.settings, self.assets, self)
-        self._bible_picker = BiblePicker(worker.database, self.settings, self)
-        self._bible_picker.tasks.idle.connect(self.activityChanged)
+        self._bible_library = BibleLibrary(worker.database, self.settings, self)
+        self._bible_library.tasks.idle.connect(self.activityChanged)
+        self._bible_picker = BiblePicker(self._bible_library, self)
         self._weeks = MeetingWeeks(self)
         self.timers = Timers(profile_id, self.settings, self._weeks, worker.submit_timer, self)
         worker.timerCompleted.connect(self.timers.completed)
@@ -192,11 +196,18 @@ class ProfileSession(QObject):
         self._receive = Receive(worker.database, self.settings, self._ingest, self.assets, self)
         self._receive.idle.connect(self.activityChanged)
         self._receive.presented.connect(self._present)
+        self._bible_projection = BibleProjection(self._bible_library, self.settings, self._geometry, self)
+        self._bible_projection.tasks.idle.connect(self.activityChanged)
+        self._bible_projection.projectRequested.connect(self.player.request_images)
+        self._bible_projection.imagesOffered.connect(self._ingest.offer_images)
+        self._monitors.changed.connect(self._bible_projection.refreshSize)
         self._compositions = Compositions(worker.database, profile_id, self._monitors.output_size, self)
         self._compositions.tasks.idle.connect(self.activityChanged)
         self._compositions.saved.connect(self.editSaved)
         self._compositions.projectRequested.connect(self.player.request_image)
-        self._compositions.imageOffered.connect(self._ingest.offer_image)
+        self._compositions.imageOffered.connect(
+            lambda image, name: self._ingest.offer_images(SingleImage(image, name))
+        )
         self._monitors.changed.connect(self._compositions.refreshSize)
         self._expand_key = ""
         self.player.trackChanged.connect(self._expand)
@@ -388,7 +399,8 @@ class ProfileSession(QObject):
             or self._songs.tasks.running
             or self.music.tasks.running
             or self.videos.tasks.running
-            or self._bible_picker.tasks.running
+            or self._bible_projection.tasks.running
+            or self._bible_library.tasks.running
             or self.downloads.running
             or self.coordinator.tasks.running
             or any(tree.scanning for tree in self._trees)
@@ -445,7 +457,9 @@ class ProfileSession(QObject):
         self.shared.close()
         self.music.close()
         self._video_picker.close()
+        self._bible_projection.close()
         self._bible_picker.close()
+        self._bible_library.tasks.close()
         self.videos.close()
         self.downloads.close()
         self.assets.close(self.activityChanged.emit)
@@ -471,7 +485,8 @@ class ProfileSession(QObject):
         self._songs.tasks.shutdown()
         self.music.tasks.shutdown()
         self.videos.tasks.shutdown()
-        self._bible_picker.tasks.shutdown()
+        self._bible_projection.tasks.shutdown()
+        self._bible_library.tasks.shutdown()
         self.downloads.shutdown()
         for tree in self._trees:
             tree.shutdown()
@@ -554,6 +569,10 @@ class ProfileSession(QObject):
     @Property(QObject, constant=True)
     def videoPicker(self) -> VideoPicker:
         return self._video_picker
+
+    @Property(QObject, constant=True)
+    def bibleProjection(self) -> BibleProjection:
+        return self._bible_projection
 
     @Property(QObject, constant=True)
     def biblePicker(self) -> BiblePicker:

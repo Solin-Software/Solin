@@ -33,11 +33,13 @@ def test_bulk_media_actions_skip_reservations_and_do_not_affect_windowed_output(
     monitors = Monitors(settings, parent, Screens(parent))
     geometry = ProjectionGeometry(monitors.output_size)
     assert geometry.aspect_ratio() == 1.6
+    assert geometry.frame_size() == QSize(1920, 1200)
     assert not monitors.assign("display2", "timer")
     assert monitors.assign("display2", "timer", replace="media")
     monitors.setWindowed(True)
     monitors.setAll(False)
     assert geometry.aspect_ratio() == 16 / 9
+    assert geometry.frame_size() == QSize(1920, 1080)
     assert monitors.active_handles() == ["windowed"]
     monitors.setAll(True)
     assert monitors.active_handles() == ["display1", "windowed"]
@@ -67,3 +69,10 @@ def test_takeover_checks_current_owner_and_connection_at_confirmation():
     monitors.confirmTakeover("display3")
     assert monitors.active_handles() == ["display3"]
     assert monitors.output_size() == QSize(1024, 768)
+
+
+def test_render_bound_preserves_the_output_aspect_and_orientation():
+    for output in (QSize(7680, 4320), QSize(4320, 7680)):
+        size = ProjectionGeometry(lambda output=output: output).frame_size()
+        assert size.width() * output.height() == size.height() * output.width()
+        assert size.width() * size.height() * 4 <= 64 * 1024**2

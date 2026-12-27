@@ -39,6 +39,7 @@ class PlaybackService(QObject):
     manualChangeBlocked = Signal()
     sourceReleasing = Signal()
     stillLoaded = Signal(int, QImage, object)
+    pageThumbnail = Signal(int, QImage)
     reframed = Signal(object)
     trackChanged = Signal()
     orderChanged = Signal()
@@ -419,10 +420,11 @@ class PlaybackService(QObject):
             track = self._queue.tracks[self._queue.index]
             if self.is_image:
                 self._engine.open_content(self._epoch, framing=track.framing)
-                if isinstance(track, RenderedStill):
-                    self._still_ready(self._epoch, track.image, b"")
+                source = track.image if isinstance(track, RenderedStill) else track.path
+                if isinstance(source, QImage):
+                    self._still_ready(self._epoch, source, b"", QImage())
                 else:
-                    self._stills.request(self._epoch, track.path)
+                    self._stills.request(self._epoch, source)
             else:
                 self._start_policy = PlaybackStart.for_track(
                     track,
@@ -448,13 +450,16 @@ class PlaybackService(QObject):
         self.stateChanged.emit()
         self.timelineChanged.emit()
 
-    @Slot(int, QImage, bytes)
-    def _still_ready(self, epoch: int, image: QImage, digest: bytes) -> None:
+    @Slot(int, QImage, bytes, QImage)
+    def _still_ready(self, epoch: int, image: QImage, digest: bytes, thumbnail: QImage) -> None:
         if epoch != self._epoch or not self.is_image or not self._active:
             return
         if image.isNull():
             if track := self.current:
-                MediaSource.classify(track.path).failed("image.failed")
+                source = (
+                    MediaSource() if isinstance(track, RenderedStill) else MediaSource.classify(track.path)
+                )
+                source.failed("image.failed")
             self._state, self._error = "error", "image"
             self._engine.command(epoch, "stop")
             self.stateChanged.emit()
@@ -464,7 +469,11 @@ class PlaybackService(QObject):
         self._still_size = image.width(), image.height()
         self._applied = self._prepared(self._queue.tracks[self._queue.index].framing)
         self._engine.submit_frame(epoch, image)
+        if epoch != self._epoch or not self._active:
+            return
         self.stillLoaded.emit(epoch, image, self._applied)
+        if not thumbnail.isNull() and epoch == self._epoch and self._active:
+            self.pageThumbnail.emit(self.index, thumbnail)
 
     def _prepared(self, transform: ImageTransform) -> ImageTransform:
         return transform.adjusted(self._still_size, self._geometry.aspect_ratio(), constrain=True)

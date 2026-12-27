@@ -1,10 +1,13 @@
 """Public import paths routed through a live workspace and disposable profile."""
 
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 
 from PySide6.QtCore import QObject, Qt, QUrl
+from PySide6.QtGui import QImage
 
+from solin.core.media.pages import ImagePages, SingleImage
 from solin.features.browser.media import BrowserMedia
 from solin.features.browser.presenter import Browser
 from solin.features.ingest.controller import Ingest
@@ -29,6 +32,55 @@ class IngestTests(ShellCase):
         self.session = require_type(self.workspace.property("session"), ProfileSession)
         self.catalog = require_type(self.session.property("playlists"), Playlists)
         self.ingest = require_type(self.session.property("ingest"), Ingest)
+
+    def send_to_new_playlist(self, pages: ImagePages) -> None:
+        dialog = qml(require_type(self.window.findChild(QObject, "destinationDialog"), QObject))
+        name = require_type(self.window.findChild(QObject, "destinationName"), QObject)
+        self.ingest.offer_images(pages)
+        self.assertTrue(wait_until(dialog.opened, lambda: dialog.property("opened")))
+        name.setProperty("text", "Slides")
+        dialog.accept()
+        self.assertTrue(wait_until(dialog.closed, lambda: not dialog.property("visible")))
+
+    def test_new_playlist_opens_after_single_image_destination_confirmation(self):
+        image = QImage(32, 18, QImage.Format.Format_RGB32)
+        image.fill(0xFF000000)
+        self.send_to_new_playlist(SingleImage(image, "Slide"))
+        self.assertTrue(wait_until(self.catalog.opened, lambda: self.catalog.current is not None))
+        tree = require_type(self.catalog.current, MediaTree)
+        self.wait_for_stack(self.stack())
+        self.assertIs(self.stack().property("currentItem").property("store"), tree)
+
+    def test_new_playlist_opens_after_batch_progress_releases_navigation(self):
+        release = Event()
+
+        class Slides:
+            count = 2
+
+            def title(self, index: int) -> str:
+                return f"Slide {index + 1}"
+
+            def render(self, index: int) -> QImage:
+                if not release.wait(10):
+                    raise TimeoutError
+                image = QImage(32, 18, QImage.Format.Format_RGB32)
+                image.fill(0xFF000000 + index)
+                return image
+
+        blocking_changed = qml(self.window).popupBlockingChanged
+        try:
+            self.send_to_new_playlist(Slides())
+            self.assertTrue(wait_until(blocking_changed, lambda: self.window.property("popupBlocking")))
+            self.assertTrue(self.ingest.working)
+        finally:
+            release.set()
+        wait_for_signal(self.catalog.saved)
+        tree = require_type(self.catalog.current, MediaTree)
+        self.assertTrue(wait_until(tree.stateChanged, lambda: bool(tree.ready)))
+        self.assertEqual(len(tree.tree.paths), 2)
+        self.assertTrue(wait_until(blocking_changed, lambda: not self.window.property("popupBlocking")))
+        self.wait_for_stack(self.stack())
+        self.assertIs(self.stack().property("currentItem").property("store"), tree)
 
     def test_external_files_make_a_saveable_playlist_without_interrupting_playback(self):
         open_playlist(self)
