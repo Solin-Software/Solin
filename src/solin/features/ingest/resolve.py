@@ -1,26 +1,11 @@
-"""Blocking resolution of pending and cached media sources. Call on a worker."""
+"""Blocking resolution of pending media sources. Call on a worker."""
 
-from collections.abc import Iterable
 from dataclasses import replace
 
 from solin.core.jw import bible, publication_links
 from solin.core.jw.meps import meps_to_lang
-from solin.core.media.catalog import MediaCatalog
 from solin.features.media_tree.details import MediaDetails
 from solin.features.media_tree.domain import Node
-
-
-def cached_media(catalog: MediaCatalog, sources: Iterable[tuple[str, str]]) -> dict[str, str]:
-    """Keep ordinary URL lookups batched and verify each distinct recording only once."""
-    expected: dict[str, str] = {}
-    for url, checksum in sources:
-        if checksum or url not in expected:
-            expected[url] = checksum
-    paths = catalog.cached_paths(url for url, checksum in expected.items() if not checksum)
-    for url, checksum in expected.items():
-        if checksum and (path := catalog.resolve_download(url, checksum)):
-            paths[url] = path
-    return paths
 
 
 def _language(details: MediaDetails) -> str:

@@ -17,7 +17,6 @@ from solin.core.media.catalog import MediaCatalog
 from solin.core.media.publication_assets import PublicationAssetLease, PublicationAssetStore
 from solin.core.media.remote import valid_url
 
-from ..ingest.resolve import cached_media
 from . import images, publication
 from .policy import DEFAULT_POLICY, MeetingContentPolicy, Operation
 from .publication_content import read_week_cover
@@ -240,14 +239,3 @@ def resolve(
                 batch_size = 3
     if results and not stop.is_set():
         publish(tuple(results))
-
-
-def available(catalog: MediaCatalog, snapshot: Snapshot) -> dict[str, str]:
-    return cached_media(
-        catalog,
-        (
-            (s.url, s.checksum if s.ref.get("book_number") else "")
-            for s in snapshot.sources
-            if valid_url(s.url)
-        ),
-    )

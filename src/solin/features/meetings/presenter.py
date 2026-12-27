@@ -19,6 +19,7 @@ from solin.core.tasks import Tasks
 
 from ..library.downloads import SharedDownloads
 from ..media_tree.controller import MediaTree
+from ..media_tree.transfers import REMOTE, CacheInspection, Transfer
 from . import preparation
 from .maintenance import collect
 from .memorial_calendar import memorial_date_for_year
@@ -97,7 +98,7 @@ class Meetings(QObject):
         self._submit = submit
         self._tree = tree
         self._opened: dict[MeetingKey, MediaTree] = {}
-        self._transfers: dict[str, tuple[str, float, str]] = {}
+        self._transfers: dict[str, Transfer] = {}
         self._selecting: dict[tuple[MeetingKey, str], VideoSelection] = {}
         self._automatic_urls: set[str] = set()
         self._files_revision = 0
@@ -337,7 +338,7 @@ class Meetings(QObject):
         store.set_resolving(key in self._resolving)
         for source in snapshot.sources:
             if status := self._transfers.get(source.url):
-                store.transfer(source.url, *status)
+                store.transfer(source.url, status)
         # A new tree checks its paths after loading. Reused trees need a fresh scan.
         return store
 
@@ -430,20 +431,26 @@ class Meetings(QObject):
         for source in saved.sources:
             if not source.eligible or source.url in self._automatic_urls or not valid_url(source.url):
                 continue
-            status = self._transfers.get(source.url)
-            if status and status[0] in _ACTIVE:
+            status = self._transfers.get(source.url, REMOTE).state_for(source.cache_checksum)
+            if status in _ACTIVE:
                 self._enqueue(source, manual=False)
-            elif inspected and not status:
+            elif inspected and status == "remote":
                 self._request_download(saved.key, source, manual=False)
 
-    def _manual_download(self, key: MeetingKey, url: str) -> None:
-        if not self._closed and (saved := self._saved.get(key)):
+    def _manual_download(self, key: MeetingKey, occurrence: str) -> None:
+        if self._closed or key not in self._opened:
+            return
+        node = self._opened[key].tree.by_id[occurrence]
+        if saved := self._saved.get(key):
             for source in saved.sources:
-                if source.url == url:
+                if (
+                    source.key == occurrence
+                    and source.url == node.path
+                    and source.cache_checksum == node.details.checksum
+                ):
                     self._request_download(key, source, manual=True)
                     return
-            if key in self._opened and (node := self._opened[key].tree.remote_source(url)):
-                self._download.request(url, title=node.title, checksum=node.details.checksum)
+        self._download.request(node.path, title=node.title, checksum=node.details.checksum)
 
     def _enqueue(self, source: Source, *, manual: bool) -> None:
         if manual:
@@ -461,7 +468,7 @@ class Meetings(QObject):
                 del self._selecting[identity]
                 key, url = identity
                 if key in self._opened and url not in self._transfers:
-                    self._opened[key].transfer(url, "remote", 0.0, "")
+                    self._opened[key].transfer(url, REMOTE)
 
     def _request_download(self, key: MeetingKey, source: Source, *, manual: bool) -> None:
         identity = key, source.url
@@ -470,18 +477,18 @@ class Meetings(QObject):
             return
         preferred = self._preferences.data.options.video_quality
         status = self._transfers.get(source.url)
-        if (status and status[0] in _ACTIVE) or not source.needs_quality(preferred):
+        if (status and status.state in _ACTIVE) or not source.needs_quality(preferred):
             self._enqueue(source, manual=manual)
             return
 
         # Automatic requests already passed the meeting's batched cache inspection.
         catalog = self._assets.catalog if manual else None
         if manual:
-            self._opened[key].transfer(source.url, "queued", 0.0, "")
+            self._opened[key].transfer(source.url, Transfer("queued"))
 
         def selected(result: Resolution | str | None) -> None:
             status = self._transfers.get(source.url)
-            if status and status[0] != "error":
+            if status and status.state != "error":
                 del self._selecting[identity]
                 return
             if not isinstance(result, Resolution):
@@ -523,7 +530,7 @@ class Meetings(QObject):
             self._transfer(first.source.url, "error", 0.0, "")
             return
         if first.source.url not in self._transfers and command.key in self._opened:
-            self._opened[command.key].transfer(first.source.url, "remote", 0.0, "")
+            self._opened[command.key].transfer(first.source.url, REMOTE)
         if selection.manual and result.snapshots:
             # Only request the committed URL if the occurrence survived concurrent edits.
             keys = {patch.source.key for patch in command.patches}
@@ -532,19 +539,23 @@ class Meetings(QObject):
                     self._enqueue(source, manual=True)
                     break
 
-    @Slot(str, str, float, str)
-    def _transfer(self, url: str, state: str, progress: float, path: str) -> None:
+    @Slot(str, str, float, str, str)
+    def _transfer(self, url: str, state: str, progress: float, path: str, checksum: str = "") -> None:
         previous = self._transfers.get(url)
         if state not in _ACTIVE:
             self._automatic_urls.discard(url)
-        if state == "remote":
+        status = (previous or REMOTE).advance(state, progress, path, checksum)
+        self._publish(url, status)
+        if state in _ACTIVE and (not previous or previous.state not in _ACTIVE):
+            self._join_transfer(url)
+
+    def _publish(self, url: str, status: Transfer) -> None:
+        if status.state == "remote":
             self._transfers.pop(url, None)
         else:
-            self._transfers[url] = (state, progress, path)
+            self._transfers[url] = status
         for tree in self._opened.values():
-            tree.transfer(url, state, progress, path)
-        if state in _ACTIVE and (not previous or previous[0] not in _ACTIVE):
-            self._join_transfer(url)
+            tree.transfer(url, status)
 
     def _join_transfer(self, url: str) -> None:
         # Another owner can reserve the URL during either cache inspection or JW lookup.
@@ -734,20 +745,23 @@ class Meetings(QObject):
     def _inspect(self, snapshot: Snapshot) -> None:
         revision = self._files_revision
 
-        def checked(results: dict[str, str] | None) -> None:
+        def checked(results: dict[str, Transfer] | None) -> None:
             if revision != self._files_revision or self._saved.get(snapshot.key) is not snapshot:
                 return
             if results is None:
                 return
-            for url, path in results.items():
-                if path and url not in self._transfers:
-                    self._transfer(url, "ready", 1.0, path)
+            for url, hit in inspection.current(self._transfers, results):
+                self._publish(url, hit)
             self._prefetch(snapshot, inspected=True)
 
         # Join existing jobs immediately, even when no file needs a cache lookup.
         self._prefetch(snapshot)
-        if any(valid_url(s.url) and s.url not in self._transfers for s in snapshot.sources):
-            self.tasks.start(lambda _: preparation.available(self._assets.catalog, snapshot), checked, 1)
+        inspection = CacheInspection(
+            self._transfers, ((s.url, s.cache_checksum) for s in snapshot.sources if valid_url(s.url))
+        )
+        if inspection.pending:
+            catalog = self._assets.catalog
+            self.tasks.start(lambda _: inspection.lookup(catalog), checked, 1)
 
     def _resolve(self, snapshot: Snapshot) -> None:
         key = snapshot.key
@@ -821,8 +835,8 @@ class Meetings(QObject):
             return
         self._files_revision += 1
         removed = {Path(path) for path in paths}
-        for url, (_, _, local) in tuple(self._transfers.items()):
-            if local and Path(local) in removed:
+        for url, status in tuple(self._transfers.items()):
+            if status.path and Path(status.path) in removed:
                 self._transfer(url, "remote", 0.0, "")
         for key, snapshot in self._saved.items():
             if any(s.media_type == "image" and s.url in paths for s in snapshot.sources):

@@ -39,8 +39,8 @@ class DownloadTests(unittest.TestCase):
         self.batches = {}
         self.service.batchChanged.connect(self.batches.__setitem__)
 
-    def record(self, *args):
-        self.events.append(args)
+    def record(self, url, state, progress, path, checksum):
+        self.events.append((url, state, progress, path))
 
     def record_item(self, *args):
         self.items.append(args)

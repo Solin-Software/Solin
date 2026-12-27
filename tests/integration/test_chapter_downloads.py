@@ -3,7 +3,6 @@
 import tempfile
 import unittest
 from dataclasses import replace
-from datetime import date
 from hashlib import md5
 from pathlib import Path
 from unittest.mock import patch
@@ -24,7 +23,7 @@ from solin.features.media_tree.operations import perform
 from solin.features.media_tree.repository import TreeResult
 from solin.features.media_tree.rows import TreeRows
 from solin.features.meetings.mapping import sources
-from solin.features.meetings.preparation import Prepared, available
+from solin.features.meetings.preparation import Prepared
 from solin.features.meetings.presenter import Meetings
 from solin.features.meetings.records import MeetingKey, Snapshot
 from solin.features.meetings.storage import MeetingResult
@@ -55,7 +54,7 @@ class ChapterDownloads(unittest.TestCase):
         self.host = self.enterContext(origin({"/chapter.mp3": self.recording}))
         self.checksum = md5(self.recording.data, usedforsecurity=False).hexdigest()
 
-    def playlist(self, profile, url, checksum):
+    def playlists(self, profile):
         downloads = DownloadService(self.db, self.owner)
         self.addCleanup(downloads.shutdown)
         requests = []
@@ -67,15 +66,71 @@ class ChapterDownloads(unittest.TestCase):
 
         catalog = Playlists(profile, self.fail, factory, self.assets, downloads, self.catalog, self.owner)
         self.addCleanup(catalog.tasks.shutdown)
+        return catalog, downloads, requests
+
+    def playlist(self, profile, url, checksum):
+        catalog, downloads, requests = self.playlists(profile)
+        tree = self.open_list(catalog, requests, "list", url, checksum)
+        self.assertFalse(downloads.running)
+        return tree, downloads, catalog
+
+    def open_list(self, catalog, requests, key, url, checksum, other_checksum=None):
         details = MediaDetails(key_symbol="nwt", language="T", book_number=43, track=3, checksum=checksum)
         chapter = Node("a", "media", "Chapter", path=url, media_type="audio", details=details)
         cut = replace(chapter, id="b", details=details.cut(10_000_000, 10_000_000, 60_000_000))
-        catalog.items["list"] = Entry("list", "Test", False, 2, chapter, 1)
-        tree = catalog.destination("list")
+        if other_checksum:
+            cut = replace(cut, details=replace(cut.details, checksum=other_checksum))
+        catalog.items[key] = Entry(key, "Test", False, 2, chapter, 1)
+        tree = catalog.destination(key)
         tree.completed(perform(requests.pop(), lambda command: TreeResult(command, 1, (chapter, cut))))
         self.assertTrue(wait_until(catalog.tasks.idle, lambda: not catalog.tasks.running))
-        self.assertFalse(downloads.running)
-        return tree, downloads, catalog
+        return tree
+
+    def test_same_url_does_not_hide_a_different_recording_in_another_playlist(self):
+        url = self.host + "/chapter.mp3"
+        catalog, downloads, requests = self.playlists("p")
+        first = self.open_list(catalog, requests, "first", url, self.checksum)
+        first.requestDownload("a")
+        self.assertTrue(wait_until(downloads.idle, lambda: not downloads.running))
+        replacement = b"new recording"
+        checksum = md5(replacement, usedforsecurity=False).hexdigest()
+        second = self.open_list(catalog, requests, "second", url, checksum)
+        old = require_type(first.property("rows"), TreeRows)
+        new = require_type(second.property("rows"), TreeRows)
+        self.assertEqual(new.downloadable("b"), url)
+        self.assertFalse(old.downloadable("a"))
+
+        # The server still supplies the first recording. A failed retry must keep it available.
+        second.requestDownload("b")
+        self.assertTrue(wait_until(downloads.idle, lambda: not downloads.running))
+        self.assertEqual(new.downloadable("b"), url)
+        self.assertFalse(old.downloadable("a"))
+        self.assertEqual(Path(self.catalog.cached_path(url)).read_bytes(), self.recording.data)
+
+        self.recording.data = replacement
+        second.requestDownload("b")
+        self.assertTrue(wait_until(downloads.idle, lambda: not downloads.running))
+        self.assertFalse(new.downloadable("b"))
+        self.assertEqual(old.downloadable("a"), url)
+        self.assertEqual(Path(self.catalog.cached_path(url)).read_bytes(), replacement)
+
+    def test_download_uses_the_selected_occurrence_and_only_marks_matching_rows_ready(self):
+        url = self.host + "/chapter.mp3"
+        catalog, downloads, requests = self.playlists("p")
+        tree = self.open_list(catalog, requests, "mixed", url, "0" * 32, self.checksum)
+        tree.requestDownload("b")
+        self.assertTrue(wait_until(downloads.idle, lambda: not downloads.running))
+        rows = require_type(tree.property("rows"), TreeRows)
+        self.assertFalse(rows.downloadable("b"))
+        self.assertEqual(rows.downloadable("a"), url)
+
+        # A cold inspection must verify both versions regardless of their order in the tree.
+        other, _, pending = self.playlists("other")
+        reopened = self.open_list(other, pending, "mixed", url, self.checksum.upper(), "0" * 32)
+        reloaded = require_type(reopened.property("rows"), TreeRows)
+        self.assertFalse(reloaded.downloadable("a"))
+        self.assertEqual(reloaded.downloadable("b"), url)
+        self.assertEqual(len(self.recording.requests), 1)
 
     def test_verified_aliases_and_one_manual_transfer(self):
         url = self.host + "/chapter.mp3"
@@ -93,10 +148,10 @@ class ChapterDownloads(unittest.TestCase):
         self.assertFalse(require_type(other.property("rows"), TreeRows).downloadable("b"))
         for week in (7, 14):
             target = url + f"?week={week}"
-            key = MeetingKey("mwb", date(2026, 12, week), "E", False)
             nodes = tuple(replace(n, path=target) for n in tree.tree.nodes)
-            snapshot = Snapshot(key, "", "", (), tuple(sources(nodes, {})), {}, 1, True)
-            self.assertEqual(available(self.catalog, snapshot), {target: path})
+            meeting, _, _, _ = self.meeting(nodes)
+            self.assertFalse(require_type(meeting.property("rows"), TreeRows).downloadable("a"))
+            self.assertEqual(self.catalog.cached_path(target), path)
         stale, _, _ = self.playlist("c", url, "0" * 32)
         self.assertEqual(require_type(stale.property("rows"), TreeRows).downloadable("a"), url)
         self.assertEqual(len(self.recording.requests), 1)
@@ -117,7 +172,7 @@ class ChapterDownloads(unittest.TestCase):
         self.assertFalse(self.catalog.cached_path(url))
         self.assertEqual(require_type(tree.property("rows"), TreeRows).downloadable("a"), url)
 
-    def test_meeting_additions_follow_profile_download_preference(self):
+    def meeting(self, nodes):
         self.enterContext(
             patch("solin.features.meetings.preparation.prepare", return_value=Prepared("offline"))
         )
@@ -148,19 +203,41 @@ class ChapterDownloads(unittest.TestCase):
         )
         self.addCleanup(meetings.tasks.shutdown)
         self.addCleanup(meetings.close)
+        snapshot = Snapshot(key, "", "", (), tuple(sources(nodes, {})), {}, 1, True)
+        meetings.completed(MeetingResult(commands.pop(), (snapshot,)))
+        self.assertIs(meetings.destination(key.context), tree)
+        tree.completed(perform(requests.pop(), lambda command: TreeResult(command, 1, nodes)))
+        self.assertTrue(wait_until(meetings.tasks.idle, lambda: not meetings.tasks.running))
+        return tree, meetings, prefs, downloads
+
+    def test_meeting_download_checks_the_selected_recording_when_the_url_is_shared(self):
+        url = self.host + "/chapter.mp3"
+        details = MediaDetails(key_symbol="nwt", language="T", book_number=43, track=3, checksum="0" * 32)
+        first = Node("a", "media", "Chapter", path=url, media_type="audio", details=details)
+        second = replace(first, id="b", details=replace(details, checksum=self.checksum))
+        tree, meetings, prefs, downloads = self.meeting((first, second))
+        tree.requestDownload("b")
+        self.assertTrue(wait_until(downloads.idle, lambda: not downloads.running))
+        rows = require_type(tree.property("rows"), TreeRows)
+        self.assertFalse(rows.downloadable("b"))
+        self.assertEqual(rows.downloadable("a"), url)
+        with patch.object(downloads, "request") as request:
+            prefs.setMeetingsAutoDownload(True)
+            self.assertTrue(wait_until(meetings.tasks.idle, lambda: not meetings.tasks.running))
+            request.assert_called_once_with(
+                url, automatic=True, owner="meetings-auto", title=first.title, checksum=details.checksum
+            )
+
+    def test_meeting_additions_follow_profile_download_preference(self):
         url = self.host + "/chapter.mp3"
         details = MediaDetails(
             key_symbol="nwt", language="T", book_number=43, track=3, checksum=self.checksum
         )
         chapter = Node("a", "media", "Chapter", path=url, media_type="audio", details=details)
         nodes = (chapter, replace(chapter, id="b"))
-        snapshot = Snapshot(key, "", "", (), tuple(sources(nodes, {})), {}, 1, True)
+        tree, meetings, prefs, downloads = self.meeting(nodes)
+        self.assertFalse(self.recording.requests)
         with patch.object(downloads, "request") as request:
-            meetings.completed(MeetingResult(commands.pop(), (snapshot,)))
-            self.assertIs(meetings.destination(key.context), tree)
-            tree.completed(perform(requests.pop(), lambda command: TreeResult(command, 1, nodes)))
-            self.assertTrue(wait_until(meetings.tasks.idle, lambda: not meetings.tasks.running))
-            request.assert_not_called()
             tree.requestDownload("b")
             request.assert_called_once_with(url, title=chapter.title, checksum=self.checksum)
             request.reset_mock()

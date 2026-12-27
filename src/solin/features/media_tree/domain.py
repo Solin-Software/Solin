@@ -131,13 +131,6 @@ class Tree:
         tree.policy = policy
         return tree
 
-    def remote_source(self, url: str) -> Node | None:
-        """A transfer serves every occurrence at this URL. Prefer a known checksum."""
-        keys = self.remote_keys.get(url)
-        if not keys:
-            return None
-        return next((self.by_id[k] for k in keys if self.by_id[k].details.checksum), self.by_id[keys[0]])
-
     def with_framing(self, changes: dict[str, ImageTransform]) -> Self:
         """Materialize staged edits on the storage worker without rebuilding the hierarchy."""
         if not changes:

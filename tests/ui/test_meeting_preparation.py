@@ -64,7 +64,7 @@ class PreparationTests(ShellCase):
 
         def request(url, *, automatic=False, owner="manual", title, checksum):
             self.requests[url] = automatic
-            self.session.downloads.changed.emit(url, "queued", 0.0, "")
+            self.session.downloads.changed.emit(url, "queued", 0.0, "", checksum)
 
         self.request = self.enterContext(patch.object(self.session.downloads, "request", side_effect=request))
         self.settle()
@@ -273,7 +273,7 @@ class PreparationTests(ShellCase):
         )
         self.assertEqual(store.tree.by_id[video.id].title, "Operator")
         self.session.settings.setVideoQuality(1080)
-        self.session.downloads.changed.emit(target, "downloading", 0.5, "")
+        self.session.downloads.changed.emit(target, "downloading", 0.5, "", "")
         store.requestDownload(video.id)
         self.settle()
         self.assertEqual(store.tree.by_id[video.id].path, target)
@@ -332,7 +332,7 @@ class PreparationTests(ShellCase):
         for state in ("queued", "downloading"):
             with self.subTest(state=state):
                 self.request.reset_mock()
-                self.session.downloads.changed.emit(active, state, 0.0, "")
+                self.session.downloads.changed.emit(active, state, 0.0, "", "")
                 self.session.settings.setMeetingsAutoDownload(True)
                 self.settle()
                 self.request.assert_called_once_with(
@@ -367,7 +367,7 @@ class PreparationTests(ShellCase):
         store = self.prepared_videos()
         active = "https://www.jw.org/1-720.mp4"
         release = self.start_delayed_selection()
-        self.session.downloads.changed.emit(active, "queued", 0.0, "")
+        self.session.downloads.changed.emit(active, "queued", 0.0, "", "")
         self.request.assert_called_once_with(
             active, automatic=True, owner="meetings-auto", title="Video", checksum=f"{10720:032x}"
         )

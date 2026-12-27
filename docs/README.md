@@ -312,7 +312,8 @@ flowchart LR
 - **Catalog.** The [workers](../src/solin/features/bible/service.py) request the standard `nwt` edition. They show only available books and chapters. Saved snapshots are usable offline and refresh after 30 days or on request. A new snapshot replaces the book's recordings and ordered markers atomically.
 - **Text.** Download Bible text installs the [EPUB and navigation index](../src/solin/features/bible/epub.py) together. Preview reads one chapter on demand. The text is optional. Book and chapter numbers identify the same passage across the two sources.
 - **Timing.** [Timeline](../src/solin/features/bible/domain.py) uses absolute chapter milliseconds and exclusive ends. `at()` distinguishes introductions, gaps, individual verses, groups and ambiguous positions. When markers cannot isolate a selection, the picker offers the wider coverage or the entire chapter. Review the proposed cut before adding and adjust it manually if needed. A catalog refresh never rewrites a saved trim.
-- **Storage.** Items share a full chapter download. The native playlist preserves the original request, recording identity and offsets. JWL exchange carries the book, chapter, language and cuts but can lose requested verse ranges and the file checksum.
+- **Downloads.** Items share a full chapter recording. When an item specifies a checksum, [offline availability](../src/solin/features/media_tree/transfers.py) requires a verified match even if another recording used the same URL.
+- **Storage.** The native playlist preserves the original request, recording identity and offsets. JWL exchange carries the book, chapter, language and cuts but can lose requested verse ranges and the file checksum. A cut without a checksum requires a known recording duration compatible with any saved timebase.
 
 ## JW videos
 

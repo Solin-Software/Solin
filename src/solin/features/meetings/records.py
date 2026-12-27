@@ -29,6 +29,10 @@ class Source:
     checksum: str = ""
     preferred_height: int = 0
 
+    @property
+    def cache_checksum(self) -> str:
+        return self.checksum if self.ref.get("book_number") else ""
+
     def needs_quality(self, preferred: int) -> bool:
         return (
             self.media_type == "video"

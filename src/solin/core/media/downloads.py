@@ -238,7 +238,7 @@ class _Worker(QObject):
 class DownloadService(QObject):
     """Schedule one transfer per URL or known checksum, reserving one interactive slot."""
 
-    changed = Signal(str, str, float, str)
+    changed = Signal(str, str, float, str, str)
     itemChanged = Signal(str, str, str, float, str)
     batchChanged = Signal(str, object)
     idle = Signal()
@@ -306,7 +306,7 @@ class DownloadService(QObject):
 
     def _reject(self, owner: str, url: str) -> None:
         if url not in self._jobs:
-            self._events.append((self.changed, (url, "error", 0.0, "")))
+            self._events.append((self.changed, (url, "error", 0.0, "", "")))
         self._events.append((self.itemChanged, (owner, url, "error", 0.0, "")))
 
     def _add(self, owner: str, item: DownloadItem, priority: _Priority) -> bool:
@@ -316,7 +316,7 @@ class DownloadService(QObject):
         job = self._jobs.get(url)
         if job is None:
             job = self._jobs[url] = _Job(DownloadItem(url, item.title, item.checksum.lower()))
-            self._events.append((self.changed, (url, "queued", 0.0, "")))
+            self._events.append((self.changed, (url, "queued", 0.0, "", job.item.checksum)))
         elif merged := self._merge(job.item, item):
             job.item = merged
         else:
@@ -392,7 +392,7 @@ class DownloadService(QObject):
     def _notify(self, job: _Job, state: str, fraction: float, path: str = "") -> None:
         url = job.item.url
         event = (url, state, fraction, path)
-        self._events.append((self.changed, event))
+        self._events.append((self.changed, (*event, job.item.checksum)))
         for owner in job.owners:
             self._events.append((self.itemChanged, (owner, *event)))
             batch = self._batches.get(owner)
@@ -415,7 +415,7 @@ class DownloadService(QObject):
             # Publication may have won the race with abort. A newer request
             # for the same URL will resolve its own result from disk.
             if path and url not in self._jobs:
-                self.changed.emit(url, "ready", 1.0, path)
+                self.changed.emit(url, "ready", 1.0, path, item.checksum)
         elif self._active.get(url) is job:
             if path and item != job.item:
                 # An owner supplied metadata while the worker was resolving or committing.
@@ -445,7 +445,7 @@ class DownloadService(QObject):
             if self._active.pop(url, None):
                 self._cancelling.add(job)
                 self._abort.emit(job)
-            self._events.append((self.changed, (url, "remote", 0.0, "")))
+            self._events.append((self.changed, (url, "remote", 0.0, "", job.item.checksum)))
         if batch := self._batches.get(owner):
             batch.cancelled = len(batch.pending)
             self._report(owner, batch)
