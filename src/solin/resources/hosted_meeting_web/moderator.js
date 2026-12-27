@@ -84,6 +84,12 @@ const session = StaffSession.start('moderator', {
   offline() { $('state').textContent = T.lost; },
 });
 
+// The floating lobby changes height with the queue, translated labels and viewport.
+const lobbySize = new ResizeObserver(([entry]) => {
+  $('view-console').style.setProperty('--lobby-height', `${entry.borderBoxSize[0].blockSize}px`);
+});
+lobbySize.observe($('lobby-panel'), { box: 'border-box' });
+
 function render(m) {
   show('console');
   $('state').textContent = m.ended ? T.ended : '';
@@ -289,7 +295,7 @@ function tick() {
   const two = n => String(n).padStart(2, '0');
   $('countdown').textContent = h ? `${h}:${two(mm)}:${two(ss)}` : `${two(mm)}:${two(ss)}`;
 }
-fetch(`${document.body.dataset.base}/api/info`).then(r => r.json()).then(info => {
+fetch(`${Meeting.base}/api/info`).then(r => r.json()).then(info => {
   if (!info.startsAt) return;
   startsAt = Date.parse(info.startsAt);
   clockOffset = info.now ? info.now * 1000 - Date.now() : 0;

@@ -708,6 +708,19 @@ def test_a_phone_that_changes_networks_returns_to_its_part(meeting, chromium, br
     asyncio.run(scenario())
 
 
+async def approve_moderator(meeting, page):
+    await page.wait("document.getElementById('view-login')?.hidden === false")
+    await page.evaluate(
+        f"$('name').value = 'Irmão Lima'; $('password').value = '{PASSWORD}';$('login-form').requestSubmit()"
+    )
+    await page.wait("!$('view-pending').hidden")
+    snapshot = await asyncio.wrap_future(meeting.command("snapshot"))
+    (request,) = snapshot["staffRequests"]
+    assert await asyncio.wrap_future(meeting.command("approve_staff", request["device"]))
+    await page.wait("!$('view-console').hidden")
+    return request["device"]
+
+
 def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromium):
     """The attendee's first screen (wrong password, count), and a moderator whose browser
     keeps a non-extractable WebCrypto key: approved once, recognised again after a reload."""
@@ -751,26 +764,9 @@ def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromi
             )
 
             moderator, moderator_ws = await open_page(session, chromium, f"{base}/{SLUG}/m")
-            await moderator.wait("(document.getElementById('view-login') || {hidden: true}).hidden === false")
+            device = await approve_moderator(meeting, moderator)
             report["secure"] = await moderator.evaluate("window.isSecureContext && !!crypto.subtle")
-            await moderator.evaluate(
-                f"document.getElementById('name').value = 'Irmão Lima';"
-                f"document.getElementById('password').value = {json.dumps(PASSWORD)};"
-                "document.getElementById('login-form').requestSubmit(); true"
-            )
-            await moderator.wait(
-                "(document.getElementById('view-pending') || {hidden: true}).hidden === false"
-            )
-            requests = await loop.run_in_executor(
-                None, lambda: wait_for(lambda: snapshot()["staffRequests"], 10)
-            )
-            assert requests
-            device = snapshot()["staffRequests"][0]["device"]
-            await loop.run_in_executor(None, lambda: meeting.command("approve_staff", device).result(5))
-            await moderator.wait(
-                "(document.getElementById('view-console') || {hidden: true}).hidden === false"
-                " && document.getElementById('lobby').children.length === 1"
-            )
+            await moderator.wait("$('lobby').children.length === 1")
             report["key_kind"] = meeting.core.devices.get(device, time.time()).key_kind.value
             report["mod_lobby"] = await moderator.evaluate("document.getElementById('lobby').textContent")
             # The moderator admits the family from the browser.
@@ -816,6 +812,33 @@ def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromi
     assert "Família Souza" in report["mod_lobby"], report
     assert report["login_after_reload"] is False, report
     assert "Família Souza" in report["attendees"] and "7" in report["attendees"], report
+
+
+def test_delayed_removal_in_an_old_tab_preserves_moderator_reapproval(meeting, chromium):
+    url = f"http://127.0.0.1:{meeting.config.web_port}/{SLUG}/m"
+
+    async def scenario():
+        async with aiohttp.ClientSession() as session:
+            old, old_ws = await open_page(session, chromium, url)
+            device = await approve_moderator(meeting, old)
+            # Suspend the first tab until the same browser has proved its key again.
+            await old.command("Debugger.enable")
+            await old.command("Debugger.pause")
+            assert await asyncio.wrap_future(meeting.command("remove_device", device))
+            fresh, fresh_ws = await open_page(session, chromium, url)
+            assert await approve_moderator(meeting, fresh) == device
+            await old.command("Debugger.resume")
+            await old.wait("$('view-console').hidden")
+            await fresh.evaluate("window.reloading = true; location.reload(); true")
+            await fresh.wait(
+                "!window.reloading && (document.getElementById('view-console')?.hidden === false"
+                " || document.getElementById('view-login')?.hidden === false)"
+            )
+            assert await fresh.evaluate("!$('view-console').hidden")
+            await old_ws.close()
+            await fresh_ws.close()
+
+    asyncio.run(scenario())
 
 
 def test_commenter_keeps_only_the_current_turn_when_events_disconnect(meeting, chromium):
@@ -1016,6 +1039,30 @@ async def publish_program(session: aiohttp.ClientSession, page: Page, meeting) -
     await page.wait("programPc.connectionState === 'connected'")
 
 
+async def check_moderator_lobby(page: Page, session: aiohttp.ClientSession, base: str) -> None:
+    await page.command(
+        "Emulation.setDeviceMetricsOverride", width=390, height=760, deviceScaleFactor=1, mobile=True
+    )
+    for i in range(4):
+        guest = dict(device=f"guest-{i}", secret=secrets.token_hex(16), name=f"Guest {i}", count=1)
+        async with session.post(f"{base}/api/join", json=dict(guest, password=PASSWORD)) as response:
+            assert (await response.json())["status"] == "lobby"
+    await page.wait("document.querySelectorAll('#lobby li').length === 4")
+    await page.wait("""(() => {
+        if ($('lobby-panel').getAnimations().length || $('meeting-video').getAnimations().length) return false;
+        const video = $('meeting-video-picture').getBoundingClientRect();
+        const lobby = $('lobby-panel').getBoundingClientRect();
+        const admit = document.querySelector('#lobby button.primary');
+        const button = admit.getBoundingClientRect();
+        return video.height > 0 && video.top >= 0 && video.bottom <= innerHeight &&
+            (video.bottom <= lobby.top || lobby.bottom <= video.top) &&
+            document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2) === admit;
+    })()""")
+    await page.evaluate("document.querySelector('#lobby button.primary').click()")
+    await page.wait("document.querySelectorAll('#lobby li').length === 3")
+    await page.command("Emulation.clearDeviceMetricsOverride")
+
+
 @pytest.mark.parametrize(("path", "toggle"), [("s", "video-toggle"), ("m", "show-video")])
 def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, toggle):
     base = f"http://127.0.0.1:{meeting.config.web_port}/{SLUG}"
@@ -1064,6 +1111,8 @@ def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, t
             assert len(watchers()) == 1
             snapshot = await asyncio.wrap_future(meeting.command("snapshot"))
             assert snapshot["attendees"] == [] and snapshot["people"] == 0
+            if path == "m":
+                await check_moderator_lobby(page, session, base)
 
             # In the background (or with the phone locked) nothing streams; it returns by itself.
             for state in ("hidden", "visible"):

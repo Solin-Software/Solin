@@ -32,6 +32,7 @@ from solin.core.media.protocol import MeetingOutputSettings
 from solin.core.tasks import Tasks
 
 from .devices import DeviceRegistry
+from .galene_client import PROGRAM_USERNAME
 from .galene_config import TurnServer
 from .galene_server import GaleneServer
 from .hub_client import CodeState, HubClient, new_secret
@@ -43,7 +44,6 @@ from .tokens import OBSERVE, PRESENT, new_group_key, sign_token
 
 log = logging.getLogger(__name__)
 
-PROGRAM_USERNAME = "Solin program"
 HALL_LISTENER_USERNAME = "Solin hall"
 _LONG_TOKEN_TTL = 24 * 3600
 _AUTO_START_TICK_MS = 30_000

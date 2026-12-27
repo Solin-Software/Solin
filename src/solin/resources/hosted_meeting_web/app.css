@@ -176,11 +176,17 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 /* raised hands: a card on top, during the meeting only */
 .moderator-page #hands-panel.empty { display: none; }
 .moderator-page #hands-panel:not(.empty) ~ .panel.plain { padding-top: 20px; }
+/* Keep the last controls and the video clear of the floating lobby. */
+.moderator-page:not(.before-meeting) #view-console:has(#lobby-panel:not(.empty)) {
+  --lobby-space: var(--lobby-height, 0px);
+  padding-bottom: var(--lobby-space);
+}
 .moderator-page:not(.before-meeting) #lobby-panel { position: fixed; left: 50%; bottom: 0; z-index: 20;
   width: min(960px, 100%); max-height: 55vh; overflow-y: auto; transform: translate(-50%, 0);
   background: #161b22; border: 1px solid var(--line-hi); border-bottom: 0; border-radius: 18px 18px 0 0;
   padding: 14px 16px max(16px, env(safe-area-inset-bottom)); box-shadow: 0 -12px 40px rgba(0,0,0,.5);
   transition: transform .3s cubic-bezier(.4,0,.2,1), visibility 0s; }
+.moderator-page.with-video:not(.before-meeting) #lobby-panel { max-height: 38dvh; }
 .moderator-page:not(.before-meeting) #lobby-panel.empty { transform: translate(-50%, 110%); visibility: hidden;
   transition: transform .3s cubic-bezier(.4,0,.2,1), visibility 0s .3s; }
 .moderator-page .columns { margin-top: 0; }
@@ -255,10 +261,12 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 .moderator-page .options-pop .toggle { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 2px 4px 12px; }
 .moderator-page .options-pop .toggle input { margin-top: 4px; flex: none; }
 /* stage and moderator pages: the meeting's video, a small picture in a corner */
-.meeting-video { position: fixed; bottom: 16px; z-index: 5; width: min(clamp(220px, 22vw, 360px), 62vh);
+.stage-page, .moderator-page { --video-width: min(clamp(220px, 22vw, 360px), 62vh); }
+.meeting-video { position: fixed; bottom: 16px; z-index: 5; width: var(--video-width);
   aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 18px rgba(0,0,0,.45); }
 .stage-page .meeting-video { right: 16px; }
-.moderator-page .meeting-video { left: 16px; }
+.moderator-page .meeting-video { left: 16px; transform: translateY(calc(-1 * var(--lobby-space, 0px)));
+  transition: transform .3s cubic-bezier(.4,0,.2,1); }
 .meeting-video video { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
 .meeting-video p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 8px 48px; text-align: center;
   color: var(--muted); font-size: .85rem; }
@@ -269,12 +277,13 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 .with-video .video-toggle { right: 22px; bottom: 22px; width: 38px; height: 38px; background: rgba(0,0,0,.6); color: #fff; opacity: .85; }
 .with-video .video-toggle svg { width: 20px; height: 20px; }
 /* room to scroll the last lines clear of the video; the moderator's centred ⋯ stays at the bottom */
-.stage-page.with-video #app { padding-bottom: calc(min(clamp(220px, 22vw, 360px), 62vh) * 9 / 16 + 32px); }
-.moderator-page.with-video .columns { padding-bottom: 90px; }
+.stage-page.with-video #app { padding-bottom: calc(var(--video-width) * 9 / 16 + 32px); }
+.moderator-page.with-video .columns { padding-bottom: calc(var(--video-width) * 9 / 16); }
 @media (max-width: 640px) {
+  .stage-page, .moderator-page { --video-height: min(56.25vw, 30vh); }
   .stage-page .meeting-video, .moderator-page .meeting-video { left: 0; right: 0; bottom: 0; width: auto; aspect-ratio: auto;
-    height: min(56.25vw, 30vh); border-radius: 0; box-shadow: 0 -4px 18px rgba(0,0,0,.45); }
-  .stage-page.with-video #app, .moderator-page.with-video #app { padding-bottom: calc(min(56.25vw, 30vh) + 16px); }
+    height: var(--video-height); border-radius: 0; box-shadow: 0 -4px 18px rgba(0,0,0,.45); }
+  .stage-page.with-video #app, .moderator-page.with-video #app { padding-bottom: calc(var(--video-height) + 16px); }
   .moderator-page.with-video .columns { padding-bottom: 0; }
   .with-video .video-toggle { right: 8px; bottom: 8px; }
 }

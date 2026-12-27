@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from functools import partial
 from unittest.mock import patch
 
 import aiohttp
@@ -10,6 +11,13 @@ from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestServer
 
 from solin.core.hosted_meeting import runtime
+from solin.core.hosted_meeting.devices import (
+    APPROVAL_LIFETIME_S,
+    ApprovedDevice,
+    KeyKind,
+    StaffRole,
+    secret_hash,
+)
 from solin.core.hosted_meeting.galene_client import GaleneUser
 from solin.core.hosted_meeting.runtime import MeetingRuntime, MeetingRuntimeConfig
 from solin.core.hub.processes import free_tcp_port
@@ -20,7 +28,7 @@ PEER = GaleneUser("private-source", "Guest", data={"device": DEVICE})
 
 
 @asynccontextmanager
-async def hall():
+async def hall(*, approved=()):
     async def media(request):
         ws = web.WebSocketResponse()
         await ws.prepare(request)
@@ -39,6 +47,7 @@ async def hall():
             galene_port=server.port,
             web_port=free_tcp_port(),
             page_texts=lambda *_: {},
+            devices=tuple(device.to_json() for device in approved),
         )
         meeting = MeetingRuntime(config)
         base = f"http://127.0.0.1:{config.web_port}/{config.slug}"
@@ -327,6 +336,44 @@ def test_a_replaced_connection_ends_the_speaking_turn_in_the_hall():
     asyncio.run(scenario())
 
 
+async def watch_staff_video(client, page, token):
+    address = str(page._response.url).replace("/api/staff", "/ws")
+    media = await client.ws_connect(address)
+    await media.send_json(dict(type="handshake", id="staff-source"))
+    await media.receive_json()
+    await media.send_json(dict(type="join", kind="join", token=token, group="b7rw5r"))
+    return media
+
+
+def test_expiry_closes_staff_and_video_sockets_in_an_idle_room():
+    async def scenario():
+        now = 1_000_000.0
+        # Keep the last fraction of the approval lifetime frozen until both sockets are ready.
+        device = ApprovedDevice(
+            "staff",
+            StaffRole.MODERATOR,
+            "Hall",
+            KeyKind.SECRET,
+            secret_hash(SECRET),
+            approved_at=now - APPROVAL_LIFETIME_S + 0.25,
+        )
+        with patch.object(runtime, "MeetingCore", partial(runtime.MeetingCore, clock=lambda: now)):
+            async with hall(approved=[device]) as (command, _, _, staff), aiohttp.ClientSession() as client:
+                page = await staff(SECRET)
+                await receive(page, "ready")
+                await page.send_json(dict(type="video"))
+                token = (await receive(page, "video"))["token"]
+                media = await watch_staff_video(client, page, token)
+                assert (await media.receive_json())["type"] == "join"
+                now = device.expires_at
+                await receive(page, "removed")
+                assert (await media.receive()).type in (WSMsgType.CLOSE, WSMsgType.CLOSED)
+                assert (await page.receive()).type in (WSMsgType.CLOSE, WSMsgType.CLOSED)
+                assert not (await command("snapshot"))["staff"]
+
+    asyncio.run(scenario())
+
+
 def test_staff_video_needs_approval_and_ends_with_it():
     async def scenario():
         async with hall() as (command, _, _, staff), aiohttp.ClientSession() as client:
@@ -345,16 +392,7 @@ def test_staff_video_needs_approval_and_ends_with_it():
             assert (await page.receive_json())["type"] == "ready"
             await page.send_json(dict(type="video"))
             token = (await receive(page, "video"))["token"]
-            address = str(page._response.url).replace("/api/staff", "/ws")
-
-            async def watch():
-                media = await client.ws_connect(address)
-                await media.send_json(dict(type="handshake", id="staff-source"))
-                await media.receive_json()
-                await media.send_json(dict(type="join", kind="join", token=token, group="b7rw5r"))
-                return media
-
-            media = await watch()
+            media = await watch_staff_video(client, page, token)
             assert (await media.receive_json())["type"] == "join"
             # Watching never allows publishing.
             await media.send_json(dict(type="offer", id="mine", label="camera", sdp="m=audio 9"))
@@ -369,7 +407,7 @@ def test_staff_video_needs_approval_and_ends_with_it():
             assert await command("remove_device", "staff")
             assert (await media.receive()).type in (WSMsgType.CLOSE, WSMsgType.CLOSED)
             # The token it still holds opens nothing.
-            again = await watch()
+            again = await watch_staff_video(client, page, token)
             assert (await again.receive()).type in (WSMsgType.CLOSE, WSMsgType.CLOSED)
 
     asyncio.run(scenario())

@@ -56,7 +56,7 @@ from solin.core.diagnostics import report
 from solin.core.languages import accepted_locale
 
 from .devices import DeviceRegistry, StaffRole, network_of
-from .galene_client import GaleneClient, GaleneUser
+from .galene_client import PROGRAM_USERNAME, GaleneClient, GaleneUser
 from .links import normalize_code
 from .meeting_core import (
     STAFF_VIDEO_PREFIX,
@@ -232,6 +232,7 @@ class MeetingRuntime:
         self._device_sockets: dict[str, set[web.WebSocketResponse]] = {}
         self._staff_sockets: dict[str, dict[StaffConnection, web.WebSocketResponse]] = {}
         self._snapshot_handle: asyncio.TimerHandle | None = None
+        self._device_expiry: asyncio.TimerHandle | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self.operator_connected = False
         # Solin is closing, not ending the meeting: browsers keep retrying instead of "ended".
@@ -318,8 +319,7 @@ class MeetingRuntime:
             password=self.config.password,
             devices=DeviceRegistry.from_json(list(self.config.devices)),
         )
-        if self.core.devices.prune(time.time()):
-            self._devices_changed(self.core.devices.to_json())
+        self._expire_devices()
         self.core.restore_admitted(self.config.admitted)
         app = web.Application(client_max_size=_MAX_BODY, middlewares=[self._security_headers])
         app.router.add_get("/healthz", self._health)
@@ -356,6 +356,9 @@ class MeetingRuntime:
             self._schedule_snapshot()
 
     async def _shutdown(self) -> None:
+        if self._device_expiry is not None:
+            self._device_expiry.cancel()
+            self._device_expiry = None
         if self.core is not None and not self.keep_attendees_waiting:
             self.core.end()
             if self._tasks:
@@ -497,7 +500,26 @@ class MeetingRuntime:
                 text = json.dumps({"type": "view", "role": role.value, **view})
             self._spawn(self._send_quiet(ws, text))
 
+    def _schedule_device_expiry(self) -> None:
+        if self._device_expiry is not None:
+            self._device_expiry.cancel()
+            self._device_expiry = None
+        if self.core is None or self._stop_requested.is_set():
+            return
+        delay = self.core.device_expiry_delay()
+        if delay is not None:
+            self._device_expiry = asyncio.get_running_loop().call_later(delay, self._expire_devices)
+
+    def _expire_devices(self) -> None:
+        self._device_expiry = None
+        if self.core is not None:
+            self.core.expire_devices()
+            # Startup or an early wakeup may leave the registry unchanged.
+            if self._device_expiry is None:
+                self._schedule_device_expiry()
+
     def _devices_changed(self, devices: list[dict[str, Any]]) -> None:
+        self._schedule_device_expiry()
         if self._on_devices is not None:
             try:
                 self._on_devices(devices)
@@ -638,12 +660,15 @@ class MeetingRuntime:
     def _page(self, name: str) -> Any:
         async def handler(request: web.Request) -> web.StreamResponse:
             code = request.match_info["code"]
-            if normalize_code(code) is None:
+            group = normalize_code(code)
+            if group is None:
                 raise web.HTTPNotFound()
             locale = accepted_locale(request.headers.get("Accept-Language", ""))
             texts = self.config.page_texts(name, locale)
             # Pages are served at /<code>, /<code>/s and /<code>/m: their links need the code.
-            values = dict(texts, BASE=f"/{code}", LANG=locale.replace("_", "-"))
+            values = dict(
+                texts, BASE=f"/{code}", GROUP=group, PROGRAM=PROGRAM_USERNAME, LANG=locale.replace("_", "-")
+            )
             values["TEXTS"] = json.dumps(dict(texts), ensure_ascii=False)
             page = (self.config.assets_dir / name).read_text(encoding="utf-8")
             body = re.sub(r"\{\{(\w+)\}\}", lambda match: escape(values[match[1]]), page)

@@ -10,14 +10,8 @@
 'use strict';
 
 const StaffSession = (() => {
-  const BASE = document.body.dataset.base;
   const DB = 'solin-meeting-devices';
 
-  function randomId(bytes) {
-    const a = new Uint8Array(bytes);
-    crypto.getRandomValues(a);
-    return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
-  }
   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 
   // ── key pair in IndexedDB (moderators) ──────────────────────────────────
@@ -42,9 +36,6 @@ const StaffSession = (() => {
     }
     return pair;
   }
-  async function forgetKey(role) {
-    await idb('readwrite', store => store.delete(role)).catch(() => {});
-  }
 
   // ── the session ─────────────────────────────────────────────────────────
   // ui: { login(reason), pending(), ready(), view(msg), video(token), message(type, msg), offline() }
@@ -53,8 +44,8 @@ const StaffSession = (() => {
     const useKey = role === 'moderator' && !!(window.crypto && crypto.subtle && window.indexedDB);
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(storeKey) || 'null') || {}; } catch (e) { saved = {}; }
-    if (!saved.device) saved.device = randomId(16);
-    if (!useKey && !saved.secret) saved.secret = randomId(24);
+    if (!saved.device) saved.device = Meeting.randomId(16);
+    if (!useKey && !saved.secret) saved.secret = Meeting.randomId(24);
     const save = () => { try { localStorage.setItem(storeKey, JSON.stringify(saved)); } catch (e) { /* ignore */ } };
     save();
 
@@ -69,8 +60,7 @@ const StaffSession = (() => {
     }
 
     function connect() {
-      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}${BASE}/api/staff`);
+      ws = new WebSocket(Meeting.socketUrl('api/staff'));
       ws.onopen = () => {
         retry = 0;
         ws.send(JSON.stringify({ type: 'hello', role, device: saved.device, secret: useKey ? '' : saved.secret }));
@@ -85,9 +75,9 @@ const StaffSession = (() => {
           case 'view': ui.view(m); break;
           case 'video': ui.video(m.token); break;
           case 'refused': case 'removed': case 'ended':
+            // Only the session ends here. Another tab may already have a new
+            // approval for the same browser key when this notice arrives.
             closedForGood = true;
-            // A rejected second tab must not erase the credential shared by this browser.
-            if (m.type === 'removed' && useKey) await forgetKey(role);
             ui.message(m.type, m);
             break;
           default: ui.message(m.type, m);

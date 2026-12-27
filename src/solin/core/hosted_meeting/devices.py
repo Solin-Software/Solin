@@ -22,6 +22,7 @@ import base64
 import hashlib
 import hmac
 import ipaddress
+import math
 import secrets
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
@@ -58,8 +59,12 @@ class ApprovedDevice:
     last_seen: float = 0.0
     last_network: str = ""
 
+    @property
+    def expires_at(self) -> float:
+        return self.approved_at + APPROVAL_LIFETIME_S
+
     def expired(self, now: float) -> bool:
-        return now - self.approved_at > APPROVAL_LIFETIME_S
+        return now >= self.expires_at
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
@@ -72,17 +77,20 @@ class ApprovedDevice:
         if not isinstance(data, dict):
             return None
         try:
+            approved_at = float(data["approved_at"])
+            if not math.isfinite(approved_at):
+                return None
             return cls(
                 device_id=str(data["device_id"]),
                 role=StaffRole(data["role"]),
                 name=str(data["name"]),
                 key_kind=KeyKind(data["key_kind"]),
                 key=str(data["key"]),
-                approved_at=float(data["approved_at"]),
+                approved_at=approved_at,
                 last_seen=float(data.get("last_seen") or 0),
                 last_network=str(data.get("last_network") or ""),
             )
-        except (KeyError, ValueError, TypeError):
+        except (KeyError, ValueError, TypeError, OverflowError):
             return None
 
 
@@ -168,11 +176,15 @@ class DeviceRegistry:
             return None
         return device
 
-    def approve(self, device: ApprovedDevice) -> None:
-        self._devices[device.device_id] = device
-        if len(self._devices) > MAX_DEVICES:
+    def approve(self, device: ApprovedDevice) -> str | None:
+        """Remember the new approval and return the ID displaced at capacity."""
+        evicted = None
+        if device.device_id not in self._devices and len(self._devices) >= MAX_DEVICES:
             oldest = min(self._devices.values(), key=lambda d: max(d.last_seen, d.approved_at))
-            self._devices.pop(oldest.device_id, None)
+            evicted = oldest.device_id
+            del self._devices[evicted]
+        self._devices[device.device_id] = device
+        return evicted
 
     def remove(self, device_id: str) -> bool:
         return self._devices.pop(device_id, None) is not None
@@ -180,11 +192,14 @@ class DeviceRegistry:
     def clear(self) -> None:
         self._devices.clear()
 
-    def prune(self, now: float) -> bool:
+    def next_expiry(self) -> float | None:
+        return min((d.expires_at for d in self._devices.values()), default=None)
+
+    def prune(self, now: float) -> list[str]:
         expired = [d.device_id for d in self._devices.values() if d.expired(now)]
         for device_id in expired:
             del self._devices[device_id]
-        return bool(expired)
+        return expired
 
     def check_secret(self, device_id: str, secret: str, now: float) -> ApprovedDevice | None:
         device = self.get(device_id, now)
