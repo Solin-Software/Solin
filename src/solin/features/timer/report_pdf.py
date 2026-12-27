@@ -1,9 +1,11 @@
 """Paginated, searchable A4 output. All paint and file resources belong to the worker."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QBuffer, QIODevice, QMarginsF, QRectF, QSaveFile, Qt
+from PySide6.QtCore import QBuffer, QIODevice, QMarginsF, QObject, QRectF, QSaveFile, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -14,6 +16,7 @@ from PySide6.QtGui import (
     QPdfWriter,
     QTextOption,
 )
+from shiboken6 import Shiboken
 
 from .models import PartState
 from .report_data import Block, Report, Row, duration
@@ -202,52 +205,53 @@ class _Pages:
                 self._row(row, height)
 
 
-def _render(output: QIODevice, report: Report, stop: Event) -> None:
-    writer = QPdfWriter(output)
-    writer.setResolution(144)
-    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-    writer.setPageMargins(QMarginsF(28, 28, 28, 28), QPageLayout.Unit.Point)
-    writer.setCreator("Solin")
-    writer.setTitle(report.labels.title)
-    if not QFontMetricsF(_font(17), writer).inFont("0"):
-        raise OSError("No usable font for the timer report")
-    painter = QPainter()
-    if not painter.begin(writer):
-        raise OSError("Could not start PDF rendering")
+@contextmanager
+def _worker_owned[T: QObject](resource: T) -> Iterator[T]:
+    # A traceback can outlive the pool thread. Release the native object here,
+    # while its owner is still running, even if Python retains the wrapper.
     try:
-        _Pages(writer, painter, report).draw(stop)
+        yield resource
     finally:
-        ended = painter.end()
-    if not ended:
-        raise OSError("Could not finish PDF rendering")
+        Shiboken.delete(resource)
+
+
+def _render(output: QIODevice, report: Report, stop: Event) -> None:
+    with _worker_owned(QPdfWriter(output)) as writer:
+        writer.setResolution(144)
+        writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+        writer.setPageMargins(QMarginsF(28, 28, 28, 28), QPageLayout.Unit.Point)
+        writer.setCreator("Solin")
+        writer.setTitle(report.labels.title)
+        if not QFontMetricsF(_font(17), writer).inFont("0"):
+            raise OSError("No usable font for the timer report")
+        painter = QPainter()
+        if not painter.begin(writer):
+            raise OSError("Could not start PDF rendering")
+        try:
+            _Pages(writer, painter, report).draw(stop)
+        finally:
+            ended = painter.end()
+        if not ended:
+            raise OSError("Could not finish PDF rendering")
 
 
 def pdf_bytes(report: Report, stop: Event) -> bytes | None:
-    output = QBuffer()
-    if not output.open(QIODevice.OpenModeFlag.WriteOnly):
-        raise OSError(output.errorString())
-    try:
+    with _worker_owned(QBuffer()) as output:
+        if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise OSError(output.errorString())
         _render(output, report, stop)
         return None if stop.is_set() else bytes(output.data().data())
-    finally:
-        output.close()
 
 
 def write_pdf(path: Path, report: Report, stop: Event) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
-    output = QSaveFile(str(path))
-    if not output.open(QIODevice.OpenModeFlag.WriteOnly):
-        raise OSError(output.errorString())
-    try:
+    # QSaveFile discards an uncommitted transaction on destruction.
+    with _worker_owned(QSaveFile(str(path))) as output:
+        if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise OSError(output.errorString())
         _render(output, report, stop)
         if stop.is_set():
             return False
         if not output.commit():
             raise OSError(output.errorString())
         return True
-    finally:
-        if output.isOpen():
-            # cancelWriting marks the transaction failed. Finish it now so a retained
-            # exception traceback cannot keep the temporary file open on Windows.
-            output.cancelWriting()
-            output.commit()
