@@ -7033,6 +7033,14 @@
         <translation>Sem vídeo no momento</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Conectando o microfone…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Finalizando…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Quantas pessoas estão assistindo neste aparelho, incluindo você?</translation>
     </message>

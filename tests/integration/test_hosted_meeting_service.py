@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, get_ident
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from PySide6.QtGui import QGuiApplication
 
@@ -275,6 +275,19 @@ class HostedMeetingTests(unittest.TestCase):
         room.end_part()
         self.assertFalse(room.ready_slots)
         self.command.assert_called_with("end_part")
+
+    def test_received_voices_reach_the_runtime(self) -> None:
+        room = self.live()
+        for state in ("started", "stopped"):
+            self.receiver.call_args.kwargs["on_line"](
+                json.dumps(dict(event="stream", id="voice", source="peer", user="Guest", state=state))
+            )
+        self.receiver.call_args.kwargs["on_line"](json.dumps(dict(event="stream", id="old", state="started")))
+        self.snapshot(room)
+        self.assertEqual(
+            self.runtime.return_value.set_voice_heard.call_args_list,
+            [call("peer", "voice", True), call("peer", "voice", False)],
+        )
 
     def test_disconnect_and_receiver_restart_invalidate_readiness(self) -> None:
         room = self.live()

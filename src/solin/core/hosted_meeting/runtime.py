@@ -161,6 +161,8 @@ class _Publication:
     label: str
     upstream: aiohttp.ClientWebSocketResponse
     browser: web.WebSocketResponse
+    heard: bool = False  # the hall's bridge is receiving its audio
+    announced_grant: str = ""  # the turn already told that the hall hears it
 
 
 class _Effects:
@@ -294,6 +296,21 @@ class MeetingRuntime:
         except RuntimeError as error:
             future.set_exception(error)
         return future
+
+    def set_voice_heard(self, source: str, stream: str, heard: bool) -> None:
+        """The hall's bridge started or stopped receiving this publication's audio."""
+
+        loop = self._loop
+        if self._stop_requested.is_set() or loop is None:
+            return
+
+        def apply() -> None:
+            if publication := self._publications.get((source, stream)):
+                publication.heard = heard
+                self._announce_voice(publication)
+
+        with contextlib.suppress(RuntimeError):  # the loop closed meanwhile
+            loop.call_soon_threadsafe(apply)
 
     # ── loop thread ───────────────────────────────────────────────────────
 
@@ -575,6 +592,7 @@ class MeetingRuntime:
                 and attendee.part_request == publication.request
                 and self.core.may_publish(source, publication.label, stream)
             ):
+                self._announce_voice(publication)
                 continue
             del self._publications[key]
             self._spawn(self._close_publication(publication.upstream, stream))
@@ -594,6 +612,13 @@ class MeetingRuntime:
                         ),
                     )
                 )
+
+    def _announce_voice(self, publication: _Publication) -> None:
+        """Tell a commenter, once per turn, that the hall hears them: speech before that is lost."""
+        grant = publication.comment_grant
+        if publication.heard and grant and grant != publication.announced_grant:
+            publication.announced_grant = grant
+            self._push_device(publication.device, {"type": "voice_heard", "grant": grant})
 
     def _sync_staff_video(self) -> None:
         """Stop the video of devices no longer approved, even without their staff socket."""
@@ -814,6 +839,11 @@ class MeetingRuntime:
             hello = {"type": "hello", "hall_echo_cancelled": self.config.hall_echo_cancelled}
             if attendee.comment_grant:
                 hello["commentGrant"] = attendee.comment_grant
+                # The announcement may have been lost with the previous events connection.
+                hello["voiceHeard"] = any(
+                    pub.heard and pub.device == device_id and pub.comment_grant == attendee.comment_grant
+                    for pub in self._publications.values()
+                )
             await ws.send_json(hello)
             self._sync_parts()
             if attendee.part_holder:

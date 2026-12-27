@@ -7047,6 +7047,14 @@
         <translation>Зараз відео немає</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Мікрофон підключається…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Завершення…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Скільки осіб дивиться на цьому пристрої разом з вами?</translation>
     </message>

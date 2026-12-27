@@ -7033,6 +7033,14 @@
         <translation>Walang video sa ngayon</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Kumokonekta ang mikropono mo…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Tinatapos…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Ilan ang nanonood sa device na ito, kasama ka?</translation>
     </message>

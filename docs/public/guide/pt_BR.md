@@ -356,7 +356,7 @@ Na página do **Palco**, use o ícone de tela no canto para mostrar o vídeo da 
 
 Na aba **Participantes**, use **Admitir** para cada pessoa esperada. **Admitir todos** libera a entrada de quem está na sala de espera. Use **Fixar à direita** para manter os controles à mão enquanto trabalha em outra página do Solin.
 
-Peça aos participantes que selecionem **Levantar a mão**. Em **Mãos levantadas**, use o botão de microfone (**Ativar som**) para dar a palavra. O navegador solicita acesso ao microfone se necessário. Para encerrar o comentário, use **Desativar som** ou deixe a pessoa selecionar **Terminei**. Use o botão de mão (**Abaixar mão**) para retirar um pedido sem abrir o microfone. Mantenha os microfones bloqueados para controlar quem pode falar. **Desbloquear microfones** permite que os participantes liguem o próprio microfone.
+Peça aos participantes que selecionem **Levantar a mão**. Em **Mãos levantadas**, use o botão de microfone (**Ativar som**) para dar a palavra. O navegador solicita acesso ao microfone se necessário. A página da pessoa mostra **Você pode falar agora** quando o salão já recebe a voz dela, normalmente cerca de um segundo depois. Para encerrar o comentário, use **Desativar som** ou deixe a pessoa selecionar **Terminei**, que mantém o microfone aberto por mais um instante para não cortar a última palavra. Use o botão de mão (**Abaixar mão**) para retirar um pedido sem abrir o microfone. Mantenha os microfones bloqueados para controlar quem pode falar. **Desbloquear microfones** permite que os participantes liguem o próprio microfone.
 
 <!-- figures -->
 

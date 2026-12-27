@@ -66,6 +66,11 @@ let finished = false;       // ended / removed: never reconnect
 let attempt = 0, retryTimer = null, wantGalene = false;
 let present = false, partHolder = false, handRaised = false;
 let speakingGrant = '', pendingDone = '';
+// A turn's microphone: 'connecting' until the hall hears it, then 'open'; 'finishing' after Done.
+let micState = 'connecting', voiceTimer = null;
+const HEARD_MARGIN_MS = 500;         // the hall hears us: let its sound settle
+const HEARD_FALLBACK_MS = 2000;      // connected, but the hall never confirmed
+const FINISH_MS = 1500;              // the last word may still be spoken when Done is tapped
 let nextSlot = 0, onStage = false, partRequest = '', partSources = [];
 let cameraWanted = false, stageMicWanted = false, cameraAckTimer = null;
 let cameraFailure = '', micFailure = '', micAttempt = null, camAttempt = null;
@@ -118,6 +123,7 @@ function onHallEvent(m) {
       if (pendingDone && pendingDone === m.commentGrant) sendEvent({ type: 'done', grant: pendingDone });
       else pendingDone = '';
       if (!nextSlot && speakingGrant && speakingGrant !== m.commentGrant) setLive('');
+      if (m.voiceHeard) voiceHeard(m.commentGrant);
       updateSpeakerSound();
       updatePartControls();
       if (!wantGalene && events) checkAdmission(events);
@@ -129,6 +135,7 @@ function onHallEvent(m) {
     case 'called_on':
       if (m.grant && m.grant !== pendingDone) { setLive(m.grant); setHand(false); }
       break;
+    case 'voice_heard': voiceHeard(m.grant); break;
     case 'done':
       if (m.grant === pendingDone) pendingDone = '';
       if (m.grant === speakingGrant) setLive('');
@@ -472,6 +479,8 @@ function setLive(grant) {
   if (grant && speakingGrant && grant !== speakingGrant && !nextSlot) stopMic();
   speakingGrant = grant;
   const value = !!grant;
+  // A part-holder's microphone is their own switch: there is nothing to wait for.
+  setVoice(nextSlot ? 'open' : 'connecting');
   $('live-banner').hidden = !value;
   updateSpeakerSound();
   $('hand').hidden = value;
@@ -479,7 +488,32 @@ function setLive(grant) {
   if (value) exitFullscreen();           // the "you can speak now" banner is below the video
   if (value && present && !nextSlot) startMic();
   else if (!value && !onStage) stopMic();
+  expectVoice();
   updatePartControls();
+}
+
+// "You can speak now" must wait for the hall: opening the microphone and connecting it take
+// a moment, and whatever is said before that is lost.
+function setVoice(state) {
+  clearTimeout(voiceTimer);
+  voiceTimer = null;
+  micState = state;
+  $('live-banner').classList.toggle('live', state === 'open');
+  $('live-text').textContent =
+    state === 'open' ? T.youAreLive : state === 'finishing' ? T.finishing : T.connectingMic;
+  $('done').disabled = state === 'finishing';
+}
+function openVoiceIn(ms) {
+  clearTimeout(voiceTimer);
+  voiceTimer = setTimeout(() => setVoice('open'), ms);
+}
+function voiceHeard(grant) {
+  if (grant && grant === speakingGrant && micState === 'connecting') openVoiceIn(HEARD_MARGIN_MS);
+}
+function expectVoice() {
+  if (speakingGrant && micState === 'connecting' && !voiceTimer && upMic?.pc.connectionState === 'connected') {
+    openVoiceIn(HEARD_FALLBACK_MS);
+  }
 }
 
 // Consent belongs to this page and this assignment only. Never restore it from
@@ -534,7 +568,16 @@ function finishTurn() {
   sendEvent({ type: 'done', grant: speakingGrant });
   setLive('');
 }
-$('done').addEventListener('click', finishTurn);
+$('done').addEventListener('click', () => {
+  // Before the hall hears them there is no last word to keep.
+  if (nextSlot || micState !== 'open' || !upMic) return finishTurn();
+  setVoice('finishing');
+  voiceTimer = setTimeout(finishTurn, FINISH_MS);
+});
+// Timers may stall in the background: never leave a finished microphone open there.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && micState === 'finishing') finishTurn();
+});
 
 function setPresent(value) {
   if (present && !value && speakingGrant && !nextSlot) finishTurn();
@@ -587,6 +630,7 @@ async function startMic() {
       if (!nextSlot && speakingGrant) finishTurn();
       else stopMic();
     };
+    pub.pc.addEventListener('connectionstatechange', () => { if (upMic === pub) expectVoice(); });
     for (const track of stream.getAudioTracks()) {
       track.onended = () => {
         if (upMic !== pub) return;

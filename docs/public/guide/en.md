@@ -356,7 +356,7 @@ On the **Stage** page, use the screen icon in the corner to show the meeting vid
 
 In the **Participants** tab, use **Admit** for each expected arrival. **Admit all** admits everyone in the waiting room. Use **Pin to the right** to keep the participant controls available while working on another Solin page.
 
-Ask attendees to select **Raise hand**. In **Raised hands**, use the microphone button (**Unmute**) to invite someone to speak. The browser requests microphone access if needed. End the turn with **Mute**, or let the attendee select **Done**. Use the hand button (**Lower hand**) to clear a request without opening the microphone. Leave microphones locked for managed turns. **Unlock microphones** lets attendees turn on their own microphones.
+Ask attendees to select **Raise hand**. In **Raised hands**, use the microphone button (**Unmute**) to invite someone to speak. The browser requests microphone access if needed. Their page shows **You can speak now** once the hall can hear them, usually about a second later. End the turn with **Mute**, or let the attendee select **Done**, which keeps their microphone open for another moment so the last word is not cut. Use the hand button (**Lower hand**) to clear a request without opening the microphone. Leave microphones locked for managed turns. **Unlock microphones** lets attendees turn on their own microphones.
 
 <!-- figures -->
 

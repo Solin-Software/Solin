@@ -1076,10 +1076,14 @@ class HostedMeetingService(QObject):
                 self._streams.clear()
                 self._sync_video()
             return
+        source, stream = event.get("source"), event.get("id")
+        if event.get("event") == "stream":
+            if self._runtime is not None and isinstance(source, str) and isinstance(stream, str):
+                self._runtime.set_voice_heard(source, stream, event.get("state") == "started")
+            return
         if event.get("event") != "video":
             return
         slot = event.get("slot")
-        source, stream = event.get("source"), event.get("id")
         if not valid_slot(slot) or not isinstance(slot, int):
             return
         if not isinstance(source, str) or not source or not isinstance(stream, str) or not stream:
