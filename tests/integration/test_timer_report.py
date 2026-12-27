@@ -9,7 +9,7 @@ from threading import Event, get_ident
 from unittest.mock import patch
 
 from PySide6.QtCore import QObject, QSize, Qt, QUrl
-from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtGui import QFontDatabase, QGuiApplication, QPdfWriter
 from PySide6.QtPdf import QPdfDocument
 
 from solin.features.meetings.weeks import MeetingWeeks
@@ -128,18 +128,23 @@ class TimerReportTests(unittest.TestCase):
         self.target.write_bytes(b"previous")
         created, destroyed = [], []
 
-        def fail(output, report, stop):
-            created.append(get_ident())
-            output.destroyed.connect(
-                lambda: destroyed.append(get_ident()), Qt.ConnectionType.DirectConnection
-            )
-            raise OSError("disk error")
+        def writer(output):
+            result = QPdfWriter(output)
+            for resource in (output, result):
+                created.append(get_ident())
+                resource.destroyed.connect(
+                    lambda: destroyed.append(get_ident()), Qt.ConnectionType.DirectConnection
+                )
+            return result
 
-        # The mock keeps the device reachable even after the worker reports failure.
-        with patch.object(report_pdf, "_render", side_effect=fail):
+        # The retained traceback keeps both wrappers reachable after the worker reports failure.
+        with (
+            patch.object(report_pdf, "QPdfWriter", side_effect=writer),
+            patch.object(report_pdf._Pages, "draw", side_effect=OSError("disk error")),
+        ):
             self.exporter.export(self.url)
             self.wait()
-            assert created and destroyed == created
+            assert len(created) == 2 and destroyed == created
         assert self.results == [False, False]
         assert self.target.read_bytes() == b"previous"
         assert not list(self.folder.glob(f"{self.target.name}.*"))
