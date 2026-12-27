@@ -16,6 +16,7 @@ if sys.platform != "win32":
     raise ImportError("The thumbnail toolbar requires Windows")
 
 _COMMANDS = {1: "previous", 2: "toggle", 3: "next"}
+_RETRY_DELAYS_MS = (100, 500, 2000)
 _WM_COMMAND, _THBN_CLICKED = 0x0111, 0x1800
 _WM_SETTINGCHANGE, _WM_THEMECHANGED = 0x001A, 0x031A
 _THB_ICON, _THB_TOOLTIP, _THB_FLAGS = 2, 4, 8
@@ -121,6 +122,7 @@ class Taskbar(MediaControls):
         super().__init__(window)
         self._ready = False
         self._published: MediaState | None = None
+        self._retry = 0
         self._refresh = QTimer(self, singleShot=True)
         self._refresh.timeout.connect(self._flush)
         self.changed.connect(self._schedule)
@@ -178,7 +180,9 @@ class Taskbar(MediaControls):
     @Slot()
     def _schedule(self) -> None:
         if self._ready:
-            self._refresh.start()
+            # A fresh state or Explorer notification supersedes any pending retry.
+            self._retry = 0
+            self._refresh.start(0)
 
     @Slot()
     def _flush(self) -> None:
@@ -186,6 +190,14 @@ class Taskbar(MediaControls):
         try:
             _publish(self._hwnd, state, initial=self._published is None)
         except OSError:
-            logging.getLogger(__name__).warning("Could not publish taskbar controls", exc_info=True)
+            # Native calls can dispatch a new refresh or destroy the surface.
+            if not self._ready or self._refresh.isActive():
+                return
+            if self._retry < len(_RETRY_DELAYS_MS):
+                self._refresh.start(_RETRY_DELAYS_MS[self._retry])
+                self._retry += 1
+            else:
+                logging.getLogger(__name__).warning("Could not publish taskbar controls", exc_info=True)
             return
+        self._retry = 0
         self._published = state

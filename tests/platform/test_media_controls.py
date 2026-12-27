@@ -94,6 +94,14 @@ class MediaControlTests(WindowTestCase):
         self.assertEqual(session.player.index, 0)
 
 
+class _PublicationObserver(QObject):
+    attempted = Signal()
+
+    def unavailable(self, *args, **kwargs):
+        self.attempted.emit()
+        raise OSError("Explorer unavailable")
+
+
 class WindowsTaskbarTests(WindowTestCase):
     def setUp(self):
         if sys.platform != "win32" or self.app.platformName() != "windows":
@@ -171,13 +179,10 @@ class WindowsTaskbarTests(WindowTestCase):
     def test_tooltips_follow_the_interface_language_while_idle(self):
         from solin.platform.windows import taskbar
 
-        class Observer(QObject):
-            published = Signal()
-
         self.create_window()
-        observer = Observer(self.window)
+        observer = _PublicationObserver(self.window)
         with patch.object(taskbar, "_add") as add, patch.object(taskbar, "_update") as update:
-            update.side_effect = lambda *_: observer.published.emit()
+            update.side_effect = lambda *_: observer.attempted.emit()
             self.send(self.window.winId(), self.created, 0, 0)
             self.app.processEvents()
             original = add.call_args.args[-1][1].tip
@@ -185,22 +190,72 @@ class WindowsTaskbarTests(WindowTestCase):
             self.engine.setUiLanguage(language)
             self.assertTrue(
                 wait_until(
-                    observer.published, lambda: update.called and update.call_args.args[-1][1].tip != original
+                    observer.attempted, lambda: update.called and update.call_args.args[-1][1].tip != original
                 )
             )
 
-    def test_failed_publication_rejects_clicks_and_recovers_when_explorer_returns(self):
+    def test_transient_failures_recover_without_another_explorer_or_playback_event(self):
         from solin.platform.windows import taskbar
 
-        self.create_window()
-        toolbar = require_type(self.window.findChild(MediaControls), MediaControls)
+        window = owned(self, QWindow())
+        toolbar = require_type(media_controls.install(window), MediaControls)
+        observer = _PublicationObserver(window)
+        published = []
+        failed = set()
+
+        def publish(hwnd, state, *, initial):
+            if state not in failed:
+                failed.add(state)
+                raise OSError("Explorer temporarily unavailable")
+            published.append((hwnd, state, initial))
+            observer.attempted.emit()
+
+        hwnd = window.winId()
+        playing = MediaState(frozenset({"toggle"}), playing=True)
+        with patch.object(taskbar, "_RETRY_DELAYS_MS", (100,)), patch.object(taskbar, "_publish", publish):
+            self.send(hwnd, self.created, 0, 0)
+            self.assertTrue(wait_until(observer.attempted, lambda: bool(published)))
+            toolbar.publish(playing)
+            self.assertTrue(wait_until(observer.attempted, lambda: len(published) == 2))
+        self.assertEqual(published, [(hwnd, MediaState(), True), (hwnd, playing, False)])
+
+    def test_destroying_the_surface_cancels_a_pending_retry(self):
+        from solin.platform.windows import taskbar
+
+        window = owned(self, QWindow())
+        media_controls.install(window)
+        observer = _PublicationObserver(window)
+
+        with (
+            patch.object(taskbar, "_RETRY_DELAYS_MS", (0,)),
+            patch.object(taskbar, "_publish", side_effect=observer.unavailable) as publish,
+        ):
+            self.send(window.winId(), self.created, 0, 0)
+            self.assertTrue(wait_until(observer.attempted, lambda: publish.called))
+            window.destroy()
+            self.app.processEvents()
+            publish.assert_called_once()
+
+    def test_persistent_failure_stops_retrying_and_rejects_clicks_until_explorer_returns(self):
+        from solin.platform.windows import taskbar
+
+        window = owned(self, QWindow())
+        toolbar = require_type(media_controls.install(window), MediaControls)
         toolbar.publish(MediaState(frozenset({"toggle"})))
         requested = QSignalSpy(toolbar.requested)
         send, created = self.send, self.created
-        hwnd = self.window.winId()
-        with patch.object(taskbar, "_add", side_effect=OSError) as failed, self.assertLogs(taskbar.__name__):
+        hwnd = window.winId()
+        observer = _PublicationObserver(window)
+
+        with (
+            patch.object(taskbar, "_RETRY_DELAYS_MS", (0, 0)),
+            patch.object(taskbar, "_add", side_effect=observer.unavailable) as failed,
+            self.assertLogs(taskbar.__name__),
+        ):
             send(hwnd, created, 0, 0)
+            self.assertTrue(wait_until(observer.attempted, lambda: failed.call_count >= 3))
             self.app.processEvents()
+            self.assertEqual(failed.call_count, 3)
         send(hwnd, 0x111, 0x18000000 | failed.call_args.args[-1][1].id, 0)
         self.assertEqual(requested.count(), 0)
         with patch.object(taskbar, "_add") as add:
