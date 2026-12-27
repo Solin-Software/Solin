@@ -6895,6 +6895,10 @@
         <translation>Введіть ім’я та пароль.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Звук вимкнено</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Приєднатися</translation>
     </message>

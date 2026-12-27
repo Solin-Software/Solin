@@ -6895,6 +6895,10 @@
         <translation>Wpisz imię i nazwisko oraz hasło.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Wyciszono</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Dołącz</translation>
     </message>

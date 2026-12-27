@@ -6881,6 +6881,10 @@
         <translation>Skriv ditt namn och lösenordet.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Ljudet är av</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Anslut</translation>
     </message>

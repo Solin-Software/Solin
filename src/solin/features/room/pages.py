@@ -29,6 +29,9 @@ _STAFF = _COMMON | {
     "hideVideo": QT_TRANSLATE_NOOP("RoomWeb", "Hide meeting video"),
     "connecting": QT_TRANSLATE_NOOP("RoomWeb", "Connecting…"),
     "noVideo": QT_TRANSLATE_NOOP("RoomWeb", "No video at the moment"),
+    "muted": QT_TRANSLATE_NOOP("RoomWeb", "Muted"),
+    "mute": QT_TRANSLATE_NOOP("RoomWeb", "Mute"),
+    "unmute": QT_TRANSLATE_NOOP("RoomWeb", "Unmute"),
 }
 _PAGES = {
     "index.html": _COMMON

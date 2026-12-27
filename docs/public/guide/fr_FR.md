@@ -350,7 +350,7 @@ Ouvrez **Invitations** ou cliquez sur **Inviter** à côté de la réunion plani
 
 Pour rejoindre la réunion, le participant ouvre le lien dans son navigateur, saisit son nom et le nombre de personnes qui suivent la réunion sur cet appareil, en se comptant lui-même, puis clique sur **Rejoindre**. Saisissez le mot de passe si la page le demande. Sélectionnez **Déjà compté** si ces personnes ont déjà été comptées sur un autre appareil. Gardez la page de la salle d’attente ouverte jusqu’à ce que vous soyez admis. Si le navigateur démarre la réunion sans son, sélectionnez **Appuyez pour activer le son**.
 
-Sur la page **Estrade**, utilisez l’icône d’écran dans le coin pour afficher la vidéo de la réunion. Sur la page **Modérateur**, activez **Afficher la vidéo de la réunion** dans **Plus d’options**. La vidéo est petite et sans son, et chaque appareil mémorise ce choix. Chaque appareil qui l’affiche utilise à peu près autant de débit montant de la salle qu’un participant de plus.
+Sur la page **Estrade**, utilisez l’icône d’écran dans le coin pour afficher la vidéo de la réunion. Sur la page **Modérateur**, activez **Afficher la vidéo de la réunion** dans **Plus d’options**. La vidéo est petite, et chaque appareil mémorise ce choix. Elle démarre toujours en muet, pour qu’un appareil dans la salle n’émette aucun son de lui-même. Pour écouter, sélectionnez **Muet** sur la vidéo. Chaque appareil qui l’affiche utilise à peu près autant de débit montant de la salle qu’un participant de plus.
 
 ### Admettre les participants et gérer les commentaires <!-- #room-participants -->
 

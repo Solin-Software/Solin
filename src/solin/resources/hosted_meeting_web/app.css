@@ -276,6 +276,12 @@ form button.selected { background: var(--accent); color: #fff; border-color: tra
 .video-toggle svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .with-video .video-toggle { right: 22px; bottom: 22px; width: 38px; height: 38px; background: rgba(0,0,0,.6); color: #fff; opacity: .85; }
 .with-video .video-toggle svg { width: 20px; height: 20px; }
+/* whether the picture is muted, and the way to change it */
+.video-sound { position: absolute; left: 6px; bottom: 6px; min-height: 0; height: 34px; padding: 0 11px 0 8px; display: flex;
+  align-items: center; gap: 5px; border: 0; border-radius: 17px; background: rgba(0,0,0,.72); color: #fff; font-size: .8rem; }
+.video-sound[hidden], .video-sound.on span, .video-sound.on .cross, .video-sound:not(.on) .waves { display: none; }
+.video-sound.on { padding: 0 8px; background: var(--accent); }
+.video-sound svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* room to scroll the last lines clear of the video; the moderator's centred ⋯ stays at the bottom */
 .stage-page.with-video #app { padding-bottom: calc(var(--video-width) * 9 / 16 + 32px); }
 .moderator-page.with-video .columns { padding-bottom: calc(var(--video-width) * 9 / 16); }

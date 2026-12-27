@@ -6881,6 +6881,10 @@
         <translation>Scrivi il tuo nome e la password.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Audio disattivato</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Partecipa</translation>
     </message>

@@ -1001,7 +1001,9 @@ def test_commenters_keep_the_meeting_sound_when_the_hall_cancels_the_echo(meetin
     assert report["on_stage_True"] == [False, True, ""], report
 
 
-async def publish_program(session: aiohttp.ClientSession, page: Page, meeting) -> None:
+async def publish_program(
+    session: aiohttp.ClientSession, page: Page, meeting, username: str = "Solin program"
+) -> None:
     """Publish moving video and sound as the hall's program, over WHIP like the bridge."""
     offer = await page.evaluate(
         """(async () => {
@@ -1013,6 +1015,7 @@ async def publish_program(session: aiohttp.ClientSession, page: Page, meeting) -
           const audio = new AudioContext(), tone = audio.createOscillator(), out = audio.createMediaStreamDestination();
           tone.connect(out); tone.start();
           const pc = window.programPc = new RTCPeerConnection();
+          (window.published ||= []).push(pc);  // kept alive when another follows
           for (const track of [...canvas.captureStream(25).getTracks(), ...out.stream.getTracks()])
             pc.addTransceiver(track, { direction: 'sendonly' });
           await pc.setLocalDescription();
@@ -1022,7 +1025,7 @@ async def publish_program(session: aiohttp.ClientSession, page: Page, meeting) -
     )
     token = sign_token(
         meeting.group_key,
-        username="Solin program",
+        username=username,
         audience=f"https://solin.invalid/group/{SLUG}/",
         permissions=PRESENT,
     )
@@ -1071,6 +1074,11 @@ def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, t
     box_hidden = "document.getElementById('meeting-video').hidden"
     ready = "document.readyState === 'complete' && typeof video !== 'undefined'"
 
+    media = "[...document.querySelectorAll('video, audio')]"
+    badge = "document.getElementById('meeting-video-sound')"
+    silent = f"{media}.every(m => m.muted) && !{badge}.hidden && !{badge}.classList.contains('on')"
+    audible = f"{media}.every(m => !m.muted && !m.paused) && {badge}.classList.contains('on')"
+
     def watchers() -> list[str]:
         client = meeting._client
         return [u.id for u in client.users.values() if u.username == "Helper"] if client else []
@@ -1102,19 +1110,25 @@ def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, t
 
             await page.evaluate(click)
             await page.wait(playing)
-            assert (
-                await page.evaluate(
-                    "document.getElementById('meeting-video-picture').srcObject.getAudioTracks().length"
-                )
-                == 0
+            await page.wait(
+                "document.getElementById('meeting-video-picture').srcObject.getAudioTracks().length === 1"
             )
+            assert await page.evaluate(silent)
             assert len(watchers()) == 1
             snapshot = await asyncio.wrap_future(meeting.command("snapshot"))
             assert snapshot["attendees"] == [] and snapshot["people"] == 0
             if path == "m":
                 await check_moderator_lobby(page, session, base)
 
-            # In the background (or with the phone locked) nothing streams; it returns by itself.
+            # The badge turns the sound on, remote speakers included: they are not in the program.
+            await publish_program(session, program, meeting, username="Remote speaker")
+            await page.wait("document.querySelectorAll('audio').length === 1")
+            assert await page.evaluate(silent)
+            await page.evaluate(f"{badge}.click()")
+            await page.wait(audible)
+
+            # In the background (or with the phone locked) nothing streams; it returns by
+            # itself, muted again, as does every picture after it.
             for state in ("hidden", "visible"):
                 await page.evaluate(
                     f"Object.defineProperty(document, 'visibilityState', {{value: '{state}', configurable: true}});"
@@ -1123,10 +1137,16 @@ def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, t
                 if state == "hidden":
                     assert await asyncio.to_thread(wait_for, lambda: not watchers())
             await page.wait(playing)
+            await page.wait("document.querySelectorAll('audio').length === 1")
+            assert await page.evaluate(silent)
+            await page.evaluate(f"{badge}.click()")
+            await page.wait(audible)
 
             # The choice is remembered on this device.
-            await page.evaluate("location.reload()")
-            await page.wait(f"{ready} && {playing}")
+            await page.evaluate("window.beforeReload = true; location.reload()")
+            await page.wait(f"!window.beforeReload && {ready} && {playing}")
+            await page.wait("document.querySelectorAll('audio').length === 1")
+            assert await page.evaluate(silent)
             assert await asyncio.to_thread(wait_for, lambda: len(watchers()) == 1)
 
             await page.evaluate(click)

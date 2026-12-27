@@ -18,5 +18,19 @@ const Meeting = (() => {
     try { connection.connect(socketUrl('ws')); } catch { connection.onclose(); }
   }
 
-  return { base, group, randomId, socketUrl, connect, isProgram: stream => stream.username === program };
+  // Part-holders' cameras go up under their own label: the hall puts them in the
+  // program, so nobody downloads them separately (Galene matches a stream's label
+  // first, then '').
+  // Each part-holder's camera carries its slot ("participant-1"), so the hall's bridge
+  // puts it in the scene box made for that slot.
+  const PARTICIPANT_LABEL = 'participant';
+  const participantLabel = slot => `${PARTICIPANT_LABEL}-${slot}`;
+  function request(connection, kinds) {
+    const wanted = { '': kinds, [PARTICIPANT_LABEL]: [] };
+    for (const slot of [1, 2, 3, 4]) wanted[participantLabel(slot)] = [];
+    connection.request(wanted);
+  }
+
+  return { base, group, randomId, socketUrl, connect, request, participantLabel,
+           isProgram: stream => stream.username === program };
 })();
