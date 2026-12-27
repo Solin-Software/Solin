@@ -64,6 +64,64 @@ class PlaybackImagesTests(TestCase):
     def thumbnail(self, row: int) -> QUrl:
         return self.rows.data(self.rows.index(row), self.role)["thumbnail"]
 
+    def select_during_thumbnail(self, *, fail_thumbnail: bool = False) -> tuple[Event, Event]:
+        thumbnail_started, release_thumbnail = Event(), Event()
+        frame_started, release_frame = Event(), Event()
+        self.addCleanup(release_thumbnail.set)
+        self.addCleanup(release_frame.set)
+
+        class ControlledPages(Pages):
+            def render(self, index: int) -> QImage:
+                if index != 1:
+                    return frame(index)
+                # Selection waits for the list request to enter render() first.
+                if not thumbnail_started.is_set():
+                    thumbnail_started.set()
+                    release_thumbnail.wait()
+                    if fail_thumbnail:
+                        raise ValueError
+                else:
+                    frame_started.set()
+                    release_frame.wait()
+                return frame(index)
+
+        self.player.request_images(ControlledPages(3), 0)
+        wait_for_signal(self.engine.frameSubmitted)
+        self.assertTrue(self.thumbnail(1).isEmpty())
+        self.assertTrue(thumbnail_started.wait(5))
+        self.player.skip(1)
+        self.assertTrue(frame_started.wait(5))
+        return release_thumbnail, release_frame
+
+    def test_thumbnail_completed_while_current_survives_skip_before_full_frame(self):
+        thumbnail, full = self.select_during_thumbnail()
+        changed = QSignalSpy(self.rows.dataChanged)
+        thumbnail.set()
+        wait_for_signal(self.rows.tasks.idle)
+        self.player.skip(1)
+        full.set()
+        wait_for_signal(self.engine.frameSubmitted)
+        self.assertEqual(self.frames.at(1)[1], frame(2))
+        self.assertIn(1, [changed.at(i)[0].row() for i in range(changed.count())])
+        url = self.thumbnail(1)
+        self.assertFalse(url.isEmpty())
+        self.assertEqual(self.assets.request(url).result(timeout=5).pixel(0, 0), frame(1).pixel(0, 0))
+
+    def test_late_thumbnail_cannot_replace_artwork_from_the_full_frame_after_skip(self):
+        for fail in (False, True):
+            with self.subTest(fail_thumbnail=fail):
+                thumbnail, full = self.select_during_thumbnail(fail_thumbnail=fail)
+                full.set()
+                wait_for_signal(self.engine.frameSubmitted)
+                original = self.thumbnail(1)
+                self.assertFalse(original.isEmpty())
+                self.player.skip(1)
+                wait_for_signal(self.engine.frameSubmitted)
+                thumbnail.set()
+                wait_for_signal(self.rows.tasks.idle)
+                self.assertEqual(self.thumbnail(1), original)
+                self.assertFalse(self.assets.request(original).result(timeout=5).isNull())
+
     def test_full_order_and_navigation_render_only_the_selected_pages(self):
         pages = Pages(1000)
         self.player.request_images(pages, 997)

@@ -103,7 +103,8 @@ class QueueRows(QAbstractListModel):
 
         def finished(image: QImage | None) -> None:
             self._loading = -1
-            if row != self._current:
+            # A skip can cancel the full render. Use this result unless the frame already supplied one.
+            if row not in self._cache:
                 self.publish(row, image if image is not None else QImage())
 
         self.tasks.start(lambda stop: page.thumbnail(stop.is_set), finished)
