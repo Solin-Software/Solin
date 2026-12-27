@@ -14,6 +14,7 @@ from solin.core.tasks import Tasks
 from ..library.matching import search_key
 from ..media_tree.controller import MediaTree
 from ..media_tree.domain import Node, Policy
+from ..media_tree.transfers import REMOTE, CacheInspection, Transfer
 from .repository import CatalogCommand, CatalogResult, Entry
 
 
@@ -42,8 +43,8 @@ class PlaylistCatalog(QObject):
         self.tasks = Tasks(self, concurrency=1)
         self._media = catalog
         self._checks: dict[str, Event] = {}
-        self._sources: dict[str, frozenset[str]] = {}
-        self._states: dict[str, tuple[str, float, str]] = {}
+        self._sources: dict[str, frozenset[tuple[str, str]]] = {}
+        self._states: dict[str, Transfer] = {}
         downloads.changed.connect(self._transfer)
         self.items: dict[str, Entry] = {}
         self._trees: dict[str, MediaTree] = {}
@@ -133,50 +134,58 @@ class PlaylistCatalog(QObject):
         tree.load()
         return tree
 
-    def _download(self, key: str, url: str) -> None:
-        tree = self._trees[key].tree
-        if ids := tree.remote_keys.get(url):
-            self._downloads.request(url, title=tree.by_id[ids[0]].title)
+    def _download(self, key: str, occurrence: str) -> None:
+        node = self._trees[key].tree.by_id[occurrence]
+        self._downloads.request(node.path, title=node.title, checksum=node.details.checksum)
 
     def _inspect(self, key: str) -> None:
         store = self._trees.get(key)
         if not store or not store.ready or self.frozen:
             return
-        urls = frozenset(store.tree.remote_keys)
-        if self._sources.get(key) == urls:
+        tree = store.tree
+        sources = frozenset(
+            (url, tree.by_id[occurrence].details.checksum.lower())
+            for url, keys in tree.remote_keys.items()
+            for occurrence in keys
+        )
+        if self._sources.get(key) == sources:
             return
-        self._sources[key] = urls
+        self._sources[key] = sources
         if old := self._checks.pop(key, None):
             old.set()
-        for url in urls:
+        for url in tree.remote_keys:
             if state := self._states.get(url):
-                store.transfer(url, *state)
-        pending = urls - self._states.keys()
-        if not pending:
+                store.transfer(url, state)
+        inspection = CacheInspection(self._states, sources)
+        if not inspection.pending:
             return
 
-        def available(paths: dict[str, str] | None) -> None:
+        def available(results: dict[str, Transfer] | None) -> None:
             self._checks.pop(key, None)
-            for url, path in (paths or {}).items():
-                if url not in self._states:
-                    self._transfer(url, "ready", 1.0, path)
+            for url, hit in inspection.current(self._states, results or {}):
+                self._publish(url, hit)
 
         catalog = self._media
-        self._checks[key] = self.tasks.start(lambda _: catalog.cached_paths(pending), available)
+        self._checks[key] = self.tasks.start(lambda _: inspection.lookup(catalog), available)
 
-    def _transfer(self, url: str, state: str, progress: float, path: str) -> None:
-        if state == "remote":
+    @Slot(str, str, float, str, str)
+    def _transfer(self, url: str, state: str, progress: float, path: str, checksum: str) -> None:
+        status = self._states.get(url, REMOTE).advance(state, progress, path, checksum)
+        self._publish(url, status)
+
+    def _publish(self, url: str, status: Transfer) -> None:
+        if status.state == "remote":
             self._states.pop(url, None)
         else:
-            self._states[url] = (state, progress, path)
+            self._states[url] = status
         for store in self._trees.values():
             if url in store.tree.remote_keys:
-                store.transfer(url, state, progress, path)
+                store.transfer(url, status)
 
     def removed(self, paths: frozenset[str]) -> None:
-        for url, (_, _, local) in tuple(self._states.items()):
-            if local in paths:
-                self._transfer(url, "remote", 0.0, "")
+        for url, status in tuple(self._states.items()):
+            if status.path in paths:
+                self._transfer(url, "remote", 0.0, "", "")
 
     @Slot(str)
     def open(self, key: str) -> None:

@@ -11,6 +11,7 @@ from solin.features.media_tree.controller import MediaTree
 from solin.features.media_tree.domain import Node, Policy
 from solin.features.media_tree.operations import Request, perform
 from solin.features.media_tree.repository import TreeResult
+from solin.features.media_tree.transfers import Transfer
 from tests.support.qml import qml, require_type
 from tests.support.signals import wait_for_signal, wait_until
 from tests.support.window_case import WindowTestCase
@@ -74,7 +75,7 @@ class TreeDownloadTests(WindowTestCase):
         self.assertNotIn(glyph, [i.property("glyph") for i in self.visual_items(self.row(key))])
 
     def test_reopened_context_menu_keeps_responding_to_hover(self):
-        self.store.transfer(URL, "ready", 1.0, "offline.mp4")
+        self.store.transfer(URL, Transfer("ready", 1.0, "offline.mp4"))
         self.window.show()
         self.assertTrue(QTest.qWaitForWindowExposed(self.window))
         row = self.row("0")
@@ -111,9 +112,9 @@ class TreeDownloadTests(WindowTestCase):
         action = require_type(self.view.findChild(QQuickItem, "setIdleScreen"), QQuickItem)
         self.assertFalse(action.isEnabled())
         for state in ("queued", "downloading", "error"):
-            self.store.transfer(URL, state, 0.0, "")
+            self.store.transfer(URL, Transfer(state, 0.0, ""))
             self.assertFalse(action.isEnabled())
-        self.store.transfer(URL, "ready", 1.0, "offline.mp4")
+        self.store.transfer(URL, Transfer("ready", 1.0, "offline.mp4"))
         self.assertTrue(action.isVisible() and action.isEnabled())
         action.forceActiveFocus(Qt.FocusReason.TabFocusReason)
         self.key(Qt.Key.Key_Return)
@@ -127,12 +128,12 @@ class TreeDownloadTests(WindowTestCase):
         self.view.setProperty("idleBusy", True)
         self.assertFalse(confirm.property("canSave"))
         self.view.setProperty("idleBusy", False)
-        self.store.transfer(URL, "remote", 0.0, "")
+        self.store.transfer(URL, Transfer("remote", 0.0, ""))
         self.assertFalse(confirm.property("canSave"))
         self.key(Qt.Key.Key_Escape)
         self.assertFalse(requests)
 
-        self.store.transfer(URL, "ready", 1.0, "offline.mp4")
+        self.store.transfer(URL, Transfer("ready", 1.0, "offline.mp4"))
         qml(self.button("1", "more")).click()
         qml(action).click()
         self.assertTrue(confirm.property("canSave"))
@@ -165,7 +166,7 @@ class TreeDownloadTests(WindowTestCase):
         self.assertEqual(self.key(Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier), cloud)
         self.assertEqual(self.key(Qt.Key.Key_Down), self.button("1", "cloud-download"))
         self.key(Qt.Key.Key_Return)
-        self.assertEqual(self.downloads, [URL])
+        self.assertEqual(self.downloads, ["1"])
         self.assertEqual(self.key(Qt.Key.Key_Down), self.row("2"))
         self.assertFalse(self.button("2", "play").isEnabled())
         self.assert_no_action("2", "cloud-download")
@@ -181,9 +182,9 @@ class TreeDownloadTests(WindowTestCase):
 
         play = position("play")
         self.assertLess(position("cloud-download"), play)
-        self.store.transfer(URL, "downloading", 0.5, "")
+        self.store.transfer(URL, Transfer("downloading", 0.5, ""))
         self.assertEqual(position("play"), play)
-        self.store.transfer(URL, "ready", 1.0, "offline.mp4")
+        self.store.transfer(URL, Transfer("ready", 1.0, "offline.mp4"))
         self.assertEqual(position("play"), play)
         self.assert_no_action("0", "cloud-download")
         self.listing.forceActiveFocus(Qt.FocusReason.TabFocusReason)
@@ -194,10 +195,10 @@ class TreeDownloadTests(WindowTestCase):
         self.listing.forceActiveFocus(Qt.FocusReason.TabFocusReason)
         self.key(Qt.Key.Key_Home)
         self.assertEqual(self.key(Qt.Key.Key_Right), self.button("0", "cloud-download"))
-        self.store.transfer(URL, "queued", 0.0, "")
+        self.store.transfer(URL, Transfer("queued", 0.0, ""))
         self.assertTrue(self.row("0").hasActiveFocus())
         self.assertEqual(self.key(Qt.Key.Key_Right), self.button("0", "play"))
-        self.store.transfer(URL, "ready", 1.0, "offline.mp4")
+        self.store.transfer(URL, Transfer("ready", 1.0, "offline.mp4"))
         self.assertTrue(self.button("0", "play").hasActiveFocus())
         self.view.setProperty("playbackProtection", False)
         self.assert_no_action("0", "play")
@@ -212,23 +213,23 @@ class TreeDownloadTests(WindowTestCase):
         mouse = Qt.MouseButton.LeftButton
         no = Qt.KeyboardModifier.NoModifier
         QTest.mouseClick(self.window, mouse, no, center)
-        self.assertEqual(self.downloads, [URL])
+        self.assertEqual(self.downloads, ["0"])
         for state, progress in (("queued", 0.0), ("downloading", 0.5)):
-            self.store.transfer(URL, state, progress, "")
+            self.store.transfer(URL, Transfer(state, progress, ""))
             self.assert_no_action("0", "cloud-download")
             self.assert_no_action("1", "cloud-download")
             QTest.mouseClick(self.window, mouse, no, center)
-        self.store.transfer(URL, "error", 0.0, "")
+        self.store.transfer(URL, Transfer("error", 0.0, ""))
         self.assertTrue(self.button("0", "cloud-download").isVisible())
         self.listing.forceActiveFocus(Qt.FocusReason.TabFocusReason)
         self.key(Qt.Key.Key_Home)
         self.assertEqual(self.key(Qt.Key.Key_Tab), self.button("0", "cloud-download"))
         self.key(Qt.Key.Key_Space)
-        self.assertEqual(self.downloads, [URL, URL])
-        self.store.transfer(URL, "ready", 1.0, "offline.mp4")
+        self.assertEqual(self.downloads, ["0", "0"])
+        self.store.transfer(URL, Transfer("ready", 1.0, "offline.mp4"))
         self.assert_no_action("0", "cloud-download")
         self.assertTrue(self.row("0").hasActiveFocus())
         self.assertFalse(self.plays)
         self.assertEqual(self.store.tree.nodes[0].path, URL)
-        self.store.transfer(URL, "remote", 0.0, "")
+        self.store.transfer(URL, Transfer("remote", 0.0, ""))
         self.assertTrue(self.button("0", "cloud-download").isVisible())

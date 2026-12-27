@@ -119,6 +119,55 @@ def test_native_manifest_and_structural_remapping(tmp_path):
     assert jw["url"] == playlist["items"][2]["url"]
 
 
+def test_native_playable_chapter_keeps_a_direct_source_and_ordinary_trims(tmp_path):
+    path = tmp_path / "study.solinplaylist"
+    chapter = dict(
+        id="chapter",
+        type="audio",
+        key_symbol="nwt",
+        book_number=43,
+        track=3,
+        url="https://example.test/chapter.mp3",
+        checksum="a" * 32,
+        requested_verses=[[16, 18]],
+        base_duration_ticks=600_000_000,
+        start_trim_ticks=50_000_000,
+        end_trim_ticks=100_000_000,
+    )
+    export_native_playlist(_playlist(chapter, dict(id="song", url="https://example.test/song.mp3")), path)
+    with ZipFile(path) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["schema_version"] == 1
+    source = manifest["sources"][0]
+    assert source["kind"] == "direct" and source["url"] == chapter["url"]
+    imported, song = import_native_playlist(path, tmp_path / "stage")["items"]
+    assert song["url"] == "https://example.test/song.mp3"
+    assert all(imported[key] == value for key, value in chapter.items() if key != "id")
+
+
+def test_native_pending_chapter_reference_requires_schema_two(tmp_path):
+    path = tmp_path / "study.solinplaylist"
+    playlist = _playlist(
+        dict(id="chapter", type="audio", key_symbol="nwt", book_number=43, track=3, url=""),
+        dict(id="song", type="audio", key_symbol="sjj", track=1, url="https://example.test/song.mp3"),
+    )
+    export_native_playlist(playlist, path)
+    with ZipFile(path) as archive:
+        header = archive.read("mimetype")
+        manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["schema_version"] == 2
+    chapter, song = import_native_playlist(path, tmp_path / "stage")["items"]
+    assert chapter["book_number"] == 43 and not chapter["url"]
+    assert song["key_symbol"] == "sjj"
+
+    manifest["schema_version"] = 1
+    with ZipFile(path, "w") as archive:
+        archive.writestr("mimetype", header)
+        archive.writestr("manifest.json", json.dumps(manifest))
+    with pytest.raises(ValueError):
+        import_native_playlist(path, tmp_path / "downgraded")
+
+
 def test_jwl_database_and_offline_references_survive_both_formats(tmp_path):
     ref = dict(
         title="Song",
@@ -242,7 +291,7 @@ def test_native_rejects_corrupt_manifest_or_payload(tmp_path, defect):
     playlist = manifest["playlist"]
     match defect:
         case "version":
-            manifest["schema_version"] = 2
+            manifest["schema_version"] = 3
         case "hash":
             asset["sha256"] = "0" * 64
         case "missing":

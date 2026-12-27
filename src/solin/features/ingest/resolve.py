@@ -1,10 +1,25 @@
-"""Blocking resolution of pending imported occurrences. Call on a worker."""
+"""Blocking resolution of pending media sources. Call on a worker."""
 
 from dataclasses import replace
 
-from solin.core.jw import publication_links
+from solin.core.jw import bible, publication_links
 from solin.core.jw.meps import meps_to_lang
+from solin.features.media_tree.details import MediaDetails
 from solin.features.media_tree.domain import Node
+
+
+def _language(details: MediaDetails) -> str:
+    language = details.language.strip().upper()
+    if not language or language.isdecimal():
+        return meps_to_lang(details.meps_language, fallback="")
+    return language
+
+
+def chapter_link(details: MediaDetails, media_type: str) -> publication_links.PubMediaFile | None:
+    """NWT audio is only addressable by language, book and chapter together."""
+    if media_type != "audio" or not details.has_chapter or not (language := _language(details)):
+        return None
+    return bible.resolve(language, details.book_number, details.track)
 
 
 def resolve(node: Node, preferred: int) -> Node:
@@ -18,25 +33,30 @@ def resolve(node: Node, preferred: int) -> Node:
     ):
         return node
 
-    language = details.language.strip().upper()
-    if not language or language.isdecimal():
-        language = meps_to_lang(details.meps_language, fallback="")
-    if not language:
-        return node
     try:
-        link = publication_links.resolve_publication_media_link(
-            details.key_symbol,
-            details.track,
-            details.issue_tag,
-            details.doc_id,
-            language,
-            media_type=node.media_type,
-            preferred=preferred,
-        )
+        if details.is_nwt:
+            link = chapter_link(details, node.media_type)
+        elif language := _language(details):
+            link = publication_links.resolve_publication_media_link(
+                details.key_symbol,
+                details.track,
+                details.issue_tag,
+                details.doc_id,
+                language,
+                media_type=node.media_type,
+                preferred=preferred,
+            )
+        else:
+            return node
     except (OSError, ValueError, OverflowError, RecursionError):
         return node
     if not link or not link.url:
         return node
+    if details.is_nwt:
+        recording = details.chapter_recording(link.url, link.checksum, link.duration_ticks)
+        if not recording:
+            return node
+        details = recording
     duration = details.base_duration_ticks or node.duration * 10_000 or link.duration_ticks
     if duration and details.start_trim_ticks + details.end_trim_ticks >= duration:
         return node

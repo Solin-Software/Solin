@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from solin.core.jw.meps import lang_to_meps
 from solin.core.media.remote import is_remote
 
-FIELDS = ("key_symbol", "track", "issue_tag", "doc_id", "meps_language")
+FIELDS = ("key_symbol", "track", "issue_tag", "doc_id", "meps_language", "book_number")
 
 
 def reference(item: dict) -> dict | None:
@@ -38,6 +38,9 @@ def reference(item: dict) -> dict | None:
         match = doc or pub
         if match:
             symbol, language, number = match.groups()
+            if symbol.lower() == "nwt":
+                # The generic filename pattern does not establish a book and chapter.
+                return None
             parsed: dict[str, int | str] = {"meps_language": lang_to_meps(language)}
             if doc:
                 parsed["doc_id"] = int(symbol)

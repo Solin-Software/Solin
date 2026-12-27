@@ -555,6 +555,65 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Áudio da Bíblia</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Não foi possível isolar alguns versículos. O áudio incluirá %1. Após adicionar o áudio, ajuste manualmente o recorte em “Início e fim”.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Só é possível adicionar o capítulo inteiro. Após adicionar o áudio, ajuste manualmente o recorte em “Início e fim”.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Livro</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Capítulo</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Versículos</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>O áudio da Bíblia não está disponível no idioma selecionado.</translation>
+    </message>
+    <message>
+        <source>Download Bible</source>
+        <translation>Baixar Bíblia</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Baixe a Bíblia para ler os versículos selecionados.</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Capítulo inteiro</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Remover %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Selecione o último versículo do intervalo ou selecione o %1 novamente para mantê-lo separado.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Selecione um versículo e depois outro para marcar um intervalo.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Adicionar %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3052,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Vídeos do JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Áudio da Bíblia…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

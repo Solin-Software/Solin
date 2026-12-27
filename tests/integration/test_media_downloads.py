@@ -39,8 +39,8 @@ class DownloadTests(unittest.TestCase):
         self.batches = {}
         self.service.batchChanged.connect(self.batches.__setitem__)
 
-    def record(self, *args):
-        self.events.append(args)
+    def record(self, url, state, progress, path, checksum):
+        self.events.append((url, state, progress, path))
 
     def record_item(self, *args):
         self.items.append(args)
@@ -262,6 +262,44 @@ class DownloadTests(unittest.TestCase):
         self.service.request(alternate, checksum=checksum, title="Concert")
         wait_for_signal(self.service.idle)
         self.assertEqual(self.events[-1], (alternate, "ready", 1.0, path))
+
+    def test_simultaneous_aliases_wait_for_verified_bytes_without_blocking_unrelated_media(self):
+        data = b"chapter" * 100000
+        checksum = md5(data, usedforsecurity=False).hexdigest()
+        hold = Event()
+        self.addCleanup(hold.set)
+        first = self.files["/one.mp3"] = Resource(data, hold)
+        alias = self.files["/two.mp3"] = Resource(data)
+        self.files["/other.mp3"] = Resource(b"other")
+        url, rotated, other = (self.host + f"/{name}.mp3" for name in ("one", "two", "other"))
+        self.service.request(url, checksum=checksum, owner="playlist")
+        self.wait_for_data(url)
+        self.service.request(rotated, checksum=checksum.upper(), owner="meeting")
+        self.service.request(other)
+        while not any(key == other and state == "ready" for key, state, _, _ in self.events):
+            wait_for_signal(self.service.changed)
+        hold.set()
+        wait_for_signal(self.service.idle)
+        self.assertEqual(len(first.requests) + len(alias.requests), 1)
+        path = self.catalog.cached_path(url)
+        self.assertTrue(path)
+        self.assertEqual(self.catalog.cached_path(rotated), path)
+
+    def test_queued_alias_gets_its_own_attempt_after_a_failed_verification(self):
+        data = b"correct"
+        self.files["/old.mp3"] = Resource(b"wrong")
+        self.files["/new.mp3"] = Resource(data)
+        checksum = md5(data, usedforsecurity=False).hexdigest()
+        old, new = self.host + "/old.mp3", self.host + "/new.mp3"
+        self.service.request_batch(
+            "list", (DownloadItem(old, checksum=checksum), DownloadItem(new, checksum=checksum))
+        )
+        wait_for_signal(self.service.idle)
+        batch = self.batches["list"]
+        self.assertTrue(batch.finished)
+        self.assertEqual((batch.failed, batch.ready), (1, 1))
+        self.assertFalse(self.catalog.cached_path(old))
+        self.assertEqual(Path(self.catalog.cached_path(new)).read_bytes(), data)
 
     def test_mismatched_checksum_does_not_publish_or_register_a_file(self):
         self.files["/wrong.mp3"] = Resource(b"audio")

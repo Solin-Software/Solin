@@ -5,15 +5,20 @@ from dataclasses import replace
 from pathlib import Path
 from shutil import copytree
 from threading import Event
+from unittest.mock import patch
 
 import pytest
 
 from solin.core.media.deletion import MediaLease
 from solin.features.linked_folders import reconcile
 from solin.features.linked_folders.reconcile import ScanOptions
+from solin.features.linked_folders.sources import prepare_source, scan_sources
 from solin.features.linked_folders.workspace import Action, FolderWorker, Report
-from solin.features.media_tree.domain import Node
+from solin.features.media_tree.details import MediaDetails
+from solin.features.media_tree.domain import Node, Slot
 from solin.features.media_tree.repository import TreeCommand, TreeResult
+from solin.features.playlists.mapping import encode
+from solin.features.playlists.transfer import export_native_playlist, write_jwlplaylist
 from solin.features.profiles.repository import ProfileRepository
 from tests.support.local_publication import IMAGE
 
@@ -51,6 +56,101 @@ class Catalog:
     def action(self, operation: str, name: str = "") -> Action:
         state = self.scan().states[self.key]
         return Action(operation, self.key, name, state.path, state.revision, state.generation, state.identity)
+
+
+def _passage(book: int, verse: int) -> Node:
+    url = f"https://example.invalid/{book}-3.mp3"
+    details = MediaDetails(
+        key_symbol="nwt",
+        book_number=book,
+        language="E",
+        track=3,
+        source_url=url,
+        checksum=f"{book:032x}",
+        requested_verses=((verse, verse),),
+    ).cut(verse * 10_000_000, (59 - verse) * 10_000_000, 600_000_000)
+    return Node(
+        f"{book}-{verse}", "media", "Passage", path=url, media_type="audio", duration=60000, details=details
+    )
+
+
+def test_sent_passages_remain_independent_after_sync_and_removal(tmp_path: Path) -> None:
+    first, second = Catalog(tmp_path / "one"), Catalog(tmp_path / "two")
+    first.scan()
+    first_cut, other_cut = _passage(43, 16), _passage(43, 20)
+    copy = replace(first_cut, id="copy", title="Again")
+    song = Node("song", "media", "Song", path="https://example.invalid/song.mp3", media_type="audio")
+    batch = (first_cut, other_cut, copy, song, replace(song, id="duplicate"))
+    nodes, skipped = first.read().tree.insert_media(batch, Slot("", 0))
+    assert skipped == 1
+    first.edit(*nodes)
+    first.scan()
+    copytree(first.root, second.root, dirs_exist_ok=True)
+    second.scan()
+    assert second.read().nodes == nodes
+    changed = replace(copy, details=copy.details.cut(10_000_000, 0, 600_000_000))
+    second.edit(other_cut, changed, song)
+    second.scan()
+    copytree(second.root, first.root, dirs_exist_ok=True)
+    first.scan()
+    assert first.read().nodes == (other_cut, changed, song)
+
+
+def test_archive_passages_and_explicit_copy_share_audio_without_absorbing_each_other(tmp_path: Path) -> None:
+    catalog = Catalog(tmp_path)
+    a, b = _passage(43, 16), _passage(43, 20)
+    archive = catalog.folder / "study.solinplaylist"
+    export_native_playlist(encode("Study", (a, b)), archive)
+    catalog.scan()
+    original, other = catalog.read().nodes
+    copy = replace(original, id="copy")
+    catalog.edit(original, other, copy)
+    catalog.scan()
+    assert catalog.read().nodes == (original, other, copy)
+    catalog.edit(other, copy)
+    catalog.scan()
+    assert catalog.read().nodes == (other, copy)
+
+
+def test_reordered_native_chapters_keep_cuts_with_their_book_and_verse(tmp_path: Path) -> None:
+    catalog = Catalog(tmp_path)
+    a, b, c = _passage(43, 16), _passage(42, 16), _passage(43, 20)
+    archive = catalog.folder / "study.solinplaylist"
+    export_native_playlist(encode("Study", (a, b, c)), archive)
+    catalog.scan()
+    original, second, third = catalog.read().nodes
+    edited = replace(original, title="Operator")
+    catalog.edit(edited, second, third)
+    catalog.scan()
+    rotated = replace(a, path=a.path + "?new", details=replace(a.details, source_url=a.path + "?new"))
+    export_native_playlist(encode("Study", (b, c, rotated)), archive)
+    catalog.scan()
+    assert catalog.read().nodes == (
+        replace(edited, path=rotated.path, details=rotated.details),
+        second,
+        third,
+    )
+    before = catalog.read().nodes
+    changed = replace(a, path=a.path + "?different", details=replace(a.details, checksum="f" * 32))
+    export_native_playlist(encode("Study", (changed, b, c)), archive)
+    catalog.scan()
+    assert catalog.read().nodes == before
+
+
+def test_offline_jwl_row_reused_for_another_book_is_a_distinct_occurrence(tmp_path: Path) -> None:
+    archive = tmp_path / "study.jwlplaylist"
+
+    def read(book: int) -> Node:
+        write_jwlplaylist(encode("Study", (_passage(book, 16),)), archive)
+        (source,) = scan_sources(tmp_path)
+        with patch("solin.core.jw.bible.resolve", return_value=None):
+            (node,) = prepare_source(source, Event())
+        assert node.pending and node.details.book_number == book
+        return node
+
+    first = read(43)
+    assert read(42).id != first.id
+    assert read(43) == first
 
 
 def test_external_copy_survives_reopen_and_preserves_colliding_names(tmp_path: Path) -> None:

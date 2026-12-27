@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 import wave
+from hashlib import md5
 from pathlib import Path
 
 from PySide6.QtCore import QObject
@@ -13,7 +14,15 @@ from solin.core.media.cache import delete_cached_media, list_cached_media
 from solin.core.media.catalog import MediaCatalog, download_path
 from solin.core.media.engine import PlaybackEngine
 from solin.core.media.paths import runtime_root
+from solin.core.media.protocol import fixed_end_ms
+from solin.features.media_tree.details import MediaDetails
+from solin.features.media_tree.domain import Node
 from solin.features.media_tree.trim import TrimEditor
+from solin.features.playback.service import PlaybackService
+from solin.features.playback.tree import tree_tracks
+from solin.features.profiles.model import ProfileData
+from solin.features.profiles.preferences import Preferences
+from tests.support.media_http import Resource, origin
 from tests.support.playback import TrimTransport, audio_file
 from tests.support.qt import owned
 from tests.support.signals import wait_until
@@ -32,8 +41,8 @@ class TrimTests(unittest.TestCase):
         self.addCleanup(self.editor.shutdown)
         self.saved = QSignalSpy(self.editor.saveRequested)
 
-    def open(self, **offsets: int) -> TrimTransport:
-        self.editor.open("item", "Track", "track.mp4", "video", **offsets)
+    def open(self, *, checksum: str = "", **offsets: int) -> TrimTransport:
+        self.editor.open("item", "Track", "track.mp4", "video", checksum=checksum, **offsets)
         return self.transport
 
     def test_preserves_untouched_ticks_and_saves_offsets_once(self):
@@ -58,6 +67,69 @@ class TrimTests(unittest.TestCase):
         self.assertEqual(self.saved.at(0), ["item", 3_000_000_001, 2_765_440_000, 40_000_000_000])
         self.assertFalse(self.editor.active)
 
+    def test_rebase_keeps_the_selected_endpoint_in_preview_and_after_a_start_edit(self):
+        engine = self.open(
+            base_duration_ticks=40_000_123, start_trim_ticks=2_500_000, end_trim_ticks=22_500_001
+        )
+        engine.report("paused")
+        self.assertEqual(self.editor.endMs, 1750.0122)
+        self.assertFalse(self.editor.canSave)
+        self.editor.togglePlay()
+        engine.report("ended")
+        self.assertEqual(self.editor.positionMs, 1750)
+        self.editor.moveHandle(True, 500)
+        self.editor.save()
+        self.assertEqual(self.saved.at(0), ["item", 5_000_000, 82_499_878, 100_000_000])
+
+    def open_at_fixed_end(self) -> TrimTransport:
+        engine = self.open(base_duration_ticks=100_000_000, end_trim_ticks=20_000_000)
+        engine.stateChanged.emit(
+            dict(epoch=engine.epoch, state="paused", position=0, duration=8000, videoWidth=0, videoHeight=0)
+        )
+        return engine
+
+    def test_start_only_edit_preserves_a_fixed_end_at_decoded_eof_on_longer_reopen(self):
+        engine = self.open_at_fixed_end()
+        self.assertEqual((self.editor.durationMs, self.editor.endMs), (8000, 8000))
+        self.assertFalse(self.editor.canSave)
+        self.assertFalse(self.editor.validTime(False, "00:08.001"))
+        self.assertTrue(self.editor.setTime(True, "00:01"))
+        self.editor.togglePlay()
+        preview = next(c for c in reversed(engine.commands) if c["operation"] == "open")
+        self.assertEqual(fixed_end_ms(preview["baseDurationTicks"], preview["endTrimTicks"]), 8000)
+        self.editor.save()
+        _, start, tail, base = self.saved.at(0)
+        self.assertEqual(start, 10_000_000)
+        self.assertEqual(fixed_end_ms(base, tail), 8000)
+        self.open(base_duration_ticks=base, start_trim_ticks=start, end_trim_ticks=tail).report("paused")
+        self.assertEqual((self.editor.durationMs, self.editor.endMs), (10000, 8000))
+
+    def test_end_edit_uses_the_decoded_duration_and_can_return_to_free_end(self):
+        self.open_at_fixed_end()
+        self.editor.moveHandle(False, 9000)
+        self.assertFalse(self.editor.canSave)
+        self.assertTrue(self.editor.setTime(False, "00:06"))
+        self.assertTrue(self.editor.canSave)
+        self.assertEqual(self.editor.endMs, 6000)
+        self.editor.moveHandle(False, 8000)
+        self.editor.save()
+        self.assertEqual(self.saved.at(0), ["item", 0, 0, 80_000_000])
+
+    def test_reset_can_release_a_fixed_end_at_decoded_eof(self):
+        self.open_at_fixed_end()
+        self.editor.reset()
+        self.assertTrue(self.editor.canSave)
+        self.editor.save()
+        self.assertEqual(self.saved.at(0), ["item", 0, 0, 80_000_000])
+
+    def test_free_end_follows_the_decoder_and_unreachable_cuts_fail(self):
+        self.open(base_duration_ticks=40_000_000, start_trim_ticks=2_500_000).report("paused")
+        self.assertEqual(self.editor.endMs, 10000)
+        self.assertFalse(self.editor.canSave)
+        self.open(base_duration_ticks=120_000_000, end_trim_ticks=10_000_000).report("paused")
+        self.assertTrue(self.editor.failed)
+        self.assertFalse(self.editor.canSave)
+
     def test_minimum_interval_invalid_input_and_reset(self):
         engine = self.open(end_trim_ticks=1_000_000)
         engine.report("paused")
@@ -71,7 +143,8 @@ class TrimTests(unittest.TestCase):
         self.assertEqual(self.saved.at(0), ["item", 0, 0, 100_000_000])
 
     def test_preview_is_private_and_reopening_resets_mute_and_rejects_late_events(self):
-        first = self.open()
+        checksum = "a" * 32
+        first = self.open(checksum=checksum)
         self.assertTrue(self.editor.muted)
         first.report("paused", video=True)
         self.editor.preview("private", 320, 240)
@@ -82,6 +155,7 @@ class TrimTests(unittest.TestCase):
         self.editor.togglePlay()
         clip = [c for c in first.commands if c["operation"] == "open"][-1]
         self.assertEqual((clip["startTrimTicks"], clip["endTrimTicks"]), (15_000_000, 20_000_000))
+        self.assertEqual(clip["checksum"], checksum)
         first.report("playing", position=75, video=True)
         self.assertEqual(self.editor.positionMs, 1575)
         first.report("ended", position=6500)
@@ -90,6 +164,7 @@ class TrimTests(unittest.TestCase):
         self.assertFalse({"output", "program"} & {c["operation"] for c in first.commands})
         old_epoch = first.epoch
         second = self.open()
+        self.assertFalse([c for c in second.commands if c["operation"] == "open"][-1]["checksum"])
         first.report("error", epoch=old_epoch)
         self.assertTrue(self.editor.muted)
         self.assertFalse(self.editor.failed)
@@ -169,6 +244,36 @@ class NativeTrimTests(unittest.TestCase):
                 for s in states
             )
         )
+
+    def test_playback_and_preview_bypass_a_stale_recording_at_the_same_url(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        catalog = MediaCatalog(create_database(root))
+        current = root / "current.wav"
+        with wave.open(str(current), "wb") as stream:
+            stream.setparams((1, 2, 8000, 0, "NONE", ""))
+            stream.writeframes(bytes(32000))
+        resource = Resource(current.read_bytes())
+        url = self.enterContext(origin({"/clip.wav": resource})) + "/clip.wav"
+        stale = download_path(catalog.downloads, url)
+        stale.parent.mkdir(exist_ok=True)
+        audio_file(stale)
+        old = md5(stale.read_bytes(), usedforsecurity=False).hexdigest()
+        catalog.record_download(stale, stale.stat().st_size, url, checksum=old)
+        details = MediaDetails(checksum=md5(resource.data, usedforsecurity=False).hexdigest())
+        node = Node("clip", "media", "Clip", path=url, media_type="audio", details=details)
+        owner = owned(self, QObject())
+        player = PlaybackService(Preferences(ProfileData(), owner), owner, downloads=catalog)
+        self.addCleanup(player.wait_for_shutdown)
+        editor = TrimEditor(owner, player.engine.trim, downloads=catalog)
+        self.addCleanup(editor.shutdown)
+        player.request(tree_tracks((node,), frozenset(), "playlist", {}), node.id, start_paused=True)
+        self.assertTrue(wait_until(player.stateChanged, lambda: player.state == "paused", timeout_ms=20000))
+        self.assertEqual(player.duration, 2000)
+        editor.open(node.id, node.title, url, node.media_type, checksum=details.checksum)
+        self.assertTrue(wait_until(editor.stateChanged, lambda: bool(editor.ready)))
+        self.assertEqual(editor.durationMs, 2000)
+        (item,) = list_cached_media(catalog.database, lambda: False)
+        self.assertTrue(delete_cached_media(catalog.database, item))
 
     def test_cached_audio_is_pinned_through_preview_and_released_on_close(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

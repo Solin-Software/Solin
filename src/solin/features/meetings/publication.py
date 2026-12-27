@@ -13,6 +13,8 @@ from solin.core.jw.publication_links import PubMediaFile, archive_link, resolve_
 from solin.core.jw.quality import DEFAULT_HEIGHT
 from solin.core.media.publication_assets import PublicationAssetLease, PublicationAssetStore
 
+from ..ingest.resolve import chapter_link
+from ..media_tree.details import MediaDetails
 from .memorial_calendar import memorial_date_for_year
 from .memorial_content import read_memorial
 from .publication_content import read_reference, read_week
@@ -34,16 +36,20 @@ class Publication:
 
 
 def resolve(ref: dict, language: str, sign: bool, media_type: str, preferred: int = DEFAULT_HEIGHT) -> dict:
-    item = resolve_publication_media_link(
-        ref.get("key_symbol") or "",
-        ref.get("track"),
-        ref.get("issue_tag"),
-        ref.get("meps_doc_id"),
-        language,
-        is_sign_language=sign,
-        media_type=media_type,
-        preferred=preferred,
-    )
+    symbol = ref.get("key_symbol") or ""
+    if symbol.strip().lower() == "nwt":
+        item = chapter_link(MediaDetails.from_item(ref), media_type)
+    else:
+        item = resolve_publication_media_link(
+            symbol,
+            ref.get("track"),
+            ref.get("issue_tag"),
+            ref.get("meps_doc_id"),
+            language,
+            is_sign_language=sign,
+            media_type=media_type,
+            preferred=preferred,
+        )
     if not item:
         return {}
     return {

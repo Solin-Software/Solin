@@ -19,6 +19,7 @@ from solin.features.media_tree.domain import Node, Policy
 from solin.features.media_tree.operations import Receipt, Request, perform
 from solin.features.media_tree.repository import TreeResult
 from solin.features.media_tree.rows import TreeRows
+from solin.features.media_tree.transfers import Transfer
 from tests.support.qml import require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_for_signal
@@ -48,7 +49,7 @@ class TreeRefreshTests(unittest.TestCase):
         self.addCleanup(self.store.shutdown)
         self.rows = require_type(self.store.property("rows"), TreeRows)
         self.roles = {bytes(name.data()).decode(): role for role, name in self.rows.roleNames().items()}
-        self.store.transfer(REMOTE.path, "ready", 1.0, "offline.mp4")
+        self.store.transfer(REMOTE.path, Transfer("ready", 1.0, "offline.mp4"))
         self.store.load()
         self.respond(1, (PENDING, REMOTE))
 
@@ -147,7 +148,7 @@ class TreeRefreshTests(unittest.TestCase):
         self.assertTrue(self.store.beginDrag(""))
         self.store.aim("video", 0.1, 0)
         changed = QSignalSpy(self.rows.dataChanged)
-        self.store.transfer(REMOTE.path, "downloading", 0.4, "")
+        self.store.transfer(REMOTE.path, Transfer("downloading", 0.4, ""))
         self.assertEqual([changed.at(i)[0].row() for i in range(changed.count())], [0, 2])
         self.store.cancelDrag()
         self.assertEqual(self.rows.index(1).data(self.roles["transferInfo"])["progress"], 0.4)

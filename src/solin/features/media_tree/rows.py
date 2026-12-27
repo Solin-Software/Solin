@@ -21,6 +21,7 @@ from solin.core.media.framing import ImageTransform
 from .domain import Node, Tree
 from .projection import Drag, RowChange, Target
 from .scanner import FileRevision
+from .transfers import REMOTE, Transfer
 
 type Index = QModelIndex | QPersistentModelIndex
 _ENTRY = Qt.ItemDataRole.UserRole.value + 1
@@ -55,7 +56,7 @@ class TreeRows(QAbstractListModel):
         self.versions: dict[str, FileRevision] = {}
         self.drag: Drag | None = None
         self._keys: list[str] = []
-        self._transfers: dict[str, tuple[str, float]] = {}
+        self._transfers: dict[str, Transfer] = {}
 
     def roleNames(self) -> dict[int, QByteArray]:
         return {
@@ -108,7 +109,9 @@ class TreeRows(QAbstractListModel):
     def _transfer_info(self, key: str) -> dict:
         if not key or not (node := self.tree.by_id[key]).remote:
             return {}
-        state, progress = self._transfers.get(node.path, ("remote", 0.0))
+        transfer = self._transfers.get(node.path, REMOTE)
+        state = transfer.state_for(node.details.checksum)
+        progress = 1.0 if state == "ready" else 0.0 if state == "remote" else transfer.progress
         return dict(state=state, progress=progress)
 
     def downloadable(self, key: str) -> str:
@@ -117,13 +120,13 @@ class TreeRows(QAbstractListModel):
             return node.path
         return ""
 
-    def transfer(self, url: str, state: str, progress: float) -> None:
-        if self._transfers.get(url, ("remote", 0.0)) == (state, progress):
+    def transfer(self, url: str, transfer: Transfer) -> None:
+        if self._transfers.get(url, REMOTE) == transfer:
             return
-        if state == "remote":
+        if transfer.state == "remote":
             self._transfers.pop(url, None)
         else:
-            self._transfers[url] = state, progress
+            self._transfers[url] = transfer
         # Visible keys stay in preorder, except for the transient drag gap.
         # Notify just the matching occurrences without rebuilding thumbnail roles.
         drag = self.drag

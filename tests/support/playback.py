@@ -119,6 +119,8 @@ class Transport(QObject):
         monitor_audio: bool = False,
         start_trim_ticks: int = 0,
         end_trim_ticks: int = 0,
+        base_duration_ticks: int = 0,
+        checksum: str = "",
     ) -> None:
         self.running = True
         self.epoch = epoch
@@ -132,6 +134,8 @@ class Transport(QObject):
             monitorAudio=monitor_audio,
             startTrimTicks=start_trim_ticks,
             endTrimTicks=end_trim_ticks,
+            baseDurationTicks=base_duration_ticks,
+            checksum=checksum,
         )
 
     frameSubmitted = Signal(int, QImage)

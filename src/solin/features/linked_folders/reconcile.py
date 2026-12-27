@@ -70,16 +70,18 @@ def publish(
         restore=doc.restore,
     )
     if discovered is not None:
+        by_id = {n.id: n for n in doc.nodes}
         for key, source in discovered.items():
             if key not in edit.entities:
                 continue
             entry = edit.entities[key]
-            entry[DISCOVERED] = True
+            # An authored passage is an occurrence. A copy sharing its MP3 must not absorb it.
+            if not by_id[key].bible_audio:
+                entry[DISCOVERED] = True
             if source.direct and doc.meeting:
                 entry[CONTENT] = source.signature
             if not source.direct:
                 entry["_source"] = source.name
-        by_id = {n.id: n for n in doc.nodes}
         for source in {s.name: s for s in discovered.values()}.values():
             nodes = tuple(by_id[k] for k in doc.sources[source.name]["ids"] if k in by_id)
             fields = processing_metadata(source, nodes, meeting=doc.meeting)
@@ -120,6 +122,23 @@ def _place(doc: Document, additions: list[Node]) -> None:
         position = tree.end[children[0]]
     batch = tuple(replace(n, parent=parent) for n in additions)
     doc.nodes = doc.nodes[:position] + batch + doc.nodes[position:]
+
+
+def _relocated(old: Node, incoming: Node) -> Node | None:
+    """Keep operator edits when an archive moves the same recording."""
+    details = old.details
+    if old.bible_audio:
+        if incoming.pending:
+            return None
+        recording = details.chapter_recording(
+            incoming.path if incoming.remote else incoming.details.source_url,
+            incoming.details.checksum,
+            incoming.details.base_duration_ticks,
+        )
+        if not recording:
+            return None
+        details = recording
+    return replace(old, path=incoming.path, artwork=incoming.artwork, details=details)
 
 
 def discover(doc: Document, options: ScanOptions, stop: Event, entities: dict) -> dict[str, Source]:
@@ -179,8 +198,8 @@ def discover(doc: Document, options: ScanOptions, stop: Event, entities: dict) -
                 continue
             record["ids"].append(n.id)
             if old := known.get(n.id):
-                if not source.direct and previous and old.path != n.path:
-                    known[n.id] = replace(old, path=n.path, artwork=n.artwork)
+                if not source.direct and previous and old.path != n.path and (updated := _relocated(old, n)):
+                    known[n.id] = updated
                     updates[n.id] = source
                 continue
             additions.append(n)

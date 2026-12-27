@@ -555,6 +555,65 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Audio ng Bibliya</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Hindi maihihiwalay ang ilang talata. Kasama sa audio ang %1. Pagkatapos itong idagdag, manu-manong ayusin ang simula at dulo.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Buong kabanata lang ang mapipili. Pagkatapos itong idagdag, manu-manong ayusin ang simula at dulo.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Aklat</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Kabanata</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Mga talata</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Walang audio ng Bibliya sa napiling wika.</translation>
+    </message>
+    <message>
+        <source>Download Bible</source>
+        <translation>I-download ang Bibliya</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>I-download ang Bibliya para mabasa ang mga napiling talata.</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Buong kabanata</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Alisin ang %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Piliin ang huling talata o piliin ulit ang talata %1 para manatili itong hiwalay.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Pumili ng talata at saka ng isa pa para markahan ang saklaw.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Idagdag ang %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3052,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Mga video sa JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Audio ng Bibliya…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

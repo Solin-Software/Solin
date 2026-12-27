@@ -1,4 +1,4 @@
-"""Solin schema v1. No cache, network, profile or repository access."""
+"""Native playlist exchange without cache, network, profile or repository access."""
 
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,9 +10,10 @@ from solin.version import VERSION
 
 from .archive import Cancel, Progress, Reader, Worker, Writer, reading, writing
 from .manifest import (
+    BASE_SCHEMA,
     FORMAT,
-    SCHEMA_VERSION,
     portable_playlist_snapshot,
+    reference_schema,
     regenerate_playlist_ids,
     validate_native_manifest,
 )
@@ -20,6 +21,14 @@ from .media import extension, local_path, media_mime, thumbnail_path
 from .references import reference
 
 MIME = b"application/vnd.solin.playlist+zip"
+
+
+def _native_reference(item: dict) -> dict | None:
+    # A playable chapter already carries its identity and trims on the item.
+    # Use a direct source so older readers can still play the entire playlist.
+    if item.get("url") and item.get("book_number"):
+        return None
+    return reference(item)
 
 
 def _embed(writer: Writer, path: Path, item: dict, role: str) -> dict:
@@ -50,6 +59,7 @@ def export_native_playlist(
     worker = Worker(should_cancel, progress_callback)
     worker.check()
     portable = portable_playlist_snapshot({"id": str(uuid4()), **playlist})
+    version = BASE_SCHEMA
     sources = []
     assets = []
     media: dict[Path, dict] = {}
@@ -70,7 +80,8 @@ def export_native_playlist(
                 source.update(kind="embedded", asset_id=media[local]["id"])
                 if item.get("source_url"):
                     source["origin_url"] = item["source_url"]
-            elif ref := reference(item):
+            elif ref := _native_reference(item):
+                version = max(version, reference_schema(ref))
                 source.update(kind="jw", reference=ref)
                 if url:
                     source["fallback_url"] = url
@@ -84,7 +95,7 @@ def export_native_playlist(
             validate_native_manifest(
                 dict(
                     format=FORMAT,
-                    schema_version=SCHEMA_VERSION,
+                    schema_version=version,
                     generator=dict(name="Solin", version=VERSION),
                     created_at=datetime.now(UTC).isoformat(),
                     playlist=portable,
@@ -157,5 +168,7 @@ def import_native_playlist(
                 item["jw_identity_authoritative"] = True
             else:
                 item["url"] = source["url"]
+            if source["kind"] != "embedded" and item.get("book_number") and item["url"]:
+                item["source_url"] = item["url"]
             worker.report("items", index, len(items))
         return playlist

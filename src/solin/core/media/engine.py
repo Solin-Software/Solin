@@ -213,7 +213,7 @@ class _Supervisor(QObject):
             lane = command["type"]
             lease = PlaybackLease()
             try:
-                path = lease.acquire(self._downloads, command["path"])
+                path = lease.acquire(self._downloads, command["path"], checksum=command.pop("checksum", ""))
             except MediaDeletionError as exc:
                 MediaSource.classify(command["path"]).failed("media.open_rejected", reason=exc.reason)
                 self._reject_open(lane, serial, exc.reason.value)
@@ -557,7 +557,16 @@ class TrimChannel(QObject):
         self._epoch = -1
         self._binding = 0
 
-    def open(self, epoch: int, path: str, *, start_trim_ticks: int, end_trim_ticks: int) -> None:
+    def open(
+        self,
+        epoch: int,
+        path: str,
+        *,
+        start_trim_ticks: int,
+        end_trim_ticks: int,
+        base_duration_ticks: int = 0,
+        checksum: str = "",
+    ) -> None:
         if epoch <= self._epoch:
             return
         self._epoch = epoch
@@ -569,6 +578,8 @@ class TrimChannel(QObject):
                 path=path,
                 startTrimTicks=start_trim_ticks,
                 endTrimTicks=end_trim_ticks,
+                baseDurationTicks=base_duration_ticks,
+                checksum=checksum,
             )
         )
 
@@ -644,10 +655,13 @@ class PlaybackEngine(QObject):
         monitor_audio: bool = False,
         start_trim_ticks: int = 0,
         end_trim_ticks: int = 0,
+        base_duration_ticks: int = 0,
+        checksum: str = "",
     ) -> None:
         """Open at the clip in point, optionally silent and paused until play.
 
-        Trim offsets use 100 ns ticks. Seek and state use clip-relative milliseconds.
+        Trim offsets and the saved duration use 100 ns ticks. A nonzero end offset
+        with a known base fixes the out point. Seek and state use clip-relative milliseconds.
         """
         self._open(
             epoch,
@@ -659,6 +673,8 @@ class PlaybackEngine(QObject):
             monitorAudio=monitor_audio,
             startTrimTicks=start_trim_ticks,
             endTrimTicks=end_trim_ticks,
+            baseDurationTicks=base_duration_ticks,
+            checksum=checksum,
         )
 
     @Slot(object)

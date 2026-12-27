@@ -177,7 +177,7 @@ def _resolution(source: Source, item: dict, preferred: int) -> Resolution | None
         source,
         url,
         item.get("thumbnail", ""),
-        int(item.get("duration_ticks") or 0) // 10000,
+        int(item.get("duration_ticks") or 0),
         item.get("title", ""),
         item.get("checksum", ""),
         preferred if source.media_type == "video" else 0,
@@ -217,6 +217,8 @@ def resolve(
             source.media_type,
             *(ref.get(k) for k in ("key_symbol", "track", "issue_tag", "meps_doc_id")),
         )
+        if ref.get("book_number"):
+            signature += (ref["book_number"], ref.get("language"), ref.get("meps_language"))
         if signature not in seen:
             try:
                 seen[signature] = publication.resolve(
@@ -237,7 +239,3 @@ def resolve(
                 batch_size = 3
     if results and not stop.is_set():
         publish(tuple(results))
-
-
-def available(catalog: MediaCatalog, snapshot: Snapshot) -> dict[str, str]:
-    return catalog.cached_paths(source.url for source in snapshot.sources if valid_url(source.url))

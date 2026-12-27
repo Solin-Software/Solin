@@ -555,6 +555,65 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Аудиозаписи Библии</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Некоторые стихи нельзя выделить отдельно. В запись войдёт %1. После добавления вручную настройте начало и конец отрывка.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Доступна только вся глава. После добавления вручную настройте начало и конец отрывка.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Книга</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Глава</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Стихи</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Аудиозаписи Библии недоступны на выбранном языке.</translation>
+    </message>
+    <message>
+        <source>Download Bible</source>
+        <translation>Скачать Библию</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Скачайте Библию, чтобы прочитать выбранные стихи.</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Вся глава</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Удалить %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Выберите последний стих или ещё раз выберите стих %1, чтобы оставить его отдельно.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Выберите один стих, а затем другой, чтобы задать диапазон.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Добавить %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -3001,6 +3060,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Видео с JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Аудиозаписи Библии…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

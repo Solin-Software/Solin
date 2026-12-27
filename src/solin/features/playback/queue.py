@@ -5,7 +5,7 @@ from enum import IntEnum
 from random import randrange
 
 from solin.core.media.framing import IDENTITY_IMAGE_TRANSFORM, ImageTransform
-from solin.core.media.protocol import decode_trim_ms
+from solin.core.media.protocol import decode_trim_ms, fixed_end_ms
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,11 +21,17 @@ class Track:
     start_trim_ticks: int = 0
     end_trim_ticks: int = 0
     song: bool = False
+    base_duration_ticks: int = 0
+    checksum: str = ""
 
     @property
     def playable_duration(self) -> int:
         """Round both boundaries inward to match the millisecond transport."""
-        remaining = max(0, self.duration - decode_trim_ms(self.start_trim_ticks))
+        start = decode_trim_ms(self.start_trim_ticks)
+        end = fixed_end_ms(self.base_duration_ticks, self.end_trim_ticks)
+        if end is not None:
+            return max(0, end - start)
+        remaining = max(0, self.duration - start)
         tail = decode_trim_ms(self.end_trim_ticks)
         return remaining - tail if tail < remaining else remaining
 

@@ -18,6 +18,7 @@ from .domain import Slot as Destination
 from .operations import Change, Receipt, Request
 from .rows import TreeRows
 from .scanner import FileRevision, ScannedFile, TreeScanner
+from .transfers import Transfer
 
 CONFIRM_CONTAINER_MEDIA_DELETION = True
 _IMPORT_SUFFIXES = (".jwpub", ".jwlplaylist", ".pdf", *OFFICE_EXTENSIONS)
@@ -65,7 +66,7 @@ class MediaTree(QObject):
     importRequested = Signal(object, object)
     copyRequested = Signal(str)
     resolveRequested = Signal(str)
-    downloadRequested = Signal(str, arguments=["url"])
+    downloadRequested = Signal(str, arguments=["key"])
     imported = Signal(int, int, int, arguments=["added", "duplicates", "rejected"])
 
     def __init__(
@@ -340,8 +341,8 @@ class MediaTree(QObject):
 
     @Slot(str)
     def requestDownload(self, key: str) -> None:
-        if self.ready and not self._rows.drag and (url := self._rows.downloadable(key)):
-            self.downloadRequested.emit(url)
+        if self.ready and not self._rows.drag and self._rows.downloadable(key):
+            self.downloadRequested.emit(key)
 
     def save_trim(self, key: str, start: int, end: int, base: int, *, expected: Node | None = None) -> bool:
         """Submit one occurrence edit. Pass the original node to reject a stale draft."""
@@ -371,10 +372,9 @@ class MediaTree(QObject):
         self._request(edit)
         return True
 
-    @Slot(str, str, float, str)
-    def transfer(self, url: str, state: str, progress: float, local_path: str) -> None:
+    def transfer(self, url: str, transfer: Transfer) -> None:
         # The playback service owns the cached file. The occurrence keeps its source URL.
-        self._rows.transfer(url, state, progress)
+        self._rows.transfer(url, transfer)
 
     @Slot(str, str, str, str, str)
     def saveName(self, key: str, kind: str, parent: str, title: str, color: str) -> None:

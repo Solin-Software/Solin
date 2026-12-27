@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from solin.core.jw import publication_links
+from solin.core.jw import bible, publication_links
 from solin.features.ingest.resolve import resolve
 from solin.features.media_tree.details import MediaDetails
 from solin.features.media_tree.domain import Node, Tree
@@ -137,3 +137,66 @@ def test_pending_survives_failures_and_can_be_retried(monkeypatch, failure):
 def test_ineligible_nodes_do_not_fetch(monkeypatch, node):
     monkeypatch.setattr(publication_links, "read_json", lambda url: pytest.fail(url))
     assert resolve(node, 720) is node
+
+
+def test_chapter_without_incoming_duration_requires_a_known_recording_for_cuts(monkeypatch):
+    link = publication_links.PubMediaFile(_BASE + "chapter.mp3", checksum="a" * 32)
+    monkeypatch.setattr(bible, "resolve", lambda *_: link)
+    chapter = MediaDetails(key_symbol="nwt", track=3, book_number=43, language="T")
+    cut = chapter.cut(10_000_000, 5_000_000, 600_000_001)
+    pending = replace(_PENDING, media_type="audio", details=cut)
+    assert resolve(pending, 720) is pending
+
+    known = replace(cut, checksum=link.checksum)
+    resolved = resolve(replace(pending, details=known), 720)
+    assert resolved.path == link.url and resolved.details == replace(known, source_url=link.url)
+    assert resolve(replace(pending, details=chapter), 720).remote
+
+    link = replace(link, duration_ticks=600_000_000)
+    assert resolve(pending, 720) == resolved
+
+
+def test_pending_chapter_uses_only_the_exact_recording(monkeypatch):
+    monkeypatch.setattr(publication_links, "resolve_publication_media_link", lambda *a, **kw: pytest.fail())
+    details = MediaDetails(
+        10_000_001,
+        5_000_000,
+        60_000_000,
+        "nwt",
+        3,
+        language="T",
+        book_number=43,
+        requested_verses=((16, 18),),
+    )
+    node = replace(_PENDING, media_type="audio", details=details)
+    calls = []
+    link = publication_links.PubMediaFile(_BASE + "chapter.mp3", checksum="a" * 32, duration_ticks=60_000_000)
+
+    def chapter(language, book, number):
+        calls.append((language, book, number))
+        return link
+
+    monkeypatch.setattr(bible, "resolve", chapter)
+    for invalid in (replace(details, book_number=0), replace(details, track=0)):
+        assert resolve(replace(node, details=invalid), 720).pending
+    assert resolve(replace(node, media_type="video"), 720).pending
+    assert calls == []
+    resolved = resolve(node, 720)
+    assert calls == [("T", 43, 3)]
+    assert resolved.path == link.url and resolved.title == node.title
+    assert resolved.details == replace(details, checksum=link.checksum, source_url=link.url)
+    # A JWL cut with no digest must not silently move to a different timebase.
+    changed = replace(node, details=replace(details, base_duration_ticks=70_000_000))
+    assert resolve(changed, 720) is changed
+    missing_base = replace(node, details=replace(details, base_duration_ticks=0))
+    assert resolve(missing_base, 720) is missing_base
+    verified = replace(missing_base, details=replace(missing_base.details, checksum=link.checksum))
+    assert resolve(verified, 720).details.base_duration_ticks == link.duration_ticks
+    too_short = replace(verified, details=replace(verified.details, end_trim_ticks=49_500_000))
+    assert resolve(too_short, 720) is too_short
+    for checksum in ("b" * 32, ""):
+        monkeypatch.setattr(
+            bible, "resolve", lambda *_args, checksum=checksum: replace(link, checksum=checksum)
+        )
+        pending = replace(resolved, path=node.path)
+        assert resolve(pending, 720) is pending

@@ -555,6 +555,65 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Nagrania Biblii</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Niektórych wersetów nie można wyodrębnić. Nagranie obejmie %1. Po dodaniu ręcznie dostosuj początek i koniec.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Dostępny jest tylko cały rozdział. Po dodaniu ręcznie dostosuj początek i koniec.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Księga</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Rozdział</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Wersety</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Nagrania Biblii są niedostępne w wybranym języku.</translation>
+    </message>
+    <message>
+        <source>Download Bible</source>
+        <translation>Pobierz Biblię</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Pobierz Biblię, aby przeczytać wybrane wersety.</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Cały rozdział</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Usuń %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Wybierz ostatni werset lub ponownie wybierz werset %1, żeby zachować go osobno.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Wybierz jeden werset, a potem drugi, aby zaznaczyć zakres.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Dodaj %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -3001,6 +3060,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Filmy z JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Nagrania Biblii…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

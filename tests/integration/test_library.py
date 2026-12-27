@@ -15,9 +15,12 @@ from solin.core.media.assets.service import MediaAssetService
 from solin.core.media.framing import ImageTransform
 from solin.core.media.protocol import MAX_OUTPUTS
 from solin.features.automations.events import AutomationEvents
+from solin.features.media_tree.details import MediaDetails
+from solin.features.media_tree.domain import Node
 from solin.features.playback.presenter import Playback
 from solin.features.playback.queue import Order, Queue
 from solin.features.playback.service import PlaybackService
+from solin.features.playback.tree import tree_tracks
 from solin.features.profiles.model import ProfileData
 from solin.features.profiles.preferences import Preferences
 from tests.support.playback import Transport, simulate_playback, start_playback, tracks
@@ -166,6 +169,16 @@ class PlaybackTests(unittest.TestCase):
         self.transport.report("ended")
         command = self.transport.commands[-1]
         self.assertEqual((command["startTrimTicks"], command["endTrimTicks"]), (0, 0))
+
+    def test_tree_cut_uses_the_saved_base_in_the_queue_and_transport(self):
+        details = MediaDetails().cut(2_500_000, 22_500_123, 40_000_123)
+        node = Node(
+            "cut", "media", "Clip", path="clip.wav", media_type="audio", duration=4500, details=details
+        )
+        self.player.request(tree_tracks((node,), frozenset(), "playlist", {}), node.id)
+        wait_for_signal(self.player.trackChanged)
+        self.assertEqual(self.player.property("current")["duration"], 1500)
+        self.assertEqual(self.transport.commands[-1]["baseDurationTicks"], details.base_duration_ticks)
 
     def test_still_holds_a_mixed_queue_until_manual_navigation(self):
         path = Path(self.enterContext(TemporaryDirectory())) / "still.png"

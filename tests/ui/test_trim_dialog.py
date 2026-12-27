@@ -10,6 +10,7 @@ from PySide6.QtTest import QSignalSpy, QTest
 from solin.bootstrap import UI
 from solin.core.media.engine import PlaybackEngine
 from solin.core.media.paths import runtime_root
+from solin.core.media.protocol import fixed_end_ms
 from solin.features.media_tree.trim import TrimEditor
 from tests.support.playback import TrimTransport
 from tests.support.qml import qml, require_type
@@ -82,6 +83,26 @@ class TrimDialogTests(WindowTestCase):
         self.key(Qt.Key.Key_Escape)
         self.assertFalse(self.editor.active)
         self.assertEqual(saved.count(), 0)
+
+    def test_accepting_a_start_field_edit_preserves_the_fixed_end_at_the_seek_limit(self):
+        self.mount()
+        saved = QSignalSpy(self.editor.saveRequested)
+        self.editor.open(
+            "item", "Audio", "clip.wav", "audio", base_duration_ticks=120_000_000, end_trim_ticks=20_000_000
+        )
+        self.transport.report("paused")
+        self.assertTrue(wait_until(self.dialog.opened, lambda: self.dialog.property("opened")))
+        self.assertEqual(self.control("trimSeek").property("to"), 10000)
+        self.assertFalse(self.dialog.property("canSave"))
+        field = self.control("trimStart")
+        field.forceActiveFocus()
+        qml(field).selectAll()
+        self.key(Qt.Key.Key_1)
+        self.assertTrue(self.dialog.property("canSave"))
+        self.dialog.accept()
+        self.assertEqual(saved.count(), 1)
+        _, start, tail, base = saved.at(0)
+        self.assertEqual((start, fixed_end_ms(base, tail)), (10_000_000, 10000))
 
     @unittest.skipUnless(os.getenv("SOLIN_TEST_GPU"), "Requires hardware-accelerated desktop")
     def test_paused_video_reaches_the_private_surface_and_clip_finishes(self):

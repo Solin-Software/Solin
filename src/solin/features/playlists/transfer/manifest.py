@@ -1,4 +1,4 @@
-"""Schema-v1 manifest normalization and validation for ``.solinplaylist``."""
+"""Manifest normalization and validation for ``.solinplaylist``."""
 
 from __future__ import annotations
 
@@ -9,12 +9,14 @@ from collections.abc import Mapping
 from typing import Any
 
 from solin.core.media.remote import is_remote, valid_url
+from solin.features.media_tree.details import verse_ranges
 
 from .archive import MAX_ENTRIES
 from .references import FIELDS
 
 FORMAT = "com.solin.playlist"
-SCHEMA_VERSION = 1
+BASE_SCHEMA = 1
+CHAPTER_SCHEMA = 2
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _ASSET_PATH_RE = re.compile(
     r"^assets/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"
@@ -38,8 +40,13 @@ def portable_playlist_snapshot(playlist: Mapping[str, Any]) -> dict[str, Any]:
     return normalized
 
 
+def reference_schema(reference: Mapping[str, Any]) -> int:
+    """Return the earliest native schema that can represent this JW reference."""
+    return CHAPTER_SCHEMA if "book_number" in reference else BASE_SCHEMA
+
+
 def validate_native_manifest(value: object) -> dict[str, Any]:
-    """Validate and return the schema-v1 manifest without coercing values."""
+    """Validate and return the manifest without coercing values."""
     if not isinstance(value, dict):
         raise ValueError("Manifest root must be an object")
     if value.get("format") != FORMAT:
@@ -47,7 +54,7 @@ def validate_native_manifest(value: object) -> dict[str, Any]:
     version = value.get("schema_version")
     if type(version) is not int:
         raise ValueError("Manifest schema_version must be an integer")
-    if version != SCHEMA_VERSION:
+    if version not in (BASE_SCHEMA, CHAPTER_SCHEMA):
         raise ValueError(f"Unsupported Solin playlist schema version: {version}")
 
     playlist = value.get("playlist")
@@ -149,6 +156,8 @@ def validate_native_manifest(value: object) -> dict[str, Any]:
             reference = source.get("reference")
             if not isinstance(reference, dict) or not _valid_jw_reference(reference):
                 raise ValueError("JW source reference is invalid")
+            if version < reference_schema(reference):
+                raise ValueError("JW source reference requires a newer playlist schema")
         else:
             raise ValueError(f"Invalid source kind: {kind!r}")
         sources_by_item[item_id] = source
@@ -276,6 +285,13 @@ def validate_integer(record: dict, key: str) -> None:
 
 
 def validate_item(item: dict) -> None:
+    if "requested_verses" in item:
+        verse_ranges(item["requested_verses"])
+    if "checksum" in item and (
+        not isinstance(item["checksum"], str)
+        or (item["checksum"] and not re.fullmatch("[0-9a-fA-F]{32}", item["checksum"]))
+    ):
+        raise ValueError("Invalid recording checksum")
     for field in ("title", "url", "original_filename", "mime_type", "thumbnail_url"):
         if field in item and not isinstance(item[field], str):
             raise ValueError(f"Invalid item {field}")

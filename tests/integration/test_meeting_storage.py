@@ -6,10 +6,15 @@ from datetime import date, timedelta
 from threading import Event
 from time import time
 
-from solin.core.jw import languages
+import pytest
+
+from solin.core.jw import bible, languages, publication_links
 from solin.core.media.catalog import download_path
 from solin.core.media.framing import IDENTITY_IMAGE_TRANSFORM, ImageTransform
+from solin.features.media_tree.details import MediaDetails
+from solin.features.media_tree.domain import Node
 from solin.features.media_tree.repository import TreeCommand
+from solin.features.meetings import preparation
 from solin.features.meetings.maintenance import collect
 from solin.features.meetings.publication_models import MeetingMedia, WeekData
 from solin.features.meetings.records import Edition, MeetingKey
@@ -95,6 +100,131 @@ def test_refresh_respects_deletions_title_edits_and_expiry(tmp_path):
         assert file.exists() and original.exists()
     finally:
         store.close()
+
+
+def test_manual_passages_survive_reopen_refresh_and_restore_without_artwork_lookup(tmp_path):
+    key = MeetingKey("mwb", date(2026, 12, 14), "E", False)
+    week = WeekData(mwb_all_media=[MeetingMedia(key_symbol="x", track=1)])
+    edition = Edition("Title", "1", "", MeetingTreeBuilder().build_midweek(week), [], True)
+    with closing(ProfileRepository(tmp_path / "profiles.db")) as store:
+        profile = store.create("Local")
+        publish = MeetingCommand("publish", profile, "t", key, edition)
+        read = TreeCommand(profile, key.context)
+        store.meeting(publish)
+        original = store.tree(read)
+        section, *tail = original.nodes
+        details = MediaDetails(
+            1_000_001,
+            4_000_000,
+            60_000_009,
+            "nwt",
+            3,
+            language="T",
+            book_number=43,
+            checksum="c" * 32,
+            requested_verses=((16, 18),),
+        )
+        first = Node(
+            "one",
+            "media",
+            "Edited",
+            section.id,
+            path="https://example.invalid/j.mp3",
+            media_type="audio",
+            duration=6000,
+            details=details,
+        )
+        second = replace(first, id="two", details=replace(details, requested_verses=((20, 22),)))
+        edited = (replace(section, title="Custom"), first, second, *tail)
+        store.tree(replace(read, revision=original.revision, nodes=edited))
+        store.close()
+        for command in (MeetingCommand("read", profile, "t", key), publish):
+            snapshot = store.meeting(command).snapshots[0]
+            assert store.tree(read).nodes == edited
+            passages = [s for s in snapshot.sources if s.url == first.path]
+            assert len(passages) == 2
+            assert all(not s.needs_resolution and s.checksum == details.checksum for s in passages)
+        result = store.tree(replace(read, revision=store.tree(read).revision, restore=True))
+        assert result.nodes == (section, first, second, *tail)
+
+
+def test_pending_meeting_chapters_resolve_by_book_and_audio_language(tmp_path, monkeypatch):
+    key = MeetingKey("mwb", date(2026, 12, 14), "S", True)
+    edition = Edition("Title", "1", "", [], [], True)
+    calls = []
+
+    def chapter(language, book, number):
+        calls.append((language, book, number))
+        return publication_links.PubMediaFile(
+            f"https://example.invalid/{language}-{book}.mp3",
+            checksum=f"{book:032x}",
+            duration_ticks=60_000_009,
+        )
+
+    monkeypatch.setattr(bible, "resolve", chapter)
+    monkeypatch.setattr(publication_links, "read_json", lambda url: pytest.fail(url))
+    with closing(ProfileRepository(tmp_path / "profiles.db")) as store:
+        profile = store.create("Local")
+        store.meeting(MeetingCommand("publish", profile, "t", key, edition))
+        read = TreeCommand(profile, key.context)
+        base = MediaDetails(1_000_001, 4_000_000, 60_000_009, key_symbol="nwt", track=3)
+        nodes = tuple(
+            Node(
+                str(i),
+                "media",
+                "Custom",
+                path=f"pending:{i}",
+                media_type="audio",
+                details=replace(base, language=language, book_number=book),
+            )
+            for i, (language, book) in enumerate([("T", 43), ("T", 43), ("E", 43), ("T", 42)])
+        )
+        stale = replace(
+            nodes[0], id="old", path="pending:old", details=replace(nodes[0].details, checksum="b" * 32)
+        )
+        unverified = replace(
+            nodes[0], id="cut", path="pending:cut", details=replace(nodes[0].details, base_duration_ticks=0)
+        )
+        store.tree(replace(read, revision=store.tree(read).revision, nodes=(*nodes, stale, unverified)))
+        snapshot = store.meeting(MeetingCommand("read", profile, "t", key)).snapshots[0]
+        patches = []
+        preparation.resolve(
+            key, tuple(s for s in snapshot.sources if s.needs_resolution), Event(), patches.extend, 720
+        )
+        assert calls == [("T", 43, 3), ("E", 43, 3), ("T", 42, 3)]
+        store.meeting(MeetingCommand("resolve", profile, "t", key, patches=tuple(patches)))
+        saved = store.tree(read).nodes
+        assert saved[-2:] == (stale, unverified)
+        for node in saved[:-2]:
+            d = node.details
+            assert node.path == f"https://example.invalid/{d.language}-{d.book_number}.mp3"
+            assert d.checksum == f"{d.book_number:032x}"
+            assert d.start_trim_ticks == base.start_trim_ticks and d.base_duration_ticks == 60_000_009
+
+
+def test_meeting_does_not_bind_unverified_cuts_to_a_durationless_recording(tmp_path, monkeypatch):
+    key = MeetingKey("mwb", date(2026, 12, 14), "E", False)
+    edition = Edition("Title", "1", "", [], [], True)
+    link = publication_links.PubMediaFile("https://example.invalid/chapter.mp3", checksum="a" * 32)
+    monkeypatch.setattr(bible, "resolve", lambda *_: link)
+    cut = MediaDetails(key_symbol="nwt", book_number=43, track=3, language="E").cut(
+        10_000_000, 5_000_000, 600_000_001
+    )
+    pending = Node("a", "media", "Cut", path="pending:a", media_type="audio", details=cut)
+    known = replace(pending, id="b", path="pending:b", details=replace(cut, checksum=link.checksum))
+    with closing(ProfileRepository(tmp_path / "profiles.db")) as store:
+        profile = store.create("Local")
+        store.meeting(MeetingCommand("publish", profile, "t", key, edition))
+        read = TreeCommand(profile, key.context)
+        store.tree(replace(read, revision=store.tree(read).revision, nodes=(pending, known)))
+        snapshot = store.meeting(MeetingCommand("read", profile, "t", key)).snapshots[0]
+        patches = []
+        preparation.resolve(key, snapshot.sources, Event(), patches.extend, 720)
+        store.meeting(MeetingCommand("resolve", profile, "t", key, patches=tuple(patches)))
+        store.close()
+        unverified, verified = store.tree(read).nodes
+        assert unverified == pending
+        assert verified.path == link.url and verified.details.base_duration_ticks == cut.base_duration_ticks
 
 
 def test_unchanged_refresh_preserves_exact_framing_and_cannot_undo_a_reset(tmp_path):

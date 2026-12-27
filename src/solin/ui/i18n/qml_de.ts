@@ -555,6 +555,65 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Bibel als Audio</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Einzelne Verse lassen sich nicht trennen. Die Aufnahme enthält %1. Passe den Ausschnitt nach dem Hinzufügen manuell an.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Nur das ganze Kapitel ist verfügbar. Passe den Ausschnitt nach dem Hinzufügen manuell an.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Bibelbuch</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Kapitel</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Verse</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>In der gewählten Sprache sind keine Bibelaufnahmen verfügbar.</translation>
+    </message>
+    <message>
+        <source>Download Bible</source>
+        <translation>Bibel herunterladen</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Lade die Bibel herunter, um die ausgewählten Verse zu lesen.</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Ganzes Kapitel</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 entfernen</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Wähle den letzten Vers oder noch einmal Vers %1, um ihn einzeln zu behalten.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Wähle einen Vers und dann einen zweiten, um einen Bereich zu markieren.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>%1 hinzufügen</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3052,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>JW.org-Videos…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Bibel als Audio…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

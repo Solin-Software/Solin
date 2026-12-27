@@ -12,7 +12,7 @@ from solin.core.media.publication_assets import PublicationAssetLease
 from ..media_tree.domain import Node
 from ..media_tree.repository import TreeCommand, TreeResult, in_transaction
 from . import canonical
-from .mapping import additional_media, flatten, nested, section_codes, sources
+from .mapping import additional_media, flatten, nested, section_codes, source_reference, sources
 from .records import CoverUpdate, Edition, MeetingKey, Resolution, Snapshot
 from .tree_merger import MeetingTreeMerger, overlay_durable_media_state
 from .tree_types import iter_nodes, official_key
@@ -412,11 +412,20 @@ def _resolve(db: sqlite3.Connection, dest: Destination, patches: tuple[Resolutio
         if (
             patch
             and patch.url
-            and patch.source.ref == origin.get("media_ref")
+            and patch.source.ref == source_reference(node, origin)
             and patch.source.url == node.path
             and patch.source.preferred_height == origin.get("preferred_height", 0)
         ):
-            if node.media_type == "image":
+            details = node.details
+            duration_ticks = patch.duration_ticks
+            if node.bible_audio:
+                recording = details.chapter_recording(patch.url, patch.checksum, duration_ticks)
+                if not recording:
+                    updated.append(node)
+                    continue
+                details = recording
+                duration_ticks = details.base_duration_ticks
+            elif node.media_type == "image":
                 origin["media_ref"] = dict(patch.source.ref, file_path=patch.url)
             else:
                 origin.update(resolved_checksum=patch.checksum, preferred_height=patch.preferred_height)
@@ -430,11 +439,8 @@ def _resolve(db: sqlite3.Connection, dest: Destination, patches: tuple[Resolutio
                 title=title,
                 path=patch.url,
                 artwork=patch.artwork or node.artwork,
-                duration=patch.duration or node.duration,
-                details=replace(
-                    node.details,
-                    base_duration_ticks=node.details.base_duration_ticks or patch.duration * 10_000,
-                ),
+                duration=duration_ticks // 10_000 or node.duration,
+                details=replace(details, base_duration_ticks=details.base_duration_ticks or duration_ticks),
             )
         updated.append(node)
     if tuple(updated) != tree.nodes:

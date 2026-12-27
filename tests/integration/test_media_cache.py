@@ -162,6 +162,28 @@ def checksum(data: bytes) -> str:
     return md5(data, usedforsecurity=False).hexdigest()
 
 
+def test_playback_requires_the_requested_recording_even_when_the_url_matches(database):
+    catalog = MediaCatalog(database)
+    catalog.downloads.mkdir()
+    path = download_path(catalog.downloads, AUDIO)
+    path.write_bytes(b"first")
+    digest = checksum(b"first")
+    catalog.record_download(path, 5, AUDIO, checksum=digest)
+    lease = PlaybackLease()
+    try:
+        assert lease.acquire(catalog, AUDIO, checksum=digest.upper()) == str(path)
+        assert lease.pinned
+        assert lease.acquire(catalog, AUDIO, checksum=checksum(b"other")) == AUDIO
+        assert not lease.pinned
+        assert lease.acquire(catalog, AUDIO, checksum=digest) == str(path)
+        assert lease.pinned
+        unavailable = MediaCatalog(database.with_name("missing.db"))
+        assert lease.acquire(unavailable, AUDIO, checksum=digest) == AUDIO
+        assert not lease.pinned
+    finally:
+        lease.release()
+
+
 def test_verified_rotations_share_one_file_title_and_playback_lease(database):
     catalog = MediaCatalog(database)
     catalog.downloads.mkdir()

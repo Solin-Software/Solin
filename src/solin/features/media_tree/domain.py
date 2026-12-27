@@ -47,6 +47,10 @@ class Node:
     def pending(self) -> bool:
         return self.path.startswith("pending:")
 
+    @property
+    def bible_audio(self) -> bool:
+        return self.media_type == "audio" and self.details.has_chapter
+
 
 @dataclass(frozen=True, slots=True)
 class Policy:
@@ -256,7 +260,7 @@ class Tree:
             ):
                 raise ValueError("Invalid file")
             identity = identity_of(item)
-            if identity in paths and item.media_type not in self.policy.repeatable:
+            if identity in paths and item.media_type not in self.policy.repeatable and not item.bible_audio:
                 continue
             paths.add(identity)
             if relink:

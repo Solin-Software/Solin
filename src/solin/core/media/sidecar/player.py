@@ -7,7 +7,7 @@ from typing import Any
 
 from ..extraction.silence import SilenceAnalyzer
 from ..framing import ImageTransform
-from ..protocol import OPEN_COMMANDS, decode_framing, decode_trim_ms
+from ..protocol import OPEN_COMMANDS, decode_framing, decode_trim_ms, fixed_end_ms
 from .activity import AudioMonitor, playback_silence_hold_ms
 from .content import ContentSource
 from .graph import Graph
@@ -57,6 +57,7 @@ class Player:
         self._speed = 100
         # Keep decoder positions and pending targets absolute, including after a seek reopen.
         self._start_ms = self._tail_ms = 0
+        self._fixed_end_ms: int | None = None
         self._position = self._source_duration = 0
         self._state = State.STOPPED
         self._video_size: tuple[int, int] | None = None
@@ -68,7 +69,9 @@ class Player:
 
     @property
     def _end_ms(self) -> int:
-        # A replacement file can be shorter than the original selection.
+        if self._fixed_end_ms is not None:
+            return self._fixed_end_ms
+        # Without a saved base the tail is relative to the decoded file.
         end = self._source_duration - self._tail_ms
         return end if end > self._start_ms else self._source_duration
 
@@ -172,6 +175,7 @@ class Player:
             self._presentation += 1
             self._source_duration = self._position = 0
             self._start_ms = self._tail_ms = 0
+            self._fixed_end_ms = None
             self._path = ""
             self._monitor_audio = False
             if action == "open_content":
@@ -185,7 +189,12 @@ class Player:
             start_paused = _flag(message.get("startPaused", False))
             self._monitor_audio = _flag(message.get("monitorAudio", False))
             self._start_ms = decode_trim_ms(message.get("startTrimTicks", 0))
-            self._tail_ms = decode_trim_ms(message.get("endTrimTicks", 0))
+            tail = message.get("endTrimTicks", 0)
+            self._fixed_end_ms = fixed_end_ms(message.get("baseDurationTicks", 0), tail)
+            if self._fixed_end_ms is None:
+                self._tail_ms = decode_trim_ms(tail)
+            elif self._fixed_end_ms <= self._start_ms:
+                raise ValueError("Empty media trim range")
             self._volume = _number(message["volume"], 0, 1)
             self._speed = round(_number(message["rate"], 0.01, 2) * 100)
             self._path = message["path"]
@@ -285,7 +294,10 @@ class Player:
             return
         state = State(source.native.media_state)
         self._source_duration = max(self._source_duration, source.native.media_duration)
-        if state == State.ERROR or (self._source_duration and self._start_ms >= self._source_duration):
+        if state == State.ERROR or (
+            self._source_duration
+            and (self._start_ms >= self._source_duration or self._end_ms > self._source_duration)
+        ):
             self.fail()
             return
         # Patch 070 permits startup pause and seek even if a short input already reached EOF.

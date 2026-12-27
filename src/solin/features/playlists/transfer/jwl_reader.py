@@ -6,6 +6,8 @@ from pathlib import Path, PureWindowsPath
 from uuid import uuid4
 from zipfile import ZipInfo
 
+from solin.core.jw.meps import meps_to_lang
+
 from .archive import MAX_DATABASE, MAX_ENTRIES, Cancel, Progress, Reader, Worker, reading
 from .manifest import validate_item
 from .media import extension
@@ -110,12 +112,18 @@ def _location(item: dict, location: dict, mapping: dict) -> None:
     if not symbol and not location.get("DocumentId"):
         raise ValueError("Missing JW identity")
     major = mapping.get("MajorMultimediaType")
+    track = location.get("Track")
     audio = major == 0 or (major != 2 and symbol.lower().startswith(("sjj", "osg", "ia", "km")))
+    if symbol.strip().lower() == "nwt" and location.get("BookNumber"):
+        audio = major != 2
+        item["book_number"] = location["BookNumber"]
+        item["language"] = meps_to_lang(location.get("MepsLanguage") or 0, fallback="")
+        track = location.get("ChapterNumber") or track
     item.update(
         url="",
         type="audio" if audio else "video",
         key_symbol=symbol or None,
-        track=location.get("Track"),
+        track=track,
         issue_tag=location.get("IssueTagNumber"),
         doc_id=location.get("DocumentId"),
         meps_language=location.get("MepsLanguage") or 0,
@@ -151,7 +159,9 @@ def _playlist(database: _Database, members: _Members, fallback: str) -> dict:
         "PlaylistItemIndependentMediaMap", "PlaylistItemId IndependentMediaId DurationTicks", "PlaylistItemId"
     )
     locations = rows(
-        "Location", "LocationId DocumentId Track IssueTagNumber KeySymbol MepsLanguage", "LocationId"
+        "Location",
+        "LocationId BookNumber ChapterNumber DocumentId Track IssueTagNumber KeySymbol MepsLanguage",
+        "LocationId",
     )
     remote = rows(
         "PlaylistItemLocationMap",
