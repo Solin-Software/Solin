@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QDeadlineTimer, QEvent, QObject, QPoint, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QAccessible, QGuiApplication, QResizeEvent, QWindow
 from PySide6.QtQml import QJSValue, QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuick import QQuickItem, QQuickWindow
@@ -200,8 +200,13 @@ class WindowTestCase(unittest.TestCase):
         sections = QQmlListReference(self.workspace, "sections")
         index = next(i for i in range(sections.count()) if sections.at(i).property("glyph") == glyph)
         qml(self.workspace).selectSection(index, False)
-        # A hidden window has no render loop to incubate loaders and polish layouts.
-        self.engine.incubationController().incubateFor(1000)
+        # Hidden windows have no render loop. A time slice can end before Component.onCompleted.
+        controller = self.engine.incubationController()
+        deadline = QDeadlineTimer(5000)
+        while controller.incubatingObjectCount():
+            remaining = deadline.remainingTime()
+            self.assertGreater(remaining, 0, f"QML incubation did not finish for {glyph}")
+            controller.incubateFor(remaining)
         for item in self.visual_items(self.window.contentItem()):
             item.ensurePolished()
         return self.icon(glyph)
