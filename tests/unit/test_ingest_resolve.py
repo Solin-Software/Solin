@@ -139,6 +139,23 @@ def test_ineligible_nodes_do_not_fetch(monkeypatch, node):
     assert resolve(node, 720) is node
 
 
+def test_chapter_without_incoming_duration_requires_a_known_recording_for_cuts(monkeypatch):
+    link = publication_links.PubMediaFile(_BASE + "chapter.mp3", checksum="a" * 32)
+    monkeypatch.setattr(bible, "resolve", lambda *_: link)
+    chapter = MediaDetails(key_symbol="nwt", track=3, book_number=43, language="T")
+    cut = chapter.cut(10_000_000, 5_000_000, 600_000_001)
+    pending = replace(_PENDING, media_type="audio", details=cut)
+    assert resolve(pending, 720) is pending
+
+    known = replace(cut, checksum=link.checksum)
+    resolved = resolve(replace(pending, details=known), 720)
+    assert resolved.path == link.url and resolved.details == replace(known, source_url=link.url)
+    assert resolve(replace(pending, details=chapter), 720).remote
+
+    link = replace(link, duration_ticks=600_000_000)
+    assert resolve(pending, 720) == resolved
+
+
 def test_pending_chapter_uses_only_the_exact_recording(monkeypatch):
     monkeypatch.setattr(publication_links, "resolve_publication_media_link", lambda *a, **kw: pytest.fail())
     details = MediaDetails(

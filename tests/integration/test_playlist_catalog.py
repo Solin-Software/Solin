@@ -51,15 +51,17 @@ def test_catalog_roundtrip_preserves_duplicate_cuts_and_owns_embedded_bytes(tmp_
             assert a.parent == batch.nodes[1].id and not b.parent
 
 
-@pytest.mark.parametrize("suffix", [".solinplaylist", ".jwlplaylist"])
-def test_chapter_and_passages_keep_distinct_books_and_exact_cuts(tmp_path, suffix):
+@pytest.mark.parametrize(
+    ("suffix", "symbol"), [(".solinplaylist", "nwt"), (".jwlplaylist", "nwt"), (".jwlplaylist", " NWT ")]
+)
+def test_chapter_and_passages_keep_distinct_books_and_exact_cuts(tmp_path, suffix, symbol):
     from solin.features.playlists.mapping import decode
     from solin.features.playlists.transfer import import_native_playlist, read_jwlplaylist
 
     db = tmp_path / "profiles.db"
     details = MediaDetails(
         base_duration_ticks=600_000_001,
-        key_symbol="nwt",
+        key_symbol=symbol,
         language="T",
         meps_language=5,
         source_url="https://example.invalid/chapter.mp3",

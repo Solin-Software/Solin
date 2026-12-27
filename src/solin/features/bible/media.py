@@ -27,11 +27,13 @@ def occurrences(language: str, chapter: Chapter, clips: tuple[Clip, ...]) -> tup
     )
     items = []
     for clip in clips:
-        details = source.cut(
-            clip.start_ms * _TICKS_PER_MS,
-            base - clip.end_ms * _TICKS_PER_MS,
-            base,
-        )
+        details = source
+        if clip.start_ms or clip.end_ms != chapter.duration_ms:
+            details = source.cut(
+                clip.start_ms * _TICKS_PER_MS,
+                base - clip.end_ms * _TICKS_PER_MS,
+                base,
+            )
         items.append(
             Node(
                 uuid4().hex,

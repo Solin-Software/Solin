@@ -114,7 +114,7 @@ def _location(item: dict, location: dict, mapping: dict) -> None:
     major = mapping.get("MajorMultimediaType")
     track = location.get("Track")
     audio = major == 0 or (major != 2 and symbol.lower().startswith(("sjj", "osg", "ia", "km")))
-    if symbol.lower() == "nwt" and location.get("BookNumber"):
+    if symbol.strip().lower() == "nwt" and location.get("BookNumber"):
         audio = major != 2
         item["book_number"] = location["BookNumber"]
         item["language"] = meps_to_lang(location.get("MepsLanguage") or 0, fallback="")

@@ -68,7 +68,7 @@ class MediaDetails:
         base = self.base_duration_ticks or duration_ticks
         if self.trimmed:
             # JW Library carries a timebase but no recording checksum.
-            if not self.checksum and duration_ticks and abs(base - duration_ticks) >= 10_000:
+            if not self.checksum and (duration_ticks <= 0 or abs(base - duration_ticks) >= 10_000):
                 return None
             if base - self.start_trim_ticks - self.end_trim_ticks < 1_000_000:
                 return None

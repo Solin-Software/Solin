@@ -61,6 +61,21 @@ class BibleSelectionTests(unittest.TestCase):
         p.selectChapter(3)
         return p
 
+    def test_whole_recording_below_the_trim_minimum_needs_no_cut(self):
+        def short_chapter(params):
+            reply = catalog_reply(params)
+            if params["booknum"]:
+                reply["files"]["E"]["MP3"][2].update(duration=0.099, markers={})
+            return reply
+
+        self.fetch.side_effect = short_chapter
+        p = self.open_chapter()
+        p.selectAll()
+        self.assertTrue(p.canAdd)
+        (node,) = p.nodes(p.selectionKey)
+        self.assertEqual(node.duration, 99)
+        self.assertFalse(node.details.trimmed)
+
     def test_repeat_and_reopen_offline_keep_single_source_and_independent_cuts(self):
         self.assertFalse(self.picker.tasks.running)
         p = self.open_chapter()
