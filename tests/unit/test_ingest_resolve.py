@@ -188,7 +188,11 @@ def test_pending_chapter_uses_only_the_exact_recording(monkeypatch):
     # A JWL cut with no digest must not silently move to a different timebase.
     changed = replace(node, details=replace(details, base_duration_ticks=70_000_000))
     assert resolve(changed, 720) is changed
-    too_short = replace(node, details=replace(details, base_duration_ticks=0, end_trim_ticks=49_500_000))
+    missing_base = replace(node, details=replace(details, base_duration_ticks=0))
+    assert resolve(missing_base, 720) is missing_base
+    verified = replace(missing_base, details=replace(missing_base.details, checksum=link.checksum))
+    assert resolve(verified, 720).details.base_duration_ticks == link.duration_ticks
+    too_short = replace(verified, details=replace(verified.details, end_trim_ticks=49_500_000))
     assert resolve(too_short, 720) is too_short
     for checksum in ("b" * 32, ""):
         monkeypatch.setattr(

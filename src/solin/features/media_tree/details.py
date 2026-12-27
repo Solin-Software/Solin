@@ -63,15 +63,18 @@ class MediaDetails:
 
     def chapter_recording(self, url: str, checksum: str, duration_ticks: int) -> Self | None:
         """Keep a cut pending if the recording changed or the interval no longer fits."""
-        if self.checksum and self.checksum.lower() != checksum.lower():
-            return None
+        if self.checksum:
+            if self.checksum.lower() != checksum.lower():
+                return None
+        elif self.trimmed:
+            # Compare independent timebases before adopting the recording's duration.
+            if self.base_duration_ticks <= 0 or duration_ticks <= 0:
+                return None
+            if abs(self.base_duration_ticks - duration_ticks) >= 10_000:
+                return None
         base = self.base_duration_ticks or duration_ticks
-        if self.trimmed:
-            # JW Library carries a timebase but no recording checksum.
-            if not self.checksum and (duration_ticks <= 0 or abs(base - duration_ticks) >= 10_000):
-                return None
-            if base - self.start_trim_ticks - self.end_trim_ticks < 1_000_000:
-                return None
+        if self.trimmed and base - self.start_trim_ticks - self.end_trim_ticks < 1_000_000:
+            return None
         return replace(self, checksum=checksum, source_url=url, base_duration_ticks=base)
 
     def duration(self, original_ms: int) -> int:

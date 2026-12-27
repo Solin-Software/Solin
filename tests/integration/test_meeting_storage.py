@@ -167,7 +167,7 @@ def test_pending_meeting_chapters_resolve_by_book_and_audio_language(tmp_path, m
         profile = store.create("Local")
         store.meeting(MeetingCommand("publish", profile, "t", key, edition))
         read = TreeCommand(profile, key.context)
-        base = MediaDetails(1_000_001, 4_000_000, key_symbol="nwt", track=3)
+        base = MediaDetails(1_000_001, 4_000_000, 60_000_009, key_symbol="nwt", track=3)
         nodes = tuple(
             Node(
                 str(i),
@@ -182,7 +182,10 @@ def test_pending_meeting_chapters_resolve_by_book_and_audio_language(tmp_path, m
         stale = replace(
             nodes[0], id="old", path="pending:old", details=replace(nodes[0].details, checksum="b" * 32)
         )
-        store.tree(replace(read, revision=store.tree(read).revision, nodes=(*nodes, stale)))
+        unverified = replace(
+            nodes[0], id="cut", path="pending:cut", details=replace(nodes[0].details, base_duration_ticks=0)
+        )
+        store.tree(replace(read, revision=store.tree(read).revision, nodes=(*nodes, stale, unverified)))
         snapshot = store.meeting(MeetingCommand("read", profile, "t", key)).snapshots[0]
         patches = []
         preparation.resolve(
@@ -191,8 +194,8 @@ def test_pending_meeting_chapters_resolve_by_book_and_audio_language(tmp_path, m
         assert calls == [("T", 43, 3), ("E", 43, 3), ("T", 42, 3)]
         store.meeting(MeetingCommand("resolve", profile, "t", key, patches=tuple(patches)))
         saved = store.tree(read).nodes
-        assert saved[-1] == stale
-        for node in saved[:-1]:
+        assert saved[-2:] == (stale, unverified)
+        for node in saved[:-2]:
             d = node.details
             assert node.path == f"https://example.invalid/{d.language}-{d.book_number}.mp3"
             assert d.checksum == f"{d.book_number:032x}"
