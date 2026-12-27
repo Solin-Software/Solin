@@ -120,11 +120,23 @@ def has_composition(command: dict) -> bool:
     return any(command.get(key) for key in ("liveId", "sceneId", "programId", "prepareId", "feeds", "roomId"))
 
 
-def decode_trim_ms(ticks: object) -> int:
-    """Round both removed edges up so the millisecond window stays inside the selection."""
+def _trim_ticks(ticks: object) -> int:
     if type(ticks) is not int or not 0 <= ticks < 2**63:
         raise ValueError("Invalid media trim offset")
+    return ticks
+
+
+def decode_trim_ms(ticks: object) -> int:
+    """Round a removed edge up to keep the millisecond window inside the selection."""
+    ticks = _trim_ticks(ticks)
     return (ticks + _TICKS_PER_MS - 1) // _TICKS_PER_MS
+
+
+def fixed_end_ms(base_duration_ticks: object, end_trim_ticks: object) -> int | None:
+    """Subtract before rounding. A free end or a missing base depends on decoded duration."""
+    base = _trim_ticks(base_duration_ticks)
+    tail = _trim_ticks(end_trim_ticks)
+    return (base - tail) // _TICKS_PER_MS if base and tail else None
 
 
 def encode_framing(transform: ImageTransform | None) -> dict[str, float] | None:

@@ -6,13 +6,14 @@ from solin.core.media.catalog import create_catalog, create_download_aliases, va
 from solin.features.distribution import storage as distribution
 from solin.features.linked_folders.storage import create_tables
 
+from ..bible import storage as bible
 from ..media_panel import storage as media_panel
 from ..meetings import storage as meetings
 from ..music import storage as music
 from ..videos import storage as videos
 from . import admissions, automation, obs, remote, room
 
-_VERSION = 46
+_VERSION = 47
 _SCHEDULES = """
 CREATE TABLE schedules (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -190,6 +191,9 @@ _UNIQUE_KEYS = {
     "source_imports": {("source",)},
     "notices": {("profile_id", "key")},
     "distribution": set(),
+    "bible_books": {("language", "book")},
+    "bible_recordings": {("language", "book", "chapter")},
+    "bible_markers": {("recording_id", "position")},
     "music_collections": {("language", "kind", "video", "signing")},
     "music_tracks": {("collection_id", "position"), ("collection_id", "track_key")},
     "music_variants": {("collection_id", "position", "height")},
@@ -571,6 +575,9 @@ def initialize(db: sqlite3.Connection) -> None:
                     "layers_panel_width",
                     "properties_panel_width",
                 )
+                version = 46
+            if version == 46:
+                bible.create_tables(db)
                 _validate(db)
                 db.execute(f"PRAGMA user_version = {_VERSION}")
                 return
@@ -694,6 +701,8 @@ def _validate(db: sqlite3.Connection) -> None:
             _require_foreign_key(db, table, "media_nodes", ("profile_id", "context", "id"))
         elif table in ("timer_entries", "timer_transitions", "timer_reached"):
             _require_foreign_key(db, table, "timer_schedules", ("schedule_id",))
+        elif table == "bible_markers":
+            _require_foreign_key(db, table, "bible_recordings", ("recording_id",), referenced=("id",))
         elif table == "music_tracks":
             _require_foreign_key(db, table, "music_collections", ("collection_id",), referenced=("id",))
         elif table == "music_variants":
@@ -704,6 +713,8 @@ def _validate(db: sqlite3.Connection) -> None:
             "source_imports",
             "profiles",
             "yeartext_cache",
+            "bible_books",
+            "bible_recordings",
             "music_collections",
         ):
             action = "SET NULL" if table in ("legacy_profiles", "remote_codes") else "CASCADE"
@@ -772,6 +783,7 @@ def _validate(db: sqlite3.Connection) -> None:
     remote.validate(db)
     room.validate(db)
     admissions.validate(db)
+    bible.validate(db)
     music.validate(db)
     videos.validate(db)
     meetings.validate(db)

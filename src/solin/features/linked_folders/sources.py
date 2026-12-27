@@ -100,9 +100,17 @@ def _direct(source: Source) -> Node:
     return Node(key, "media", item.title, path=item.path, media_type=item.media_type, duration=item.duration)
 
 
-def _resource(node: Node) -> list[str | int]:
+def _resource(node: Node) -> list[object]:
     """Ignore transient download URLs, edits and positions when identifying archive items."""
     details = node.details
+    if node.bible_audio:
+        return [
+            "nwt",
+            details.language.upper() or details.meps_language,
+            details.book_number,
+            details.track,
+            details.requested_verses,
+        ]
     if details.resolvable:
         return [
             "publication",
@@ -167,7 +175,9 @@ def _document(source: Source, stage: Path, stop: Event, preferred: int, language
                 if node.pending:
                     node = pipeline.resolve(node, preferred)
                 node = replace(node, path=promote(node.path), artwork=promote(node.artwork))
-                identity = ["native", str(items[len(result)]["source_item_id"])]
+                identity: list[object] = ["native", str(items[len(result)]["source_item_id"])]
+                if node.bible_audio:
+                    identity.extend(_resource(node))
             else:
                 identity = _resource(node)
             label = json.dumps(identity, ensure_ascii=False, separators=(",", ":"))

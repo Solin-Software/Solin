@@ -17,11 +17,15 @@ from .remote import is_remote, valid_url
 class PlaybackLease(MediaLease):
     """Resolve remote downloads and protect local sources through decoder retirement."""
 
-    def acquire(self, catalog: MediaCatalog | None, source: str) -> str:
+    def acquire(self, catalog: MediaCatalog | None, source: str, *, checksum: str = "") -> str:
         if not is_remote(source):
             self.pin(Path(source))
             return source
-        local = catalog.cached_path(source) if catalog else ""
+        try:
+            local = catalog.resolve_download(source, checksum) if catalog else ""
+        except (OSError, sqlite3.Error, ValueError):
+            # An unavailable catalog cannot establish the requested recording's identity.
+            local = ""
         if local:
             path = Path(local)
             self.pin(path)

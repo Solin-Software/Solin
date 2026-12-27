@@ -131,9 +131,10 @@ def nested(nodes: tuple[Node, ...], metadata: dict[str, dict]) -> list[dict]:
                 item.pop("start_trim_ticks", None)
                 item.pop("end_trim_ticks", None)
                 ref = dict(item.get("media_ref") or {})
-                ref.pop("start_trim_ticks", None)
-                ref.pop("end_trim_ticks", None)
-                if node.details.resolvable:
+                if node.details.is_nwt:
+                    ref.update(node.details.record())
+                    ref.pop("base_duration_ticks", None)
+                elif node.details.resolvable:
                     ref.update(
                         key_symbol=node.details.key_symbol,
                         track=node.details.track,
@@ -143,6 +144,8 @@ def nested(nodes: tuple[Node, ...], metadata: dict[str, dict]) -> list[dict]:
                     )
                     if node.details.language:
                         ref["language"] = node.details.language
+                ref.pop("start_trim_ticks", None)
+                ref.pop("end_trim_ticks", None)
                 if ref:
                     item["media_ref"] = ref
                 if node.details.trimmed:
@@ -196,23 +199,33 @@ def section_codes(metadata: dict[str, dict], *, include_renamed: bool = False) -
     return result
 
 
+def source_reference(node: Node, origin: dict) -> dict:
+    # Manually inserted chapters have no publication origin, including before the first refresh.
+    if node.details.is_nwt:
+        return node.details.record()
+    return origin.get("media_ref") or {}
+
+
 def sources(nodes: tuple[Node, ...], metadata: dict[str, dict]) -> Iterator[Source]:
     subsections = {n.id for n in nodes if n.kind == "subsection"}
     for node in nodes:
         if node.kind != "media" or node.unsupported:
             continue
         meta = metadata.get(node.id, {})
-        ref = meta.get("media_ref") or {}
+        ref = source_reference(node, meta)
         eligible = not (meta.get("meeting_generated") and node.parent in subsections)
         resolvable = bool(ref.get("key_symbol") or ref.get("meps_doc_id")) and node.media_type != "image"
+        needs_resolution = resolvable and (node.pending or not node.duration or not node.artwork)
+        if node.details.is_nwt:
+            needs_resolution = node.bible_audio and node.pending
         yield Source(
             node.id,
             node.media_type,
             ref,
             node.path,
             eligible,
-            resolvable and (node.pending or not node.duration or not node.artwork),
+            needs_resolution,
             node.title,
-            meta.get("resolved_checksum", ""),
+            node.details.checksum or meta.get("resolved_checksum", ""),
             meta.get("preferred_height", 0),
         )

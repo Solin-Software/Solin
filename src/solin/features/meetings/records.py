@@ -78,7 +78,7 @@ class Resolution:
     source: Source
     url: str
     artwork: str
-    duration: int
+    duration_ticks: int
     title: str
     checksum: str = ""
     preferred_height: int = 0

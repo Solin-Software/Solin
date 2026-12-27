@@ -26,8 +26,15 @@ from . import pipeline
 from .publication import PublicationController
 from .resolve import resolve
 
-type Lookup = Callable[[str], Node | None]
+type Lookup = Callable[[str], tuple[Node, ...]]
 type Recipient = Callable[[tuple[Node, ...]], None]
+
+
+def single_item(lookup: Callable[[str], Node | None]) -> Lookup:
+    def selection(key: str) -> tuple[Node, ...]:
+        return (item,) if (item := lookup(key)) else ()
+
+    return selection
 
 
 @dataclass(slots=True)
@@ -60,6 +67,7 @@ class Ingest(QObject):
     browse = Signal()
     musicRequested = Signal()
     videosRequested = Signal()
+    bibleRequested = Signal()
     present = Signal(object)
     officeChanged = Signal()
 
@@ -84,6 +92,7 @@ class Ingest(QObject):
         self._closed = False
         self._music: Lookup | None = None
         self._videos: Lookup | None = None
+        self._bible: Lookup | None = None
         playlists.importing.connect(self._catalog)
         playlists.exporting.connect(self._export)
         if playlists.folders:
@@ -317,18 +326,30 @@ class Ingest(QObject):
             job.lookup = self._videos
             self.videosRequested.emit()
 
-    def bind_catalogs(self, music: Lookup, videos: Lookup) -> None:
+    @Slot(QObject)
+    def bible(self, tree: MediaTree) -> None:
+        if job := self._new(tree):
+            job.lookup = self._bible
+            self.bibleRequested.emit()
+
+    def bind_catalogs(self, music: Lookup, videos: Lookup, bible: Lookup) -> None:
         self._music = music
         self._videos = videos
+        self._bible = bible
 
     @Slot(str)
     def chooseMedia(self, key: str) -> None:
-        """Place one item from the catalog that the current request opened."""
-        if (job := self._job) and job.lookup and (node := job.lookup(key)):
-            job.nodes = (node,)
-            self._place(job)
-        else:
+        """Consume a selection once, even if the destination still needs a position."""
+        if not (job := self._job) or not job.lookup:
+            return
+        lookup, job.lookup = job.lookup, None
+        job.nodes = lookup(key)
+        if job is not self._job:
+            return
+        if not job.nodes:
             self._finish("files")
+            return
+        self._place(job)
 
     @Slot(str, result="QVariantList")
     def playlistDestinations(self, query: str) -> list[dict]:

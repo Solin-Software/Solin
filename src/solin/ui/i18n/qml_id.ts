@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Audio Alkitab</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Beberapa ayat tidak bisa dipisahkan. Audio akan mencakup %1. Setelah menambahkannya, sesuaikan potongannya secara manual.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Hanya seluruh pasal yang tersedia. Setelah menambahkannya, sesuaikan potongannya secara manual.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Buku</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Pasal</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Ayat</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Audio Alkitab tidak tersedia dalam bahasa yang dipilih.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>Unduh teks Alkitab</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Seluruh pasal</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Hapus %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Pilih ayat terakhir atau pilih lagi ayat %1 agar tetap terpisah.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Pilih satu ayat, lalu pilih ayat lain untuk menandai rentang.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Tambahkan %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2985,6 +3040,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Video JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Audio Alkitab…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

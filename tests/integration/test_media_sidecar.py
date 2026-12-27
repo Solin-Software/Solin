@@ -236,6 +236,29 @@ class NativeTransportTests(unittest.TestCase):
         self.assertLess(quiet["position"], 1500)
         self.assertEqual(self.expect(1, "ended", silent=False)["position"], 1500)
 
+    def test_fixed_end_survives_a_longer_decoded_duration_locally_and_over_http(self) -> None:
+        # The stored 250–1750 ms selection was made against 4 s. The WAV lasts 4.5 s.
+        clip = self.activity_clip()
+        with origin({"/clip.wav": Resource(clip.read_bytes())}) as host:
+            for epoch, path in enumerate((str(clip), host + "/clip.wav"), 1):
+                with self.subTest(path=path):
+                    self.send(
+                        "open",
+                        epoch,
+                        path=path,
+                        volume=0,
+                        rate=1,
+                        startPaused=True,
+                        baseDurationTicks=40_000_000,
+                        startTrimTicks=2_500_000,
+                        endTrimTicks=22_500_000,
+                    )
+                    self.assertEqual(self.expect(epoch, "paused")["duration"], 1500)
+                    self.send("seek", epoch, position=1000)
+                    self.assertEqual(self.expect(epoch, "paused")["position"], 1000)
+                    self.send("play", epoch)
+                    self.assertEqual(self.expect(epoch, "ended")["position"], 1500)
+
     def test_start_paused_recovers_when_audio_ends_before_the_first_sample(self) -> None:
         path = self.folder / "short.wav"
         with wave.open(str(path), "wb") as stream:

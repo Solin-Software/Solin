@@ -47,6 +47,10 @@ class Node:
     def pending(self) -> bool:
         return self.path.startswith("pending:")
 
+    @property
+    def bible_audio(self) -> bool:
+        return self.media_type == "audio" and self.details.has_chapter
+
 
 @dataclass(frozen=True, slots=True)
 class Policy:
@@ -126,6 +130,13 @@ class Tree:
         tree = copy(self)
         tree.policy = policy
         return tree
+
+    def remote_source(self, url: str) -> Node | None:
+        """A transfer serves every occurrence at this URL. Prefer a known checksum."""
+        keys = self.remote_keys.get(url)
+        if not keys:
+            return None
+        return next((self.by_id[k] for k in keys if self.by_id[k].details.checksum), self.by_id[keys[0]])
 
     def with_framing(self, changes: dict[str, ImageTransform]) -> Self:
         """Materialize staged edits on the storage worker without rebuilding the hierarchy."""
@@ -256,7 +267,7 @@ class Tree:
             ):
                 raise ValueError("Invalid file")
             identity = identity_of(item)
-            if identity in paths and item.media_type not in self.policy.repeatable:
+            if identity in paths and item.media_type not in self.policy.repeatable and not item.bible_audio:
                 continue
             paths.add(identity)
             if relink:

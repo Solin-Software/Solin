@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Bibelinspelningar</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Vissa verser går inte att avgränsa. Ljudet kommer att innehålla %1. Justera start och slut manuellt när du har lagt till ljudet.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Bara hela kapitlet är tillgängligt. Justera start och slut manuellt när du har lagt till ljudet.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Bok</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Kapitel</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Verser</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Det finns inga bibelinspelningar på det valda språket.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>Ladda ner bibeltexten</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Hela kapitlet</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Ta bort %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Välj den sista versen eller välj vers %1 igen för att behålla den separat.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Välj en vers och sedan en annan för att markera ett intervall.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Lägg till %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3048,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Videor från JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Bibelinspelningar…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

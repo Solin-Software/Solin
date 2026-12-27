@@ -11,6 +11,7 @@ from solin.core.media.catalog import MediaCatalog
 from solin.core.media.downloads import DownloadService
 from solin.core.tasks import Tasks
 
+from ..ingest.resolve import cached_media
 from ..library.matching import search_key
 from ..media_tree.controller import MediaTree
 from ..media_tree.domain import Node, Policy
@@ -135,8 +136,8 @@ class PlaylistCatalog(QObject):
 
     def _download(self, key: str, url: str) -> None:
         tree = self._trees[key].tree
-        if ids := tree.remote_keys.get(url):
-            self._downloads.request(url, title=tree.by_id[ids[0]].title)
+        if node := tree.remote_source(url):
+            self._downloads.request(url, title=node.title, checksum=node.details.checksum)
 
     def _inspect(self, key: str) -> None:
         store = self._trees.get(key)
@@ -162,7 +163,14 @@ class PlaylistCatalog(QObject):
                     self._transfer(url, "ready", 1.0, path)
 
         catalog = self._media
-        self._checks[key] = self.tasks.start(lambda _: catalog.cached_paths(pending), available)
+        tree = store.tree
+        self._checks[key] = self.tasks.start(
+            lambda _: cached_media(
+                catalog,
+                ((url, node.details.checksum) for url in pending if (node := tree.remote_source(url))),
+            ),
+            available,
+        )
 
     def _transfer(self, url: str, state: str, progress: float, path: str) -> None:
         if state == "remote":

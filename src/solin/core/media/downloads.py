@@ -236,7 +236,7 @@ class _Worker(QObject):
 
 
 class DownloadService(QObject):
-    """Schedule one transfer per URL, reserving one slot for interactive requests."""
+    """Schedule one transfer per URL or known checksum, reserving one interactive slot."""
 
     changed = Signal(str, str, float, str)
     itemChanged = Signal(str, str, str, float, str)
@@ -356,10 +356,18 @@ class DownloadService(QObject):
                 signal.emit(*args)
         finally:
             self._notifying = False
+        # Leave aliases queued until publication. The worker verifies the bytes before
+        # reusing them, or tries the next URL if the first transfer failed.
+        active = {job.item.checksum for job in self._active.values() if job.item.checksum}
         for priority, waiting in self._waiting.items():
             capacity = _LIMIT if priority == _Priority.MANUAL else _LIMIT - 1
             while waiting and len(self._active) < capacity:
-                url, job = waiting.popitem(last=False)
+                url = next((key for key, job in waiting.items() if job.item.checksum not in active), None)
+                if url is None:
+                    break
+                job = waiting.pop(url)
+                if job.item.checksum:
+                    active.add(job.item.checksum)
                 if not self._thread:
                     self._launch()
                 self._active[url] = job

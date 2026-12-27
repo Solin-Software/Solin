@@ -3,6 +3,7 @@ from itertools import product
 
 import pytest
 
+from solin.features.media_tree.details import MediaDetails
 from solin.features.media_tree.domain import Node, Policy, Slot, Tree
 from solin.features.media_tree.projection import Drag, visible
 
@@ -85,6 +86,22 @@ def test_repeat_and_marker_policies_are_independent_per_destination():
     assert other.import_files(copies, Slot("", 0))[1] == 1
     relinked, skipped = tree.import_files((replace(AUDIO, path="new.wav"),), Slot("", 0), "x")
     assert not skipped and relinked[3] == replace(AUDIO, path="new.wav")
+
+
+@pytest.mark.parametrize("path", ["https://example.invalid/chapter.mp3", "pending:a"])
+def test_only_identified_nwt_audio_can_repeat_independently_of_destination(path):
+    details = MediaDetails(key_symbol="nwt", language="T", book_number=43, track=3)
+    chapter = replace(AUDIO, parent="", path=path, details=details)
+    passage = replace(chapter, id="cut", details=replace(details, requested_verses=((16, 18),)))
+    for policy in (Policy(), Policy(frozenset({"video"}))):
+        nodes, skipped = Tree(policy=policy).insert_media(
+            (chapter, passage, replace(passage, id="copy")), Slot("", 0)
+        )
+        assert not skipped and len(nodes) == 3
+        assert Tree(nodes).remove("cut", False) == (chapter, nodes[2])
+        for other in (replace(details, key_symbol="sjj"), replace(details, book_number=0)):
+            item = replace(chapter, details=other)
+            assert Tree((item,), policy).insert_media((replace(item, id="copy"),), Slot("", 1))[1] == 1
 
 
 def test_preview_uses_horizontal_indent_to_leave_groups_and_never_changes_source():

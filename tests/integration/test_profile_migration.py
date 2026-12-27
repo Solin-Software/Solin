@@ -941,6 +941,41 @@ class MigrationTests(unittest.TestCase):
             db.execute("PRAGMA user_version=45")
         self.assertEqual(self.store.load(key), initial)
 
+    def test_v46_upgrade_preserves_profiles_and_adds_an_empty_bible_catalog(self) -> None:
+        initial = ProfileData(Options(media_language="T"))
+        key = self.store.create("Local", initial)
+        self.store.close()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            for table in ("bible_markers", "bible_recordings", "bible_books"):
+                db.execute(f"DROP TABLE {table}")
+            db.execute("PRAGMA user_version=46")
+        self.assertEqual(self.store.load(key), initial)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (schema._VERSION,))
+            self.assertIsNone(db.execute("SELECT book FROM bible_books").fetchone())
+            self.assertIsNone(db.execute("SELECT id FROM bible_recordings").fetchone())
+            self.assertIsNone(db.execute("SELECT verse FROM bible_markers").fetchone())
+
+    def test_v46_rejects_incompatible_marker_keys_and_rolls_back_the_upgrade(self) -> None:
+        key = self.store.create("Local")
+        self.store.close()
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("DROP TABLE bible_books")
+            db.execute("DROP TABLE bible_markers")
+            db.execute("""
+                CREATE TABLE bible_markers (
+                    recording_id INTEGER REFERENCES bible_recordings(id) ON DELETE CASCADE,
+                    position INTEGER, verse INTEGER, start_ms INTEGER, end_ms INTEGER,
+                    PRIMARY KEY (recording_id, verse)
+                ) STRICT
+            """)
+            db.execute("PRAGMA user_version=46")
+            with self.assertRaises(sqlite3.DatabaseError):
+                self.store.load(key)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (46,))
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_schema WHERE name='bible_books'").fetchone())
+            self.assertEqual(db.execute("SELECT id FROM profiles").fetchone(), (key,))
+
     def test_v36_upgrade_starts_with_default_panel_sizes_and_preserves_preferences(self) -> None:
         initial = ProfileData(Options(language="pt_BR", volume=0.3))
         key = self.store.create("Local", initial)

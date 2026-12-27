@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Raamatun äänite</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Joitakin jakeita ei voi erottaa toisistaan. Äänitteeseen sisältyy %1. Säädä rajausta käsin lisäämisen jälkeen.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Vain koko luku on saatavilla. Säädä rajausta käsin lisäämisen jälkeen.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Kirja</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Luku</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Jakeet</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Raamatun äänitettä ei ole saatavilla valitulla kielellä.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>Lataa Raamatun teksti</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Koko luku</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Poista %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Valitse viimeinen jae tai valitse jae %1 uudelleen, jos haluat pitää sen erillään.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Merkitse jaeväli valitsemalla ensin yksi jae ja sitten toinen.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Lisää %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3048,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>JW.org-videot…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Raamatun äänite…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

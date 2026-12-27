@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Аудіозаписи Біблії</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Деякі вірші неможливо виділити окремо. Запис міститиме %1. Після додавання вручну налаштуйте початок і кінець уривка.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Доступний лише весь розділ. Після додавання вручну налаштуйте початок і кінець уривка.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Книга</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Розділ</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Вірші</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Аудіозаписи Біблії недоступні вибраною мовою.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>Завантажити текст Біблії</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Весь розділ</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Вилучити %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Виберіть останній вірш або ще раз виберіть вірш %1, щоб залишити його окремо.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Виберіть один вірш, а потім інший, щоб позначити діапазон.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Додати %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -3001,6 +3056,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Відео з JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Аудіозаписи Біблії…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

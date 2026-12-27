@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>성경 오디오</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>일부 절은 따로 재생할 수 없습니다. 오디오에 %1 구간이 포함됩니다. 추가한 후 재생 구간을 직접 조정하세요.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>장 전체만 사용할 수 있습니다. 추가한 후 재생 구간을 직접 조정하세요.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>책</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>장</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>절</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>선택한 언어로는 성경 오디오를 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>성경 본문 다운로드</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>장 전체</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 삭제</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>마지막 절을 선택하세요. %1절만 따로 선택하려면 그 절을 한 번 더 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>절 하나를 선택한 다음 다른 절을 선택하여 범위를 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>%1 추가</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2985,6 +3040,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>JW.org 동영상…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>성경 오디오…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

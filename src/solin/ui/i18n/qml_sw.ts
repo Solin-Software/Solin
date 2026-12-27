@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Sauti ya Biblia</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Baadhi ya mistari haiwezi kutenganishwa. Rekodi itajumuisha %1. Baada ya kuiongeza, rekebisha mwenyewe mwanzo na mwisho wake.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Sura nzima tu ndiyo inayopatikana. Baada ya kuiongeza, rekebisha mwenyewe mwanzo na mwisho wake.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Kitabu</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Sura</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Mistari</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Sauti ya Biblia haipatikani katika lugha iliyochaguliwa.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>Pakua maandishi ya Biblia</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Sura nzima</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Ondoa %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Chagua mstari wa mwisho au uchague tena mstari wa %1 ili ubaki peke yake.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Chagua mstari mmoja kisha uchague mwingine ili kutia alama fungu la mistari.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Ongeza %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3048,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Video za JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Sauti ya Biblia…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

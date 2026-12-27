@@ -63,6 +63,33 @@ class TransportTests(TestCase):
         self.assertEqual(self.create.call_args.kwargs["offset"], 1000)
         self.assertEqual(self.player.snapshot(1)["position"], 0)
 
+    def test_fixed_end_survives_shorter_media_and_free_end_tracks_eof(self):
+        message = _OPEN | {"baseDurationTicks": 80_000_123, "startTrimTicks": 10_000_001}
+        self.source.ready.return_value = True
+        self.native.media_time = 1001
+        self.player.command(message | {"endTrimTicks": 40_000_123})
+        self.player.sample()
+        self.assertEqual(self.player.snapshot(1)["duration"], 2999)
+        self.native.media_time = 4000
+        self.player.sample()
+        self.assertEqual(self.player.snapshot(1)["state"], "ended")
+        self.player.command(message)
+        self.player.sample()
+        self.assertEqual(self.player.snapshot(2)["duration"], 4999)
+
+    def test_fixed_end_past_decoded_eof_rejects_the_cut(self):
+        self.player.command(_OPEN | {"baseDurationTicks": 80_000_000, "endTrimTicks": 10_000_000})
+        self.source.ready.return_value = True
+        self.player.sample()
+        self.assertEqual(self.player.snapshot(1)["state"], "error")
+
+    def test_fixed_cutoff_is_enforced_even_before_the_duration_arrives(self):
+        self.native.media_duration = 0
+        self.native.media_time = 1500
+        self.player.command(_OPEN | {"baseDurationTicks": 40_000_000, "endTrimTicks": 25_000_000})
+        self.player.sample()
+        self.assertEqual(self.player.snapshot(1)["state"], "ended")
+
     def test_trim_waits_for_duration_and_ignores_a_tail_overlapping_the_start(self):
         self.player.command(_OPEN | {"startTrimTicks": 10_000_000, "endTrimTicks": 50_000_000})
         self.source.ready.return_value = True
@@ -93,8 +120,14 @@ class TransportTests(TestCase):
     def test_invalid_trim_never_reaches_the_decoder(self):
         self.create.reset_mock()
         for value in (-1, True, 1.5, 2**63):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                self.player.command(_OPEN | {"endTrimTicks": value})
+            for field in ("endTrimTicks", "baseDurationTicks"):
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    self.player.command(_OPEN | {field: value})
+        with self.assertRaises(ValueError):
+            self.player.command(
+                _OPEN
+                | {"startTrimTicks": 10_000_000, "baseDurationTicks": 30_000_000, "endTrimTicks": 20_000_000}
+            )
         self.create.assert_not_called()
 
     def test_play_during_a_paused_seek_to_the_cutoff_never_resumes_the_removed_tail(self):

@@ -26,5 +26,7 @@ def tree_tracks(
                 context,
                 start_trim_ticks=node.details.start_trim_ticks,
                 end_trim_ticks=node.details.end_trim_ticks,
+                base_duration_ticks=node.details.base_duration_ticks,
+                checksum=node.details.checksum,
                 song=node.details.key_symbol.casefold() in SONG_SYMBOLS and node.details.track > 0,
             )

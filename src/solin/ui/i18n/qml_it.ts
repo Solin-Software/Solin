@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Audio della Bibbia</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Alcuni versetti non possono essere isolati. L’audio includerà %1. Dopo averlo aggiunto, regola manualmente il ritaglio.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>È disponibile solo il capitolo intero. Dopo averlo aggiunto, regola manualmente il ritaglio.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Libro</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Capitolo</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Versetti</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>L’audio della Bibbia non è disponibile nella lingua selezionata.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>Scarica il testo della Bibbia</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Capitolo intero</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Rimuovi %1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Seleziona l’ultimo versetto o seleziona di nuovo il versetto %1 per tenerlo separato.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Seleziona un versetto e poi un altro per definire un intervallo.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>Aggiungi %1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3048,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Video di JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Audio della Bibbia…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

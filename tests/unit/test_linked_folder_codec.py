@@ -136,6 +136,27 @@ def test_local_remote_pending_and_reset_media_fields(namespace: str, tmp_path: P
     assert decode_tree(namespace, tmp_path, edited).nodes == reset.nodes
 
 
+@pytest.mark.parametrize("namespace", ["meeting", "playlist"])
+@pytest.mark.parametrize("remote", [True, False])
+def test_chapter_copies_survive_individual_removal(namespace: str, remote: bool, tmp_path: Path) -> None:
+    path = "https://example.invalid/chapter.mp3" if remote else str(tmp_path / "chapter.mp3")
+    details = MediaDetails(
+        key_symbol="nwt",
+        language="T",
+        book_number=43,
+        track=3,
+        checksum="a" * 32,
+        requested_verses=((16, 18), (20, 22)),
+    ).cut(10_000_000, 20_000_000, 600_000_000)
+    a = Node("a", "media", "A", path=path, media_type="audio", duration=60000, details=details)
+    b = replace(a, id="b", title="B")
+    base = encode_tree(namespace, tmp_path, LinkedTree((a, b))).entities
+    tree = decode_tree(namespace, tmp_path, base)
+    assert tree.nodes == (a, b)
+    edited = encode_tree(namespace, tmp_path, replace(tree, nodes=(b,)), base=base)
+    assert decode_tree(namespace, tmp_path, edited.entities).nodes == (b,)
+
+
 def test_meeting_hidden_media_and_explicit_restore_keep_identity(tmp_path: Path) -> None:
     key = "media:talk:2"
     ref = {"file_path": "folder/slide.png", "mime_type": "image/png", "custom": True}

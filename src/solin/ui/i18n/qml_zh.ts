@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>圣经音频</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>部分经节无法单独播放。音频将包含%1。添加后，请手动调整播放范围。</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>只能添加整章。添加后，请手动调整播放范围。</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>经卷</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>章</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>节</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>所选语言没有圣经音频。</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>下载圣经经文</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>整章</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>移除%1</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>选择范围的最后一节，或再次选择第%1节以单独保留这一节。</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>选择一节经文，再选择另一节以标记范围。</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>添加%1</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2985,6 +3040,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>JW.org 视频…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>圣经音频…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

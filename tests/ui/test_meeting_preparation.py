@@ -20,6 +20,7 @@ from solin.features.meetings.publication_models import MeetingMedia, MeetingPubl
 from solin.features.meetings.tree_builder import MeetingTreeBuilder
 from solin.features.meetings.weeks import MeetingWeeks
 from solin.features.profiles.session import ProfileSession
+from tests.support.bible import catalog_reply
 from tests.support.playback import audio_file, simulate_playback
 from tests.support.qml import QQmlListReference, qml, require_type
 from tests.support.signals import wait_for_signal, wait_until
@@ -216,6 +217,44 @@ class PreparationTests(ShellCase):
         )
         self.wait_for_files(store)
         return store
+
+    def test_bible_batch_waits_for_position_and_allows_repeating_a_passage(self):
+        store = self.prepared_videos()
+        self.enterContext(patch.object(publication_links, "catalog", side_effect=catalog_reply))
+        self.enterContext(patch("solin.features.bible.catalog.epub_available", return_value=False))
+        picker = qml(self.session.property("biblePicker"))
+        ingest = qml(self.session.property("ingest"))
+
+        def choose(*verses):
+            ingest.bible(store)
+            dialog = qml(require_type(self.window.findChild(QObject, "biblePicker"), QObject))
+            self.assertTrue(wait_until(dialog.opened, lambda: dialog.property("opened")))
+            self.assertTrue(wait_until(picker.changed, lambda: bool(picker.books)))
+            picker.selectBook(1)
+            self.assertTrue(wait_until(picker.changed, lambda: bool(picker.chapters)))
+            picker.selectChapter(3)
+            for verse in verses:
+                picker.selectVerse(verse)
+            add = next(
+                i for i in self.visual_items(self.window.contentItem()) if i.objectName() == "addBibleAudio"
+            )
+            qml(add).click()
+            position = qml(require_type(self.window.findChild(QObject, "destinationPosition"), QObject))
+            self.assertTrue(wait_until(position.opened, lambda: position.property("opened")))
+            self.assertTrue(wait_until(picker.changed, lambda: not picker.books))
+            return position
+
+        original = store.tree.nodes
+        choose(16, 18).reject()
+        self.assertEqual(store.tree.nodes, original)
+        for verses in ((16, 18, 20, 22), (16, 18)):
+            choose(*verses).accept()
+            wait_for_signal(store.saved)
+        cuts = [n for n in store.tree.nodes if n.details.has_chapter]
+        self.assertEqual([n.details.requested_verses for n in cuts], [((16, 18),), ((20, 22),), ((16, 18),)])
+        self.assertEqual(len({n.id for n in cuts}), 3)
+        self.assertEqual(len({n.path for n in cuts}), 1)
+        self.assertFalse(self.requests)
 
     def test_new_manual_download_reselects_the_file_and_keeps_operator_edits(self):
         store = self.prepared_videos()

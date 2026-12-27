@@ -154,6 +154,8 @@ def import_native_playlist(
                 item.update(source["reference"])
                 item["meps_language"] = item.get("meps_language") or 0
                 item["url"] = source.get("fallback_url") or ""
+                if item.get("book_number") and item["url"]:
+                    item["source_url"] = item["url"]
                 item["jw_identity_authoritative"] = True
             else:
                 item["url"] = source["url"]

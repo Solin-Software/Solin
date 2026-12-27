@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>Bijbelaudio</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>Sommige verzen kunnen niet afzonderlijk worden afgespeeld. De audio bevat %1. Pas na het toevoegen het begin en einde handmatig aan.</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>Alleen het hele hoofdstuk is beschikbaar. Pas na het toevoegen het begin en einde handmatig aan.</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>Boek</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>Hoofdstuk</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>Verzen</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>Er is geen Bijbelaudio beschikbaar in de geselecteerde taal.</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>Bijbeltekst downloaden</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>Hele hoofdstuk</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 verwijderen</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>Selecteer het laatste vers of selecteer vers %1 opnieuw om het apart te houden.</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>Selecteer een vers en daarna een ander vers om een bereik te markeren.</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>%1 toevoegen</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2993,6 +3048,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>Video&apos;s van JW.org…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>Bijbelaudio…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

@@ -20,9 +20,10 @@ from ..automations.screen_share import ScreenShare
 from ..automations.service import Automations
 from ..automations.targets import ControlTargets
 from ..background_songs.service import BackgroundSongs
+from ..bible.presenter import BiblePicker
 from ..browser.presenter import Browser
 from ..compositions.presenter import Compositions
-from ..ingest.controller import Ingest
+from ..ingest.controller import Ingest, single_item
 from ..library.catalog import LibraryCatalog
 from ..library.downloads import SharedDownloads
 from ..library.offline import OfflineLibrary
@@ -109,6 +110,8 @@ class ProfileSession(QObject):
         self.videos = VideoLibrary(worker.database, self.settings, self)
         self.videos.tasks.idle.connect(self.activityChanged)
         self._video_picker = VideoPicker(self.videos, self.settings, self.assets, self)
+        self._bible_picker = BiblePicker(worker.database, self.settings, self)
+        self._bible_picker.tasks.idle.connect(self.activityChanged)
         self._weeks = MeetingWeeks(self)
         self.timers = Timers(profile_id, self.settings, self._weeks, worker.submit_timer, self)
         worker.timerCompleted.connect(self.timers.completed)
@@ -182,7 +185,9 @@ class ProfileSession(QObject):
         self._ingest.present.connect(self._present_file)
         # The music picker is created on first use, after the request that needs it.
         self._ingest.bind_catalogs(
-            music=lambda key: cast(LibraryCatalog, self.musicPicker).node(key), videos=self._video_picker.node
+            music=single_item(lambda key: cast(LibraryCatalog, self.musicPicker).node(key)),
+            videos=single_item(self._video_picker.node),
+            bible=self._bible_picker.nodes,
         )
         self._receive = Receive(worker.database, self.settings, self._ingest, self.assets, self)
         self._receive.idle.connect(self.activityChanged)
@@ -383,6 +388,7 @@ class ProfileSession(QObject):
             or self._songs.tasks.running
             or self.music.tasks.running
             or self.videos.tasks.running
+            or self._bible_picker.tasks.running
             or self.downloads.running
             or self.coordinator.tasks.running
             or any(tree.scanning for tree in self._trees)
@@ -439,6 +445,7 @@ class ProfileSession(QObject):
         self.shared.close()
         self.music.close()
         self._video_picker.close()
+        self._bible_picker.close()
         self.videos.close()
         self.downloads.close()
         self.assets.close(self.activityChanged.emit)
@@ -464,6 +471,7 @@ class ProfileSession(QObject):
         self._songs.tasks.shutdown()
         self.music.tasks.shutdown()
         self.videos.tasks.shutdown()
+        self._bible_picker.tasks.shutdown()
         self.downloads.shutdown()
         for tree in self._trees:
             tree.shutdown()
@@ -547,6 +555,10 @@ class ProfileSession(QObject):
     def videoPicker(self) -> VideoPicker:
         return self._video_picker
 
+    @Property(QObject, constant=True)
+    def biblePicker(self) -> BiblePicker:
+        return self._bible_picker
+
     def open_files(self, paths: tuple[str, ...]) -> None:
         models = tuple(path for path in paths if path.lower().endswith(".solincomposition"))
         if models:
@@ -595,6 +607,7 @@ class ProfileSession(QObject):
             d.base_duration_ticks or node.duration * 10000,
             d.start_trim_ticks,
             d.end_trim_ticks,
+            checksum=d.checksum,
         )
 
     def _save_trim(self, key: str, start: int, end: int, base: int) -> None:

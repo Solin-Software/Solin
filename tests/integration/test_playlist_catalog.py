@@ -1,4 +1,5 @@
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 
@@ -48,6 +49,70 @@ def test_catalog_roundtrip_preserves_duplicate_cuts_and_owns_embedded_bytes(tmp_
         if suffix == ".solinplaylist":
             assert [n.title for n in batch.nodes] == [n.title for n in nodes]
             assert a.parent == batch.nodes[1].id and not b.parent
+
+
+@pytest.mark.parametrize("suffix", [".solinplaylist", ".jwlplaylist"])
+def test_chapter_and_passages_keep_distinct_books_and_exact_cuts(tmp_path, suffix):
+    from solin.features.playlists.mapping import decode
+    from solin.features.playlists.transfer import import_native_playlist, read_jwlplaylist
+
+    db = tmp_path / "profiles.db"
+    details = MediaDetails(
+        base_duration_ticks=600_000_001,
+        key_symbol="nwt",
+        language="T",
+        meps_language=5,
+        source_url="https://example.invalid/chapter.mp3",
+        book_number=43,
+        track=3,
+        checksum="a" * 32,
+    )
+    chapter = Node(
+        "a",
+        "media",
+        "Chapter",
+        path=details.source_url,
+        media_type="audio",
+        duration=60000,
+        details=details,
+    )
+    cut = replace(
+        details.cut(50_000_001, 450_000_000, details.base_duration_ticks),
+        requested_verses=((16, 18), (20, 22)),
+    )
+    nodes = (
+        chapter,
+        replace(chapter, id="b", title="Cut", details=cut),
+        replace(chapter, id="c", path="pending:c", details=replace(details, book_number=42, source_url="")),
+    )
+    with closing(ProfileRepository(db)) as repo:
+        profile = repo.create("Local")
+        created = repo.playlists(CatalogCommand(profile, "create", name="Study", nodes=nodes))
+        assert repo.tree(TreeCommand(profile, created.context)).nodes == nodes
+        path = tmp_path / ("study" + suffix)
+        assert export(db, profile, created.context, "Study", path, Event())
+    native = suffix == ".solinplaylist"
+    read = import_native_playlist if native else read_jwlplaylist
+    a, b, c = decode(read(path, tmp_path / "stage"))
+    assert len({a.id, b.id, c.id}) == 3
+    assert [n.details.book_number for n in (a, b, c)] == [43, 43, 42]
+    assert all(n.details.track == 3 and n.details.language == "T" for n in (a, b, c))
+    assert c.pending and not a.details.trimmed
+    assert b.details.start_trim_ticks == cut.start_trim_ticks
+    assert b.details.end_trim_ticks == cut.end_trim_ticks
+    assert b.details.base_duration_ticks == cut.base_duration_ticks
+    if native:
+        assert a.path == b.path == chapter.path
+        assert b.details == cut
+        assert all(n.details.checksum == details.checksum for n in (a, b, c))
+    else:
+        assert a.pending and b.pending
+
+
+@pytest.mark.parametrize("invalid", [[(3, 1)], [[1, 3], [3, 4]], [[True, 2]], [[1]], [[1, 1000]]])
+def test_invalid_verse_ranges_do_not_become_whole_chapter_selections(invalid):
+    with pytest.raises(ValueError):
+        MediaDetails.from_item(dict(key_symbol="nwt", book_number=43, track=3, requested_verses=invalid))
 
 
 def test_profile_scoped_temporary_save_and_stale_removal(tmp_path):

@@ -53,7 +53,7 @@ class TrimEditor(QObject):
         self._loaded = False
         self._shutdown = False
         self._epoch = 0
-        self._key = self._title = self._source = ""
+        self._key = self._title = self._source = self._checksum = ""
         self._base = self._position = 0
         self._initial = self._draft = self._clip = (0, 0)
         self._video = QSize()
@@ -126,12 +126,15 @@ class TrimEditor(QObject):
         base_duration_ticks: int = 0,
         start_trim_ticks: int = 0,
         end_trim_ticks: int = 0,
+        *,
+        checksum: str = "",
     ) -> None:
         if self._shutdown or not key or media_type not in ("audio", "video"):
             return
         self.close()
         self._key, self._title = key, title
         self._source = _source(source, self._downloads)
+        self._checksum = checksum
         values = base_duration_ticks, start_trim_ticks, end_trim_ticks
         if not self._source or any(type(t) is not int or not 0 <= t < 2**63 for t in values):
             self._fail()
@@ -151,7 +154,14 @@ class TrimEditor(QObject):
         self._video = QSize()
         self._position = position
         offset = position - decode_trim_ms(clip[0])
-        self._channel.open(self._epoch, self._source, start_trim_ticks=clip[0], end_trim_ticks=clip[1])
+        self._channel.open(
+            self._epoch,
+            self._source,
+            start_trim_ticks=clip[0],
+            end_trim_ticks=clip[1],
+            base_duration_ticks=self._base,
+            checksum=self._checksum,
+        )
         if not playing:
             self._channel.command(self._epoch, "pause")
         if offset:
@@ -163,7 +173,24 @@ class TrimEditor(QObject):
 
     @property
     def _end_ms(self) -> int:
-        return self._base // _TICKS - decode_trim_ms(self._draft[1])
+        return (self._base - self._draft[1]) // _TICKS
+
+    def _rebase(self, duration: int) -> bool:
+        if not _MINIMUM <= duration < 2**63:
+            return False
+        # Keep sub-millisecond precision when the decoder confirms the stored duration.
+        if abs(self._base - duration) < _TICKS:
+            duration = self._base
+        start, tail = self._draft
+        if self._base and tail:
+            tail = duration - (self._base - tail)
+            if tail < 0 or duration - start - tail < _MINIMUM:
+                return False
+            self._initial = self._draft = (start, tail)
+        elif duration - start - tail < _MINIMUM:
+            self._draft = (0, 0)
+        self._base = duration
+        return True
 
     @Slot(dict)
     def _update(self, message: dict) -> None:
@@ -184,15 +211,9 @@ class TrimEditor(QObject):
         if state not in ("paused", "playing") or (state == "playing") != self._playing:
             return
         if not self._ready:
-            duration = message["duration"] * _TICKS
-            if not _MINIMUM <= duration < 2**63:
+            if not self._rebase(message["duration"] * _TICKS):
                 self._fail()
                 return
-            # Retain sub-millisecond precision, but rebase stale metadata after replacement.
-            if not self._base or abs(self._base - duration) >= _TICKS:
-                self._base = duration
-            if self._base - sum(self._draft) < _MINIMUM:
-                self._draft = (0, 0)
             self._ready = True
             self.rangeChanged.emit()
             if self._draft[0]:
@@ -338,7 +359,7 @@ class TrimEditor(QObject):
     @Slot()
     def close(self) -> None:
         if self.active:
-            self._key = self._source = self._title = ""
+            self._key = self._source = self._title = self._checksum = ""
             self._failed = False
             self._initial = self._draft = (0, 0)
             self._position = self._base = 0

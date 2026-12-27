@@ -555,6 +555,61 @@
     </message>
 </context>
 <context>
+    <name>BiblePicker</name>
+    <message>
+        <source>Bible audio</source>
+        <translation>聖書の音声</translation>
+    </message>
+    <message>
+        <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
+        <translation>一部の節は個別に再生できません。音声には%1が含まれます。追加後に再生範囲を手動で調整してください。</translation>
+    </message>
+    <message>
+        <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
+        <translation>章全体のみ利用できます。追加後に再生範囲を手動で調整してください。</translation>
+    </message>
+    <message>
+        <source>Book</source>
+        <translation>書名</translation>
+    </message>
+    <message>
+        <source>Chapter</source>
+        <translation>章</translation>
+    </message>
+    <message>
+        <source>Verses</source>
+        <translation>節</translation>
+    </message>
+    <message>
+        <source>Bible audio is unavailable in the selected language.</source>
+        <translation>選択した言語の聖書の音声はありません。</translation>
+    </message>
+    <message>
+        <source>Download Bible text</source>
+        <translation>聖書のテキストをダウンロード</translation>
+    </message>
+    <message>
+        <source>Whole chapter</source>
+        <translation>章全体</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1を削除</translation>
+    </message>
+    <message>
+        <source>Select the last verse or select %1 again to keep it separate.</source>
+        <translation>範囲の最後の節を選んでください。%1節だけを選ぶには，もう一度その節を選びます。</translation>
+    </message>
+    <message>
+        <source>Select a verse, then select another to mark a range.</source>
+        <translation>節を1つ選び，別の節を選ぶと範囲を指定できます。</translation>
+    </message>
+    <message>
+        <source>Add %1</source>
+        <translation>%1を追加</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -2985,6 +3040,10 @@
     <message>
         <source>JW.org videos…</source>
         <translation>JW.orgの動画…</translation>
+    </message>
+    <message>
+        <source>Bible audio…</source>
+        <translation>聖書の音声…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

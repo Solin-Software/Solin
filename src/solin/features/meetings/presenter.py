@@ -442,8 +442,8 @@ class Meetings(QObject):
                 if source.url == url:
                     self._request_download(key, source, manual=True)
                     return
-            if key in self._opened and url in self._opened[key].tree.remote_keys:
-                self._download.request(url)
+            if key in self._opened and (node := self._opened[key].tree.remote_source(url)):
+                self._download.request(url, title=node.title, checksum=node.details.checksum)
 
     def _enqueue(self, source: Source, *, manual: bool) -> None:
         if manual:

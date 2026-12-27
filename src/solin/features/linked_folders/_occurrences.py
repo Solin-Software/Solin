@@ -180,8 +180,11 @@ def _location(item: Record, node: Node, folder: Path, meeting: bool) -> None:
             item["media_ref"] = ref
     else:
         item["url"] = path
-        item[REPEATABLE] = node.media_type == "video"
         item.pop("jworg_url", None)
+    if node.bible_audio or not meeting:
+        item[REPEATABLE] = node.bible_audio or node.media_type == "video"
+    else:
+        item.pop(REPEATABLE, None)
     if resource_identity_key(item.get(RESOURCE) or "") != resource_identity_key(resource):
         item.pop(CONTENT, None)
     if resource:
@@ -233,7 +236,12 @@ def encode_occurrence(
         return item
     if not previous or node.media_type != previous.media_type:
         item["media_type"] = node.media_type
-    if not previous or node.path != previous.path or node.media_type != previous.media_type:
+    if (
+        not previous
+        or node.path != previous.path
+        or node.media_type != previous.media_type
+        or node.bible_audio != previous.bible_audio
+    ):
         _location(item, node, folder, meeting)
     if not previous or node.artwork != previous.artwork:
         for key in ("thumbnail_url", "thumbnail_local_path", "_thumbnail_path", "thumbnail_cache_key"):

@@ -29,6 +29,11 @@ Item {
             const picker = videos.item as VideoPicker
             picker.open()
         }
+        function onBibleRequested() {
+            bible.active = true
+            const picker = bible.item as BiblePicker
+            picker.open()
+        }
         function onFailed(reason: string) {
             error.reason = reason
             error.open()
@@ -82,6 +87,15 @@ Item {
         active: false
         sourceComponent: VideoPicker {
             catalog: host.session.videoPicker
+            onRejected: host.service.cancel()
+            onChosen: key => host.service.chooseMedia(key)
+        }
+    }
+    Loader {
+        id: bible
+        active: false
+        sourceComponent: BiblePicker {
+            catalog: host.session.biblePicker
             onRejected: host.service.cancel()
             onChosen: key => host.service.chooseMedia(key)
         }

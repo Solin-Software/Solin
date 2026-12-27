@@ -440,6 +440,8 @@ class PlaybackService(QObject):
                     monitor_audio=self.audio.monitored,
                     start_trim_ticks=track.start_trim_ticks,
                     end_trim_ticks=track.end_trim_ticks,
+                    base_duration_ticks=track.base_duration_ticks,
+                    checksum=track.checksum,
                 )
         self._publish_audio(silent=False)
         self.trackChanged.emit()

@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from solin.core.media.remote import is_remote, valid_url
+from solin.features.media_tree.details import verse_ranges
 
 from .archive import MAX_ENTRIES
 from .references import FIELDS
@@ -276,6 +277,13 @@ def validate_integer(record: dict, key: str) -> None:
 
 
 def validate_item(item: dict) -> None:
+    if "requested_verses" in item:
+        verse_ranges(item["requested_verses"])
+    if "checksum" in item and (
+        not isinstance(item["checksum"], str)
+        or (item["checksum"] and not re.fullmatch("[0-9a-fA-F]{32}", item["checksum"]))
+    ):
+        raise ValueError("Invalid recording checksum")
     for field in ("title", "url", "original_filename", "mime_type", "thumbnail_url"):
         if field in item and not isinstance(item[field], str):
             raise ValueError(f"Invalid item {field}")

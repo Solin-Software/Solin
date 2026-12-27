@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED
 
+from solin.core.jw.meps import meps_to_lang
 from solin.core.media.extraction.process import extract
 from solin.core.media.extraction.protocol import ImagePolicy, Metadata
 from solin.core.media.remote import is_remote
@@ -73,7 +74,13 @@ class _Package:
         return self.media[key]
 
     def location(self, index: int, item: dict, ref: dict) -> None:
+        book = ref.get("book_number")
+        language = item.get("language")
+        if book and language and meps_to_lang(ref.get("meps_language", 0), fallback="") != language:
+            raise ValueError("Chapter language cannot be represented by JW Library")
         key = (
+            book,
+            ref.get("track") if book else None,
             ref.get("doc_id"),
             ref.get("track"),
             ref.get("issue_tag") or 0,
@@ -84,8 +91,8 @@ class _Package:
             self.locations[key] = len(self.locations) + 1
             self.db.execute(
                 """INSERT INTO Location
-                (LocationId,DocumentId,Track,IssueTagNumber,KeySymbol,MepsLanguage)
-                VALUES(?,?,?,?,?,?)""",
+                (LocationId,BookNumber,ChapterNumber,DocumentId,Track,IssueTagNumber,KeySymbol,MepsLanguage)
+                VALUES(?,?,?,?,?,?,?,?)""",
                 (self.locations[key], *key),
             )
         major = item.get("major_multimedia_type")
