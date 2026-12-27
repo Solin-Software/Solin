@@ -59,10 +59,9 @@ class ProjectionWindowTests(ShellCase):
         self.monitors.setWindowed(True)
         output = self.output("windowed")
         self.assertTrue(QTest.qWaitForWindowExposed(output))
-        primary = QGuiApplication.primaryScreen()
-        area = primary.availableGeometry()
+        area = QGuiApplication.primaryScreen().availableGeometry()
         self.assertTrue(output.flags() & Qt.WindowType.FramelessWindowHint)
-        self.assertEqual(output.screen(), primary)
+        self.assertEqual(output.screen(), QGuiApplication.primaryScreen())
         if not QGuiApplication.platformName().startswith("wayland"):
             self.assertEqual(output.position(), area.topLeft() + QPoint(50, 50))
         self.assertAlmostEqual(output.height(), area.height() * 0.30, delta=1)
@@ -81,7 +80,8 @@ class ProjectionWindowTests(ShellCase):
             self.assertEqual(output.geometry(), restored)
             QTest.mouseDClick(output, Qt.MouseButton.LeftButton, pos=QPoint(40, 40))
         self.assertEqual(output.visibility(), QWindow.Visibility.FullScreen)
-        self.assertEqual(output.screen(), primary)
+        # Switching Spaces can invalidate a borrowed QScreen even when the display stays connected.
+        self.assertEqual(output.screen(), QGuiApplication.primaryScreen())
         self.assertTrue(QTest.qWaitForWindowFocused(output))
 
         with self.window_transition(output, Qt.WindowState.WindowNoState):
