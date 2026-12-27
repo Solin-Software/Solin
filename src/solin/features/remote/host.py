@@ -99,6 +99,7 @@ class RemoteHost(QObject):
         self._interface: LanInterface | None = None
         self._requested: set[RemoteScope] = set()
         self._server: RemoteControlServer | None = None
+        self._activation: Event | None = None
         self._publication: Publication | None = None
         self._internet_state.connect(self._on_internet_state)
         self.internet_status = "off"
@@ -339,7 +340,7 @@ class RemoteHost(QObject):
             self._publication = publication
             self.internet_status = "rotating" if rotate else "connecting"
 
-        def start(_: Event) -> RemoteControlServerBinding | InternetBinding | None:
+        def start(cancelled: Event) -> RemoteControlServerBinding | InternetBinding | None:
             if publication is not None:
                 return publication.start(server, routes, rotate=rotate)
             if interface is None:
@@ -348,12 +349,13 @@ class RemoteHost(QObject):
             binding = RemoteControlServerBinding(
                 str(interface.ipv4_address), REMOTE_CONTROL_PORT, identity, routes
             )
+            if cancelled.is_set():
+                return None
             server.start(binding)
             return binding
 
         def started(binding: RemoteControlServerBinding | InternetBinding | None) -> None:
-            if server is not self._server:
-                return
+            self._activation = None
             if binding is None:
                 self.failure = publication is None
                 if publication and self.internet_status in ("connecting", "rotating"):
@@ -366,7 +368,7 @@ class RemoteHost(QObject):
             self._sync()
             self.changed.emit()
 
-        self._tasks.start(start, started)
+        self._activation = self._tasks.start(start, started)
         self.changed.emit()
 
     def check(self) -> None:
@@ -454,6 +456,9 @@ class RemoteHost(QObject):
             self.changed.emit()
 
     def _disconnect(self) -> None:
+        if self._activation:
+            self._activation.set()
+            self._activation = None
         server, self._server = self._server, None
         publication, self._publication = self._publication, None
         self.internet_status = "off"
