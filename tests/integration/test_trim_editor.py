@@ -14,6 +14,7 @@ from solin.core.media.cache import delete_cached_media, list_cached_media
 from solin.core.media.catalog import MediaCatalog, download_path
 from solin.core.media.engine import PlaybackEngine
 from solin.core.media.paths import runtime_root
+from solin.core.media.protocol import fixed_end_ms
 from solin.features.media_tree.details import MediaDetails
 from solin.features.media_tree.domain import Node
 from solin.features.media_tree.trim import TrimEditor
@@ -79,6 +80,47 @@ class TrimTests(unittest.TestCase):
         self.editor.moveHandle(True, 500)
         self.editor.save()
         self.assertEqual(self.saved.at(0), ["item", 5_000_000, 82_499_878, 100_000_000])
+
+    def open_at_fixed_end(self) -> TrimTransport:
+        engine = self.open(base_duration_ticks=100_000_000, end_trim_ticks=20_000_000)
+        engine.stateChanged.emit(
+            dict(epoch=engine.epoch, state="paused", position=0, duration=8000, videoWidth=0, videoHeight=0)
+        )
+        return engine
+
+    def test_start_only_edit_preserves_a_fixed_end_at_decoded_eof_on_longer_reopen(self):
+        engine = self.open_at_fixed_end()
+        self.assertEqual((self.editor.durationMs, self.editor.endMs), (8000, 8000))
+        self.assertFalse(self.editor.canSave)
+        self.assertFalse(self.editor.validTime(False, "00:08.001"))
+        self.assertTrue(self.editor.setTime(True, "00:01"))
+        self.editor.togglePlay()
+        preview = next(c for c in reversed(engine.commands) if c["operation"] == "open")
+        self.assertEqual(fixed_end_ms(preview["baseDurationTicks"], preview["endTrimTicks"]), 8000)
+        self.editor.save()
+        _, start, tail, base = self.saved.at(0)
+        self.assertEqual(start, 10_000_000)
+        self.assertEqual(fixed_end_ms(base, tail), 8000)
+        self.open(base_duration_ticks=base, start_trim_ticks=start, end_trim_ticks=tail).report("paused")
+        self.assertEqual((self.editor.durationMs, self.editor.endMs), (10000, 8000))
+
+    def test_end_edit_uses_the_decoded_duration_and_can_return_to_free_end(self):
+        self.open_at_fixed_end()
+        self.editor.moveHandle(False, 9000)
+        self.assertFalse(self.editor.canSave)
+        self.assertTrue(self.editor.setTime(False, "00:06"))
+        self.assertTrue(self.editor.canSave)
+        self.assertEqual(self.editor.endMs, 6000)
+        self.editor.moveHandle(False, 8000)
+        self.editor.save()
+        self.assertEqual(self.saved.at(0), ["item", 0, 0, 80_000_000])
+
+    def test_reset_can_release_a_fixed_end_at_decoded_eof(self):
+        self.open_at_fixed_end()
+        self.editor.reset()
+        self.assertTrue(self.editor.canSave)
+        self.editor.save()
+        self.assertEqual(self.saved.at(0), ["item", 0, 0, 80_000_000])
 
     def test_free_end_follows_the_decoder_and_unreachable_cuts_fail(self):
         self.open(base_duration_ticks=40_000_000, start_trim_ticks=2_500_000).report("paused")
