@@ -7029,6 +7029,14 @@
         <translation>Ei videota juuri nyt</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Yhdistetään mikrofonia…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Viimeistellään…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Montako henkeä katsoo tällä laitteella, sinut mukaan lukien?</translation>
     </message>

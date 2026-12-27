@@ -7029,6 +7029,14 @@
         <translation>Hakuna video kwa sasa</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Inaunganisha maikrofoni yako…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Inamalizia…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Ni watu wangapi wanaotazama kwenye kifaa hiki, ukiwemo wewe?</translation>
     </message>

@@ -39,7 +39,9 @@ _PAGES = {
             "RoomWeb", "The attendant will let you in shortly. Keep this page open."
         ),
         "tapForSound": QT_TRANSLATE_NOOP("RoomWeb", "Tap for sound"),
+        "connectingMic": QT_TRANSLATE_NOOP("RoomWeb", "Connecting your microphone…"),
         "youAreLive": QT_TRANSLATE_NOOP("RoomWeb", "You can speak now"),
+        "finishing": QT_TRANSLATE_NOOP("RoomWeb", "Finishing…"),
         "done": QT_TRANSLATE_NOOP("RoomWeb", "Done"),
         "soundPaused": QT_TRANSLATE_NOOP(
             "RoomWeb", "The meeting's sound is paused on this device while you speak."

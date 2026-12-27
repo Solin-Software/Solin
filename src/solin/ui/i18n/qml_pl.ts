@@ -7043,6 +7043,14 @@
         <translation>Obecnie brak wideo</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Łączenie mikrofonu…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Kończenie…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Ile osób ogląda na tym urządzeniu, łącznie z tobą?</translation>
     </message>

@@ -356,7 +356,7 @@ En la página de **Plataforma**, use el icono de pantalla de la esquina para ver
 
 En la pestaña **Participantes**, admita a las personas que espera. **Admitir a todos** admite a todos los que estén en la sala de espera. Use **Anclar a la derecha** para mantener visibles los controles mientras trabaja en otra página de Solin.
 
-Pida a los asistentes que seleccionen **Levantar la mano**. En la lista de manos levantadas, use el botón del micrófono (**Activar sonido**) para dar la palabra. Si hace falta, el navegador solicitará permiso para usar el micrófono. Cierre el turno con **Silenciar**, o deje que el participante pulse **Terminé**. El botón de la mano retira una solicitud sin abrir el micrófono. Mantenga los micrófonos bloqueados para gestionar los turnos. Si los desbloquea, los asistentes podrán activar su propio micrófono.
+Pida a los asistentes que seleccionen **Levantar la mano**. En la lista de manos levantadas, use el botón del micrófono (**Activar sonido**) para dar la palabra. Si hace falta, el navegador solicitará permiso para usar el micrófono. La página mostrará **Puede hablar ahora** cuando el salón ya reciba su voz, normalmente alrededor de un segundo después. Cierre el turno con **Silenciar**, o deje que el participante pulse **Terminé**; el micrófono seguirá abierto un instante para no cortar la última palabra. El botón de la mano retira una solicitud sin abrir el micrófono. Mantenga los micrófonos bloqueados para gestionar los turnos. Si los desbloquea, los asistentes podrán activar su propio micrófono.
 
 <!-- figures -->
 

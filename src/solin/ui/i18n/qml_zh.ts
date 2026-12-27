@@ -7015,6 +7015,14 @@
         <translation>目前没有视频</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>正在连接您的麦克风…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>即将完成…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>包括您在内，有多少人在用此设备观看？</translation>
     </message>

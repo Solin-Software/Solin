@@ -356,7 +356,7 @@ Sur la page **Estrade**, utilisez l’icône d’écran dans le coin pour affich
 
 Dans l’onglet **Participants**, admettez les personnes attendues une à une. **Tout admettre** admet toutes les personnes en salle d’attente. Épinglez le panneau à droite avec **Épingler à droite** pour garder les commandes à portée de main sur les autres pages de Solin.
 
-Demandez aux participants de sélectionner **Lever la main**. Dans la liste des mains levées, utilisez le bouton du micro (**Rétablir le son**) pour donner la parole. Le navigateur demandera l’accès au micro si nécessaire. Utilisez **Couper le son** pour mettre fin au commentaire, ou laissez le participant sélectionner **Terminé**. Le bouton en forme de main efface la demande sans ouvrir le micro. Gardez les micros verrouillés pour distribuer la parole. Lorsque vous les déverrouillez, chacun peut activer son propre micro.
+Demandez aux participants de sélectionner **Lever la main**. Dans la liste des mains levées, utilisez le bouton du micro (**Rétablir le son**) pour donner la parole. Le navigateur demandera l’accès au micro si nécessaire. Sa page affichera **Vous pouvez parler** dès que la salle recevra sa voix, en général environ une seconde plus tard. Utilisez **Couper le son** pour mettre fin au commentaire, ou laissez le participant sélectionner **Terminé** : le micro reste ouvert un instant pour ne pas couper le dernier mot. Le bouton en forme de main efface la demande sans ouvrir le micro. Gardez les micros verrouillés pour distribuer la parole. Lorsque vous les déverrouillez, chacun peut activer son propre micro.
 
 <!-- figures -->
 

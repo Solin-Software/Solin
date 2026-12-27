@@ -7029,6 +7029,14 @@
         <translation>Ingen video just nu</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Mikrofonen ansluts…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Slutför…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Hur många tittar på den här enheten, inklusive dig?</translation>
     </message>

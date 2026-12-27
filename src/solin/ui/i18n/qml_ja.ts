@@ -7015,6 +7015,14 @@
         <translation>現在，映像はありません</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>マイクを接続中…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>完了処理中…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>このデバイスで視聴しているのは、ご自身を含めて何人ですか？</translation>
     </message>

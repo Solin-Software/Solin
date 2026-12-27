@@ -7029,6 +7029,14 @@
         <translation>Op dit moment geen video</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Je microfoon wordt verbonden…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Afronden…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Hoeveel personen kijken op dit apparaat, jijzelf meegerekend?</translation>
     </message>

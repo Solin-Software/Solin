@@ -28,7 +28,7 @@ PEER = GaleneUser("private-source", "Guest", data={"device": DEVICE})
 
 
 @asynccontextmanager
-async def hall(*, approved=()):
+async def hall(*, approved=(), runtimes=None):
     async def media(request):
         ws = web.WebSocketResponse()
         await ws.prepare(request)
@@ -50,6 +50,8 @@ async def hall(*, approved=()):
             devices=tuple(device.to_json() for device in approved),
         )
         meeting = MeetingRuntime(config)
+        if runtimes is not None:
+            runtimes.append(meeting)
         base = f"http://127.0.0.1:{config.web_port}/{config.slug}"
 
         async def command(name, *args):
@@ -91,8 +93,8 @@ async def hall(*, approved=()):
 
 
 @asynccontextmanager
-async def room():
-    async with hall() as (command, events, join, _):
+async def room(*, runtimes=None):
+    async with hall(runtimes=runtimes) as (command, events, join, _):
         yield command, events, await join(PEER, "page")
 
 
@@ -163,6 +165,42 @@ def test_offline_comment_revocation_closes_media_even_if_the_browser_ignores_it(
             await media.send_json(offer)
             assert (await receive(media, "abort"))["id"] == "voice"
             await again.close()
+
+    asyncio.run(scenario())
+
+
+def test_commenter_learns_once_per_turn_that_the_hall_hears_them():
+    async def scenario():
+        runtimes: list[MeetingRuntime] = []
+        async with room(runtimes=runtimes) as (command, events, media):
+            meeting = runtimes[0]
+            ws = await events()
+            await receive(ws, "next")
+            assert await command("call_on", DEVICE)
+            grant = (await receive(ws, "called_on"))["grant"]
+            offer = dict(type="offer", label=f"comment:{grant}", id="voice", sdp="m=audio 9")
+            await media.send_json(offer)
+            await media.receive_json()
+            # Another stream's report is not this turn's.
+            meeting.set_voice_heard(PEER.id, "other", True)
+            meeting.set_voice_heard("other", "voice", True)
+            await command("lock_mics", False)
+            meeting.set_voice_heard(PEER.id, "voice", True)
+            meeting.set_voice_heard(PEER.id, "voice", True)
+            assert await command("done", DEVICE)
+            seen = []
+            while (message := await ws.receive_json())["type"] != "done":
+                seen.append(message)
+            assert seen == [dict(type="voice_heard", grant=grant)]
+
+            # A microphone already open while unlocked is heard before the turn begins.
+            await media.send_json(dict(type="offer", label="camera", id="open", sdp="m=audio 9"))
+            await receive(media, "offer")
+            meeting.set_voice_heard(PEER.id, "open", True)
+            assert await command("call_on", DEVICE)
+            grant = (await receive(ws, "called_on"))["grant"]
+            assert (await receive(ws, "voice_heard"))["grant"] == grant
+            await ws.close()
 
     asyncio.run(scenario())
 

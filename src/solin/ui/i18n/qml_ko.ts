@@ -7015,6 +7015,14 @@
         <translation>지금은 영상이 없습니다</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>마이크 연결 중…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>마무리 중…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>본인을 포함해 이 기기로 몇 명이 보고 있나요?</translation>
     </message>

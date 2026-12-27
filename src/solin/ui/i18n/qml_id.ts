@@ -7015,6 +7015,14 @@
         <translation>Tidak ada video saat ini</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Menghubungkan mikrofon Anda…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Menyelesaikan…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Berapa orang yang menonton di perangkat ini, termasuk Anda?</translation>
     </message>

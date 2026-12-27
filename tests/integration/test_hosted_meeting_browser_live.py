@@ -921,14 +921,15 @@ def test_commenter_keeps_only_the_current_turn_when_events_disconnect(meeting, c
             await speaker.wait("replayed")
             assert await speaker.evaluate("captures === 1 && !upMic && !$('program').muted")
 
-            # Local Done must release the actual track immediately and reach
-            # the hall even if the events channel is still down.
+            # Before the invitation to speak, Done must release the actual track immediately
+            # and reach the hall even if the events channel is still down.
             assert await asyncio.wrap_future(meeting.command("call_on", device))
             await listener.wait("voices.size === 1")
             await speaker.evaluate("const second = micStream.getAudioTracks()[0]; interruptEvents()")
             await speaker.wait("!!authenticate")
-            await speaker.evaluate("$('done').click()")
-            assert await speaker.evaluate("second.readyState === 'ended'")
+            assert await speaker.evaluate(
+                "setVoice('connecting'); $('done').click(); second.readyState === 'ended'"
+            )
             await listener.wait("voices.size === 0")
             assert not (await asyncio.wrap_future(meeting.command("snapshot")))["live"]
             await speaker.evaluate("authenticate()")
@@ -957,6 +958,86 @@ def test_commenter_keeps_only_the_current_turn_when_events_disconnect(meeting, c
             assert not (await asyncio.wrap_future(meeting.command("snapshot")))["live"]
             await speaker_ws.close()
             await listener_ws.close()
+
+    asyncio.run(scenario())
+
+
+def test_a_comment_is_heard_from_the_invitation_to_the_last_word(meeting, chromium, request):
+    base = f"http://127.0.0.1:{meeting.config.web_port}"
+
+    async def scenario() -> None:
+        async with aiohttp.ClientSession() as session:
+            page, ws = await open_page(session, chromium, f"{base}/{SLUG}")
+            await page.wait("document.getElementById('view-name')?.hidden === false")
+            await page.evaluate(
+                f"$('name').value = 'Ana'; $('password').value = '{PASSWORD}'; $('name-form').requestSubmit()"
+            )
+            device = await page.evaluate("me.device")
+            assert await asyncio.to_thread(
+                wait_for, lambda: any(a["device"] == device for a in meeting.snapshots[-1]["lobby"])
+            )
+            assert await asyncio.wrap_future(meeting.command("admit", device))
+            await page.wait("sc && eventsReady")
+            assert await asyncio.to_thread(wait_for, lambda: meeting.snapshots[-1]["connected"] == 1)
+            # Record each state of the invitation and when the microphone really closes.
+            await page.evaluate("""
+                const log = [];
+                const note = event => log.push([event, performance.now()]);
+                const applyState = setVoice;
+                setVoice = state => { applyState(state); note(state); };
+                const heardBy = voiceHeard;
+                voiceHeard = grant => { note('heard'); heardBy(grant); };
+                const at = name => log.findLast(([event]) => event === name)?.[1];
+                const invited = () => $('live-banner').checkVisibility() && $('live-text').textContent === T.youAreLive;
+            """)
+            call_on = lambda: asyncio.wrap_future(meeting.command("call_on", device))  # noqa: E731
+
+            # Without the hall's report, a connected microphone still gets its invitation.
+            assert await call_on()
+            await page.wait("$('live-banner').checkVisibility()")
+            assert await page.evaluate("!invited()")
+            await page.wait("invited()")
+            assert await page.evaluate("at('heard') === undefined")
+            assert await asyncio.wrap_future(meeting.command("done", device))
+            await page.wait("!micStream && !$('live-banner').checkVisibility()")
+
+            events = request.getfixturevalue("bridge_events")
+            assert await asyncio.to_thread(
+                wait_for, lambda: any(e.get("state") == "connected" for e in events)
+            )
+
+            def relay(state: str, count: int) -> None:
+                def reports() -> list[dict]:
+                    return [e for e in events if e.get("event") == "stream" and e["state"] == state]
+
+                assert wait_for(lambda: len(reports()) == count), events
+                report = reports()[-1]
+                meeting.set_voice_heard(report["source"], report["id"], state == "started")
+
+            await page.evaluate("log.length = 0")
+            assert await call_on()
+            await asyncio.to_thread(relay, "started", 1)
+            await page.wait("invited()")
+            assert await page.evaluate("at('open') - at('heard') >= HEARD_MARGIN_MS - 20")
+
+            # Done keeps the sound until the last word is out, then ends the turn in the hall.
+            await page.evaluate("const voiceTrack = micStream.getAudioTracks()[0]; $('done').click()")
+            assert await page.evaluate("voiceTrack.readyState === 'live' && $('done').disabled")
+            assert (await asyncio.wrap_future(meeting.command("snapshot")))["live"] == [device]
+            await page.wait("voiceTrack.readyState === 'ended' && !$('live-banner').checkVisibility()")
+            assert await page.evaluate("at('connecting') - at('finishing') >= FINISH_MS - 20")
+            await asyncio.to_thread(relay, "stopped", 1)
+            assert not (await asyncio.wrap_future(meeting.command("snapshot")))["live"]
+
+            # The operator can still cut the sound at once, even while it is finishing.
+            assert await call_on()
+            await asyncio.to_thread(relay, "started", 2)
+            await page.wait("invited()")
+            await page.evaluate("const cut = micStream.getAudioTracks()[0]; $('done').click()")
+            assert await asyncio.wrap_future(meeting.command("done", device))
+            await page.wait("cut.readyState === 'ended'")
+            assert await page.evaluate("performance.now() - at('finishing') < FINISH_MS && !voiceTimer")
+            await ws.close()
 
     asyncio.run(scenario())
 

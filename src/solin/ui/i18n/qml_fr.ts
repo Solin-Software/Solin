@@ -7029,6 +7029,14 @@
         <translation>Pas de vidéo pour le moment</translation>
     </message>
     <message>
+        <source>Connecting your microphone…</source>
+        <translation>Connexion de votre micro…</translation>
+    </message>
+    <message>
+        <source>Finishing…</source>
+        <translation>Finalisation…</translation>
+    </message>
+    <message>
         <source>How many people are watching on this device, including you?</source>
         <translation>Combien de personnes regardent sur cet appareil, vous compris ?</translation>
     </message>
