@@ -13,11 +13,13 @@ from solin.core.jw.archive import check
 from .epub_text import visible_ids
 
 type Index = dict[tuple[int, int], tuple[str, tuple[int, ...]]]
+type _Link = tuple[str, str, ET.Element]
 
 _MAX_EXPANDED = 128 * 1024**2
 _MAX_DOCUMENT = 2 * 1024**2
 _MAX_MEMBER = 16 * 1024**2
 _XHTML = "application/xhtml+xml"
+_BOOK_LIST = "biblebooknav.xhtml"
 _EPUB_TYPE = "{http://www.idpf.org/2007/ops}type"
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 _ACTIVE = {"script", "object", "embed", "iframe", "frame", "form", "base", "audio", "video", "svg"}
@@ -118,7 +120,7 @@ def _manifest(package: ET.Element, path: str, remaining: set[str]) -> tuple[set[
     return chapters, nav
 
 
-def _links(root: ET.Element, path: str) -> Iterator[tuple[str, str, ET.Element]]:
+def _links(root: ET.Element, path: str) -> Iterator[_Link]:
     for link in root.iter("a"):
         target, _, fragment = link.get("href", "").partition("#")
         yield _path(path, target) if target else path, unquote(fragment, errors="strict"), link
@@ -193,13 +195,9 @@ class _Package:
             raise ValueError("Wrong EPUB publication or language")
         return body
 
-    def _contents(self) -> dict[str, str]:
-        body = self._load(self.toc).find("body")
-        if body is None or body.get(_XML_LANG, self.locale) != self.locale:
-            raise ValueError("Invalid EPUB contents")
-        (toc,) = [nav for nav in body.iter("nav") if "toc" in nav.get(_EPUB_TYPE, "").split()]
+    def _labels(self, links: Iterator[_Link]) -> dict[str, str]:
         labels: dict[str, str] = {}
-        for target, fragment, link in _links(toc, self.toc):
+        for target, fragment, link in links:
             if target not in self.pages:
                 raise ValueError("Undeclared EPUB contents destination")
             # Section and page anchors do not name the whole book.
@@ -210,9 +208,43 @@ class _Package:
             labels[target] = _label(link)
         return labels
 
-    def titles(self, resolve: Callable[[str], tuple[int, int]]) -> dict[int, str]:
-        labels = self._contents()
-        (books,) = [path for path in labels if posixpath.basename(path) == "biblebooknav.xhtml"]
+    def _installed_contents(self, body: ET.Element) -> tuple[str, dict[str, str]]:
+        # Early v1 installers located the book list anywhere in the manifest's navigation document.
+        # Only its own section can supply labels, never a neighboring page list or landmarks.
+        sections = {
+            link: section
+            for section in body.iter()
+            if section.tag in {"nav", "section"}
+            for link in section.iter("a")
+        }
+        links = list(_links(body, self.toc))
+        candidates = {
+            (path, sections.get(link)) for path, _, link in links if posixpath.basename(path) == _BOOK_LIST
+        }
+        if len(candidates) != 1:
+            raise ValueError("Missing or ambiguous EPUB book list")
+        books, section = candidates.pop()
+        labels = self._labels(item for item in links if sections.get(item[2]) is section)
+        return books, labels
+
+    def _navigation(self, *, installed: bool) -> tuple[str, dict[str, str]]:
+        body = self._load(self.toc).find("body")
+        if body is None or body.get(_XML_LANG, self.locale) != self.locale:
+            raise ValueError("Invalid EPUB contents")
+        contents = [nav for nav in body.iter("nav") if "toc" in nav.get(_EPUB_TYPE, "").split()]
+        if len(contents) > 1:
+            raise ValueError("Ambiguous EPUB table of contents")
+        labels = self._labels(_links(contents[0], self.toc)) if contents else {}
+        lists = [path for path in labels if posixpath.basename(path) == _BOOK_LIST]
+        if installed and not lists:
+            books, older = self._installed_contents(body)
+            return books, older | {path: title for path, title in labels.items() if title}
+        if len(lists) != 1:
+            raise ValueError("Missing or ambiguous EPUB book list")
+        return lists[0], labels
+
+    def titles(self, resolve: Callable[[str], tuple[int, int]], *, installed: bool) -> dict[int, str]:
+        books, labels = self._navigation(installed=installed)
         titles: dict[int, str] = {}
         for path, _, link in _links(self.page(books), books):
             title = labels.get(path)
@@ -255,7 +287,7 @@ def book_titles(archive: ZipFile, language: str, index: Index) -> dict[int, str]
             raise ValueError("Unknown or repeated EPUB chapter link")
         return references.pop(path)
 
-    titles = _Package(archive, language, lambda: False).titles(resolve)
+    titles = _Package(archive, language, lambda: False).titles(resolve, installed=True)
     if references:
         raise ValueError("Unreachable EPUB chapter")
     return titles
@@ -278,7 +310,7 @@ def build_index(archive: ZipFile, language: str, cancelled: Callable[[], bool]) 
         index[book, chapter] = target, _verses(package.page(nav), nav, text, target, chapter)
         return book, chapter
 
-    package.titles(resolve)
+    package.titles(resolve, installed=False)
     # Verify the rest of the package too, including CRCs, before replacing a working edition.
     for name in package.remaining:
         check(cancelled)
