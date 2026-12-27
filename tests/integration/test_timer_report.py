@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Event, get_ident
 from unittest.mock import patch
 
-from PySide6.QtCore import QObject, QSize, QUrl
+from PySide6.QtCore import QObject, QSize, Qt, QUrl
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtPdf import QPdfDocument
 
@@ -126,9 +126,20 @@ class TimerReportTests(unittest.TestCase):
         self.exporter.export(QUrl("https://example.invalid/report.pdf"))
         assert self.results == [False] and not self.exporter.running
         self.target.write_bytes(b"previous")
-        with patch.object(report_pdf, "_render", side_effect=OSError("disk error")):
+        created, destroyed = [], []
+
+        def fail(output, report, stop):
+            created.append(get_ident())
+            output.destroyed.connect(
+                lambda: destroyed.append(get_ident()), Qt.ConnectionType.DirectConnection
+            )
+            raise OSError("disk error")
+
+        # The mock keeps the device reachable even after the worker reports failure.
+        with patch.object(report_pdf, "_render", side_effect=fail):
             self.exporter.export(self.url)
             self.wait()
+            assert created and destroyed == created
         assert self.results == [False, False]
         assert self.target.read_bytes() == b"previous"
         assert not list(self.folder.glob(f"{self.target.name}.*"))
