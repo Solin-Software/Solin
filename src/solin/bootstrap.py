@@ -23,8 +23,10 @@ from .features.distribution.controller import Distribution
 from .features.meetings.lookup import MeetingLookup
 from .features.profiles.controller import ProfileController
 from .features.profiles.legacy import LegacySource
+from .features.profiles.media_controls import ProfileMediaControls
 from .features.profiles.window import ProfileWindow
 from .features.zoom.protocol import ZOOM_AUTOMATION_ARGUMENT
+from .platform import media_controls
 from .platform.file_open import FileOpen, arguments
 from .platform.file_open.ipc import Instance, endpoint, forward
 from .platform.window_frame import WindowFrame
@@ -125,6 +127,8 @@ def create_engine(
         window = _window(engine)
         frame.install(window)
         ProfileWindow(window, profiles)
+        if controls := media_controls.install(window):
+            ProfileMediaControls(profiles, controls)
         if file_open:
             file_open.attach(window)
         profiles.start()
