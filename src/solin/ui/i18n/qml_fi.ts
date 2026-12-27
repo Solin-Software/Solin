@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Teeman fontti</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Lisää nykyinen sivu kohteeseen…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Lukeminen</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Yö</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Sininen</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Paperi</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Grafiitti</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Marginaali</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Lisää %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Esikatselua ei voitu luoda.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Valitse esikatseltavat jakeet.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Sivu %1/%2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Lukua ei voitu ladata.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Yksi jae sivua kohden</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Lataa Raamattu, niin voit projisoida jakeita.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Raamattua ei ole saatavilla valitulla kielellä.</translation>
     </message>
 </context>
 <context>
@@ -1737,10 +1809,6 @@
     <message>
         <source>Save</source>
         <translation>Tallenna</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Lähetä kuva kohteeseen…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9295,6 +9363,10 @@ Koskee projisointia ja virtuaalikameraa.</translation>
     <message>
         <source>Compositions</source>
         <translation>Sommitelmat</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Raamattu</translation>
     </message>
     <message>
         <source>Settings</source>

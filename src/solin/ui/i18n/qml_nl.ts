@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Lettertype van het thema</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Huidige pagina toevoegen aan…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Lezen</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Nacht</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blauw</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papier</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Grafiet</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Marge</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>%1 toevoegen</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Kan het voorbeeld niet maken.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Selecteer verzen om het voorbeeld te bekijken.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Pagina %1 van %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Kan het hoofdstuk niet laden.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Eén vers per pagina</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Download de Bijbel om verzen te projecteren.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>De Bijbel is niet beschikbaar in de geselecteerde taal.</translation>
     </message>
 </context>
 <context>
@@ -1737,10 +1809,6 @@
     <message>
         <source>Save</source>
         <translation>Opslaan</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Afbeelding verzenden naar…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9295,6 +9363,10 @@ Geldt voor projectie en virtuele camera.</translation>
     <message>
         <source>Compositions</source>
         <translation>Composities</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Bijbel</translation>
     </message>
     <message>
         <source>Settings</source>

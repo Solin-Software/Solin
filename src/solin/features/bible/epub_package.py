@@ -18,6 +18,7 @@ _MAX_EXPANDED = 128 * 1024**2
 _MAX_DOCUMENT = 2 * 1024**2
 _MAX_MEMBER = 16 * 1024**2
 _XHTML = "application/xhtml+xml"
+_EPUB_TYPE = "{http://www.idpf.org/2007/ops}type"
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 _ACTIVE = {"script", "object", "embed", "iframe", "frame", "form", "base", "audio", "video", "svg"}
 _VERSES = re.compile(r"bibleversenav([1-9][0-9]?)_([1-9][0-9]{0,2})\.xhtml")
@@ -123,6 +124,16 @@ def _links(root: ET.Element, path: str) -> Iterator[tuple[str, str, ET.Element]]
         yield _path(path, target) if target else path, unquote(fragment, errors="strict"), link
 
 
+def _label(link: ET.Element) -> str:
+    return " ".join("".join(link.itertext()).split())
+
+
+def _check_number(link: ET.Element, number: int) -> None:
+    label = _label(link)
+    if label.isdecimal() and (len(label) > 3 or int(label) != number):
+        raise ValueError("Mismatched EPUB navigation label")
+
+
 def _verses(nav: ET.Element, path: str, text: ET.Element, target: str, chapter: int) -> tuple[int, ...]:
     numbers: list[int] = []
     anchors = []
@@ -133,9 +144,7 @@ def _verses(nav: ET.Element, path: str, text: ET.Element, target: str, chapter: 
         if name != target or not match or int(match[1]) != chapter:
             raise ValueError("Broken EPUB verse link")
         number = int(match[2])
-        label = "".join(link.itertext()).strip()
-        if label.isdecimal() and (len(label) > 3 or int(label) != number):
-            raise ValueError("Mismatched EPUB verse label")
+        _check_number(link, number)
         numbers.append(number)
         anchors.append(fragment)
     ids = [key for key in visible_ids(text) if _ANCHOR.fullmatch(key)]
@@ -144,78 +153,138 @@ def _verses(nav: ET.Element, path: str, text: ET.Element, target: str, chapter: 
     return tuple(numbers)
 
 
-def build_index(archive: ZipFile, language: str, cancelled: Callable[[], bool]) -> Index:
-    remaining = _members(archive, cancelled)
+class _Package:
+    """Traverse the same declared navigation for installation and offline lookup."""
 
-    def load(path: str) -> ET.Element:
-        check(cancelled)
-        if path not in remaining:
+    def __init__(self, archive: ZipFile, language: str, cancelled: Callable[[], bool]):
+        self.archive = archive
+        self.language = language
+        self.cancelled = cancelled
+        self.remaining = _members(archive, cancelled)
+        container = self._load("META-INF/container.xml")
+        (rootfile,) = container.findall("rootfiles/rootfile")
+        path = _path("", rootfile.get("full-path", ""))
+        package = self._load(path)
+        title = package.findtext("metadata/title", "")
+        self.locale = package.findtext("metadata/language", "")
+        if not self.locale or f"(nwt-{language})" not in title:
+            raise ValueError("Wrong EPUB edition")
+        self.pages, self.toc = _manifest(package, path, self.remaining)
+
+    def _load(self, path: str) -> ET.Element:
+        check(self.cancelled)
+        if path not in self.remaining:
             raise ValueError("Missing or repeated EPUB destination")
-        remaining.remove(path)
-        return document(archive, path)
+        self.remaining.remove(path)
+        return document(self.archive, path)
 
-    container = load("META-INF/container.xml")
-    (rootfile,) = container.findall("rootfiles/rootfile")
-    path = _path("", rootfile.get("full-path", ""))
-    package = load(path)
-    title = package.findtext("metadata/title", "")
-    locale = package.findtext("metadata/language", "")
-    if not locale or f"(nwt-{language})" not in title:
-        raise ValueError("Wrong EPUB edition")
-    pages, toc = _manifest(package, path, remaining)
-
-    def page(name: str) -> ET.Element:
-        if name not in pages:
+    def page(self, name: str) -> ET.Element:
+        if name not in self.pages:
             raise ValueError("Undeclared EPUB document")
-        body = load(name).find("body")
+        body = self._load(name).find("body")
         if body is None:
             raise ValueError("Missing EPUB body")
         classes = body.get("class", "").split()
         if (
             "pub-nwt" not in classes
-            or f"ml-{language}" not in classes
-            or body.get(_XML_LANG, locale) != locale
+            or f"ml-{self.language}" not in classes
+            or body.get(_XML_LANG, self.locale) != self.locale
         ):
             raise ValueError("Wrong EPUB publication or language")
         return body
 
-    index: Index = {}
-    (books,) = {
-        name for name, _, _ in _links(load(toc), toc) if posixpath.basename(name) == "biblebooknav.xhtml"
-    }
-    for book_page, _, _ in _links(page(books), books):
-        group = _CHAPTERS.fullmatch(posixpath.basename(book_page))
-        targets = (
-            (name for name, _, _ in _links(page(book_page), book_page) if name != books)
-            if group
-            else (book_page,)
-        )
-        for target in targets:
-            text = page(target)
-            ((nav, match),) = [
-                (name, ref)
-                for name, _, _ in _links(text, target)
-                if (ref := _VERSES.fullmatch(posixpath.basename(name)))
-            ]
-            book, chapter = int(match[1]), int(match[2])
-            if (
-                book > 66
-                or chapter > 150
-                or (book, chapter) in index
-                or (group and int(group[1]) != book)
-                or (not group and chapter != 1)
-            ):
-                raise ValueError("Invalid EPUB chapter")
-            index[book, chapter] = target, _verses(page(nav), nav, text, target, chapter)
+    def _contents(self) -> dict[str, str]:
+        body = self._load(self.toc).find("body")
+        if body is None or body.get(_XML_LANG, self.locale) != self.locale:
+            raise ValueError("Invalid EPUB contents")
+        (toc,) = [nav for nav in body.iter("nav") if "toc" in nav.get(_EPUB_TYPE, "").split()]
+        labels: dict[str, str] = {}
+        for target, fragment, link in _links(toc, self.toc):
+            if target not in self.pages:
+                raise ValueError("Undeclared EPUB contents destination")
+            # Section and page anchors do not name the whole book.
+            if fragment:
+                continue
+            if target in labels:
+                raise ValueError("Ambiguous EPUB contents destination")
+            labels[target] = _label(link)
+        return labels
 
-    if not index:
-        raise ValueError("Empty EPUB chapter index")
+    def titles(self, resolve: Callable[[str], tuple[int, int]]) -> dict[int, str]:
+        labels = self._contents()
+        (books,) = [path for path in labels if posixpath.basename(path) == "biblebooknav.xhtml"]
+        titles: dict[int, str] = {}
+        for path, _, link in _links(self.page(books), books):
+            title = labels.get(path)
+            if group := _CHAPTERS.fullmatch(posixpath.basename(path)):
+                number = int(group[1])
+                found = False
+                for target, _, chapter_link in _links(self.page(path), path):
+                    if target == books:
+                        title = title or _label(chapter_link)
+                        continue
+                    book, chapter = resolve(target)
+                    if book != number:
+                        raise ValueError("Mismatched EPUB chapter link")
+                    _check_number(chapter_link, chapter)
+                    found = True
+                if not found:
+                    raise ValueError("Empty EPUB chapter navigation")
+            else:
+                # A one-chapter book links straight to the indexed text document.
+                number, chapter = resolve(path)
+                if chapter != 1:
+                    raise ValueError("Invalid single-chapter EPUB book")
+            title = title or _label(link)
+            if not title or number in titles:
+                raise ValueError("Invalid EPUB book")
+            titles[number] = title
+        if not titles:
+            raise ValueError("Empty EPUB book navigation")
+        return titles
+
+
+def book_titles(archive: ZipFile, language: str, index: Index) -> dict[int, str]:
+    """Join navigation to validated chapter paths without parsing the text again."""
+    references = {path: key for key, (path, _) in index.items()}
+    if len(references) != len(index):
+        raise ValueError("Repeated EPUB chapter path")
+
+    def resolve(path: str) -> tuple[int, int]:
+        if path not in references:
+            raise ValueError("Unknown or repeated EPUB chapter link")
+        return references.pop(path)
+
+    titles = _Package(archive, language, lambda: False).titles(resolve)
+    if references:
+        raise ValueError("Unreachable EPUB chapter")
+    return titles
+
+
+def build_index(archive: ZipFile, language: str, cancelled: Callable[[], bool]) -> Index:
+    package = _Package(archive, language, cancelled)
+    index: Index = {}
+
+    def resolve(target: str) -> tuple[int, int]:
+        text = package.page(target)
+        ((nav, match),) = [
+            (name, ref)
+            for name, _, _ in _links(text, target)
+            if (ref := _VERSES.fullmatch(posixpath.basename(name)))
+        ]
+        book, chapter = int(match[1]), int(match[2])
+        if book > 66 or chapter > 150 or (book, chapter) in index:
+            raise ValueError("Invalid EPUB chapter")
+        index[book, chapter] = target, _verses(package.page(nav), nav, text, target, chapter)
+        return book, chapter
+
+    package.titles(resolve)
     # Verify the rest of the package too, including CRCs, before replacing a working edition.
-    for name in remaining:
+    for name in package.remaining:
         check(cancelled)
         if _VERSES.fullmatch(posixpath.basename(name)):
             raise ValueError("Unreachable EPUB verse navigation")
-        if name in pages or name.endswith((".xml", ".ncx", ".xhtml")):
+        if name in package.pages or name.endswith((".xml", ".ncx", ".xhtml")):
             document(archive, name)
         else:
             archive.read(name)

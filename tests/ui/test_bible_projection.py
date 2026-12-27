@@ -1,0 +1,231 @@
+"""Exercise the offline projection tab through the actual profile and player boundaries."""
+
+from threading import Event
+from unittest.mock import patch
+
+from PySide6.QtCore import QObject, QSize, Qt, Signal
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QSignalSpy
+
+from solin.features.bible import catalog, epub
+from solin.features.bible.epub_text import Verse
+from solin.features.bible.projection import preview
+from solin.features.profiles.session import ProfileSession
+from tests.support.playback import Transport, simulate_playback
+from tests.support.qml import qml, require_type
+from tests.support.signals import wait_until
+from tests.support.window_case import ShellCase
+
+
+class CatalogProbe(QObject):
+    requested = Signal()
+
+
+class BibleProjectionTests(ShellCase):
+    def setUp(self):
+        simulate_playback(self)
+        self.installed = self.enterContext(patch.object(epub, "installed", return_value=True))
+        self.availability = self.enterContext(patch.object(catalog, "epub_available", return_value=True))
+        self.audio = self.enterContext(patch.object(catalog, "books"))
+        self.books = self.enterContext(
+            patch.object(
+                epub,
+                "books",
+                return_value=(
+                    epub.TextBook(43, "John", (3, 4)),
+                    epub.TextBook(65, "Jude", (1,)),
+                ),
+            )
+        )
+        self.chapter = (
+            Verse(1, ("The first line.", "Another line.")),
+            Verse(2, (), "—"),
+            Verse(3, ("The third verse.",)),
+            Verse(4, ("The last verse.",)),
+        )
+        self.read = self.enterContext(patch.object(epub, "read_verses", return_value=self.chapter))
+        super().setUp()
+        self.session = require_type(self.workspace.property("session"), ProfileSession)
+        self.tab = qml(self.session.property("bibleProjection"))
+
+    def item(self, name: str) -> QQuickItem:
+        return next(i for i in self.visual_items(self.window.contentItem()) if i.objectName() == name)
+
+    def settle(self):
+        self.assertTrue(wait_until(self.tab.tasks.idle, lambda: not self.tab.tasks.running))
+        self.app.processEvents()
+        self.engine.incubationController().incubateFor(1000)
+        for item in self.visual_items(self.workspace):
+            item.ensurePolished()
+
+    def open(self):
+        self.open_section("book")
+        self.assertTrue(wait_until(self.tab.changed, lambda: self.tab.textState == "ready"))
+        self.settle()
+
+    def prepare(self):
+        self.open()
+        self.tab.selectBook(43)
+        self.tab.selectChapter(3)
+        self.settle()
+        self.tab.setSeparate(True)
+        self.tab.selectAll()
+        self.settle()
+        self.assertEqual(self.tab.pageCount, 3)
+        qml(self.item("bibleNext")).click()
+        self.settle()
+        self.assertEqual(self.tab.page, 2)
+        self.assertFalse(self.tab.preview.isEmpty())
+
+    def test_keyboard_selection_uses_installed_text_and_skips_editorial_markers(self):
+        self.open()
+        grid = self.item("bibleTextGrid")
+        grid.forceActiveFocus()
+        for _ in range(2):
+            self.key(Qt.Key.Key_Return)
+            self.settle()
+        self.assertEqual((self.tab.book, self.tab.chapter), (43, 3))
+        self.assertEqual(self.tab.verses, [1, 3, 4])
+        self.assertFalse(self.item("projectBible").isEnabled())
+        self.key(Qt.Key.Key_Space)
+        self.settle()
+        self.assertEqual(self.tab.selected, [1])
+        self.tab.selectVerse(3)
+        self.settle()
+        self.assertEqual(self.tab.selected, [1, 3])
+        self.assertTrue(self.item("addBible").isEnabled())
+        qml(self.item("bibleTextClear")).click()
+        self.assertFalse(self.tab.ready)
+        self.assertTrue(self.tab.preview.isEmpty())
+        self.audio.assert_not_called()
+        self.availability.assert_not_called()
+
+    def test_project_starts_on_preview_and_owns_the_whole_sequence_after_leaving(self):
+        self.prepare()
+        player = self.session.player
+        engine = require_type(player.engine, Transport)
+        frames = QSignalSpy(engine.frameSubmitted)
+        source = self.tab.frames.document
+        qml(self.item("projectBible")).click()
+        self.tab.setTheme("night")
+        self.tab.clearSelection()
+        self.open_section("playlists")
+        self.assertTrue(wait_until(engine.frameSubmitted, lambda: frames.count() > 0))
+        self.assertEqual((player.count, player.index), (3, 1))
+        self.assertEqual(frames.at(0)[1], source.render(1))
+        player.skip(1)
+        self.assertTrue(wait_until(engine.frameSubmitted, lambda: frames.count() > 1))
+        self.assertEqual(frames.at(1)[1], source.render(2))
+        player.stop()
+
+    def test_add_offers_one_destination_and_freezes_the_chosen_scope(self):
+        self.prepare()
+        offers = QSignalSpy(self.tab.imagesOffered)
+        destinations = QSignalSpy(qml(self.session.property("ingest")).chooseDestination)
+        qml(self.item("addBible")).click()
+        self.assertEqual(destinations.count(), 1)
+        self.tab.clearSelection()
+        self.assertEqual(offers.at(0)[0].count, 3)
+
+    def test_current_page_action_offers_only_the_visible_image(self):
+        self.prepare()
+        offers = QSignalSpy(self.tab.imagesOffered)
+        image = self.tab.frames.image
+        qml(self.item("bibleAddOptions")).click()
+        self.app.processEvents()
+        qml(self.item("addBibleCurrent")).click()
+        self.assertEqual(offers.count(), 1)
+        page = offers.at(0)[0]
+        self.assertEqual(page.count, 1)
+        self.assertEqual(page.render(0), image)
+
+    def test_appearance_reflows_around_the_current_verse_and_preserves_preview_bounds(self):
+        self.prepare()
+        tabs = self.item("bibleTabs")
+        for size in (QSize(680, 530), QSize(1240, 790)):
+            self.window.resize(size)
+            self.settle()
+            image = self.item("biblePagePreview")
+            bounds = image.mapRectToScene(image.boundingRect())
+            self.assertGreater(bounds.width(), 100)
+            tabs.setProperty("currentIndex", 1)
+            self.settle()
+            self.assertTrue(self.item("bibleFont").isVisible())
+            self.assertEqual(bounds, image.mapRectToScene(image.boundingRect()))
+            tabs.setProperty("currentIndex", 0)
+        self.assertTrue(all(not theme["preview"].isEmpty() for theme in self.tab.themes))
+        initial_theme = self.tab.theme
+        self.tab.setScale(115)
+        self.tab.setTheme("margin")
+        self.tab.setScale(85)
+        self.tab.setTheme(initial_theme)
+        self.settle()
+        self.assertEqual((self.tab.page, self.tab.scale), (2, 115))
+        self.tab.setSeparate(False)
+        self.settle()
+        self.assertTrue(self.tab.ready)
+        self.assertLess(self.tab.pageCount, len(self.tab.verses))
+
+    def test_style_change_during_a_new_selection_cannot_restore_the_previous_page(self):
+        self.prepare()
+        self.tab.selectVerse(4)
+        self.assertFalse(self.tab.ready)
+        self.tab.setTheme("blue")
+        self.settle()
+        self.assertEqual(self.tab.selected, [1, 3])
+        self.assertEqual((self.tab.page, self.tab.pageCount), (1, 2))
+
+    def test_download_retry_and_repeated_requests_share_one_installation(self):
+        self.installed.return_value = False
+        self.availability.side_effect = [OSError(), True]
+        self.open_section("book")
+        self.assertTrue(wait_until(self.tab.changed, lambda: self.tab.textState == "network"))
+        self.tab.refresh()
+        self.assertTrue(wait_until(self.tab.changed, lambda: self.tab.textState == "available"))
+        with patch.object(epub, "install", side_effect=[ValueError(), None]) as install:
+            self.tab.downloadText()
+            self.tab.downloadText()
+            self.assertTrue(wait_until(self.tab.changed, lambda: self.tab.textState == "error"))
+            self.tab.downloadText()
+            self.assertTrue(wait_until(self.tab.changed, lambda: self.tab.textState == "ready"))
+            self.assertEqual(install.call_count, 2)
+
+    def test_language_change_discards_a_late_catalog(self):
+        probe, release = CatalogProbe(self.tab), Event()
+        first = QSignalSpy(probe.requested)
+        self.session.settings.setMediaLanguage("E")
+
+        def load(_root, language):
+            if language == "E":
+                probe.requested.emit()
+                release.wait(5)
+            return (epub.TextBook(1, language, (1,)),)
+
+        self.books.side_effect = load
+        try:
+            self.open_section("book")
+            self.assertTrue(wait_until(probe.requested, lambda: first.count() == 1))
+            self.session.settings.setMediaLanguage("T")
+            self.assertTrue(wait_until(self.tab.changed, lambda: self.tab.textState == "ready"))
+        finally:
+            release.set()
+        self.settle()
+        self.assertEqual(self.tab.books[0]["title"], "T")
+
+    def test_read_and_render_failures_disable_actions_until_retry(self):
+        self.open()
+        self.read.side_effect = [ValueError(), self.chapter]
+        self.tab.selectBook(43)
+        self.tab.selectChapter(3)
+        self.settle()
+        self.assertEqual(self.tab.error, "chapter")
+        self.tab.refresh()
+        self.settle()
+        with patch.object(preview, "paginate", side_effect=ValueError()):
+            self.tab.selectAll()
+            self.settle()
+        self.assertEqual(self.tab.error, "render")
+        self.assertFalse(self.item("projectBible").isEnabled())
+        self.tab.refresh()
+        self.settle()
+        self.assertTrue(self.tab.ready)

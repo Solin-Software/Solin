@@ -1,60 +1,50 @@
 """Qt boundary for selecting passages and inspecting the proposed playback intervals."""
 
-from pathlib import Path
-
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from ..media_tree.domain import Node
-from ..profiles.preferences import Preferences
 from .domain import Book, Chapter
 from .media import occurrences
-from .selection import Selection, range_label, reference
+from .passage import Passage
+from .selection import Selection, reference
 from .service import BibleLibrary
 
 
-class BiblePicker(QObject):
+class BiblePicker(Passage[Selection]):
     changed = Signal()
     booksChanged = Signal()
     chaptersChanged = Signal()
-    versesChanged = Signal()
 
-    def __init__(self, database: Path, preferences: Preferences, parent: QObject):
+    def __init__(self, library: BibleLibrary, parent: QObject):
         super().__init__(parent)
-        self._library = BibleLibrary(database, self)
+        self._library = library
         self.tasks = self._library.tasks
-        self._preferences = preferences
-        self._language = ""
         self._active = self._closed = self._loading = False
         self._books: dict[int, Book] = {}
         self._chapters: dict[int, Chapter] = {}
         self._book = 0
-        self._selection: Selection | None = None
         self._revision = 0
         self._error = ""
-        self._text_state = ""
-        preferences.languageChanged.connect(self._language_changed)
-        preferences.mediaLanguageChanged.connect(self._language_changed)
+        self._preview_error = False
+        library.languageChanged.connect(self._language_changed)
+        library.textChanged.connect(self._text_ready)
 
     @Slot()
     def open(self) -> None:
-        if self._closed:
-            return
-        self._active = True
-        if self._language != self._preferences.media_code:
-            self._language_changed()
-        else:
+        if not self._closed:
+            self._active = True
             self._load_books()
 
     @Slot()
     def _language_changed(self) -> None:
-        language = self._preferences.media_code
-        if self._closed or language == self._language:
-            return
-        self.tasks.close()
-        self._language = language if self._active else ""
-        self._text_state = ""
         if self._active:
             self._load_books()
+
+    @property
+    def _text_state(self) -> str:
+        if self._preview_error and self._library.state == "ready":
+            return "error"
+        return "unavailable" if self._library.state == "network" else self._library.state
 
     def _load_books(self, *, refresh: bool = False) -> None:
         self._loading = True
@@ -63,14 +53,11 @@ class BiblePicker(QObject):
         self._books.clear()
         self._chapters.clear()
         self._selection = None
-        if (
-            not self._text_state
-            or self._text_state == "error"
-            or (refresh and self._text_state == "unavailable")
-        ):
-            self._text_state = "checking"
-            self._library.check_text(self._language, self._text_ready)
-        self._library.books(self._language, refresh, self._books_ready)
+        self._preview_error = False
+        self._library.check_text(
+            refresh=self._text_state == "error" or (refresh and self._text_state == "unavailable")
+        )
+        self._library.books(self._library.language, refresh, self._books_ready)
         self.booksChanged.emit()
         self.chaptersChanged.emit()
         self._update(verses=True)
@@ -116,7 +103,7 @@ class BiblePicker(QObject):
         self._loading = True
         self._error = ""
         self._chapters.clear()
-        self._library.chapters(self._language, book, refresh, self._chapters_ready)
+        self._library.chapters(self._library.language, book, refresh, self._chapters_ready)
         self.chaptersChanged.emit()
         self._update(verses=True)
 
@@ -142,29 +129,29 @@ class BiblePicker(QObject):
             return
         if self._selection and self._selection.chapter == chapter:
             return
+        self._preview_error = False
         self._selection = Selection(chapter)
         if self._text_state == "ready":
-            self._library.preview(self._language, chapter, self._preview_ready)
+            self._library.preview(self._library.language, chapter, self._preview_ready)
         self._update(verses=True)
 
     @Slot()
     def downloadText(self) -> None:
         if self._active and self._text_state in ("available", "error"):
-            self._text_state = "downloading"
-            self._library.install(self._language, self._text_ready)
-            self.changed.emit()
+            self._library.install()
 
-    def _text_ready(self, state: str | None) -> None:
-        self._text_state = state or "error"
-        if state == "ready" and self._selection:
-            self._library.preview(self._language, self._selection.chapter, self._preview_ready)
+    @Slot()
+    def _text_ready(self) -> None:
+        self._preview_error = False
+        if self._library.state == "ready" and self._selection:
+            self._library.preview(self._library.language, self._selection.chapter, self._preview_ready)
         self.changed.emit()
 
     def _preview_ready(self, text: dict[int, str] | None) -> None:
         if not self._selection:
             return
         if text is None:
-            self._text_state = "error"
+            self._preview_error = True
             self.changed.emit()
             return
         previous = self._selection.verses
@@ -173,33 +160,8 @@ class BiblePicker(QObject):
 
     def _update(self, *, verses: bool = False) -> None:
         self._revision += 1
-        if verses:
-            self.versesChanged.emit()
+        super()._update(verses=verses)
         self.changed.emit()
-
-    @Slot(int)
-    def selectVerse(self, number: int) -> None:
-        if self._selection:
-            self._selection.choose(number)
-            self._update()
-
-    @Slot(int)
-    def removeInterval(self, index: int) -> None:
-        if self._selection:
-            self._selection.remove(index)
-            self._update()
-
-    @Slot()
-    def selectAll(self) -> None:
-        if self._selection:
-            self._selection.reset(True)
-            self._update()
-
-    @Slot()
-    def clearSelection(self) -> None:
-        if self._selection:
-            self._selection.reset(False)
-            self._update()
 
     @Slot()
     def release(self) -> None:
@@ -217,14 +179,13 @@ class BiblePicker(QObject):
 
     def close(self) -> None:
         self._closed = True
-        self.tasks.close()
         self.release()
 
     def nodes(self, key: str) -> tuple[Node, ...]:
         selection = self._selection
         if not selection or not self._active or key != str(self._revision):
             return ()
-        return occurrences(self._language, selection.chapter, selection.clips)
+        return occurrences(self._library.language, selection.chapter, selection.clips)
 
     @Property(list, notify=booksChanged)
     def books(self) -> list[dict]:
@@ -234,21 +195,9 @@ class BiblePicker(QObject):
     def chapters(self) -> list[int]:
         return list(self._chapters)
 
-    @Property(list, notify=versesChanged)
-    def verses(self) -> list[int]:
-        return list(self._selection.verses) if self._selection else []
-
-    @Property(list, notify=changed)
-    def selected(self) -> list[int]:
-        return self._selection.selected if self._selection else []
-
     @Property(list, notify=changed)
     def extra(self) -> list[int]:
         return self._selection.extra if self._selection else []
-
-    @Property(list, notify=changed)
-    def intervals(self) -> list[str]:
-        return [range_label(*pair) for pair in self._selection.intervals] if self._selection else []
 
     @Property(str, notify=changed)
     def coverage(self) -> str:
@@ -259,7 +208,6 @@ class BiblePicker(QObject):
     chapter = Property(
         int, lambda self: self._selection.chapter.number if self._selection else 0, notify=changed
     )
-    anchor = Property(int, lambda self: self._selection.anchor if self._selection else 0, notify=changed)
     loading = Property(bool, lambda self: self._loading, notify=changed)
     error = Property(str, lambda self: self._error, notify=changed)
     epubState = Property(str, lambda self: self._text_state, notify=changed)
@@ -271,7 +219,6 @@ class BiblePicker(QObject):
         notify=changed,
     )
     selectionKey = Property(str, lambda self: str(self._revision), notify=changed)
-    whole = Property(bool, lambda self: bool(self._selection and self._selection.whole), notify=changed)
     canAdd = Property(bool, lambda self: bool(self._selection and self._selection.clips), notify=changed)
     warning = Property(str, lambda self: self._selection.warning if self._selection else "", notify=changed)
     preview = Property(str, lambda self: self._selection.preview if self._selection else "", notify=changed)

@@ -94,6 +94,7 @@ def create_engine(
         provider.active = session.assets if session else None
         if session:
             session.player.editor.publish = provider.publish
+            session.bibleProjection.frames.publish = provider.publish
 
     profiles.sessionChanged.connect(bind_assets)
     if file_open:

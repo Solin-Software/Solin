@@ -30,6 +30,7 @@ def extract(targets: list[Path], *options: str) -> None:
         UI,
         APP / "features/timer",
         APP / "features/compositions",
+        APP / "features/bible/projection",
         APP / "features/remote",
         APP / "features/room",
         APP / "features/scenes",

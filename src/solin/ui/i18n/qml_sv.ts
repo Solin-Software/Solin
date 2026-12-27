@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Temats typsnitt</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Lägg till aktuell sida i…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Läsning</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Natt</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blå</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Papper</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Grafit</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Marginal</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Lägg till %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Det gick inte att skapa förhandsvisningen.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Välj verser att förhandsvisa.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Sida %1 av %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Det gick inte att läsa in kapitlet.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>En vers per sida</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Hämta Bibeln för att projicera verser.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Bibeln är inte tillgänglig på det valda språket.</translation>
     </message>
 </context>
 <context>
@@ -1737,10 +1809,6 @@
     <message>
         <source>Save</source>
         <translation>Spara</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Skicka bild till…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9295,6 +9363,10 @@ Gäller för projiceringen och den virtuella kameran.</translation>
     <message>
         <source>Compositions</source>
         <translation>Kompositioner</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Bibeln</translation>
     </message>
     <message>
         <source>Settings</source>

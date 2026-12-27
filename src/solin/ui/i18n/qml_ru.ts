@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Шрифт темы</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Добавить текущую страницу в…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Чтение</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Ночь</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Синий</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Бумага</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Графит</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Поле</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Добавить %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Не удалось создать предпросмотр.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Выберите стихи для предпросмотра.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Страница %1 из %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Не удалось загрузить главу.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Один стих на странице</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Скачайте Библию, чтобы выводить стихи на экран.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Библия недоступна на выбранном языке.</translation>
     </message>
 </context>
 <context>
@@ -1741,10 +1813,6 @@
     <message>
         <source>Save</source>
         <translation>Сохранить</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Отправить изображение в…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9313,6 +9381,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Compositions</source>
         <translation>Композиции</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Библия</translation>
     </message>
     <message>
         <source>Settings</source>

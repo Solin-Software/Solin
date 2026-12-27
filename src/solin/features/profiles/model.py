@@ -20,6 +20,12 @@ MEDIA_LANGUAGE = re.compile(r"[A-Za-z0-9_-]+")
 BROWSER_ZOOM_DEFAULT = 1.0
 BROWSER_ZOOM_MIN = 0.25
 BROWSER_ZOOM_MAX = 5.0
+BIBLE_DEFAULT_THEME = "paper"
+BIBLE_THEMES = ("reading", "night", "blue", "paper", "graphite", "margin")
+BIBLE_SCALE_DEFAULT = 100
+BIBLE_SCALE_MIN = 75
+BIBLE_SCALE_MAX = 150
+BIBLE_FAMILY_LIMIT = 100
 MONITOR_OVERRIDES = ("off", "timer")
 BOTTOM_DOCK = 2
 PANEL_FIELDS = {
@@ -95,6 +101,36 @@ def normalize_browser_zoom(value: object) -> float:
 
 
 @dataclass(frozen=True, slots=True)
+class BibleFont:
+    theme: str = BIBLE_DEFAULT_THEME
+    family: str = ""
+    scale: int = BIBLE_SCALE_DEFAULT
+
+    def __post_init__(self) -> None:
+        if self.theme not in BIBLE_THEMES:
+            raise ValueError("Invalid Bible theme")
+        if (
+            not isinstance(self.family, str)
+            or len(self.family) > BIBLE_FAMILY_LIMIT
+            or not self.family.isprintable()
+            or self.family != self.family.strip()
+        ):
+            raise ValueError("Invalid Bible font family")
+        if type(self.scale) is not int or not BIBLE_SCALE_MIN <= self.scale <= BIBLE_SCALE_MAX:
+            raise ValueError("Invalid Bible font scale")
+
+
+@dataclass(frozen=True, slots=True)
+class BibleStyle(BibleFont):
+    separate: bool = False
+
+    def __post_init__(self) -> None:
+        BibleFont.__post_init__(self)
+        if type(self.separate) is not bool:
+            raise ValueError("Invalid Bible pagination")
+
+
+@dataclass(frozen=True, slots=True)
 class Options:
     language: str = ""
     theme: int = 0
@@ -132,6 +168,8 @@ class Options:
     right_panel_tool: str = ""
     bottom_panel_tool: str = ""
     sidebar_layout: str = ""
+    bible_theme: str = BIBLE_DEFAULT_THEME
+    bible_separate: bool = False
 
     def __post_init__(self) -> None:
         if self.language != "" and self.language not in LANGUAGES:
@@ -191,6 +229,8 @@ class Options:
             raise ValueError("Invalid panel tool")
         if not valid_sidebar_layout(self.sidebar_layout):
             raise ValueError("Invalid sidebar layout")
+        if self.bible_theme not in BIBLE_THEMES or type(self.bible_separate) is not bool:
+            raise ValueError("Invalid Bible projection options")
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,6 +305,7 @@ class ProfileData:
     room: RoomSettings = RoomSettings()
     obs: ObsSettings = ObsSettings()
     window: WindowPlacement | None = None
+    bible_fonts: tuple[BibleFont, ...] = ()
     # Assigned by storage. Identity is never part of a preferences edit.
     remote_code: str = field(default="", compare=False)
 
@@ -285,6 +326,16 @@ class ProfileData:
             raise ValueError("Invalid remote settings")
         if not isinstance(self.room, RoomSettings):
             raise ValueError("Invalid room settings")
+        fonts = self.bible_fonts
+        if not isinstance(fonts, tuple):
+            raise ValueError("Invalid Bible fonts")
+        if fonts:
+            if any(type(font) is not BibleFont for font in fonts):
+                raise ValueError("Invalid Bible font")
+            if len({font.theme for font in fonts}) != len(fonts):
+                raise ValueError("Duplicate Bible font")
+            overrides = (font for font in fonts if font.family or font.scale != BIBLE_SCALE_DEFAULT)
+            object.__setattr__(self, "bible_fonts", tuple(sorted(overrides, key=lambda font: font.theme)))
         if self.remote_code != "":
             validate_remote_profile_code(self.remote_code)
         allocations = self.monitor_allocations
@@ -300,6 +351,12 @@ class ProfileData:
             if len(dict(allocations)) != len(allocations):
                 raise ValueError("Duplicate monitor allocation")
             object.__setattr__(self, "monitor_allocations", tuple(sorted(allocations)))
+
+    def bible_font(self, theme: str) -> BibleFont:
+        for font in self.bible_fonts:
+            if font.theme == theme:
+                return font
+        return BibleFont(theme)
 
 
 @dataclass(frozen=True, slots=True)

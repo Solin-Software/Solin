@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Font tema</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Tambahkan halaman ini ke…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Baca</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Malam</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Biru</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Kertas</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Grafit</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Margin</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Tambahkan %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Pratinjau tidak dapat dibuat.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Pilih ayat untuk melihat pratinjau.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Halaman %1 dari %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Pasal tidak dapat dimuat.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Satu ayat per halaman</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Unduh Alkitab untuk memproyeksikan ayat.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Alkitab tidak tersedia dalam bahasa yang dipilih.</translation>
     </message>
 </context>
 <context>
@@ -1733,10 +1805,6 @@
     <message>
         <source>Save</source>
         <translation>Simpan</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Kirim gambar ke…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9277,6 +9345,10 @@ Berlaku untuk proyeksi dan kamera virtual.</translation>
     <message>
         <source>Compositions</source>
         <translation>Komposisi</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Alkitab</translation>
     </message>
     <message>
         <source>Settings</source>

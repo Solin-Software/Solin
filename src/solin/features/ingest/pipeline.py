@@ -6,13 +6,12 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from uuid import uuid4
 
-from PySide6.QtGui import QImage
-
 from solin.core.documents import convert
 from solin.core.documents.office import EXTENSIONS
 from solin.core.media.catalog import MediaCatalog
+from solin.core.media.pages import ImagePages
 
-from ..media_tree.domain import Node
+from ..media_tree.domain import Node, Slot, Tree, named
 from ..media_tree.repository import TreeCommand, execute
 from ..media_tree.scanner import read_file
 from ..playlists.mapping import decode, encode, media
@@ -33,18 +32,39 @@ class Batch:
     standalone: bool
 
 
-def prepare_image(image: QImage, title: str, directory: Path, stop: Event) -> Batch:
+def prepare_images(pages: ImagePages, directory: Path, stop: Event, *, new_playlist: bool) -> Batch:
+    """Stage the entire sequence before publishing any assets, keeping one raster at a time."""
+    count = pages.count
+    if count < 1:
+        raise ValueError("Empty image sequence")
     directory.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=directory) as temporary:
+    with TemporaryDirectory(dir=directory.resolve()) as temporary:
         stage = Path(temporary)
-        path = stage / "image.png"
-        if not image.save(str(path)):
-            raise OSError("Could not encode image")
-        if stop.is_set():
-            raise InterruptedError
-        managed = promote_asset(str(path), stage, stop)
-    node = Node(uuid4().hex, "media", title, path=managed, media_type="image")
-    return Batch(title, (node,), False)
+        staged: list[tuple[str, Path]] = []
+        for index in range(count):
+            if stop.is_set():
+                raise InterruptedError
+            title = named(pages.title(index).strip()[:255])
+            path = stage / f"{index}.png"
+            image = pages.render(index)
+            if stop.is_set():
+                raise InterruptedError
+            if image.isNull() or not image.save(str(path)):
+                raise OSError("Could not encode image")
+            del image
+            staged.append((title, path))
+
+        nodes: list[Node] = []
+        for title, path in staged:
+            if stop.is_set():
+                raise InterruptedError
+            managed = promote_asset(str(path), stage, stop)
+            nodes.append(Node(uuid4().hex, "media", title, path=managed, media_type="image"))
+    items = tuple(nodes)
+    if new_playlist:
+        # Catalog creation stores the supplied tree directly, without calling MediaTree.insert.
+        items, _ = Tree().insert_media(items, Slot("", 0))
+    return Batch(items[0].title, items, False)
 
 
 def prepare(

@@ -13,7 +13,7 @@ from tests.support.window_case import ShellCase
 
 DEFAULT = [
     "meetings", "browser", "room", "scenes", "timer", "playlists",
-    "more", "more/library", "more/receive", "more/compositions",
+    "more", "more/library", "more/receive", "more/compositions", "more/bible",
 ]  # fmt: skip
 
 
@@ -115,7 +115,7 @@ class SidebarLayoutTests(ShellCase):
         self.close_editor(save=True)
         expected = [
             "meetings", "browser", "timer", "room", "scenes", "playlists",
-            "more", "more/library", "more/receive", "more/compositions",
+            "more", "more/library", "more/receive", "more/compositions", "more/bible",
         ]  # fmt: skip
         self.assertEqual(self.menu(), expected)
         self.open_section("playlists")
@@ -164,9 +164,13 @@ class SidebarLayoutTests(ShellCase):
         up, down = Qt.Key.Key_Up, Qt.Key.Key_Down
         for key, directions, expected in (
             ("playlists", (down,), [*DEFAULT[:5], "more", "more/playlists", *DEFAULT[7:]]),
-            ("library", (up,), [*DEFAULT[:6], "library", "more", "more/receive", "more/compositions"]),
-            ("compositions", (down,), [*DEFAULT[:9], "compositions"]),
-            ("compositions", (down, up), DEFAULT),
+            (
+                "library",
+                (up,),
+                [*DEFAULT[:6], "library", "more", "more/receive", "more/compositions", "more/bible"],
+            ),
+            ("bible", (down,), [*DEFAULT[:-1], "bible"]),
+            ("bible", (down, up), DEFAULT),
             ("more", (up,), [*DEFAULT[:5], *DEFAULT[6:], "playlists"]),
             # The ends of the list stop without changing anything.
             ("meetings", (up,), DEFAULT),
@@ -182,8 +186,8 @@ class SidebarLayoutTests(ShellCase):
     def test_dragging_moves_sections_between_the_menu_and_a_group(self) -> None:
         for key, target, depth, expected in (
             ("browser", "library", 0.8, ["meetings", *DEFAULT[2:8], "more/browser", *DEFAULT[8:]]),
-            ("receive", "meetings", 0.2, ["receive", *DEFAULT[:8], "more/compositions"]),
-            ("browser", "compositions", 0.95, ["meetings", *DEFAULT[2:], "browser"]),
+            ("receive", "meetings", 0.2, ["receive", *DEFAULT[:8], "more/compositions", "more/bible"]),
+            ("browser", "bible", 0.95, ["meetings", *DEFAULT[2:], "browser"]),
             ("more", "meetings", 0.2, [*DEFAULT[6:], *DEFAULT[:6]]),
             ("room", "room", 0.6, DEFAULT),
         ):
@@ -236,7 +240,7 @@ class SidebarLayoutTests(ShellCase):
              ["library", *(key for key in DEFAULT if key != "more/library")]),
             # A group cannot hold another group, and its sections may come before it.
             (["timer/more", "more/library", *DEFAULT[:6]],
-             ["more", "more/library", "more/receive", "more/compositions", *DEFAULT[:6]]),
+             ["more", "more/library", "more/receive", "more/compositions", "more/bible", *DEFAULT[:6]]),
         ):  # fmt: skip
             with self.subTest(saved=saved):
                 self.preferences.setSidebarLayout(saved)
@@ -248,7 +252,7 @@ class SidebarLayoutTests(ShellCase):
         self.open_editor()
         self.drag("library", "more", 0.6)
         self.close_editor(save=True)
-        self.assertEqual(self.menu()[-4:], ["more", "more/library", "receive", "compositions"])
+        self.assertEqual(self.menu()[-5:], ["more", "more/library", "receive", "compositions", "bible"])
 
     def test_selection_and_the_compact_group_follow_moved_sections(self) -> None:
         library = self.open_section("library")

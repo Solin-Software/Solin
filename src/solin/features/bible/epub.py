@@ -1,4 +1,4 @@
-"""Atomic, worker-only NWT installation and offline chapter reads."""
+"""Atomic, worker-only NWT installation and offline catalog and chapter reads."""
 
 import hashlib
 import json
@@ -9,6 +9,7 @@ import threading
 import zlib
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import lru_cache
 from http.client import HTTPException
 from pathlib import Path
@@ -27,6 +28,13 @@ _EDITION = "nwt.epub"
 _INDEX = "index-v1.json"
 # Windows cannot replace an open destination. Only local reads and the rename share this lock.
 _PUBLICATION = threading.Lock()
+
+
+@dataclass(frozen=True, slots=True)
+class TextBook:
+    number: int
+    title: str
+    chapters: tuple[int, ...]
 
 
 class MissingChapter(ValueError):
@@ -107,6 +115,7 @@ def install(root: Path, language: str, cancelled: Callable[[], bool]) -> None:
             check(cancelled)
             Path(pending.name).replace(destination)
             _load_index.cache_clear()
+            _books.cache_clear()
             _chapter.cache_clear()
 
 
@@ -166,6 +175,23 @@ def installed(root: Path, language: str) -> bool:
     except (OSError, ValueError):
         return False
     return True
+
+
+@lru_cache(maxsize=4)
+def _books(revision: _Revision, language: str) -> tuple[TextBook, ...]:
+    index = _load_index(revision, language)
+    with ZipFile(revision[0]) as bundle, bundle.open(_EDITION) as source, ZipFile(source) as archive:
+        titles = epub_package.book_titles(archive, language, index)
+    chapters: dict[int, list[int]] = {}
+    for book, chapter in sorted(index):
+        chapters.setdefault(book, []).append(chapter)
+    return tuple(TextBook(book, titles[book], tuple(numbers)) for book, numbers in chapters.items())
+
+
+def books(root: Path, language: str) -> tuple[TextBook, ...]:
+    """Return the installed text edition's books and chapters in canonical order."""
+    with _errors(), _PUBLICATION:
+        return _books(_revision(root, language), language)
 
 
 @lru_cache(maxsize=12)

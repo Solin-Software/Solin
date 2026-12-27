@@ -12,6 +12,7 @@ from PySide6.QtGui import QGuiApplication
 from solin.core.jw import publication_links
 from solin.features.bible import catalog, epub
 from solin.features.bible.presenter import BiblePicker
+from solin.features.bible.service import BibleLibrary
 from solin.features.profiles.model import Options, ProfileData
 from solin.features.profiles.preferences import Preferences
 from tests.support.bible import catalog_reply
@@ -43,7 +44,7 @@ class BibleSelectionTests(unittest.TestCase):
         self.text = self.enterContext(patch.object(epub, "read_chapter", return_value={1: "One", 2: "Two"}))
         root = owned(self, QObject())
         self.settings = Preferences(ProfileData(Options(language="en_US", media_language="E")), root)
-        self.picker = qml(BiblePicker(database, self.settings, root))
+        self.picker = qml(BiblePicker(BibleLibrary(database, self.settings, root), root))
         self.addCleanup(self.picker.tasks.shutdown)
         self.addCleanup(self.picker.close)
 

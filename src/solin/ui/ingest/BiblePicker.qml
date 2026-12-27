@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
 import QtQuick.Layouts
+import "../bible"
 import "../design"
 
 AppDialog {
@@ -42,19 +43,6 @@ AppDialog {
         else grid.forceActiveFocus(Qt.TabFocusReason)
     }
 
-    component Choice: SearchableComboBox {
-        required property string label
-        Layout.minimumWidth: 0
-        enabled: count > 0
-        Accessible.name: label
-        displayText: currentText || label
-        searchPlaceholder: label
-        searchCodes: false
-        ToolTip.visible: hovered && currentText.length > 0
-        ToolTip.delay: 600
-        ToolTip.text: currentText
-    }
-
     component ReadingPane: ScrollPane {
         id: pane
         activeFocusOnTab: contentHeight > height
@@ -79,42 +67,12 @@ AppDialog {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            IconButton {
-                objectName: "bibleBack"
-                text: qsTranslate("WindowHeader", "Back")
-                glyph: "back"
-                enabled: !grid.books
-                Keys.onReturnPressed: click()
-                Keys.onEnterPressed: click()
-                onClicked: {
-                    if (grid.verses) dialog.catalog.selectChapter(0)
-                    else dialog.catalog.selectBook(0)
-                    dialog.focusChoices()
-                }
-            }
-            Choice {
-                id: book
-                objectName: "bibleBook"
+            BibleNavigation {
                 Layout.fillWidth: true
-                label: qsTr("Book")
-                model: dialog.catalog.books.map(item => ({label: item.title, code: String(item.number)}))
-                currentValue: String(dialog.catalog.book)
-                onChosen: code => {
-                    dialog.catalog.selectBook(Number(code))
-                    dialog.focusChoices()
-                }
-            }
-            Choice {
-                id: chapter
-                objectName: "bibleChapter"
-                Layout.preferredWidth: dialog.availableWidth * 0.29
-                label: qsTr("Chapter")
-                model: dialog.catalog.chapters.map(n => ({label: n.toLocaleString(Qt.locale(), "f", 0), code: String(n)}))
-                currentValue: String(dialog.catalog.chapter)
-                onChosen: code => {
-                    dialog.catalog.selectChapter(Number(code))
-                    dialog.focusChoices()
-                }
+                Layout.minimumWidth: 0
+                catalog: dialog.catalog
+                prefix: "bible"
+                onChosen: dialog.focusChoices()
             }
             IconButton {
                 id: refresh
@@ -153,7 +111,7 @@ AppDialog {
                 Label {
                     id: heading
                     Layout.fillWidth: true
-                    text: grid.books ? book.label : grid.verses && !dialog.wholeOnly ? qsTr("Verses") : chapter.label
+                    text: grid.books ? qsTr("Book") : grid.verses && !dialog.wholeOnly ? qsTr("Verses") : qsTr("Chapter")
                     font: Typography.groupTitle
                     Accessible.role: Accessible.Heading
                 }
@@ -165,6 +123,7 @@ AppDialog {
                         objectName: "bibleGrid"
                         anchors.fill: parent
                         catalog: dialog.catalog
+                        extra: dialog.catalog.extra
                         Accessible.name: heading.text
                     }
                     Label {
@@ -293,19 +252,11 @@ AppDialog {
             visible: grid.verses
             Layout.fillWidth: true
             spacing: 12
-            CheckBox {
+            VerseSelectAll {
                 id: selectAll
                 objectName: "selectAllVerses"
+                catalog: dialog.catalog
                 text: dialog.wholeOnly ? qsTr("Whole chapter") : qsTranslate("PublicationDialog", "Select all")
-                checkState: dialog.catalog.whole ? Qt.Checked
-                    : grid.selected.length ? Qt.PartiallyChecked : Qt.Unchecked
-                nextCheckState: () => checkState
-                Keys.onReturnPressed: click()
-                Keys.onEnterPressed: click()
-                onClicked: {
-                    if (dialog.catalog.whole) dialog.catalog.clearSelection()
-                    else dialog.catalog.selectAll()
-                }
             }
             Rectangle {
                 visible: ranges.count > 0
@@ -313,63 +264,11 @@ AppDialog {
                 implicitHeight: 20
                 color: Theme.line
             }
-            ListView {
+            VerseRanges {
                 id: ranges
-                objectName: "bibleRanges"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.preferredHeight: 44
-                orientation: ListView.Horizontal
-                model: dialog.catalog.intervals
-                clip: true
-                leftMargin: 4
-                rightMargin: 4
-                spacing: 6
-                boundsBehavior: Flickable.StopAtBounds
-                acceptedButtons: ScrollPolicy.dragButtons
-                activeFocusOnTab: count > 0
-                highlightMoveDuration: Theme.fast
-                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-                delegate: FocusScope {
-                    id: entry
-                    required property int index
-                    required property string modelData
-                    width: tag.implicitWidth
-                    height: ranges.height
-                    EditDialog.ActionButton {
-                        id: tag
-                        objectName: "bibleRange"
-                        anchors.verticalCenter: parent.verticalCenter
-                        focus: true
-                        focusPolicy: Qt.NoFocus
-                        text: entry.modelData
-                        leftPadding: 12
-                        rightPadding: 10
-                        implicitWidth: contentItem.implicitWidth + leftPadding + rightPadding
-                        contentItem: RowLayout {
-                            spacing: 8
-                            Label {
-                                text: tag.text
-                                color: tag.palette.buttonText
-                                font.features: Typography.tabular.features
-                                Accessible.ignored: true
-                            }
-                            IconImage {
-                                source: Theme.icon("close")
-                                sourceSize: Qt.size(14, 14)
-                                color: tag.palette.buttonText
-                                Accessible.ignored: true
-                            }
-                        }
-                        Accessible.name: qsTr("Remove %1").arg(tag.text)
-                        onClicked: {
-                            const previous = entry.index
-                            dialog.catalog.removeInterval(previous)
-                            if (ranges.count) ranges.currentIndex = Math.min(previous, ranges.count - 1)
-                            else dialog.focusChoices()
-                        }
-                    }
-                }
+                prefix: "bible"
+                catalog: dialog.catalog
+                onEmptied: dialog.focusChoices()
             }
             PickerButton {
                 objectName: "clearBibleSelection"
@@ -398,9 +297,7 @@ AppDialog {
                 color: dialog.warning ? Theme.text : Theme.muted
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: dialog.catalog.whole ? "" : dialog.warning || (grid.anchor
-                    ? qsTr("Select the last verse or select %1 again to keep it separate.").arg(grid.anchor)
-                    : qsTr("Select a verse, then select another to mark a range."))
+                text: dialog.catalog.whole ? "" : dialog.warning || ranges.hint
                 onTextChanged: {
                     notice.resetPosition()
                     if (visible && dialog.warning) Accessible.announce(text)

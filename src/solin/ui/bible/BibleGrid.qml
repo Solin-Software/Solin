@@ -9,7 +9,7 @@ GridView {
     readonly property bool books: !catalog.book
     readonly property bool verses: catalog.chapter > 0
     readonly property var selected: catalog.selected
-    readonly property var extra: catalog.extra
+    property var extra: []
     readonly property int anchor: catalog.anchor
     readonly property int columns: Math.max(1, Math.floor((width - rightMargin) / (books ? 146 : 50)))
     property bool keyboard: false

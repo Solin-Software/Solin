@@ -10,6 +10,7 @@ import "design"
 import "monitors"
 import "browser"
 import "scenes"
+import "bible"
 import "compositions"
 import "timer"
 import "media_tree"
@@ -367,6 +368,7 @@ NavigationHost {
     }
     onLanguageChanged: {
         session?.compositions.retranslate()
+        session?.bibleProjection.themesChanged()
         session?.timer.parts.translate()
     }
     Connections {
@@ -595,6 +597,18 @@ NavigationHost {
                 preferences: app.preferences
                 editor: app.session.compositions
                 title: compositionsSection.title
+            }
+        },
+        Section {
+            id: bibleSection
+            key: "bible"
+            title: qsTr("Bible")
+            glyph: "book"
+            activeGlyph: "book-active"
+            defaultGroup: app.more
+            BiblePage {
+                catalog: app.session.bibleProjection
+                title: bibleSection.title
             }
         },
         Section {

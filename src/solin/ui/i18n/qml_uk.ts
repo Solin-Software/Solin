@@ -555,6 +555,44 @@
     </message>
 </context>
 <context>
+    <name>BibleAppearance</name>
+    <message>
+        <source>Theme font</source>
+        <translation>Шрифт теми</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePage</name>
+    <message>
+        <source>Add current page to…</source>
+        <translation>Додати поточну сторінку до…</translation>
+    </message>
+    <message>
+        <source>Reading</source>
+        <translation>Читання</translation>
+    </message>
+    <message>
+        <source>Night</source>
+        <translation>Ніч</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Синій</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <translation>Папір</translation>
+    </message>
+    <message>
+        <source>Graphite</source>
+        <translation>Графіт</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Поле</translation>
+    </message>
+</context>
+<context>
     <name>BiblePicker</name>
     <message>
         <source>Bible audio</source>
@@ -611,6 +649,40 @@
     <message>
         <source>Add %1</source>
         <translation>Додати %1</translation>
+    </message>
+</context>
+<context>
+    <name>BiblePreview</name>
+    <message>
+        <source>Could not render the preview.</source>
+        <translation>Не вдалося підготувати попередній перегляд.</translation>
+    </message>
+    <message>
+        <source>Select verses to preview.</source>
+        <translation>Виберіть вірші для попереднього перегляду.</translation>
+    </message>
+    <message>
+        <source>Page %1 of %2</source>
+        <translation>Сторінка %1 з %2</translation>
+    </message>
+</context>
+<context>
+    <name>BibleProjection</name>
+    <message>
+        <source>Could not load the chapter.</source>
+        <translation>Не вдалося завантажити розділ.</translation>
+    </message>
+    <message>
+        <source>One verse per page</source>
+        <translation>Один вірш на сторінці</translation>
+    </message>
+    <message>
+        <source>Download the Bible to project verses.</source>
+        <translation>Завантажте Біблію, щоб проєціювати вірші.</translation>
+    </message>
+    <message>
+        <source>The Bible is unavailable in the selected language.</source>
+        <translation>Біблія недоступна вибраною мовою.</translation>
     </message>
 </context>
 <context>
@@ -1741,10 +1813,6 @@
     <message>
         <source>Save</source>
         <translation>Зберегти</translation>
-    </message>
-    <message>
-        <source>Send image to…</source>
-        <translation>Надіслати зображення…</translation>
     </message>
     <message>
         <source>Save template as…</source>
@@ -9313,6 +9381,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Compositions</source>
         <translation>Композиції</translation>
+    </message>
+    <message>
+        <source>Bible</source>
+        <translation>Біблія</translation>
     </message>
     <message>
         <source>Settings</source>
