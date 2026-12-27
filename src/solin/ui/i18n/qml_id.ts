@@ -585,8 +585,12 @@
         <translation>Audio Alkitab tidak tersedia dalam bahasa yang dipilih.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Unduh teks Alkitab</translation>
+        <source>Download Bible</source>
+        <translation>Unduh Alkitab</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Unduh Alkitab untuk membaca ayat-ayat yang dipilih.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

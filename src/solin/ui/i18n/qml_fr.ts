@@ -585,8 +585,12 @@
         <translation>La Bible audio n’est pas disponible dans la langue sélectionnée.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Télécharger le texte de la Bible</translation>
+        <source>Download Bible</source>
+        <translation>Télécharger la Bible</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Téléchargez la Bible pour lire les versets sélectionnés.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

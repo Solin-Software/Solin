@@ -585,8 +585,12 @@
         <translation>In der gewählten Sprache sind keine Bibelaufnahmen verfügbar.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Bibeltext herunterladen</translation>
+        <source>Download Bible</source>
+        <translation>Bibel herunterladen</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Lade die Bibel herunter, um die ausgewählten Verse zu lesen.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

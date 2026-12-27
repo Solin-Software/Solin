@@ -585,8 +585,12 @@
         <translation>Raamatun äänitettä ei ole saatavilla valitulla kielellä.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Lataa Raamatun teksti</translation>
+        <source>Download Bible</source>
+        <translation>Lataa Raamattu</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Lataa Raamattu, niin voit lukea valitut jakeet.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

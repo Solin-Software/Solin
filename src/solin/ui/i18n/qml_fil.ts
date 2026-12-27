@@ -585,8 +585,12 @@
         <translation>Walang audio ng Bibliya sa napiling wika.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>I-download ang teksto ng Bibliya</translation>
+        <source>Download Bible</source>
+        <translation>I-download ang Bibliya</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>I-download ang Bibliya para mabasa ang mga napiling talata.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

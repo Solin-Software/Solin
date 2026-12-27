@@ -585,8 +585,12 @@
         <translation>Er is geen Bijbelaudio beschikbaar in de geselecteerde taal.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Bijbeltekst downloaden</translation>
+        <source>Download Bible</source>
+        <translation>Bijbel downloaden</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Download de Bijbel om de geselecteerde verzen te lezen.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

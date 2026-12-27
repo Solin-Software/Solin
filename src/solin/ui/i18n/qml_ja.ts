@@ -585,8 +585,12 @@
         <translation>選択した言語の聖書の音声はありません。</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>聖書のテキストをダウンロード</translation>
+        <source>Download Bible</source>
+        <translation>聖書をダウンロード</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>聖書をダウンロードすると，選択した節を読めます。</translation>
     </message>
     <message>
         <source>Whole chapter</source>

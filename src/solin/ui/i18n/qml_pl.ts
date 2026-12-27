@@ -585,8 +585,12 @@
         <translation>Nagrania Biblii są niedostępne w wybranym języku.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Pobierz tekst Biblii</translation>
+        <source>Download Bible</source>
+        <translation>Pobierz Biblię</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Pobierz Biblię, aby przeczytać wybrane wersety.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

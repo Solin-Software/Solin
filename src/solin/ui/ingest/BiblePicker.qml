@@ -67,8 +67,11 @@ AppDialog {
     }
 
     component PickerButton: EditDialog.ActionButton {
-        ToolTip.visible: (hovered || visualFocus) && implicitWidth > width
-        ToolTip.text: text
+        property string hint: ""
+        Accessible.description: hint
+        ToolTip.visible: visible && (hovered || visualFocus) && (hint.length > 0 || implicitWidth > width)
+        ToolTip.delay: hint.length ? 600 : 0
+        ToolTip.text: hint || text
     }
 
     contentItem: ColumnLayout {
@@ -272,7 +275,8 @@ AppDialog {
                             Layout.maximumWidth: preview.width
                             visible: preview.stateName === "available" || preview.stateName === "error"
                             text: preview.stateName === "error" ? qsTranslate("LibraryTransfer", "Retry download")
-                                                                : qsTr("Download Bible text")
+                                                                : qsTr("Download Bible")
+                            hint: qsTr("Download the Bible to read the selected verses.")
                             icon.source: Theme.icon("download")
                             icon.width: 16
                             icon.height: 16

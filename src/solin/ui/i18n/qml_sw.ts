@@ -585,8 +585,12 @@
         <translation>Sauti ya Biblia haipatikani katika lugha iliyochaguliwa.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Pakua maandishi ya Biblia</translation>
+        <source>Download Bible</source>
+        <translation>Pakua Biblia</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Pakua Biblia ili usome mistari uliyochagua.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

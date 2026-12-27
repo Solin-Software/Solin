@@ -585,8 +585,12 @@
         <translation>선택한 언어로는 성경 오디오를 사용할 수 없습니다.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>성경 본문 다운로드</translation>
+        <source>Download Bible</source>
+        <translation>성경 다운로드</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>선택한 구절을 읽으려면 성경을 다운로드하세요.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

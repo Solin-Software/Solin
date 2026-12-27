@@ -585,8 +585,12 @@
         <translation>Det finns inga bibelinspelningar på det valda språket.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Ladda ner bibeltexten</translation>
+        <source>Download Bible</source>
+        <translation>Hämta Bibeln</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Hämta Bibeln för att läsa de valda verserna.</translation>
     </message>
     <message>
         <source>Whole chapter</source>

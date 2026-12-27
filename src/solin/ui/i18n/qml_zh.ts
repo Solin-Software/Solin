@@ -585,8 +585,12 @@
         <translation>所选语言没有圣经音频。</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>下载圣经经文</translation>
+        <source>Download Bible</source>
+        <translation>下载圣经</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>下载圣经即可阅读所选经文。</translation>
     </message>
     <message>
         <source>Whole chapter</source>

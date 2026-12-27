@@ -585,8 +585,12 @@
         <translation>Аудиозаписи Библии недоступны на выбранном языке.</translation>
     </message>
     <message>
-        <source>Download Bible text</source>
-        <translation>Скачать текст Библии</translation>
+        <source>Download Bible</source>
+        <translation>Скачать Библию</translation>
+    </message>
+    <message>
+        <source>Download the Bible to read the selected verses.</source>
+        <translation>Скачайте Библию, чтобы прочитать выбранные стихи.</translation>
     </message>
     <message>
         <source>Whole chapter</source>
