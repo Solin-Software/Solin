@@ -354,22 +354,13 @@ function connectGalene(token) {
   Meeting.connect(conn, token);
 }
 
-// Part-holders' cameras go up under their own label: the hall puts them in the
-// program, so attendees never download them separately (Galene matches a stream's
-// label first, then '').
-// Each part-holder's camera carries its slot ("participant-1"), so the hall's bridge
-// puts it in the scene box made for that slot.
-const PARTICIPANT_LABEL = 'participant';
-const participantLabel = slot => `${PARTICIPANT_LABEL}-${slot}`;
 // 360p like the program's default quality: the hall shows it in a scene box.
 const PARTICIPANT_VIDEO = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 30 } };
 const PARTICIPANT_VIDEO_BITRATE = 500000;
 
 function requestMedia() {
   if (!sc) return;
-  sc.request({ '': $('audio-only').checked ? ['audio'] : ['audio', 'video'], [PARTICIPANT_LABEL]: [],
-              [participantLabel(1)]: [], [participantLabel(2)]: [],
-              [participantLabel(3)]: [], [participantLabel(4)]: [] });
+  Meeting.request(sc, $('audio-only').checked ? ['audio'] : ['audio', 'video']);
 }
 
 function scheduleReconnect(now = false) {
@@ -695,7 +686,7 @@ async function startCam() {
     if (attempt !== camAttempt || !canPublishCamera()) return release(stream);
     camStream = stream;
     const pub = upCam = sc.newUpStream();
-    pub.label = participantLabel(nextSlot);
+    pub.label = Meeting.participantLabel(nextSlot);
     pub.setStream(stream);
     pub.onclose = () => {
       // Galene closes publications before notifying us of a socket loss.

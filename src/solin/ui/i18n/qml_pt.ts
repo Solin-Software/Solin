@@ -6881,6 +6881,10 @@
         <translation>Digite seu nome e a senha.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Sem som</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Entrar</translation>
     </message>

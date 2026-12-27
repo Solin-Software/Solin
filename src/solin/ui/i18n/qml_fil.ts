@@ -6881,6 +6881,10 @@
         <translation>I-type ang pangalan mo at ang password.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Naka-mute</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Sumali</translation>
     </message>

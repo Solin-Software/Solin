@@ -6881,6 +6881,10 @@
         <translation>Kirjoita nimesi ja salasana.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Mykistetty</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Liity</translation>
     </message>

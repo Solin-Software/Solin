@@ -6867,6 +6867,10 @@
         <translation>Ketik nama Anda dan kata sandinya.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Dibisukan</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Gabung</translation>
     </message>

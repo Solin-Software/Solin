@@ -350,7 +350,7 @@ Open **Invitations**, or select **Invite** next to the scheduled meeting. Share 
 
 Attendees open the link in a browser, enter their name and the number of people watching on that device, including themselves, then select **Join**. Enter the password if prompted. Use **Already counted** when those viewers are counted on another device. Keep the page open in the waiting room until admitted. Select **Tap for sound** if the browser starts the meeting without sound.
 
-On the **Stage** page, use the screen icon in the corner to show the meeting video. On the **Moderator** page, turn on **Show meeting video** in **More options**. The video is small and silent, and each device remembers the choice. Every device showing it uses about as much of the hall’s upload as one more participant.
+On the **Stage** page, use the screen icon in the corner to show the meeting video. On the **Moderator** page, turn on **Show meeting video** in **More options**. The video is small, and each device remembers the choice. It always starts muted, so a device in the hall makes no sound by itself. To listen, select **Muted** on the video. Every device showing it uses about as much of the hall’s upload as one more participant.
 
 ### Admit Participants and Manage Comments <!-- #room-participants -->
 

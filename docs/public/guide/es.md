@@ -350,7 +350,7 @@ Abra **Invitaciones** o use **Invitar** junto a la reunión programada. Envíe e
 
 Para entrar, cada participante abre el enlace en el navegador, indica su nombre y cuántas personas ven la reunión en ese dispositivo, incluyéndose en el recuento, y selecciona **Entrar**. Introduzca la contraseña si se solicita. Use **Ya me contaron** si esas personas ya se incluyeron en el recuento de otro dispositivo. Mantenga la página abierta en la sala de espera hasta que le admitan. Si el navegador inicia la reunión sin sonido, seleccione **Toque para oír**.
 
-En la página de **Plataforma**, use el icono de pantalla de la esquina para ver el video de la reunión. En la de **Moderador**, active **Mostrar video de la reunión** en **Más opciones**. El video es pequeño y sin sonido, y cada dispositivo recuerda la elección. Cada dispositivo que lo muestra consume más o menos la misma conexión de subida del salón que un participante más.
+En la página de **Plataforma**, use el icono de pantalla de la esquina para ver el video de la reunión. En la de **Moderador**, active **Mostrar video de la reunión** en **Más opciones**. El video es pequeño y cada dispositivo recuerda la elección. Siempre empieza silenciado, para que un dispositivo en el salón no haga ruido por sí solo. Para escuchar, seleccione **Silenciado** en el video. Cada dispositivo que lo muestra consume más o menos la misma conexión de subida del salón que un participante más.
 
 ### Admitir participantes y gestionar comentarios <!-- #room-participants -->
 

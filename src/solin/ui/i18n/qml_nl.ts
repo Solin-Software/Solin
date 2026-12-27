@@ -6881,6 +6881,10 @@
         <translation>Typ je naam en het wachtwoord.</translation>
     </message>
     <message>
+        <source>Muted</source>
+        <translation>Gedempt</translation>
+    </message>
+    <message>
         <source>Join</source>
         <translation>Deelnemen</translation>
     </message>
