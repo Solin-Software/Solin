@@ -9,8 +9,9 @@ from http.client import HTTPConnection
 from ipaddress import IPv4Address
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from aiohttp import web
 from PySide6.QtCore import QObject
@@ -18,6 +19,8 @@ from PySide6.QtGui import QGuiApplication
 
 from solin.core.jw.language_catalog import LanguageCatalog
 from solin.core.lan import LanInterface
+from solin.core.remote_control.certificates import TLSCertificateStore, TLSIdentity
+from solin.core.remote_control.server import RemoteControlServer
 from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.session import ProfileSession
 from solin.features.profiles.worker import StorageWorker
@@ -184,10 +187,27 @@ class RemoteAccessTests(unittest.TestCase):
         self.wait_for(lambda: self.state["media"]["qrEnabled"])
 
     def test_retire_during_activation_does_not_reopen_the_host(self):
-        self.remote.saveCredentials("timer", "operator", "test password", "test password")
+        self.assertTrue(self.remote.saveCredentials("timer", "operator", "test password", "test password"))
         self.wait_for(lambda: not self.state["busy"])
-        self.remote.setScopeEnabled("timer", True)
-        self.session.retire()
-        self.assertTrue(wait_until(self.remote.idle, lambda: not self.remote.running))
+        preparing = Event()
+        release = Event()
+
+        def prepare(address):
+            preparing.set()
+            release.wait(10)
+            return Mock(spec=TLSIdentity, ipv4_address=address)
+
+        with (
+            patch.object(TLSCertificateStore, "load_or_create", side_effect=prepare),
+            patch.object(RemoteControlServer, "start") as start,
+        ):
+            try:
+                self.remote.setScopeEnabled("timer", True)
+                self.assertTrue(preparing.wait(5))
+                self.session.retire()
+            finally:
+                release.set()
+            self.assertTrue(wait_until(self.remote.idle, lambda: not self.remote.running))
+            start.assert_not_called()
         self.assertFalse(self.remote.serving)
         self.assertFalse(self.state["qrDestination"])

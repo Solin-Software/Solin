@@ -155,8 +155,9 @@ class PreparationTests(ShellCase):
         self.resolve.side_effect = resolve
         with patch("solin.features.ingest.controller.resolve", side_effect=lambda n, _: n):
             store.resolveRequested.emit(key)
-            self.assertTrue(wait_until(store.stateChanged, lambda: store.tree.by_id[key].remote))
-        self.settle()
+            self.assertTrue(
+                wait_until(store.stateChanged, lambda: store.ready and store.tree.by_id[key].remote)
+            )
         store.requestDownload(key)
         self.request.assert_called_once_with(
             store.tree.by_id[key].path, title=store.tree.by_id[key].title, checksum=f"{1:032x}"
