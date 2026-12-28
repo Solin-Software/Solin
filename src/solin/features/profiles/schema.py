@@ -14,7 +14,7 @@ from ..videos import storage as videos
 from . import admissions, automation, obs, remote, room
 from .model import BIBLE_DEFAULT_THEME, BIBLE_FAMILY_LIMIT, BIBLE_SCALE_MAX, BIBLE_SCALE_MIN, BIBLE_THEMES
 
-_VERSION = 48
+_VERSION = 49
 _SCHEDULES = """
 CREATE TABLE schedules (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -583,6 +583,13 @@ def initialize(db: sqlite3.Connection) -> None:
                 version = 47
             if version == 47:
                 _add_bible_preferences(db)
+                version = 48
+            if version == 48:
+                if "windowed_preview" not in {row[1] for row in db.execute("PRAGMA table_info(profiles)")}:
+                    db.execute(
+                        "ALTER TABLE profiles ADD COLUMN windowed_preview INTEGER NOT NULL DEFAULT 0 "
+                        "CHECK (windowed_preview IN (0, 1))"
+                    )
                 _validate(db)
                 db.execute(f"PRAGMA user_version = {_VERSION}")
                 return
@@ -760,7 +767,8 @@ def _validate(db: sqlite3.Connection) -> None:
     # Check non-key columns before committing a schema upgrade.
     db.execute(
         "SELECT name, language, theme, volume, rate, play_order, loop, meetings_auto_download, media_language, "
-        "browser_zoom, match_projection_aspect, constrain_to_frame, video_quality, download_sort FROM profiles LIMIT 0"
+        "browser_zoom, windowed_preview, match_projection_aspect, constrain_to_frame, video_quality, "
+        "download_sort FROM profiles LIMIT 0"
     )
     db.execute("SELECT owner FROM monitor_allocations LIMIT 0")
     db.execute("SELECT bible_theme, bible_separate FROM profiles LIMIT 0")

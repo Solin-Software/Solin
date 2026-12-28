@@ -8,6 +8,7 @@ from PySide6.QtTest import QSignalSpy, QTest
 from solin.features.monitors.displays import Display, DisplayTopology
 from solin.features.monitors.presenter import Monitors
 from solin.features.playback.presenter import Playback
+from solin.features.profiles.preferences import Preferences
 from tests.support.qml import require_type
 from tests.support.signals import wait_until
 from tests.support.window_case import ShellCase
@@ -54,6 +55,31 @@ class ProjectionWindowTests(ShellCase):
             ),
             QQuickWindow,
         )
+
+    def test_windowed_preview_reopens_until_explicitly_closed(self):
+        def restart() -> Monitors:
+            self.close_window_without_confirmation()
+            self.create_window(database=self.database)
+            self.window.show()
+            return require_type(self.engine.findChild(Monitors), Monitors)
+
+        self.assertFalse(self.monitors.property("windowed"))
+        self.monitors.setWindowed(True)
+        restored = restart()
+        self.assertTrue(restored.property("windowed"))
+        self.output("windowed").close()
+        self.assertFalse(restored.property("windowed"))
+
+        self.assertNotIn("windowed", restart().active_handles())
+
+    def test_rejected_close_keeps_the_preview_visible_during_profile_changes(self):
+        settings = require_type(self.engine.findChild(Preferences), Preferences)
+        self.monitors.setWindowed(True)
+        preview = self.output("windowed")
+        with patch.object(settings, "frozen", True):
+            preview.close()
+            self.assertTrue(preview.isVisible())
+            self.assertTrue(self.monitors.property("windowed"))
 
     def test_windowed_geometry_resize_and_fullscreen_round_trip(self):
         self.monitors.setWindowed(True)

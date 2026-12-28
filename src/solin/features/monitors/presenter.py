@@ -1,4 +1,4 @@
-"""One owner per physical display. Windowed output is session-only."""
+"""Project profile preferences onto connected displays and the independent preview window."""
 
 from typing import TYPE_CHECKING
 
@@ -22,9 +22,9 @@ class Monitors(QObject):
         self._topology = topology or DisplayTopology(self)
         self._topology.changed.connect(self._refresh)
         self._displays = self._topology.secondary()
-        self._windowed = False
         self._failures: set[str] = set()
         settings.monitorAllocationsChanged.connect(self._refresh)
+        settings.windowedPreviewChanged.connect(self._refresh)
 
     @Slot()
     def _refresh(self) -> None:
@@ -36,7 +36,7 @@ class Monitors(QObject):
 
     def active_handles(self) -> list[str]:
         handles = self.handles_for("media")
-        if self._windowed:
+        if self.windowed:
             handles.append("windowed")
         return handles
 
@@ -76,13 +76,11 @@ class Monitors(QObject):
 
     @Property(bool, notify=changed)
     def windowed(self) -> bool:
-        return self._windowed
+        return self._settings.data.options.windowed_preview
 
     @Slot(bool)
     def setWindowed(self, active: bool) -> None:
-        if self._windowed != active:
-            self._windowed = active
-            self._refresh()
+        self._settings.set_windowed_preview(active)
 
     @Property(list, notify=failuresChanged)
     def failures(self) -> list[str]:

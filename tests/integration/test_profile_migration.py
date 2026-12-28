@@ -957,6 +957,17 @@ class MigrationTests(unittest.TestCase):
             self.assertIsNone(db.execute("SELECT id FROM bible_recordings").fetchone())
             self.assertIsNone(db.execute("SELECT verse FROM bible_markers").fetchone())
 
+    def test_v48_upgrade_keeps_display_assignments_and_leaves_the_preview_off(self) -> None:
+        initial = ProfileData(monitor_allocations=(("A", "off"), ("B", "timer")))
+        key = self.store.create("Hall", initial)
+        self.store.close()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("ALTER TABLE profiles DROP COLUMN windowed_preview")
+            db.execute("PRAGMA user_version=48")
+        self.assertEqual(self.store.load(key), initial)
+        with closing(sqlite3.connect(self.path)) as db, self.assertRaises(sqlite3.IntegrityError):
+            db.execute("UPDATE profiles SET windowed_preview=2")
+
     def test_v46_rejects_incompatible_marker_keys_and_rolls_back_the_upgrade(self) -> None:
         key = self.store.create("Local")
         self.store.close()

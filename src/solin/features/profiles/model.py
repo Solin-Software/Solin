@@ -144,6 +144,7 @@ class Options:
     video_quality: int = DEFAULT_HEIGHT
     download_sort: str = "name"
     browser_zoom: float = BROWSER_ZOOM_DEFAULT
+    windowed_preview: bool = False
     match_projection_aspect: bool = False
     constrain_to_frame: bool = False
     playback_protection: bool = True
@@ -208,6 +209,8 @@ class Options:
             raise ValueError("Invalid download sort order")
         if type(self.video_quality) is not int or self.video_quality not in HEIGHTS:
             raise ValueError("Invalid video quality")
+        if type(self.windowed_preview) is not bool:
+            raise ValueError("Invalid windowed preview setting")
         if type(self.match_projection_aspect) is not bool or type(self.constrain_to_frame) is not bool:
             raise ValueError("Invalid framing preferences")
         if type(self.browser_zoom) not in (float, int) or not (

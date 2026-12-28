@@ -20,10 +20,12 @@ Window {
     minimumHeight: windowed ? 90 : 0
     color: "black"
     onClosing: event => {
-        if (windowed)
+        if (windowed) {
             monitors.setWindowed(false)
-        else
+            event.accepted = !monitors.windowed
+        } else {
             monitors.setMedia(handle, false)
+        }
     }
 
     signal dismissed()
