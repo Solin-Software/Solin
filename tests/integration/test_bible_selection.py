@@ -44,16 +44,16 @@ class BibleSelectionTests(unittest.TestCase):
         self.text = self.enterContext(patch.object(epub, "read_chapter", return_value={1: "One", 2: "Two"}))
         root = owned(self, QObject())
         self.settings = Preferences(ProfileData(Options(language="en_US", media_language="E")), root)
-        self.picker = qml(BiblePicker(BibleLibrary(database, self.settings, root), root))
+        self.picker = qml(BiblePicker(BibleLibrary(database, self.settings, root), self.settings, root))
         self.addCleanup(self.picker.tasks.shutdown)
         self.addCleanup(self.picker.close)
 
     def settle(self):
         self.assertTrue(wait_until(self.picker.tasks.idle, lambda: not self.picker.tasks.running))
 
-    def open_chapter(self):
+    def open_chapter(self, *, video=False):
         p = self.picker
-        p.open()
+        p.open(video)
         self.settle()
         self.assertEqual([b["number"] for b in p.books], [1, 2])
         p.selectBook(2)
@@ -207,6 +207,47 @@ class BibleSelectionTests(unittest.TestCase):
         self.assertIn("Available", p.preview)
         self.install.assert_not_called()
 
+    def test_video_freezes_theme_text_and_markers_independently_of_audio(self):
+        self.installed.return_value = True
+        self.settings.set_bible_style(theme="night", family="Serif", scale=120, separate=True)
+        self.settings.set_bible_style(theme="blue")
+        p = self.open_chapter(video=True)
+        self.settle()
+        self.assertEqual(p.theme, "blue")
+        p.selectAll()
+        old = p.selectionKey
+        p.setTheme("night")
+        self.assertIsNone(p.video(old))
+        self.assertFalse(p.nodes(p.selectionKey))
+        request = p.video(p.selectionKey)
+        self.assertEqual(self.settings.bible_style.theme, "blue")
+        p.release()
+        self.assertIsNone(p.video(p.selectionKey))
+        self.settings.set_bible_style(theme="night", scale=90)
+        self.assertEqual(
+            (request.style.family, request.style.scale, request.style.separate), ("Serif", 120, True)
+        )
+        (passage,) = request.passages
+        self.assertEqual([m.start_ms for m in passage.markers], [2000, 7000])
+        self.assertEqual([v.number for v in passage.verses], [1, 2])
+
+    def test_video_missing_text_never_falls_back_to_whole_chapter(self):
+        self.installed.return_value = True
+        self.text.side_effect = epub.MissingChapter()
+        p = self.open_chapter(video=True)
+        self.settle()
+        p.selectAll()
+        p.selectVerse(1)
+        self.assertFalse(p.canAdd)
+        self.assertIsNone(p.video(p.selectionKey))
+        p.release()
+        self.open_chapter()
+        self.settle()
+        p.selectAll()
+        self.assertTrue(p.canAdd)
+        self.assertIsNone(p.video(p.selectionKey))
+        self.assertFalse(p.nodes(p.selectionKey)[0].details.trimmed)
+
     def test_refresh_during_selection_only_changes_future_cuts(self):
         p = self.open_chapter()
         p.release()
@@ -224,7 +265,7 @@ class BibleSelectionTests(unittest.TestCase):
 
         self.fetch.side_effect = refresh
         with patch.object(catalog, "LIFETIME", 0):
-            p.open()
+            p.open(False)
             self.settle()
             p.selectBook(2)
             self.assertTrue(wait_until(p.chaptersChanged, lambda: bool(p.chapters)))
@@ -245,7 +286,7 @@ class BibleSelectionTests(unittest.TestCase):
     def test_failure_without_cache_allows_retry_and_partial_catalog(self):
         p = self.picker
         self.fetch.side_effect = OSError("offline")
-        p.open()
+        p.open(False)
         self.settle()
         self.assertFalse(p.loading)
         self.assertTrue(p.error)

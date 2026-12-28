@@ -7,7 +7,7 @@ See [Contributing](../CONTRIBUTING.md) for setup and verification or
 | Area | Topics |
 | --- | --- |
 | Desktop | [Architecture](#architecture), [profiles](#profiles), [migration](#profile-migration), [navigation](#window-and-navigation), [design system](#design-system) |
-| Preparation | [Meetings](#meetings), [JW music](#jw-music), [Bible projection](#bible-projection), [Bible audio](#bible-audio), [JW videos](#jw-videos), [Library](#library), [receiving files](#receiving-files), [playlists and media tree](#media-tree), [linked folders](#linked-folders), [browser](#browser) |
+| Preparation | [Meetings](#meetings), [JW music](#jw-music), [Bible projection](#bible-projection), [Bible audio](#bible-audio), [Bible video](#bible-video), [JW videos](#jw-videos), [Library](#library), [receiving files](#receiving-files), [playlists and media tree](#media-tree), [linked folders](#linked-folders), [browser](#browser) |
 | Presentation | [Projection](#quick-access-and-projection), [playback and import](#playback-and-import), [scenes](#scenes), [compositions](#compositions), [timers](#timers) |
 | Integrations | [Settings and automation](#settings-and-automation), [Hub transport](#hub-transport), [online room](#online-room), [remote access](#remote-access) |
 | Maintenance | [Performance](#responsiveness), [translation](#translation), [distribution and updates](#distribution-and-updates), [licensing](licensing.md), [release notes](release-notes/README.md), [architecture decisions](adr/README.md) |
@@ -314,7 +314,7 @@ flowchart LR
 
 - **Preview.** The [layout worker](../src/solin/features/bible/projection/layout.py) measures the passage at the output aspect ratio, defaulting to 1920 × 1080. Frames are bounded to 4096 pixels per side. Resizing the window scales the current image. Changing style or output recomputes the layout around the displayed verse.
 - **Project.** The [player](../src/solin/features/playback/presenter.py) receives the entire [image sequence](../src/solin/core/media/pages.py) at the previewed page. It renders pages and thumbnails on demand. Editing the next passage leaves the player in control of the submitted sequence.
-- **Add to…** sends all pages by default. The adjacent menu offers just the current page. Choose a destination and position once. [Ingest](../src/solin/features/ingest/pipeline.py) prepares the PNGs sequentially before submitting the batch. The destination's normal image duplicate policy applies. [Linked folders](#linked-folders) publish individual files.
+- **Add to…** sends all pages by default. The adjacent menu offers just the current page. Choose a [destination and position](#media-tree) for the batch. [Ingest](../src/solin/features/ingest/pipeline.py) prepares the PNGs sequentially before submitting the batch. The destination's normal image duplicate policy applies. [Linked folders](#linked-folders) publish individual files.
 
 ## Bible audio
 
@@ -343,6 +343,26 @@ flowchart LR
 - **Downloads.** Items share a full chapter recording. When an item specifies a checksum, [offline availability](../src/solin/features/media_tree/transfers.py) requires a verified match even if another recording used the same URL.
 - **Storage.** The native playlist preserves the original request, recording identity and offsets. JWL exchange carries the book, chapter, language and cuts but can lose requested verse ranges and the file checksum.
 - **Pending cuts.** When resolving a pending chapter cut without a saved checksum, including a JWL import, Solin requires the saved and published durations to be known and differ by less than one millisecond. Otherwise the cut stays pending. Picker cuts already have a recording URL. If the catalog omits its checksum, playback does not compare the decoded duration with the catalog duration.
+
+## Bible video
+
+In Meetings or Playlists, choose **Add media → Bible video…**. Download the Bible text if prompted. The picker starts with the active **Bible → Appearance** theme. Changing the theme here applies its saved font to this export only. **One verse per page** follows the profile setting.
+
+- **Selection.** Each selectable verse needs text and an individual recording marker. Grayed-out verses are skipped even when selecting a range or using **Select all**. Each confirmation produces one MP4. Disjoint ranges play back to back in chapter order. The introduction and skipped verses are excluded.
+- **Pages.** The [video layout](../src/solin/features/bible/projection/layout.py) balances whole verses across pages. It reduces the font uniformly by up to 5% only when that saves pages. A verse too large for a page gets its own page and shrinks further as needed. A new range always starts a fresh page. Within each range, cuts follow the first marker of the next page.
+- **Delivery.** After the [position is chosen](#media-tree), the [import service](../src/solin/features/ingest/controller.py) requests the shared recording, reusing a matching download. The [worker](../src/solin/features/bible/video.py) stages the pages and invokes the [offline encoder](../native/media_extract/README.md#offline-video). The completed H.264/AAC video plays independently of the text, theme and recording cache. The worker’s `VIDEO_PROFILE` sets the export resolution (720p by default), frame rate, quality, encoder preset and per-channel audio bitrate.
+
+```mermaid
+flowchart LR
+    Markers --> Selection
+    EPUB --> Selection
+    Selection -->|timed verses| Layout
+    Appearance --> Layout
+    Layout -->|pages and source intervals| Encoder
+    Downloads -->|chapter MP3| Encoder
+    Encoder -->|one MP4| Ingest
+    Ingest --> Tree[Meeting or playlist]
+```
 
 ## JW videos
 
@@ -669,6 +689,7 @@ flowchart LR
 - **Transfer.** Import or export `.solinplaylist` and `.jwlplaylist` in the catalog. The native format preserves the tree in a ZIP package with a versioned JSON manifest, embedded local media and references to online sources. JW Library exchange uses its supported playlist model. Imported JW tracks without a playable URL keep their place and can be resolved again later.
 - **Native compatibility.** Playable Bible recordings use ordinary audio URLs and trims in schema 1. Older versions can play them but may discard Bible metadata on re-export. Only playlists with a pending Bible reference need schema 2 to identify the book and chapter without a URL. Solin reads both versions.
 - **Ingest.** Drop files into either tree or choose Add media. The [pipeline](../src/solin/features/ingest/pipeline.py) imports JWLPLAYLIST, selected JWPUB items and PDF pages. Office documents require a local LibreOffice installation. When a workbook omits song labels, match its local references by document, paragraph and track. Only provisional JWPUB titles can be replaced during link resolution or retry. Renaming an item preserves the operator’s choice. Extracted assets are shared by content and collected on startup after checking stored references across profiles. External originals stay in place. The shared destination picker searches personal playlists, groups meetings by week and offers configured linked folders. Its selection is independent of the Meetings page.
+- **Generated media.** Solin applies the chosen position to the latest tree after rendering. If the selected section disappears, choose a new position without rendering again. Startup [cleanup](../src/solin/features/ingest/assets.py) reclaims abandoned image and video staging directories after a forced exit.
 - **System open.** Pass local paths to `uv run solin` or use a registered application handler. The [file adapter](../src/solin/platform/file_open) delivers requests to the active profile. A single media file opens the expanded preview. Playlist archives import into the catalog. Other selections open as a temporary playlist. Save it before reopening the profile. Registering file associations belongs to packaging.
 - **Trim.** The [editor](../src/solin/features/media_tree/trim.py) uses a [private decoder](../src/solin/core/media/sidecar/trim.py) in the profile's shared libobs process. Each session opens muted. The preview has its own timeline, cache lease and GPU surface. Closing the editor releases only its resources. A native process failure affects all channels. Unmuting is audible locally and may be captured by system audio recording. Save applies offsets to that occurrence on the next playback. A saved base duration fixes the endpoint of a trimmed tail. A free end follows the decoded duration. Cancel leaves the stored range intact.
 

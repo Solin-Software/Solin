@@ -9,16 +9,26 @@ import "../design"
 AppDialog {
     id: dialog
     required property var catalog
+    property bool video: false
     signal chosen(string key)
 
     objectName: "biblePicker"
-    title: qsTr("Bible audio")
+    title: video ? qsTr("Bible video") : qsTr("Bible audio")
     width: Math.min(960, parent.width - 2 * Theme.pageInset)
     height: Math.min(710, parent.height - 2 * Theme.pageInset)
 
     readonly property string coverage: catalog.coverage
-    readonly property bool wholeOnly: grid.verses && !grid.count
+    readonly property bool wholeOnly: !video && grid.verses && !grid.count
+    readonly property bool noVideoChoices: video && grid.verses && !preview.busy && grid.firstEnabled < 0
+    readonly property bool redirectFocus: wholeOnly || noVideoChoices
+    readonly property string textRequired: qsTr("Bible text is required to create a video.")
     readonly property string warning: {
+        if (video) {
+            if (!grid.verses) return ""
+            if (!catalog.videoReady) return preview.busy ? "" : textRequired
+            if (grid.firstEnabled < 0) return qsTr("No verses in this chapter can be synced with the audio.")
+            return grid.disabledVerses.size ? qsTr("Grayed-out verses can’t be synced with the audio.") : ""
+        }
         switch (wholeOnly ? "chapter" : catalog.warning) {
         case "group":
         case "conflict": return qsTr("Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.").arg(coverage)
@@ -27,18 +37,20 @@ AppDialog {
         }
     }
 
-    onAboutToShow: catalog.open()
+    onAboutToShow: catalog.open(video)
     onOpened: focusChoices()
-    onWholeOnlyChanged: {
+    onRedirectFocusChanged: {
         // GridView finishes resetting focus when the chapter model changes.
-        if (wholeOnly) Qt.callLater(() => {
-            if (dialog.opened && dialog.wholeOnly && grid.activeFocus) dialog.focusChoices()
+        if (redirectFocus) Qt.callLater(() => {
+            if (dialog.opened && dialog.redirectFocus && grid.activeFocus) dialog.focusChoices()
         })
     }
     onClosed: catalog.release()
 
     function focusChoices() {
         if (wholeOnly) selectAll.forceActiveFocus(Qt.TabFocusReason)
+        else if (noVideoChoices && download.visible) download.forceActiveFocus(Qt.TabFocusReason)
+        else if (noVideoChoices) navigation.focusChapter()
         else if (catalog.error) refresh.forceActiveFocus(Qt.TabFocusReason)
         else grid.forceActiveFocus(Qt.TabFocusReason)
     }
@@ -68,11 +80,32 @@ AppDialog {
             Layout.fillWidth: true
             spacing: 8
             BibleNavigation {
+                id: navigation
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 catalog: dialog.catalog
                 prefix: "bible"
                 onChosen: dialog.focusChoices()
+            }
+            Label {
+                id: themeLabel
+                visible: dialog.video
+                text: qsTranslate("SettingsPage", "Theme")
+            }
+            ComboBox {
+                objectName: "bibleVideoTheme"
+                visible: dialog.video
+                Layout.preferredWidth: Math.min(210, dialog.availableWidth * 0.28)
+                Layout.minimumWidth: 0
+                Accessible.name: themeLabel.text
+                model: dialog.video ? dialog.catalog.themes : []
+                textRole: "label"
+                valueRole: "key"
+                currentValue: dialog.video ? dialog.catalog.theme : ""
+                onActivated: dialog.catalog.setTheme(currentValue)
+                ToolTip.visible: hovered && currentText.length > 0
+                ToolTip.delay: 600
+                ToolTip.text: currentText
             }
             IconButton {
                 id: refresh
@@ -124,7 +157,9 @@ AppDialog {
                         anchors.fill: parent
                         catalog: dialog.catalog
                         extra: dialog.catalog.extra
+                        disabledVerses: new Set(dialog.video && verses ? dialog.catalog.disabledVerses : [])
                         Accessible.name: heading.text
+                        Accessible.description: dialog.video ? dialog.warning : ""
                     }
                     Label {
                         width: parent.width - ScrollPolicy.gutter
@@ -223,25 +258,36 @@ AppDialog {
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
                             color: Theme.muted
-                            visible: preview.stateName === "unavailable" || preview.stateName === "error"
-                                     || (preview.stateName === "ready" && !preview.busy && dialog.catalog.canAdd)
-                            text: preview.stateName === "error" ? qsTranslate("TreeRow", "Download failed")
-                                                               : qsTranslate("PlaybackPreview", "Preview unavailable")
+                            visible: !!text
+                            text: {
+                                if (preview.busy) return ""
+                                if (preview.stateName === "error") return qsTranslate("TreeRow", "Download failed")
+                                if (dialog.video) {
+                                    if (preview.stateName === "unavailable") return qsTr("Bible text is unavailable.")
+                                    if (preview.stateName === "available" && !grid.verses) return dialog.textRequired
+                                    if (grid.verses && preview.stateName === "ready" && !dialog.catalog.videoReady)
+                                        return qsTranslate("BibleProjection", "Could not load the chapter.")
+                                    return ""
+                                }
+                                return preview.stateName === "unavailable" || (preview.stateName === "ready" && dialog.catalog.canAdd)
+                                    ? qsTranslate("PlaybackPreview", "Preview unavailable") : ""
+                            }
                         }
                         PickerButton {
+                            id: download
                             objectName: "downloadBibleText"
                             Layout.alignment: Qt.AlignHCenter
                             Layout.maximumWidth: preview.width
                             visible: preview.stateName === "available" || preview.stateName === "error"
                             text: preview.stateName === "error" ? qsTranslate("LibraryTransfer", "Retry download")
                                                                 : qsTr("Download Bible")
-                            hint: qsTr("Download the Bible to read the selected verses.")
+                            hint: dialog.video ? dialog.textRequired : qsTr("Download the Bible to read the selected verses.")
                             icon.source: Theme.icon("download")
                             icon.width: 16
                             icon.height: 16
                             onClicked: {
-                                dialog.focusChoices()
                                 dialog.catalog.downloadText()
+                                dialog.focusChoices()
                             }
                         }
                     }
@@ -256,6 +302,7 @@ AppDialog {
                 id: selectAll
                 objectName: "selectAllVerses"
                 catalog: dialog.catalog
+                enabled: !dialog.video || grid.firstEnabled >= 0
                 text: dialog.wholeOnly ? qsTr("Whole chapter") : qsTranslate("PublicationDialog", "Select all")
             }
             Rectangle {
@@ -284,7 +331,7 @@ AppDialog {
         }
         ReadingPane {
             id: notice
-            visible: grid.verses && grid.count > 0
+            visible: grid.verses && !dialog.wholeOnly
             Layout.fillWidth: true
             Layout.preferredHeight: Math.ceil(metrics.lineSpacing * 2)
             contentHeight: message.height
@@ -297,7 +344,7 @@ AppDialog {
                 color: dialog.warning ? Theme.text : Theme.muted
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: dialog.catalog.whole ? "" : dialog.warning || ranges.hint
+                text: dialog.warning || (dialog.catalog.whole || grid.firstEnabled < 0 ? "" : ranges.hint)
                 onTextChanged: {
                     notice.resetPosition()
                     if (visible && dialog.warning) Accessible.announce(text)
@@ -310,7 +357,7 @@ AppDialog {
         defaultButton: confirm
         EditDialog.ActionButton {
             id: confirm
-            objectName: "addBibleAudio"
+            objectName: dialog.video ? "addBibleVideo" : "addBibleAudio"
             implicitWidth: Math.floor((buttons.availableWidth - buttons.spacing) / 2)
             enabled: dialog.catalog.canAdd
             text: dialog.coverage ? qsTr("Add %1").arg(dialog.coverage) : qsTranslate("IngestDialogs", "Add")

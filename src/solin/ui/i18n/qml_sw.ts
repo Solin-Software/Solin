@@ -599,12 +599,32 @@
         <translation>Sauti ya Biblia</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Video ya Biblia</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>Maandishi ya Biblia yanahitajika ili kuunda video.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Hakuna mstari katika sura hii unaoweza kusawazishwa na sauti.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Mistari ya kijivu haiwezi kusawazishwa na sauti.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Baadhi ya mistari haiwezi kutenganishwa. Rekodi itajumuisha %1. Baada ya kuiongeza, rekebisha mwenyewe mwanzo na mwisho wake.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Sura nzima tu ndiyo inayopatikana. Baada ya kuiongeza, rekebisha mwenyewe mwanzo na mwisho wake.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>Maandishi ya Biblia hayapatikani.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2939,6 +2959,10 @@
         <translation>Angalia muunganisho wako na ujaribu tena.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Imeshindwa kuunda video ya Biblia. Jaribu tena.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Angalia faili na ujaribu tena.</translation>
     </message>
@@ -3124,6 +3148,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Sauti ya Biblia…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Video ya Biblia…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

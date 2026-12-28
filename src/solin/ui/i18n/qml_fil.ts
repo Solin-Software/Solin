@@ -599,12 +599,32 @@
         <translation>Audio ng Bibliya</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Video ng Bibliya</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>Kailangan ang teksto ng Bibliya para makagawa ng video.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Walang talata sa kabanatang ito na maitutugma sa audio.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Hindi maitutugma sa audio ang mga talatang kulay abo.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Hindi maihihiwalay ang ilang talata. Kasama sa audio ang %1. Pagkatapos itong idagdag, manu-manong ayusin ang simula at dulo.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Buong kabanata lang ang mapipili. Pagkatapos itong idagdag, manu-manong ayusin ang simula at dulo.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>Hindi available ang teksto ng Bibliya.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2939,6 +2959,10 @@
         <translation>Tingnan ang koneksiyon mo at subukan ulit.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Hindi nagawa ang video ng Bibliya. Subukan ulit.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Tingnan ang mga file at subukan ulit.</translation>
     </message>
@@ -3124,6 +3148,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Audio ng Bibliya…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Video ng Bibliya…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

@@ -599,12 +599,32 @@
         <translation>Bijbelaudio</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Bijbelvideo</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>Voor een video is de Bijbeltekst nodig.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Geen enkel vers in dit hoofdstuk kan met de audio worden gesynchroniseerd.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Grijze verzen kunnen niet met de audio worden gesynchroniseerd.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Sommige verzen kunnen niet afzonderlijk worden afgespeeld. De audio bevat %1. Pas na het toevoegen het begin en einde handmatig aan.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Alleen het hele hoofdstuk is beschikbaar. Pas na het toevoegen het begin en einde handmatig aan.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>De Bijbeltekst is niet beschikbaar.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2939,6 +2959,10 @@
         <translation>Controleer je verbinding en probeer het opnieuw.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Kan de Bijbelvideo niet maken. Probeer het opnieuw.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Controleer de bestanden en probeer het opnieuw.</translation>
     </message>
@@ -3124,6 +3148,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Bijbelaudio…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Bijbelvideo…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

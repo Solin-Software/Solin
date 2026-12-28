@@ -34,6 +34,13 @@ int main() {
         total.begin_extraction(start + seconds(33));
         require(!total.expired_at(start + seconds(34)), "Total expired early");
         expect_error(total, start + seconds(35), "timeout");
+        Deadline encoding(start, minutes(30));
+        encoding.begin_encoding();
+        encoding.check_at(start + minutes(29));
+        expect_error(encoding, start + minutes(30), "timeout");
+        parent_closed = true;
+        expect_error(encoding, start, "cancelled");
+        parent_closed = false;
         interrupted = 1;
         expect_error(total, start, "cancelled");
         interrupted = 0;

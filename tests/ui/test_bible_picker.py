@@ -1,4 +1,4 @@
-"""Bible audio picker interaction using a private playlist and synthetic recordings."""
+"""Bible audio and video selection using a private playlist and synthetic recordings."""
 
 from unittest.mock import patch
 
@@ -24,11 +24,12 @@ class BiblePickerTests(ShellCase):
         simulate_playback(self)
         self.books = self.enterContext(patch.object(catalog, "books", return_value=(Book(43, "John"),)))
         chapters = (chapter(3, tuple(range(1, 177))), chapter(5, (1, 3, 4)), chapter(7, ()))
-        self.enterContext(patch.object(catalog, "chapters", return_value=chapters))
+        self.chapters = self.enterContext(patch.object(catalog, "chapters", return_value=chapters))
         self.available = self.enterContext(patch.object(catalog, "epub_available", return_value=False))
         super().setUp()
         session = require_type(self.workspace.property("session"), ProfileSession)
         self.picker = qml(session.property("biblePicker"))
+        self.projection = qml(session.property("bibleProjection"))
         self.ingest = qml(session.property("ingest"))
         playlists = qml(session.property("playlists"))
         playlists.create("Readings", ())
@@ -46,13 +47,16 @@ class BiblePickerTests(ShellCase):
     def item(self, name: str) -> QQuickItem:
         return next(i for i in self.visual_items(self.window.contentItem()) if i.objectName() == name)
 
-    def open(self):
-        self.ingest.bible(self.tree)
+    def open(self, *, video: bool = False):
+        if video:
+            self.ingest.bibleVideo(self.tree)
+        else:
+            self.ingest.bible(self.tree)
         dialog = qml(require_type(self.window.findChild(QObject, "biblePicker"), QObject))
         self.assertTrue(wait_until(dialog.opened, lambda: dialog.property("opened")))
         self.settle()
         self.grid = self.item("bibleGrid")
-        self.add = self.item("addBibleAudio")
+        self.add = self.item("addBibleVideo" if video else "addBibleAudio")
 
     def choose_book(self):
         self.assertFalse(self.add.isEnabled())
@@ -61,14 +65,141 @@ class BiblePickerTests(ShellCase):
         self.settle()
         self.assertEqual((self.picker.book, self.picker.chapter), (43, 0))
 
-    def choose_chapter(self):
-        self.open()
+    def choose_chapter(self, *, video: bool = False):
+        self.open(video=video)
         self.choose_book()
         self.key(Qt.Key.Key_Space)
         self.settle()
         self.assertEqual(self.picker.chapter, 3)
         self.assertFalse(self.picker.selected)
         self.assertFalse(self.add.isEnabled())
+
+    def video_chapter(self, markers: tuple[int, ...], count: int, *, installed: bool = True):
+        self.chapters.return_value = (chapter(3, markers),)
+        text = {v: f"Verse {v}" for v in range(1, count + 1)}
+        self.enterContext(patch.object(epub, "installed", return_value=installed))
+        self.enterContext(patch.object(epub, "read_chapter", return_value=text))
+        self.choose_chapter(video=True)
+
+    def test_video_theme_is_local_and_resets_to_appearance_when_reopened(self):
+        self.resize_window(self.window, QSize(680, 530))
+        self.projection.setTheme("night")
+        self.open(video=True)
+        theme = self.item("bibleVideoTheme")
+        self.assertTrue(theme.isVisible())
+        self.assertEqual(theme.property("currentValue"), "night")
+        theme.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        self.key(Qt.Key.Key_Up if theme.property("currentIndex") else Qt.Key.Key_Down)
+        self.assertNotEqual(theme.property("currentValue"), "night")
+        self.assertEqual(theme.property("currentValue"), self.picker.theme)
+        self.assertEqual(self.projection.theme, "night")
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(self.picker.changed, lambda: not self.picker.books))
+        self.open()
+        self.assertFalse(theme.isVisible())
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(self.picker.changed, lambda: not self.picker.books))
+        self.open(video=True)
+        self.assertEqual(theme.property("currentValue"), "night")
+
+    def test_video_requires_text_before_selecting_even_with_exact_markers(self):
+        self.available.return_value = True
+        self.enterContext(patch.object(epub, "install", side_effect=[OSError(), None]))
+        self.video_chapter((1, 2, 3), 3, installed=False)
+        toggle = self.item("selectAllVerses")
+        download = self.item("downloadBibleText")
+        for state in ("available", "error"):
+            self.assertEqual(self.picker.epubState, state)
+            self.assertEqual(self.grid.property("count"), 3)
+            tile = next(i for i in self.visual_items(self.grid) if i.property("number") == 1)
+            self.assertTrue(tile.isVisible())
+            self.assertFalse(tile.isEnabled())
+            self.assertFalse(toggle.isEnabled())
+            self.assertTrue(self.item("bibleNotice").property("text"))
+            self.key(Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+            self.assertFalse(self.picker.selected)
+            self.assertFalse(self.add.isEnabled())
+            self.assertTrue(download.hasActiveFocus())
+            self.key(Qt.Key.Key_Space)
+            self.settle()
+        self.assertTrue(toggle.isEnabled())
+        self.assertTrue(self.grid.hasActiveFocus())
+        self.key(Qt.Key.Key_Return)
+        self.assertEqual(self.picker.selected, [1])
+        self.assertTrue(self.add.isEnabled())
+
+    def test_video_add_can_be_cancelled_after_releasing_the_picker(self):
+        request = self.enterContext(patch.object(self.ingest.downloads, "request"))
+        self.video_chapter((1, 2), 2)
+        self.key(Qt.Key.Key_Return)
+        self.add.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        self.key(Qt.Key.Key_Return)
+        self.assertTrue(wait_until(self.picker.changed, lambda: not self.picker.books))
+        request.assert_called_once()
+        progress = qml(require_type(self.window.findChild(QObject, "ingestProgress"), QObject))
+        self.assertTrue(wait_until(progress.opened, lambda: progress.property("opened")))
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(self.ingest.changed, lambda: not self.ingest.busy))
+        self.assertFalse(self.tree.tree.nodes)
+
+    def test_video_skips_disabled_verses_for_pointer_keyboard_ranges_and_select_all(self):
+        self.video_chapter((1, 3, 4, 6, 7, 8, 8), 8)
+        toggle = self.item("selectAllVerses")
+        self.assertEqual(self.grid.property("count"), 8)
+        self.assertEqual(self.grid.property("currentItem").property("number"), 3)
+        blocked = next(i for i in self.visual_items(self.grid) if i.property("number") == 4)
+        self.assertFalse(blocked.isEnabled())
+        self.click(blocked.mapToScene(blocked.boundingRect().center()).toPoint())
+        self.assertFalse(self.add.isEnabled())
+        self.grid.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        for key, verse in (
+            (Qt.Key.Key_End, 7),
+            (Qt.Key.Key_Home, 3),
+            (Qt.Key.Key_Right, 6),
+            (Qt.Key.Key_Left, 3),
+        ):
+            self.key(key)
+            self.assertEqual(self.grid.property("currentItem").property("number"), verse)
+        self.key(Qt.Key.Key_Return)
+        self.key(Qt.Key.Key_Right)
+        self.key(Qt.Key.Key_Space)
+        self.assertEqual(self.picker.selected, [3, 6])
+        self.assertTrue(self.add.isEnabled())
+        self.key(Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(self.picker.selected, [3, 6, 7])
+        self.assertEqual(toggle.property("checkState"), Qt.CheckState.Checked)
+        self.assertTrue(self.item("bibleNotice").property("text"))
+        qml(toggle).click()
+        self.assertFalse(self.add.isEnabled())
+        qml(toggle).click()
+        self.assertEqual(self.picker.selected, [3, 6, 7])
+
+    def test_video_vertical_navigation_skips_unavailable_rows_in_the_same_column(self):
+        self.resize_window(self.window, QSize(680, 530))
+        self.video_chapter((1, 2, *range(22, 61)), 60)
+        column = self.grid.property("currentItem").x()
+        self.key(Qt.Key.Key_Down)
+        target = self.grid.property("currentItem")
+        self.assertGreaterEqual(target.property("number"), 22)
+        self.assertEqual(target.x(), column)
+        self.key(Qt.Key.Key_Up)
+        self.assertEqual(self.grid.property("currentItem").property("number"), 1)
+
+    def test_video_never_offers_whole_chapter_without_markers(self):
+        self.video_chapter((), 3)
+        self.assertTrue(self.picker.videoReady)
+        self.assertTrue(self.item("bibleChapter").hasActiveFocus())
+        self.assertFalse(self.item("selectAllVerses").isEnabled())
+        self.assertTrue(self.item("bibleNotice").property("text"))
+        self.key(Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+        self.assertFalse(self.add.isEnabled())
+        self.assertFalse(self.picker.whole)
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(self.picker.changed, lambda: not self.picker.books))
+        self.choose_chapter()
+        self.assertTrue(self.item("selectAllVerses").hasActiveFocus())
+        self.key(Qt.Key.Key_Space)
+        self.assertTrue(self.add.isEnabled())
 
     def test_range_labels_are_centered_with_their_controls(self):
         self.choose_chapter()

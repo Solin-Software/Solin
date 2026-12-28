@@ -44,7 +44,7 @@ class Passage[T: VerseSelection](QObject):
 
     @Property(list, notify=versesChanged)
     def verses(self) -> list[int]:
-        return list(self._selection.verses) if self._selection else []
+        return list(self._selection.grid_verses) if self._selection else []
 
     @Property(list, notify=selectionChanged)
     def selected(self) -> list[int]:

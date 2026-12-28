@@ -2,9 +2,11 @@
 
 import json
 import os
+import struct
 import subprocess
 import tempfile
 import wave
+import zlib
 from pathlib import Path
 
 _MEDIA_EXTRACT_ABI = {"avcodec": 62, "avformat": 62, "avutil": 60, "swscale": 9}
@@ -126,6 +128,66 @@ def _verify_media_extract_abi(version: dict, root: Path, target_platform: str) -
             raise RuntimeError(f"Extraction helper loaded an unbundled FFmpeg library: {name}")
 
 
+def _verify_video_encoding(helper: Path, work: Path, environment: dict[str, str]) -> None:
+    """Exercise the actual codec build, including libx264 availability and MP4 muxing."""
+
+    def chunk(tag: bytes, content: bytes) -> bytes:
+        return struct.pack(">I", len(content)) + tag + content + struct.pack(">I", zlib.crc32(tag + content))
+
+    page = work / "página.png"
+    header = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+    page.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes((1280 * 3 + 1) * 720)))
+        + chunk(b"IEND", b"")
+    )
+    chapter = work / "chapter.mp3"
+    # Five silent MPEG-1 Layer III frames at 128 kbps, 44.1 kHz.
+    chapter.write_bytes((b"\xff\xfb\x90\x00" + bytes(413)) * 5)
+    pages = work / "pages.tsv"
+    pages.write_text(f"10\t60\t{page}\n75\t200\t{page}\n", encoding="utf-8")
+    output = work / "clip.mp4"
+    command = [
+        str(helper),
+        "--source",
+        str(chapter),
+        "--encode-video",
+        str(pages),
+        "--output",
+        str(output),
+        "--video-height",
+        "720",
+        "--fps",
+        "5",
+        "--crf",
+        "16",
+        "--preset",
+        "fast",
+        "--audio-kbps",
+        "80",
+    ]
+    # The recording ends at about 131 ms. A longer export must fail without
+    # leaving a partial file or synthesizing the rest of the audio.
+    short = subprocess.run(command, capture_output=True, timeout=35, env=environment, cwd=work)
+    if (
+        short.returncode != 2
+        or output.exists()
+        or json.loads(short.stdout)["error"]["code"] != "audio_too_short"
+    ):
+        raise RuntimeError(f"Expected a clean short-audio failure, got {short.stdout[:1024]!r}")
+    pages.write_text(f"10\t60\t{page}\n75\t125\t{page}\n", encoding="utf-8")
+    for args in (command, [str(helper), "--source", str(output)]):
+        metadata, pixels = _run_media_extract(args, environment=environment, cwd=work)
+        if (
+            pixels
+            or metadata.get("has_audio") is not True
+            or metadata.get("has_video") is not True
+            or metadata.get("duration_ms") != 100
+        ):
+            raise RuntimeError(f"Invalid encoded video: {metadata}")
+
+
 def verify(helper: Path, root: Path, system: str, video: Path) -> None:
     environment = _media_extract_environment(system)
     with tempfile.TemporaryDirectory(prefix="solin-extraction-smoke-") as directory:
@@ -134,6 +196,7 @@ def verify(helper: Path, root: Path, system: str, video: Path) -> None:
         if extra:
             raise RuntimeError("Unexpected binary data after version header")
         _verify_media_extract_abi(version, root, system)
+        _verify_video_encoding(helper, work, environment)
         audio = work / "canção.wav"
         with wave.open(str(audio), "wb") as output:
             output.setnchannels(1)

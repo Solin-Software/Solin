@@ -599,12 +599,32 @@
         <translation>聖書の音声</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>聖書の動画</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>動画の作成には聖書本文が必要です。</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>この章には音声と同期できる節がありません。</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>グレーの節は音声と同期できません。</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>一部の節は個別に再生できません。音声には%1が含まれます。追加後に再生範囲を手動で調整してください。</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>章全体のみ利用できます。追加後に再生範囲を手動で調整してください。</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>聖書本文を利用できません。</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2931,6 +2951,10 @@
         <translation>接続を確認して、もう一度お試しください。</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>聖書の動画を作成できませんでした。もう一度お試しください。</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>ファイルを確認して、もう一度お試しください。</translation>
     </message>
@@ -3116,6 +3140,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>聖書の音声…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>聖書の動画…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

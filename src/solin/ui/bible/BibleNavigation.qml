@@ -12,6 +12,10 @@ RowLayout {
 
     spacing: 6
 
+    function focusChapter() {
+        chapterChoice.forceActiveFocus(Qt.TabFocusReason)
+    }
+
     function back() {
         if (catalog.chapter) catalog.selectChapter(0)
         else catalog.selectBook(0)
@@ -54,6 +58,7 @@ RowLayout {
         }
     }
     Choice {
+        id: chapterChoice
         objectName: navigation.prefix + "Chapter"
         Layout.preferredWidth: Math.max(104, navigation.width * 0.31)
         label: qsTranslate("BiblePicker", "Chapter")

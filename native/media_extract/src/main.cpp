@@ -1,4 +1,5 @@
 #include "extractor.hpp"
+#include "video_encoder.hpp"
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -36,7 +37,7 @@ int run(const std::vector<std::string>& arguments) {
         const auto options = parse_options(arguments);
         if (options.parent_pipe) {
             // The parent owns the write end. Even forced termination closes it.
-            std::thread([] {
+            std::thread([encoding = options.video.has_value()] {
                 char byte{};
 #ifdef _WIN32
                 DWORD received{};
@@ -44,15 +45,27 @@ int run(const std::vector<std::string>& arguments) {
 #else
                 while (::read(STDIN_FILENO, &byte, 1) < 0 && errno == EINTR) {}
 #endif
-                std::_Exit(EXIT_FAILURE);
+                if (!encoding)
+                    std::_Exit(EXIT_FAILURE);
+                parent_closed = true;
             }).detach();
         }
-        Deadline deadline(Deadline::Clock::now(),
-                          std::chrono::seconds(options.terminal_silence ? 2 : 35));
+        const auto budget = options.video ? std::chrono::minutes(30)
+                                          : std::chrono::seconds(options.terminal_silence ? 2 : 35);
+        Deadline deadline(Deadline::Clock::now(), budget);
         FFmpeg api(runtime_directory());
         deadline.check();
         if (options.version)
             return write_output(api.version_header()) ? 0 : 3;
+        if (options.video) {
+            const auto& request = *options.video;
+            deadline.begin_encoding();
+            Result result;
+            result.duration_ms = encode_video(api, options.source, request, deadline);
+            result.has_video = true;
+            result.has_audio = true;
+            return write_output(success_header(result)) ? 0 : 3;
+        }
         const auto result = extract(api, options, deadline);
         return write_output(success_header(result), result.image ? &*result.image : nullptr) ? 0
                                                                                              : 3;

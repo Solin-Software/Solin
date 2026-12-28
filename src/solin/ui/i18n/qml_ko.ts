@@ -599,12 +599,32 @@
         <translation>성경 오디오</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>성경 동영상</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>동영상을 만들려면 성경 본문이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>이 장에는 오디오와 동기화할 수 있는 절이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>회색으로 표시된 절은 오디오와 동기화할 수 없습니다.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>일부 절은 따로 재생할 수 없습니다. 오디오에 %1 구간이 포함됩니다. 추가한 후 재생 구간을 직접 조정하세요.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>장 전체만 사용할 수 있습니다. 추가한 후 재생 구간을 직접 조정하세요.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>성경 본문을 사용할 수 없습니다.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2931,6 +2951,10 @@
         <translation>연결을 확인하고 다시 시도하세요.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>성경 동영상을 만들지 못했습니다. 다시 시도하세요.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>파일을 확인하고 다시 시도하세요.</translation>
     </message>
@@ -3116,6 +3140,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>성경 오디오…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>성경 동영상…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

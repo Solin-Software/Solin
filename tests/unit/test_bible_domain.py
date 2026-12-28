@@ -3,6 +3,7 @@ from dataclasses import replace
 import pytest
 
 from solin.features.bible.domain import Chapter, Clip, Marker, Position, Timeline, select
+from solin.features.bible.selection import VideoSelection
 
 
 def _chapter(*labels: int) -> Chapter:
@@ -115,6 +116,54 @@ def test_samuel_repeated_labels_expand_only_unreliable_boundaries():
     assert index.plan(((2, 5),)) == (Clip(2, 5, 900, 5100, ((2, 5),)),)
     assert index.at(1100).kind == index.at(4100).kind == "conflict"
     assert index.at(2100) == Position("verse", 3, 3)
+
+
+def test_video_never_uses_outer_audio_bounds_to_infer_internal_timing():
+    chapter = _chapter(1, 5, 3, 4, 5, 6, 7)
+    selection = VideoSelection(chapter)
+    selection.reset(True)
+    assert not selection.runs  # No text yet.
+    selection.supply_text({i: str(i) for i in range(1, 8)})
+    assert selection.grid_verses == (1, 2, 3, 4, 5, 6, 7)
+    selection.choose(5)
+    assert not selection.selected
+    selection.choose(6)
+    selection.choose(2)
+    assert selection.anchor == 6
+    selection.choose(1)
+    assert selection.intervals == ((1, 1), (3, 4), (6, 6))
+    selection.remove(1)
+    assert selection.selected == [1, 6]
+    selection.reset(True)
+    assert selection.selected == [1, 3, 4, 6, 7]
+    assert [(run[0].start_ms, run[-1].end_ms) for run in selection.runs] == [
+        (100, 900),
+        (2100, 3900),
+        (5100, 6900),
+    ]
+    selection.choose(4)
+    assert selection.selected == [1, 3, 6, 7]
+
+
+def test_exact_runs_never_cross_nonverse_audio_or_use_an_inferred_group():
+    chapter = _chapter(1, 3, 999, 4, 5)
+    timeline = Timeline(chapter, frozenset(range(1, 6)))
+    assert timeline.exact_runs() == ((chapter.markers[1],), chapter.markers[3:])
+    swapped = _chapter(1, 3, 2, 4)
+    assert Timeline(swapped).exact_runs() == (swapped.markers[:1], swapped.markers[-1:])
+
+
+def test_overlapping_truncated_and_too_short_video_markers_are_not_selectable():
+    chapter = replace(
+        _chapter(1, 2, 3, 4),
+        markers=(
+            Marker(1, 0, 1000),
+            Marker(2, 900, 1800),
+            Marker(3, 2000, 2099),
+            Marker(4, 3000, 4500),
+        ),
+    )
+    assert not Timeline(chapter).exact_runs()
 
 
 def test_expansion_can_swallow_multiple_earlier_cuts_without_losing_requests():

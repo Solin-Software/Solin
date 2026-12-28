@@ -599,12 +599,32 @@
         <translation>Raamatun äänite</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Raamattu videona</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>Videon luomiseen tarvitaan Raamatun teksti.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Yhtäkään tämän luvun jaetta ei voi synkronoida äänen kanssa.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Harmaita jakeita ei voi synkronoida äänen kanssa.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Joitakin jakeita ei voi erottaa toisistaan. Äänitteeseen sisältyy %1. Säädä rajausta käsin lisäämisen jälkeen.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Vain koko luku on saatavilla. Säädä rajausta käsin lisäämisen jälkeen.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>Raamatun teksti ei ole saatavilla.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2939,6 +2959,10 @@
         <translation>Tarkista yhteys ja yritä uudelleen.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Raamattuvideota ei voitu luoda. Yritä uudelleen.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Tarkista tiedostot ja yritä uudelleen.</translation>
     </message>
@@ -3124,6 +3148,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Raamatun äänite…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Raamattu videona…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

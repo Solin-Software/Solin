@@ -1,5 +1,6 @@
 #include "extractor.hpp"
 #include "geometry.hpp"
+#include "local_io.hpp"
 #include "trailing_silence.hpp"
 #include <algorithm>
 #include <array>
@@ -14,19 +15,6 @@ namespace {
 constexpr int64_t maximum_pixels = 33554432;
 constexpr int maximum_packet_bytes = 64 * 1024 * 1024;
 
-class Dictionary final {
-  public:
-    explicit Dictionary(FFmpeg& api) : api_(api) {}
-    ~Dictionary() { api_.av_dict_free(&value); }
-    void set(const char* key, const char* text) {
-        if (api_.av_dict_set(&value, key, text, 0) < 0)
-            throw Failure("transient", "resource_exhausted", "Cannot allocate media options");
-    }
-    AVDictionary* value = nullptr;
-
-  private:
-    FFmpeg& api_;
-};
 [[noreturn]] void media_failure(FFmpeg& api, Deadline& deadline, int error, const char* stage) {
     deadline.check();
     std::string kind = "format", code = "invalid_media";

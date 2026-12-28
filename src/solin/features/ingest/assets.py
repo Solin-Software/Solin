@@ -2,16 +2,32 @@
 
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from hashlib import file_digest, sha256
 from pathlib import Path
 from shutil import rmtree
 from threading import Event
+from uuid import uuid4
 
 from solin.core.media.catalog import MediaCatalog
 
 # A device writes here directly, before promotion.
 STAGE_PREFIX = "receive-"
+_RENDER_PREFIX = "render-"
+_STAGE = re.compile(rf"(?:{STAGE_PREFIX}|{_RENDER_PREFIX})[a-f0-9]{{32}}")
 _MANAGED = re.compile(r"[a-f0-9]{64}\.[a-z0-9]{1,12}")
+
+
+@contextmanager
+def render_stage(directory: Path) -> Iterator[Path]:
+    """Start a private render that startup can reclaim after a forced exit."""
+    stage = directory.resolve() / f"{_RENDER_PREFIX}{uuid4().hex}"
+    stage.mkdir(mode=0o700, parents=True)
+    try:
+        yield stage
+    finally:
+        rmtree(stage, ignore_errors=True)
 
 
 def promote_asset(value: str, stage: Path, stop: Event) -> str:
@@ -43,12 +59,14 @@ def promote_asset(value: str, stage: Path, stop: Event) -> str:
 
 def collect(database: Path) -> None:
     """Only the single-instance startup worker may sweep, before readers or writers exist."""
-    folder = database.parent / "playlist_media" / "assets"
-    for stage in folder.parent.glob(f"{STAGE_PREFIX}*"):
-        # Only a crash or an unopened publication leaves a received file in its stage.
-        if not (stage.is_symlink() or stage.is_junction()):
+    media = database.parent / "playlist_media"
+    if not media.is_dir() or media.is_symlink() or media.is_junction():
+        return
+    for stage in media.iterdir():
+        if _STAGE.fullmatch(stage.name) and not (stage.is_symlink() or stage.is_junction()):
             rmtree(stage, ignore_errors=True)
-    if not folder.is_dir() or any(p.is_symlink() or p.is_junction() for p in (folder, folder.parent)):
+    folder = media / "assets"
+    if not folder.is_dir() or folder.is_symlink() or folder.is_junction():
         return
     paths = {
         p.name: p

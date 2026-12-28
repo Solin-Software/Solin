@@ -1,4 +1,4 @@
-# Media extraction helper
+# Media extraction and offline video helper
 
 `solin-media-extract` uses only the public shared FFmpeg libraries (`avformat`,
 `avcodec`, `avutil`, `swscale`). It has no Qt, OBS, GPU or FFmpeg command-line
@@ -102,6 +102,67 @@ bounded retry policy. That generic error does not retain the exact status, so
 responses such as 410 share the transient classification. The helper neither
 reopens the source to inspect a status nor adds internal reconnection retries.
 
+## Offline video
+
+Use absolute local paths in a private staging directory. The output must be new.
+Only the parent pipe option is optional in this mode. Extraction selectors are
+invalid here.
+
+```sh
+solin-media-extract --source "$stage/chapter.mp3" --encode-video "$stage/pages.tsv" \
+  --video-height 720 --fps 5 --crf 16 --preset fast --audio-kbps 80 \
+  --output "$stage/clip.mp4" --parent-pipe 1
+```
+
+The manifest is UTF-8 without a BOM or header, one row per opaque 16:9 PNG.
+Each tab-separated row gives the inclusive source start and exclusive source end
+in milliseconds followed by the absolute image path. Use LF or CRLF. Intervals
+must be ordered and nonoverlapping. Gaps are removed. Tabs, CR, LF and NUL are
+invalid inside paths. The example uses illustrative Unix staging paths.
+
+```text
+1345	2475	/stage/first.png
+2475	4045	/stage/second.png
+5300	6696	/stage/third.png
+```
+
+On success the helper closes the MP4 and returns the standard protocol header
+with the sum of the selected durations and no binary payload.
+
+```json
+{"protocol":1,"status":"ok","title":"","duration_ms":4096,"has_video":true,"has_audio":true,"image":null}
+```
+
+- **Video.** PNGs must match the requested height (360–1080, multiples of 18).
+  The frame rate (1–30 fps) controls still repetition. Each page starts with an
+  IDR frame. Extra keyframes bound seek distance on long stills. Frame durations
+  divide each page evenly, with at least one frame and millisecond-accurate cuts
+  at 1130 and 2700 ms in the example. The encoder converts each PNG once to
+  limited-range BT.709 YUV 4:2:0. Specify H.264 CRF 1–51 and an x264 preset
+  from `ultrafast` through `slow`.
+- **Audio.** One sequential MP3 decoder skips omitted intervals. Sample zero
+  follows any priming signaled to the decoder. Each range starts at the nearest
+  source sample. Contiguous pages share one sample cursor. The cumulative output
+  clock rounds to the nearest sample, ties up. One AAC encoder spans all cuts
+  (32–192 kb/s per channel), preserving the mono or stereo layout and sample rate.
+  MP4 edits account for AAC priming. Use the track duration for playback,
+  since a raw AAC decoder can return padding in the last block. An EOF shortfall
+  of at most half a millisecond is accepted without filling it. A larger shortfall
+  returns `format/audio_too_short`.
+- **Limits.** Up to 1024 pages, 1 MiB of manifest, 16 MiB per PNG, 64 MiB of
+  cumulative MP3 reads, timestamps up to two hours and a 30-minute job deadline.
+  The helper uses one decoder thread per input, two H.264 threads and one AAC
+  thread. The muxer interleaves packets incrementally.
+- **Lifecycle.** With `--parent-pipe 1`, keep stdin open without writing until
+  the helper exits. EOF requests cancellation. Ordinary errors and cooperative
+  cancellation remove the incomplete file. Publish only after exit 0 and a valid
+  success header. The caller owns cleanup after forced termination or a lost reply.
+
+The runtime must provide the MP3 demuxer, `mp3float` and PNG decoders,
+`libx264` and `aac` encoders and MP4 muxer. The
+[builder](../../tools/native/extract.py) encodes and reopens a short clip with
+the staged libraries to qualify those capabilities on each platform.
+
 ## Extraction behavior
 
 One format context opens the source once. Container title, duration and stream
@@ -145,4 +206,5 @@ images and singular/perspective display matrices return format errors.
 The native tests cover strict argument parsing, UTF-8 normalization and JSON
 escaping, binary payload invariants, all quarter-turn/reflection permutations,
 aspect-preserving containment and deterministic phase/total/cancellation
-deadlines. The builder exercises audio, video, image and subtitle classification.
+deadlines. Video tests cover manifest validation, frame cadence and sample rounding.
+The builder also exercises audio, video, image and subtitle classification.

@@ -599,12 +599,32 @@
         <translation>圣经音频</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>圣经视频</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>制作视频需要圣经经文。</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>本章没有可与音频同步的经文。</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>灰色的经文无法与音频同步。</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>部分经节无法单独播放。音频将包含%1。添加后，请手动调整播放范围。</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>只能添加整章。添加后，请手动调整播放范围。</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>圣经经文不可用。</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2931,6 +2951,10 @@
         <translation>请检查网络连接后重试。</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>无法制作圣经视频，请重试。</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>请检查文件后重试。</translation>
     </message>
@@ -3116,6 +3140,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>圣经音频…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>圣经视频…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

@@ -1,36 +1,27 @@
 """Generated images use the session's destination, placement and managed media lifecycle."""
 
-import unittest
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Event, get_ident
 from unittest.mock import patch
 
-from PySide6.QtCore import QObject, QUrl
-from PySide6.QtGui import QGuiApplication, QImage
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QImage
 from PySide6.QtTest import QSignalSpy
 
-from solin.core.jw.language_catalog import LanguageCatalog
 from solin.core.media.pages import SingleImage
 from solin.features.ingest.assets import collect, promote_asset
-from solin.features.ingest.controller import Ingest
 from solin.features.ingest.publication import PublicationController
 from solin.features.linked_folders.presenter import LinkedFolders
 from solin.features.media_tree.controller import MediaTree
 from solin.features.media_tree.domain import Node
 from solin.features.media_tree.repository import TreeCommand
 from solin.features.meetings import publication
-from solin.features.playlists.presenter import Playlists
-from solin.features.profiles.model import ProfileData
 from solin.features.profiles.repository import ProfileRepository
-from solin.features.profiles.session import ProfileSession
-from solin.features.profiles.worker import StorageWorker
-from tests.support.playback import simulate_playback
+from tests.support.ingest import IngestCase
 from tests.support.qml import require_type
-from tests.support.qt import owned
 from tests.support.signals import wait_for_signal, wait_until
 
 
@@ -52,35 +43,11 @@ class Pages:
         return self.draw(index)
 
 
-class ImageIngestTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QGuiApplication.instance() or QGuiApplication([])
-
+class ImageIngestTests(IngestCase):
     def setUp(self):
-        simulate_playback(self)
-        self.database = Path(self.enterContext(TemporaryDirectory())).resolve() / "profiles.db"
-        with closing(ProfileRepository(self.database)) as store:
-            self.profile = store.create("Test")
-        owner = owned(self, QObject())
-        worker = StorageWorker(self.database, owner)
-        worker.start()
-        self.addCleanup(worker.finish)
-        languages = LanguageCatalog(worker.database.parent / "cache", owner)
-        self.addCleanup(languages.tasks.shutdown)
-        self.session = ProfileSession(self.profile, ProfileData(), worker, owner, languages)
-        self.addCleanup(self.session.shutdown)
-        self.ingest = require_type(self.session.ingest, Ingest)
-        self.playlists = require_type(self.session.playlists, Playlists)
+        super().setUp()
         self.image = QImage(32, 18, QImage.Format.Format_ARGB32)
         self.image.fill(0x804080FF)
-
-    def playlist(self) -> MediaTree:
-        self.playlists.create("Slides", (Node("intro", "section", "Intro"), Node("end", "section", "End")))
-        wait_for_signal(self.playlists.saved)
-        tree = require_type(self.playlists.current, MediaTree)
-        self.assertTrue(wait_until(tree.stateChanged, lambda: bool(tree.ready)))
-        return tree
 
     def test_snapshot_survives_reopening_and_is_placed_in_the_selected_section(self):
         tree = self.playlist()
