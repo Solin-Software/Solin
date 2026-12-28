@@ -11,7 +11,7 @@
 namespace solin {
 // The scene graph owns the receiver once it has touched its graphics device.
 struct FrameNode final : QSGNode {
-    int epoch = 0;
+    unsigned generation = 0;
     std::unique_ptr<Receiver> receiver;
     QSGImageNode *image = nullptr;
     ~FrameNode() override {
@@ -139,14 +139,15 @@ class Surface : public QQuickItem {
         auto node = std::unique_ptr<FrameNode>(static_cast<FrameNode *>(previous));
         if (!active)
             return nullptr;
-        if (node && node->epoch != currentEpoch)
+        // A binding can be replaced between render passes with the same epoch.
+        if (node && node->generation != generation)
             node.reset();
         // A resize can trigger a sync before the queued frame notification.
         // Consume the latest producer event in either path.
         const bool received = framePending->exchange(false);
         if (pending && received) {
             node = std::make_unique<FrameNode>();
-            node->epoch = currentEpoch;
+            node->generation = generation;
             node->receiver = std::move(pending);
         }
         if (!node)

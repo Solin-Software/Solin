@@ -469,8 +469,9 @@ class SceneEditor(QObject):
         *,
         selection: Selection | None = None,
         capture: bool = False,
+        retry_output: bool = False,
     ) -> None:
-        self._owner._submit_edit(self, action, args, selection, capture)
+        self._owner._submit_edit(self, action, args, selection, capture=capture, retry_output=retry_output)
 
     def _select_document(self, action: str, doc: dict, refresh: bool) -> None:
         scenes = doc["scenes"]
@@ -897,7 +898,14 @@ class Scenes(SceneEditor):
         editor._submit("saveCamera", args)
 
     def _submit_edit(
-        self, editor: SceneEditor, action: str, args: dict, selection: Selection | None, capture: bool
+        self,
+        editor: SceneEditor,
+        action: str,
+        args: dict,
+        selection: Selection | None,
+        *,
+        capture: bool,
+        retry_output: bool,
     ) -> None:
         store = self._store
         assert store is not None
@@ -948,7 +956,15 @@ class Scenes(SceneEditor):
                     )
                 if action == "deleteScene":
                     editor._routes.replace(args["id"], args.get("replacementId", ""))
-                self._accept(result, editor, action, refresh=not control_only, operate=operate)
+                refresh = self._accept(result, editor, action, refresh=not control_only)
+                if retry_output:
+                    self._retry_output()
+                elif refresh:
+                    self._sync(
+                        operate=operate,
+                        retry=action == "setRoutes"
+                        or (action == "setProgramEnabled" and bool(self.programEnabled)),
+                    )
                 if action == "deletePreset":
                     self._operator.picture(args["presetId"], None)
                 elif capture:
@@ -971,10 +987,8 @@ class Scenes(SceneEditor):
 
         self.tasks.start(run, done)
 
-    def _accept(
-        self, result: SceneSnapshot, source: SceneEditor, action: str, *, refresh: bool, operate: bool
-    ) -> None:
-        """Publish both snapshots before notifying consumers of either editor."""
+    def _accept(self, result: SceneSnapshot, source: SceneEditor, action: str, *, refresh: bool) -> bool:
+        """Publish both snapshots together and report whether the composition needs a refresh."""
         disabling = self.programEnabled and not result.app["programEnabled"]
         if self._doc.get("collectionId") != result.app["collectionId"]:
             self._preview_token, self._preview_ids = "", ()
@@ -1000,10 +1014,7 @@ class Scenes(SceneEditor):
             view.selectionChanged.emit()
         if refresh:
             self.surfaceChanged.emit()
-            self._sync(
-                operate=operate,
-                retry=action == "setRoutes" or (action == "setProgramEnabled" and bool(self.programEnabled)),
-            )
+        return refresh
 
     def _update_ptz(self) -> bool:
         active = [key for key in (self._live, self._program, *self._outgoing) if key]
@@ -1170,8 +1181,12 @@ class Scenes(SceneEditor):
         self._update_diagnostics(dict(errors={}, projectionCameras=[], programCameras=[]))
         self._live = ""
         self._program = ""
-        if self._program_needed:
+        if self.routesLocked:
             self._gate.reset()
+        elif self._program_needed:
+            # Cancel preparation and motion, but keep the authorized scene on
+            # hold. The persisted route may still require an explicit take.
+            self._gate.cancel()
         if self._room or self._room_output:
             self._release_room()
             self._room_output = False
@@ -1198,8 +1213,12 @@ class Scenes(SceneEditor):
         elif not self._operator.ready:
             self._operator.load()
         elif self._store and (not self._doc or self._error == "conflict"):
-            self._submit("load", {})
-        elif self._player.engine.surfaces.state == "failed" and not self._has_consumers:
+            self._submit("load", {}, retry_output=True)
+        else:
+            self._retry_output()
+
+    def _retry_output(self) -> None:
+        if self._player.engine.surfaces.state == "failed" and not self._has_consumers:
             # The last receiver may have disconnected before the supervisor saw
             # the exit. Only a still-visible surface can recreate that demand.
             self._player.engine.surfaces.retryRequested.emit()

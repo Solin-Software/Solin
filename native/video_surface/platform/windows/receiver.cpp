@@ -64,6 +64,9 @@ public:
             HRESULT hr = slot.mutex->AcquireSync(1, 0);
             if (hr == WAIT_TIMEOUT)
                 continue;
+            // An abandoned keyed mutex invalidates this shared texture pair.
+            if (hr == WAIT_ABANDONED)
+                throw ProducerDisconnected();
             check(hr);
             auto sequence = InterlockedCompareExchange64(&channel.sequence->slot[i], 0, 0);
             if (sequence > displayed) {

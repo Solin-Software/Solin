@@ -129,6 +129,87 @@ def test_removing_last_feed_while_offline_does_not_restart_or_restore_it(operato
     assert release["target"] == target and not release["endpoint"]
 
 
+def test_background_load_does_not_restart_a_failed_renderer(operator):
+    editor, player, _, _ = operator
+    player.projecting = True
+    player.engine.surfaces.set_state("failed")
+    player.engine.sceneEvent.emit(dict(type="scene_offline"))
+    player.engine.commands.clear()
+    editor._submit("load", {})
+    wait_for_signal(editor.saved)
+    assert editor.ready and not player.engine.commands
+
+
+@pytest.mark.parametrize("projecting", [True, False])
+def test_explicit_retry_reloads_conflict_and_restores_current_demand(operator, projecting):
+    editor, player, executor, writer = operator
+    if not editor.operator.ready:
+        wait_for_signal(editor.operator.loaded)
+    player.projecting = True
+    projection = editor.desiredProjection
+    editor._sync()
+    _scene_reply(player)
+    player.engine.surfaces.set_state("failed")
+    player.engine.sceneEvent.emit(dict(type="scene_offline"))
+    player.engine.commands.clear()
+    writer.execute("createScene", dict(name="Other edit"))
+    editor.execute("createScene", dict(name="Conflicting edit"))
+    wait_for_signal(editor.saved)
+    assert editor.error == "conflict" and not player.engine.commands
+    reconnect = Mock()
+    player.engine.surfaces.retryRequested.connect(reconnect)
+    editor.retry()
+    player.projecting = projecting
+    wait_for_signal(editor.saved)
+    assert not editor.error
+    if projecting:
+        (restored,) = player.engine.commands
+        assert restored["liveId"] == projection
+        reconnect.assert_not_called()
+    else:
+        assert not player.engine.commands
+        reconnect.assert_called_once_with()
+    assert any(scene["name"] == "Other edit" for scene in editor.document["scenes"])
+    executor.recall.assert_not_called()
+
+
+@pytest.mark.parametrize("stage", ["preparing", "moving", "rejected"])
+def test_renderer_recovery_keeps_the_authorized_program_until_a_new_take(operator, stage):
+    editor, player, executor, _ = operator
+    current, target = editor.desiredProgram, editor.desiredProjection
+    editor.enableProgram(True)
+    wait_for_signal(editor.saved)
+    _scene_reply(player)
+    assert editor.programId == current
+    executor.recall.side_effect = [first := Future(), retry := Future()]
+    assert editor.take("program", target)
+    wait_for_signal(editor.saved)
+    assert player.engine.commands[-1]["prepareId"] == target
+    if stage != "preparing":
+        _scene_reply(player, preparedId=target)
+    if stage == "rejected":
+        _finish_recall(first, PtzRecallStatus.FAILED)
+    executor.recall.reset_mock()
+    player.engine.surfaces.set_state("failed")
+    player.engine.sceneEvent.emit(dict(type="scene_offline"))
+    player.engine.commands.clear()
+    assert not editor.programId
+    player.engine.surfaces.set_state("starting")
+    player.engine.surfaces.set_state("ready")
+    (restored,) = player.engine.commands
+    assert restored["programId"] == current and not restored["prepareId"]
+    _scene_reply(player)
+    if stage == "moving":
+        _finish_recall(first)
+    assert editor.programId == editor.desiredProgram == current
+    executor.recall.assert_not_called()
+    assert editor.take("program", target)
+    assert player.engine.commands[-1]["prepareId"] == target
+    _scene_reply(player, preparedId=target)
+    _finish_recall(first if stage == "preparing" else retry)
+    assert player.engine.commands[-1]["programId"] == target
+
+
 def test_disabled_routes_persist_and_recall_without_consumers(operator):
     editor, player, executor, store = operator
     screen, other = editor.desiredProjection, editor.desiredProgram

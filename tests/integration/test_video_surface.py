@@ -234,7 +234,7 @@ class OutputTests(unittest.TestCase):
         self.addCleanup(self.player.wait_for_shutdown)
         self.failures = QSignalSpy(self.player.outputFailed)
 
-    def attach(self, target: str, size: QSize, *, editor=None, trim: TrimEditor | None = None) -> QQuickView:
+    def surface_view(self, size: QSize) -> QQuickView:
         view = owned(self, QQuickView())
         self.addCleanup(view.close)
         view.engine().addImportPath(str(runtime_root() / "qml"))
@@ -242,6 +242,10 @@ class OutputTests(unittest.TestCase):
         view.resize(size.scaled(320, 240, Qt.AspectRatioMode.KeepAspectRatio))
         view.setSource(QUrl.fromLocalFile(str(UI / "playback/VideoSurface.qml")))
         self.assertEqual(view.status(), QQuickView.Status.Ready, view.errors())
+        return view
+
+    def attach(self, target: str, size: QSize, *, editor=None, trim: TrimEditor | None = None) -> QQuickView:
+        view = self.surface_view(size)
         surface = qml(view.rootObject())
         if trim is not None:
             surface.targetChanged.connect(trim.preview)
@@ -369,6 +373,33 @@ class OutputTests(unittest.TestCase):
                 lambda: any(offline.at(i)[0]["type"] == "scene_offline" for i in range(offline.count())),
             )
         )
+
+    def test_reused_epoch_cannot_show_a_retired_texture_before_the_new_frame(self):
+        self.green_idle()
+        size = QSize(320, 180)
+        view = self.surface_view(size)
+        view.setColor(QColor("black"))
+        surface = qml(view.rootObject())
+        targets = QSignalSpy(surface.targetChanged)
+        view.show()
+        surface.setProperty("sourceSize", size)
+        surface.setProperty("epoch", 1)
+        self.assertTrue(wait_until(surface.targetChanged, lambda: targets.count() > 0))
+        endpoint, width, height = targets.at(0)
+        self.player.output("windowed", endpoint, width, height)
+        wait_for_signal(surface.frameReady)
+        self.expect_color(view, QColor("lime"))
+        # Reattach synchronously with no intervening render pass, as when unexposed.
+        self.player.detachOutput("windowed")
+        surface.setProperty("epoch", 0)
+        surface.setProperty("epoch", 1)
+        surface.retry()
+        replacement, width, height = targets.at(targets.count() - 1)
+        self.assertTrue(replacement and replacement != endpoint)
+        self.assertEqual(self.pixel(view), QColor("black"))
+        self.player.output("windowed", replacement, width, height)
+        wait_for_signal(surface.frameReady)
+        self.expect_color(view, QColor("lime"))
 
     def test_reopened_feed_clears_rejection_before_the_first_frame(self):
         self.green_idle()
