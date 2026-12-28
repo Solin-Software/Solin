@@ -107,12 +107,17 @@ class CocoaTests(FrameCase):
         stack = self.stack()
         page = self.open_two_levels(stack)
         field = next(i for i in self.visual_items(page) if i.property("placeholderText"))
+        self.activate_window()
         field.forceActiveFocus()
         self.key(Qt.Key.Key_A)
         self.assertTrue(field.property("text"))
         self.key(Qt.Key.Key_Backspace)
         self.assertFalse(field.property("text"))
         self.assertIs(stack.property("currentItem"), page)
+        # QTest processes native events between keys. Cocoa can change the key window.
+        if not self.window.isActive():
+            self.activate_window()
+        self.assertTrue(field.hasActiveFocus())
         self.key(Qt.Key.Key_BracketLeft, Qt.KeyboardModifier.ControlModifier)
         self.wait_for_stack(stack)
         self.assertEqual(stack.property("depth"), 2)
