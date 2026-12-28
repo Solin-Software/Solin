@@ -22,7 +22,7 @@ AppFlyout {
         open()
     }
 
-    width: 208
+    width: 240
     leftPadding: 4
     rightPadding: 4
     topPadding: 4
@@ -69,6 +69,11 @@ AppFlyout {
                 height: 44
                 focusPolicy: Qt.TabFocus
                 text: modelData.title
+                icon.source: Theme.icon(highlighted ? modelData.activeGlyph : modelData.glyph)
+                icon.color: highlighted ? Theme.accent : hovered || visualFocus ? Theme.text : Theme.muted
+                icon.width: 20
+                icon.height: icon.width
+                spacing: 12
                 leftPadding: 16
                 rightPadding: 32
                 highlighted: flyout.sections[flyout.selected] === modelData
