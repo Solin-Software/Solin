@@ -599,12 +599,32 @@
         <translation>Áudio da Bíblia</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Vídeo da Bíblia</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>É preciso ter o texto da Bíblia para criar um vídeo.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Não é possível sincronizar nenhum versículo deste capítulo com o áudio.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Os versículos em cinza não podem ser sincronizados com o áudio.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Não foi possível isolar alguns versículos. O áudio incluirá %1. Após adicionar o áudio, ajuste manualmente o recorte em “Início e fim”.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Só é possível adicionar o capítulo inteiro. Após adicionar o áudio, ajuste manualmente o recorte em “Início e fim”.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>O texto da Bíblia não está disponível.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2939,6 +2959,10 @@
         <translation>Verifique a conexão e tente novamente.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Não foi possível criar o vídeo da Bíblia. Tente novamente.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Verifique os arquivos e tente novamente.</translation>
     </message>
@@ -3124,6 +3148,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Áudio da Bíblia…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Vídeo da Bíblia…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

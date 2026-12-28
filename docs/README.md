@@ -7,7 +7,7 @@ See [Contributing](../CONTRIBUTING.md) for setup and verification or
 | Area | Topics |
 | --- | --- |
 | Desktop | [Architecture](#architecture), [profiles](#profiles), [migration](#profile-migration), [navigation](#window-and-navigation), [design system](#design-system) |
-| Preparation | [Meetings](#meetings), [JW music](#jw-music), [Bible projection](#bible-projection), [Bible audio](#bible-audio), [JW videos](#jw-videos), [Library](#library), [receiving files](#receiving-files), [playlists and media tree](#media-tree), [linked folders](#linked-folders), [browser](#browser) |
+| Preparation | [Meetings](#meetings), [JW music](#jw-music), [Bible projection](#bible-projection), [Bible audio](#bible-audio), [Bible video](#bible-video), [JW videos](#jw-videos), [Library](#library), [receiving files](#receiving-files), [playlists and media tree](#media-tree), [linked folders](#linked-folders), [browser](#browser) |
 | Presentation | [Projection](#quick-access-and-projection), [playback and import](#playback-and-import), [scenes](#scenes), [compositions](#compositions), [timers](#timers) |
 | Integrations | [Settings and automation](#settings-and-automation), [Hub transport](#hub-transport), [online room](#online-room), [remote access](#remote-access) |
 | Maintenance | [Performance](#responsiveness), [translation](#translation), [distribution and updates](#distribution-and-updates), [licensing](licensing.md), [release notes](release-notes/README.md), [architecture decisions](adr/README.md) |
@@ -343,6 +343,26 @@ flowchart LR
 - **Downloads.** Items share a full chapter recording. When an item specifies a checksum, [offline availability](../src/solin/features/media_tree/transfers.py) requires a verified match even if another recording used the same URL.
 - **Storage.** The native playlist preserves the original request, recording identity and offsets. JWL exchange carries the book, chapter, language and cuts but can lose requested verse ranges and the file checksum.
 - **Pending cuts.** When resolving a pending chapter cut without a saved checksum, including a JWL import, Solin requires the saved and published durations to be known and differ by less than one millisecond. Otherwise the cut stays pending. Picker cuts already have a recording URL. If the catalog omits its checksum, playback does not compare the decoded duration with the catalog duration.
+
+## Bible video
+
+In Meetings or Playlists, choose **Add media → Bible video…**. Download the Bible text if prompted. The picker starts with the active **Bible → Appearance** theme. Changing the theme here applies its saved font to this export only. **One verse per page** follows the profile setting.
+
+- **Selection.** Each selectable verse needs text and an individual recording marker. Grayed-out verses are skipped even when selecting a range or using **Select all**. Each confirmation produces one MP4. Disjoint ranges play back to back in chapter order. The introduction and skipped verses are excluded.
+- **Pages.** The [video layout](../src/solin/features/bible/projection/layout.py) balances whole verses across pages. It reduces the font uniformly by up to 5% only when that saves pages. A verse too large for a page gets its own page and shrinks further as needed. A new range always starts a fresh page. Within each range, cuts follow the first marker of the next page.
+- **Delivery.** After placement, the [import service](../src/solin/features/ingest/controller.py) requests the shared recording, reusing a matching download. The [worker](../src/solin/features/bible/video.py) stages the pages and invokes the [offline encoder](../native/media_extract/README.md#offline-video). The completed H.264/AAC video plays independently of the text, theme and recording cache. The worker’s `VIDEO_PROFILE` sets the export resolution (720p by default), frame rate, quality, encoder preset and per-channel audio bitrate.
+
+```mermaid
+flowchart LR
+    Markers --> Selection
+    EPUB --> Selection
+    Selection -->|timed verses| Layout
+    Appearance --> Layout
+    Layout -->|pages and source intervals| Encoder
+    Downloads -->|chapter MP3| Encoder
+    Encoder -->|one MP4| Ingest
+    Ingest --> Tree[Meeting or playlist]
+```
 
 ## JW videos
 

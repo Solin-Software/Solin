@@ -1,9 +1,9 @@
-"""Shared verse range gestures and audio-specific recording coverage."""
+"""Shared verse gestures with separate recording policies for audio and timed pages."""
 
 from dataclasses import dataclass, field
 
 from . import domain
-from .domain import Chapter, Clip, Intervals
+from .domain import Chapter, Clip, Intervals, Marker
 
 
 def range_label(first: int, last: int) -> str:
@@ -26,6 +26,10 @@ class VerseSelection:
     whole: bool = False
     intervals: Intervals = ()
     anchor: int = 0
+
+    @property
+    def grid_verses(self) -> tuple[int, ...]:
+        return self.verses
 
     @property
     def selected(self) -> list[int]:
@@ -77,9 +81,17 @@ class VerseSelection:
 
 
 @dataclass(slots=True)
-class Selection(VerseSelection):
+class ChapterSelection(VerseSelection):
     chapter: Chapter
     text: dict[int, str] | None = None
+
+    def _preview(self, requested: list[int]) -> str:
+        text = self.text or {}
+        return "\n\n".join(f"{v}\u2002{value}" for v in requested if (value := text.get(v)))
+
+
+@dataclass(slots=True)
+class AudioSelection(ChapterSelection):
     timeline: domain.Timeline = field(init=False)
     _planned: tuple[domain.Timeline, Intervals] | None = field(
         default=None, init=False, repr=False, compare=False
@@ -125,8 +137,58 @@ class Selection(VerseSelection):
 
     @property
     def preview(self) -> str:
-        text = self.text
-        if not text:
-            return ""
-        requested = numbers(self.intervals) if self.intervals else text
-        return "\n\n".join(f"{v}\u2002{value}" for v in requested if (value := text.get(v)))
+        return self._preview(numbers(self.intervals) if self.intervals else list(self.text or {}))
+
+
+@dataclass(slots=True)
+class VideoSelection(ChapterSelection):
+    """Only exact markers participate in gestures, even for Select All."""
+
+    _grid: tuple[int, ...] = field(init=False)
+    _runs: tuple[tuple[Marker, ...], ...] = field(default=(), init=False)
+
+    def __post_init__(self) -> None:
+        self._grid = domain.Timeline(self.chapter).verses
+
+    def supply_text(self, text: dict[int, str]) -> None:
+        self.reset(False)
+        self.text = text
+        spoken = frozenset(v for v, value in text.items() if value.strip())
+        timeline = domain.Timeline(self.chapter, spoken)
+        self._grid = tuple(sorted(spoken)) if text else self._grid
+        self._runs = timeline.exact_runs()
+        self.verses = tuple(marker.verse for run in self._runs for marker in run)
+
+    @property
+    def grid_verses(self) -> tuple[int, ...]:
+        return self._grid
+
+    def reset(self, whole: bool) -> None:
+        VerseSelection.reset(self, whole and bool(self.verses))
+
+    def choose(self, verse: int) -> None:
+        VerseSelection.choose(self, verse)
+        if self.intervals:
+            # A range may cross disabled tiles. Show only the runs that will be exported.
+            self.intervals = tuple((run[0].verse, run[-1].verse) for run in self.runs)
+
+    @property
+    def runs(self) -> tuple[tuple[Marker, ...], ...]:
+        if self.whole:
+            return self._runs
+        return tuple(
+            run[max(0, first - start) : last - start + 1]
+            for run in self._runs
+            for start in (run[0].verse,)
+            for first, last in self.intervals
+            if first <= run[-1].verse and last >= start
+        )
+
+    @property
+    def coverage(self) -> str:
+        ranges = ", ".join(range_label(run[0].verse, run[-1].verse) for run in self.runs)
+        return f"{self.chapter.title} {self.chapter.number}:{ranges}" if ranges else ""
+
+    @property
+    def preview(self) -> str:
+        return self._preview(self.selected or list(self.grid_verses))

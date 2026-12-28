@@ -3,7 +3,7 @@ project(solin_media_extract VERSION 1.0.0 LANGUAGES CXX)
 
 set(SOLIN_FFMPEG_ROOT "" CACHE PATH "Packaged FFmpeg SDK root (include/libavformat/avformat.h)")
 set(SOLIN_FFMPEG_RUNTIME_SUBDIR "." CACHE STRING "FFmpeg runtime directory relative to the executable")
-option(SOLIN_MEDIA_EXTRACT_BUILD_TESTS "Build native protocol and geometry tests" ON)
+option(SOLIN_MEDIA_EXTRACT_BUILD_TESTS "Build native media helper tests" ON)
 if(SOLIN_FFMPEG_ROOT)
     set(SOLIN_FFMPEG_INCLUDE_DIR "${SOLIN_FFMPEG_ROOT}/include")
     if(CMAKE_LIBRARY_ARCHITECTURE AND EXISTS
@@ -37,11 +37,12 @@ function(solin_media_target target)
     endif()
 endfunction()
 
-add_library(solin_media_contract STATIC src/protocol.cpp src/geometry.cpp)
+add_library(solin_media_contract STATIC src/protocol.cpp src/geometry.cpp src/video_timeline.cpp)
 target_include_directories(solin_media_contract PUBLIC src)
 solin_media_target(solin_media_contract)
 add_executable(solin-media-extract
-    src/main.cpp src/ffmpeg_api.cpp src/extractor.cpp src/trailing_silence.cpp)
+    src/main.cpp src/ffmpeg_api.cpp src/extractor.cpp src/trailing_silence.cpp
+    src/local_io.cpp src/chapter_audio.cpp src/video_encoder.cpp)
 target_include_directories(solin-media-extract SYSTEM PRIVATE "${SOLIN_FFMPEG_INCLUDE_DIR}")
 target_compile_definitions(solin-media-extract PRIVATE
     SOLIN_FFMPEG_RUNTIME_SUBDIR="${SOLIN_FFMPEG_RUNTIME_SUBDIR}")
@@ -58,7 +59,7 @@ install(TARGETS solin-media-extract RUNTIME DESTINATION .)
 
 if(SOLIN_MEDIA_EXTRACT_BUILD_TESTS)
     enable_testing()
-    foreach(component protocol geometry deadline)
+    foreach(component protocol geometry deadline video)
         add_executable(solin-media-${component}-tests tests/${component}_tests.cpp)
         target_link_libraries(solin-media-${component}-tests PRIVATE solin_media_contract)
         solin_media_target(solin-media-${component}-tests)

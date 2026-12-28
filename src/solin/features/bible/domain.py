@@ -191,6 +191,26 @@ class Timeline:
             for verse in between:
                 self._coverage.setdefault(verse, proposal)
 
+    def exact_runs(self) -> tuple[tuple[Marker, ...], ...]:
+        """Consecutive, individually timed verses. Never bridge a disputed marker."""
+        runs: list[list[Marker]] = []
+        previous: Marker | None = None
+        for marker in self._markers:
+            clip = self._coverage.get(marker.verse)
+            if (
+                not clip
+                or clip.warning
+                or marker.end_ms > self._duration
+                or marker.end_ms - marker.start_ms < _MIN_CUT_MS
+            ):
+                previous = None
+                continue
+            if previous is None or marker.verse != previous.verse + 1:
+                runs.append([])
+            runs[-1].append(marker)
+            previous = marker
+        return tuple(tuple(run) for run in runs)
+
     def at(self, position_ms: int) -> Position:
         """Resolve a chapter-absolute time. Endpoints are exclusive, including at EOF."""
         if type(position_ms) is not int:

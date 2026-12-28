@@ -10,6 +10,7 @@ extern "C" {
 #include <libavutil/dict.h>
 #include <libavutil/frame.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libswscale/swscale.h>
 }
@@ -41,14 +42,19 @@ static_assert(
     X(avformat_find_stream_info)                                                                   \
     X(avformat_close_input) X(av_read_frame) X(avformat_seek_file) X(avformat_network_init)        \
         X(avformat_network_deinit) X(av_guess_sample_aspect_ratio) X(av_find_best_stream)          \
-        X(avio_alloc_context) X(avio_context_free)
+        X(avio_alloc_context) X(avio_context_free) X(avio_flush) X(av_find_input_format)            \
+        X(avformat_alloc_output_context2) X(avformat_free_context) X(avformat_new_stream)           \
+        X(avformat_write_header) X(av_interleaved_write_frame) X(av_write_trailer)
 #define SOLIN_CODEC_FUNCTIONS(X)                                                                   \
     X(avcodec_version)                                                                             \
     X(avcodec_find_decoder)                                                                        \
     X(avcodec_alloc_context3)                                                                      \
     X(avcodec_parameters_to_context)                                                               \
     X(avcodec_open2) X(avcodec_free_context) X(avcodec_send_packet) X(avcodec_receive_frame)       \
-        X(avcodec_flush_buffers) X(av_packet_alloc) X(av_packet_free) X(av_packet_unref)
+        X(avcodec_flush_buffers) X(av_packet_alloc) X(av_packet_free) X(av_packet_unref)           \
+        X(avcodec_find_encoder_by_name) X(avcodec_find_decoder_by_name) X(av_new_packet)            \
+        X(avcodec_parameters_from_context) X(avcodec_send_frame) X(avcodec_receive_packet)          \
+        X(av_packet_rescale_ts)
 #define SOLIN_UTIL_FUNCTIONS(X)                                                                    \
     X(avutil_version)                                                                              \
     X(av_dict_set)                                                                                 \
@@ -57,7 +63,8 @@ static_assert(
     X(av_frame_alloc) X(av_frame_free) X(av_frame_unref) X(av_frame_get_side_data) X(av_rescale_q) \
         X(av_log_set_callback) X(av_strerror) X(av_image_check_size2) X(av_pix_fmt_desc_get)         \
         X(av_malloc) X(av_free) X(av_get_packed_sample_fmt) X(av_get_bytes_per_sample)               \
-        X(av_sample_fmt_is_planar)
+        X(av_sample_fmt_is_planar) X(av_frame_get_buffer) X(av_frame_make_writable)                 \
+        X(av_channel_layout_default) X(av_opt_set)
 #define SOLIN_SCALE_FUNCTIONS(X)                                                                   \
     X(swscale_version)                                                                             \
     X(sws_getContext)                                                                              \
@@ -83,6 +90,22 @@ class FFmpeg final {
     std::array<std::string, 4> library_paths_{};
     bool network_initialized_ = false;
     void close() noexcept;
+};
+
+class Dictionary final {
+  public:
+    explicit Dictionary(FFmpeg& api) : api_(api) {}
+    Dictionary(const Dictionary&) = delete;
+    Dictionary& operator=(const Dictionary&) = delete;
+    ~Dictionary() { api_.av_dict_free(&value); }
+    void set(const char* key, const char* text) {
+        if (api_.av_dict_set(&value, key, text, 0) < 0)
+            throw Failure("transient", "resource_exhausted", "Cannot allocate media options");
+    }
+    AVDictionary* value = nullptr;
+
+  private:
+    FFmpeg& api_;
 };
 
 std::filesystem::path executable_directory();

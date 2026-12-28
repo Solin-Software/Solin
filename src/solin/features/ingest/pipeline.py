@@ -11,6 +11,7 @@ from solin.core.documents.office import EXTENSIONS
 from solin.core.media.catalog import MediaCatalog
 from solin.core.media.pages import ImagePages
 
+from ..bible import video
 from ..media_tree.domain import Node, Slot, Tree, named
 from ..media_tree.repository import TreeCommand, execute
 from ..media_tree.scanner import read_file
@@ -67,6 +68,20 @@ def prepare_images(pages: ImagePages, directory: Path, stop: Event, *, new_playl
     return Batch(items[0].title, items, False)
 
 
+def prepare_video(request: video.VideoRequest, audio: Path, directory: Path, stop: Event) -> Batch:
+    """Publish a single managed video after every selected interval has been encoded."""
+    directory.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=directory.resolve()) as temporary:
+        stage = Path(temporary)
+        path, duration = video.render(request, audio, stage, stop)
+        if stop.is_set():
+            raise InterruptedError
+        managed = promote_asset(str(path), stage, stop)
+    title = named(request.reference[:255])
+    node = Node(uuid4().hex, "media", title, path=managed, media_type="video", duration=duration)
+    return Batch(title, (node,), False)
+
+
 def prepare(
     paths: tuple[str, ...],
     publications: dict[int, tuple[dict, ...]],
@@ -93,7 +108,7 @@ def prepare(
         elif ext in EXTENSIONS or ext == ".pdf":
             pages = convert(path, stage / str(index), stop.is_set)
             nodes.extend(
-                Node(uuid4().hex, "media", f"{path.stem} · {number}", path=str(page), media_type="image")
+                Node(uuid4().hex, "media", f"{path.stem} Â· {number}", path=str(page), media_type="image")
                 for number, page in enumerate(pages, 1)
             )
         elif item := read_file(source):

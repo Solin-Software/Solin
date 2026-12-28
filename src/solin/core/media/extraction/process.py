@@ -1,10 +1,11 @@
-"""Run short-lived, cancellable local probes independently of playback."""
+"""Supervise isolated FFmpeg probes and offline video exports independently of playback."""
 
 import os
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from subprocess import Popen
 from tempfile import TemporaryFile
@@ -34,28 +35,19 @@ def _environment() -> dict[str, str]:
 
 
 def _run(
-    path: Path,
-    policy: ImagePolicy,
+    command: list[str],
     cancelled: Callable[[], bool],
     deadline: float,
-    window: SilenceWindow | None,
+    policy: ImagePolicy = ImagePolicy.NONE,
+    window: SilenceWindow | None = None,
 ) -> Metadata | None:
-    command = [
-        str(executable()),
-        "--source",
-        str(path),
-        "--image-policy",
-        policy.value,
-        "--parent-pipe",
-        "1",
-    ]
-    if window:
-        command.extend(("--title", "0", "--duration", "0", "--terminal-silence", window.argument()))
+    if cancelled():
+        return None
     # The helper watches stdin for parent death. Keep it open until exit and
     # spool stdout separately so even a full-sized image cannot block the child.
     with TemporaryFile() as output:
         process = Popen(
-            command,
+            [str(executable()), *command, "--parent-pipe", "1"],
             stdin=subprocess.PIPE,
             stdout=output,
             stderr=subprocess.DEVNULL,
@@ -116,7 +108,77 @@ def extract(
         with extraction_slot(path, cancelled, deadline=deadline) as deadline:
             if deadline is None:
                 return None
-            return _run(path.absolute(), policy, cancelled, deadline, window)
+            command = ["--source", str(path.absolute()), "--image-policy", policy.value]
+            if window:
+                command.extend(("--title", "0", "--duration", "0", "--terminal-silence", window.argument()))
+            return _run(command, cancelled, deadline, policy, window)
     except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
         # Invalid media, missing runtimes and failed helpers reject only this file.
         return None
+
+
+@dataclass(frozen=True, slots=True)
+class VideoProfile:
+    """16:9 output and codec settings for a sequence of stills."""
+
+    height: int
+    fps: int
+    crf: int
+    preset: str
+    audio_kbps_per_channel: int
+
+    @property
+    def width(self) -> int:
+        return self.height * 16 // 9
+
+
+@dataclass(frozen=True, slots=True)
+class VideoPage:
+    """Half-open interval on the original audio clock."""
+
+    start_ms: int
+    end_ms: int
+    path: Path
+
+
+def encode_video(
+    source: Path,
+    output: Path,
+    pages: tuple[VideoPage, ...],
+    profile: VideoProfile,
+    cancelled: Callable[[], bool],
+) -> int:
+    """Join source intervals on a continuous output clock. Return the duration in ms."""
+    if not pages or not source.is_file():
+        raise ValueError("Missing audio or pages")
+    manifest = output.with_suffix(".tsv")
+    with manifest.open("x", encoding="utf-8", newline="\n") as stream:
+        for page in pages:
+            path = page.path.absolute()
+            if any(c in str(path) for c in "\t\r\n"):
+                raise ValueError("Invalid page path")
+            stream.write(f"{page.start_ms}\t{page.end_ms}\t{path}\n")
+    duration = sum(page.end_ms - page.start_ms for page in pages)
+    command = [
+        "--source",
+        str(source.absolute()),
+        "--encode-video",
+        str(manifest.absolute()),
+        "--output",
+        str(output.absolute()),
+        "--video-height",
+        str(profile.height),
+        "--fps",
+        str(profile.fps),
+        "--crf",
+        str(profile.crf),
+        "--preset",
+        profile.preset,
+        "--audio-kbps",
+        str(profile.audio_kbps_per_channel),
+    ]
+    # Exports use the ingest queue, never the slots reserved for interactive probes.
+    result = _run(command, cancelled, monotonic() + 30 * 60)
+    if not result or not result.has_video or result.duration != duration or not output.is_file():
+        raise OSError("Video encoding failed")
+    return duration

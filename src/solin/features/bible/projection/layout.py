@@ -1,7 +1,9 @@
-"""Measure a passage once on a worker. No font engines or painters cross threads."""
+"""Measure passages on a worker. No font engines or painters cross threads."""
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import cache
+from itertools import islice, pairwise
 from unicodedata import bidirectional
 
 from PySide6.QtCore import QRectF, QSize, Qt
@@ -103,9 +105,14 @@ def _wrap(
         layout.endLayout()
 
 
-def _paragraph(text: str, font: QFont, width: float, rtl: bool, cancelled: Callable[[], bool]) -> list[_Line]:
+def _paragraph(
+    text: str, font: QFont, width: float, rtl: bool, cancelled: Callable[[], bool]
+) -> Iterator[_Line]:
     rtl = _rtl(text, rtl)
-    lines = list(_wrap(text, font, width, rtl, cancelled))
+    wrapped = _wrap(text, font, width, rtl, cancelled)
+    # Only short paragraphs can be rebalanced. Stream the rest so a failed
+    # video fit can stop without shaping every remaining line.
+    lines = list(islice(wrapped, 6))
     # A short final line draws attention away from the passage. Try a narrower measure
     # only for short paragraphs, without adding lines or splitting any more words.
     if 2 <= len(lines) <= 5 and lines[-1].width < width * 0.55:
@@ -113,8 +120,9 @@ def _paragraph(text: str, font: QFont, width: float, rtl: bool, cancelled: Calla
         if target < width:
             balanced = list(_wrap(text, font, target, rtl, cancelled, QTextOption.WrapMode.WordWrap))
             if len(balanced) == len(lines) and all(line.width <= width for line in balanced):
-                return balanced
-    return lines
+                lines = balanced
+    yield from lines
+    yield from wrapped
 
 
 def _heading(
@@ -151,6 +159,19 @@ class _Row:
     gap: float
 
 
+def _verse_rows(
+    verse: Verse, label: str, font: QFont, width: float, rtl: bool, cancelled: Callable[[], bool]
+) -> Iterator[_Row]:
+    check(cancelled)
+    paragraphs = [p for p in verse.paragraphs if p.strip()] or [verse.editorial or "…"]
+    for paragraph in paragraphs:
+        gap = font.pixelSize() * (0.34 if label else 0.20)
+        for line in _paragraph(paragraph, font, width, rtl, cancelled):
+            yield _Row(verse.number, label, line, gap)
+            label = ""
+            gap = font.pixelSize() * 0.06
+
+
 def _sheets(
     verses: tuple[Verse, ...],
     labels: list[str],
@@ -163,14 +184,7 @@ def _sheets(
     rows: list[_Row] = []
     used = 0.0
     for verse, label in zip(verses, labels, strict=True):
-        check(cancelled)
-        paragraphs = [p for p in verse.paragraphs if p.strip()] or [verse.editorial or "…"]
-        block: list[_Row] = []
-        for paragraph in paragraphs:
-            gap = font.pixelSize() * (0.20 if block else 0.34)
-            for line in _paragraph(paragraph, font, box.width(), rtl, cancelled):
-                block.append(_Row(verse.number, "" if block else label, line, gap))
-                gap = font.pixelSize() * 0.06
+        block = list(_verse_rows(verse, label, font, box.width(), rtl, cancelled))
         # Move the whole verse first. Only an oversized verse needs line-level breaks.
         if rows and (separate or used + sum(r.gap + r.line.height for r in block) > box.height()):
             yield rows, used
@@ -227,7 +241,7 @@ class _Layout:
         self.title_height = sum(line.height for line in self.lines)
         self.reserve = 0 if self.placement == "side" else self.title_height + 48
         self.marker = Face(
-            system, round(style.scale * 0.56), theme.number or theme.title, QFont.Weight.DemiBold
+            system, max(1, round(style.scale * 0.56)), theme.number or theme.title, QFont.Weight.DemiBold
         )
         self.metrics = QFontMetricsF(self.marker.font())
         self.spacing = style.scale * 0.25
@@ -279,10 +293,9 @@ class _Layout:
         return _Page(rows[0].number, (*self._body_runs(rows, body_y), *self._title_runs(title_y)))
 
 
-def paginate(
+def _prepare(
     verses: tuple[Verse, ...], reference: str, style: Style, size: QSize, cancelled: Callable[[], bool]
-) -> Document:
-    """Compose the selected verses in source order, preserving their original numbers."""
+) -> tuple[Canvas, list[str]]:
     check(cancelled)
     width, height = size.width(), size.height()
     frame_size(width, height)
@@ -297,8 +310,162 @@ def paginate(
         ("…\u2009" if i and v.number != verses[i - 1].number + 1 else "") + str(v.number)
         for i, v in enumerate(verses)
     ]
+    return canvas, labels
+
+
+def paginate(
+    verses: tuple[Verse, ...], reference: str, style: Style, size: QSize, cancelled: Callable[[], bool]
+) -> Document:
+    """Compose the selected verses in source order, preserving their original numbers."""
+    canvas, labels = _prepare(verses, reference, style, size, cancelled)
     layout = _Layout(canvas, style, reference, labels, cancelled)
     sheets = _sheets(verses, labels, layout.body.font(), layout.box, style.separate, canvas.rtl, cancelled)
     pages = tuple(layout.page(rows, used) for rows, used in sheets)
     check(cancelled)
     return Document(reference, canvas, pages)
+
+
+@dataclass(slots=True)
+class _Block:
+    rows: list[_Row]
+    height: float  # Excludes the gap before the first line.
+
+
+def _video_block(
+    verse: Verse, label: str, layout: _Layout, font: QFont, rtl: bool, cancelled: Callable[[], bool]
+) -> _Block | None:
+    width, height = layout.box.width(), layout.box.height()
+    rows: list[_Row] = []
+    used = 0.0
+    for row in _verse_rows(verse, label, font, width, rtl, cancelled):
+        used += row.line.height + (row.gap if rows else 0)
+        if used > height or row.line.width > width + 1:
+            return None
+        rows.append(row)
+    return _Block(rows, used)
+
+
+def _video_breaks(blocks: list[_Block | None], height: float, cancelled: Callable[[], bool]) -> list[int]:
+    """For each suffix, minimize page count first and squared unused space second."""
+    n = len(blocks)
+    costs = [(0, 0.0)] * (n + 1)
+    ends = list(range(1, n + 1))
+    for start in reversed(range(n)):
+        check(cancelled)
+        if blocks[start] is None:
+            # An oversized verse always occupies one isolated page at a local size.
+            count, waste = costs[start + 1]
+            costs[start] = (count + 1, waste)
+            continue
+        used = 0.0
+        for i in range(start, n):
+            block = blocks[i]
+            if block is None:
+                break
+            used += block.height + (block.rows[0].gap if i > start else 0)
+            if used > height:
+                break
+            count, waste = costs[i + 1]
+            cost = (count + 1, waste + (height - used) ** 2)
+            if i == start or cost < costs[start]:
+                costs[start], ends[start] = cost, i + 1
+    breaks = [0]
+    while breaks[-1] < n:
+        breaks.append(ends[breaks[-1]])
+    return breaks
+
+
+def _largest_fit[T](low: int, high: int, probe: Callable[[int], T | None]) -> T | None:
+    """Search integral font sizes, retaining only an actually measured fit."""
+    best = None
+    while low <= high:
+        mid = (low + high) // 2
+        candidate = probe(mid)
+        if candidate is None:
+            high = mid - 1
+        else:
+            best = candidate
+            low = mid + 1
+    return best
+
+
+@dataclass(slots=True)
+class _VideoPlan:
+    layout: _Layout
+    blocks: list[_Block | None]
+    breaks: list[int]
+
+
+def _video_plan(style: Style, measure: Callable[[int], _VideoPlan]) -> _VideoPlan:
+    requested = measure(style.scale)
+    # Limit uniform reduction to 5%. Only isolated verses may shrink further.
+    floor = style.scale - style.scale // 20
+    if style.separate or len(requested.breaks) == 2 or floor >= style.scale:
+        return requested
+
+    compact = measure(floor)
+    if len(compact.breaks) >= len(requested.breaks):
+        return requested
+
+    def same_count(scale: int) -> _VideoPlan | None:
+        candidate = measure(scale)
+        return candidate if len(candidate.breaks) <= len(compact.breaks) else None
+
+    return _largest_fit(floor + 1, style.scale - 1, same_count) or compact
+
+
+def paginate_video(
+    verses: tuple[Verse, ...], reference: str, style: Style, size: QSize, cancelled: Callable[[], bool]
+) -> Document:
+    """Compose whole verses only. Every page starts at an audio marker."""
+    canvas, labels = _prepare(verses, reference, style, size, cancelled)
+
+    @cache
+    def layout_at(scale: int) -> _Layout:
+        return _Layout(canvas, replace(style, scale=scale), reference, labels, cancelled)
+
+    def measure(scale: int) -> _VideoPlan:
+        layout = layout_at(scale)
+        font = layout.body.font()
+        blocks = [
+            _video_block(verse, label, layout, font, canvas.rtl, cancelled)
+            for verse, label in zip(verses, labels, strict=True)
+        ]
+        breaks = (
+            list(range(len(blocks) + 1))
+            if style.separate
+            else _video_breaks(blocks, layout.box.height(), cancelled)
+        )
+        return _VideoPlan(layout, blocks, breaks)
+
+    plan = _video_plan(style, measure)
+
+    def fit_verse(index: int) -> _Page:
+        def probe(scale: int) -> tuple[_Layout, _Block] | None:
+            layout = layout_at(scale)
+            block = _video_block(
+                verses[index], labels[index], layout, layout.body.font(), canvas.rtl, cancelled
+            )
+            return (layout, block) if block else None
+
+        fit = _largest_fit(1, plan.layout.body.pixels - 1, probe)
+        if fit is None:
+            raise ValueError(f"Verse {verses[index].number} exceeds the video area even at one pixel")
+        layout, block = fit
+        return layout.page(block.rows, block.height)
+
+    pages: list[_Page] = []
+    for start, end in pairwise(plan.breaks):
+        check(cancelled)
+        if plan.blocks[start] is None:
+            pages.append(fit_verse(start))
+            continue
+        rows: list[_Row] = []
+        used = 0.0
+        for block in plan.blocks[start:end]:
+            assert block is not None  # Breaks isolate every oversized verse.
+            used += block.height + (block.rows[0].gap if rows else 0)
+            rows.extend(block.rows)
+        pages.append(plan.layout.page(rows, used))
+    check(cancelled)
+    return Document(reference, canvas, tuple(pages))

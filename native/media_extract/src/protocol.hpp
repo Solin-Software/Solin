@@ -18,6 +18,18 @@ struct SilenceWindow {
     int peak_dbfs;
 };
 
+struct VideoRequest {
+    std::string manifest;
+    std::string output;
+    int height = 0;
+    int fps = 0;
+    int crf = 0;
+    std::string preset;
+    int audio_kbps = 0; // Per channel
+
+    int width() const { return height * 16 / 9; }
+};
+
 struct Options {
     std::string source;
     ImagePolicy image_policy = ImagePolicy::none;
@@ -28,6 +40,7 @@ struct Options {
     bool version = false;
     bool parent_pipe = false;
     std::optional<SilenceWindow> terminal_silence;
+    std::optional<VideoRequest> video;
 };
 
 class Failure : public std::runtime_error {
@@ -45,6 +58,8 @@ class Failure : public std::runtime_error {
 
 // Arguments exclude argv[0]. --version is accepted only on its own.
 Options parse_options(const std::vector<std::string>& arguments);
+
+bool local_path(std::string_view value);
 
 struct Image {
     int width = 0;

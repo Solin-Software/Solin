@@ -51,6 +51,10 @@ AppPage {
             onTriggered: page.session.ingest.bible(page.store)
         }
         MenuItem {
+            text: qsTr("Bible video…")
+            onTriggered: page.session.ingest.bibleVideo(page.store)
+        }
+        MenuItem {
             text: qsTr("Public talk media…")
             onTriggered: page.session.ingest.talk(page.store)
         }

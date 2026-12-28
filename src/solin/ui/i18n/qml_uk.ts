@@ -599,12 +599,32 @@
         <translation>Аудіозаписи Біблії</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Біблія у відеоформаті</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>Щоб створити відео, потрібен текст Біблії.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Жоден вірш цього розділу не можна синхронізувати з аудіозаписом.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Вірші, виділені сірим, не можна синхронізувати з аудіозаписом.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Деякі вірші неможливо виділити окремо. Запис міститиме %1. Після додавання вручну налаштуйте початок і кінець уривка.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Доступний лише весь розділ. Після додавання вручну налаштуйте початок і кінець уривка.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>Текст Біблії недоступний.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2947,6 +2967,10 @@
         <translation>Перевірте з’єднання та спробуйте ще раз.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Не вдалося створити відео з текстом Біблії. Спробуйте ще раз.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Перевірте файли та спробуйте ще раз.</translation>
     </message>
@@ -3132,6 +3156,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Аудіозаписи Біблії…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Біблія у відеоформаті…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

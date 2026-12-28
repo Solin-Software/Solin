@@ -29,9 +29,10 @@ Item {
             const picker = videos.item as VideoPicker
             picker.open()
         }
-        function onBibleRequested() {
+        function onBibleRequested(video: bool) {
             bible.active = true
             const picker = bible.item as BiblePicker
+            picker.video = video
             picker.open()
         }
         function onFailed(reason: string) {
@@ -50,6 +51,7 @@ Item {
     }
     AppDialog {
         id: progress
+        objectName: "ingestProgress"
         // Completion can navigate immediately. Release this modal guard in the same event.
         exit: null
         title: qsTr("Preparing media…")
@@ -65,6 +67,7 @@ Item {
         contentItem: DialogMessage {
             text: error.reason === "busy" ? qsTr("Wait for the current operation to finish.")
                 : error.reason === "unavailable" ? qsTr("Check your connection and try again.")
+                : error.reason === "video" ? qsTr("Could not create the Bible video. Try again.")
                 : qsTr("Check the files and try again.")
         }
     }

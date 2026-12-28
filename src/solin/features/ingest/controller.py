@@ -12,9 +12,11 @@ from uuid import uuid4
 from PySide6.QtCore import Property, QObject, Qt, QUrl, Signal, SignalInstance, Slot
 
 from solin.core.documents import office_available
+from solin.core.media.downloads import DownloadService
 from solin.core.media.pages import ImagePages
 from solin.core.tasks import Tasks
 
+from ..bible.video import VideoRequest
 from ..library.matching import search_key
 from ..media_tree.controller import MediaTree
 from ..media_tree.domain import Node
@@ -28,6 +30,7 @@ from .publication import PublicationController
 from .resolve import resolve
 
 type Lookup = Callable[[str], tuple[Node, ...]]
+type VideoLookup = Callable[[str], VideoRequest | None]
 type Recipient = Callable[[tuple[Node, ...]], None]
 
 
@@ -50,7 +53,9 @@ class Import:
     nodes: tuple[Node, ...] = ()
     external: bool = False
     talk: bool = False
-    lookup: Lookup | None = None  # The catalog that owns the requested selection
+    lookup: Lookup | VideoLookup | None = None  # The catalog that owns the requested selection
+    video: VideoRequest | None = None
+    download_owner: str = ""
     recipient: Recipient | None = None  # Takes the prepared media instead of a destination
     delivered: Callable[[], None] | None = None  # Runs after the destination saves the media
     destination: str = ""
@@ -69,18 +74,26 @@ class Ingest(QObject):
     browse = Signal()
     musicRequested = Signal()
     videosRequested = Signal()
-    bibleRequested = Signal()
+    bibleRequested = Signal(bool)
     present = Signal(object)
     officeChanged = Signal()
 
     def __init__(
-        self, database: Path, settings: Preferences, playlists: Playlists, meetings: Meetings, parent: QObject
+        self,
+        database: Path,
+        settings: Preferences,
+        playlists: Playlists,
+        meetings: Meetings,
+        downloads: DownloadService,
+        parent: QObject,
     ):
         super().__init__(parent)
         self.database = database
         self.settings = settings
         self.playlists = playlists
         self.meetings = meetings
+        self.downloads = downloads
+        downloads.itemChanged.connect(self._download_changed)
         self.tasks = Tasks(self, concurrency=1)
         self._publication = PublicationController(self)
         self._publication.idle.connect(self.idle)
@@ -95,6 +108,7 @@ class Ingest(QObject):
         self._music: Lookup | None = None
         self._videos: Lookup | None = None
         self._bible: Lookup | None = None
+        self._bible_video: VideoLookup | None = None
         playlists.importing.connect(self._catalog)
         playlists.exporting.connect(self._export)
         if playlists.folders:
@@ -133,7 +147,7 @@ class Ingest(QObject):
 
     @Property(bool, notify=changed)
     def working(self) -> bool:
-        return bool(self._job and (self._job.stop or self._job.destination))
+        return bool(self._job and (self._job.stop or self._job.destination or self._job.download_owner))
 
     def _new(self, tree: MediaTree | None = None) -> Import | None:
         if self._closed or self.settings.frozen or self._job or (tree and not tree.ready):
@@ -243,7 +257,7 @@ class Ingest(QObject):
         if job is not self._job:
             return
         if not batch or self.settings.frozen:
-            self._finish("files")
+            self._finish("video" if job.video else "files")
             return
         job.stop = None
         if not self._notify(job):
@@ -345,12 +359,19 @@ class Ingest(QObject):
     def bible(self, tree: MediaTree) -> None:
         if job := self._new(tree):
             job.lookup = self._bible
-            self.bibleRequested.emit()
+            self.bibleRequested.emit(False)
 
-    def bind_catalogs(self, music: Lookup, videos: Lookup, bible: Lookup) -> None:
+    @Slot(QObject)
+    def bibleVideo(self, tree: MediaTree) -> None:
+        if job := self._new(tree):
+            job.lookup = self._bible_video
+            self.bibleRequested.emit(True)
+
+    def bind_catalogs(self, music: Lookup, videos: Lookup, bible: Lookup, bible_video: VideoLookup) -> None:
         self._music = music
         self._videos = videos
         self._bible = bible
+        self._bible_video = bible_video
 
     @Slot(str)
     def chooseMedia(self, key: str) -> None:
@@ -358,12 +379,16 @@ class Ingest(QObject):
         if not (job := self._job) or not job.lookup:
             return
         lookup, job.lookup = job.lookup, None
-        job.nodes = lookup(key)
+        result = lookup(key)
         if job is not self._job:
             return
-        if not job.nodes:
+        if not result:
             self._finish("files")
             return
+        if isinstance(result, VideoRequest):
+            job.video = result
+        else:
+            job.nodes = result
         self._place(job)
 
     @Slot(str, result="QVariantList")
@@ -508,6 +533,21 @@ class Ingest(QObject):
         tree = job.tree
         assert tree
         position = job.position or Position(key, tree.tree.count("") if end else 0)
+        if job.video and not job.nodes:
+            if self.settings.frozen or not tree.ready:
+                self._finish("busy")
+                return
+            job.position = position
+            job.download_owner = f"bible-video:{job.stage.name}"
+            chapter = job.video.chapter
+            if self._notify(job):
+                self.downloads.request(
+                    chapter.url,
+                    owner=job.download_owner,
+                    checksum=chapter.checksum,
+                    title=f"{chapter.title} {chapter.number}",
+                )
+            return
         if job.pages is not None:
             job.position = position
             self._next(job)
@@ -517,6 +557,27 @@ class Ingest(QObject):
             self._watch(tree.saved, job)
         if job is self._job:
             self._finish("" if accepted else "busy")
+
+    @Slot(str, str, str, float, str)
+    def _download_changed(self, owner: str, url: str, state: str, _progress: float, path: str) -> None:
+        job = self._job
+        if (
+            not job
+            or not job.video
+            or not owner
+            or job.download_owner != owner
+            or job.video.chapter.url != url
+        ):
+            return
+        if state not in ("ready", "error", "cancelled"):
+            return
+        job.download_owner = ""
+        if state != "ready" or not path or self.settings.frozen:
+            self._finish("unavailable")
+            return
+        prepare = partial(pipeline.prepare_video, job.video, Path(path), job.stage.parent)
+        job.stop = self.tasks.start(prepare, partial(self._prepared_files, job))
+        self.changed.emit()
 
     def _watch(self, saved: SignalInstance, job: Import) -> None:
         """A destination accepts one write at a time, so its next result belongs to this job."""
@@ -534,6 +595,8 @@ class Ingest(QObject):
     def _finish(self, error: str = "") -> None:
         job, self._job = self._job, None
         if job:
+            if job.download_owner:
+                self.downloads.cancel(job.download_owner)
             if job.stop:
                 job.stop.set()
             if job.paths:

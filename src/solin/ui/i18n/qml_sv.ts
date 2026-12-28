@@ -599,12 +599,32 @@
         <translation>Bibelinspelningar</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Bibeln som video</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>Bibeltexten behövs för att skapa en video.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Ingen vers i det här kapitlet kan synkroniseras med ljudet.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Gråmarkerade verser kan inte synkroniseras med ljudet.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Vissa verser går inte att avgränsa. Ljudet kommer att innehålla %1. Justera start och slut manuellt när du har lagt till ljudet.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Bara hela kapitlet är tillgängligt. Justera start och slut manuellt när du har lagt till ljudet.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>Bibeltexten är inte tillgänglig.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2939,6 +2959,10 @@
         <translation>Kontrollera anslutningen och försök igen.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Det gick inte att skapa bibelvideon. Försök igen.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Kontrollera filerna och försök igen.</translation>
     </message>
@@ -3124,6 +3148,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Bibelinspelningar…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Bibeln som video…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

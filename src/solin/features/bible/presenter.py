@@ -3,21 +3,30 @@
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from ..media_tree.domain import Node
+from ..profiles.preferences import Preferences
 from .domain import Book, Chapter
 from .media import occurrences
 from .passage import Passage
-from .selection import Selection, reference
+from .projection.layout import Style
+from .projection.preview import labels
+from .projection.themes import THEMES
+from .selection import AudioSelection, VideoSelection, reference
 from .service import BibleLibrary
+from .video import VideoRequest
 
 
-class BiblePicker(Passage[Selection]):
+class BiblePicker(Passage[AudioSelection | VideoSelection]):
     changed = Signal()
     booksChanged = Signal()
     chaptersChanged = Signal()
+    themesChanged = Signal()
 
-    def __init__(self, library: BibleLibrary, parent: QObject):
+    def __init__(self, library: BibleLibrary, preferences: Preferences, parent: QObject):
         super().__init__(parent)
         self._library = library
+        self._preferences = preferences
+        self._video = False
+        self._theme = ""
         self.tasks = self._library.tasks
         self._active = self._closed = self._loading = False
         self._books: dict[int, Book] = {}
@@ -29,11 +38,24 @@ class BiblePicker(Passage[Selection]):
         library.languageChanged.connect(self._language_changed)
         library.textChanged.connect(self._text_ready)
 
-    @Slot()
-    def open(self) -> None:
+    @Slot(bool)
+    def open(self, video: bool) -> None:
         if not self._closed:
             self._active = True
+            self._video = video
+            self._theme = self._preferences.bible_style.theme if video else ""
+            self.themesChanged.emit()
             self._load_books()
+
+    @Property(list, notify=themesChanged)
+    def themes(self) -> list[dict]:
+        return [dict(key=key, label=label) for key, label in labels().items()]
+
+    @Slot(str)
+    def setTheme(self, key: str) -> None:
+        if self._active and self._video and key in THEMES and key != self._theme:
+            self._theme = key
+            self._update()
 
     @Slot()
     def _language_changed(self) -> None:
@@ -130,7 +152,7 @@ class BiblePicker(Passage[Selection]):
         if self._selection and self._selection.chapter == chapter:
             return
         self._preview_error = False
-        self._selection = Selection(chapter)
+        self._selection = VideoSelection(chapter) if self._video else AudioSelection(chapter)
         if self._text_state == "ready":
             self._library.preview(self._library.language, chapter, self._preview_ready)
         self._update(verses=True)
@@ -154,9 +176,9 @@ class BiblePicker(Passage[Selection]):
             self._preview_error = True
             self.changed.emit()
             return
-        previous = self._selection.verses
+        previous = self._selection.grid_verses
         self._selection.supply_text(text)
-        self._update(verses=previous != self._selection.verses)
+        self._update(verses=previous != self._selection.grid_verses)
 
     def _update(self, *, verses: bool = False) -> None:
         self._revision += 1
@@ -183,9 +205,39 @@ class BiblePicker(Passage[Selection]):
 
     def nodes(self, key: str) -> tuple[Node, ...]:
         selection = self._selection
-        if not selection or not self._active or key != str(self._revision):
+        if not isinstance(selection, AudioSelection) or not self._active or key != str(self._revision):
             return ()
         return occurrences(self._library.language, selection.chapter, selection.clips)
+
+    def video(self, key: str) -> VideoRequest | None:
+        selection = self._selection
+        if not isinstance(selection, VideoSelection) or key != str(self._revision) or not self._can_add():
+            return None
+        data = self._preferences.data
+        font = data.bible_font(self._theme)
+        style = Style(font.theme, font.family, font.scale, data.options.bible_separate)
+        return VideoRequest.capture(selection, style)
+
+    def _video_ready(self) -> bool:
+        return (
+            isinstance(self._selection, VideoSelection)
+            and self._text_state == "ready"
+            and bool(self._selection.text)
+        )
+
+    def _can_add(self) -> bool:
+        if not self._active or not self._selection:
+            return False
+        if isinstance(self._selection, VideoSelection):
+            return self._video_ready() and bool(self._selection.runs)
+        return bool(self._selection.clips)
+
+    @Property(list, notify=changed)
+    def disabledVerses(self) -> list[int]:
+        selection = self._selection
+        if not isinstance(selection, VideoSelection):
+            return []
+        return sorted(set(selection.grid_verses).difference(selection.verses))
 
     @Property(list, notify=booksChanged)
     def books(self) -> list[dict]:
@@ -197,11 +249,13 @@ class BiblePicker(Passage[Selection]):
 
     @Property(list, notify=changed)
     def extra(self) -> list[int]:
-        return self._selection.extra if self._selection else []
+        return self._selection.extra if isinstance(self._selection, AudioSelection) else []
 
     @Property(str, notify=changed)
     def coverage(self) -> str:
         selection = self._selection
+        if isinstance(selection, VideoSelection):
+            return selection.coverage
         return reference(selection.chapter, selection.clips) if selection and selection.clips else ""
 
     book = Property(int, lambda self: self._book, notify=changed)
@@ -219,6 +273,12 @@ class BiblePicker(Passage[Selection]):
         notify=changed,
     )
     selectionKey = Property(str, lambda self: str(self._revision), notify=changed)
-    canAdd = Property(bool, lambda self: bool(self._selection and self._selection.clips), notify=changed)
-    warning = Property(str, lambda self: self._selection.warning if self._selection else "", notify=changed)
+    theme = Property(str, lambda self: self._theme, notify=changed)
+    videoReady = Property(bool, _video_ready, notify=changed)
+    canAdd = Property(bool, _can_add, notify=changed)
+    warning = Property(
+        str,
+        lambda self: self._selection.warning if isinstance(self._selection, AudioSelection) else "",
+        notify=changed,
+    )
     preview = Property(str, lambda self: self._selection.preview if self._selection else "", notify=changed)

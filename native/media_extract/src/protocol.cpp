@@ -2,6 +2,7 @@
 
 #include <array>
 #include <charconv>
+#include <filesystem>
 #include <limits>
 #include <utility>
 
@@ -16,9 +17,11 @@ constexpr int max_height = 360;
 constexpr std::size_t title_limit = 8192;
 constexpr std::size_t message_limit = 1024;
 constexpr std::string_view replacement = "\xEF\xBF\xBD";
-constexpr std::array<std::string_view, 9> option_names{
+constexpr std::array<std::string_view, 16> option_names{
     "--source", "--image-policy", "--width", "--height", "--title", "--duration",
-    "--terminal-silence", "--parent-pipe", "--version"};
+    "--terminal-silence", "--parent-pipe", "--encode-video", "--output", "--video-height",
+    "--fps", "--crf", "--preset", "--audio-kbps",
+    "--version"};
 
 struct Utf8Unit {
     std::size_t bytes;
@@ -136,20 +139,12 @@ std::string quote_json(std::string_view value, std::size_t byte_limit) {
     throw Failure("permanent", "invalid_arguments", message);
 }
 
-int dimension(std::string_view value, int maximum) {
-    if (value.empty())
-        invalid_arguments("Image dimensions require a decimal integer");
-    for (const char byte : value) {
-        if (byte < '0' || byte > '9') {
-            invalid_arguments("Image dimensions require a decimal integer");
-        }
-    }
+int positive_integer(std::string_view value, int maximum) {
     int result = 0;
     const auto parsed = std::from_chars(value.data(), value.data() + value.size(), result);
     if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || result < 1 ||
-        result > maximum) {
-        invalid_arguments("Image dimensions exceed the supported bounds");
-    }
+        result > maximum)
+        invalid_arguments("Expected a positive integer within supported bounds");
     return result;
 }
 
@@ -207,12 +202,28 @@ Failure::Failure(std::string kind, std::string code, std::string message)
     : std::runtime_error(message), kind(std::move(kind)), code(std::move(code)),
       message_(std::move(message)) {}
 
+bool local_path(std::string_view value) {
+    if (!valid_source(value) || value.find_first_of("\t\r\n") != std::string_view::npos)
+        return false;
+    const auto path = std::filesystem::u8path(value);
+#ifdef _WIN32
+    // Exclude UNC, device namespaces and alternate data streams.
+    return path.is_absolute() && path.root_name().native().size() == 2 &&
+           value.find(':', 2) == std::string_view::npos;
+#else
+    return path.is_absolute();
+#endif
+}
+
 Options parse_options(const std::vector<std::string>& arguments) {
     Options options;
     if (arguments.size() == 1 && arguments[0] == "--version") {
         options.version = true;
         return options;
     }
+    VideoRequest video;
+    bool extraction = false;
+    bool encoding = false;
     std::array<bool, option_names.size()> seen{};
     for (std::size_t index = 0; index < arguments.size(); index += 2) {
         const std::string_view name = arguments[index];
@@ -233,46 +244,70 @@ Options parse_options(const std::vector<std::string>& arguments) {
             if (value == known)
                 invalid_arguments("Missing media extraction option value");
         }
-        switch (option) {
-        case 0:
+        if (name == "--source") {
             if (!valid_source(value))
                 invalid_arguments("Media source must be nonempty UTF-8 without NUL");
             options.source = value;
-            break;
-        case 1:
-            if (value == "none")
-                options.image_policy = ImagePolicy::none;
-            else if (value == "cover")
-                options.image_policy = ImagePolicy::cover;
-            else if (value == "frame")
-                options.image_policy = ImagePolicy::frame;
-            else
-                invalid_arguments("Image policy must be none, cover, or frame");
-            break;
-        case 2:
-            options.width = dimension(value, max_width);
-            break;
-        case 3:
-            options.height = dimension(value, max_height);
-            break;
-        case 4:
-            options.title = boolean(value);
-            break;
-        case 5:
-            options.duration = boolean(value);
-            break;
-        case 6:
-            options.terminal_silence = silence_window(value);
-            break;
-        case 7:
+        } else if (name == "--parent-pipe") {
             options.parent_pipe = boolean(value);
-            break;
-        default:
-            invalid_arguments("Unknown media extraction option");
+        } else if (name == "--encode-video") {
+            video.manifest = value;
+            encoding = true;
+        } else if (name == "--output") {
+            video.output = value;
+            encoding = true;
+        } else if (name == "--video-height") {
+            video.height = positive_integer(value, 1080);
+            encoding = true;
+        } else if (name == "--fps") {
+            video.fps = positive_integer(value, 30);
+            encoding = true;
+        } else if (name == "--crf") {
+            video.crf = positive_integer(value, 51);
+            encoding = true;
+        } else if (name == "--preset") {
+            if (value != "ultrafast" && value != "superfast" && value != "veryfast" &&
+                value != "faster" && value != "fast" && value != "medium" && value != "slow")
+                invalid_arguments("Unsupported H.264 preset");
+            video.preset = value;
+            encoding = true;
+        } else if (name == "--audio-kbps") {
+            video.audio_kbps = positive_integer(value, 192);
+            encoding = true;
+        } else {
+            extraction = true;
+            if (name == "--image-policy") {
+                if (value == "none")
+                    options.image_policy = ImagePolicy::none;
+                else if (value == "cover")
+                    options.image_policy = ImagePolicy::cover;
+                else if (value == "frame")
+                    options.image_policy = ImagePolicy::frame;
+                else
+                    invalid_arguments("Image policy must be none, cover, or frame");
+            } else if (name == "--width")
+                options.width = positive_integer(value, max_width);
+            else if (name == "--height")
+                options.height = positive_integer(value, max_height);
+            else if (name == "--title")
+                options.title = boolean(value);
+            else if (name == "--duration")
+                options.duration = boolean(value);
+            else if (name == "--terminal-silence")
+                options.terminal_silence = silence_window(value);
+            else
+                invalid_arguments("Unknown media extraction option");
         }
     }
-    if (!seen[0])
+    if (options.source.empty())
         invalid_arguments("A media source is required");
+    if (encoding) {
+        if (extraction || !local_path(options.source) || !local_path(video.manifest) ||
+            !local_path(video.output) || video.height < 360 || video.height % 18 ||
+            !video.fps || !video.crf || video.preset.empty() || video.audio_kbps < 32)
+            invalid_arguments("Expected local paths and a complete video profile");
+        options.video = std::move(video);
+    }
     if (options.terminal_silence && options.image_policy != ImagePolicy::none)
         invalid_arguments("Terminal silence analysis cannot extract images");
     return options;

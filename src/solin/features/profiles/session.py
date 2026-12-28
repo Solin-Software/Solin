@@ -115,7 +115,7 @@ class ProfileSession(QObject):
         self._video_picker = VideoPicker(self.videos, self.settings, self.assets, self)
         self._bible_library = BibleLibrary(worker.database, self.settings, self)
         self._bible_library.tasks.idle.connect(self.activityChanged)
-        self._bible_picker = BiblePicker(self._bible_library, self)
+        self._bible_picker = BiblePicker(self._bible_library, self.settings, self)
         self._weeks = MeetingWeeks(self)
         self.timers = Timers(profile_id, self.settings, self._weeks, worker.submit_timer, self)
         worker.timerCompleted.connect(self.timers.completed)
@@ -184,7 +184,9 @@ class ProfileSession(QObject):
             self,
         )
         worker.panelGroupsCompleted.connect(self._media_panel.completed)
-        self._ingest = Ingest(worker.database, self.settings, self._playlists, self.coordinator, self)
+        self._ingest = Ingest(
+            worker.database, self.settings, self._playlists, self.coordinator, self.downloads, self
+        )
         self._ingest.idle.connect(self.activityChanged)
         self._ingest.present.connect(self._present_file)
         # The music picker is created on first use, after the request that needs it.
@@ -192,6 +194,7 @@ class ProfileSession(QObject):
             music=single_item(lambda key: cast(LibraryCatalog, self.musicPicker).node(key)),
             videos=single_item(self._video_picker.node),
             bible=self._bible_picker.nodes,
+            bible_video=self._bible_picker.video,
         )
         self._receive = Receive(worker.database, self.settings, self._ingest, self.assets, self)
         self._receive.idle.connect(self.activityChanged)

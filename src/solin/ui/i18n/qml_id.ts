@@ -599,12 +599,32 @@
         <translation>Audio Alkitab</translation>
     </message>
     <message>
+        <source>Bible video</source>
+        <translation>Video Alkitab</translation>
+    </message>
+    <message>
+        <source>Bible text is required to create a video.</source>
+        <translation>Teks Alkitab diperlukan untuk membuat video.</translation>
+    </message>
+    <message>
+        <source>No verses in this chapter can be synced with the audio.</source>
+        <translation>Tidak ada ayat dalam pasal ini yang bisa disinkronkan dengan audio.</translation>
+    </message>
+    <message>
+        <source>Grayed-out verses can’t be synced with the audio.</source>
+        <translation>Ayat berwarna abu-abu tidak bisa disinkronkan dengan audio.</translation>
+    </message>
+    <message>
         <source>Some verses cannot be isolated. The audio will include %1. After adding it, adjust the trim manually.</source>
         <translation>Beberapa ayat tidak bisa dipisahkan. Audio akan mencakup %1. Setelah menambahkannya, sesuaikan potongannya secara manual.</translation>
     </message>
     <message>
         <source>Only the whole chapter is available. After adding it, adjust the trim manually.</source>
         <translation>Hanya seluruh pasal yang tersedia. Setelah menambahkannya, sesuaikan potongannya secara manual.</translation>
+    </message>
+    <message>
+        <source>Bible text is unavailable.</source>
+        <translation>Teks Alkitab tidak tersedia.</translation>
     </message>
     <message>
         <source>Book</source>
@@ -2931,6 +2951,10 @@
         <translation>Periksa koneksi, lalu coba lagi.</translation>
     </message>
     <message>
+        <source>Could not create the Bible video. Try again.</source>
+        <translation>Video Alkitab tidak dapat dibuat. Coba lagi.</translation>
+    </message>
+    <message>
         <source>Check the files and try again.</source>
         <translation>Periksa file, lalu coba lagi.</translation>
     </message>
@@ -3116,6 +3140,10 @@
     <message>
         <source>Bible audio…</source>
         <translation>Audio Alkitab…</translation>
+    </message>
+    <message>
+        <source>Bible video…</source>
+        <translation>Video Alkitab…</translation>
     </message>
     <message>
         <source>Public talk media…</source>

@@ -10,6 +10,8 @@ GridView {
     readonly property bool verses: catalog.chapter > 0
     readonly property var selected: catalog.selected
     property var extra: []
+    property var disabledVerses: new Set()
+    readonly property int firstEnabled: nextEnabled(0, 1)
     readonly property int anchor: catalog.anchor
     readonly property int columns: Math.max(1, Math.floor((width - rightMargin) / (books ? 146 : 50)))
     property bool keyboard: false
@@ -21,21 +23,31 @@ GridView {
     clip: true
     cacheBuffer: cellHeight
     reuseItems: true
-    keyNavigationEnabled: true
-    activeFocusOnTab: count > 0 || activeFocus
+    keyNavigationEnabled: !disabledVerses.size
+    activeFocusOnTab: firstEnabled >= 0 || activeFocus
     boundsBehavior: Flickable.StopAtBounds
     acceptedButtons: ScrollPolicy.dragButtons
     highlightMoveDuration: Theme.fast
     ScrollBar.vertical: VerticalScrollBar {}
 
+    function nextEnabled(start: int, step: int): int {
+        for (let i = start; i >= 0 && i < count; i += step) {
+            if (!disabledVerses.size || !disabledVerses.has(model[i])) return i
+        }
+        return -1
+    }
+
     onModelChanged: {
-        currentIndex = count ? 0 : -1
+        currentIndex = firstEnabled
         positionViewAtBeginning()
+    }
+    onFirstEnabledChanged: {
+        if (currentIndex < 0 || disabledVerses.has(model[currentIndex])) currentIndex = firstEnabled
     }
     onActiveFocusChanged: {
         keyboard = activeFocus
-        if (activeFocus && count) {
-            if (currentIndex < 0) currentIndex = 0
+        if (activeFocus && firstEnabled >= 0) {
+            if (currentIndex < 0) currentIndex = firstEnabled
             positionViewAtIndex(currentIndex, GridView.Contain)
         }
     }
@@ -44,10 +56,22 @@ GridView {
     }
     Keys.onPressed: event => {
         keyboard = true
-        if (verses && event.matches(StandardKey.SelectAll)) catalog.selectAll()
-        else if (event.key === Qt.Key_Home) currentIndex = 0
-        else if (event.key === Qt.Key_End) currentIndex = count - 1
-        else return
+        if (verses && event.matches(StandardKey.SelectAll)) {
+            if (firstEnabled >= 0) catalog.selectAll()
+        } else if (event.key === Qt.Key_Home) currentIndex = firstEnabled
+        else if (event.key === Qt.Key_End) currentIndex = nextEnabled(count - 1, -1)
+        else if (disabledVerses.size) {
+            let step
+            switch (event.key) {
+            case Qt.Key_Left: step = -1; break
+            case Qt.Key_Right: step = 1; break
+            case Qt.Key_Up: step = -columns; break
+            case Qt.Key_Down: step = columns; break
+            default: return
+            }
+            const next = nextEnabled(currentIndex + step, step)
+            if (next >= 0) currentIndex = next
+        } else return
         event.accepted = true
     }
 
@@ -59,6 +83,7 @@ GridView {
         readonly property bool selected: grid.verses && grid.selected.includes(number)
         readonly property bool additional: grid.verses && grid.extra.includes(number)
         readonly property bool outlined: activeFocus && grid.keyboard
+        enabled: !grid.disabledVerses.has(number)
         width: grid.cellWidth
         height: grid.cellHeight
         padding: 6
@@ -91,7 +116,7 @@ GridView {
                 anchors.margins: 3
                 radius: 5
                 hovered: tile.hovered
-                baseColor: Theme.highContrast ? tile.palette.button : Theme.inputFill
+                baseColor: Theme.highContrast ? tile.palette.button : tile.enabled ? Theme.inputFill : Theme.inputDisabled
                 highlighted: tile.selected || tile.additional || tile.down
                 highlightColor: Theme.highContrast ? (tile.selected ? tile.palette.highlight : tile.palette.button)
                                                    : tile.selected ? Theme.accent : Theme.tint
@@ -117,7 +142,8 @@ GridView {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font: tile.selected ? Typography.bodyStrong : Typography.body
-            color: Theme.highContrast ? (tile.selected ? tile.palette.highlightedText : tile.palette.buttonText)
+            color: !tile.enabled ? tile.palette.disabled.buttonText
+                 : Theme.highContrast ? (tile.selected ? tile.palette.highlightedText : tile.palette.buttonText)
                                       : tile.selected ? Theme.accentText : Theme.text
             elide: Text.ElideRight
             Accessible.ignored: true

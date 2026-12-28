@@ -9,7 +9,7 @@ from PySide6.QtGui import QFontMetricsF, QGuiApplication, QImage
 
 from solin.core.media.pages import ImagePages
 from solin.features.bible.epub_text import Verse
-from solin.features.bible.projection.layout import Style, paginate
+from solin.features.bible.projection.layout import Style, paginate, paginate_video
 from solin.features.bible.projection.render import Canvas, Run
 from solin.features.bible.projection.themes import THEMES
 
@@ -177,15 +177,16 @@ def test_scale_changes_capacity_but_resolution_alone_does_not():
     assert len(anchors(75, 640)) < len(anchors(150, 640))
 
 
+@pytest.mark.parametrize("compose", [paginate, paginate_video])
 @pytest.mark.parametrize("after", [0, 25])
-def test_cancel_before_start_or_inside_a_single_long_paragraph(after):
+def test_cancel_before_start_or_inside_a_single_long_paragraph(compose, after):
     def cancelled() -> bool:
         nonlocal after
         after -= 1
         return after < 0
 
     with pytest.raises(CancelledError):
-        paginate((Verse(1, ("Text " * 1000,)),), "Book", _STYLE, QSize(640, 360), cancelled)
+        compose((Verse(1, ("Text " * 1000,)),), "Book", _STYLE, QSize(640, 360), cancelled)
 
 
 @pytest.mark.parametrize(
@@ -198,6 +199,94 @@ def test_cancel_before_start_or_inside_a_single_long_paragraph(after):
         (_SHORT, _STYLE, QSize(100_000, 100_000)),
     ],
 )
-def test_invalid_input_is_rejected_before_render(verses, style, size):
+@pytest.mark.parametrize("compose", [paginate, paginate_video])
+def test_invalid_input_is_rejected_before_render(compose, verses, style, size):
     with pytest.raises(ValueError):
-        paginate(verses, "Book", style, size, lambda: False)
+        compose(verses, "Book", style, size, lambda: False)
+
+
+def test_video_balances_pages_without_shrinking_for_the_same_page_count(painted):
+    size = QSize(640, 360)
+    style = replace(_STYLE, scale=75)
+    verses = tuple(Verse(n, ("Line",)) for n in range(1, 20))
+    # Derive the capacity from the platform font. Greedy packing leaves a sparse last page.
+    capacity = paginate(verses, "Book", style, size, lambda: False).first_verse(1) - 1
+    per_page = capacity - 1
+    doc = paginate_video(verses[: 2 * per_page], "Book", style, size, lambda: False)
+    assert [doc.first_verse(i) for i in range(doc.count)] == [1, per_page + 1]
+    for i in range(doc.count):
+        doc.render(i)
+    assert {r.face.pixels for page in painted for r in page if r.text == "Line"} == {style.scale}
+
+
+def test_video_uses_the_largest_uniform_size_that_saves_a_page(painted):
+    verses = tuple(Verse(n, ("Line",)) for n in range(1, 20))
+    size = QSize(640, 360)
+
+    def capacity(scale: int) -> int:
+        return paginate(verses, "Book", replace(_STYLE, scale=scale), size, lambda: False).first_verse(1) - 1
+
+    # Find a real Qt line-fit threshold without assuming any specific font metrics.
+    limit = capacity(75)
+    scale = next(s for s in range(76, 151) if capacity(s) < limit)
+    passage = verses[: 2 * limit]
+    style = replace(_STYLE, scale=scale)
+    assert paginate(passage, "Book", style, size, lambda: False).count > 2
+    doc = paginate_video(passage, "Book", style, size, lambda: False)
+    assert [doc.first_verse(i) for i in range(doc.count)] == [1, limit + 1]
+    for i in range(doc.count):
+        doc.render(i)
+    assert {r.face.pixels for page in painted for r in page if r.text == "Line"} == {scale - 1}
+
+
+@pytest.mark.parametrize("separate", [False, True])
+def test_video_fits_an_oversized_verse_locally_and_keeps_every_line(separate, painted):
+    lines = tuple(f"Line {i}" for i in range(50))
+    verses = (Verse(3, ("Before",)), Verse(4, lines), Verse(7, ("After",)))
+    style = replace(_STYLE, separate=separate)
+    size = QSize(640, 360)
+    projection = paginate(verses[1:2], "Book", style, size, lambda: False)
+    assert projection.count > 1 and projection.first_verse(0) == projection.first_verse(1) == 4
+    doc = paginate_video(verses, "Book", style, size, lambda: False)
+    assert [doc.first_verse(i) for i in range(doc.count)] == [3, 4, 7]
+    assert not painted
+    for index in range(doc.count):
+        doc.render(index)
+    body = [[r for r in page if r.face.color == THEMES[style.theme].text] for page in painted]
+    assert [[r.text for r in page] for page in body] == [["Before"], list(lines), ["After"]]
+    assert body[0][0].face.pixels == body[2][0].face.pixels == style.scale
+    assert 1 <= body[1][0].face.pixels < style.scale
+    assert any("…" in r.text and "7" in r.text for r in painted[2])
+
+
+def test_video_separate_keeps_short_verses_and_rtl_text_intact(painted):
+    text = "שלום עולם " * 6 + "𝄞e\u0301"
+    verses = (Verse(5, (text,)), Verse(6, (), "——"))
+    style = Style("margin", "Unavailable typeface", 90, True)
+    doc = paginate_video(verses, "Book", style, QSize(640, 360), lambda: False)
+    assert [doc.first_verse(i) for i in range(doc.count)] == [5, 6]
+    for index in range(doc.count):
+        doc.render(index)
+    body = [r for r in painted[0] if r.face.color == THEMES[style.theme].text]
+    assert "".join(r.text for r in body) == text
+    assert all(r.rtl for r in body)
+    assert any(r.text == "——" for r in painted[1])
+
+
+def test_video_fits_down_to_one_pixel_and_rejects_only_physical_overflow(painted):
+    size = QSize(1920, 1080)
+    # Let Qt determine the one-pixel capacity on this platform.
+    lines = ("Line",) * 1000
+    minimum = replace(_STYLE, scale=1)
+    projection = paginate((Verse(8, lines),), "Book", minimum, size, lambda: False)
+    projection.render(0)
+    capacity = sum(r.text == "Line" for r in painted.pop())
+    doc = paginate_video((Verse(8, lines[:capacity]),), "Book", _STYLE, size, lambda: False)
+    assert doc.count == 1 and doc.first_verse(0) == 8
+    doc.render(0)
+    runs = painted.pop()
+    assert sum(r.text == "Line" for r in runs) == capacity
+    assert {r.face.pixels for r in runs if r.text in ("8", "Line")} == {1}
+    with pytest.raises(ValueError):
+        paginate_video((Verse(8, lines),), "Book", _STYLE, size, lambda: False)
+    assert not painted
