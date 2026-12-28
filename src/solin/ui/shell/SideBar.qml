@@ -62,6 +62,7 @@ Item {
         property bool current: false
         property int navigationIndex: rail.rows.length
         property bool nested: false
+        readonly property int iconSize: nested ? 20 : 24
         property bool highlightedRow: false
         property bool arrow: false
         KeyNavigation.tab: !rail.expanded ? null : entry === menuButton ? destinations.tabStop : menuButton
@@ -72,15 +73,15 @@ Item {
         Keys.onPressed: event => destinations.handle(event)
         display: AbstractButton.IconOnly
         leftPadding: nested ? rail.labelInset : 0
-        rightPadding: width - leftPadding - (nested ? icon.width : Theme.rail)
+        rightPadding: width - leftPadding - (nested ? iconSize : Theme.rail)
         leftInset: 0
         rightInset: 0
         topInset: 0
         bottomInset: 0
         icon.source: glyph ? Theme.icon(current ? activeGlyph : glyph) : ""
         icon.color: current ? Theme.accent : hovered || visualFocus ? Theme.text : Theme.muted
-        icon.width: nested ? 20 : 24
-        icon.height: icon.width
+        icon.width: iconSize
+        icon.height: iconSize
         font: Typography.body
         Accessible.name: text
         Accessible.selected: current
@@ -93,7 +94,7 @@ Item {
         Label {
             textFormat: Text.PlainText
             anchors.left: parent.left
-            anchors.leftMargin: rail.labelInset + (entry.nested ? entry.icon.width + 12 : 0)
+            anchors.leftMargin: rail.labelInset + (entry.nested ? entry.iconSize + 12 : 0)
             anchors.verticalCenter: parent.verticalCenter
             width: rail.openWidth - anchors.leftMargin - (entry.arrow ? 52 : entry.nested ? 40 : 20)
             text: entry.text
