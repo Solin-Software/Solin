@@ -205,9 +205,13 @@ write_message(sys.stdout.buffer, dict(type="hello", version=VERSION, available=F
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         with desktop_log(folder):
             engine = owned(self, PlaybackEngine(launch=(sys.executable, "-c", script)))
+            states = []
+            engine.surfaces.stateChanged.connect(lambda: states.append(engine.surfaces.state))
             try:
-                engine.open(1, "file", 0, 1)
-                wait_for_signal(engine.stateChanged)
+                for epoch in (1, 2):
+                    engine.open(epoch, "file", 0, 1)
+                    wait_for_signal(engine.stateChanged)
+                self.assertEqual(states, ["starting", "failed"] * 2)
             finally:
                 engine.wait_for_shutdown()
         text = (folder / "logs/solin.log").read_text(encoding="utf-8")
@@ -216,12 +220,16 @@ write_message(sys.stdout.buffer, dict(type="hello", version=VERSION, available=F
         self.assertNotIn("private-path", text)
 
     def test_crash_requires_explicit_retry_and_ignores_previous_epochs(self):
+        changes = []
+        self.engine.surfaces.stateChanged.connect(lambda: changes.append(self.engine.surfaces.state))
         self.engine.open(1, "crash", 0, 1)
         wait_for_signal(self.engine.stateChanged)
         self.assertEqual(self.events[-1]["state"], "error")
+        self.assertEqual(changes, ["starting", "ready", "failed"])
         self.engine.open(2, "retry", 0, 1)
         wait_for_signal(self.engine.stateChanged)
         self.assertEqual([(e["epoch"], e["state"]) for e in self.events], [(1, "error"), (2, "playing")])
+        self.assertEqual(changes[-2:], ["starting", "ready"])
         failures = []
         self.engine.previewFailed.connect(lambda _, error: failures.append(error))
         self.engine.command(2, "preview", endpoint="test", width=100, height=100)

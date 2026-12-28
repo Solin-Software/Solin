@@ -54,9 +54,19 @@ ScrollPane {
                 Label {
                     Layout.fillWidth: true
                     text: row.failed ? qsTr("Output unavailable. Turn it off and on to retry.") : row.detail
+                    rightPadding: progress.width + 6
                     color: Theme.muted
                     font: Typography.secondary
                     wrapMode: Text.WordWrap
+                    BusyIndicator {
+                        id: progress
+                        width: 14
+                        height: 14
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        running: row.active && panel.monitors.waiting.includes(row.handle)
+                        visible: running
+                    }
                 }
             }
             Switch {

@@ -12,6 +12,12 @@ constexpr mach_msg_id_t firstFrame = 0x534c4600;
 constexpr int slotCount = 3;
 using Secret = std::array<char, 32>;
 
+constexpr mach_msg_id_t deliveryFailed = firstFrame + slotCount;
+struct DeliveryFailure {
+    mach_msg_header_t header;
+    Secret secret;
+};
+
 struct FrameMessage {
     mach_msg_header_t header;
     mach_msg_body_t body;

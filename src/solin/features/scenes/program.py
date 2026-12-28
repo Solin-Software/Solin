@@ -46,7 +46,7 @@ class ProgramGate(QObject):
         self._moving = False
 
     def reset(self) -> None:
-        """Forget the held destination on revocation or engine loss."""
+        """Forget the held destination when its presentation scope is revoked."""
         self.cancel()
         self._target = self._holding = ""
 

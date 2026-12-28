@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtGui import QImage
 
 from solin.core.media.catalog import MediaCatalog
-from solin.core.media.engine import TrimChannel
+from solin.core.media.engine import SurfaceSession, TrimChannel
 from solin.core.media.framing import ImageTransform
 from solin.features.playback.presenter import Playback
 from solin.features.playback.queue import Track
@@ -79,6 +79,7 @@ class Transport(QObject):
         self.epoch = 0
 
         self.trim = TrimTransport(self)
+        self.surfaces = SurfaceSession(self)
 
     def start_meeting_output(self, settings: object) -> None:
         self.commands.append(dict(action="meeting", operation="start", settings=settings))

@@ -4,12 +4,14 @@ import os
 import subprocess
 import sys
 import unittest
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import Property, QEventLoop, QObject, QSize, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QEventLoop, QMetaObject, QObject, QSize, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QImage
-from PySide6.QtQuick import QQuickView
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem, QQuickView, QQuickWindow
 from PySide6.QtTest import QSignalSpy
 
 from solin.bootstrap import UI, configure_controls, configure_graphics
@@ -18,11 +20,17 @@ from solin.core.media.engine import PlaybackEngine
 from solin.core.media.framing import ImageTransform
 from solin.core.media.paths import runtime_root
 from solin.features.media_tree.trim import TrimEditor
+from solin.features.meetings.model import Meeting, Schedule
+from solin.features.monitors.presenter import Monitors
 from solin.features.playback.presenter import Playback
 from solin.features.playback.queue import Track
 from solin.features.profiles.model import ProfileData
 from solin.features.profiles.preferences import Preferences
-from tests.support.qml import qml
+from solin.features.timer.countdown import Countdown
+from solin.features.timer.countdown_output import CountdownOutput
+from solin.features.timer.countdown_policy import CountdownSettings
+from solin.features.yeartext.presenter import YearText
+from tests.support.qml import qml, require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_for_signal, wait_until
 
@@ -48,6 +56,53 @@ class SurfaceTests(unittest.TestCase):
     def test_plugin_loads_without_starting_playback(self):
         self.assertEqual(self.surface.property("epoch"), 0)
         self.assertFalse(self.surface.property("error"))
+
+    def test_only_peer_loss_is_recoverable_as_a_producer_disconnect(self):
+        if sys.platform != "linux":
+            self.skipTest("Requires the Linux preview socket")
+        import socket
+
+        self.view.show()
+        self.surface.setProperty("sourceSize", QSize(320, 180))
+        for epoch, payload in enumerate((None, b"invalid", b""), start=1):
+            with self.subTest(payload=payload):
+                targets = QSignalSpy(self.surface.targetChanged)
+                self.surface.setProperty("epoch", epoch)
+                self.assertTrue(
+                    wait_until(self.surface.targetChanged, lambda targets=targets: targets.count() > 0)
+                )
+                self.assertFalse(self.surface.property("error"))
+                with socket.socket(socket.AddressFamily["AF_UNIX"], socket.SOCK_SEQPACKET) as peer:
+                    peer.connect("\0" + targets.at(0)[0])
+                    if payload is None:
+                        peer.close()
+                    else:
+                        peer.send(payload)
+                    self.assertTrue(
+                        wait_until(self.surface.errorChanged, lambda: bool(self.surface.property("error")))
+                    )
+                    self.surface.setProperty("epoch", 0)
+                    self.assertEqual(bool(self.surface.property("error")), payload is not None)
+
+    @unittest.skipUnless(os.environ.get("SOLIN_TEST_GPU") == "1", "Requires native GPU output")
+    def test_late_producer_can_publish_to_the_original_receiver(self):
+        player = owned(self, PlaybackEngine())
+        self.addCleanup(player.wait_for_shutdown)
+        targets = QSignalSpy(self.surface.targetChanged)
+        frames = QSignalSpy(self.surface.frameReady)
+        self.view.show()
+        self.surface.setProperty("sourceSize", QSize(320, 180))
+        self.surface.setProperty("epoch", 1)
+        self.assertTrue(wait_until(self.surface.targetChanged, lambda: targets.count() > 0))
+        endpoint, width, height = targets.at(0)
+        # Cross the former first-frame cutoff before allowing a producer to connect.
+        gate = owned(self, QTimer(singleShot=True, timerType=Qt.TimerType.PreciseTimer))
+        gate.start(5500)
+        self.assertTrue(wait_until(gate.timeout, lambda: not gate.isActive(), timeout_ms=10000))
+        self.assertFalse(self.surface.property("error"))
+        player.command(0, "output", target="late", endpoint=endpoint, width=width, height=height)
+        self.assertTrue(wait_until(self.surface.frameReady, lambda: frames.count() > 0, timeout_ms=25000))
+        self.assertEqual(targets.count(), 1)
 
     def test_shutdown_with_a_pending_receiver(self):
         # Isolate Qt application finalization. A receiver can be waiting for
@@ -179,7 +234,7 @@ class OutputTests(unittest.TestCase):
         self.addCleanup(self.player.wait_for_shutdown)
         self.failures = QSignalSpy(self.player.outputFailed)
 
-    def attach(self, target: str, size: QSize, *, editor=None, trim: TrimEditor | None = None) -> QQuickView:
+    def surface_view(self, size: QSize) -> QQuickView:
         view = owned(self, QQuickView())
         self.addCleanup(view.close)
         view.engine().addImportPath(str(runtime_root() / "qml"))
@@ -187,6 +242,10 @@ class OutputTests(unittest.TestCase):
         view.resize(size.scaled(320, 240, Qt.AspectRatioMode.KeepAspectRatio))
         view.setSource(QUrl.fromLocalFile(str(UI / "playback/VideoSurface.qml")))
         self.assertEqual(view.status(), QQuickView.Status.Ready, view.errors())
+        return view
+
+    def attach(self, target: str, size: QSize, *, editor=None, trim: TrimEditor | None = None) -> QQuickView:
+        view = self.surface_view(size)
         surface = qml(view.rootObject())
         if trim is not None:
             surface.targetChanged.connect(trim.preview)
@@ -220,12 +279,12 @@ class OutputTests(unittest.TestCase):
         self.assertTrue(wait_until(self.player.stateChanged, ready, timeout_ms=25000))
         self.assertTrue(self.player.hasVideo, self.player.errorString)
 
-    def pixel(self, view: QQuickView, x: float = 0.5) -> QColor:
+    def pixel(self, view: QQuickWindow, x: float = 0.5) -> QColor:
         image = view.grabWindow()
         self.assertFalse(image.isNull())
         return image.pixelColor(int(image.width() * x), image.height() // 2)
 
-    def expect_color(self, view: QQuickView, color: QColor, x: float = 0.5):
+    def expect_color(self, view: QQuickWindow, color: QColor, x: float = 0.5):
         pixel = QColor()
 
         def matches() -> bool:
@@ -258,6 +317,198 @@ class OutputTests(unittest.TestCase):
         wait_for_signal(editor.saved)
         return editor
 
+    def green_idle(self):
+        engine = self.player.engine
+        frame = QImage(160, 90, QImage.Format.Format_RGB32)
+        frame.fill(QColor("lime"))
+        path = Path(self.enterContext(TemporaryDirectory())) / "idle.png"
+        self.assertTrue(frame.save(str(path)))
+        engine.set_idle(1, str(path), "image")
+        self.assertTrue(wait_until(engine.idleApplied, None, timeout_ms=25000))
+
+    def feed_view(self, editor):
+        view = owned(self, QQuickView())
+        self.addCleanup(view.close)
+        view.engine().addImportPath(str(runtime_root() / "qml"))
+        view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+        view.resize(320, 180)
+        view.setInitialProperties({"editor": editor, "sceneId": editor.sceneId, "thumbnail": True})
+        view.setSource(QUrl.fromLocalFile(str(UI / "scenes/SceneFeed.qml")))
+        feed = qml(view.rootObject())
+        view.show()
+        self.expect_color(view, QColor("lime"))
+        return view, feed
+
+    def projection(self):
+        engine = owned(self, QQmlEngine())
+        engine.addImportPath(str(runtime_root() / "qml"))
+        monitors = Monitors(Preferences(ProfileData(), self.owner), self.owner)
+        monitors.setWindowed(True)
+        component = QQmlComponent(engine, engine)
+        component.loadUrl(QUrl.fromLocalFile(str(UI / "monitors/ProjectionWindow.qml")))
+        self.assertTrue(component.isReady(), component.errors())
+        window = owned(
+            self,
+            require_type(
+                component.createWithInitialProperties(
+                    {"monitors": monitors, "handle": "windowed", "player": self.player}
+                ),
+                QQuickWindow,
+            ),
+        )
+        self.addCleanup(window.hide)
+        window.resize(320, 180)
+        window.show()
+        self.expect_color(window, QColor("lime"))
+        return window, monitors
+
+    def interrupt_renderer(self):
+        engine = self.player.engine
+        # Terminate only the isolated child. Wait for the full offline notification.
+        offline = QSignalSpy(engine.sceneEvent)
+        QMetaObject.invokeMethod(engine._supervisor.process, "kill", Qt.ConnectionType.QueuedConnection)
+        self.assertTrue(
+            wait_until(
+                engine.sceneEvent,
+                lambda: any(offline.at(i)[0]["type"] == "scene_offline" for i in range(offline.count())),
+            )
+        )
+
+    def test_reused_epoch_cannot_show_a_retired_texture_before_the_new_frame(self):
+        self.green_idle()
+        size = QSize(320, 180)
+        view = self.surface_view(size)
+        view.setColor(QColor("black"))
+        surface = qml(view.rootObject())
+        targets = QSignalSpy(surface.targetChanged)
+        view.show()
+        surface.setProperty("sourceSize", size)
+        surface.setProperty("epoch", 1)
+        self.assertTrue(wait_until(surface.targetChanged, lambda: targets.count() > 0))
+        endpoint, width, height = targets.at(0)
+        self.player.output("windowed", endpoint, width, height)
+        wait_for_signal(surface.frameReady)
+        self.expect_color(view, QColor("lime"))
+        # Reattach synchronously with no intervening render pass, as when unexposed.
+        self.player.detachOutput("windowed")
+        surface.setProperty("epoch", 0)
+        surface.setProperty("epoch", 1)
+        surface.retry()
+        replacement, width, height = targets.at(targets.count() - 1)
+        self.assertTrue(replacement and replacement != endpoint)
+        self.assertEqual(self.pixel(view), QColor("black"))
+        self.player.output("windowed", replacement, width, height)
+        wait_for_signal(surface.frameReady)
+        self.expect_color(view, QColor("lime"))
+
+    def test_reopened_feed_clears_rejection_before_the_first_frame(self):
+        self.green_idle()
+        editor = self.scene_editor()
+        view, feed = self.feed_view(editor)
+        original = feed.property("targetId")
+        editor.feedFailed.emit(original)
+        self.assertTrue(feed.property("failed"))
+        feed.setProperty("admitted", False)
+        feed.setProperty("admitted", True)
+        frames = QSignalSpy(feed.firstFrame)
+        self.assertTrue(wait_until(feed.targetIdChanged, lambda: bool(feed.property("targetId"))))
+        self.assertNotEqual(feed.property("targetId"), original)
+        self.assertEqual(frames.count(), 0)
+        self.assertFalse(feed.property("failed"))
+        self.expect_color(view, QColor("lime"))
+
+    def test_retry_after_only_receiver_detaches_before_process_loss(self):
+        self.green_idle()
+        editor = self.scene_editor()
+        view, feed = self.feed_view(editor)
+        # A transport can report a disconnected peer before QProcess sees the exit.
+        feed.detach()
+        self.assertTrue(feed.property("streaming"))
+        self.assertFalse(editor.needs_idle)
+        self.interrupt_renderer()
+        self.assertTrue(feed.property("failed"))
+        editor.retry()
+        self.assertTrue(
+            wait_until(feed.targetIdChanged, lambda: bool(feed.property("targetId")), timeout_ms=25000)
+        )
+        self.expect_color(view, QColor("lime"))
+
+    def test_automatic_countdown_can_wake_an_offline_projection(self):
+        self.check_countdown_recovery(receiver_first=False)
+
+    def test_automatic_countdown_after_receiver_disconnects_before_supervisor(self):
+        self.check_countdown_recovery(receiver_first=True)
+
+    def check_countdown_recovery(self, *, receiver_first: bool):
+        self.green_idle()
+        window, monitors = self.projection()
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        year = YearText(
+            "test", Preferences(ProfileData(), self.owner), folder / "test.db", folder, self.owner
+        )
+        self.addCleanup(year.shutdown)
+        now = datetime(2026, 6, 8, 18, 30)
+        clock = Countdown(
+            CountdownSettings(enabled=True),
+            Schedule(Meeting(1, "19:30")),
+            self.owner,
+            now=lambda: now,
+        )
+        self.addCleanup(clock.close)
+        output = CountdownOutput(clock, self.player, monitors, year, self.owner)
+        self.addCleanup(output.shutdown)
+        clock.bind(output)
+        if receiver_first:
+            # Retire the native binding while the audience window is still visible.
+            receiver = next(
+                item for item in window.findChildren(QQuickItem) if item.property("epoch") is not None
+            )
+            receiver.setProperty("epoch", 0)
+            self.assertFalse(self.player.projecting)
+        self.interrupt_renderer()
+        self.assertIn("windowed", monitors.property("failures"))
+        self.expect_color(window, QColor("black"))
+        self.assertFalse(self.player.hasSession)
+        now = datetime(2026, 6, 8, 19, 25)
+        clock.refresh()
+        self.assertIsNotNone(clock.snapshot().frame)
+        self.assertTrue(wait_until(self.player.trackChanged, lambda: bool(self.player.hasSession)))
+        self.assertEqual(self.player.property("current")["mediaType"], "timer")
+        self.assertTrue(
+            wait_until(self.player.stateChanged, lambda: bool(self.player.hasVideo), timeout_ms=25000)
+        )
+        # The dial has a blue background and light digits. Both the green idle
+        # frame and the black fallback have no blue channel.
+        self.assertTrue(wait_until(window.frameSwapped, lambda: self.pixel(window).blue() > 20, queued=True))
+        self.assertFalse(monitors.failures)
+        self.assertFalse(monitors.waiting)
+        self.assertTrue(self.player.projecting)
+        window.hide()
+        self.assertFalse(output.state().has_window)
+
+    def test_visible_feed_and_projection_reconnect_after_renderer_loss(self):
+        self.green_idle()
+        editor = self.scene_editor()
+        engine = self.player.engine
+        view, feed = self.feed_view(editor)
+        window, monitors = self.projection()
+        original = feed.property("targetId")
+        self.interrupt_renderer()
+        self.assertTrue(feed.property("failed"))
+        self.assertIn("windowed", monitors.property("failures"))
+        self.expect_color(window, QColor("black"))
+        editor.retry()
+        self.assertTrue(
+            wait_until(
+                engine.surfaces.stateChanged, lambda: engine.surfaces.state == "ready", timeout_ms=25000
+            )
+        )
+        self.expect_color(view, QColor("lime"))
+        self.expect_color(window, QColor("lime"))
+        self.assertNotEqual(feed.property("targetId"), original)
+        self.assertFalse(feed.property("failed"))
+        self.assertFalse(monitors.failures)
+
     def test_preset_picture_grabs_a_single_real_frame_then_detaches(self):
         # Substitute a generated slide for camera input. Keep the native receiver and QML readback.
         editor = self.scene_editor()
@@ -271,6 +522,18 @@ class OutputTests(unittest.TestCase):
             feedFailed = Signal(str)
             captured = Signal()
             result = QImage()
+
+            @Property(QObject, constant=True)
+            def surfaceSession(self):
+                return editor.surfaceSession
+
+            @Property(list, constant=True)
+            def failedSceneIds(self):
+                return []
+
+            @Property(str, constant=True)
+            def error(self):
+                return ""
 
             @Property(bool, constant=True)
             def ready(self):

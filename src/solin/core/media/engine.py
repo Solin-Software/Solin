@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from time import monotonic
 from typing import LiteralString
 
-from PySide6.QtCore import QCoreApplication, QObject, QProcess, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, QProcess, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QImage
 
 from solin.core.cameras.diagnostics import CaptureIssue
@@ -43,6 +43,7 @@ class _Dispatch:
 
 class _Supervisor(QObject):
     messageReceived = Signal(dict)
+    rendererStateChanged = Signal(str)
 
     def __init__(self, launch: Sequence[str], downloads: MediaCatalog | None, frames: FrameInbox):
         super().__init__()
@@ -75,10 +76,7 @@ class _Supervisor(QObject):
         self.closing = False
         self.failed = False
         self.epoch = 0
-        self._targets: dict[str, dict] = {}
         self._idle: dict | None = None
-        self._composition: dict | None = None
-        self._proposal: dict | None = None
         self._preparing: dict[int, dict] = {}
         self.retry = QTimer(self, singleShot=True, interval=500)
         self.retry.timeout.connect(self._start)
@@ -126,12 +124,6 @@ class _Supervisor(QObject):
             self.pending = [item for item in self.pending if item["type"] in protocol.PROGRAM_COMMANDS]
         elif not persistent and self.epoch != command["epoch"]:
             return
-        if action in protocol.PERSISTENT_SURFACES:
-            target = protocol.surface_target(command)
-            if command["endpoint"]:
-                self._targets[target] = command
-            else:
-                self._targets.pop(target, None)
         if self.ready:
             self._write(command)
             if action == "open_content":
@@ -195,6 +187,7 @@ class _Supervisor(QObject):
         self.failed = False
         self.buffer.clear()
         self._camera_issues.clear()
+        self.rendererStateChanged.emit("starting")
         report("libobs.starting")
         self.timeout.start(20000)
         self.process.start()
@@ -242,13 +235,6 @@ class _Supervisor(QObject):
                     dict(type="scene_result", serial=command["serial"], error="invalid_request")
                 )
                 return
-        if command["type"] == "scenes":
-            self._proposal = command
-            if not protocol.has_composition(command) or (
-                self._composition and self._composition.get("programId") and not command.get("programId")
-            ):
-                # Never restore retired captures, even if detachment was interrupted.
-                self._composition = None
         if self.process.bytesToWrite() > _MAX_PENDING or self.process.write(data) != len(data):
             self._fail("backpressure")
 
@@ -338,14 +324,11 @@ class _Supervisor(QObject):
             report("libobs.ready", pid=self.process.processId())
             self.heartbeat.start()
             pending, self.pending = self.pending, []
-            # Rehydrate confirmed backgrounds and live windows after an explicit restart.
+            # Never replay GPU endpoints from a previous process. Visible consumers
+            # create fresh receivers after the replacement has completed its handshake.
+            self.rendererStateChanged.emit("ready")
             if self._idle and not any(item["type"] == "idle" for item in pending):
                 self._write(self._idle)
-            for output in self._targets.values():
-                if output not in pending:
-                    self._write(output)
-            if self._composition and not any(item["type"] == "scenes" for item in pending):
-                self._write(self._composition)
             for command in pending:
                 if self.ready:
                     self._write(command)
@@ -353,13 +336,6 @@ class _Supervisor(QObject):
         elif kind in ("scene_result", "scene_status", "program_status", "recording"):
             if kind in ("scene_result", "scene_status") and isinstance(message.get("errors"), dict):
                 self._capture_status(message["errors"])
-            if kind == "scene_result" and self._proposal and self._proposal["serial"] == message["serial"]:
-                proposal, self._proposal = self._proposal, None
-                if not message["error"] and protocol.has_composition(proposal):
-                    # Private previews and room delivery require fresh session consent.
-                    self._composition = (
-                        None if proposal.get("roomId") or proposal.get("roomOutput") else proposal
-                    )
             self.messageReceived.emit(message)
         elif kind in ("meeting_state", "meeting_levels"):
             if type(message["serial"]) is not int or message["serial"] != self._meeting:
@@ -408,11 +384,8 @@ class _Supervisor(QObject):
                     message = message | {"type": "idle_failed"}
                 self.messageReceived.emit(message)
         elif kind == "surface_error" and message.get("target"):
-            target = message["target"]
-            active = self._targets.get(target)
-            if active and active["binding"] == message.get("binding"):
-                del self._targets[target]
-                self.messageReceived.emit(message)
+            # The GUI owns binding generations, including replacements still in transit.
+            self.messageReceived.emit(message)
         elif kind in ("state", "surface_error", "trim_state", "trim_surface_error"):
             trim = kind.startswith("trim_")
             if message["epoch"] != (self._trim_epoch if trim else self.epoch):
@@ -464,6 +437,7 @@ class _Supervisor(QObject):
         if self.closing or self.failed:
             return
         self.failed = True
+        self.rendererStateChanged.emit("failed")
         report(f"libobs.failed.{reason}", level=logging.ERROR)
         self._publisher.close()
         self.ready = False
@@ -473,7 +447,6 @@ class _Supervisor(QObject):
             if item["type"] == "idle":
                 self.messageReceived.emit(dict(type="idle_applied", revision=item["revision"], error=reason))
         self._preparing.clear()
-        self._proposal = None
         if self._meeting is not None:
             self.messageReceived.emit(dict(type="meeting_state", serial=self._meeting, state="failed"))
             self._meeting = None
@@ -600,6 +573,27 @@ class TrimChannel(QObject):
             self.previewFailed.emit(self._epoch, message["error"])
 
 
+class SurfaceSession(QObject):
+    """Health shared by the persistent GPU consumers of one renderer."""
+
+    stateChanged = Signal()
+    retryRequested = Signal()
+
+    def __init__(self, parent: QObject):
+        super().__init__(parent)
+        self._state = "idle"
+
+    @Property(str, notify=stateChanged)
+    def state(self) -> str:
+        return self._state
+
+    @Slot(str)
+    def set_state(self, state: str) -> None:
+        if state != self._state:
+            self._state = state
+            self.stateChanged.emit()
+
+
 class PlaybackEngine(QObject):
     """Lazy sidecar. The supervisor owns all pipes, timeouts and native process cleanup."""
 
@@ -628,6 +622,7 @@ class PlaybackEngine(QObject):
         super().__init__(parent)
         self._downloads = downloads
         self.trim = TrimChannel(self)
+        self.surfaces = SurfaceSession(self)
         self.trim.requested.connect(self._send_trim)
         self._launch = tuple(launch or _launch())
         self._worker: QThread | None = None
@@ -749,6 +744,7 @@ class PlaybackEngine(QObject):
             self._supervisor = _Supervisor(self._launch, self._downloads, self._frames)
             self._supervisor.moveToThread(thread)
             self._supervisor.messageReceived.connect(self._receive)
+            self._supervisor.rendererStateChanged.connect(self.surfaces.set_state)
             self._dispatch.connect(self._supervisor.send)
             self._framePending.connect(self._supervisor.publish)
             self._stop.connect(self._supervisor.close)

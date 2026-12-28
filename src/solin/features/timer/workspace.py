@@ -29,7 +29,7 @@ class TimerWorkspace(QObject):
         parent: QObject,
     ):
         super().__init__(parent)
-        self._player = player
+        self._monitors = monitors
         self._timers = timers
         self._parts = TimerPresenter(timers, lambda: weeks.current, self)
         self._clock = ClockOutput(timers, monitors, preferences, self)
@@ -38,12 +38,12 @@ class TimerWorkspace(QObject):
         self._report = ReportExporter(timers, preferences, self)
         self._countdown.activityChanged.connect(self.activityChanged)
         self._report.idle.connect(self.activityChanged)
-        player.outputsChanged.connect(self._load_for_projection)
+        monitors.statusChanged.connect(self._load_for_projection)
 
     @Slot()
     def _load_for_projection(self) -> None:
         # A restored automatic countdown must work even if the operator never visits Timer.
-        if self._player.projecting and self._timers.plan is None and not self._timers.busy:
+        if self._monitors.has_usable_output and self._timers.plan is None and not self._timers.busy:
             self._timers.load()
 
     @Property(QObject, constant=True)

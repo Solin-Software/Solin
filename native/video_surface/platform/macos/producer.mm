@@ -97,6 +97,20 @@ struct Delivery {
         return mach_msg(&header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof(message), 0,
                         MACH_PORT_NULL, 0, MACH_PORT_NULL) == MACH_MSG_SUCCESS;
     }
+
+    void fail() {
+        if (stopped.exchange(true)) return;
+        // A static frame has no subsequent publish call to report an asynchronous failure.
+        DeliveryFailure message{};
+        message.secret = secret;
+        auto &header = message.header;
+        header.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0);
+        header.msgh_remote_port = destination;
+        header.msgh_size = sizeof(message);
+        header.msgh_id = deliveryFailed;
+        mach_msg(&header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof(message), 0,
+                 MACH_PORT_NULL, 0, MACH_PORT_NULL);
+    }
 };
 
 struct Slot {
@@ -218,7 +232,7 @@ public:
         auto pending = delivery;
         dispatch_async(queue, ^{
             if (!pending->complete(fence) || (!pending->stopped && !pending->send(index)))
-                pending->stopped = true;
+                pending->fail();
         });
         return true;
     }

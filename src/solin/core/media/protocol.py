@@ -116,10 +116,6 @@ def surface_target(message: dict) -> str:
     return target
 
 
-def has_composition(command: dict) -> bool:
-    return any(command.get(key) for key in ("liveId", "sceneId", "programId", "prepareId", "feeds", "roomId"))
-
-
 def _trim_ticks(ticks: object) -> int:
     if type(ticks) is not int or not 0 <= ticks < 2**63:
         raise ValueError("Invalid media trim offset")

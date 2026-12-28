@@ -57,7 +57,7 @@ Item {
             if (!output) {
                 output = surface.createObject(router, { handle })
                 if (!output) {
-                    monitors.reportFailure(handle, true)
+                    monitors.reportStatus(handle, "failed")
                     continue
                 }
                 windows.set(handle, output)

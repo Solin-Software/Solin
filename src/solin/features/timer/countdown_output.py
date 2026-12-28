@@ -50,9 +50,8 @@ class CountdownOutput(QObject):
         player.lockedChanged.connect(self._protection_changed)
         # QueueBuilder drops busy immediately before publishing the operator's selection.
         player.selectionChanged.connect(self.refresh, Qt.ConnectionType.QueuedConnection)
-        player.outputsChanged.connect(self.refresh)
         monitors.changed.connect(self.refresh)
-        monitors.failuresChanged.connect(self.refresh)
+        monitors.statusChanged.connect(self.refresh)
         year.previewChanged.connect(self._request)
 
     @property
@@ -61,10 +60,9 @@ class CountdownOutput(QObject):
 
     def state(self) -> DestinationState:
         player = self._player
-        targets = player.output_ids.intersection(self._monitors.active_handles())
         available = not (self._closed or self.frozen or player.retiring)
         return DestinationState(
-            has_window=bool(targets.difference(cast(list[str], self._monitors.failures))),
+            has_window=self._monitors.has_usable_output,
             busy=bool(player.hasSession or player.selecting),
             allow_manual=available and not player.selecting and not player.locked,
             allow_automatic=available,

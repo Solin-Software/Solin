@@ -306,6 +306,10 @@ class SceneEditor(QObject):
     def surfaceError(self) -> bool:
         return self._owner._surface_error
 
+    @Property(QObject, constant=True)
+    def surfaceSession(self) -> QObject:
+        return self._owner._player.engine.surfaces
+
     @Property(dict, notify=statusChanged)
     def sourceSizes(self) -> dict:
         return (
@@ -409,7 +413,7 @@ class SceneEditor(QObject):
         if all(self._doc[k] == v for k, v in selection.routes.items()):
             self._routes.commit(selection)
             self._owner._error = ""
-            self._owner._sync(operate=bool(selection.program_take))
+            self._owner._sync(operate=bool(selection.program_take), retry=True)
             self._owner.statusChanged.emit()
         else:
             self._submit("setRoutes", selection.routes, selection=selection)
@@ -465,8 +469,9 @@ class SceneEditor(QObject):
         *,
         selection: Selection | None = None,
         capture: bool = False,
+        retry_output: bool = False,
     ) -> None:
-        self._owner._submit_edit(self, action, args, selection, capture)
+        self._owner._submit_edit(self, action, args, selection, capture=capture, retry_output=retry_output)
 
     def _select_document(self, action: str, doc: dict, refresh: bool) -> None:
         scenes = doc["scenes"]
@@ -581,6 +586,7 @@ class Scenes(SceneEditor):
         self._channel.program.connect(self._program_status)
         self._channel.feedFailed.connect(self._feed_failed)
         self._channel.offline.connect(self._offline)
+        player.engine.surfaces.stateChanged.connect(self._renderer_changed)
         player.engine.editorFailed.connect(self._lost)
         player.outputsChanged.connect(self._sync)
         player.outputsChanged.connect(self.statusChanged)
@@ -671,6 +677,10 @@ class Scenes(SceneEditor):
         )
 
     @property
+    def _has_consumers(self) -> bool:
+        return self._player.projecting or self.needs_idle
+
+    @property
     def needs_idle(self) -> bool:
         return (
             self._canvas is not None
@@ -707,7 +717,7 @@ class Scenes(SceneEditor):
         if enabled:
             self.ensureLoaded()
         self.surfaceChanged.emit()
-        self._sync()
+        self._sync(retry=enabled)
 
     def preview_room(self, slots: tuple[int, ...], *, video_slots: frozenset[int] = frozenset()) -> bool:
         if self._room or not self.accepts_commands:
@@ -720,7 +730,7 @@ class Scenes(SceneEditor):
         for slot in layout.slots:
             if slot in video_slots:
                 self._room.set_video(slot, True)
-        self._sync()
+        self._sync(retry=True)
         self.surfaceChanged.emit()
         self.roomChanged.emit()
         return True
@@ -821,7 +831,7 @@ class Scenes(SceneEditor):
             return
         self._preview_token, self._preview_ids = token, scene_ids
         self.surfaceChanged.emit()
-        self._sync()
+        self._sync(retry=bool(scene_ids))
 
     @Slot(str)
     def _feed_failed(self, target: str) -> None:
@@ -888,7 +898,14 @@ class Scenes(SceneEditor):
         editor._submit("saveCamera", args)
 
     def _submit_edit(
-        self, editor: SceneEditor, action: str, args: dict, selection: Selection | None, capture: bool
+        self,
+        editor: SceneEditor,
+        action: str,
+        args: dict,
+        selection: Selection | None,
+        *,
+        capture: bool,
+        retry_output: bool,
     ) -> None:
         store = self._store
         assert store is not None
@@ -939,7 +956,15 @@ class Scenes(SceneEditor):
                     )
                 if action == "deleteScene":
                     editor._routes.replace(args["id"], args.get("replacementId", ""))
-                self._accept(result, editor, action, refresh=not control_only, operate=operate)
+                refresh = self._accept(result, editor, action, refresh=not control_only)
+                if retry_output:
+                    self._retry_output()
+                elif refresh:
+                    self._sync(
+                        operate=operate,
+                        retry=action == "setRoutes"
+                        or (action == "setProgramEnabled" and bool(self.programEnabled)),
+                    )
                 if action == "deletePreset":
                     self._operator.picture(args["presetId"], None)
                 elif capture:
@@ -962,10 +987,8 @@ class Scenes(SceneEditor):
 
         self.tasks.start(run, done)
 
-    def _accept(
-        self, result: SceneSnapshot, source: SceneEditor, action: str, *, refresh: bool, operate: bool
-    ) -> None:
-        """Publish both snapshots before notifying consumers of either editor."""
+    def _accept(self, result: SceneSnapshot, source: SceneEditor, action: str, *, refresh: bool) -> bool:
+        """Publish both snapshots together and report whether the composition needs a refresh."""
         disabling = self.programEnabled and not result.app["programEnabled"]
         if self._doc.get("collectionId") != result.app["collectionId"]:
             self._preview_token, self._preview_ids = "", ()
@@ -991,7 +1014,7 @@ class Scenes(SceneEditor):
             view.selectionChanged.emit()
         if refresh:
             self.surfaceChanged.emit()
-            self._sync(operate=operate)
+        return refresh
 
     def _update_ptz(self) -> bool:
         active = [key for key in (self._live, self._program, *self._outgoing) if key]
@@ -1015,8 +1038,26 @@ class Scenes(SceneEditor):
                 self._channel.reconcile()
 
     @Slot()
-    def _sync(self, *, operate: bool = False) -> None:
+    def _renderer_changed(self) -> None:
         if self._closed:
+            return
+        state = self._player.engine.surfaces.state
+        if state == "failed":
+            self._submitted = False
+        elif state == "starting" and self._error == "offline":
+            self._error = ""
+            self.statusChanged.emit()
+        elif state == "ready" and not self._submitted and self._has_consumers:
+            # A different consumer may have restarted the renderer. Rebuild only
+            # current demand, even if the first composition was never acknowledged.
+            self._sync()
+
+    @Slot()
+    def _sync(self, *, operate: bool = False, retry: bool = False) -> None:
+        if self._closed:
+            return
+        # Retiring a surface or cancelling an edit must not relaunch a failed process.
+        if self._player.engine.surfaces.state == "failed" and not (retry or self._submitted):
             return
         if not self._doc:
             if self._player.projecting:
@@ -1036,7 +1077,7 @@ class Scenes(SceneEditor):
             retry=operate and not self._gate.pending,
             prepare=enabled,
         )
-        active = self._player.projecting or self.needs_idle
+        active = self._has_consumers
         if not active and not self._submitted:
             return
         self._submitted = active
@@ -1140,8 +1181,12 @@ class Scenes(SceneEditor):
         self._update_diagnostics(dict(errors={}, projectionCameras=[], programCameras=[]))
         self._live = ""
         self._program = ""
-        if self._program_needed:
+        if self.routesLocked:
             self._gate.reset()
+        elif self._program_needed:
+            # Cancel preparation and motion, but keep the authorized scene on
+            # hold. The persisted route may still require an explicit take.
+            self._gate.cancel()
         if self._room or self._room_output:
             self._release_room()
             self._room_output = False
@@ -1161,16 +1206,24 @@ class Scenes(SceneEditor):
             return
         if self._error == "entry":
             self._error = ""
-            self._sync(operate=True)
+            self._sync(operate=True, retry=True)
             self.statusChanged.emit()
         elif self._error == "camera":
             self._channel.reconcile()
         elif not self._operator.ready:
             self._operator.load()
         elif self._store and (not self._doc or self._error == "conflict"):
-            self._submit("load", {})
+            self._submit("load", {}, retry_output=True)
         else:
-            self._sync()
+            self._retry_output()
+
+    def _retry_output(self) -> None:
+        if self._player.engine.surfaces.state == "failed" and not self._has_consumers:
+            # The last receiver may have disconnected before the supervisor saw
+            # the exit. Only a still-visible surface can recreate that demand.
+            self._player.engine.surfaces.retryRequested.emit()
+        else:
+            self._sync(retry=True)
 
     @Slot(str)
     def _lost(self, _: str) -> None:

@@ -4,8 +4,14 @@
 #include <QSGTexture>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 
 namespace solin {
+// A lost publisher can be replaced after the supervisor confirms process loss.
+struct ProducerDisconnected final : std::runtime_error {
+    ProducerDisconnected() : std::runtime_error("Preview producer disconnected") {}
+};
+
 struct Receiver {
     virtual ~Receiver() = default;
     virtual QString endpoint() const = 0;
