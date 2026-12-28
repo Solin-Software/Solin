@@ -52,8 +52,8 @@ from .schema import initialize
 
 _DEFAULTS = ProfileData()
 _IMPORT_REVISION = 19
-# Profiles imported before revision 19 started at this volume.
-_EARLIER_VOLUME = 0.45
+# Compare earlier imports with the defaults they had before revision 19.
+_PRE_19_OPTIONS = Options(volume=0.45, play_order=1)
 _INSERT_ZOOM = (
     "INSERT INTO zoom_preferences (profile_id, setting, value) VALUES (?, ?, ?) "
     "ON CONFLICT(profile_id, setting) "
@@ -546,11 +546,10 @@ class ProfileRepository:
                     values = [getattr(options, key) for key in _PLAYBACK_IMPORT]
                     db.execute(f"UPDATE profiles SET {assignments} WHERE id = ?", (*values, profile_id))
                 if revision < 19:
-                    defaults = replace(_DEFAULTS.options, volume=_EARLIER_VOLUME)
                     for key in profile.choices:
                         db.execute(
                             f"UPDATE profiles SET {key} = ? WHERE id = ? AND {key} = ?",
-                            (getattr(options, key), profile_id, getattr(defaults, key)),
+                            (getattr(options, key), profile_id, getattr(_PRE_19_OPTIONS, key)),
                         )
                     if profile.window:
                         db.execute(

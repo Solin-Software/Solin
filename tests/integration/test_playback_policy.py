@@ -44,8 +44,7 @@ class PlaybackPolicyTests(unittest.TestCase):
 
     def test_automation_lock_does_not_require_protection_or_prevent_advance(self):
         self.settings.setPlaybackProtection(False)
-        self.player.request((self.video, replace(self.video, key="next")), self.video.key)
-        wait_for_signal(self.player.trackChanged)
+        self.open(self.video, replace(self.video, key="next"))
         self.engine.report("paused")
         changes = QSignalSpy(self.player.lockedChanged)
         blocked = QSignalSpy(self.player.manualChangeBlocked)

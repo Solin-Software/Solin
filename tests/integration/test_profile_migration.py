@@ -165,10 +165,9 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(docks, {"Chosen": 2, "Untouched": 0})
 
     def test_earlier_imports_receive_basic_preferences_once_without_replacing_local_choices(self) -> None:
-        # Earlier versions created profiles at this volume.
-        untouched = self.store.create("Untouched", ProfileData(Options(volume=0.45)))
+        untouched = self.store.create("Untouched", ProfileData(Options(volume=0.45, play_order=1)))
         local = ProfileData(
-            Options(language="en_US", theme=1, volume=0.3, rate=0.75, play_order=2),
+            Options(language="en_US", theme=1, volume=0.3, rate=0.75, play_order=0),
             window=WindowPlacement("B", 0, 0, 800, 600, "normal"),
         )
         edited = self.store.create("Edited", local)
@@ -181,7 +180,7 @@ class MigrationTests(unittest.TestCase):
             window=WindowPlacement("A", 10, 20, 900, 600, "maximized"),
             scenes_docked=True,
         )
-        second = replace(first, key="b")
+        second = replace(first, key="b", choices={**first.choices, "play_order": 2})
         with closing(sqlite3.connect(self.path)) as db, db:
             db.executemany(
                 "INSERT INTO legacy_profiles VALUES (?, ?, 18)",
@@ -373,7 +372,9 @@ class MigrationTests(unittest.TestCase):
         self.store.import_profiles((source, deleted))
         self.assertEqual(self.store.load_catalog(), {profile: "Local"})
         saved = self.store.load(profile)
-        expected = Options(language="pt_BR", volume=0.45, media_language="ASL", meetings_auto_download=True)
+        expected = Options(
+            language="pt_BR", volume=0.45, play_order=1, media_language="ASL", meetings_auto_download=True
+        )
         self.assertEqual(saved, ProfileData(expected))
         catalog = self.store.meeting(MeetingCommand("catalog", profile, "token"))
         self.assertEqual([s.key for s in catalog.snapshots], [key])
@@ -803,7 +804,7 @@ class MigrationTests(unittest.TestCase):
         self.store.import_profiles((source,))
         self.assertEqual(
             self.store.load(profile).options,
-            Options(language="pt_BR", volume=0.45, media_language="T", browser_zoom=1.75),
+            Options(language="pt_BR", volume=0.45, play_order=1, media_language="T", browser_zoom=1.75),
         )
         self.assertEqual(self.store.load(profile).monitor_allocations, (("A", "timer"),))
         self.assertEqual(self.store.tree(TreeCommand(profile, key.context)).revision, 1)
@@ -1097,7 +1098,9 @@ class MigrationTests(unittest.TestCase):
                 "'', 0, 'a.mp3', 'audio', 40000)",
                 (key,),
             )
-        self.assertEqual(self.store.load(key), ProfileData(Options(language="pt_BR", volume=0.45)))
+        self.assertEqual(
+            self.store.load(key), ProfileData(Options(language="pt_BR", volume=0.45, play_order=1))
+        )
         read = TreeCommand(key, "other-tree")
         item = Node("a", "media", "Audio", path="a.mp3", media_type="audio", duration=40000)
         self.assertEqual(self.store.tree(read), TreeResult(read, 5, (item,)))

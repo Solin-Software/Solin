@@ -125,7 +125,7 @@ class MediaPlayback:
             return None
 
         if isinstance(command, StopCommand):
-            self._commands.execute("stop")
+            self._commands.stop(close_session=True)
             return None
         if player.selecting:
             return CommandError(

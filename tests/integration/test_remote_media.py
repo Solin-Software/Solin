@@ -26,6 +26,7 @@ from solin.core.remote_control.media.contracts import (
     ProjectionOrigin,
     ProjectionSource,
     RemoteCommand,
+    RemoteMediaKind,
     ResumeCommand,
     SeekCommand,
     SetVolumeCommand,
@@ -47,7 +48,7 @@ from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.session import ProfileSession
 from solin.features.profiles.worker import StorageWorker
 from solin.features.remote.media import RemoteMediaAdapter
-from tests.support.playback import Transport, simulate_playback
+from tests.support.playback import Transport, simulate_playback, start_playback
 from tests.support.qml import require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_for_signal, wait_until
@@ -207,6 +208,35 @@ class RemoteMediaTests(unittest.TestCase):
         stale = self.send(ResumeCommand(command_id(), epoch))
         assert stale and stale.code == CommandErrorCode.PLAYBACK_STALE
         self.assertIsNone(self.send(StopCommand(command_id())))
+        self.assertEqual(self.state.playback.state, PlaybackState.IDLE)
+        self.assertFalse(self.session.player.hasSession)
+
+    def test_stop_closes_desktop_audio_even_with_protection_enabled(self):
+        player = self.session.player
+        start_playback(player, 2)
+        self.transport.report("playing", position=2000)
+        self.assertTrue(player.locked)
+        self.assertIsNone(self.send(StopCommand(command_id())))
+        self.assertEqual(self.transport.commands[-1]["action"], "stop")
+        self.assertFalse(player.hasSession)
+        self.assertEqual(self.state.playback.state, PlaybackState.IDLE)
+        self.assertIsNone(self.send(StopCommand(command_id())))
+
+    def test_image_in_mixed_queue_offers_navigation_and_stop_without_timed_controls(self):
+        self.assertIsNone(self.send(self.play(1)))
+        self.assertTrue(
+            wait_until(
+                self.adapter.snapshot_updated, lambda: self.state.playback.media_kind == RemoteMediaKind.IMAGE
+            )
+        )
+        playback = self.state.playback
+        self.assertGreater(len(playback.queue), 1)
+        controls = playback.capabilities
+        self.assertTrue(controls.can_stop)
+        self.assertTrue(controls.can_next and controls.can_previous)
+        self.assertFalse(controls.can_pause or controls.can_resume or controls.can_set_volume)
+        self.assertIsNone(self.send(StopCommand(command_id())))
+        self.assertFalse(self.session.player.hasSession)
         self.assertEqual(self.state.playback.state, PlaybackState.IDLE)
 
     def test_search_does_not_interrupt_play_admission(self):

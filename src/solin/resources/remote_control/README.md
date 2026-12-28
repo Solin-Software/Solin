@@ -121,7 +121,9 @@ session.
   public catalog IDs to bounded JPEG artwork (`Cache-Control: private, max-age=300`).
 - `POST /remote/<code>/media/api/commands` — idempotent UUID `commandId` envelope supporting `play`
   (fenced by `catalogRevision`), `pause`, `resume`, `seek`, `set_volume`, `previous`, `next`
-  (fenced by `playbackSessionId`), and unconditional `stop`. Error codes: `catalog_stale`,
+  (fenced by `playbackSessionId`), and unconditional `stop`. Stop cancels pending selection
+  and closes the desktop player, releasing its queue. It succeeds when already idle.
+  Error codes include `catalog_stale`,
   `playback_stale`, `blocked`, `not_found`, `unavailable`, `failed`, `invalid`,
   `command_id_conflict`, `command_in_progress`.
 - `GET /remote/<code>/media/api/ws` — unidirectional server-to-client WebSocket emitting atomic

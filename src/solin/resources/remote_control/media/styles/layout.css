@@ -292,15 +292,17 @@
 }
 
 .player-dock[data-mode="visual"] {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
 }
 
 .player-dock[data-mode="visual"] .now-playing {
-  grid-column: 1;
+  flex: 1;
 }
 
+.player-dock[data-mode="visual"] .transport,
 .player-dock[data-mode="visual"] .dock-actions {
-  grid-column: 2;
+  flex: none;
+  width: auto;
 }
 
 .now-playing {
@@ -674,11 +676,6 @@
     justify-self: end;
     align-self: center;
     justify-content: center;
-  }
-
-  .player-dock[data-mode="visual"] .dock-actions .button {
-    grid-column: 2;
-    grid-row: 1;
   }
 
   .dock-actions .button span:last-child {
