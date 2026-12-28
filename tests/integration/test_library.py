@@ -65,7 +65,7 @@ class PlaybackServiceTests(unittest.TestCase):
         self.addCleanup(service.wait_for_shutdown)
         engine = require_type(service.engine, Transport)
         items = tracks(2)
-        service.request(items, items[0].key)
+        service.request(items, items[0].key, order=Order.NEXT)
         wait_for_signal(service.trackChanged)
         epoch = service.epoch
 
@@ -102,9 +102,16 @@ class PlaybackTests(unittest.TestCase):
         self.addCleanup(self.player.wait_for_shutdown)
         self.transport = require_type(self.player.findChild(Transport), Transport)
 
+    def test_direct_play_ends_after_the_selected_track_by_default(self):
+        start_playback(self.player, 3, 1)
+        self.assertEqual(self.player.order, Order.OFF)
+        self.transport.report("ended")
+        self.assertFalse(self.player.hasSession)
+
     def test_protected_transport_keeps_the_current_epoch_until_pause_or_end(self):
         player, engine = self.player, self.transport
         blocked = QSignalSpy(player.manualChangeBlocked)
+        self.settings.setOrder(Order.NEXT.value)
         start_playback(player, 2)
         engine.report("playing")
         epoch = engine.epoch
@@ -141,18 +148,18 @@ class PlaybackTests(unittest.TestCase):
         self.transport.report("paused")
         epoch = self.player.epoch
         blocked = QSignalSpy(self.player.manualChangeBlocked)
-        self.player.request(tracks(3), "2", order=Order.OFF)
+        self.player.request(tracks(3), "2", order=Order.NEXT)
         self.transport.report("playing")
         wait_for_signal(self.player.selectionChanged)
         self.assertEqual(blocked.count(), 1)
         self.assertEqual(self.player.epoch, epoch)
-        self.assertEqual(self.player.order, Order.NEXT)
+        self.assertEqual(self.player.order, Order.OFF)
         self.assertEqual(self.player.count, 2)
 
     def test_trim_is_per_occurrence_and_does_not_change_the_source_or_engine_timeline(self):
         first = tracks(1)[0]
         cut = replace(first, key="cut", start_trim_ticks=12_490_001, end_trim_ticks=7_490_001)
-        self.player.request((cut, first), cut.key)
+        self.player.request((cut, first), cut.key, order=Order.NEXT)
         wait_for_signal(self.player.trackChanged)
         rows = self.player.property("rows")
         role = next(role for role, name in rows.roleNames().items() if name == b"track")
@@ -189,7 +196,7 @@ class PlaybackTests(unittest.TestCase):
         still = replace(still, path=str(path), media_type="image", duration=0)
         queue = (replace(video, media_type="video"), still, audio, replace(still, key=duplicate.key))
         frames = QSignalSpy(self.transport.frameSubmitted)
-        self.player.request(queue, video.key)
+        self.player.request(queue, video.key, order=Order.NEXT)
         wait_for_signal(self.player.trackChanged)
         self.transport.report("ended")
         self.assertEqual(self.player.index, 1)
@@ -288,13 +295,13 @@ class PlaybackTests(unittest.TestCase):
         self.player.request(blocked(), "0", order=Order.RANDOM)
         self.assertTrue(started.wait(5))
         self.assertNotIn(get_ident(), threads)
-        self.player.request(tracks(2), "1", order=Order.OFF)
+        self.player.request(tracks(2), "1", order=Order.NEXT)
         self.player.request(tracks(3), "2")
         release.set()
         wait_for_signal(self.player.trackChanged)
         self.assertEqual([item["path"] for item in self.transport.commands], ["2.wav"])
         self.assertEqual(self.player.index, 2)
-        self.assertEqual(self.player.order, Order.NEXT)
+        self.assertEqual(self.player.order, Order.OFF)
 
     def test_random_start_preserves_display_order_and_plays_each_occurrence_once(self):
         with patch("solin.features.playback.preparation.randrange", return_value=2):
@@ -312,10 +319,9 @@ class PlaybackTests(unittest.TestCase):
         self.assertCountEqual(played, range(4))
         self.transport.report("ended")
         self.assertFalse(self.player.hasSession)
-        self.assertEqual(self.player.order, Order.NEXT)
+        self.assertEqual(self.player.order, Order.OFF)
 
     def test_override_survives_stop_but_direct_play_uses_the_saved_order(self):
-        self.settings.setOrder(Order.OFF.value)
         self.player.request(tracks(3), "1", order=Order.NEXT)
         wait_for_signal(self.player.trackChanged)
         self.player.stop()
@@ -328,36 +334,36 @@ class PlaybackTests(unittest.TestCase):
         self.assertFalse(self.player.hasSession)
 
     def test_manual_choice_supersedes_pending_override_even_when_already_saved(self):
-        self.player.request(tracks(2), "0", order=Order.OFF)
+        self.player.request(tracks(2), "0", order=Order.NEXT)
         wait_for_signal(self.player.trackChanged)
         self.player.request(tracks(3), "1", order=Order.RANDOM)
-        self.assertEqual(self.player.order, Order.OFF)
-        self.player.setOrder(Order.NEXT.value)
         self.assertEqual(self.player.order, Order.NEXT)
+        self.player.setOrder(Order.OFF.value)
+        self.assertEqual(self.player.order, Order.OFF)
         wait_for_signal(self.player.trackChanged)
         self.assertEqual(self.player.index, 1)
-        self.assertEqual(self.player.order, Order.NEXT)
+        self.assertEqual(self.player.order, Order.OFF)
         self.assertFalse(self.settings.pending)
         self.transport.report("ended")
-        self.assertEqual(self.player.index, 2)
+        self.assertFalse(self.player.hasSession)
 
     def test_order_observer_can_close_the_new_session(self):
         self.player.orderChanged.connect(self.player.closeSession)
-        self.player.request(tracks(2), "0", order=Order.OFF)
+        self.player.request(tracks(2), "0", order=Order.NEXT)
         wait_for_signal(self.player.trackChanged)
         self.assertFalse(self.player.hasSession)
         self.assertFalse(self.player.playing)
-        self.assertEqual(self.player.order, Order.NEXT)
+        self.assertEqual(self.player.order, Order.OFF)
 
     def test_invalid_selections_leave_the_active_order_untouched(self):
-        self.player.request(tracks(2), "1", order=Order.OFF)
+        self.player.request(tracks(2), "1", order=Order.NEXT)
         wait_for_signal(self.player.trackChanged)
         epoch = self.player.epoch
         for items, key in (((), ""), (tracks(2), "absent")):
             self.player.request(items, key, order=Order.RANDOM)
             wait_for_signal(self.player.selectionChanged)
             self.assertEqual(self.player.epoch, epoch)
-            self.assertEqual(self.player.order, Order.OFF)
+            self.assertEqual(self.player.order, Order.NEXT)
 
     def test_close_cancels_unpublished_selection_and_its_successor(self):
         self.player.request(tracks(1), "0")
@@ -369,6 +375,7 @@ class PlaybackTests(unittest.TestCase):
         self.assertFalse(self.player.hasSession)
 
     def test_automatic_order_and_manual_skips_use_occurrence_indexes(self):
+        self.settings.setOrder(Order.NEXT.value)
         start_playback(self.player, 3, 1)
         self.player.skip(-1)
         self.assertEqual(self.player.index, 0)
@@ -506,7 +513,6 @@ class PlaybackTests(unittest.TestCase):
         )
         first, last = items[0], items[-1]
         self.settings.setLoop(True)
-        self.settings.setOrder(Order.OFF.value)
         with patch.object(self.assets, "url", wraps=self.assets.url) as urls:
             self.player.request(items, last.key, order=Order.NEXT)
             wait_for_signal(self.player.trackChanged)

@@ -67,6 +67,8 @@ class MediaCommands(QObject):
     @Slot(str, result=bool)
     def execute(self, key: str) -> bool:
         """Report admission, independent of asynchronous transport completion."""
+        if key == "stop":
+            return self.stop(close_session=False)
         if not self.can_execute(key, notify=True):
             return False
         player = self._player
@@ -75,14 +77,21 @@ class MediaCommands(QObject):
                 player.toggle(player.index)
             case "previous" | "next":
                 player.skip(1 if key == "next" else -1)
-            case "stop":
-                if self._browser and self._browser.pinned:
-                    self._browser.stop()
-                player.stop()
             case "mute":
                 player.toggle_mute()
             case "up" | "down":
                 player.adjust_volume(player.volume + (0.05 if key == "up" else -0.05))
+        return True
+
+    def stop(self, *, close_session: bool) -> bool:
+        if not self.can_execute("stop"):
+            return False
+        if self._browser and self._browser.pinned:
+            self._browser.stop()
+        if close_session:
+            self._player.close_session()
+        else:
+            self._player.stop()
         return True
 
     @Slot(float, result=bool)

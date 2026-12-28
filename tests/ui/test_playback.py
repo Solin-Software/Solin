@@ -74,11 +74,9 @@ class PlayerTests(ShellCase):
     def test_order_menu_and_repeat_follow_the_queue_and_commit_manual_choices(self):
         bar = self.player_bar()
         settings = bar.property("preferences")
-        self.player.request(tracks(3), "1", order=Order.OFF)
-        wait_for_signal(self.player.trackChanged)
         choice = self.icon("stop-after")
         repeat = self.icon("repeat-one")
-        self.assertEqual(settings.property("order"), Order.NEXT)
+        self.assertEqual(settings.property("order"), Order.OFF)
         for order in (Order.NEXT, Order.RANDOM):
             self.icon("previous").forceActiveFocus(Qt.FocusReason.TabFocusReason)
             self.assertIs(self.key(Qt.Key.Key_Left), choice)

@@ -14,6 +14,7 @@ from solin.core.remote_control.settings import RemoteControlSettingsSnapshot, va
 from ..automations.model import Automation
 from ..meetings.model import Schedule
 from ..obs.model import ObsSettings
+from ..playback.queue import Order
 
 RATES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 MEDIA_LANGUAGE = re.compile(r"[A-Za-z0-9_-]+")
@@ -136,7 +137,7 @@ class Options:
     theme: int = 0
     volume: float = 1.0
     rate: float = 1.0
-    play_order: int = 1
+    play_order: int = Order.OFF.value
     loop: bool = False
     meetings_auto_download: bool = False
     media_language: str = ""
@@ -180,7 +181,7 @@ class Options:
             raise ValueError("Invalid volume")
         if type(self.rate) not in (float, int) or self.rate not in RATES:
             raise ValueError("Invalid playback speed")
-        if type(self.play_order) is not int or self.play_order not in (0, 1, 2):
+        if type(self.play_order) is not int or self.play_order not in Order:
             raise ValueError("Invalid playback order")
         if type(self.playback_protection) is not bool or not isinstance(self.public_talk_path, str):
             raise ValueError("Invalid media options")
