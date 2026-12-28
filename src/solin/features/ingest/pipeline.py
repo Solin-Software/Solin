@@ -108,7 +108,7 @@ def prepare(
         elif ext in EXTENSIONS or ext == ".pdf":
             pages = convert(path, stage / str(index), stop.is_set)
             nodes.extend(
-                Node(uuid4().hex, "media", f"{path.stem} Â· {number}", path=str(page), media_type="image")
+                Node(uuid4().hex, "media", f"{path.stem} · {number}", path=str(page), media_type="image")
                 for number, page in enumerate(pages, 1)
             )
         elif item := read_file(source):

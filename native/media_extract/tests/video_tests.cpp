@@ -24,7 +24,7 @@ void test_options() {
     const auto directory = std::filesystem::current_path();
     const std::vector<std::string> args{
         "--encode-video", (directory / "pages.tsv").u8string(),
-        "--source", (directory / u8"CapÃ­tulo 1.mp3").u8string(),
+        "--source", (directory / u8"Capítulo 1.mp3").u8string(),
         "--output", (directory / "clip.mp4").u8string(),
         "--video-height", "720", "--fps", "5", "--crf", "16", "--preset", "fast",
         "--audio-kbps", "80", "--parent-pipe", "1"};
@@ -60,7 +60,7 @@ void test_options() {
 }
 
 void test_pages() {
-    const auto png = (std::filesystem::current_path() / u8"PÃ¡ginas æ—¥æœ¬.png").u8string();
+    const auto png = (std::filesystem::current_path() / u8"Páginas 日本.png").u8string();
     const auto first = "200\t1330\t" + png;
     const auto second = "1330\t2900\t" + png;
     const auto pages = parse_pages(first + "\r\n" + second + "\n3333\t4729\t" + png);
