@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import "../design"
+import "../playback"
 
 Item {
     id: preview
@@ -10,8 +11,7 @@ Item {
     // The first attachment starts composition, which in turn brings the editor online.
     readonly property bool streaming: visible && !!Window.window?.visible && editor.ready
                                       && !!editor.sceneId && width > 0 && height > 0
-    readonly property bool failed: streaming && (editor.surfaceError || video.status === Loader.Error
-                                                 || !!video.surface?.error)
+    readonly property bool failed: streaming && (editor.surfaceError || video.failed)
     property var owner: null
     signal detached()
 
@@ -27,38 +27,27 @@ Item {
     onStreamingChanged: if (!streaming) detach()
     Component.onDestruction: detach()
 
-    Loader {
+    PersistentSurface {
         id: video
         objectName: "sceneVideo"
         anchors.fill: parent
         active: preview.streaming
-        source: "../playback/VideoSurface.qml"
-        readonly property var surface: item
-        Binding {
-            target: video.item
-            property: "epoch"
-            value: 1
-            when: !!video.item
-            restoreMode: Binding.RestoreNone
-        }
-        Binding {
-            target: video.item
-            property: "sourceSize"
-            value: preview.outputSize
-            when: !!video.item
-            restoreMode: Binding.RestoreNone
-        }
-        Connections {
-            target: video.item
-            function onTargetChanged(endpoint: string, pixelWidth: int, pixelHeight: int) {
-                if (!endpoint) {
-                    preview.detach()
-                } else if (preview.streaming) {
-                    preview.owner = preview.editor
-                    preview.editor.bindSurface(endpoint, pixelWidth, pixelHeight)
-                }
+        session: preview.editor.surfaceSession
+        resolution: preview.outputSize
+        onTargetChanged: (endpoint, pixelWidth, pixelHeight) => {
+            if (!endpoint) {
+                preview.detach()
+            } else if (preview.streaming) {
+                preview.owner = preview.editor
+                preview.editor.bindSurface(endpoint, pixelWidth, pixelHeight)
             }
         }
+    }
+
+    BusyIndicator {
+        anchors.centerIn: parent
+        running: video.waiting && !preview.failed && !preview.editor.error
+        visible: running
     }
 
     Column {
@@ -76,6 +65,10 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTranslate("PlaybackPreview", "Try again")
             onClicked: {
+                if (video.offline) {
+                    preview.editor.retry()
+                    return
+                }
                 preview.detach()
                 if (preview.editor.surfaceError)
                     preview.editor.retry()

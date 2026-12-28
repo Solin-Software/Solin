@@ -31,6 +31,8 @@ class SceneChannel(QObject):
         self._advance()
 
     def draft(self, layer: dict) -> None:
+        if self._engine.surfaces.state == "failed":
+            return
         self._pending["scene_draft"] = dict(layer=layer)
         self._advance()
 
@@ -60,6 +62,7 @@ class SceneChannel(QObject):
             return
         if event["type"] == "scene_offline":
             self._active = None
+            self._last_config = 0
             self._pending.clear()
             self.offline.emit()
             return
@@ -76,7 +79,7 @@ class SceneChannel(QObject):
                 self.applied.emit(event)
             self._advance()
         elif serial == self._last_config and not self._active:
-            # A confirmed graph is replayed by the supervisor after an explicit restart.
+            # Delivery can still fail while the outgoing scene is retiring.
             self.applied.emit(event)
 
     def close(self) -> None:

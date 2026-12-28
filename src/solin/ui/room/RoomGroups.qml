@@ -156,7 +156,7 @@ ColumnLayout {
                 width: Math.min(parent.width, parent.height * 16 / 9)
                 height: width * 9 / 16
                 editor: pane.editor
-                // Start the first-frame deadline only once the private grid is configured.
+                // The private grid must exist before the feed can be routed.
                 sceneId: pane.editor.roomReady ? pane.editor.roomPreviewId : ""
                 readonly property bool live: pane.groups.live
                 onLiveChanged: if (live && failed) restart()

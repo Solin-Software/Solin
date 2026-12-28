@@ -11,7 +11,7 @@
 namespace solin {
 // The scene graph owns the receiver once it has touched its graphics device.
 struct FrameNode final : QSGNode {
-    int epoch = 0;
+    unsigned generation = 0;
     std::unique_ptr<Receiver> receiver;
     QSGImageNode *image = nullptr;
     ~FrameNode() override {
@@ -30,9 +30,9 @@ class Surface : public QQuickItem {
     Q_PROPERTY(QSize sourceSize READ sourceSize WRITE setSourceSize NOTIFY sourceSizeChanged)
 
     QTimer attach;
-    QTimer deadline;
     QMetaObject::Connection initialized;
     QString failure;
+    bool disconnected = false;
     int currentEpoch = 0;
     unsigned generation = 0;
     QSize sourceExtent;
@@ -41,16 +41,16 @@ class Surface : public QQuickItem {
     bool active = false;
     std::shared_ptr<std::atomic_bool> framePending;
 
-    void setError(QString error) {
-        if (failure != error) {
+    void setError(QString error, bool lostProducer = false) {
+        if (failure != error || disconnected != lostProducer) {
             failure = error;
+            disconnected = lostProducer;
             Q_EMIT errorChanged();
         }
     }
 
     void detach() {
         ++generation;
-        deadline.stop();
         framePending.reset();
         pending.reset();
         if (std::exchange(active, false))
@@ -58,9 +58,9 @@ class Surface : public QQuickItem {
         update();
     }
 
-    void fail(const QString &error) {
+    void fail(const QString &error, bool lostProducer = false) {
         detach();
-        setError(error);
+        setError(error, lostProducer);
     }
 
     void start() {
@@ -94,7 +94,6 @@ class Surface : public QQuickItem {
                 throw std::runtime_error("Preview transport unavailable");
             active = true;
             framePending = std::move(latch);
-            deadline.start();
             Q_EMIT targetChanged(pending->endpoint(), size.width(), size.height());
         } catch (const std::exception &e) {
             fail(QString::fromUtf8(e.what()));
@@ -140,14 +139,15 @@ class Surface : public QQuickItem {
         auto node = std::unique_ptr<FrameNode>(static_cast<FrameNode *>(previous));
         if (!active)
             return nullptr;
-        if (node && node->epoch != currentEpoch)
+        // A binding can be replaced between render passes with the same epoch.
+        if (node && node->generation != generation)
             node.reset();
         // A resize can trigger a sync before the queued frame notification.
         // Consume the latest producer event in either path.
         const bool received = framePending->exchange(false);
         if (pending && received) {
             node = std::make_unique<FrameNode>();
-            node->epoch = currentEpoch;
+            node->generation = generation;
             node->receiver = std::move(pending);
         }
         if (!node)
@@ -164,18 +164,18 @@ class Surface : public QQuickItem {
                     node->image->setFiltering(QSGTexture::Linear);
                     node->appendChildNode(node->image);
                     QMetaObject::invokeMethod(this, [this, id = generation] {
-                        if (id == generation) {
-                            deadline.stop();
+                        if (id == generation)
                             Q_EMIT frameReady();
-                        }
                     }, Qt::QueuedConnection);
                 }
                 if (node->image)
                     node->image->markDirty(QSGNode::DirtyMaterial);
             } catch (const std::exception &e) {
-                QMetaObject::invokeMethod(this, [this, id = generation, reason = QString::fromUtf8(e.what())] {
+                const bool lostProducer = dynamic_cast<const ProducerDisconnected *>(&e) != nullptr;
+                const auto reason = QString::fromUtf8(e.what());
+                QMetaObject::invokeMethod(this, [this, id = generation, reason, lostProducer] {
                     if (id == generation)
-                        fail(reason);
+                        fail(reason, lostProducer);
                 }, Qt::QueuedConnection);
                 return nullptr;
             }
@@ -193,10 +193,7 @@ public:
     Surface() {
         setFlag(ItemHasContents);
         attach.setSingleShot(true);
-        deadline.setSingleShot(true);
-        deadline.setInterval(5000);
         connect(&attach, &QTimer::timeout, this, &Surface::start);
-        connect(&deadline, &QTimer::timeout, this, [this] { fail("Preview timed out"); });
     }
     QString error() const { return failure; }
     int epoch() const { return currentEpoch; }
@@ -205,6 +202,10 @@ public:
             currentEpoch = value;
             Q_EMIT epochChanged();
             detach();
+            // A lost producer belongs to the retired binding. Do not carry its
+            // error through the next launch or clear an independent GPU fault.
+            if (!currentEpoch && disconnected)
+                setError({});
             attach.start();
         }
     }

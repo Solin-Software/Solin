@@ -71,6 +71,39 @@ def test_takeover_checks_current_owner_and_connection_at_confirmation():
     assert monitors.output_size() == QSize(1024, 768)
 
 
+def test_output_progress_clears_on_failure_and_disconnect():
+    parent = QObject()
+    screens = Screens(parent)
+    monitors = Monitors(Preferences(ProfileData(), parent), parent, screens)
+    monitors.reportStatus("display1", "waiting")
+    monitors.reportStatus("display2", "waiting")
+    monitors.reportStatus("display1", "failed")
+    assert monitors.property("waiting") == ["display2"]
+    assert monitors.property("failures") == ["display1"]
+    screens.connected = ()
+    screens.changed.emit()
+    monitors.reportStatus("display1", "waiting")
+    assert not monitors.waiting and not monitors.failures
+
+
+def test_only_a_visible_output_without_a_local_failure_can_wake_the_renderer():
+    parent = QObject()
+    monitors = Monitors(Preferences(ProfileData(), parent), parent, Screens(parent))
+    assert not monitors.has_usable_output
+    monitors.reportStatus("display1", "failed")
+    assert not monitors.has_usable_output
+    monitors.reportStatus("display2", "offline")
+    assert monitors.property("failures") == ["display1", "display2"]
+    assert monitors.has_usable_output
+    monitors.reportStatus("display2", "hidden")
+    assert not monitors.has_usable_output
+    monitors.reportStatus("display2", "waiting")
+    assert monitors.has_usable_output
+    monitors.setMedia("display2", False)
+    monitors.reportStatus("display2", "ready")
+    assert not monitors.has_usable_output
+
+
 def test_render_bound_preserves_the_output_aspect_and_orientation():
     for output in (QSize(7680, 4320), QSize(4320, 7680)):
         size = ProjectionGeometry(lambda output=output: output).frame_size()

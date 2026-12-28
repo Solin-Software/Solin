@@ -64,6 +64,9 @@ public:
             HRESULT hr = slot.mutex->AcquireSync(1, 0);
             if (hr == WAIT_TIMEOUT)
                 continue;
+            // An abandoned keyed mutex invalidates this shared texture pair.
+            if (hr == WAIT_ABANDONED)
+                throw ProducerDisconnected();
             check(hr);
             auto sequence = InterlockedCompareExchange64(&channel.sequence->slot[i], 0, 0);
             if (sequence > displayed) {
@@ -72,7 +75,14 @@ public:
             }
             check(slot.mutex->ReleaseSync(0));
         }
-        return displayed ? wrapper.get() : nullptr;
+        // The first notification can precede GPU completion. A static picture
+        // may never signal again, so keep that acquisition pending for the
+        // next render pass. Never wait on the Qt render thread.
+        if (!displayed) {
+            notify();
+            return nullptr;
+        }
+        return wrapper.get();
     }
 };
 std::unique_ptr<Receiver> makeReceiver(std::function<void()> ready) {

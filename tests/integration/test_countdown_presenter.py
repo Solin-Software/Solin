@@ -128,12 +128,11 @@ class CountdownProjectionTests(TestCase):
         self.timers.close()
         self.open()
         self.monitors.setWindowed(True)
-        self.player.output("windowed", "fake", 800, 600)
         self.assertFalse(self.panel.running)
-        self.monitors.reportFailure("windowed", True)
+        self.monitors.reportStatus("windowed", "failed")
         self.commit()
         self.assertFalse(self.panel.property("model")["active"])
-        self.monitors.reportFailure("windowed", False)
+        self.monitors.reportStatus("windowed", "ready")
         self.drain()
         self.assertTrue(self.panel.property("model")["automatic"])
         self.assertEqual(self.player.property("current")["mediaType"], "timer")
@@ -144,7 +143,7 @@ class CountdownProjectionTests(TestCase):
 
     def test_displacement_during_first_paint_retries_when_idle_and_never_closes_the_replacement(self):
         self.monitors.setWindowed(True)
-        self.player.output("windowed", "fake", 800, 600)
+        self.monitors.reportStatus("windowed", "ready")
         self.panel.configure(False, True, 600)
         self.commit()
         self.assertTrue(self.panel.running)
@@ -162,7 +161,7 @@ class CountdownProjectionTests(TestCase):
 
     def test_lead_edit_keeps_the_active_dial_and_its_displayed_start_in_sync(self):
         self.monitors.setWindowed(True)
-        self.player.output("windowed", "fake", 800, 600)
+        self.monitors.reportStatus("windowed", "ready")
         self.panel.configure(False, True, 600)
         self.commit()
         self.drain()
@@ -176,7 +175,7 @@ class CountdownProjectionTests(TestCase):
 
     def test_browser_displacement_resumes_the_dial_relative_to_the_scheduled_start(self):
         self.monitors.setWindowed(True)
-        self.player.output("windowed", "fake", 800, 600)
+        self.monitors.reportStatus("windowed", "ready")
         self.panel.configure(False, True, 600)
         self.commit()
         self.drain()
@@ -280,7 +279,7 @@ class CountdownProjectionTests(TestCase):
     def test_pending_selection_and_frozen_profile_block_automation(self):
         self.panel.freeze(True)
         self.monitors.setWindowed(True)
-        self.player.output("windowed", "fake", 800, 600)
+        self.monitors.reportStatus("windowed", "ready")
         self.panel.startDuration(90)
         self.assertFalse(self.panel.running)
         self.panel.freeze(False)
@@ -317,23 +316,23 @@ class CountdownProjectionTests(TestCase):
 
     def test_loss_of_last_eligible_output_before_first_frame_prevents_publication(self):
         self.monitors.setWindowed(True)
-        self.player.output("unassigned", "other", 640, 480)
+        self.monitors.reportStatus("unassigned", "ready")
         self.panel.configure(False, True, 600)
         self.commit()
         self.assertFalse(self.panel.running)
-        self.player.output("windowed", "fake", 800, 600)
+        self.monitors.reportStatus("windowed", "ready")
         self.assertTrue(self.panel.running)
-        self.player.detachOutput("windowed")
+        self.monitors.reportStatus("windowed", "hidden")
         self.drain()
         self.assertFalse(self.player.hasSession)
         self.now += 300
-        self.player.output("windowed", "fake", 800, 600)
+        self.monitors.reportStatus("windowed", "ready")
         self.drain()
         self.assertFalse(self.player.hasSession)
 
     def test_failed_automation_write_never_arms_projection_and_can_be_retried(self):
         self.monitors.setWindowed(True)
-        self.player.output("windowed", "fake", 800, 600)
+        self.monitors.reportStatus("windowed", "ready")
         self.panel.configure(True, True, 500)
         self.timers.completed(TimerResult(self.requests.pop(), error="storage"))
         self.assertFalse(self.panel.running)

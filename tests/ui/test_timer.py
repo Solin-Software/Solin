@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, QPointF, QSize, Qt, QUrl
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QSignalSpy, QTest
 
+from solin.features.monitors.presenter import Monitors
 from solin.features.profiles.session import ProfileSession
 from solin.features.timer import commands as cmd
 from solin.features.timer.presenter import TimerPresenter
@@ -490,8 +491,10 @@ class TimerPageTests(WindowTestCase):
 
     def test_projection_loads_automatic_settings_without_opening_timer_or_querying_workbook(self):
         self.assertIsNone(self.service.plan)
-        self.session.player.output("display", "test", 1280, 720)
-        self.addCleanup(self.session.player.detachOutput, "display")
+        monitors = require_type(self.session.property("monitors"), Monitors)
+        monitors.setWindowed(True)
+        self.addCleanup(monitors.setWindowed, False)
+        monitors.reportStatus("windowed", "offline")
         self.ready()
         self.lookup.assert_not_called()
         self.assertFalse(self.session.player.hasSession)

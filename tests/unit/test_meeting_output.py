@@ -39,7 +39,6 @@ def test_echo_reference_uses_hall_sync_and_never_runs_without_capture() -> None:
     assert "--no-fec" in args
     assert "--echo-ref-port" not in publish_command(replace(request, hall_feed_mode="none"))
     assert request.token not in repr(request)
-    assert protocol.has_composition({"roomId": "private"})
 
 
 @pytest.mark.parametrize(

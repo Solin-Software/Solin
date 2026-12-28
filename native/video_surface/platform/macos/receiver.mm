@@ -94,6 +94,17 @@ struct Inbox {
                 fail();
                 return;
             }
+            if (header.msgh_id == deliveryFailed && header.msgh_size == sizeof(DeliveryFailure) &&
+                !(header.msgh_bits & MACH_MSGH_BITS_COMPLEX)) {
+                DeliveryFailure failure{};
+                std::memcpy(&failure, &message, sizeof(failure));
+                mach_msg_destroy(&header);
+                if (failure.secret == secret) {
+                    fail();
+                    return;
+                }
+                continue;
+            }
             const bool accepted = valid(message, secret);
             auto next = accepted ? new (std::nothrow) Frame(message) : nullptr;
             mach_msg_destroy(&header);
