@@ -24,7 +24,9 @@ ChapterAudio::ChapterAudio(FFmpeg& api, const std::string& source, const std::ve
     input_.attach(*format_.get());
     format_.get()->interrupt_callback = {Deadline::callback, &deadline};
     format_.get()->max_streams = 32;
-    if (api.avformat_open_input(format_.address(), nullptr, demuxer, nullptr) < 0)
+    const int status = api.avformat_open_input(format_.address(), nullptr, demuxer, nullptr);
+    deadline_.check();
+    if (status < 0)
         invalid_audio();
     // Avoid probing (and potentially decoding) embedded artwork.
     for (unsigned i = 0; i < format_.get()->nb_streams; ++i) {
@@ -74,9 +76,9 @@ bool ChapterAudio::decode() {
             invalid_audio();
         int read;
         do {
-            deadline_.check();
             api_.av_packet_unref(packet_.get());
             read = api_.av_read_frame(format_.get(), packet_.get());
+            deadline_.check();
         } while (read >= 0 && packet_.get()->stream_index != stream_);
         if ((read < 0 && read != AVERROR_EOF) || packet_.get()->size > 65536 ||
             (packet_.get()->flags & AV_PKT_FLAG_CORRUPT))
