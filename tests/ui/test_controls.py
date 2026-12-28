@@ -1,9 +1,10 @@
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QAccessible, QColor
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from solin.core.script_fonts import localized_font
-from tests.support.qml import qml
+from tests.support.qml import qml, require_type
 from tests.support.signals import wait_until
 from tests.support.window_case import ShellCase
 
@@ -49,16 +50,16 @@ class ControlsTests(ShellCase):
             self.assertEqual(picker.property("displayText"), original)
 
     def test_only_grouped_lists_pin_a_heading_over_their_rows(self) -> None:
-        def names(role: QAccessible.Role) -> set[str]:
-            items = (item for item in self.visual_items(self.window.contentItem()) if item.isVisible())
+        def names(root: QQuickItem, role: QAccessible.Role) -> set[str]:
+            items = (item for item in self.visual_items(root) if item.isVisible())
             faces = filter(None, map(QAccessible.queryAccessibleInterface, items))
             return {face.text(QAccessible.Text.Name) for face in faces if face.role() == role}
 
         self.activate_window()
-        page = names(QAccessible.Role.Heading)
         for grouped, expected in ((b"false", set()), (b"true", {"Second"})):
             picker = b"""
                 SearchableComboBox {
+                    readonly property Item options: popup.contentItem
                     grouped: %s
                     model: Array.from({length: 40}, (_, row) => ({
                         code: String(row), label: "Row " + row, group: row < 20 ? "First" : "Second"
@@ -69,9 +70,14 @@ class ControlsTests(ShellCase):
             with self.subTest(grouped=grouped), self.controls(picker % grouped) as (combo,):
                 combo.forceActiveFocus(Qt.FocusReason.TabFocusReason)
                 self.key(Qt.Key.Key_Down)
+                options = require_type(combo.property("options"), QQuickItem)
                 frame = self.window.frameSwapped
-                self.assertTrue(wait_until(frame, lambda: "Row 30" in names(QAccessible.Role.ListItem)))
-                self.assertEqual(names(QAccessible.Role.Heading) - page, expected)
+                self.assertTrue(
+                    wait_until(
+                        frame, lambda options=options: "Row 30" in names(options, QAccessible.Role.ListItem)
+                    )
+                )
+                self.assertEqual(names(options, QAccessible.Role.Heading), expected)
                 self.key(Qt.Key.Key_Escape)
 
     def test_twelve_hour_reading_follows_the_locale_period_order(self) -> None:
