@@ -82,13 +82,12 @@ jobs:
           "$RUNNER_TEMP/actionlint" -config-file "$config" -shellcheck=""
 
   platforms:
-    name: Tests (${{ matrix.target.runner }}, ${{ matrix.suite }})
+    name: Tests (${{ matrix.target.runner }})
     needs: changes
     if: needs.changes.outputs.application_required == 'true'
     strategy:
       fail-fast: false
       matrix:
-        suite: [general, native]
         target:
           - runner: ubuntu-26.04
             platform: Linux
@@ -102,13 +101,13 @@ jobs:
     env:
       QT_QPA_PLATFORM: ${{ matrix.target.platform == 'Darwin' && 'cocoa' || matrix.target.platform == 'Windows' && 'windows' || 'offscreen' }}
       SOLIN_RUNTIME: ${{ github.workspace }}/build/runtime
-      SOLIN_TEST_REPORT: build/test-report-${{ matrix.target.runner }}-${{ matrix.suite }}.xml
-    timeout-minutes: 50
+      SOLIN_REPORT_DIR: build/test-reports/${{ matrix.target.runner }}
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Provide a desktop wide enough for docked views
-        if: runner.os == 'Windows' && matrix.suite == 'general'
+        if: runner.os == 'Windows'
         shell: powershell
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
@@ -138,6 +137,7 @@ jobs:
           profile: quality
 
       - name: Build and qualify the native media runtime
+        id: runtime
         shell: bash
         run: |
           python -m tools.native.qt_sdk
@@ -148,23 +148,21 @@ jobs:
             python -m tools.native prepare
           fi
 
-      - name: Test camera transport and isolated DirectShow filters
-        if: matrix.suite == 'native'
-        run: python -m tools.native virtual-camera --skip-benchmark
-
       - name: Check Qt translations and QML types
-        if: matrix.suite == 'general'
         run: python tools/qt.py
 
+      # Once the runtime is ready, independent checks can still report after a failure.
       - name: Type check
-        if: matrix.suite == 'general'
+        if: &runtime-ready ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         run: pyright --pythonplatform ${{ matrix.target.platform }}
 
-      - name: Run Python suites
+      - name: Run unit, integration and UI tests
+        if: *runtime-ready
+        timeout-minutes: 45
         shell: bash
         env:
-          QUALITY_SUITE: ${{ matrix.suite }}
-        run: |
+          QUALITY_SUITE: general
+        run: &run-suite |
           case "$RUNNER_OS" in
             Linux)
               sudo sysctl -w kernel.core_pattern="$RUNNER_TEMP/solin-core.%p"
@@ -187,7 +185,18 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             prefix=(xvfb-run --auto-servernum)
           fi
-          "${prefix[@]}" python -m pytest "${suites[@]}" --durations=20 --junitxml="$SOLIN_TEST_REPORT"
+          "${prefix[@]}" python -m pytest "${suites[@]}" --durations=20 --junitxml="$SOLIN_REPORT_DIR/$QUALITY_SUITE.xml"
+
+      - name: Test camera transport and isolated DirectShow filters
+        if: *runtime-ready
+        run: python -m tools.native virtual-camera --skip-benchmark
+
+      - name: Run platform tests
+        if: *runtime-ready
+        shell: bash
+        env:
+          QUALITY_SUITE: native
+        run: *run-suite
 
       - name: Report macOS native crashes
         if: failure() && runner.os == 'macOS'
@@ -243,9 +252,9 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-diagnostics-${{ matrix.target.runner }}-${{ matrix.suite }}-${{ github.run_attempt }}
+          name: test-diagnostics-${{ matrix.target.runner }}-${{ github.run_attempt }}
           path: |
-            ${{ env.SOLIN_TEST_REPORT }}
+            ${{ env.SOLIN_REPORT_DIR }}
             ${{ runner.temp }}/solin-native-crashes
 
   gate:
