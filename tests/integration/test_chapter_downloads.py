@@ -203,6 +203,7 @@ class ChapterDownloads(unittest.TestCase):
         )
         self.addCleanup(meetings.tasks.shutdown)
         self.addCleanup(meetings.close)
+        meetings.start()
         snapshot = Snapshot(key, "", "", (), tuple(sources(nodes, {})), {}, 1, True)
         meetings.completed(MeetingResult(commands.pop(), (snapshot,)))
         self.assertIs(meetings.destination(key.context), tree)

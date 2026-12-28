@@ -12,11 +12,13 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QSignalSpy, QTest
 
 from solin.features.meetings import lookup
+from solin.features.meetings.storage import MeetingCommand, MeetingResult
 from solin.features.playback.presenter import Playback
 from solin.features.profiles.legacy import LegacySource
 from solin.features.profiles.model import Changes, Options, ProfileData, WindowPlacement
 from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.session import ProfileSession
+from solin.features.profiles.worker import StorageWorker
 from tests.support.network import Network
 from tests.support.playback import Transport, simulate_playback, start_playback, tracks
 from tests.support.qml import qml, require_type
@@ -33,6 +35,15 @@ class ProfileTests(WindowTestCase):
     @property
     def catalog(self) -> dict[str, str]:
         return {row["name"]: row["key"] for row in self.profiles.property("catalog")}
+
+    def test_meeting_destinations_are_available_when_the_catalog_returns_immediately(self) -> None:
+        def reply(worker: StorageWorker, command: MeetingCommand) -> None:
+            worker.meetingCompleted.emit(MeetingResult(command))
+
+        with patch.object(StorageWorker, "submit_meeting", reply):
+            self.create_window()
+        meetings = self.session.coordinator
+        self.assertTrue(wait_until(meetings.cardsChanged, lambda: bool(meetings.destination_weeks())))
 
     def test_invalid_registry_allows_startup_without_marking_import_complete(self) -> None:
         directory = Path(self.enterContext(TemporaryDirectory()))
