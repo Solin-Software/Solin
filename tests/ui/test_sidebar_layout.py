@@ -254,6 +254,14 @@ class SidebarLayoutTests(ShellCase):
         self.close_editor(save=True)
         self.assertEqual(self.menu()[-5:], ["more", "more/library", "receive", "compositions", "bible"])
 
+    def test_regrouping_destinations_has_no_binding_loops(self) -> None:
+        warnings: list[str] = []
+        self.engine.warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))
+        self.preferences.setSidebarLayout(["library", "more", "more/timer"])
+        self.assertFalse(self.icon("library").property("nested"))
+        self.assertTrue(self.icon("timer").property("nested"))
+        self.assertFalse([warning for warning in warnings if "Binding loop" in warning])
+
     def test_selection_and_the_compact_group_follow_moved_sections(self) -> None:
         library = self.open_section("library")
         group = self.icon("apps")
