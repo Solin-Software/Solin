@@ -19,7 +19,7 @@ from solin.core.tasks import Tasks
 from ..bible.video import VideoRequest
 from ..library.matching import search_key
 from ..media_tree.controller import MediaTree
-from ..media_tree.domain import Node
+from ..media_tree.domain import Node, Tree
 from ..media_tree.domain import Slot as Position
 from ..meetings.presenter import Meetings
 from ..playlists.presenter import Playlists
@@ -41,11 +41,26 @@ def single_item(lookup: Callable[[str], Node | None]) -> Lookup:
     return selection
 
 
+@dataclass(frozen=True, slots=True)
+class _PlacementChoice:
+    """Resolve a picker choice against the tree that will receive the prepared media."""
+
+    section: str
+    at_end: bool
+
+    def resolve(self, tree: Tree) -> Position | None:
+        if self.section:
+            group = tree.by_id.get(self.section)
+            if not group or group.kind != "section":
+                return None
+        return Position(self.section, tree.count(self.section) if self.at_end else 0)
+
+
 @dataclass(slots=True)
 class Import:
     stage: Path
     tree: MediaTree | None = None
-    position: Position | None = None
+    position: Position | _PlacementChoice | None = None
     paths: tuple[str, ...] = ()
     pages: ImagePages | None = None
     awaiting: Literal["destination", "meeting", "position"] | None = None
@@ -493,6 +508,8 @@ class Ingest(QObject):
                 return
             if not job.tree.ready:
                 self._finish("files")
+            elif job.position is not None:
+                self._insert(job, job.position)
             elif job.paths:
                 self._next(job)
             else:
@@ -517,27 +534,35 @@ class Ingest(QObject):
         if not job.position and (
             job.talk or len(self.sections()) >= 2 or sum(n.kind == "media" for n in tree.nodes) > 13
         ):
-            job.awaiting = "position"
-            self.choosePosition.emit()
-        else:
-            self._insert(job, "", True)
+            self._choose_position(job)
+            return
+        self._insert(job, job.position or _PlacementChoice("", True))
+
+    def _choose_position(self, job: Import) -> None:
+        job.position = None
+        job.awaiting = "position"
+        self.choosePosition.emit()
 
     @Slot(str, bool)
     def insert(self, key: str, end: bool) -> None:
         if not (job := self._job) or job.awaiting != "position":
             return
         job.awaiting = None
-        self._insert(job, key, end)
+        self._insert(job, _PlacementChoice(key, end))
 
-    def _insert(self, job: Import, key: str, end: bool) -> None:
+    def _insert(self, job: Import, placement: Position | _PlacementChoice) -> None:
         tree = job.tree
         assert tree
-        position = job.position or Position(key, tree.tree.count("") if end else 0)
+        job.position = placement
+        if tree.loading:
+            # Resume through the existing destination notification after a background refresh.
+            job.destination = tree.context
+            self.changed.emit()
+            return
         if job.video and not job.nodes:
             if self.settings.frozen or not tree.ready:
                 self._finish("busy")
                 return
-            job.position = position
             job.download_owner = f"bible-video:{job.stage.name}"
             chapter = job.video.chapter
             if self._notify(job):
@@ -549,8 +574,12 @@ class Ingest(QObject):
                 )
             return
         if job.pages is not None:
-            job.position = position
             self._next(job)
+            return
+        position = placement.resolve(tree.tree) if isinstance(placement, _PlacementChoice) else placement
+        if position is None:
+            # The chosen section disappeared. Keep the rendered nodes for the next choice.
+            self._choose_position(job)
             return
         accepted = tree.insert(job.nodes, position)
         if accepted:

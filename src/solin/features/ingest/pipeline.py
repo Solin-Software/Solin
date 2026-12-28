@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, replace
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Event
 from uuid import uuid4
 
@@ -22,7 +21,7 @@ from ..playlists.transfer import (
     read_jwlplaylist,
     write_jwlplaylist,
 )
-from .assets import promote_asset
+from .assets import promote_asset, render_stage
 from .resolve import resolve
 
 
@@ -38,9 +37,7 @@ def prepare_images(pages: ImagePages, directory: Path, stop: Event, *, new_playl
     count = pages.count
     if count < 1:
         raise ValueError("Empty image sequence")
-    directory.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=directory.resolve()) as temporary:
-        stage = Path(temporary)
+    with render_stage(directory) as stage:
         staged: list[tuple[str, Path]] = []
         for index in range(count):
             if stop.is_set():
@@ -70,9 +67,7 @@ def prepare_images(pages: ImagePages, directory: Path, stop: Event, *, new_playl
 
 def prepare_video(request: video.VideoRequest, audio: Path, directory: Path, stop: Event) -> Batch:
     """Publish a single managed video after every selected interval has been encoded."""
-    directory.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=directory.resolve()) as temporary:
-        stage = Path(temporary)
+    with render_stage(directory) as stage:
         path, duration = video.render(request, audio, stage, stop)
         if stop.is_set():
             raise InterruptedError

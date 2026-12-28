@@ -61,7 +61,7 @@ class BibleVideoTests(IngestCase):
         )
         self.session.settings.set_bible_style(separate=True)
 
-    def select(self, *, position=True):
+    def select(self, *, position=("end", False)):
         p = self.picker
         self.ingest.bibleVideo(self.tree)
         self.assertTrue(wait_until(p.booksChanged, lambda: bool(p.books)))
@@ -76,9 +76,80 @@ class BibleVideoTests(IngestCase):
         placement = QSignalSpy(self.ingest.choosePosition)
         self.ingest.chooseMedia(p.selectionKey)
         p.release()
-        self.assertEqual(placement.count(), int(position))
+        self.assertEqual(placement.count(), int(position is not None))
         if position:
-            self.ingest.insert("end", False)
+            self.ingest.insert(*position)
+
+    @staticmethod
+    def encode(source, target, frames, profile, cancelled):
+        target.write_bytes(b"video")
+        return sum(frame.end_ms - frame.start_ms for frame in frames)
+
+    def test_append_follows_the_current_end_after_a_tree_change_during_download(self):
+        self.source.hold = Event()
+        with patch.object(video, "encode_video", self.encode):
+            self.select(position=("", True))
+            self.tree.saveName("", "section", "", "New section", "")
+            wait_for_signal(self.tree.saved)
+            self.source.hold.set()
+            wait_for_signal(self.tree.saved)
+        self.assertEqual(self.tree.tree.nodes[-1].media_type, "video")
+
+    def test_refresh_in_progress_when_render_finishes_delays_insertion(self):
+        refreshed = False
+
+        def refresh_after_render():
+            nonlocal refreshed
+            if not refreshed and self.ingest.busy and not self.ingest.working:
+                refreshed = True
+                self.tree.refresh()
+
+        with patch.object(video, "encode_video", side_effect=self.encode) as encoder:
+            self.select()
+            self.ingest.changed.connect(refresh_after_render)
+            wait_for_signal(self.tree.saved)
+            self.assertTrue(refreshed)
+            encoder.assert_called_once()
+        self.assertFalse(self.failed.count())
+        self.assertEqual([n.parent for n in self.tree.tree.nodes if n.media_type == "video"], ["end"])
+
+    def test_removed_section_prompts_again_without_rendering_a_second_time(self):
+        self.source.hold = Event()
+        with patch.object(video, "encode_video", side_effect=self.encode) as encoder:
+            self.select()
+            self.tree.remove("end", False)
+            wait_for_signal(self.tree.saved)
+            self.assertNotIn("end", self.tree.tree.by_id)
+            self.source.hold.set()
+            wait_for_signal(self.ingest.choosePosition)
+            self.assertFalse(self.ingest.working)
+            self.ingest.insert("intro", False)
+            wait_for_signal(self.tree.saved)
+            encoder.assert_called_once()
+        (item,) = (node for node in self.tree.tree.nodes if node.media_type == "video")
+        self.assertEqual(item.parent, "intro")
+        self.assertTrue(Path(item.path).is_file())
+
+    def test_startup_reclaims_an_abandoned_video_stage_only(self):
+        stages = []
+
+        def interrupt(source, target, frames, profile, cancelled):
+            stages.append(target.parent)
+            raise InterruptedError
+
+        with patch.object(video, "encode_video", interrupt):
+            self.select()
+            wait_for_signal(self.ingest.failed)
+        self.session.shutdown()
+        (stage,) = stages
+        # Recreate the worker's actual directory as it would survive a hard exit.
+        stage.mkdir()
+        (stage / "chapter.mp3").write_bytes(self.source.data)
+        other = self.media / "render-backup"
+        other.mkdir()
+        collect(self.database)
+        self.assertFalse(stage.exists())
+        self.assertTrue(other.is_dir())
 
     def test_meeting_without_position_prompt_keeps_manual_video_after_reopening(self):
         meetings = self.session.coordinator
@@ -91,12 +162,8 @@ class BibleVideoTests(IngestCase):
         self.tree = require_type(meetings.destination(key.context), MediaTree)
         self.assertTrue(wait_until(self.tree.stateChanged, lambda: bool(self.tree.ready)))
 
-        def encode(source, target, frames, profile, cancelled):
-            target.write_bytes(b"video")
-            return sum(frame.end_ms - frame.start_ms for frame in frames)
-
-        with patch.object(video, "encode_video", encode):
-            self.select(position=False)
+        with patch.object(video, "encode_video", self.encode):
+            self.select(position=None)
             wait_for_signal(self.tree.saved)
         with closing(ProfileRepository(self.database)) as store:
             stored = store.tree(TreeCommand(self.profile, key.context))
