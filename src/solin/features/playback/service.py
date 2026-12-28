@@ -159,10 +159,6 @@ class PlaybackService(QObject):
         return bool(self._outputs)
 
     @property
-    def output_ids(self) -> frozenset[str]:
-        return frozenset(self._outputs)
-
-    @property
     def engine(self) -> PlaybackEngine:
         return self._engine
 

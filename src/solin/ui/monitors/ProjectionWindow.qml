@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import "../design"
+import "../playback"
 
 Window {
     id: output
@@ -11,7 +12,7 @@ Window {
     readonly property bool windowed: handle === "windowed"
     readonly property bool streaming: visible
     property bool placementFailed: false
-    property bool failed: false
+    onStreamingChanged: if (!streaming) player.detachOutput(handle)
 
     title: qsTr("Solin projection")
     transientParent: null
@@ -40,11 +41,11 @@ Window {
         placementFailed = !monitors.present(handle, output)
         if (!placementFailed)
             fade.setShown(true)
-        reportFailure()
+        reportStatus()
     }
 
-    function reportFailure() {
-        monitors.reportFailure(handle, placementFailed || unavailable)
+    function reportStatus() {
+        monitors.reportStatus(handle, outputStatus)
     }
 
     function dismiss() { fade.setShown(false) }
@@ -52,50 +53,39 @@ Window {
     function release() {
         fade.stop()
         hide()
-        player.detachOutput(handle)
         destroy()
     }
 
     Connections {
         target: output.player
         function onOutputFailed(targetId: string, reason: string) {
-            if (targetId === output.handle) output.failed = true
+            if (targetId === output.handle) surface.reject()
         }
     }
     // Keep errors on the operator side. Only the scene belongs on the audience display.
-    readonly property bool unavailable: streaming && (failed || surface.status === Loader.Error
-                                                      || !!surface.target?.error)
-    onUnavailableChanged: reportFailure()
+    readonly property bool unavailable: streaming && surface.failed
+    readonly property string outputStatus: {
+        if (placementFailed)
+            return "failed"
+        if (!streaming)
+            return "hidden"
+        if (surface.receiverFailed)
+            return "failed"
+        if (surface.offline)
+            return "offline"
+        return surface.waiting ? "waiting" : "ready"
+    }
+    onOutputStatusChanged: reportStatus()
 
-    Loader {
+    PersistentSurface {
         id: surface
         anchors.fill: parent
         active: output.streaming
-        source: "../playback/VideoSurface.qml"
-        readonly property var target: item
-        Binding {
-            target: surface.item
-            property: "epoch"
-            // One attachment generation per window, independent of foreground track changes.
-            value: 1
-            when: !!surface.item
-            restoreMode: Binding.RestoreNone
-        }
-        Binding {
-            target: surface.item
-            property: "sourceSize"
-            value: output.windowed ? Qt.size(1920, 1080)
-                 : Qt.size(surface.Screen.width * surface.Screen.devicePixelRatio,
-                           surface.Screen.height * surface.Screen.devicePixelRatio)
-            when: !!surface.item
-            restoreMode: Binding.RestoreNone
-        }
-        Connections {
-            target: surface.item
-            function onTargetChanged(endpoint: string, pixelWidth: int, pixelHeight: int) {
-                output.player.output(output.handle, endpoint, pixelWidth, pixelHeight)
-            }
-        }
+        session: output.player.surfaceSession
+        resolution: output.windowed ? Qt.size(1920, 1080)
+                    : Qt.size(Screen.width * Screen.devicePixelRatio, Screen.height * Screen.devicePixelRatio)
+        onTargetChanged: (endpoint, pixelWidth, pixelHeight) =>
+            output.player.output(output.handle, endpoint, pixelWidth, pixelHeight)
     }
 
     Loader {

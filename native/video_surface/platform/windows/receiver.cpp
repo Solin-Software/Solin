@@ -72,7 +72,14 @@ public:
             }
             check(slot.mutex->ReleaseSync(0));
         }
-        return displayed ? wrapper.get() : nullptr;
+        // The first notification can precede GPU completion. A static picture
+        // may never signal again, so keep that acquisition pending for the
+        // next render pass. Never wait on the Qt render thread.
+        if (!displayed) {
+            notify();
+            return nullptr;
+        }
+        return wrapper.get();
     }
 };
 std::unique_ptr<Receiver> makeReceiver(std::function<void()> ready) {

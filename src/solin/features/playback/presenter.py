@@ -113,12 +113,12 @@ class Playback(QObject):
         return self.service.projecting
 
     @property
-    def output_ids(self) -> frozenset[str]:
-        return self.service.output_ids
-
-    @property
     def engine(self) -> PlaybackEngine:
         return self.service.engine
+
+    @Property(QObject, constant=True)
+    def surfaceSession(self) -> QObject:
+        return self.engine.surfaces
 
     @property
     def retiring(self) -> bool:

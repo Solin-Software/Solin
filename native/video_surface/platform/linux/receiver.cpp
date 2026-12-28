@@ -57,6 +57,8 @@ bool receive(int socket, void *data, size_t length, Fd *fds, int capacity, int &
     do {
         bytes = recvmsg(socket, &message, MSG_CMSG_CLOEXEC);
     } while (bytes < 0 && errno == EINTR);
+    if (bytes < 0 && errno == ECONNRESET)
+        throw ProducerDisconnected();
     if (bytes < 0)
         return false;
 
@@ -75,6 +77,13 @@ bool receive(int socket, void *data, size_t length, Fd *fds, int capacity, int &
                 close(fd);
             ++count;
         }
+    }
+    if (bytes == 0 && count == 0) {
+        // SOCK_SEQPACKET permits an empty packet. Check for a concurrent close
+        // only after taking ownership of any descriptors received with it.
+        pollfd peer{socket, 0, 0};
+        if (poll(&peer, 1, 0) > 0 && (peer.revents & POLLHUP))
+            throw ProducerDisconnected();
     }
     return bytes == static_cast<ssize_t>(length) && count <= capacity
         && !(message.msg_flags & (MSG_CTRUNC | MSG_TRUNC));
@@ -102,6 +111,8 @@ QString listenForProducer(Fd &listener)
 // completed slot and posts a release fence. Neither Qt thread waits for a GPU,
 // a peer, or a worker join.
 class Channel : public std::enable_shared_from_this<Channel> {
+    enum class Failure { None, Transport, Disconnected };
+
 public:
     explicit Channel(std::function<void()> ready) : ready_(std::move(ready))
     {
@@ -126,10 +137,14 @@ public:
         if (name.isEmpty())
             return {};
         auto *thread = QThread::create([self = shared_from_this()] {
-            if (!self->run() && !self->stopped_) {
-                self->failed_ = true;
-                self->notify();
+            try {
+                if (self->run() || self->stopped_)
+                    return;
+                self->failure_ = Failure::Transport;
+            } catch (const ProducerDisconnected &) {
+                self->failure_ = Failure::Disconnected;
             }
+            self->notify();
         });
         QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
         thread->start();
@@ -144,8 +159,14 @@ public:
 
     int take()
     {
-        if (failed_)
-            throw std::runtime_error("Preview producer disconnected or sent invalid data");
+        switch (failure_.load()) {
+        case Failure::Disconnected:
+            throw ProducerDisconnected();
+        case Failure::Transport:
+            throw std::runtime_error("Invalid preview transport or frame");
+        case Failure::None:
+            break;
+        }
         return latest_.exchange(-1);
     }
 
@@ -220,6 +241,8 @@ private:
         do {
             sent = send(socket_.value, &index, sizeof(index), MSG_NOSIGNAL);
         } while (sent < 0 && errno == EINTR);
+        if (sent < 0 && (errno == EPIPE || errno == ECONNRESET))
+            throw ProducerDisconnected();
         return sent == 1;
     }
 
@@ -247,6 +270,8 @@ private:
             }
             if (stopped_)
                 break;
+            if (socket_.value >= 0 && (events[1].revents & POLLHUP))
+                throw ProducerDisconnected();
             for (const auto &event : events) {
                 if (event.revents & (POLLERR | POLLHUP | POLLNVAL))
                     return false;
@@ -280,7 +305,8 @@ private:
     }
 
     const std::function<void()> ready_;
-    std::atomic<bool> stopped_{false}, failed_{false};
+    std::atomic<bool> stopped_{false};
+    std::atomic<Failure> failure_{Failure::None};
     std::atomic<int> latest_{-1};
     std::atomic<int> releases_[slotCount];
     Fd listener_, socket_, wake_, acquireFence_;

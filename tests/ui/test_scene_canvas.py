@@ -22,6 +22,7 @@ Window {
             property int epoch
             property size sourceSize
             property string error: ""
+            signal frameReady()
             signal targetChanged(string endpoint, int pixelWidth, int pixelHeight)
             function retry() { targetChanged("retried", sourceSize.width, sourceSize.height) }
         }
@@ -34,6 +35,11 @@ Window {
         property bool online: true
         property bool busy: false
         property bool surfaceError: false
+        property string error: ""
+        property QtObject surfaceSession: QtObject {
+            property string state: "ready"
+            signal retryRequested()
+        }
         property var ptz: ({available: false})
         property string sceneId: "s"
         property string layerId: "a"
@@ -459,12 +465,46 @@ class SceneCanvasTests(WindowTestCase):
         qml(self.canvas).beginFraming()
         surface.targetChanged.emit("", 0, 0)
         self.assertFalse(self.canvas.property("framing"))
-        surface.setProperty("error", "timeout")
+        surface.setProperty("error", "transport")
         retry = self.item("sceneRetry")
         self.assertTrue(retry.isVisible())
         qml(retry).click()
         self.assertEqual(bindings.at(1), ["", 0, 0])
         self.assertEqual(bindings.at(2)[0], "retried")
+
+    def test_local_receiver_failure_remains_distinct_from_renderer_loss(self):
+        video = self.open_surface()
+        surface = qml(video.property("item"))
+        surface.setProperty("error", "import")
+        self.editor.property("surfaceSession").setProperty("state", "failed")
+        self.assertTrue(video.property("receiverFailed"))
+
+    def test_renderer_loss_preserves_visible_demand_and_does_not_revive_a_hidden_canvas(self):
+        session = self.editor.property("surfaceSession")
+        bindings = QSignalSpy(self.editor.bindSurface)
+        video = self.open_surface()
+        surface = qml(video.property("item"))
+        surface.targetChanged.emit("first", 1280, 720)
+        self.assertTrue(video.property("waiting"))
+        surface.frameReady.emit()
+        self.assertFalse(video.property("waiting"))
+        session.setProperty("state", "failed")
+        self.assertEqual(surface.property("epoch"), 0)
+        surface.targetChanged.emit("", 0, 0)
+        self.assertTrue(video.property("failed"))
+        self.assertEqual(bindings.count(), 1)
+        session.setProperty("state", "starting")
+        self.assertTrue(video.property("waiting"))
+        self.assertEqual(surface.property("epoch"), 0)
+        session.setProperty("state", "ready")
+        self.assertGreater(surface.property("epoch"), 0)
+        surface.targetChanged.emit("replacement", 1280, 720)
+        session.setProperty("state", "failed")
+        self.canvas.setVisible(False)
+        qml(session).retryRequested.emit()
+        session.setProperty("state", "ready")
+        self.assertIsNone(video.property("item"))
+        self.assertEqual(bindings.at(2), ["", 0, 0])
 
     def test_surface_attaches_before_online_and_releases_on_hide_and_destruction(self):
         self.editor.setProperty("online", False)

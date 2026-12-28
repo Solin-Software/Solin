@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import "../design"
+import "../playback"
 
 Rectangle {
     id: feed
@@ -14,9 +15,7 @@ Rectangle {
                                       && Window.visibility !== Window.Minimized && editor.ready
                                       && !!sceneId && width > 0 && height > 0
     property string targetId
-    property bool unavailable
-    readonly property bool failed: streaming && (unavailable || video.status === Loader.Error
-                                                || !!video.surface?.error)
+    readonly property bool failed: streaming && video.failed
     signal firstFrame(Item surface)
     color: "black"
 
@@ -28,9 +27,7 @@ Rectangle {
 
     function restart() {
         detach()
-        // A new epoch discards the previous texture before the next frame arrives.
-        if (video.surface)
-            video.surface.epoch++
+        video.restart()
     }
 
     onStreamingChanged: if (!streaming) detach()
@@ -40,36 +37,34 @@ Rectangle {
     Connections {
         target: feed.editor
         function onFeedFailed(target: string) {
-            if (target === feed.targetId) {
-                feed.unavailable = true
-                video.surface.epoch = 0
-            }
+            if (target === feed.targetId)
+                video.reject()
         }
     }
-    Loader {
+    PersistentSurface {
         id: video
         anchors.fill: parent
         active: feed.streaming
-        source: "../playback/VideoSurface.qml"
-        readonly property var surface: item
-        onLoaded: {
-            surface.sourceSize = Qt.binding(() => feed.resolution)
-            surface.epoch = 1
-        }
-        Connections {
-            target: video.item
-            function onTargetChanged(endpoint: string, pixelWidth: int, pixelHeight: int) {
-                feed.detach()
-                if (endpoint && feed.streaming) {
-                    feed.targetId = feed.editor.bindFeed(feed.sceneId, endpoint, pixelWidth, pixelHeight, feed.thumbnail)
-                    feed.unavailable = !feed.targetId
-                }
-            }
-            function onFrameReady() {
-                if (feed.targetId)
-                    feed.firstFrame(video.item)
+        session: feed.editor.surfaceSession
+        resolution: feed.resolution
+        onTargetChanged: (endpoint, pixelWidth, pixelHeight) => {
+            feed.detach()
+            if (endpoint && feed.streaming) {
+                feed.targetId = feed.editor.bindFeed(feed.sceneId, endpoint, pixelWidth, pixelHeight, feed.thumbnail)
+                if (!feed.targetId)
+                    video.reject()
             }
         }
+        onFirstFrame: item => {
+            if (feed.targetId)
+                feed.firstFrame(item)
+        }
+    }
+    BusyIndicator {
+        anchors.centerIn: parent
+        running: video.waiting && !feed.editor.failedSceneIds.includes(feed.sceneId)
+                 && feed.editor.error !== "composition"
+        visible: running
     }
     Label {
         anchors.centerIn: parent
