@@ -41,6 +41,7 @@ class IngestCase(unittest.TestCase):
         self.addCleanup(languages.tasks.shutdown)
         self.session = ProfileSession(self.profile, ProfileData(), worker, owner, languages)
         self.addCleanup(self.session.shutdown)
+        self.session.coordinator.start()
         self.ingest = require_type(self.session.ingest, Ingest)
         self.playlists = require_type(self.session.playlists, Playlists)
 

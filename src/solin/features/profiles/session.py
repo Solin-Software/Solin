@@ -319,6 +319,7 @@ class ProfileSession(QObject):
         return self._compositions
 
     def start(self) -> None:
+        self.coordinator.start()
         self._playlists.start()
         self._folders.start()
         self._ingest.officeChanged.connect(lambda: self._folders.office_changed(bool(self._ingest.office)))

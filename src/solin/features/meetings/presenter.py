@@ -127,6 +127,9 @@ class Meetings(QObject):
         self._weeks.weeksChanged.connect(self._reset)
         preferences.meetingsAutoDownloadChanged.connect(self._auto_changed)
         preferences.mediaLanguageChanged.connect(self._select_language)
+
+    def start(self) -> None:
+        """Request the initial catalog after the storage result handler is connected."""
         self._select_language()
 
     @property
