@@ -97,7 +97,9 @@ class ProfileRepositoryTests(unittest.TestCase):
         profile = self.repository.create("Hall", initial)
         other = self.enterContext(closing(ProfileRepository(self.path)))
         stale = other.load(profile)
-        changed = replace(initial, monitor_allocations=(("A", "timer"),))
+        changed = replace(
+            initial, options=Options(windowed_preview=True), monitor_allocations=(("A", "timer"),)
+        )
         self.repository.update(profile, Changes(initial, changed))
         separate = replace(stale, monitor_allocations=(("A", "off"), ("B", "off")))
         other.update(profile, Changes(stale, separate))
@@ -118,6 +120,7 @@ class ProfileRepositoryTests(unittest.TestCase):
         parent = QObject()
         prefs = Preferences(self.repository.load(profile), parent)
         prefs.set_monitor_owners(("A", "B"), "off")
+        prefs.set_windowed_preview(True)
         failed = prefs.take_changes()
         prefs.set_monitor_owners(("A",), "timer")
         with closing(sqlite3.connect(self.path)) as db:
@@ -125,10 +128,13 @@ class ProfileRepositoryTests(unittest.TestCase):
                           BEGIN SELECT RAISE(FAIL, 'storage error'); END""")
             with self.assertRaises(sqlite3.IntegrityError):
                 self.repository.update(profile, failed)
+            self.assertFalse(self.repository.load(profile).options.windowed_preview)
             db.execute("DROP TRIGGER stop")
         prefs.restore(failed)
         self.repository.update(profile, prefs.take_changes())
-        self.assertEqual(self.repository.load(profile).monitor_allocations, (("A", "timer"), ("B", "off")))
+        saved = self.repository.load(profile)
+        self.assertTrue(saved.options.windowed_preview)
+        self.assertEqual(saved.monitor_allocations, (("A", "timer"), ("B", "off")))
 
     def test_sharing_and_playback_preferences_notify_and_reopen_per_profile(self) -> None:
         key = self.repository.create("Hall", ProfileData(zoom=ZoomOptions(enabled=False)))

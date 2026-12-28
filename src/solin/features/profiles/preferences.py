@@ -98,6 +98,7 @@ class Preferences(QObject):
     linkedFolderPathChanged = Signal()
     linkedFolderOpened = Signal(bool)
     monitorAllocationsChanged = Signal()
+    windowedPreviewChanged = Signal()
     remoteChanged = Signal()
     roomChanged = Signal()
     zoomChanged = Signal()
@@ -403,6 +404,10 @@ class Preferences(QObject):
         except ValueError:
             return False
         return self._publish_options(options)
+
+    def set_windowed_preview(self, enabled: bool) -> None:
+        if self._publish_options(replace(self.data.options, windowed_preview=enabled)):
+            self.windowedPreviewChanged.emit()
 
     def monitor_owner(self, screen_key: str) -> str:
         return next((owner for key, owner in self.data.monitor_allocations if key == screen_key), "media")
