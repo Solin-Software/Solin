@@ -17,6 +17,7 @@ Item {
     property bool overlayReady: true
     readonly property bool blocked: (Window.window as InteractionWindow)?.popupBlocking ?? false
     readonly property int openWidth: 264
+    readonly property int labelInset: Theme.rail + 8
     readonly property real reveal: (panel.width - Theme.rail) / (openWidth - Theme.rail)
     signal navigate(int index, bool keyboard)
 
@@ -70,16 +71,16 @@ Item {
         focusPolicy: destinations.tabStop === entry ? Qt.TabFocus : Qt.NoFocus
         Keys.onPressed: event => destinations.handle(event)
         display: AbstractButton.IconOnly
-        leftPadding: 0
-        rightPadding: width - Theme.rail
+        leftPadding: nested ? rail.labelInset : 0
+        rightPadding: width - leftPadding - (nested ? icon.width : Theme.rail)
         leftInset: 0
         rightInset: 0
         topInset: 0
         bottomInset: 0
-        icon.source: !nested && glyph ? Theme.icon(current ? activeGlyph : glyph) : ""
+        icon.source: glyph ? Theme.icon(current ? activeGlyph : glyph) : ""
         icon.color: current ? Theme.accent : hovered || visualFocus ? Theme.text : Theme.muted
-        icon.width: 24
-        icon.height: 24
+        icon.width: nested ? 20 : 24
+        icon.height: icon.width
         font: Typography.body
         Accessible.name: text
         Accessible.selected: current
@@ -92,9 +93,9 @@ Item {
         Label {
             textFormat: Text.PlainText
             anchors.left: parent.left
-            anchors.leftMargin: Theme.rail + (entry.nested ? 24 : 8)
+            anchors.leftMargin: rail.labelInset + (entry.nested ? entry.icon.width + 12 : 0)
             anchors.verticalCenter: parent.verticalCenter
-            width: rail.openWidth - anchors.leftMargin - (entry.arrow ? 52 : 20)
+            width: rail.openWidth - anchors.leftMargin - (entry.arrow ? 52 : entry.nested ? 40 : 20)
             text: entry.text
             color: Theme.text
             font: entry.nested && entry.current ? Typography.bodyStrong : entry.font
@@ -109,7 +110,7 @@ Item {
             highlightColor: entry.down ? Theme.tint : Theme.hover
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                x: entry.nested ? Theme.rail + 6 : 0
+                x: entry.nested ? entry.leftPadding - 16 : 0
                 width: entry.nested ? 3 : 4
                 height: entry.nested ? 20 : 26
                 radius: entry.nested ? 2 : 0

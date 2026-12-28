@@ -1,4 +1,4 @@
-from PySide6.QtCore import QPoint, QPointF, QSize, Qt
+from PySide6.QtCore import QPoint, QPointF, QSize, Qt, QUrl
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QSignalSpy, QTest
 
@@ -55,6 +55,16 @@ class NavigationTests(ShellCase):
         finally:
             self.click(point)
 
+    def assert_shows_icon(self, button: QQuickItem, glyph: str) -> None:
+        self.assertIn(
+            f"{glyph}.svg",
+            [
+                url.fileName()
+                for item in self.visual_items(button)
+                if item.isVisible() and isinstance(url := item.property("source"), QUrl)
+            ],
+        )
+
     def test_group_toggles_without_navigation_and_tracks_the_visible_selection(self) -> None:
         child = self.open_section("compositions")
         stack = self.stack()
@@ -63,6 +73,7 @@ class NavigationTests(ShellCase):
         self.assertTrue(group.property("current"))
         qml(self.icon("menu")).click()
         self.assertTrue(child.isVisible())
+        self.assert_shows_icon(child, child.property("activeGlyph"))
         self.assertFalse(group.property("current"))
         group.forceActiveFocus(Qt.FocusReason.TabFocusReason)
         self.key(Qt.Key.Key_Return)
@@ -120,6 +131,7 @@ class NavigationTests(ShellCase):
             and item.activeFocusOnTab()
             and item.property("text") == library.property("text")
         )
+        self.assert_shows_icon(choice, library.property("glyph"))
         self.click(choice.mapToScene(choice.boundingRect().center()).toPoint())
         self.wait_for_group_close()
         self.assertTrue(library.property("current"))
