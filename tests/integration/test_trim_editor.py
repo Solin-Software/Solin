@@ -5,12 +5,14 @@ import unittest
 import wave
 from hashlib import md5
 from pathlib import Path
+from threading import Semaphore
+from unittest.mock import patch
 
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QSignalSpy
 
-from solin.core.media.cache import delete_cached_media, list_cached_media
+from solin.core.media.cache import PlaybackLease, delete_cached_media, list_cached_media
 from solin.core.media.catalog import MediaCatalog, download_path
 from solin.core.media.engine import PlaybackEngine
 from solin.core.media.paths import runtime_root
@@ -276,6 +278,15 @@ class NativeTrimTests(unittest.TestCase):
         self.assertTrue(delete_cached_media(catalog.database, item))
 
     def test_cached_audio_is_pinned_through_preview_and_released_on_close(self):
+        # The supervisor can process a decoder's release before or after its stopped state.
+        releases = Semaphore(0)
+
+        class ObservedLease(PlaybackLease):
+            def release(self) -> None:
+                super().release()
+                releases.release()
+
+        self.enterContext(patch("solin.core.media.engine.PlaybackLease", ObservedLease))
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         catalog = MediaCatalog(create_database(root))
         url = "https://example.invalid/audio.wav"
@@ -305,7 +316,9 @@ class NativeTrimTests(unittest.TestCase):
         self.assertTrue(
             wait_until(engine.trim.stateChanged, lambda: bool(events and events[-1]["state"] == "stopped"))
         )
+        self.assertTrue(releases.acquire(timeout=5), "Trim preview did not release its cached audio")
         self.assertFalse(delete_cached_media(catalog.database, item))
         engine.command(1, "stop")
         self.assertTrue(wait_until(engine.stateChanged, lambda: live[-1]["state"] == "stopped"))
+        self.assertTrue(releases.acquire(timeout=5), "Playback did not release its cached audio")
         self.assertTrue(delete_cached_media(catalog.database, item))
