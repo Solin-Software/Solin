@@ -31,22 +31,23 @@ class PresentationTests(WindowTestCase):
         context = QQmlEngine.contextForObject(menu)
         tip = require_type(QQmlProperty(menu, "ToolTip.toolTip", context).read(), QObject)
         visible = QQmlProperty(menu, "ToolTip.visible", context)
-        margins = QQmlProperty(self.window, "SafeArea.additionalMargins", context)
+        additional_margins = QQmlProperty(self.window, "SafeArea.additionalMargins", context)
+        effective_margins = QQmlProperty(self.window, "SafeArea.margins", context)
 
         # Simulate a title bar on every backend, then restore the window's native insets.
         for extra in (54, 0):
             with self.subTest(extra_top=extra):
-                self.assertTrue(margins.write(QMarginsF(0, extra, 0, 0)))
+                self.assertTrue(additional_margins.write(QMarginsF(0, extra, 0, 0)))
                 self.assertTrue(visible.write(True))
                 self.assertTrue(wait_until(qml(tip).opened, lambda: tip.property("opened")))
                 owner = tip.property("parent")
                 label = require_type(tip.property("contentItem"), QQuickItem)
                 bounds = label.mapRectToScene(label.boundingRect())
+                inset = require_type(effective_margins.read(), QMarginsF).top()
                 self.assertTrue(visible.write(False))
                 self.assertTrue(wait_until(qml(tip).closed, lambda: not tip.property("visible")))
 
                 self.assertIs(owner, menu)
-                inset = max(extra, self.window.safeAreaMargins().top())
                 self.assertGreaterEqual(bounds.top(), inset)
                 if not inset:
                     self.assertLessEqual(bounds.bottom(), menu.mapToScene(QPointF()).y())
