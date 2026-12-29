@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pytest
 
-from tests.e2e._graphics import verify_graphics
+from tests.e2e._runtime import verify_graphics, verify_https
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Requires X11 under Xvfb")
 
@@ -72,6 +72,10 @@ def _running(image: Path, env: dict[str, str]) -> Iterator[None]:
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 raise
+
+
+def test_appimage_https(tmp_path: Path, desktop: dict[str, str]) -> None:
+    verify_https(_artifact("SOLIN_PACKAGED_EXE"), tmp_path, desktop)
 
 
 def test_appimage_graphics(tmp_path: Path, desktop: dict[str, str]) -> None:

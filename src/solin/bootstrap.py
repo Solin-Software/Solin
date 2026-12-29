@@ -157,6 +157,10 @@ def configure_graphics() -> None:
 
 
 def main() -> int:
+    if any(arg.split("=", 1)[0] == "--verify-https-runtime" for arg in sys.argv[1:]):
+        from .platform.https_runtime import main as verify_https
+
+        return verify_https(sys.argv[1:])
     if any(arg.split("=", 1)[0] == "--verify-graphics-runtime" for arg in sys.argv[1:]):
         from .platform.graphics_runtime import main as verify_graphics
 

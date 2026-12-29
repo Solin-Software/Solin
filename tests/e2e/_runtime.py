@@ -1,4 +1,4 @@
-"""Qualify the app's own Qt libraries, native surface and supervised decoder."""
+"""Qualify the delivered application's network and graphics runtimes."""
 
 import json
 import os
@@ -35,6 +35,18 @@ def _run(command: list[Path | str], cwd: Path, env: dict[str, str]) -> subproces
                 os.killpg(process.pid, signal.SIGKILL)
             raise
         return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def verify_https(executable: Path, cwd: Path, env: dict[str, str]) -> None:
+    # Hide any Python installation's OpenSSL defaults, including on the build host.
+    isolated = env | {"SSL_CERT_FILE": str(cwd / "missing.pem"), "SSL_CERT_DIR": str(cwd / "missing")}
+    result = _run([executable, "--verify-https-runtime"], cwd, isolated)
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report["schema"] == "solin.https.v1"
+    # Even a rate limit or maintenance response requires an authenticated TLS connection.
+    for adapter in ("urllib", "aiohttp"):
+        assert 100 <= report[adapter] < 600, report
 
 
 def verify_graphics(executable: Path, cwd: Path, env: dict[str, str]) -> None:

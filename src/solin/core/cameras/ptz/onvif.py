@@ -11,6 +11,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from xml.etree import ElementTree as ET
 
+from solin.core.tls import client_context
+
 from .engine import (
     PtzCancellation,
     PtzControlKind,
@@ -113,7 +115,7 @@ class AiohttpOnvifTransport:
                     timeout=aiohttp.ClientTimeout(total=timeout_seconds),
                 ) as session,
                 session.post(
-                    endpoint, data=payload, headers=headers, ssl=True, allow_redirects=False
+                    endpoint, data=payload, headers=headers, ssl=client_context(), allow_redirects=False
                 ) as response,
             ):
                 body = bytearray()

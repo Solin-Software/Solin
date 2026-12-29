@@ -277,7 +277,7 @@ jobs:
           fi
           extract_app "$SOLIN_NEW_MACOS_DMG" "${BUILD_DIR}/new-dmg-app" "SOLIN_NEW_MACOS_APP"
 
-      - name: Qualify Cocoa, graphics, camera loader and packaged startup
+      - name: Qualify HTTPS, Cocoa, graphics, camera loader and packaged startup
         shell: bash
         run: |
           export SOLIN_PACKAGED_EXE="${SOLIN_NEW_MACOS_APP}/Contents/MacOS/main"

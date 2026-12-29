@@ -15,6 +15,7 @@ import aiohttp
 from solin.core.http_tasks import Cancellation
 from solin.core.releases.compatibility import ReleaseCompatibility
 from solin.core.releases.manifest import REQUIRED_ASSETS, ReleaseAsset, asset_filename
+from solin.core.tls import https_connector
 
 from .policy import UpdateAction, UpdateInfo
 from .target import current_release_target
@@ -116,6 +117,7 @@ async def download_package(
         async with (
             asyncio.timeout(3600),
             aiohttp.ClientSession(
+                connector=https_connector(),
                 timeout=aiohttp.ClientTimeout(connect=15, sock_read=15),
                 headers={"Accept-Encoding": "identity"},
                 auto_decompress=False,

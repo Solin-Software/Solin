@@ -31,6 +31,7 @@ In your file manager, open the downloaded file's properties, allow it to run as
 a program, and then open it.
 
 The AppImage uses WebKitGTK 4.1, GTK 3, and libsoup 3 from your Linux system.
+Online features need your distribution's CA certificates.
 If Solin reports missing libraries at launch, install the packages listed in
 the message using your distribution's package manager.
 

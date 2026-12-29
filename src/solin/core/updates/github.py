@@ -21,6 +21,7 @@ from solin.core.releases.manifest import (
     release_asset_url,
 )
 from solin.core.releases.version import ReleaseVersion
+from solin.core.tls import https_connector
 
 from .policy import is_update_candidate
 from .transport import release_response
@@ -196,6 +197,7 @@ class GitHubReleases:
         if self._retry_after > time.time():
             raise ReleaseQueryError("GitHub release queries are rate limited")
         return aiohttp.ClientSession(
+            connector=https_connector(),
             headers={
                 "Accept": "application/vnd.github+json",
                 "User-Agent": "Solin-update-check",
