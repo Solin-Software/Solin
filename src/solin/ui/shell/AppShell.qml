@@ -38,6 +38,16 @@ InteractionWindow {
             navigation?.back(reason)
     }
 
+    // The shared tooltip moves between windows and lives outside the padded content.
+    Binding {
+        readonly property Window host: titleBar.ToolTip.toolTip.parent?.Window.window ?? null
+        readonly property real safeTop: host?.SafeArea.margins.top ?? 0
+        target: titleBar.ToolTip.toolTip
+        property: "topMargin"
+        when: safeTop > 0
+        value: safeTop
+    }
+
     header: Loader {
         id: titleBar
         active: window.frame.presentation !== WindowFrame.NativeToolbar
