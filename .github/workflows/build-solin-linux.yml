@@ -164,10 +164,13 @@ jobs:
           SOLIN_APPIMAGE_OUTPUT_DIR: ${{ github.workspace }}/dist
         run: SOLIN_PYTHON="$(command -v python)" bash scripts/package_solin_appimage.sh
 
-      - name: Qualify AppImage graphics and video playback
+      - name: Qualify AppImage HTTPS, graphics and video playback
         env:
           SOLIN_PACKAGED_EXE: ${{ github.workspace }}/dist/Solin-${{ env.APP_VERSION }}-linux-x86_64.AppImage
-        run: xvfb-run --auto-servernum python -m pytest -q -rA tests/e2e/test_linux_appimage.py::test_appimage_graphics
+        run: |
+          xvfb-run --auto-servernum python -m pytest -q -rA \
+            tests/e2e/test_linux_appimage.py::test_appimage_https \
+            tests/e2e/test_linux_appimage.py::test_appimage_graphics
 
       - name: Download verified predecessor
         id: predecessor

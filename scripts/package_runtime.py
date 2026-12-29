@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import wave
+from importlib.metadata import distribution
 from itertools import chain
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
@@ -57,6 +58,9 @@ def build(options: list[str]) -> None:
             "--include-package=ephem",
             "--include-package=keyring",
             "--include-package=fontTools.ttLib.tables",
+            # Truststore's unused global injection helpers reference the release tooling's HTTP stack.
+            "--nofollow-import-to=requests",
+            "--nofollow-import-to=urllib3",
             # The sidecar imports the private binding from runtime/, outside the compiler's graph.
             "--nofollow-import-to=pylibobs",
             "--include-package=cffi",
@@ -76,6 +80,10 @@ def stage_application(stage: Path) -> None:
     notices.mkdir(parents=True, exist_ok=True)
     for name in ("LICENSE", "NOTICE"):
         shutil.copy2(ROOT / name, notices / name)
+    license_text = distribution("truststore").read_text("licenses/LICENSE")
+    if not license_text:
+        raise RuntimeError("Missing truststore license")
+    (notices / "truststore.txt").write_text(license_text, encoding="utf-8")
     source = ROOT / "src/solin"
     ui = stage / "solin/ui"
     shutil.copytree(source / "ui", ui, ignore=shutil.ignore_patterns("__pycache__", "i18n", "*.qmltypes"))

@@ -17,6 +17,7 @@ from PySide6.QtGui import QImage, QImageReader
 from solin.core.documents import office
 from solin.core.media.catalog import media_type
 from solin.core.media.remote import valid_url
+from solin.core.tls import https_handler
 
 _IMAGES = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tiff", ".tif", ".ico"}
 _VIDEO = {".avi", ".wmv", ".flv", ".m4v", ".mpeg", ".mpg", ".ts", ".mts", ".m2ts", ".3gp", ".ogv"}
@@ -113,7 +114,7 @@ class _Response(HTTPErrorProcessor):
 
 def _chunks(offer: Offer, limit: int, stop: Event) -> Iterator[bytes]:
     url = offer.url
-    client = build_opener(_Response())
+    client = build_opener(_Response(), https_handler())
     deadline = monotonic() + 600
     for _ in range(6):
         if stop.is_set():

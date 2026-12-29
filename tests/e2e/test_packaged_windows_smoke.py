@@ -9,8 +9,12 @@ import pytest
 if sys.platform != "win32":
     raise pytest.skip.Exception("Windows release checks", allow_module_level=True)
 
-from tests.e2e._graphics import verify_graphics
+from tests.e2e._runtime import verify_graphics, verify_https
 from tests.e2e._windows_package import package_environment, required_file, verify_integrations, verify_startup
+
+
+def test_packaged_https(tmp_path: Path) -> None:
+    verify_https(required_file("SOLIN_PACKAGED_EXE"), tmp_path, package_environment())
 
 
 def test_packaged_graphics(tmp_path: Path) -> None:

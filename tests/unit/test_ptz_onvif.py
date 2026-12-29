@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hashlib
+import ssl
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -183,7 +184,9 @@ def test_streamed_http_limits_and_redirect_policy(monkeypatch):
 
     post = _fake_session(monkeypatch, chunks)
     assert _http(PtzCancellation()).body == b"firstsecond"
-    assert post.call_args.kwargs["allow_redirects"] is False and post.call_args.kwargs["ssl"] is True
+    assert post.call_args.kwargs["allow_redirects"] is False
+    context = post.call_args.kwargs["ssl"]
+    assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
 
     async def oversized():
         yield b"a" * (1024 * 1024)

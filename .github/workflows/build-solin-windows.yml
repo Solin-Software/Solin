@@ -147,7 +147,7 @@ jobs:
       - name: Verify packaged media and room outside MinGW
         run: python -m scripts.package_runtime verify --executable "$env:APP_DIR/Solin.exe"
 
-      - name: Qualify packaged Windows integrations
+      - name: Qualify packaged HTTPS and Windows integrations
         env:
           SOLIN_BUILD_RUNNER: ${{ runner.environment }}
           SOLIN_E2E_DESKTOP: ${{ (inputs.release || inputs.run_release_smoke_tests) && '1' || '0' }}

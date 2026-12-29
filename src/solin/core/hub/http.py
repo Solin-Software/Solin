@@ -7,6 +7,8 @@ from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from typing import Any
 from urllib.parse import urlsplit
 
+from solin.core.tls import client_context
+
 from .hub_access import USER_AGENT, api_key, development_ca
 from .settings import HubServer
 
@@ -30,7 +32,8 @@ class HubTransport:
     def _connection(self) -> HTTPConnection:
         origin = urlsplit(self.server.public_origin)
         if origin.scheme == "https":
-            context = ssl.create_default_context(cafile=development_ca())
+            ca = development_ca()
+            context = ssl.create_default_context(cafile=ca) if ca else client_context()
             return HTTPSConnection(origin.netloc, timeout=self.timeout, context=context)
         if origin.scheme == "http" and origin.hostname == "127.0.0.1":
             return HTTPConnection(origin.netloc, timeout=self.timeout)

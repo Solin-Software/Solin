@@ -9,6 +9,7 @@ import aiohttp
 from solin.core.external_links import action_url
 from solin.core.releases.runtime import is_packaged
 from solin.core.releases.version import ReleaseVersion
+from solin.core.tls import https_connector
 from solin.version import VERSION
 
 LIMIT = 500
@@ -77,7 +78,9 @@ async def fetch(installation: str, language: str) -> tuple[Notice, ...]:
     params = dict(id=installation, v=version.notification_version, platform=platform, lang=language)
     headers = {"Accept": "application/json", "User-Agent": f"Solin/{VERSION}"}
     async with (
-        aiohttp.ClientSession(headers=headers, cookie_jar=aiohttp.DummyCookieJar()) as session,
+        aiohttp.ClientSession(
+            connector=https_connector(), headers=headers, cookie_jar=aiohttp.DummyCookieJar()
+        ) as session,
         session.get(f"{host}/v1/notifications", params=params, allow_redirects=False) as response,
     ):
         if response.status != 200:

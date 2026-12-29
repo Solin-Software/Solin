@@ -15,7 +15,7 @@ from uuid import uuid4
 import pytest
 
 from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
-from tests.e2e._graphics import verify_graphics
+from tests.e2e._runtime import verify_graphics, verify_https
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Requires a native macOS desktop")
 _EXECUTABLE = Path("Contents/MacOS/main")
@@ -42,6 +42,10 @@ def _environment(home: Path) -> dict[str, str]:
         "QT_QPA_PLATFORM": "cocoa",
         "SOLIN_IPC_SERVER_NAME": f"Solin-{uuid4().hex}",
     }
+
+
+def test_signed_https(executable: Path, tmp_path: Path) -> None:
+    verify_https(executable, tmp_path, _environment(tmp_path))
 
 
 def test_signed_graphics(executable: Path, tmp_path: Path) -> None:
