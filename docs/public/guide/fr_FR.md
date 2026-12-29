@@ -69,7 +69,7 @@ Ouvrez **Écrans** dans la barre de droite. Sous **Écrans secondaires**, active
 
 Ouvrez un média dans la liste et vérifiez l’image sur l’écran choisi. Les commandes du bas permettent de suspendre ou de reprendre la lecture. Pour fermer le média, sélectionnez le **X** du lecteur.
 
-Utilisez **Playlists** pour préparer une séquence indépendante. Dans **Plus**, ouvrez **Bibliothèque** pour rechercher des cantiques et des clips ou **Compositions** pour créer une image avec du texte.
+Utilisez **Playlists** pour préparer une séquence indépendante. Dans **Plus**, ouvrez **Bibliothèque** et choisissez **Cantiques** ou **Chansons**. Pour créer une image avec du texte, ouvrez **Compositions**.
 
 Pour lancer la lecture depuis n’importe quelle page, ouvrez **Médias** dans la barre de droite. Vous y trouverez les réunions de la semaine et vos playlists. Utilisez **Épingler à droite** pour garder le panneau ouvert. Pour le masquer, désactivez **Afficher le panneau des médias** dans **Paramètres → Général**.
 

@@ -1200,9 +1200,9 @@
         <translation>Acak</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n video musik</numerusform>
+            <numerusform>%n lagu</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2996,8 +2996,8 @@
         <translation>Lagu Kerajaan</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Video musik</translation>
+        <source>Original Songs</source>
+        <translation>Lagu-Lagu</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3016,8 +3016,8 @@
         <translation>Nomor atau judul lagu</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Cari video musik</translation>
+        <source>Search Original Songs</source>
+        <translation>Cari lagu</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3130,8 +3130,8 @@
         <translation>Tambahkan file</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Lagu Kerajaan dan video musik…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Lagu Kerajaan dan lagu-lagu lainnya…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3664,8 +3664,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Pilih lagu Kerajaan atau video musik</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Pilih lagu</translation>
     </message>
 </context>
 <context>

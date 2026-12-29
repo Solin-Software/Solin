@@ -1193,7 +1193,7 @@
         <translation>Aleatório</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
             <numerusform>%n clipe musical</numerusform>
             <numerusform>%n clipes musicais</numerusform>
@@ -3000,8 +3000,8 @@
 <context>
     <name>LibraryPage</name>
     <message>
-        <source>Music videos</source>
-        <translation>Clipes musicais</translation>
+        <source>Original Songs</source>
+        <translation>Clipes Musicais</translation>
     </message>
     <message>
         <source>Songs</source>
@@ -3020,7 +3020,7 @@
         <translation>Buscar nos downloads</translation>
     </message>
     <message>
-        <source>Search music videos</source>
+        <source>Search Original Songs</source>
         <translation>Buscar clipes musicais</translation>
     </message>
     <message>
@@ -3138,7 +3138,7 @@
         <translation>Lendo arquivos…</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
+        <source>Songs and Original Songs…</source>
         <translation>Cânticos e clipes musicais…</translation>
     </message>
     <message>
@@ -3674,7 +3674,8 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
         <translation>Escolher um cântico ou clipe musical</translation>
     </message>
 </context>

@@ -69,7 +69,7 @@ Abra **Pantallas** en la barra derecha. En **Pantallas secundarias**, active la 
 
 Abra un archivo de la lista y compruebe la imagen en la pantalla elegida. Use los controles inferiores para pausar o reanudar la reproducción. Al terminar, seleccione la **X** del reproductor.
 
-Para preparar una secuencia independiente, use **Listas**. En **Más**, abra **Biblioteca** para buscar canciones y videos musicales o **Composiciones** para crear una imagen con texto.
+Para preparar una secuencia independiente, use **Listas**. En **Más**, abra **Biblioteca** y elija **Canciones** o **Canciones originales**. Para crear una imagen con texto, abra **Composiciones**.
 
 Para reproducir desde cualquier página, abra **Multimedia** en la barra derecha. Muestra las reuniones de la semana y sus listas. Use **Anclar a la derecha** para mantener el panel abierto. Para ocultarlo, desactive **Mostrar el panel multimedia** en **Configuración → General**.
 

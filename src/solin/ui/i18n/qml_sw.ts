@@ -1201,10 +1201,10 @@
         <translation>Changanya</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>Video %n ya muziki</numerusform>
-            <numerusform>Video %n za muziki</numerusform>
+            <numerusform>Wimbo %n uliotungwa</numerusform>
+            <numerusform>Nyimbo %n zilizotungwa</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Nyimbo</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Video za muziki</translation>
+        <source>Original Songs</source>
+        <translation>Nyimbo Zilizotungwa</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Namba au jina la wimbo</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Tafuta video za muziki</translation>
+        <source>Search Original Songs</source>
+        <translation>Tafuta nyimbo zilizotungwa</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Ongeza faili</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Nyimbo na video za muziki…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Nyimbo na nyimbo zilizotungwa…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Chagua wimbo au video ya muziki</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Chagua wimbo</translation>
     </message>
 </context>
 <context>

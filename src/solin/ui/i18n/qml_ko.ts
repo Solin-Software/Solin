@@ -1200,9 +1200,9 @@
         <translation>셔플</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>뮤직비디오 %n개</numerusform>
+            <numerusform>오리지널송 %n곡</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2996,8 +2996,8 @@
         <translation>노래</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>뮤직비디오</translation>
+        <source>Original Songs</source>
+        <translation>오리지널송</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3016,8 +3016,8 @@
         <translation>노래 번호 또는 제목</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>뮤직비디오 검색</translation>
+        <source>Search Original Songs</source>
+        <translation>오리지널송 검색</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3130,8 +3130,8 @@
         <translation>파일 추가</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>노래 및 뮤직비디오…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>노래 및 오리지널송…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3664,8 +3664,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>노래 또는 뮤직비디오 선택</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>노래 또는 오리지널송 선택</translation>
     </message>
 </context>
 <context>

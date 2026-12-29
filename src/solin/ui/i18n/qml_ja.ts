@@ -1200,9 +1200,9 @@
         <translation>シャッフル</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>ミュージックビデオ%n件</numerusform>
+            <numerusform>オリジナルソング%n曲</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2996,8 +2996,8 @@
         <translation>歌</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>ミュージックビデオ</translation>
+        <source>Original Songs</source>
+        <translation>オリジナルソング</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3016,8 +3016,8 @@
         <translation>歌の番号または題名</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>ミュージックビデオを検索</translation>
+        <source>Search Original Songs</source>
+        <translation>オリジナルソングを検索</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3130,8 +3130,8 @@
         <translation>ファイルを追加</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>歌とミュージックビデオ…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>歌とオリジナルソング…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3664,8 +3664,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>歌またはミュージックビデオを選択</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>歌またはオリジナルソングを選択</translation>
     </message>
 </context>
 <context>

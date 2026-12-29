@@ -11,10 +11,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n music video</numerusform>
-            <numerusform>%n music videos</numerusform>
+            <numerusform>%n original song</numerusform>
+            <numerusform>%n original songs</numerusform>
         </translation>
     </message>
     <message numerus="yes">

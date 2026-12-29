@@ -1201,10 +1201,10 @@
         <translation>Satunnaistoisto</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n musiikkivideo</numerusform>
-            <numerusform>%n musiikkivideota</numerusform>
+            <numerusform>%n kappale</numerusform>
+            <numerusform>%n kappaletta</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Laulut</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Musiikkivideot</translation>
+        <source>Original Songs</source>
+        <translation>Alkuperäismusiikki</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Laulun numero tai nimi</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Hae musiikkivideoita</translation>
+        <source>Search Original Songs</source>
+        <translation>Hae alkuperäismusiikkia</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Lisää tiedostoja</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Laulut ja musiikkivideot…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Laulut ja alkuperäismusiikki…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Valitse laulu tai musiikkivideo</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Valitse laulu tai musiikkikappale</translation>
     </message>
 </context>
 <context>

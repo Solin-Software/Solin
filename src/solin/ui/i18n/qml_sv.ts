@@ -1201,10 +1201,10 @@
         <translation>Blanda</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n musikvideo</numerusform>
-            <numerusform>%n musikvideor</numerusform>
+            <numerusform>%n specialsång</numerusform>
+            <numerusform>%n specialsånger</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Sånger</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Musikvideor</translation>
+        <source>Original Songs</source>
+        <translation>Specialsånger</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Sångens nummer eller titel</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Sök efter musikvideor</translation>
+        <source>Search Original Songs</source>
+        <translation>Sök efter specialsånger</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Lägg till filer</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Sånger och musikvideor…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Sånger och specialsånger…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Välj en sång eller musikvideo</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Välj en sång eller specialsång</translation>
     </message>
 </context>
 <context>

@@ -1201,10 +1201,10 @@
         <translation>I-shuffle</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n music video</numerusform>
-            <numerusform>%n music video</numerusform>
+            <numerusform>%n original song</numerusform>
+            <numerusform>%n original song</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3001,11 +3001,11 @@
     <name>LibraryPage</name>
     <message>
         <source>Songs</source>
-        <translation>Mga awit</translation>
+        <translation>Mga Awit</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Mga music video</translation>
+        <source>Original Songs</source>
+        <translation>Mga Original Song</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Numero o pamagat ng awit</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Maghanap ng music video</translation>
+        <source>Search Original Songs</source>
+        <translation>Maghanap ng original song</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Magdagdag ng mga file</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Mga awit at music video…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Mga awit at original song…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Pumili ng awit o music video</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Pumili ng awit o original song</translation>
     </message>
 </context>
 <context>

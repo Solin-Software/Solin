@@ -1201,10 +1201,10 @@
         <translation>Zufällig</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n Musikvideo</numerusform>
-            <numerusform>%n Musikvideos</numerusform>
+            <numerusform>%n besonderes Lied</numerusform>
+            <numerusform>%n besondere Lieder</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Lieder</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Musikvideos</translation>
+        <source>Original Songs</source>
+        <translation>Besondere Lieder</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Liednummer oder Titel</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Musikvideos suchen</translation>
+        <source>Search Original Songs</source>
+        <translation>Besondere Lieder suchen</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Dateien hinzufügen</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Lieder und Musikvideos…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Lieder und besondere Lieder…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Lied oder Musikvideo auswählen</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Lied auswählen</translation>
     </message>
 </context>
 <context>

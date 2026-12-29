@@ -1200,9 +1200,9 @@
         <translation>随机播放</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n 个音乐短片</numerusform>
+            <numerusform>%n 首原创歌曲</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2996,8 +2996,8 @@
         <translation>诗歌</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>音乐短片</translation>
+        <source>Original Songs</source>
+        <translation>原创歌曲</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3016,8 +3016,8 @@
         <translation>诗歌编号或标题</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>搜索音乐短片</translation>
+        <source>Search Original Songs</source>
+        <translation>搜索原创歌曲</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3130,8 +3130,8 @@
         <translation>添加文件</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>诗歌和音乐短片…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>诗歌和原创歌曲…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3664,8 +3664,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>选择诗歌或音乐短片</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>选择诗歌或原创歌曲</translation>
     </message>
 </context>
 <context>
