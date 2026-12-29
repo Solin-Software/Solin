@@ -69,7 +69,7 @@ Na barra à direita, abra **Monitores**. Em **Monitores secundários**, ative a 
 
 Na lista da reunião, abra a mídia e confira a saída na tela escolhida. Use os controles na parte inferior para pausar ou continuar. Ao terminar, selecione o **X** do player para fechar a mídia.
 
-Para preparar uma sequência à parte, use **Playlists**. Em **Mais**, abra a **Biblioteca** para buscar cânticos e clipes ou **Composições** para montar uma imagem com texto.
+Para preparar uma sequência à parte, use **Playlists**. Em **Mais**, abra a **Biblioteca** e escolha **Cânticos** ou **Clipes Musicais**. Para montar uma imagem com texto, abra **Composições**.
 
 Para reproduzir em qualquer página, abra **Mídia** na barra à direita. O painel mostra as reuniões da semana e as suas playlists. Use **Fixar à direita** para mantê-lo aberto. Para ocultá-lo, desative **Mostrar o painel de mídia** em **Configurações → Geral**.
 

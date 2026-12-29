@@ -1202,11 +1202,11 @@
         <translation>Перемішати</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n музичне відео</numerusform>
-            <numerusform>%n музичні відео</numerusform>
-            <numerusform>%n музичних відео</numerusform>
+            <numerusform>%n пісня</numerusform>
+            <numerusform>%n пісні</numerusform>
+            <numerusform>%n пісень</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3012,8 +3012,8 @@
         <translation>Пісні</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Музичні відео</translation>
+        <source>Original Songs</source>
+        <translation>Різні пісні</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3032,8 +3032,8 @@
         <translation>Номер або назва пісні</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Пошук музичних відео</translation>
+        <source>Search Original Songs</source>
+        <translation>Пошук різних пісень</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3146,8 +3146,8 @@
         <translation>Додати файли</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Пісні та музичні відео…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Пісні та різні пісні…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3684,8 +3684,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Виберіть пісню або музичне відео</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Виберіть пісню</translation>
     </message>
 </context>
 <context>

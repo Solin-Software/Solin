@@ -1201,10 +1201,10 @@
         <translation>Shuffle</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n muziekvideo</numerusform>
-            <numerusform>%n muziekvideo&apos;s</numerusform>
+            <numerusform>%n original song</numerusform>
+            <numerusform>%n original songs</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Liederen</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Muziekvideo&apos;s</translation>
+        <source>Original Songs</source>
+        <translation>Original songs</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Liednummer of titel</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Muziekvideo&apos;s zoeken</translation>
+        <source>Search Original Songs</source>
+        <translation>Original songs zoeken</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Bestanden toevoegen</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Liederen en muziekvideo&apos;s…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Liederen en original songs…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Kies een lied of muziekvideo</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Kies een lied of een original song</translation>
     </message>
 </context>
 <context>

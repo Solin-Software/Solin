@@ -39,7 +39,7 @@ AppPage {
             onTriggered: tree.chooseFiles()
         }
         MenuItem {
-            text: qsTr("Songs and music videos…")
+            text: qsTr("Songs and Original Songs…")
             onTriggered: page.session.ingest.music(page.store)
         }
         MenuItem {

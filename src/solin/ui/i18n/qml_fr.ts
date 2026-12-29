@@ -1201,10 +1201,10 @@
         <translation>Aléatoire</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n clip musical</numerusform>
-            <numerusform>%n clips musicaux</numerusform>
+            <numerusform>%n chanson</numerusform>
+            <numerusform>%n chansons</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Cantiques</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Clips musicaux</translation>
+        <source>Original Songs</source>
+        <translation>Chansons</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Numéro ou titre</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Rechercher un clip musical</translation>
+        <source>Search Original Songs</source>
+        <translation>Rechercher une chanson</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Ajouter des fichiers</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Cantiques et clips musicaux…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Cantiques et chansons…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Choisir un cantique ou un clip musical</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Choisir un cantique ou une chanson</translation>
     </message>
 </context>
 <context>

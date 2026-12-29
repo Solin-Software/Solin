@@ -102,7 +102,7 @@ ColumnLayout {
             elide: Text.ElideRight
             text: panel.catalog.batchActive ? Math.round(panel.catalog.batchProgress * 100) + "%"
                 : panel.compact || !panel.available ? ""
-                : panel.catalog.section === "clips" ? qsTr("%n music video(s)", "", panel.catalog.count)
+                : panel.catalog.section === "clips" ? qsTr("%n original song(s)", "", panel.catalog.count)
                 : qsTr("%n song(s)", "", panel.catalog.count)
         }
         Button {
@@ -158,7 +158,7 @@ ColumnLayout {
         emptyMessage: loading ? qsTr("Updating catalog…") : panel.available ? qsTr("No matching tracks.") : panel.error
         retryAvailable: !panel.available
         onRetry: panel.catalog.refresh()
-        Accessible.name: panel.catalog.section === "clips" ? qsTranslate("LibraryPage", "Music videos")
+        Accessible.name: panel.catalog.section === "clips" ? qsTranslate("LibraryPage", "Original Songs")
                                                          : qsTranslate("LibraryPage", "Songs")
         delegate: LibraryRow {
             id: row

@@ -1202,19 +1202,19 @@
         <translation>Перемешать</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n видеоклип</numerusform>
-            <numerusform>%n видеоклипа</numerusform>
-            <numerusform>%n видеоклипов</numerusform>
+            <numerusform>%n песня</numerusform>
+            <numerusform>%n песни</numerusform>
+            <numerusform>%n песен</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%n song(s)</source>
         <translation>
-            <numerusform>%n песня</numerusform>
-            <numerusform>%n песни</numerusform>
-            <numerusform>%n песен</numerusform>
+            <numerusform>%n песня Царства</numerusform>
+            <numerusform>%n песни Царства</numerusform>
+            <numerusform>%n песен Царства</numerusform>
         </translation>
     </message>
     <message>
@@ -3009,15 +3009,15 @@
     <name>LibraryPage</name>
     <message>
         <source>Songs</source>
+        <translation>Песни Царства</translation>
+    </message>
+    <message>
+        <source>Original Songs</source>
         <translation>Песни</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Видеоклипы</translation>
-    </message>
-    <message>
         <source>Song format</source>
-        <translation>Формат песен</translation>
+        <translation>Формат песен Царства</translation>
     </message>
     <message>
         <source>Video</source>
@@ -3032,8 +3032,8 @@
         <translation>Номер или название песни</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Поиск видеоклипов</translation>
+        <source>Search Original Songs</source>
+        <translation>Поиск песен</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3146,8 +3146,8 @@
         <translation>Добавить файлы</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Песни и видеоклипы…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Песни Царства и другие песни…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3684,8 +3684,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Выберите песню или видеоклип</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Выберите песню</translation>
     </message>
 </context>
 <context>

@@ -1201,10 +1201,10 @@
         <translation>Aleatorio</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n video musical</numerusform>
-            <numerusform>%n videos musicales</numerusform>
+            <numerusform>%n canción original</numerusform>
+            <numerusform>%n canciones originales</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Canciones</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Videos musicales</translation>
+        <source>Original Songs</source>
+        <translation>Canciones originales</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Número o título</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Buscar videos musicales</translation>
+        <source>Search Original Songs</source>
+        <translation>Buscar canciones originales</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Agregar archivos</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Canciones y videos musicales…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Canciones y canciones originales…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Elija una canción o un video musical</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Elija una canción</translation>
     </message>
 </context>
 <context>

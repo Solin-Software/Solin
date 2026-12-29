@@ -69,7 +69,7 @@ Open **Monitors** on the right. Under **Secondary displays**, turn on the displa
 
 Open an item in the meeting list and check the selected display. Use the controls at the bottom to pause or resume. Select the **X** on the player to close the media when you finish.
 
-To prepare a separate sequence, use **Playlists**. Under **More**, open **Library** to find songs and music videos or **Compositions** to create an image with text.
+To prepare a separate sequence, use **Playlists**. Under **More**, open **Library** and choose **Songs** or **Original Songs**. To create an image with text, open **Compositions**.
 
 To play from any page, open **Media** in the bar on the right. It lists the week’s meetings and your playlists. Use **Pin to the right** to keep it open. To hide it, turn off **Show the media panel** in **Settings → General**.
 

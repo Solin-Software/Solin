@@ -1202,11 +1202,11 @@
         <translation>Losowo</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n teledysk</numerusform>
-            <numerusform>%n teledyski</numerusform>
-            <numerusform>%n teledysków</numerusform>
+            <numerusform>%n piosenka</numerusform>
+            <numerusform>%n piosenki</numerusform>
+            <numerusform>%n piosenek</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3012,8 +3012,8 @@
         <translation>Pieśni</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Teledyski</translation>
+        <source>Original Songs</source>
+        <translation>Piosenki</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3032,8 +3032,8 @@
         <translation>Numer lub tytuł pieśni</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Szukaj teledysków</translation>
+        <source>Search Original Songs</source>
+        <translation>Szukaj piosenek</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3146,8 +3146,8 @@
         <translation>Dodaj pliki</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Pieśni i teledyski…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Pieśni i piosenki…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3684,8 +3684,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Wybierz pieśń lub teledysk</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Wybierz pieśń lub piosenkę</translation>
     </message>
 </context>
 <context>

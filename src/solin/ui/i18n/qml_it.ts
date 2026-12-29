@@ -1201,10 +1201,10 @@
         <translation>Casuale</translation>
     </message>
     <message numerus="yes">
-        <source>%n music video(s)</source>
+        <source>%n original song(s)</source>
         <translation>
-            <numerusform>%n video musicale</numerusform>
-            <numerusform>%n video musicali</numerusform>
+            <numerusform>%n canzone</numerusform>
+            <numerusform>%n canzoni</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -3004,8 +3004,8 @@
         <translation>Cantici</translation>
     </message>
     <message>
-        <source>Music videos</source>
-        <translation>Video musicali</translation>
+        <source>Original Songs</source>
+        <translation>Canzoni</translation>
     </message>
     <message>
         <source>Song format</source>
@@ -3024,8 +3024,8 @@
         <translation>Numero o titolo del cantico</translation>
     </message>
     <message>
-        <source>Search music videos</source>
-        <translation>Cerca video musicali</translation>
+        <source>Search Original Songs</source>
+        <translation>Cerca canzoni</translation>
     </message>
     <message>
         <source>Refresh catalog</source>
@@ -3138,8 +3138,8 @@
         <translation>Aggiungi file</translation>
     </message>
     <message>
-        <source>Songs and music videos…</source>
-        <translation>Cantici e video musicali…</translation>
+        <source>Songs and Original Songs…</source>
+        <translation>Cantici e canzoni…</translation>
     </message>
     <message>
         <source>JW.org videos…</source>
@@ -3674,8 +3674,9 @@
 <context>
     <name>MusicPicker</name>
     <message>
-        <source>Choose a song or music video</source>
-        <translation>Scegli un cantico o un video musicale</translation>
+        <source>Choose a song</source>
+        <extracomment>Includes numbered songs and Original Songs. Name both if the language uses different terms.</extracomment>
+        <translation>Scegli un cantico o una canzone</translation>
     </message>
 </context>
 <context>

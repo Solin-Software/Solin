@@ -10,7 +10,8 @@ AppDialog {
     required property var catalog
     signal chosen(string key)
 
-    title: qsTr("Choose a song or music video")
+    //: Includes numbered songs and Original Songs. Name both if the language uses different terms.
+    title: qsTr("Choose a song")
     width: Math.min(660, parent.width - 2 * Theme.pageInset)
     height: Math.min(680, parent.height - 2 * Theme.pageInset)
     property string songFormat: "video"
@@ -35,7 +36,7 @@ AppDialog {
             PageTabs {
                 id: tabs
                 objectName: "musicTabs"
-                titles: [qsTranslate("LibraryPage", "Songs"), qsTranslate("LibraryPage", "Music videos")]
+                titles: [qsTranslate("LibraryPage", "Songs"), qsTranslate("LibraryPage", "Original Songs")]
                 onActivated: index => dialog.selectSection(index)
             }
             ComboBox {
@@ -58,7 +59,7 @@ AppDialog {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 placeholderText: dialog.songs ? qsTranslate("LibraryPage", "Song number or title")
-                    : qsTranslate("LibraryPage", "Search music videos")
+                    : qsTranslate("LibraryPage", "Search Original Songs")
                 Accessible.name: placeholderText
                 live: true
                 onTextChanged: dialog.catalog.setQuery(text)

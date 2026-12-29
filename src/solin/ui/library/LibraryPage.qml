@@ -44,7 +44,7 @@ AppPage {
             enabled: !page.downloaded || !page.offline.deleting
             Layout.preferredWidth: Math.min(320, Math.round(page.width * 0.42))
             placeholderText: page.songs ? qsTr("Song number or title")
-                             : page.downloaded ? qsTr("Search downloads") : qsTr("Search music videos")
+                             : page.downloaded ? qsTr("Search downloads") : qsTr("Search Original Songs")
             Accessible.name: placeholderText
             live: true
             Keys.onEscapePressed: text = ""
@@ -75,7 +75,7 @@ AppPage {
         PageTabs {
             id: tabs
             objectName: "libraryTabs"
-            titles: [qsTr("Songs"), qsTr("Music videos"), qsTr("Downloaded")]
+            titles: [qsTr("Songs"), qsTr("Original Songs"), qsTr("Downloaded")]
             onActivated: index => page.switchSection(index)
         }
         ComboBox {
