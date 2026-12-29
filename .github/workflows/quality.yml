@@ -185,7 +185,12 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             prefix=(xvfb-run --auto-servernum)
           fi
-          "${prefix[@]}" python -m pytest "${suites[@]}" --durations=20 --junitxml="$SOLIN_REPORT_DIR/$QUALITY_SUITE.xml"
+          # A timeout exits before JUnit finalization. Keep the active test and thread stacks.
+          mkdir -p "$SOLIN_REPORT_DIR"
+          report="$SOLIN_REPORT_DIR/$QUALITY_SUITE"
+          "${prefix[@]}" python -m pytest -v "${suites[@]}" \
+            -o faulthandler_timeout=120 -o faulthandler_exit_on_timeout=true \
+            --durations=20 --junitxml="$report.xml" 2>&1 | tee "$report.log"
 
       - name: Test camera transport and isolated DirectShow filters
         if: *runtime-ready
