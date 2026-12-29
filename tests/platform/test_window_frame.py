@@ -5,11 +5,14 @@ from importlib import import_module
 from unittest import SkipTest
 from unittest.mock import patch
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QMarginsF, QObject, QPointF, Qt
+from PySide6.QtQml import QQmlEngine, QQmlProperty
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from solin.platform.window_frame import WindowFrame
 from tests.support.qml import qml, require_type
+from tests.support.signals import wait_until
 from tests.support.window_case import WindowTestCase
 
 
@@ -20,6 +23,34 @@ class FrameCase(WindowTestCase):
 
 
 class PresentationTests(WindowTestCase):
+    def test_menu_tooltip_respects_the_window_safe_area(self) -> None:
+        self.create_window()
+        self.window.show()
+        self.assertTrue(QTest.qWaitForWindowExposed(self.window))
+        menu = self.icon("menu")
+        context = QQmlEngine.contextForObject(menu)
+        tip = require_type(QQmlProperty(menu, "ToolTip.toolTip", context).read(), QObject)
+        visible = QQmlProperty(menu, "ToolTip.visible", context)
+        margins = QQmlProperty(self.window, "SafeArea.additionalMargins", context)
+
+        # Simulate a title bar on every backend, then restore the window's native insets.
+        for extra in (54, 0):
+            with self.subTest(extra_top=extra):
+                self.assertTrue(margins.write(QMarginsF(0, extra, 0, 0)))
+                self.assertTrue(visible.write(True))
+                self.assertTrue(wait_until(qml(tip).opened, lambda: tip.property("opened")))
+                owner = tip.property("parent")
+                label = require_type(tip.property("contentItem"), QQuickItem)
+                bounds = label.mapRectToScene(label.boundingRect())
+                self.assertTrue(visible.write(False))
+                self.assertTrue(wait_until(qml(tip).closed, lambda: not tip.property("visible")))
+
+                self.assertIs(owner, menu)
+                inset = max(extra, self.window.safeAreaMargins().top())
+                self.assertGreaterEqual(bounds.top(), inset)
+                if not inset:
+                    self.assertLessEqual(bounds.bottom(), menu.mapToScene(QPointF()).y())
+
     def test_mode_selection_and_forced_system_frame(self) -> None:
         mode = WindowFrame.Presentation
         for backend, expected in (
