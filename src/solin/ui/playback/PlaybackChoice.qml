@@ -41,7 +41,7 @@ ToolButton {
         // The style animates height and can leave it mid-transition after Escape.
         menu.popup((width - menu.width) / 2, -menu.implicitHeight - 6)
         if (keyboard)
-            choices.itemAt(selectedIndex)?.forceActiveFocus(Qt.TabFocusReason)
+            (choices.objectAt(selectedIndex) as MenuItem)?.forceActiveFocus(Qt.TabFocusReason)
     }
 
     AppMenu {
@@ -60,10 +60,12 @@ ToolButton {
             enabled: false
             Accessible.role: Accessible.Heading
         }
-        Repeater {
+        AppMenu.Items {
             id: choices
+            target: menu
+            offset: 1
             model: choice.options
-            MenuItem {
+            delegate: MenuItem {
                 required property var modelData
                 text: modelData.label
                 icon.source: modelData.glyph ? Theme.icon(modelData.glyph) : ""

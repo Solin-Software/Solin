@@ -14,6 +14,25 @@ from tests.support.signals import wait_for_signal
 from tests.support.window_case import WindowTestCase
 
 
+class SceneMenuLoadingTests(WindowTestCase):
+    def test_incremental_page_load_keeps_menu_choices_in_visual_order(self):
+        simulate_playback(self)
+        self.enterContext(patch("solin.features.scenes.devices.subscribe"))
+        self.create_window()
+        self.open_section("scenes", incremental=True)
+        page = next(item for item in self.visual_items(self.workspace) if item.objectName() == "scenesPage")
+        for name, expected in (
+            ("sourceFitMenu", ["fit_contain", "fit_cover", "fit_stretch"]),
+            ("singleOutputMenu", ["cardMode_both", "cardMode_direct", "cardMode_controls"]),
+        ):
+            with self.subTest(menu=name):
+                menu = require_type(page.findChild(QObject, name), QObject)
+                view = require_type(menu.property("contentItem"), QQuickItem)
+                qml(view).forceLayout()
+                rows = [item for item in self.visual_items(view) if item.objectName() in expected]
+                self.assertEqual([row.objectName() for row in sorted(rows, key=QQuickItem.y)], expected)
+
+
 class ScenePageTests(WindowTestCase):
     def setUp(self):
         simulate_playback(self)

@@ -3,6 +3,24 @@ import QtQuick.Controls
 
 Menu {
     id: menu
+
+    component Items: Instantiator {
+        required property Menu target
+        property int offset: 0
+
+        // An asynchronous Loader can complete delegates out of order. Only
+        // preceding items already in the menu contribute to the insertion index.
+        onObjectAdded: (index, item) => {
+            let position = offset
+            for (let i = 0; i < index; ++i) {
+                if (objectAt(i))
+                    ++position
+            }
+            target.insertItem(position, item)
+        }
+        onObjectRemoved: (index, item) => target.removeItem(item)
+    }
+
     // Fluent's default menu width can elide translated commands.
     readonly property real commandWidth: {
         let widest = 0

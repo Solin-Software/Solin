@@ -13,6 +13,7 @@ AppFlyout {
     property SectionGroup group
     property Section pending
     property bool keyboard: false
+    readonly property int iconSize: 20
 
     function showGroup(button: Item, target: SectionGroup, fromKeyboard: bool) {
         parent = button
@@ -71,8 +72,8 @@ AppFlyout {
                 text: modelData.title
                 icon.source: Theme.icon(highlighted ? modelData.activeGlyph : modelData.glyph)
                 icon.color: highlighted ? Theme.accent : hovered || visualFocus ? Theme.text : Theme.muted
-                icon.width: 20
-                icon.height: icon.width
+                icon.width: flyout.iconSize
+                icon.height: flyout.iconSize
                 spacing: 12
                 leftPadding: 16
                 rightPadding: 32

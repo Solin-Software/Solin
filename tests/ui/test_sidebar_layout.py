@@ -260,6 +260,9 @@ class SidebarLayoutTests(ShellCase):
         self.preferences.setSidebarLayout(["library", "more", "more/timer"])
         self.assertFalse(self.icon("library").property("nested"))
         self.assertTrue(self.icon("timer").property("nested"))
+        qml(self.icon("apps")).click()
+        self.assertTrue(self.window.property("popupBlocking"))
+        self.key(Qt.Key.Key_Escape)
         self.assertFalse([warning for warning in warnings if "Binding loop" in warning])
 
     def test_selection_and_the_compact_group_follow_moved_sections(self) -> None:

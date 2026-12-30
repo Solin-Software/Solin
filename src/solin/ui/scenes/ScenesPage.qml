@@ -352,7 +352,8 @@ AppPage {
     AppMenu {
         id: profileMenu
         objectName: "sceneProfileMenu"
-        Instantiator {
+        AppMenu.Items {
+            target: profileMenu
             model: root.profiles
             delegate: MenuItem {
                 required property var modelData
@@ -364,8 +365,6 @@ AppPage {
                 onTriggered: if (modelData.id !== root.document.collectionId)
                                  root.editor.execute("activateCollection", {id: modelData.id})
             }
-            onObjectAdded: (index, item) => profileMenu.insertItem(index, item)
-            onObjectRemoved: (index, item) => profileMenu.removeItem(item)
         }
         MenuSeparator {}
         MenuItem {
@@ -427,16 +426,18 @@ AppPage {
             AutoSwitch {}
             MenuSeparator {}
             AppMenu {
+                id: outputMenu
                 objectName: "singleOutputMenu"
                 title: qsTr("Show one output")
                 enabled: root.editor.operator.ready
-                Repeater {
+                AppMenu.Items {
+                    target: outputMenu
                     model: [
                         { mode: "both", label: qsTr("Off (both outputs)") },
                         { mode: "direct", label: qsTr("Entire thumbnail") },
                         { mode: "controls", label: qsTr("Button below thumbnail") }
                     ]
-                    MenuItem {
+                    delegate: MenuItem {
                         required property var modelData
                         objectName: "cardMode_" + modelData.mode
                         text: modelData.label
