@@ -4,9 +4,11 @@ from dataclasses import dataclass
 from itertools import count
 from typing import NamedTuple
 
-from PySide6.QtCore import QObject, QRect, QSize, Qt, Signal, Slot
+from PySide6.QtCore import QObject, QRect, QSize, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QScreen, QSurface, QWindow
 from shiboken6 import Shiboken
+
+from solin.platform.display_output import show_on_display
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,14 +140,5 @@ class DisplayTopology(QObject):
         screen = self._connected().get(handle)
         if not screen:
             return False
-        if window.screen() == screen and window.isVisible() and window.geometry() == screen.geometry():
-            return True
-        geometry = screen.geometry()
-        window.setScreen(screen)
-        window.setGeometry(geometry)
-        # Create the native window on its target before requesting fullscreen.
-        # Lazy creation during show can put every Cocoa output on the primary.
-        window.create()
-        window.setWindowStates(Qt.WindowState.WindowFullScreen)
-        window.setVisible(True)
+        show_on_display(window, screen)
         return True

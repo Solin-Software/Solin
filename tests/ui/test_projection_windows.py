@@ -23,7 +23,7 @@ class DisplayConnectionTests(ShellCase):
             self.skipTest("Requires a secondary desktop display")
         super().setUp()
 
-    def test_present_each_output_on_its_own_secondary_screen(self):
+    def _verify_placement(self) -> list[QWindow]:
         monitors = require_type(self.engine.findChild(Monitors), Monitors)
         self.assertTrue(monitors.setAll(False))
         self.window.show()
@@ -47,6 +47,19 @@ class DisplayConnectionTests(ShellCase):
             screen = window.screen()
             self.assertEqual(screen.model().strip() or screen.name().strip(), row["name"])
             self.assertEqual(window.geometry(), screen.geometry())
+        return list(outputs.values())
+
+    def test_present_each_output_on_its_own_secondary_screen(self):
+        self._verify_placement()
+
+    def test_shared_spaces_cover_secondary_displays_without_native_fullscreen(self):
+        if self.app.platformName() != "cocoa":
+            self.skipTest("Spaces are managed by AppKit")
+        with patch("solin.platform.display_output._screens_have_separate_spaces", return_value=False):
+            outputs = self._verify_placement()
+        for window in outputs:
+            self.assertTrue(window.flags() & Qt.WindowType.FramelessWindowHint)
+            self.assertNotEqual(window.windowState(), Qt.WindowState.WindowFullScreen)
 
     def test_enumeration_after_native_window_assignment(self):
         monitors = require_type(self.engine.findChild(Monitors), Monitors)
