@@ -8,6 +8,8 @@ from PySide6.QtCore import QObject, QRect, QSize, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QScreen, QSurface, QWindow
 from shiboken6 import Shiboken
 
+from solin.platform.display_output import show_on_display
+
 
 @dataclass(frozen=True, slots=True)
 class Display:
@@ -138,10 +140,5 @@ class DisplayTopology(QObject):
         screen = self._connected().get(handle)
         if not screen:
             return False
-        if window.screen() == screen and window.isVisible() and window.geometry() == screen.geometry():
-            return True
-        geometry = screen.geometry()
-        window.setScreen(screen)
-        window.setGeometry(geometry)
-        window.showFullScreen()
+        show_on_display(window, screen)
         return True

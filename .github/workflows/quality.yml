@@ -130,6 +130,7 @@ jobs:
             "${libobs_packages[@]}" binutils build-essential cmake pkg-config patchelf xauth xvfb \
             libepoxy-dev libdrm-dev libgl-dev libopengl-dev libegl-dev libegl-mesa0 libgl1-mesa-dri libx11-dev \
             libxkbcommon-dev libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0 \
+            xserver-xorg-video-dummy x11-xserver-utils openbox libxcb-randr0 libxcb-xfixes0 \
             gdb libdbus-1-3 libgl1 libva-x11-2 libwebkit2gtk-4.1-dev
 
       - uses: ./.github/actions/setup-environment
@@ -202,6 +203,20 @@ jobs:
         env:
           QUALITY_SUITE: native
         run: *run-suite
+
+      - name: Verify projection on an extended desktop
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && runner.os != 'Windows' }}
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          suite=(python -m pytest -v tests/ui/test_projection_windows.py::DisplayConnectionTests)
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            clang -fobjc-arc -framework Cocoa -framework CoreGraphics \
+              tests/support/virtual_display.m -o "$RUNNER_TEMP/displays"
+            SOLIN_TEST_SECONDARIES=2 "$RUNNER_TEMP/displays" "${suite[@]}"
+          else
+            bash tests/support/extended-desktop.sh "${suite[@]}"
+          fi
 
       - name: Report macOS native crashes
         if: failure() && runner.os == 'macOS'

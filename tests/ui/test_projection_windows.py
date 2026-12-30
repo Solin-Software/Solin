@@ -1,3 +1,4 @@
+import os
 from unittest.mock import patch
 
 from PySide6.QtCore import QPoint, Qt
@@ -15,9 +16,52 @@ from tests.support.window_case import ShellCase
 
 
 class DisplayConnectionTests(ShellCase):
-    def test_enumeration_after_native_window_assignment(self):
-        if len(QGuiApplication.screens()) < 2:
+    def setUp(self):
+        if required := os.environ.get("SOLIN_TEST_SECONDARIES"):
+            self.assertEqual(len(self.app.screens()), 1 + int(required))
+        if len(self.app.screens()) < 2:
             self.skipTest("Requires a secondary desktop display")
+        super().setUp()
+
+    def _verify_placement(self) -> list[QWindow]:
+        monitors = require_type(self.engine.findChild(Monitors), Monitors)
+        self.assertTrue(monitors.setAll(False))
+        self.window.show()
+        self.assertTrue(QTest.qWaitForWindowExposed(self.window))
+        self.assertTrue(monitors.setAll(True))
+        outputs = {
+            w.property("handle"): w
+            for w in self.app.topLevelWindows()
+            if w.isVisible() and w.property("monitors") is monitors
+        }
+        self.assertCountEqual(outputs, monitors.active_handles())
+        for window in outputs.values():
+            self.assertTrue(QTest.qWaitForWindowExposed(window))
+            self.assertTrue(wait_until(window.opacityChanged, lambda w=window: w.opacity() == 1))
+        self.assertCountEqual(
+            [w.screen() for w in outputs.values()],
+            [s for s in self.app.screens() if s != self.app.primaryScreen()],
+        )
+        for row in monitors.screen_rows():
+            window = outputs[row["handle"]]
+            screen = window.screen()
+            self.assertEqual(screen.model().strip() or screen.name().strip(), row["name"])
+            self.assertEqual(window.geometry(), screen.geometry())
+        return list(outputs.values())
+
+    def test_present_each_output_on_its_own_secondary_screen(self):
+        self._verify_placement()
+
+    def test_shared_spaces_cover_secondary_displays_without_native_fullscreen(self):
+        if self.app.platformName() != "cocoa":
+            self.skipTest("Spaces are managed by AppKit")
+        with patch("solin.platform.display_output._screens_have_separate_spaces", return_value=False):
+            outputs = self._verify_placement()
+        for window in outputs:
+            self.assertTrue(window.flags() & Qt.WindowType.FramelessWindowHint)
+            self.assertNotEqual(window.windowState(), Qt.WindowState.WindowFullScreen)
+
+    def test_enumeration_after_native_window_assignment(self):
         monitors = require_type(self.engine.findChild(Monitors), Monitors)
         handles = monitors.active_handles()
         self.assertTrue(handles)
