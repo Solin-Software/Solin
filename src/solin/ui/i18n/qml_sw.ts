@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Inahifadhi…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Imeshindwa kuhifadhi kamera. Jaribu tena.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Inahifadhi…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Acha wazi ili uendelee kutumia maelezo ya kuingia yaliyohifadhiwa.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Ondoa maelezo ya kuingia yaliyohifadhiwa</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Marekebisho ya picha</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Weka upya %1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Marekebisho ya picha yamebadilishwa kwingine. Ukipakia upya, mabadiliko yako yatapotea.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Ukihifadhi, picha itabadilika katika kila onyesho linalotumia kamera hii.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Marekebisho ya picha hayapatikani.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Pakia upya</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Washa marekebisho</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Mwangaza</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Utofautishaji</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Ukolezi wa rangi</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gama</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Toni ya rangi</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Ukali wa picha</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Rejesha chaguomsingi</translation>
     </message>
 </context>
 <context>
@@ -8335,6 +8397,10 @@ Hutumika kwa projekta na kamera pepe.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Vidhibiti vya kamera…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Rekebisha picha…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

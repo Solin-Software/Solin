@@ -3,6 +3,8 @@
 from copy import deepcopy
 from uuid import uuid4
 
+from solin.core.media.image_adjustments import normalize_image
+
 from .composition import ptz_cameras
 from .validation import name, require, validate_binding_change, validate_layer
 
@@ -146,6 +148,19 @@ def _edit_layer(layers: list[dict], action: str, args: dict) -> None:
         layer.update(changes)
 
 
+def _set_image(camera: dict, value: object) -> None:
+    image = normalize_image(value)
+    if image == normalize_image({}):
+        camera.pop("image", None)
+    else:
+        camera["image"] = image
+
+
+def save_camera_image(cameras: list[dict], args: dict) -> None:
+    camera = find(cameras, args["cameraId"])
+    _set_image(camera, args["image"])
+
+
 def _save_camera(cameras: list[dict], scenes: list[dict], args: dict) -> None:
     camera: dict = args["camera"]
     require(isinstance(camera, dict) and isinstance(args["adding"], bool))
@@ -154,8 +169,11 @@ def _save_camera(cameras: list[dict], scenes: list[dict], args: dict) -> None:
         camera["id"] = uuid4().hex
     for index, original in enumerate(cameras):
         if original["id"] == camera["id"]:
-            # Presets are shared catalog entries. Only preset commands may change them.
-            for key in ("ptz", "presets"):
+            # Capture drafts may omit independently managed catalog settings.
+            if "image" in camera:
+                image = normalize_image(camera.pop("image"))
+                require(image == normalize_image(original.get("image", {})), "conflict")
+            for key in ("ptz", "presets", "image"):
                 if key in original:
                     camera.setdefault(key, original[key])
             require(camera.get("presets", []) == original.get("presets", []), "conflict")
@@ -163,6 +181,8 @@ def _save_camera(cameras: list[dict], scenes: list[dict], args: dict) -> None:
             cameras[index] = camera
             break
     else:
+        if "image" in camera:
+            _set_image(camera, camera["image"])
         cameras.append(camera)
     if args["adding"]:
         target = find(scenes, args["sceneId"])

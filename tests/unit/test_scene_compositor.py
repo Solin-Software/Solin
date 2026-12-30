@@ -76,6 +76,7 @@ def _mock_still_upload(monkeypatch):
 
 def _runtime() -> Mock:
     runtime = Mock()
+    runtime.lib.obs_obj_invalid.return_value = False
     runtime.graphics.side_effect = nullcontext
     runtime.ob.BoundsType.configure_mock(SCALE_INNER=2, SCALE_OUTER=3, STRETCH=1)
     runtime.ob.Alignment.CENTER = 0
@@ -239,6 +240,88 @@ def test_camera_sizing_and_health_report_edges_without_leaking_native_errors() -
         assert graph.status()["errors"] == ({"device": issue} if issue else {})
     graph.remove(editor)
     graph.shutdown()
+
+
+def test_missing_image_filters_keep_camera_available_and_skip_preview_effects():
+    runtime = _runtime()
+    runtime.image_adjustments_available = False
+    graph = Graph(runtime)
+    graph._captures = captures = Mock()
+    captures.issue.return_value = None
+    captures.get.return_value = Mock(width=640, height=480)
+    live = graph.add(160, 90, pytest.fail, audience=True)
+    target = "@feed:image"
+    preview = graph.add(160, 90, pytest.fail, feed=target)
+    message: dict = _message(_CAMERA) | dict(feeds={target: "@camera:device"}, imageDrafts={target: {}})
+    message["document"]["cameras"][0]["image"] = dict(contrast=25)
+    try:
+        status = graph.configure(message)
+        assert not status["imageAdjustmentsAvailable"] and not status["errors"]
+        graph.image_draft({target: dict(sharpness=30)})
+        for view in live, preview:
+            assert graph.program_frame(view)[0] is not None
+        runtime.ob.Source.create_private.assert_not_called()
+    finally:
+        graph.remove(preview)
+        graph.remove(live)
+        graph.shutdown()
+
+
+def test_invalid_shader_rolls_back_partial_chain_and_leaves_raw_camera_usable():
+    runtime = _runtime()
+    branch, color, invalid = Mock(width=640, height=480), Mock(), Mock()
+    runtime.ob.Source.create_private.side_effect = [branch, color, invalid]
+    runtime.lib.obs_obj_invalid.side_effect = lambda ptr: ptr is invalid._ptr
+    graph = Graph(runtime)
+    graph._captures = captures = Mock()
+    captures.issue.return_value = None
+    captures.get.return_value = Mock(width=640, height=480)
+    live = graph.add(160, 90, pytest.fail, audience=True)
+    message = _message(_CAMERA, editor="")
+    message["document"]["cameras"][0]["image"] = dict(contrast=25, sharpness=15)
+    try:
+        status = graph.configure(message)
+        assert not status["imageAdjustmentsAvailable"] and not status["errors"]
+        assert graph.program_frame(live)[0] is not None
+        branch.remove_filter.assert_called_once_with(color)
+        for source in branch, color, invalid:
+            source.release.assert_called_once()
+    finally:
+        graph.remove(live)
+        graph.shutdown()
+
+
+def test_adjusted_source_survives_transition_and_releases_before_camera(monkeypatch):
+    clock = _transition_clock(monkeypatch)
+    runtime = _runtime()
+    branch, effect = Mock(width=640, height=480), Mock()
+    runtime.ob.Source.create_private.side_effect = [branch, effect]
+    graph = Graph(runtime)
+    graph._captures = captures = Mock()
+    captures.issue.return_value = None
+    raw = captures.get.return_value = Mock(width=640, height=480)
+    live = graph.add(160, 90, pytest.fail, audience=True)
+    message = _message(_CAMERA, editor="")
+    message["document"]["cameras"][0]["image"] = dict(sharpness=25)
+    try:
+        graph.configure(message)
+        graph.configure(message)
+        branch.add_filter.assert_called_once_with(effect)
+        switch = _message(_CAMERA, editor="", live="inner")
+        switch["document"]["transition"] = dict(kind="dissolve", duration=300)
+        graph.configure(switch)
+        assert id(raw) in captures.retain.call_args.args[0]
+        branch.release.assert_not_called()
+        clock.return_value = 2.0
+        graph.program_frame(live)
+        graph.retire_captures()
+        branch.remove_filter.assert_called_once_with(effect)
+        effect.release.assert_called_once()
+        branch.release.assert_called_once()
+        captures.retain.assert_called_with(set())
+    finally:
+        graph.remove(live)
+        graph.shutdown()
 
 
 def test_feed_camera_warning_follows_visible_nested_layers_and_recovers() -> None:

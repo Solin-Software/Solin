@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>저장 중…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>카메라를 저장하지 못했습니다. 다시 시도하세요.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>저장 중…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>저장된 로그인 정보를 유지하려면 비워 두세요.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>저장된 로그인 정보 제거</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>영상 조정</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>%1 초기화</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>다른 곳에서 영상 설정이 변경되었습니다. 다시 불러오면 편집한 내용이 사라집니다.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>저장하면 이 카메라를 사용하는 모든 장면에서 영상이 달라집니다.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>영상을 조정할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>다시 불러오기</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>조정 적용</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>밝기</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>대비</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>채도</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>감마</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>색조</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>선명도</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>기본값 복원</translation>
     </message>
 </context>
 <context>
@@ -8321,6 +8383,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Camera controls…</source>
         <translation>카메라 제어…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>영상 조정…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

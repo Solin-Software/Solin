@@ -27,6 +27,7 @@ class SceneChannel(QObject):
     def configure(self, **fields: object) -> None:
         # A commit, new selection or source preview retires any unsubmitted draft.
         self._pending.pop("scene_draft", None)
+        self._pending.pop("image_draft", None)
         self._pending["scenes"] = fields
         self._advance()
 
@@ -39,6 +40,11 @@ class SceneChannel(QObject):
     def reconcile(self) -> None:
         self._pending["cameras_changed"] = {}
         self._advance()
+
+    def image_draft(self, drafts: dict) -> None:
+        if self._engine.surfaces.state != "failed":
+            self._pending["image_draft"] = dict(imageDrafts=drafts)
+            self._advance()
 
     def _advance(self) -> None:
         if self._closed or self._active or not self._pending:
@@ -75,7 +81,8 @@ class SceneChannel(QObject):
             return
         if self._active and serial == self._serial:
             command, self._active = self._active, None
-            if "scenes" not in self._pending and (command["type"] != "scene_draft" or event.get("error")):
+            draft = command["type"] in ("scene_draft", "image_draft")
+            if "scenes" not in self._pending and (not draft or event.get("error")):
                 self.applied.emit(event)
             self._advance()
         elif serial == self._last_config and not self._active:

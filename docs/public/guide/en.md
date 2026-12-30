@@ -265,11 +265,15 @@ The virtual camera sends video only. Follow the [meeting audio setup](#audio-for
 
 > **Shared camera settings**
 >
+> Right-click a camera and choose **Adjust image…** to preview brightness, contrast, saturation, gamma, hue and sharpness. Only the preview changes until you save. Saving applies the settings to all scenes that use this camera.
+>
 > **Configure camera…** changes the connection and PTZ settings wherever the saved camera is used in the current Solin profile. To change the label of just this layer, use **Rename…**.
 
 <!-- figures -->
 
 ![Camera dialog showing the RTSP stream address and ONVIF discovery](assets/solin-scenes-camera.webp "Enter the RTSP stream address or find an ONVIF camera on your network.")
+
+![Image adjustments for the Front camera with a grayscale preview of the color bars](assets/solin-scenes-image-adjustments.webp "Set Saturation to its minimum to preview the camera image in black and white.")
 
 ### Scene Editing Shortcuts <!-- #solin-scenes-editing-shortcuts -->
 

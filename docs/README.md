@@ -121,7 +121,7 @@ On first startup, the [storage worker](../src/solin/features/profiles/worker.py)
 - **Unsupported meeting items** — Keep the occurrence, its title and its position. Store the original source details in meeting metadata. A media row with no type and no path is an inert placeholder. Exclude it from playback queues, artwork, file checks, downloads and bulk removal of additional media. The operator can still move, rename or remove it explicitly.
 - **Identity.** A fingerprint of the source ID and creation time maps to a UUID. Duplicate names receive numeric suffixes. Per-profile import revisions preserve local edits. Deletion retains a mapping with no destination, so another import cannot recreate a removed profile.
 - **SQLite upgrades.** [Schema initialization](../src/solin/features/profiles/schema.py) upgrades a versioned database in one transaction and validates the result before recording its `user_version`. Unknown or newer databases are rejected without modification. To allow a downgrade, keep a backup from before the upgraded release first opens the database. A backup taken after migration still requires a release that supports the newer schema.
-- **Extending storage** — Model durable structured state in the feature and write it through the same local database. Keep large files and regenerable caches separate. Add a schema upgrade for layout changes. Extend the source adapter and the central import transaction for new legacy data, applying only missing revisions to the mapped, still-existing UUID. Never rerun earlier steps or use display names as identifiers. Test upgrades, failed batches, retries and deletion with disposable sources.
+- **Extending storage** — Model durable structured state in the feature and write it through the same local database. Keep large files and regenerable caches separate. Add a schema upgrade for layout changes and incompatible changes to stored documents. Schema 50 reserves the optional camera image field on first open without rewriting scene catalogs. Extend the source adapter and the central import transaction for new legacy data, applying only missing revisions to the mapped, still-existing UUID. Never rerun earlier steps or use display names as identifiers. Test upgrades, failed batches, retries and deletion with disposable sources.
 
 ## Window and navigation
 
@@ -647,7 +647,10 @@ flowchart LR
   Controls -->|Acknowledged preset| Store
   Channel -->|Control IPC| Worker[Sidecar scene worker]
   Worker --> Graph[libobs graph]
-  Sources[Camera inputs and Solin content] --> Graph
+  Sources[Solin content] --> Graph
+  Capture[Shared camera input] -->|Original or committed filters| Graph
+  Capture -->|Private draft filters| Image[Image adjustment preview]
+  Worker -->|Latest settings per feed| Image
   Graph -->|Draft and selection| Editor[Editor GPU surface]
   Graph -->|Committed composition| Outputs[Audience GPU surfaces]
   Graph -->|Main mix| Camera[Virtual camera sink]
@@ -658,6 +661,10 @@ flowchart LR
   Player[Player input] --> Preview[Independent player preview]
   Player --> Sources
 ```
+
+**Camera image adjustments.** Choose **Adjust image…** on a saved local or RTSP source. The [image controls](../src/solin/core/media/image_adjustments.py) belong to the profile camera catalog, outside scene undo history. The [sidecar](../src/solin/core/media/sidecar/image_filters.py) shares committed SDR correction and sharpening across outputs before placement. Neutral and disabled settings bypass the filters. If the optional filters are missing, capture continues with the original image.
+
+The [dialog](../src/solin/ui/scenes/CameraImageDialog.qml) previews a private draft until saving succeeds. Changing routes or selecting another scene keeps the draft. Switching collections or removing the camera closes it. If another editor changes the same camera’s image settings, saving is blocked until the operator reloads the saved values. Saving publishes the committed revision to every use of the camera.
 
 [SceneChannel](../src/solin/features/scenes/channel.py) admits one edit at a time and replaces queued pointer updates with the latest. The [graph](../src/solin/core/media/sidecar/graph.py) prepares independent canvases over shared sources. Graphics callbacks signal changes in size or availability. Camera discovery, authentication and opening stay outside the UI and render callbacks. Closing the page detaches the editor independently of the active projection.
 

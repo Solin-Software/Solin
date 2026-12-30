@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Сохранение…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Не удалось сохранить камеру. Повторите попытку.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Сохранение…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Оставьте поле пустым, чтобы не менять сохранённые данные для входа.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Удалить сохранённые данные для входа</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Настройки изображения</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Сбросить параметр «%1»</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Настройки изображения изменены в другом месте. При повторной загрузке ваши изменения будут потеряны.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>После сохранения изображение изменится во всех сценах с этой камерой.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Настройки изображения недоступны.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Загрузить заново</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Включить коррекцию</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Яркость</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Контрастность</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Насыщенность</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Гамма</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Оттенок</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Резкость</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Восстановить значения по умолчанию</translation>
     </message>
 </context>
 <context>
@@ -8349,6 +8411,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Camera controls…</source>
         <translation>Управление камерой…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Настроить изображение…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

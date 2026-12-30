@@ -16,6 +16,7 @@ from solin.core.cameras.frames import Observers
 from solin.core.media.paths import runtime_root
 
 from .audio import ObsTaskDispatcher
+from .image_filters import COLOR, PASSTHROUGH, SHARPEN
 
 CANVAS = (1920, 1080)
 # Displays refresh at 60 Hz. A slower canvas repeats film and PAL frames unevenly.
@@ -146,6 +147,7 @@ class Runtime:
             self.context.set_audio(samples_per_sec=48000)
             self._load_modules()
             sources = self.ob.enum_source_types()
+            self.image_adjustments_available = {COLOR, SHARPEN, PASSTHROUGH}.issubset(sources)
             if MEDIA_SOURCE_ID not in sources:
                 raise RuntimeError("The Solin media decoder is unavailable")
             if self._tasks and "wasapi_output_capture" not in sources:

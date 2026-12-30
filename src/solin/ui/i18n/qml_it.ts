@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Salvataggio…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Impossibile salvare la videocamera. Riprova.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Salvataggio…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Lascia vuoto per mantenere le credenziali salvate.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Rimuovi credenziali salvate</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Regolazioni dell’immagine</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Reimposta %1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Le regolazioni dell’immagine sono state modificate altrove. Se le ricarichi, le tue modifiche andranno perse.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Il salvataggio modifica l’immagine in tutte le scene che usano questa videocamera.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Le regolazioni dell’immagine non sono disponibili.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Ricarica</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Attiva regolazioni</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Luminosità</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Contrasto</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturazione</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gamma</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Tonalità</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Nitidezza</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Ripristina valori predefiniti</translation>
     </message>
 </context>
 <context>
@@ -8335,6 +8397,10 @@ Si applica alla proiezione e alla videocamera virtuale.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Controlli della videocamera…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Regola immagine…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

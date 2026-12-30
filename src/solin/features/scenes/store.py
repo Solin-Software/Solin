@@ -18,7 +18,9 @@ from .commands import (
     find,
     fresh,
     fresh_room,
+    save_camera_image,
 )
+from .composition import camera_bindings
 from .validation import camera_references, name, require, validate_collection, validate_workspace
 
 # Independent budgets allow camera changes without reading every collection.
@@ -356,7 +358,7 @@ class SceneStore:
 
         previous = self._current
         if previous is not None and previous != snapshot:
-            changed = json.loads(previous.catalog)["cameras"] != cameras
+            changed = camera_bindings(json.loads(previous.catalog)["cameras"]) != camera_bindings(cameras)
             if changed or previous.collection_id != snapshot.collection_id or previous.app != app:
                 self._app_history = _History()
             if changed or previous.room != room:
@@ -407,6 +409,8 @@ class SceneStore:
                 app = _Collection.prepare(document, cameras)
             except (ValueError, TypeError, KeyError, RecursionError):
                 raise ValueError("corrupt") from None
+        elif action == "saveCameraImage":
+            save_camera_image(cameras, args)
         elif action == "deletePreset":
             delete_preset(cameras, args)
             app = app.without_preset(args["presetId"], cameras)

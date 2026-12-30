@@ -10,6 +10,7 @@ from uuid import uuid4
 from PySide6.QtCore import Property, QCoreApplication, QObject, Signal, Slot
 from PySide6.QtGui import QImage
 
+from solin.core.media.image_adjustments import RANGES, normalize_image
 from solin.core.media.protocol import FEED_PREFIX, MAX_FEEDS, THUMBNAIL_PREFIX
 from solin.core.media.sidecar.scene_previews import PREFIX as PREVIEW_PREFIX
 from solin.core.scenes.room import PROGRAM_FEED, ROOM_PREFIX, ROOM_SCENE_PREFIX, RoomLayout
@@ -18,7 +19,7 @@ from solin.core.tasks import Tasks
 from ..playback.presenter import Playback
 from .camera import CameraSettings
 from .channel import SceneChannel
-from .composition import camera_diagnostics, camera_usage
+from .composition import camera_bindings, camera_diagnostics, camera_usage
 from .devices import DeviceWatch
 from .onvif import OnvifDiscovery
 from .operator_state import OperatorState
@@ -44,6 +45,7 @@ def render_document(document: dict) -> dict:
                 key: row[key]
                 for key in ("id", "kind", "deviceId", "uri", "transport", "latency", "mode", "credentialRef")
             }
+            | ({"image": row["image"]} if row.get("image") else {})
             for row in document["cameras"]
         ],
     }
@@ -53,7 +55,7 @@ def render_document(document: dict) -> dict:
 class SceneSnapshot:
     app: dict
     room: dict
-    combined: dict
+    controls: dict
     render: dict
     usage: dict
     room_usage: dict
@@ -181,13 +183,57 @@ class SceneEditor(QObject):
         slots = self._owner._thumbnail_slots
         return slots if self.isRoomEditor else max(0, slots - self._owner._room_thumbnails)
 
+    @Property(dict, constant=True)
+    def imageRanges(self) -> dict:
+        return {key: list(bounds) for key, bounds in RANGES.items()}
+
+    @Property(dict, constant=True)
+    def imageDefaults(self) -> dict:
+        return normalize_image({})
+
+    @Property(bool, notify=statusChanged)
+    def imageAdjustmentsAvailable(self) -> bool:
+        return self._owner._image_available
+
+    @Slot(str, result="QVariantMap")
+    def imageSource(self, key: str) -> dict:
+        """Project only the edited camera across the Qt boundary on document changes."""
+        camera = _find(self._doc.get("cameras", []), key)
+        if not camera:
+            return {}
+        return {
+            "collectionId": self._doc["collectionId"],
+            "name": camera["name"],
+            "image": normalize_image(camera.get("image", {})),
+        }
+
+    @Slot(str, "QVariantMap")
+    def previewImage(self, target: str, image: dict) -> None:
+        drafts = self._owner._image_drafts
+        if target not in drafts or self._owner._closed or not self._owner._image_available:
+            return
+        try:
+            settings = normalize_image(image)
+        except ValueError:
+            return
+        if drafts[target] != settings:
+            drafts[target] = settings
+            self._owner._channel.image_draft(drafts.copy())
+
     @Slot(str, str, int, int, bool, result=str)
     def bindFeed(self, key: str, endpoint: str, width: int, height: int, thumbnail: bool) -> str:
         if self._owner._closed or not endpoint or not key:
             return ""
+        preview = key.startswith("@image:")
+        if preview:
+            key = "@camera:" + key.removeprefix("@image:")
+        draft = None
         if key.startswith("@camera:"):
-            if not _find(self._doc.get("cameras", []), key.removeprefix("@camera:")):
+            camera = _find(self._doc.get("cameras", []), key.removeprefix("@camera:"))
+            if not camera:
                 return ""
+            if preview:
+                draft = normalize_image(camera.get("image", {}))
         elif key not in (PROGRAM_FEED, self._owner.roomPreviewId) and not _find(
             self._doc.get("scenes", []), key
         ):
@@ -204,6 +250,8 @@ class SceneEditor(QObject):
         elif not self._owner._thumbnail_slots:
             return ""
         target = (THUMBNAIL_PREFIX if thumbnail else FEED_PREFIX) + uuid4().hex
+        if draft is not None:
+            self._owner._image_drafts[target] = draft
         self._owner._feeds[target] = key if key.startswith("@") else self.renderId(key)
         if not thumbnail or self.isRoomEditor:
             # Free lower-priority slots before the binding reaches the sidecar.
@@ -221,6 +269,7 @@ class SceneEditor(QObject):
             return
         key = self._owner._feeds.pop(target, None)
         if key:
+            self._owner._image_drafts.pop(target, None)
             self._owner._player.engine.command(0, "feed", target=target, endpoint="")
             if key.startswith(ROOM_SCENE_PREFIX) or not target.startswith(THUMBNAIL_PREFIX):
                 self._owner.thumbnailCapacityChanged.emit()
@@ -242,7 +291,7 @@ class SceneEditor(QObject):
     @Slot()
     def _sync_ptz(self) -> None:
         self._ptz.bind(
-            self._owner._combined,
+            self._owner._controls,
             room_layer(self._layer) if self.isRoomEditor and self._layer else self._layer,
         )
 
@@ -419,8 +468,9 @@ class SceneEditor(QObject):
             self._submit("setRoutes", selection.routes, selection=selection)
         return True
 
-    @Slot(str, "QVariantMap")
-    def execute(self, action: str, args: dict) -> None:
+    @Slot(str, "QVariantMap", result=bool)
+    def execute(self, action: str, args: dict) -> bool:
+        """Return whether this editor accepted a command and will emit saved."""
         if (
             self._owner._busy
             or self._owner.frozen
@@ -428,7 +478,7 @@ class SceneEditor(QObject):
             or not self._doc
             or action in ("load", "saveCamera")
         ):
-            return
+            return False
         if (
             not self.isRoomEditor
             and self.routesLocked
@@ -445,22 +495,23 @@ class SceneEditor(QObject):
                 "redo",
             )
         ):
-            return
+            return False
         if action == "setAutomatic":
             enabled = args.get("enabled")
             if not isinstance(enabled, bool) or enabled == self._doc["automatic"]:
-                return
+                return False
             selection = self._routes.automation(self._doc, enabled, cast(str, self.desiredProgram))
             self._submit(action, selection.routes | {"enabled": enabled}, selection=selection)
-            return
+            return True
         if self._owner.recorder.busy and action in (
             "setProgramEnabled",
             "createCollection",
             "deleteCollection",
             "activateCollection",
         ):
-            return
+            return False
         self._submit(action, args | {"sceneId": self.sceneId})
+        return True
 
     def _submit(
         self,
@@ -570,6 +621,8 @@ class Scenes(SceneEditor):
         self._gate.changed.connect(self._sync)
         self._gate.rejected.connect(self._rejected)
         self._feeds: dict[str, str] = {}
+        self._image_drafts: dict[str, dict] = {}
+        self._image_available = True
         self._preview_token = ""
         self._preview_ids: tuple[str, ...] = ()
         self._program = ""
@@ -596,7 +649,7 @@ class Scenes(SceneEditor):
         self._live = ""
         self._submitted = False
 
-        self._combined: dict = {}
+        self._controls: dict = {}
         self._canvas: SceneEditor | None = None
         self._room_editor = SceneEditor(self, self)
         self._visual_epoch: int | None = cast(int, player.epoch) if player.visual_state is True else None
@@ -932,7 +985,7 @@ class Scenes(SceneEditor):
             return SceneSnapshot(
                 app,
                 room,
-                combined,
+                combined | {"cameras": camera_bindings(combined["cameras"])},
                 render,
                 camera_usage(app),
                 camera_usage(room),
@@ -992,7 +1045,7 @@ class Scenes(SceneEditor):
         disabling = self.programEnabled and not result.app["programEnabled"]
         if self._doc.get("collectionId") != result.app["collectionId"]:
             self._preview_token, self._preview_ids = "", ()
-        self._combined = result.combined
+        self._controls = result.controls
         self._render = result.render
         self._undo, self._redo = result.undo, result.redo
         self._room_editor._undo, self._room_editor._redo = result.room_undo, result.room_redo
@@ -1018,7 +1071,7 @@ class Scenes(SceneEditor):
 
     def _update_ptz(self) -> bool:
         active = [key for key in (self._live, self._program, *self._outgoing) if key]
-        return self._ptz_service.update(self._combined, active)
+        return self._ptz_service.update(self._controls, active)
 
     @Slot()
     def _media_changed(self) -> None:
@@ -1072,7 +1125,7 @@ class Scenes(SceneEditor):
         self._gate.request(
             target,
             self._program if enabled and self._program else self._gate.selected,
-            self._combined["scenes"],
+            self._controls["scenes"],
             operate=operate and not self.frozen,
             retry=operate and not self._gate.pending,
             prepare=enabled,
@@ -1116,6 +1169,7 @@ class Scenes(SceneEditor):
             else self._routes.visual_route(self._doc, "program", program),
             prepareId=self._gate.pending if enabled else "",
             feeds=feeds,
+            imageDrafts=self._image_drafts.copy(),
             previewToken=self._preview_token,
             sceneId=canvas.renderId(cast(str, canvas.sceneId)) if canvas else "",
             layerId=canvas.renderId(canvas._full) if canvas else "",
@@ -1152,6 +1206,8 @@ class Scenes(SceneEditor):
                 self.roomFailed.emit("restore")
         else:
             self._online = True
+            if "imageAdjustmentsAvailable" in result:
+                self._image_available = result["imageAdjustmentsAvailable"]
             if "liveId" in result:
                 self._live = result["liveId"]
             if "programId" in result:
