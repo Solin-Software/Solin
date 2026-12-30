@@ -6912,8 +6912,8 @@
         <translation>Цей пристрій не може під’єднатися до зібрання. Перевірте його Wi-Fi або інтернет.</translation>
     </message>
     <message>
-        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
-        <translation>Цей пристрій у мережі, але зібрання не відповідає. Перевірте Solin та інтернет на комп’ютері, де він працює.</translation>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Зібрання не відповідає. Перевірте, чи відкрито програму Solin і чи підключено комп’ютер до мережі.</translation>
     </message>
     <message>
         <source>Reconnecting…</source>

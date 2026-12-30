@@ -6884,8 +6884,8 @@
         <translation>Perangkat ini tidak bisa terhubung ke perhimpunan. Periksa Wi-Fi atau koneksi internetnya.</translation>
     </message>
     <message>
-        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
-        <translation>Perangkat ini online, tetapi perhimpunan tidak merespons. Periksa Solin dan koneksi internet di komputernya.</translation>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Perhimpunan tidak merespons. Pastikan Solin terbuka dan komputer terhubung ke jaringan.</translation>
     </message>
     <message>
         <source>Reconnecting…</source>

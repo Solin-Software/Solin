@@ -26,8 +26,7 @@ _STAFF = _COMMON | {
     ),
     "lostMeeting": QT_TRANSLATE_NOOP(
         "RoomWeb",
-        "This device is online, but the meeting is not answering."
-        " Check Solin and the internet connection on its computer.",
+        "The meeting is not responding. Check that Solin is open and the computer is connected to the network.",
     ),
     "reconnecting": QT_TRANSLATE_NOOP("RoomWeb", "Reconnecting…"),
     "ended": QT_TRANSLATE_NOOP("RoomWeb", "The meeting has ended."),

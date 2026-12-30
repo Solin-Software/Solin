@@ -6898,8 +6898,8 @@
         <translation>Questo dispositivo non riesce a raggiungere l’adunanza. Controlla il Wi-Fi o la connessione a Internet.</translation>
     </message>
     <message>
-        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
-        <translation>Questo dispositivo è online, ma l’adunanza non risponde. Controlla Solin e la connessione a Internet del suo computer.</translation>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>L’adunanza non risponde. Controlla che Solin sia aperto e che il computer sia connesso alla rete.</translation>
     </message>
     <message>
         <source>Reconnecting…</source>

@@ -6912,8 +6912,8 @@
         <translation>To urządzenie nie może połączyć się z zebraniem. Sprawdź jego Wi-Fi lub połączenie z internetem.</translation>
     </message>
     <message>
-        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
-        <translation>To urządzenie ma internet, ale zebranie nie odpowiada. Sprawdź Solin i połączenie z internetem na jego komputerze.</translation>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Zebranie nie odpowiada. Sprawdź, czy program Solin jest uruchomiony i czy komputer jest połączony z siecią.</translation>
     </message>
     <message>
         <source>Reconnecting…</source>

@@ -6898,8 +6898,8 @@
         <translation>Dit apparaat kan de vergadering niet bereiken. Controleer de wifi of internetverbinding.</translation>
     </message>
     <message>
-        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
-        <translation>Dit apparaat is online, maar de vergadering reageert niet. Controleer Solin en de internetverbinding van de computer waarop het draait.</translation>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>De vergadering reageert niet. Controleer of Solin is geopend en de computer met het netwerk is verbonden.</translation>
     </message>
     <message>
         <source>Reconnecting…</source>

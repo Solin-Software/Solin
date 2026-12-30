@@ -6884,8 +6884,8 @@
         <translation>此设备无法连接到聚会。请检查此设备的 Wi-Fi 或互联网连接。</translation>
     </message>
     <message>
-        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
-        <translation>此设备已联网，但聚会没有响应。请检查 Solin 及其所在电脑的互联网连接。</translation>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>聚会没有响应。请检查 Solin 是否已打开，以及电脑是否已连接到网络。</translation>
     </message>
     <message>
         <source>Reconnecting…</source>

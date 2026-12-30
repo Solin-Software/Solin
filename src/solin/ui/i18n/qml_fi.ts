@@ -6898,8 +6898,8 @@
         <translation>Tämä laite ei saa yhteyttä kokoukseen. Tarkista sen Wi-Fi tai internetyhteys.</translation>
     </message>
     <message>
-        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
-        <translation>Tämä laite on verkossa, mutta kokous ei vastaa. Tarkista Solin ja sen tietokoneen internetyhteys.</translation>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Kokous ei vastaa. Tarkista, että Solin on auki ja tietokone on yhteydessä verkkoon.</translation>
     </message>
     <message>
         <source>Reconnecting…</source>
