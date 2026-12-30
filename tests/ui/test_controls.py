@@ -133,6 +133,29 @@ class ControlsTests(ShellCase):
             self.assertGreaterEqual(host.property("bodyHeight"), host.property("textHeight"))
             self.assertFalse([warning for warning in warnings if "Binding loop" in warning])
 
+    def test_dialog_follows_window_palette_across_closed_theme_changes(self) -> None:
+        # Drive the window role directly so this also exercises the offscreen backend.
+        with self.controls(b"""
+            Item {
+                readonly property color bodySurface: dialog.palette.window
+                readonly property color footerSurface: dialog.footer.palette.window
+                function setSurface(color: color) { ApplicationWindow.window.palette.window = color }
+                function showDialog(show: bool) { dialog.visible = show }
+                EditDialog {
+                    id: dialog
+                    canSave: true
+                    enter: null
+                    exit: null
+                }
+            }
+        """) as (host,):
+            for surface in (QColor("white"), QColor("black"), QColor("white")):
+                qml(host).setSurface(surface)
+                qml(host).showDialog(True)
+                self.assertEqual(host.property("bodySurface"), surface)
+                self.assertEqual(host.property("footerSurface"), surface)
+                qml(host).showDialog(False)
+
     def test_modal_body_masks_contrasting_content_behind_it(self) -> None:
         with self.controls(b"""
             Rectangle {
