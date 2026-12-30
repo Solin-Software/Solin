@@ -15,6 +15,33 @@ from tests.support.window_case import ShellCase
 
 
 class DisplayConnectionTests(ShellCase):
+    def test_present_each_output_on_its_own_secondary_screen(self):
+        if len(self.app.screens()) < 2:
+            self.skipTest("Requires a secondary desktop display")
+        monitors = require_type(self.engine.findChild(Monitors), Monitors)
+        self.assertTrue(monitors.setAll(False))
+        self.window.show()
+        self.assertTrue(QTest.qWaitForWindowExposed(self.window))
+        self.assertTrue(monitors.setAll(True))
+        outputs = {
+            w.property("handle"): w
+            for w in self.app.topLevelWindows()
+            if w.isVisible() and w.property("monitors") is monitors
+        }
+        self.assertCountEqual(outputs, monitors.active_handles())
+        for window in outputs.values():
+            self.assertTrue(QTest.qWaitForWindowExposed(window))
+            self.assertTrue(wait_until(window.opacityChanged, lambda w=window: w.opacity() == 1))
+        self.assertCountEqual(
+            [w.screen() for w in outputs.values()],
+            [s for s in self.app.screens() if s != self.app.primaryScreen()],
+        )
+        for row in monitors.screen_rows():
+            window = outputs[row["handle"]]
+            screen = window.screen()
+            self.assertEqual(screen.model().strip() or screen.name().strip(), row["name"])
+            self.assertEqual(window.geometry(), screen.geometry())
+
     def test_enumeration_after_native_window_assignment(self):
         if len(QGuiApplication.screens()) < 2:
             self.skipTest("Requires a secondary desktop display")

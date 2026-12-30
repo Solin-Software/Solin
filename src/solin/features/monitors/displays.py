@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import count
 from typing import NamedTuple
 
-from PySide6.QtCore import QObject, QRect, QSize, Signal, Slot
+from PySide6.QtCore import QObject, QRect, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QScreen, QSurface, QWindow
 from shiboken6 import Shiboken
 
@@ -143,5 +143,9 @@ class DisplayTopology(QObject):
         geometry = screen.geometry()
         window.setScreen(screen)
         window.setGeometry(geometry)
-        window.showFullScreen()
+        # Create the native window on its target before requesting fullscreen.
+        # Lazy creation during show can put every Cocoa output on the primary.
+        window.create()
+        window.setWindowStates(Qt.WindowState.WindowFullScreen)
+        window.setVisible(True)
         return True
