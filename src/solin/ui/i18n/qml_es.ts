@@ -6890,6 +6890,18 @@
         <translation>Manos levantadas</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Conexión perdida</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Este dispositivo no puede acceder a la reunión. Revise su wifi o su conexión a internet.</translation>
+    </message>
+    <message>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>La reunión no responde. Compruebe que Solin esté abierto y que la computadora esté conectada a la red.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Reconectando…</translation>
     </message>

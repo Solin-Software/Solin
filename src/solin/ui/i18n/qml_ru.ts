@@ -6904,6 +6904,18 @@
         <translation>Поднятые руки</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Соединение потеряно</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Это устройство не может подключиться к встрече. Проверьте его Wi-Fi или интернет.</translation>
+    </message>
+    <message>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Встреча не отвечает. Убедитесь, что программа Solin открыта и компьютер подключён к сети.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Повторное подключение…</translation>
     </message>

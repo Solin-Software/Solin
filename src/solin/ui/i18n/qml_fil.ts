@@ -6890,6 +6890,18 @@
         <translation>Mga nakataas na kamay</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Naputol ang koneksyon</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Hindi maabot ng device na ito ang pulong. Tingnan ang Wi-Fi o koneksyon nito sa internet.</translation>
+    </message>
+    <message>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Hindi sumasagot ang pulong. Tiyaking nakabukas ang Solin at nakakonekta sa network ang computer.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Kumokonekta ulit…</translation>
     </message>

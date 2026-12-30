@@ -953,7 +953,12 @@ class MeetingRuntime:
             if awaiting_login:
                 detach(session)
             elif decision.status in (StaffStatus.PENDING, StaffStatus.READY):
-                self._staff_sockets.setdefault(session.device_id, {})[session] = ws
+                sockets = self._staff_sockets.setdefault(session.device_id, {})
+                sockets[session] = ws
+                if decision.replaced is not None:
+                    stale = sockets.pop(decision.replaced, None)
+                    if stale is not None:
+                        self._spawn(stale.close())
             payload: dict[str, Any] = {"type": decision.status.value}
             if decision.challenge:
                 payload["challenge"] = decision.challenge
@@ -975,7 +980,10 @@ class MeetingRuntime:
             if hello.get("type") != "hello" or not device_id:
                 await ws.close(code=4400, message=b"bad request")
                 return ws
-            connection = StaffConnection(device_id, role, network)
+            page = hello.get("page")
+            if not isinstance(page, str) or not re.fullmatch(r"[0-9a-f]{32}", page):
+                page = ""
+            connection = StaffConnection(device_id, role, network, page=page)
             await answer(connection, core.staff_hello(connection, str(hello.get("secret") or "")))
             async for message in ws:
                 if message.type != WSMsgType.TEXT:
@@ -1000,6 +1008,9 @@ class MeetingRuntime:
                     await answer(connection, decision)
                 elif kind == "proof" and connection.challenge:
                     await answer(connection, core.staff_proof(connection, str(data.get("signature") or "")))
+                elif kind == "ping":
+                    # Browsers cannot see WebSocket pings: this is how the page notices a dead path.
+                    await send({"type": "pong"})
                 elif kind == "video":
                     if token := core.staff_video_token(connection):
                         await send({"type": "video", "token": token})

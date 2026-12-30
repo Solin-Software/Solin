@@ -6876,6 +6876,18 @@
         <translation>挙手</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>接続が切れました</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>この端末から集会に接続できません。端末のWi-Fiまたはインターネット接続を確認してください。</translation>
+    </message>
+    <message>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>集会から応答がありません。Solinが起動しているか，パソコンがネットワークに接続されているかを確認してください。</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>再接続中…</translation>
     </message>

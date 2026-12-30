@@ -20,7 +20,15 @@ _STAFF = _COMMON | {
     "continue": QT_TRANSLATE_NOOP("RoomWeb", "Continue"),
     "pending": QT_TRANSLATE_NOOP("RoomWeb", "Waiting for the operator to approve this device…"),
     "hands": QT_TRANSLATE_NOOP("RoomWeb", "Raised hands"),
-    "lost": QT_TRANSLATE_NOOP("RoomWeb", "Reconnecting…"),
+    "lost": QT_TRANSLATE_NOOP("RoomWeb", "Connection lost"),
+    "lostDevice": QT_TRANSLATE_NOOP(
+        "RoomWeb", "This device cannot reach the meeting. Check its Wi-Fi or internet connection."
+    ),
+    "lostMeeting": QT_TRANSLATE_NOOP(
+        "RoomWeb",
+        "The meeting is not responding. Check that Solin is open and the computer is connected to the network.",
+    ),
+    "reconnecting": QT_TRANSLATE_NOOP("RoomWeb", "Reconnecting…"),
     "ended": QT_TRANSLATE_NOOP("RoomWeb", "The meeting has ended."),
     "refused": QT_TRANSLATE_NOOP("RoomWeb", "The operator did not approve this device."),
     "removed": QT_TRANSLATE_NOOP("RoomWeb", "This device is no longer approved."),

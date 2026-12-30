@@ -352,6 +352,8 @@ Para entrar, cada participante abre el enlace en el navegador, indica su nombre 
 
 En la página de **Plataforma**, use el icono de pantalla de la esquina para ver el video de la reunión. En la de **Moderador**, active **Mostrar video de la reunión** en **Más opciones**. El video es pequeño y cada dispositivo recuerda la elección. Siempre empieza silenciado, para que un dispositivo en el salón no haga ruido por sí solo. Para escuchar, seleccione **Silenciado** en el video. Cada dispositivo que lo muestra consume más o menos la misma conexión de subida del salón que un participante más.
 
+Si la página de la plataforma o la del moderador pierde la conexión, una tarjeta amarilla (**Conexión perdida**) indica si hay que revisar el internet de ese dispositivo o la computadora con Solin. La página se reconecta sola.
+
 ### Admitir participantes y gestionar comentarios <!-- #room-participants -->
 
 En la pestaña **Participantes**, admita a las personas que espera. **Admitir a todos** admite a todos los que estén en la sala de espera. Use **Anclar a la derecha** para mantener visibles los controles mientras trabaja en otra página de Solin.

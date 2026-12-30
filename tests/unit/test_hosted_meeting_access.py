@@ -473,7 +473,27 @@ def test_staff_reauthentication_keeps_the_original_connection_active(core):
     assert core.staff_role(session) is None
 
 
-def test_pending_staff_request_belongs_to_its_original_connection(core):
+def test_resuming_a_pending_moderator_still_requires_approval_and_the_original_key(core):
+    page = "a" * 32
+    key = ec.generate_private_key(ec.SECP256R1())
+    first = StaffConnection("m1", "moderator", "old", page=page)
+    core.staff_login(first, "Lima", PASSWORD, key_kind="ecdsa", key=_spki(key))
+    for role, other_page in (("stage", page), ("moderator", "b" * 32)):
+        other = StaffConnection("m1", role, "new", page=other_page)
+        assert core.staff_hello(other, "").status is StaffStatus.LOGIN
+
+    current = StaffConnection("m1", "moderator", "new", page=page)
+    assert core.staff_hello(current, "").status is StaffStatus.PENDING
+    core.disconnect_staff(first)
+    assert core.staff_role(current) is None
+    assert core.approve_staff("m1")
+    challenge = core.fx.staff_notes[-1][1]["challenge"]
+    assert core.staff_role(current) is None
+    assert core.staff_proof(current, _signature(key, challenge)).status is StaffStatus.READY
+    assert core.staff_role(first) is None
+
+
+def test_pending_staff_request_cannot_be_replaced_by_another_applicant(core):
     first = StaffConnection("s", "stage", "n")
     second = StaffConnection("s", "stage", "n")
     assert (

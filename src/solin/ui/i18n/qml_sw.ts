@@ -6890,6 +6890,18 @@
         <translation>Mikono iliyoinuliwa</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Muunganisho umekatika</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Kifaa hiki hakiwezi kufikia mkutano. Angalia Wi-Fi au intaneti yake.</translation>
+    </message>
+    <message>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Mkutano haujibu. Hakikisha kwamba Solin imefunguliwa na kompyuta imeunganishwa kwenye mtandao.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Inaunganisha tena…</translation>
     </message>

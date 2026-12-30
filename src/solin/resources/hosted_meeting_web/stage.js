@@ -14,6 +14,13 @@ function item(name) {
   li.textContent = name;
   return li;
 }
+function hand(name) {
+  const li = document.createElement('li'), label = document.createElement('span');
+  label.textContent = name;
+  li.innerHTML = Meeting.HAND_ICON;
+  li.prepend(label);
+  return li;
+}
 
 const session = StaffSession.start('stage', {
   login(reason) {
@@ -23,17 +30,16 @@ const session = StaffSession.start('stage', {
     $('form-error').textContent = reason === 'password' ? T.wrongPassword : reason ? T.tooMany : '';
   },
   pending() { $('state').textContent = ''; show('pending'); },
-  ready() { $('state').textContent = ''; show('board'); video.ready(); },
+  ready() { video.ready(); },
   video(token) { video.token(token); },
   view(m) {
     show('board');
     $('state').textContent = m.ended ? T.ended : '';
-    $('hands').replaceChildren(...m.hands.map(name => item(name)));
+    $('hands').replaceChildren(...m.hands.map(hand));
     $('empty').hidden = m.hands.length > 0;
     $('others').replaceChildren(...(m.others || []).map(name => item(name)));
   },
   message(type) { video.stop(); show(null); $('state').textContent = T[type] || ''; },
-  offline() { $('state').textContent = T.lost; },
 });
 
 // The meeting's video, small in the corner (see staff-video.js).

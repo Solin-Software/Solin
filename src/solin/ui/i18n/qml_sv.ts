@@ -6890,6 +6890,18 @@
         <translation>Uppräckta händer</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Anslutningen bröts</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Den här enheten når inte mötet. Kontrollera dess wifi eller internetanslutning.</translation>
+    </message>
+    <message>
+        <source>The meeting is not responding. Check that Solin is open and the computer is connected to the network.</source>
+        <translation>Mötet svarar inte. Kontrollera att Solin är öppet och att datorn är ansluten till nätverket.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Återansluter…</translation>
     </message>

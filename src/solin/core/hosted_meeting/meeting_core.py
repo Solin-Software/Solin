@@ -113,6 +113,7 @@ class StaffDecision:
     status: StaffStatus
     challenge: str = ""
     reason: str = ""
+    replaced: StaffConnection | None = None
 
 
 class CoreEffects(Protocol):
@@ -195,6 +196,7 @@ class StaffConnection:
     role: str
     network: str
     challenge: str = ""
+    page: str = field(default="", repr=False)
 
 
 @dataclass(slots=True)
@@ -215,6 +217,21 @@ class StaffMember:
     @property
     def pending(self) -> bool:
         return self.applicant is not None and not self.applicant.challenge
+
+    def resume_application(self, connection: StaffConnection, secret: str) -> StaffConnection | None:
+        """Move a pending request to the same page before its old socket times out."""
+        previous = self.applicant
+        if previous is None or not self.pending or connection.role != self.role:
+            return None
+        if not connection.page or not hmac.compare_digest(previous.page, connection.page):
+            return None
+        # Approval grants secret-based applicants immediate access. Key-based applicants
+        # must still sign a fresh challenge after the operator approves the original key.
+        if self.key_kind is KeyKind.SECRET and not hmac.compare_digest(self.key, secret_hash(secret)):
+            return None
+        self.applicant = connection
+        self.network = connection.network
+        return previous
 
 
 def clean_name(name: str) -> str:
@@ -682,7 +699,12 @@ class MeetingCore:
             return StaffDecision(StaffStatus.REFUSED, reason="invalid device")
         now = self._clock()
         device = self.devices.get(connection.device_id, now)
-        if device is None or device.role is not role:
+        if device is None:
+            member = self.staff.get(connection.device_id)
+            if member and (previous := member.resume_application(connection, secret)):
+                return StaffDecision(StaffStatus.PENDING, replaced=previous)
+            return StaffDecision(StaffStatus.LOGIN)
+        if device.role is not role:
             return StaffDecision(StaffStatus.LOGIN)
         if device.key_kind is KeyKind.ECDSA:
             connection.challenge = new_challenge()
