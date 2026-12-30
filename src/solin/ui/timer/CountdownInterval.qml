@@ -51,9 +51,10 @@ ColumnLayout {
             onClicked: presets.popup()
             AppMenu {
                 id: presets
-                Repeater {
+                AppMenu.Items {
+                    target: presets
                     model: [5, 10, 15, 20, 30]
-                    MenuItem {
+                    delegate: MenuItem {
                         required property int modelData
                         text: qsTr("%1 min").arg(modelData)
                         onTriggered: {

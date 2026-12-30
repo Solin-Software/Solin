@@ -6,6 +6,8 @@ Dialog {
     property real preferredWidth: 440
 
     parent: Overlay.overlay
+    // A closed popup can retain its creation palette while the footer follows the window.
+    palette.window: dialog.parent?.Window.window?.palette.window ?? Theme.surface
     width: Math.min(preferredWidth, Math.max(0, parent.width - 2 * Theme.gutter))
     anchors.centerIn: parent
     modal: true

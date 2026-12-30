@@ -69,14 +69,13 @@ FocusScope {
         onClicked: menu.popup(width - menu.width, height)
         AppMenu {
             id: menu
-            Instantiator {
+            AppMenu.Items {
+                target: menu
                 model: bar.overflow
                 delegate: MenuItem {
                     required property Action modelData
                     action: modelData
                 }
-                onObjectAdded: (index, item) => menu.insertItem(index, item)
-                onObjectRemoved: (index, item) => menu.removeItem(item)
             }
         }
     }

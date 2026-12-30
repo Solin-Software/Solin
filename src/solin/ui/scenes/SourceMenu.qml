@@ -76,12 +76,14 @@ AppMenu {
         onTriggered: commands.frameRequested()
     }
     Menu {
+        id: fitMenu
         objectName: "sourceFitMenu"
         title: qsTr("Fit")
         enabled: commands.editable
-        Repeater {
+        AppMenu.Items {
+            target: fitMenu
             model: commands.fitModes
-            MenuItem {
+            delegate: MenuItem {
                 required property var modelData
                 objectName: "fit_" + modelData.mode
                 text: modelData.label

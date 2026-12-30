@@ -196,7 +196,7 @@ class WindowTestCase(unittest.TestCase):
     def back(self, reason: Qt.FocusReason) -> None:
         qml(self.window).back(reason.value)
 
-    def open_section(self, glyph: str) -> QQuickItem:
+    def open_section(self, glyph: str, *, incremental: bool = False) -> QQuickItem:
         sections = QQmlListReference(self.workspace, "sections")
         index = next(i for i in range(sections.count()) if sections.at(i).property("glyph") == glyph)
         qml(self.workspace).selectSection(index, False)
@@ -206,7 +206,8 @@ class WindowTestCase(unittest.TestCase):
         while controller.incubatingObjectCount():
             remaining = deadline.remainingTime()
             self.assertGreater(remaining, 0, f"QML incubation did not finish for {glyph}")
-            controller.incubateFor(remaining)
+            # A zero budget advances one incubation step, exposing partial delegate completion.
+            controller.incubateFor(0 if incremental else remaining)
         for item in self.visual_items(self.window.contentItem()):
             item.ensurePolished()
         return self.icon(glyph)
