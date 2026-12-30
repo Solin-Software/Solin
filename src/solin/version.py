@@ -1,4 +1,4 @@
 """Canonical CalVer (YY.RELEASE.PATCH, optionally followed by bN)."""
 
-VERSION = "26.37.1"
+VERSION = "26.38.0b1"
 __version__ = VERSION
