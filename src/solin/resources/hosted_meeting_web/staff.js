@@ -157,7 +157,7 @@ const StaffSession = (() => {
       expectSession();
       ws.onopen = () => {
         pinging = setInterval(ping, PING_MS);
-        ws.send(JSON.stringify({ type: 'hello', role, device: saved.device, secret: useKey ? '' : saved.secret }));
+        send({ type: 'hello', role, page: Meeting.page, device: saved.device, secret: useKey ? '' : saved.secret });
       };
       ws.onmessage = e => {
         clearTimeout(silence);

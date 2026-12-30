@@ -722,7 +722,7 @@ def test_a_phone_that_changes_networks_returns_to_its_part(meeting, chromium, br
     asyncio.run(scenario())
 
 
-async def approve_staff(meeting, page):
+async def request_staff_approval(meeting, page):
     await page.wait("document.getElementById('view-login')?.hidden === false")
     await page.evaluate(
         f"$('name').value = {json.dumps(STAFF_NAME)}; $('password').value = '{PASSWORD}';"
@@ -731,7 +731,11 @@ async def approve_staff(meeting, page):
     await page.wait("!$('view-pending').hidden")
     snapshot = await asyncio.wrap_future(meeting.command("snapshot"))
     (request,) = snapshot["staffRequests"]
-    device = request["device"]
+    return request["device"]
+
+
+async def approve_staff(meeting, page):
+    device = await request_staff_approval(meeting, page)
     assert await asyncio.wrap_future(meeting.command("approve_staff", device))
     await page.wait("!!document.querySelector('#view-console:not([hidden]), #view-board:not([hidden])')")
     return device
@@ -1161,6 +1165,26 @@ async def check_moderator_lobby(page: Page, session: aiohttp.ClientSession, base
     await page.evaluate("document.querySelector('#lobby button.primary').click()")
     await page.wait("document.querySelectorAll('#lobby li').length === 3")
     await page.command("Emulation.clearDeviceMetricsOverride")
+
+
+@pytest.mark.parametrize(("path", "board"), [("m", "view-console"), ("s", "view-board")])
+def test_staff_page_resumes_pending_approval_after_a_silent_drop(meeting, chromium, path, board):
+    async def scenario() -> None:
+        async with PhoneNetwork(meeting.config.web_port) as network, aiohttp.ClientSession() as session:
+            page, ws = await open_page(session, chromium, f"http://127.0.0.1:{network.port}/{SLUG}/{path}")
+            device = await request_staff_approval(meeting, page)
+            network.meeting_down = True
+            network.silence()
+            await page.evaluate("window.dispatchEvent(new Event('offline'))")
+            await page.wait("!$('connection-alert').hidden")
+            network.meeting_down = False
+            await page.wait("$('connection-alert').hidden")
+            assert await page.evaluate(f"!$('view-pending').hidden && $('{board}').hidden")
+            assert await asyncio.wrap_future(meeting.command("approve_staff", device))
+            await page.wait(f"!$('{board}').hidden")
+            await ws.close()
+
+    asyncio.run(scenario())
 
 
 def test_staff_alert_ignores_a_late_health_check(meeting, chromium):

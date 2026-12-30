@@ -63,9 +63,9 @@ async def hall(*, approved=(), runtimes=None):
             assert (await ws.receive_json())["type"] == "hello"
             return ws
 
-        async def staff(secret="", *, autoping=True):
+        async def staff(secret="", *, page="", autoping=True):
             ws = await client.ws_connect(base + "/api/staff", autoping=autoping)
-            await ws.send_json(dict(type="hello", device="staff", role="moderator", secret=secret))
+            await ws.send_json(dict(type="hello", device="staff", role="moderator", secret=secret, page=page))
             return ws
 
         async def join(peer, page):
@@ -112,6 +112,36 @@ async def prepare(command, events):
     assignment = await receive(ws, "next")
     assert assignment["sources"] == [PEER.id]
     return ws, assignment["request"]
+
+
+def test_pending_staff_reconnect_before_the_old_socket_closes():
+    async def scenario():
+        async with hall() as (command, _, _, staff):
+            page = "a" * 32
+            first = await staff(SECRET, page=page)
+            assert (await first.receive_json())["type"] == "login"
+            await first.send_json(dict(type="login", name="Hall", keyKind="secret", key=SECRET))
+            assert (await first.receive_json())["type"] == "pending"
+            requests = (await command("snapshot"))["staffRequests"]
+
+            # Another tab, a missing page identifier or a different credential cannot take over.
+            for other, secret in (("b" * 32, SECRET), ("", SECRET), (page, "wrong" * 8)):
+                stranger = await staff(secret, page=other)
+                assert (await stranger.receive_json())["type"] == "login"
+                await stranger.close()
+
+            current = await staff(SECRET, page=page)
+            assert (await current.receive_json())["type"] == "pending"
+            assert (await first.receive()).type == WSMsgType.CLOSE
+            assert (await command("snapshot"))["staffRequests"] == requests
+            await current.send_json(dict(type="command", name="lock_mics", args=[False]))
+            await current.send_json(dict(type="ping"))
+            assert (await current.receive_json())["type"] == "pong"
+            assert await command("approve_staff", "staff")
+            assert (await receive(current, "view"))["micsLocked"]
+            await current.close()
+
+    asyncio.run(scenario())
 
 
 def test_only_verified_staff_connections_receive_views_and_revocation():
