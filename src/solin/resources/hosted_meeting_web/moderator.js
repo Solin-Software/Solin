@@ -64,6 +64,15 @@ const countLabel = a => (a.count === 0 ? '' : String(a.count));
 
 let seenCount = '';
 let beforeMeeting = false, lastView = null;  // re-drawn when the meeting starts
+function setView(view) {
+  // Leave local controls (including video and sound) available during an outage.
+  if (Boolean(view) !== Boolean(lastView)) {
+    document.querySelector('#view-console .columns').inert = !view;
+    $('mics').disabled = !view;
+  }
+  lastView = view;
+  if (view) render(view); else closeRowMenu();
+}
 const session = StaffSession.start('moderator', {
   login(reason) {
     video.stop();
@@ -72,11 +81,13 @@ const session = StaffSession.start('moderator', {
     $('form-error').textContent = reason === 'password' ? T.wrongPassword : reason ? T.tooMany : '';
   },
   pending() { $('state').textContent = ''; show('pending'); },
-  ready() { $('state').textContent = ''; show('console'); video.ready(); },
+  ready() { video.ready(); },
   video(token) { video.token(token); },
-  view(m) { lastView = m; render(m); },
+  view: setView,
+  offline() { setView(null); },
   message(type, m) {
     if (type === 'official_count') { showOfficial(m); return; }
+    setView(null);
     video.stop();
     show(null);
     $('state').textContent = T[type] || '';

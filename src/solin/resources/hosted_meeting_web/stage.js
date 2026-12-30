@@ -30,7 +30,7 @@ const session = StaffSession.start('stage', {
     $('form-error').textContent = reason === 'password' ? T.wrongPassword : reason ? T.tooMany : '';
   },
   pending() { $('state').textContent = ''; show('pending'); },
-  ready() { $('state').textContent = ''; show('board'); video.ready(); },
+  ready() { video.ready(); },
   video(token) { video.token(token); },
   view(m) {
     show('board');

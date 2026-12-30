@@ -57,6 +57,7 @@ pytestmark = [
 
 SLUG = "b7rw5r"
 PASSWORD = "246810"
+STAFF_NAME = "Irmão Lima"
 
 
 def wait_for(predicate, timeout=10.0):
@@ -721,17 +722,19 @@ def test_a_phone_that_changes_networks_returns_to_its_part(meeting, chromium, br
     asyncio.run(scenario())
 
 
-async def approve_moderator(meeting, page):
+async def approve_staff(meeting, page):
     await page.wait("document.getElementById('view-login')?.hidden === false")
     await page.evaluate(
-        f"$('name').value = 'Irmão Lima'; $('password').value = '{PASSWORD}';$('login-form').requestSubmit()"
+        f"$('name').value = {json.dumps(STAFF_NAME)}; $('password').value = '{PASSWORD}';"
+        "$('login-form').requestSubmit()"
     )
     await page.wait("!$('view-pending').hidden")
     snapshot = await asyncio.wrap_future(meeting.command("snapshot"))
     (request,) = snapshot["staffRequests"]
-    assert await asyncio.wrap_future(meeting.command("approve_staff", request["device"]))
-    await page.wait("!$('view-console').hidden")
-    return request["device"]
+    device = request["device"]
+    assert await asyncio.wrap_future(meeting.command("approve_staff", device))
+    await page.wait("!!document.querySelector('#view-console:not([hidden]), #view-board:not([hidden])')")
+    return device
 
 
 def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromium):
@@ -777,7 +780,7 @@ def test_first_screen_and_moderator_device_key_in_a_real_browser(meeting, chromi
             )
 
             moderator, moderator_ws = await open_page(session, chromium, f"{base}/{SLUG}/m")
-            device = await approve_moderator(meeting, moderator)
+            device = await approve_staff(meeting, moderator)
             report["secure"] = await moderator.evaluate("window.isSecureContext && !!crypto.subtle")
             await moderator.wait("$('lobby').children.length === 1")
             report["key_kind"] = meeting.core.devices.get(device, time.time()).key_kind.value
@@ -833,13 +836,13 @@ def test_delayed_removal_in_an_old_tab_preserves_moderator_reapproval(meeting, c
     async def scenario():
         async with aiohttp.ClientSession() as session:
             old, old_ws = await open_page(session, chromium, url)
-            device = await approve_moderator(meeting, old)
+            device = await approve_staff(meeting, old)
             # Suspend the first tab until the same browser has proved its key again.
             await old.command("Debugger.enable")
             await old.command("Debugger.pause")
             assert await asyncio.wrap_future(meeting.command("remove_device", device))
             fresh, fresh_ws = await open_page(session, chromium, url)
-            assert await approve_moderator(meeting, fresh) == device
+            assert await approve_staff(meeting, fresh) == device
             await old.command("Debugger.resume")
             await old.wait("$('view-console').hidden")
             await fresh.evaluate("window.reloading = true; location.reload(); true")
@@ -1160,53 +1163,96 @@ async def check_moderator_lobby(page: Page, session: aiohttp.ClientSession, base
     await page.command("Emulation.clearDeviceMetricsOverride")
 
 
+def test_staff_alert_ignores_a_late_health_check(meeting, chromium):
+    async def scenario() -> None:
+        async with PhoneNetwork(meeting.config.web_port) as network, aiohttp.ClientSession() as session:
+            page, ws = await open_page(session, chromium, f"http://127.0.0.1:{network.port}/{SLUG}/s")
+            await page.wait("document.getElementById('view-login')?.hidden === false")
+            # Hold the first probe while the next attempt reaches the hub.
+            await page.evaluate("""
+                const fetchNow = window.fetch;
+                window.fetch = (...args) => {
+                  if (args[0] !== '/healthz') return fetchNow(...args);
+                  window.fetch = fetchNow;
+                  return new Promise(resolve => { window.finishOldProbe = () => resolve({ok: false}); });
+                };
+                true
+            """)
+            network.meeting_down = True
+            network.switch()
+            await page.wait(
+                "!$('connection-alert').hidden && $('connection-cause').textContent === T.lostMeeting"
+            )
+            await page.evaluate("finishOldProbe()")
+            assert await page.evaluate("$('connection-cause').textContent === T.lostMeeting")
+            network.meeting_down = False
+            await page.wait("$('connection-alert').hidden && !$('view-login').hidden")
+            await ws.close()
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("path", ["s", "m"])
 def test_staff_pages_warn_when_the_connection_is_lost(meeting, chromium, path):
-    alert = "document.getElementById('connection-alert')"
-    cause = "document.getElementById('connection-cause').textContent"
-    board = "view-board" if path == "s" else "view-console"
+    alert = "$('connection-alert')"
+    cause = "$('connection-cause').textContent"
+    base = f"http://127.0.0.1:{meeting.config.web_port}/{SLUG}"
 
     async def scenario() -> None:
         async with PhoneNetwork(meeting.config.web_port) as network, aiohttp.ClientSession() as session:
             page, ws = await open_page(session, chromium, f"http://127.0.0.1:{network.port}/{SLUG}/{path}")
-            await page.wait("document.getElementById('view-login')?.hidden === false")
-            await page.evaluate(
-                f"$('name').value = 'Helper'; $('password').value = '{PASSWORD}'; $('login-form').requestSubmit()"
-            )
-            request = await asyncio.to_thread(
-                wait_for, lambda: meeting.snapshots and meeting.snapshots[-1]["staffRequests"]
-            )
-            assert request, "the page never asked for approval"
-            assert await asyncio.wrap_future(meeting.command("approve_staff", request[0]["device"]))
-            await page.wait(f"!$('{board}').hidden")
+            await approve_staff(meeting, page)
             assert await page.evaluate(f"{alert}.hidden")
+            guest = {"device": "guest-device", "secret": "s" * 32, "name": "Ana", "password": PASSWORD}
+            async with session.post(f"{base}/api/join", json=guest | {"count": 1}) as response:
+                assert response.ok
+            assert await asyncio.wrap_future(meeting.command("admit", "guest-device"))
+            user = GaleneUser("guest-peer", "Ana", data={"device": "guest-device", "raisehand": "1"})
+            await asyncio.wrap_future(meeting.command("on_galene_user", "add", user))
+            await page.wait("$('hands').textContent.includes('Ana')")
             if path == "s":
-                guest = {"device": "guest-device", "secret": "s" * 32, "name": "Ana", "password": PASSWORD}
-                url = f"http://127.0.0.1:{meeting.config.web_port}/{SLUG}/api/join"
-                async with session.post(url, json=guest | {"count": 1}) as response:
-                    assert response.ok
-                assert await asyncio.wrap_future(meeting.command("admit", "guest-device"))
-                user = GaleneUser("guest-peer", "Ana", data={"device": "guest-device", "raisehand": "1"})
-                await asyncio.wrap_future(meeting.command("on_galene_user", "add", user))
-                await page.wait("$('hands').querySelector('li')?.textContent === 'Ana'")
-                assert await page.evaluate("$('hands').querySelector('li').lastElementChild.tagName") == "svg"
+                assert await page.evaluate("!!$('hands').querySelector('li svg')")
+            else:
+                # Delay the returning moderator's proof. The socket can already answer a ping.
+                await page.evaluate("""
+                    const send = WebSocket.prototype.send;
+                    let pong = false, commands = 0;
+                    WebSocket.prototype.send = function(data) {
+                      const {type} = JSON.parse(data);
+                      if (type === 'command') commands++;
+                      if (type !== 'proof') return send.call(this, data);
+                      this.addEventListener('message', e => { if (JSON.parse(e.data).type === 'pong') pong = true; });
+                      window.authenticate = () => { WebSocket.prototype.send = send; send.call(this, data); };
+                      send.call(this, JSON.stringify({type: 'ping'}));
+                    };
+                    true
+                """)
 
-            # The hub answers but the meeting does not: the problem is on the other side.
             network.meeting_down = True
             network.switch()
             await page.wait(f"!{alert}.hidden && {cause} === T.lostMeeting")
+            assert await asyncio.wrap_future(meeting.command("rename", "guest-device", "Bruno"))
             network.meeting_down = False
-            await page.wait(f"{alert}.hidden && !$('{board}').hidden")
+            if path == "m":
+                await page.wait("pong")
+                await page.evaluate("$('hands').querySelector('.lower').click()")
+                assert await page.evaluate(f"!{alert}.hidden && commands === 0")
+                await page.evaluate("authenticate()")
+            await page.wait(f"{alert}.hidden && $('hands').textContent.includes('Bruno')")
 
-            # A path that dies in silence is noticed without either end closing it. With no
-            # answer from anywhere, this device's own connection is to blame.
+            # Exercise both a network event and a silent path with only the periodic heartbeat.
             await page.evaluate("window.fetch = () => Promise.reject(new TypeError('offline')); true")
             network.meeting_down = True
             network.silence()
-            await page.evaluate("window.dispatchEvent(new Event('offline'))")
-            await page.wait(f"!{alert}.hidden && {cause} === T.lostDevice")
+            if path == "m":
+                await page.evaluate("window.dispatchEvent(new Event('offline'))")
+            await page.wait(f"!{alert}.hidden && {cause} === T.lostDevice", timeout=25)
+            assert await asyncio.wrap_future(meeting.command("rename", "guest-device", "Clara"))
             network.meeting_down = False
-            await page.wait(f"{alert}.hidden && !$('{board}').hidden")
+            await page.wait(f"{alert}.hidden && $('hands').textContent.includes('Clara')")
+            if path == "m":
+                await page.evaluate("$('hands').querySelector('.lower').click()")
+                await page.wait("!$('hands').children.length")
             await ws.close()
 
     asyncio.run(scenario())
@@ -1227,7 +1273,7 @@ def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, t
 
     def watchers() -> list[str]:
         client = meeting._client
-        return [u.id for u in client.users.values() if u.username == "Helper"] if client else []
+        return [u.id for u in client.users.values() if u.username == STAFF_NAME] if client else []
 
     async def scenario() -> None:
         async with aiohttp.ClientSession() as session:
@@ -1236,21 +1282,7 @@ def test_staff_pages_show_the_program_only_on_request(meeting, chromium, path, t
             await publish_program(session, program, meeting)
 
             page, _ = await open_page(session, chromium, f"{base}/{path}")
-            await page.wait(f"{ready} && !document.getElementById('view-login').hidden")
-            await page.evaluate(
-                "document.getElementById('name').value = 'Helper';"
-                f"document.getElementById('password').value = {json.dumps(PASSWORD)};"
-                "document.getElementById('login-form').requestSubmit(); true"
-            )
-            request = await asyncio.to_thread(
-                wait_for, lambda: meeting.snapshots and meeting.snapshots[-1]["staffRequests"]
-            )
-            assert request, "the page never asked for approval"
-            device = request[0]["device"]
-            assert await asyncio.wrap_future(meeting.command("approve_staff", device))
-            await page.wait(
-                "document.getElementById('view-login').hidden && !document.querySelector('#view-pending:not([hidden])')"
-            )
+            device = await approve_staff(meeting, page)
             assert await page.evaluate(box_hidden)
             assert not watchers()  # off until asked: no connection at all
 

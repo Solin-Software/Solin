@@ -45,37 +45,41 @@ const StaffSession = (() => {
   const connectionAlert = (() => {
     const card = document.getElementById('connection-alert');
     const cause = document.getElementById('connection-cause');
-    let timer = null, lost = false;
+    let timer = null, probe = null;
 
-    async function online() {
-      if (!navigator.onLine) return false;
-      const abort = new AbortController();
-      const timeout = setTimeout(() => abort.abort(), 5000);
+    async function explain() {
+      probe?.abort();
+      const current = new AbortController();
+      probe = current;
+      const timeout = setTimeout(() => current.abort(), 5000);
+      let reachable = false;
       try {
-        return (await fetch('/healthz', { cache: 'no-store', signal: abort.signal })).ok;
+        reachable = navigator.onLine && (await fetch('/healthz', { cache: 'no-store', signal: current.signal })).ok;
       } catch (e) {
-        return false;
+        // No response, or this attempt was superseded.
       } finally {
         clearTimeout(timeout);
       }
-    }
-    async function explain() {
-      const text = await online() ? T.lostMeeting : T.lostDevice;
-      if (lost && cause.textContent !== text) cause.textContent = text;
+      if (probe !== current) return;
+      probe = null;
+      const text = reachable ? T.lostMeeting : T.lostDevice;
+      if (cause.textContent !== text) cause.textContent = text;
     }
     return {
       // On every failed attempt: the cause may change.
       show() {
-        if (!lost) {
-          lost = true;
+        if (timer === null) {
           cause.textContent = '';
           timer = setTimeout(() => { card.hidden = false; document.body.classList.add('disconnected'); }, SHOW_AFTER_MS);
         }
         explain();
       },
       hide() {
-        lost = false;
+        if (timer === null) return;
+        probe?.abort();
+        probe = null;
         clearTimeout(timer);
+        timer = null;
         card.hidden = true;
         document.body.classList.remove('disconnected');
       },
@@ -83,7 +87,7 @@ const StaffSession = (() => {
   })();
 
   // ── the session ─────────────────────────────────────────────────────────
-  // ui: { login(reason), pending(), ready(), view(msg), video(token), message(type, msg) }
+  // ui: { login(reason), pending(), ready(), view(msg), video(token), message(type, msg), offline?() }
   function start(role, ui) {
     const storeKey = `solin-meeting-device:${role}`;
     const useKey = role === 'moderator' && !!(window.crypto && crypto.subtle && window.indexedDB);
@@ -96,9 +100,9 @@ const StaffSession = (() => {
 
     // A connection can die without the browser noticing (a router that lost its internet), so
     // the page asks for an answer now and then and gives up on a silent one.
-    const PING_MS = 10000, ANSWER_MS = 8000, OPEN_MS = 10000;
-    let ws = null, retry = 0, closedForGood = false;
-    let pinging = null, silence = null, retrying = null;
+    const PING_MS = 10000, ANSWER_MS = 8000, SESSION_MS = 10000;
+    let ws = null, retry = 0, closedForGood = false, screen = null;
+    let pinging = null, silence = null, retrying = null, handshake = null;
     const send = msg => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); };
 
     async function sign(socket, challenge) {
@@ -108,29 +112,39 @@ const StaffSession = (() => {
       if (socket === ws) send({ type: 'proof', signature: b64(sig) });
     }
 
-    function expectAnswer(ms) {
-      if (silence === null) silence = setTimeout(dropped, ms);
+    // A pong proves the path works even while the moderator is still proving its key.
+    // Keep a separate deadline until the server tells us which screen to show.
+    function expectSession() {
+      clearTimeout(handshake);
+      handshake = setTimeout(dropped, SESSION_MS);
     }
-    function answered() {
-      clearTimeout(silence);
-      silence = null;
+    function setScreen(type) {
+      screen = type;
+      clearTimeout(handshake);
+      handshake = null;
+      retry = 0;
+      connectionAlert.hide();
     }
     function ping() {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
       send({ type: 'ping' });
-      expectAnswer(ANSWER_MS);
+      if (silence === null) silence = setTimeout(dropped, ANSWER_MS);
     }
     // The connection closed, or is as good as closed: closing a dead one can take minutes.
     function dropped() {
       const old = ws;
       ws = null;
       clearInterval(pinging);
-      answered();
+      clearTimeout(handshake);
+      clearTimeout(silence);
+      silence = null;
+      screen = null;
       if (old) {
         old.onopen = old.onmessage = old.onclose = null;
         old.close();
       }
       if (closedForGood) return;
+      ui.offline?.();
       connectionAlert.show();
       clearTimeout(retrying);
       retrying = setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
@@ -140,30 +154,35 @@ const StaffSession = (() => {
       clearTimeout(retrying);
       retrying = null;
       ws = new WebSocket(Meeting.socketUrl('api/staff'));
-      expectAnswer(OPEN_MS);
+      expectSession();
       ws.onopen = () => {
-        retry = 0;
         pinging = setInterval(ping, PING_MS);
         ws.send(JSON.stringify({ type: 'hello', role, device: saved.device, secret: useKey ? '' : saved.secret }));
       };
-      ws.onmessage = async e => {
-        answered();
-        connectionAlert.hide();
+      ws.onmessage = e => {
+        clearTimeout(silence);
+        silence = null;
         const m = JSON.parse(e.data);
         switch (m.type) {
-          case 'pong': break;
-          case 'login': ui.login(m.reason || ''); break;
-          case 'pending': ui.pending(); break;
-          case 'challenge': await sign(e.currentTarget, m.challenge); break;
-          case 'ready': ui.ready(); break;
-          case 'view': ui.view(m); break;
-          case 'video': ui.video(m.token); break;
+          case 'pong': return;
+          case 'challenge': {
+            const socket = e.currentTarget;
+            expectSession();
+            sign(socket, m.challenge).catch(() => { if (socket === ws) dropped(); });
+            return;
+          }
+          case 'ready': expectSession(); ui.ready(); return;
+          case 'video': ui.video(m.token); return;
+          case 'login': ui.login(m.reason || ''); setScreen(m.type); return;
+          case 'pending': ui.pending(); setScreen(m.type); return;
+          case 'view': ui.view(m); setScreen(m.type); return;
           case 'refused': case 'removed': case 'ended':
             // Only the session ends here. Another tab may already have a new
             // approval for the same browser key when this notice arrives.
             closedForGood = true;
             ui.message(m.type, m);
-            break;
+            setScreen(m.type);
+            return;
           default: ui.message(m.type, m);
         }
       };
@@ -185,8 +204,11 @@ const StaffSession = (() => {
     window.addEventListener('online', () => { if (retrying !== null) connect(); else ping(); });
 
     connect();
-    return { login, command: (name, ...args) => send({ type: 'command', name, args }),
-             requestVideo: () => send({ type: 'video' }) };
+    return {
+      login,
+      command(name, ...args) { if (screen === 'view') send({ type: 'command', name, args }); },
+      requestVideo: () => send({ type: 'video' }),
+    };
   }
 
   return { start };
