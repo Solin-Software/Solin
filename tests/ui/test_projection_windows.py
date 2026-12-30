@@ -1,3 +1,4 @@
+import os
 from unittest.mock import patch
 
 from PySide6.QtCore import QPoint, Qt
@@ -15,9 +16,14 @@ from tests.support.window_case import ShellCase
 
 
 class DisplayConnectionTests(ShellCase):
-    def test_present_each_output_on_its_own_secondary_screen(self):
+    def setUp(self):
+        if required := os.environ.get("SOLIN_TEST_SECONDARIES"):
+            self.assertEqual(len(self.app.screens()), 1 + int(required))
         if len(self.app.screens()) < 2:
             self.skipTest("Requires a secondary desktop display")
+        super().setUp()
+
+    def test_present_each_output_on_its_own_secondary_screen(self):
         monitors = require_type(self.engine.findChild(Monitors), Monitors)
         self.assertTrue(monitors.setAll(False))
         self.window.show()
@@ -43,8 +49,6 @@ class DisplayConnectionTests(ShellCase):
             self.assertEqual(window.geometry(), screen.geometry())
 
     def test_enumeration_after_native_window_assignment(self):
-        if len(QGuiApplication.screens()) < 2:
-            self.skipTest("Requires a secondary desktop display")
         monitors = require_type(self.engine.findChild(Monitors), Monitors)
         handles = monitors.active_handles()
         self.assertTrue(handles)
