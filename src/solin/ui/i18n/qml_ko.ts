@@ -6876,6 +6876,18 @@
         <translation>손든 사람</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>연결 끊김</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>이 기기에서 집회에 연결할 수 없습니다. 기기의 Wi-Fi나 인터넷 연결을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
+        <translation>이 기기는 온라인 상태이지만 집회가 응답하지 않습니다. Solin과 해당 컴퓨터의 인터넷 연결을 확인하세요.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>다시 연결 중…</translation>
     </message>

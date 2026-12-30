@@ -6890,6 +6890,18 @@
         <translation>Nostetut kädet</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Yhteys katkesi</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Tämä laite ei saa yhteyttä kokoukseen. Tarkista sen Wi-Fi tai internetyhteys.</translation>
+    </message>
+    <message>
+        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
+        <translation>Tämä laite on verkossa, mutta kokous ei vastaa. Tarkista Solin ja sen tietokoneen internetyhteys.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Yhdistetään uudelleen…</translation>
     </message>

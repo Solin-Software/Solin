@@ -352,6 +352,8 @@ Pour rejoindre la réunion, le participant ouvre le lien dans son navigateur, sa
 
 Sur la page **Estrade**, utilisez l’icône d’écran dans le coin pour afficher la vidéo de la réunion. Sur la page **Modérateur**, activez **Afficher la vidéo de la réunion** dans **Plus d’options**. La vidéo est petite, et chaque appareil mémorise ce choix. Elle démarre toujours en muet, pour qu’un appareil dans la salle n’émette aucun son de lui-même. Pour écouter, sélectionnez **Muet** sur la vidéo. Chaque appareil qui l’affiche utilise à peu près autant de débit montant de la salle qu’un participant de plus.
 
+Si la page de l’estrade ou celle du modérateur perd la connexion, une carte jaune (**Connexion perdue**) indique s’il faut vérifier l’accès Internet de cet appareil ou l’ordinateur qui exécute Solin. La page se reconnecte toute seule.
+
 ### Admettre les participants et gérer les commentaires <!-- #room-participants -->
 
 Dans l’onglet **Participants**, admettez les personnes attendues une à une. **Tout admettre** admet toutes les personnes en salle d’attente. Épinglez le panneau à droite avec **Épingler à droite** pour garder les commandes à portée de main sur les autres pages de Solin.

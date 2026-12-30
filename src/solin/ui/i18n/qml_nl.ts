@@ -6890,6 +6890,18 @@
         <translation>Opgestoken handen</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Verbinding verbroken</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Dit apparaat kan de vergadering niet bereiken. Controleer de wifi of internetverbinding.</translation>
+    </message>
+    <message>
+        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
+        <translation>Dit apparaat is online, maar de vergadering reageert niet. Controleer Solin en de internetverbinding van de computer waarop het draait.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Opnieuw verbinden…</translation>
     </message>

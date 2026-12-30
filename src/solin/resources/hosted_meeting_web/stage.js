@@ -14,6 +14,13 @@ function item(name) {
   li.textContent = name;
   return li;
 }
+function hand(name) {
+  const li = document.createElement('li'), label = document.createElement('span');
+  label.textContent = name;
+  li.innerHTML = Meeting.HAND_ICON;
+  li.prepend(label);
+  return li;
+}
 
 const session = StaffSession.start('stage', {
   login(reason) {
@@ -28,12 +35,11 @@ const session = StaffSession.start('stage', {
   view(m) {
     show('board');
     $('state').textContent = m.ended ? T.ended : '';
-    $('hands').replaceChildren(...m.hands.map(name => item(name)));
+    $('hands').replaceChildren(...m.hands.map(hand));
     $('empty').hidden = m.hands.length > 0;
     $('others').replaceChildren(...(m.others || []).map(name => item(name)));
   },
   message(type) { video.stop(); show(null); $('state').textContent = T[type] || ''; },
-  offline() { $('state').textContent = T.lost; },
 });
 
 // The meeting's video, small in the corner (see staff-video.js).

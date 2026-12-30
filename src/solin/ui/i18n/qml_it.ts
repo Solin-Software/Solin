@@ -6890,6 +6890,18 @@
         <translation>Mani alzate</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Connessione persa</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Questo dispositivo non riesce a raggiungere l’adunanza. Controlla il Wi-Fi o la connessione a Internet.</translation>
+    </message>
+    <message>
+        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
+        <translation>Questo dispositivo è online, ma l’adunanza non risponde. Controlla Solin e la connessione a Internet del suo computer.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Riconnessione…</translation>
     </message>

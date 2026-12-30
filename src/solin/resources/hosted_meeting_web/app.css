@@ -124,10 +124,25 @@ button.raised { background: #f2c94c; color: #1b1f24; border-color: transparent; 
   animation: pulse 2s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 var(--accent-glow); } 70%, 100% { box-shadow: 0 0 0 18px rgba(59,130,246,0); } }
 #connection.bad { color: var(--warn); }
+/* stage and moderator pages: the connection dropped. Seen from across the hall, and what is
+   below it fades because it may be out of date */
+.connection-alert { position: sticky; top: 12px; z-index: 30; display: flex; align-items: center; gap: 18px;
+  margin: 0 0 18px; padding: 18px 22px; border-radius: 16px; background: #f2c94c; color: #1b1f24;
+  box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.connection-alert svg { width: 56px; height: 56px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; }
+.connection-alert strong { display: block; font-size: 1.5rem; line-height: 1.2; }
+.connection-alert p { margin: 6px 0 0; font-size: 1.05rem; font-weight: 500; line-height: 1.35; }
+.connection-alert p:empty { display: none; }
+.connection-alert .retrying { font-size: .9rem; opacity: .75; }
+.disconnected #view-board > :not(.meeting-video, .video-toggle),
+.disconnected #view-console > :not(.meeting-video) { opacity: .4; }
 /* stage page: raised hands big, everyone else small and faded */
 .stage-page ol.hands { font-size: clamp(2rem, 6vw, 3.5rem); font-weight: 700; line-height: 1.2; margin: 8px 0 0;
   padding-left: 0; list-style: none; }
-.stage-page ol.hands li { padding: 6px 0; }
+.stage-page ol.hands li { padding: 6px 0; display: flex; align-items: center; gap: .5em; }
+.stage-page ol.hands li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.stage-page ol.hands svg { flex: none; width: .8em; height: .8em; fill: #f2c94c; }
 .stage-page .empty { font-size: 1.4rem; color: var(--muted); margin: 8px 0; }
 .stage-page ul.others { list-style: none; margin: 28px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line);
   font-size: 1.1rem; color: var(--muted); opacity: .75; }

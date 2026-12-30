@@ -1000,6 +1000,9 @@ class MeetingRuntime:
                     await answer(connection, decision)
                 elif kind == "proof" and connection.challenge:
                     await answer(connection, core.staff_proof(connection, str(data.get("signature") or "")))
+                elif kind == "ping":
+                    # Browsers cannot see WebSocket pings: this is how the page notices a dead path.
+                    await send({"type": "pong"})
                 elif kind == "video":
                     if token := core.staff_video_token(connection):
                         await send({"type": "video", "token": token})

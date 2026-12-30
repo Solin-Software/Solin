@@ -6904,6 +6904,18 @@
         <translation>Podniesione ręce</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Utracono połączenie</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>To urządzenie nie może połączyć się z zebraniem. Sprawdź jego Wi-Fi lub połączenie z internetem.</translation>
+    </message>
+    <message>
+        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
+        <translation>To urządzenie ma internet, ale zebranie nie odpowiada. Sprawdź Solin i połączenie z internetem na jego komputerze.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Ponowne łączenie…</translation>
     </message>

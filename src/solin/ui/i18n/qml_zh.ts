@@ -6876,6 +6876,18 @@
         <translation>举手</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>连接已断开</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>此设备无法连接到聚会。请检查此设备的 Wi-Fi 或互联网连接。</translation>
+    </message>
+    <message>
+        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
+        <translation>此设备已联网，但聚会没有响应。请检查 Solin 及其所在电脑的互联网连接。</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>正在重新连接…</translation>
     </message>

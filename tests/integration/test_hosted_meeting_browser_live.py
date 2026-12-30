@@ -27,6 +27,7 @@ import aiohttp
 import pytest
 
 from solin.core.hosted_meeting import participant_video
+from solin.core.hosted_meeting.galene_client import GaleneUser
 from solin.core.hosted_meeting.galene_server import GaleneServer
 from solin.core.hosted_meeting.runtime import MeetingRuntime, MeetingRuntimeConfig
 from solin.core.hosted_meeting.tokens import OBSERVE, PRESENT, new_group_key, sign_token
@@ -274,6 +275,7 @@ class PhoneNetwork:
 
     def __init__(self, target: int) -> None:
         self._target = target
+        self.meeting_down = False  # the hub still answers, but not for the meeting
         self._writers: list[asyncio.StreamWriter] = []
         self._abandoned: list[asyncio.StreamWriter] = []
 
@@ -288,6 +290,13 @@ class PhoneNetwork:
             writer.close()
 
     async def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if self.meeting_down:
+            healthy = (await reader.readuntil(b"\r\n\r\n")).startswith(b"GET /healthz ")
+            status = "200 OK" if healthy else "503 Service Unavailable"
+            writer.write(f"HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode())
+            await writer.drain()
+            writer.close()
+            return
         hall_reader, hall_writer = await asyncio.open_connection("127.0.0.1", self._target)
         self._writers.append(writer)
 
@@ -303,8 +312,12 @@ class PhoneNetwork:
             hall_writer.close()
             writer.close()
 
-    def switch(self) -> None:
+    def silence(self) -> None:
+        """Nothing gets through any more, and neither end is told."""
         self._abandoned += self._writers
+
+    def switch(self) -> None:
+        self.silence()
         for writer in self._writers:
             writer.transport.abort()
         self._writers = []
@@ -1145,6 +1158,58 @@ async def check_moderator_lobby(page: Page, session: aiohttp.ClientSession, base
     await page.evaluate("document.querySelector('#lobby button.primary').click()")
     await page.wait("document.querySelectorAll('#lobby li').length === 3")
     await page.command("Emulation.clearDeviceMetricsOverride")
+
+
+@pytest.mark.parametrize("path", ["s", "m"])
+def test_staff_pages_warn_when_the_connection_is_lost(meeting, chromium, path):
+    alert = "document.getElementById('connection-alert')"
+    cause = "document.getElementById('connection-cause').textContent"
+    board = "view-board" if path == "s" else "view-console"
+
+    async def scenario() -> None:
+        async with PhoneNetwork(meeting.config.web_port) as network, aiohttp.ClientSession() as session:
+            page, ws = await open_page(session, chromium, f"http://127.0.0.1:{network.port}/{SLUG}/{path}")
+            await page.wait("document.getElementById('view-login')?.hidden === false")
+            await page.evaluate(
+                f"$('name').value = 'Helper'; $('password').value = '{PASSWORD}'; $('login-form').requestSubmit()"
+            )
+            request = await asyncio.to_thread(
+                wait_for, lambda: meeting.snapshots and meeting.snapshots[-1]["staffRequests"]
+            )
+            assert request, "the page never asked for approval"
+            assert await asyncio.wrap_future(meeting.command("approve_staff", request[0]["device"]))
+            await page.wait(f"!$('{board}').hidden")
+            assert await page.evaluate(f"{alert}.hidden")
+            if path == "s":
+                guest = {"device": "guest-device", "secret": "s" * 32, "name": "Ana", "password": PASSWORD}
+                url = f"http://127.0.0.1:{meeting.config.web_port}/{SLUG}/api/join"
+                async with session.post(url, json=guest | {"count": 1}) as response:
+                    assert response.ok
+                assert await asyncio.wrap_future(meeting.command("admit", "guest-device"))
+                user = GaleneUser("guest-peer", "Ana", data={"device": "guest-device", "raisehand": "1"})
+                await asyncio.wrap_future(meeting.command("on_galene_user", "add", user))
+                await page.wait("$('hands').querySelector('li')?.textContent === 'Ana'")
+                assert await page.evaluate("$('hands').querySelector('li').lastElementChild.tagName") == "svg"
+
+            # The hub answers but the meeting does not: the problem is on the other side.
+            network.meeting_down = True
+            network.switch()
+            await page.wait(f"!{alert}.hidden && {cause} === T.lostMeeting")
+            network.meeting_down = False
+            await page.wait(f"{alert}.hidden && !$('{board}').hidden")
+
+            # A path that dies in silence is noticed without either end closing it. With no
+            # answer from anywhere, this device's own connection is to blame.
+            await page.evaluate("window.fetch = () => Promise.reject(new TypeError('offline')); true")
+            network.meeting_down = True
+            network.silence()
+            await page.evaluate("window.dispatchEvent(new Event('offline'))")
+            await page.wait(f"!{alert}.hidden && {cause} === T.lostDevice")
+            network.meeting_down = False
+            await page.wait(f"{alert}.hidden && !$('{board}').hidden")
+            await ws.close()
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize(("path", "toggle"), [("s", "video-toggle"), ("m", "show-video")])

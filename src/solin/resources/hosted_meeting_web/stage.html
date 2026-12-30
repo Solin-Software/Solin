@@ -9,6 +9,14 @@
 </head>
 <body class="stage-page" data-base="{{BASE}}" data-group="{{GROUP}}" data-program="{{PROGRAM}}" data-texts="{{TEXTS}}">
 <main id="app">
+  <div id="connection-alert" class="connection-alert" role="alert" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 22 20.5H2z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>
+    <div>
+      <strong>{{lost}}</strong>
+      <p id="connection-cause"></p>
+      <p class="retrying">{{reconnecting}}</p>
+    </div>
+  </div>
   <p id="state" class="muted"></p>
 
   <section id="view-login" class="card" hidden>

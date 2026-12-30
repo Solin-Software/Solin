@@ -352,6 +352,8 @@ Para entrar, a pessoa abre o link no navegador, informa o nome e quantas pessoas
 
 Na página do **Palco**, use o ícone de tela no canto para mostrar o vídeo da reunião. Na do **Moderador**, ative **Mostrar vídeo da reunião** em **Mais opções**. O vídeo é pequeno, e cada aparelho lembra a escolha. Ele sempre começa sem som, para que um aparelho no salão não faça barulho sozinho. Para ouvir, selecione **Sem som** no vídeo. Cada aparelho que mostra o vídeo usa mais ou menos o mesmo upload do salão que um participante a mais.
 
+Se a página do **Palco** ou do **Moderador** perder a conexão, um cartão amarelo (**Conexão perdida**) informa se é preciso verificar a internet desse aparelho ou o computador com o Solin. A página se reconecta sozinha.
+
 ### Admitir participantes e gerenciar comentários <!-- #room-participants -->
 
 Na aba **Participantes**, use **Admitir** para cada pessoa esperada. **Admitir todos** libera a entrada de quem está na sala de espera. Use **Fixar à direita** para manter os controles à mão enquanto trabalha em outra página do Solin.

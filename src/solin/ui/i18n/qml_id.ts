@@ -6876,6 +6876,18 @@
         <translation>Tangan diangkat</translation>
     </message>
     <message>
+        <source>Connection lost</source>
+        <translation>Koneksi terputus</translation>
+    </message>
+    <message>
+        <source>This device cannot reach the meeting. Check its Wi-Fi or internet connection.</source>
+        <translation>Perangkat ini tidak bisa terhubung ke perhimpunan. Periksa Wi-Fi atau koneksi internetnya.</translation>
+    </message>
+    <message>
+        <source>This device is online, but the meeting is not answering. Check Solin and the internet connection on its computer.</source>
+        <translation>Perangkat ini online, tetapi perhimpunan tidak merespons. Periksa Solin dan koneksi internet di komputernya.</translation>
+    </message>
+    <message>
         <source>Reconnecting…</source>
         <translation>Menghubungkan kembali…</translation>
     </message>
