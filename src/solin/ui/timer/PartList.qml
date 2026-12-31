@@ -150,6 +150,7 @@ ColumnLayout {
                 RowLayout {
                     spacing: 8
                     ContextHandler {
+                        parent: delegate
                         enabled: delegate.hasMenu
                         excluded: [sectionMore, stepper]
                         onRequested: position => delegate.menu(position)

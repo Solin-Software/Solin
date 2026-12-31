@@ -3,6 +3,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QObject, QSize, Qt
 from PySide6.QtGui import QAccessible
 from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QSignalSpy, QTest
 
 from solin.core.cameras.ptz.engine import PtzExecutor
 from solin.core.cameras.ptz.model import PtzProtocol
@@ -369,17 +370,20 @@ class ScenePageTests(ScenePageCase):
         self.control("toggleScenes").click()
         self.assertTrue(self.control("sceneList").isVisible())
 
+    def open_compact_panel(self, name: str):
+        panel = self.control(f"{name.lower()}Flyout")
+        self.control(f"toggle{name}").click()
+        if not panel.property("opened"):
+            wait_for_signal(panel.opened)
+        for item in self.visual_items(panel.property("contentItem")):
+            item.ensurePolished()
+        return panel
+
     def test_compact_panels_fill_their_flyout_and_return_to_the_split(self):
         self.resize_editor(760)
         for name in ("Scenes", "Sources"):
-            toggle = self.control(f"toggle{name}")
-            panel = self.control(f"{name.lower()}Flyout")
-            toggle.click()
-            if not panel.property("opened"):
-                wait_for_signal(panel.opened)
+            panel = self.open_compact_panel(name)
             listing = self.control("sceneList" if name == "Scenes" else "sourceList")
-            for item in self.visual_items(panel.property("contentItem")):
-                item.ensurePolished()
             self.assertTrue(listing.isVisible())
             self.assertGreater(listing.width(), 0)
             self.assertGreater(listing.height(), 0)
@@ -391,6 +395,29 @@ class ScenePageTests(ScenePageCase):
         self.resize_editor(1280)
         for name in ("sceneList", "sourceList"):
             self.assertTrue(require_type(self.page.findChild(QQuickItem, name), QQuickItem).isVisible())
+
+    def test_scene_flyout_owns_right_click_over_a_canvas_source(self):
+        self.resize_editor(760)
+        # Place a populated scene far enough down the list to overlap its source.
+        self.editor.execute("duplicateScene", {"id": self.editor.property("sceneId")})
+        wait_for_signal(self.editor.saved)
+        panel = self.open_compact_panel("Scenes")
+        row = require_type(self.control("sceneList").property("currentItem"), QQuickItem)
+        point = row.mapToScene(row.boundingRect().center()).toPoint()
+        canvas_options = QSignalSpy(self.control("sceneCanvas").optionsRequested)
+        scene_menu = self.control("sceneMenu")
+        QTest.mouseClick(self.window, Qt.MouseButton.RightButton, pos=point)
+        self.assertEqual(canvas_options.count(), 0)
+        self.assertTrue(scene_menu.property("visible"))
+        self.assertFalse(self.editor.property("layerId"))
+
+        for popup in (scene_menu, panel):
+            self.key(Qt.Key.Key_Escape)
+            if popup.property("visible"):
+                wait_for_signal(popup.closed)
+        QTest.mouseClick(self.window, Qt.MouseButton.RightButton, pos=point)
+        self.assertEqual(canvas_options.count(), 1)
+        self.assertTrue(self.control("sourceMenu").property("visible"))
 
     def test_source_menu_reorders_from_canvas_with_the_list_collapsed(self):
         self.resize_editor(760)

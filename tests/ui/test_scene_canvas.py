@@ -1,6 +1,6 @@
 """Exercise canvas coordinates and command boundaries without a profile or GPU."""
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QSize, Qt, QUrl
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSize, Qt, QUrl
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtQml import QQmlApplicationEngine, QQmlProperty
 from PySide6.QtQuick import QQuickItem, QQuickWindow
@@ -9,6 +9,7 @@ from PySide6.QtTest import QSignalSpy, QTest
 from solin.bootstrap import UI
 from solin.features.scenes.validation import validate_layer
 from tests.support.qml import qml, require_type
+from tests.support.signals import wait_until
 from tests.support.window_case import WindowTestCase
 
 HARNESS = b"""
@@ -220,6 +221,23 @@ class SceneCanvasTests(WindowTestCase):
             self.original | {"id": "c", "visible": False},
         ]
         self.editor.setProperty("scene", {"layers": layers})
+
+    def test_source_menu_spaces_only_applicable_commands_across_selections(self):
+        menu = qml(require_type(self.window.findChild(QObject, "sourceMenu"), QObject))
+        view = qml(require_type(menu.property("contentItem"), QQuickItem))
+        camera = require_type(menu.findChild(QQuickItem, "configureCamera"), QQuickItem)
+        for kind in ("content", "camera", "content"):
+            with self.subTest(kind=kind):
+                self.editor.setProperty("scene", {"layers": [self.original | {"kind": kind}]})
+                menu.open()
+                self.assertTrue(wait_until(menu.opened, lambda: menu.property("opened")))
+                view.forceLayout()
+                rows = [item for item in view.property("contentItem").childItems() if item.isVisible()]
+                self.assertEqual(camera in rows, kind == "camera")
+                height = sum(item.height() for item in rows) + (len(rows) - 1) * view.property("spacing")
+                self.assertAlmostEqual(view.property("contentHeight"), height)
+                menu.close()
+                self.assertTrue(wait_until(menu.closed, lambda: not menu.property("visible")))
 
     def test_right_click_targets_the_top_visible_source_without_editing(self):
         options = QSignalSpy(qml(self.canvas).optionsRequested)

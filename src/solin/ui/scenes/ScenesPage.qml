@@ -386,7 +386,7 @@ AppPage {
         }
     }
 
-    component SceneToggle: MenuItem {
+    component SceneToggle: AppMenu.OptionalItem {
         id: toggle
         required property bool committed
         checkable: true
@@ -460,10 +460,9 @@ AppPage {
     AppMenu {
         id: sceneMenu
         objectName: "sceneMenu"
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "takeScene"
-            visible: !root.room
-            height: visible ? implicitHeight : 0
+            included: !root.room
             text: projection.label
             icon.source: projection.icon.source
             enabled: !root.room && projection.enabled
@@ -501,9 +500,8 @@ AppPage {
         }
         SceneToggle {
             objectName: "setPart"
-            visible: !root.room
+            included: !root.room
             enabled: !root.room
-            height: visible ? implicitHeight : 0
             text: qsTr("Use both outputs when sending")
             committed: !!root.editor.scene.part
             onTriggered: root.editor.execute("setPart", {id: root.editor.sceneId, enabled: !root.editor.scene.part})
@@ -513,11 +511,10 @@ AppPage {
             text: qsTr("Scene transition…")
             onTriggered: transitionDialog.edit(true)
         }
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "sceneEntryActions"
             action: ptzPanel.entryAction
-            visible: ptzPanel.hasPresets
-            height: visible ? implicitHeight : 0
+            included: ptzPanel.hasPresets
         }
         ReorderMenu {
             objectName: "sceneOrderMenu"
@@ -536,11 +533,10 @@ AppPage {
     AppMenu {
         id: addMenu
         objectName: "addSourceMenu"
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "addParticipants"
-            visible: root.room
+            included: root.room
             enabled: root.room
-            height: visible ? implicitHeight : 0
             text: qsTr("Part participants")
             onTriggered: sourceDialog.addSource("participants", text)
         }
@@ -554,12 +550,11 @@ AppPage {
             text: qsTr("Camera…")
             onTriggered: camera.openCamera("", true)
         }
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "addWindow"
             text: qsTr("Window capture…")
-            visible: !!root.editor.windows?.platform
+            included: !!root.editor.windows?.platform
             enabled: visible && root.editable
-            height: visible ? implicitHeight : 0
             onTriggered: capture.configure(true)
         }
         MenuItem {

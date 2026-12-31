@@ -180,10 +180,9 @@ AppPage {
         id: entryMenu
         objectName: "playlistMenu"
         property var entry: ({})
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "showPlaylistFolder"
-            visible: page.linked
-            height: visible ? implicitHeight : 0
+            included: page.linked
             enabled: page.linked && page.provider.available
             text: qsTranslate("RecordingDialog", "Open folder")
             onTriggered: page.provider.showFolder(entryMenu.entry.context)
@@ -202,10 +201,9 @@ AppPage {
                 exporter.open()
             }
         }
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "resetPlaylistSync"
-            visible: page.linked
-            height: visible ? implicitHeight : 0
+            included: page.linked
             enabled: page.canReset
             text: qsTr("Reset synchronization…")
             onTriggered: confirmation.begin(true)
