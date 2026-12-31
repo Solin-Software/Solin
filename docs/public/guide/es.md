@@ -1,6 +1,6 @@
 eyebrow: Guía del usuario
 description: Instale Solin, prepare los archivos de la reunión, controle el tiempo de cada intervención y reciba a los participantes en la sala en línea.
-updated: Actualizado el 25 de diciembre de 2026
+updated: Actualizado el 31 de diciembre de 2026
 toc_title: En esta página
 
 # Guía del usuario de Solin
@@ -201,7 +201,7 @@ Puede usar cada aplicación en el navegador o instalarla desde su menú para abr
 
 ## Escenas de Solin <!-- #solin-scenes -->
 
-Combine cámaras, contenido proyectado y otras escenas para componer la imagen que se verá en el salón o en una reunión en línea.
+Combine cámaras, ventanas de aplicaciones, contenido proyectado y otras escenas para componer la imagen que se verá en el salón o en una reunión en línea.
 
 ### Cómo funcionan las escenas de Solin <!-- #solin-scenes-overview -->
 
@@ -271,6 +271,32 @@ La cámara virtual solo envía video. Para enviar sonido, siga la [configuració
 
 ![Cuadro de configuración de cámara con la dirección del flujo RTSP y la búsqueda por ONVIF](assets/solin-scenes-camera.webp "Introduzca la dirección del flujo RTSP o busque una cámara ONVIF en la red.")
 
+### Mostrar la ventana de una aplicación <!-- #solin-scenes-window-capture -->
+
+Use la captura de ventana para mostrar una presentación sin compartir todo el escritorio. Esta fuente solo captura la imagen. Está disponible en Windows y para ventanas de X11 o XWayland en Linux.
+
+<!-- steps -->
+
+1. **Elija la ventana**
+
+   Abra la aplicación y compruebe que la ventana no esté minimizada. En **Escenas**, seleccione la escena que desea usar. En **Fuentes**, elija **Agregar fuente** (+) → **Captura de ventana…**. Seleccione la ventana de la lista. Si no aparece, haga clic en **Actualizar**.
+2. **Decida cómo volver a encontrar la ventana**
+
+   En Windows, deje **Método de captura** en **Automático** para empezar. De forma predeterminada, el título debe coincidir exactamente. Si cambia con cada documento, puede elegir **Misma aplicación** en **Prioridad de coincidencia**. Compruebe la vista previa antes de enviar la escena, ya que podría capturarse otra ventana de la aplicación. En Linux deben coincidir el título y la clase de la ventana.
+3. **Agregue y pruebe la fuente**
+
+   Haga clic en **Agregar**. Solin guarda su selección e intenta reanudar la captura cuando vuelve a abrir la ventana. Si aparece **Sin señal**, restaure la ventana o abra el menú de la fuente y elija **Configurar captura de ventana…** para seleccionarla de nuevo.
+
+<!-- callout -->
+
+> **Si necesita mostrar la ventana en el salón y en la reunión en línea**
+>
+> Abra el menú de la escena y marque **Usar ambas salidas al enviar**. Cuando envíe la escena, Solin mostrará la ventana en la proyección y en la cámara virtual al mismo tiempo.
+
+<!-- figures -->
+
+![Captura de la ventana Meeting slides con la opción Misma aplicación seleccionada](assets/solin-scenes-window.webp "En Windows, compruebe qué ventana aparece en la vista previa al cambiar de documento.")
+
 ### Atajos de edición <!-- #solin-scenes-editing-shortcuts -->
 
 Ponga el foco en el lienzo o en una lista. En macOS, use `Opción` en lugar de `Alt` y `Comando` en lugar de `Ctrl`.
@@ -301,7 +327,7 @@ Ponga el foco en el lienzo o en una lista. En macOS, use `Opción` en lugar de `
 
 > **Enviar una escena a las dos salidas**
 >
-> Active **Usar ambas salidas al enviar** en el menú de esa escena. Al enviarla a una salida, quedará seleccionada en las dos. Active cada salida por separado cuando la necesite.
+> En el menú de la escena, marque **Usar ambas salidas al enviar**. Luego, haga clic en **Proyección** o en **Cámara virtual** para enviar la escena a ambas salidas a la vez.
 
 ### Acceso rápido, grabación y control de cámara <!-- #solin-scenes-live-and-recording -->
 

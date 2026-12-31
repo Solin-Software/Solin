@@ -1,6 +1,6 @@
 eyebrow: User guide
 description: Install Solin, prepare meeting media, time each part and welcome participants to an online room.
-updated: Updated December 25, 2026
+updated: Updated December 31, 2026
 toc_title: On this page
 
 # Solin User Guide
@@ -201,7 +201,7 @@ Install either app from your browser's menu to open it from your home screen. Lo
 
 ## Solin Scenes <!-- #solin-scenes -->
 
-Arrange cameras, projected media, and other scenes in a layout you can use in the hall or for an online meeting.
+Arrange cameras, application windows, projected media, and other scenes in a layout you can use in the hall or for an online meeting.
 
 ### How Solin Scenes Work <!-- #solin-scenes-overview -->
 
@@ -271,6 +271,32 @@ The virtual camera sends video only. Follow the [meeting audio setup](#audio-for
 
 ![Camera dialog showing the RTSP stream address and ONVIF discovery](assets/solin-scenes-camera.webp "Enter the RTSP stream address or find an ONVIF camera on your network.")
 
+### Show an Application Window <!-- #solin-scenes-window-capture -->
+
+Use window capture to show a presentation without sharing your entire desktop. This source captures video only. It’s available on Windows and for X11 or XWayland windows on Linux.
+
+<!-- steps -->
+
+1. **Choose a window**
+
+   Open the app and make sure the window isn’t minimized. In **Scenes**, select the scene you want to use. Under **Sources**, choose **Add source** (+) → **Window capture…**. Select the window from the list. If it’s missing, click **Refresh**.
+2. **Choose how Solin finds the window again**
+
+   On Windows, start with **Capture method** set to **Automatic**. By default, the title must match exactly. If it changes with each document, you can set **Match priority** to **Same application**. Check the preview before sending the scene because another window from that app may be captured. On Linux, both the window title and class must match.
+3. **Add and test the source**
+
+   Click **Add**. Solin saves your choice and tries to resume capture when you reopen the window. If you see **No signal**, restore the window or open the source menu and choose **Configure window capture…** to select it again.
+
+<!-- callout -->
+
+> **If you need to show the window in the hall and online**
+>
+> Open the scene menu and select **Use both outputs when sending**. When you send the scene, Solin shows the window on the projection screens and the virtual camera at the same time.
+
+<!-- figures -->
+
+![Window capture dialog showing Meeting slides with Same application selected](assets/solin-scenes-window.webp "On Windows, check which window appears in the preview when you switch documents.")
+
 ### Scene Editing Shortcuts <!-- #solin-scenes-editing-shortcuts -->
 
 With the canvas or list in focus, use the shortcuts below. On macOS, use `Option` for `Alt` and `Command` for `Ctrl`.
@@ -301,7 +327,7 @@ With the canvas or list in focus, use the shortcuts below. On macOS, use `Option
 
 > **Send a scene to both outputs**
 >
-> Enable **Use both outputs when sending** in that scene’s menu. Sending it to either output then selects it for both. Enable each output separately when you need it.
+> In the scene menu, select **Use both outputs when sending**. Then click either **Projection** or **Virtual camera** to send the scene to both outputs at once.
 
 ### Quick Access, Recording, and Camera Control <!-- #solin-scenes-live-and-recording -->
 
