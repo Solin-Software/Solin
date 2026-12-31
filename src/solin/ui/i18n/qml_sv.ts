@@ -9299,6 +9299,18 @@ Gäller för projiceringen och den virtuella kameran.</translation>
         <translation>Välj ett fönster</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>Behörighet för skärminspelning krävs</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Ge Solin tillåtelse att spela in skärmen under Systeminställningar &gt; Integritet och säkerhet. Uppdatera sedan listan över fönster. Starta om Solin om det behövs.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Begär åtkomst</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Söker efter fönster…</translation>
     </message>

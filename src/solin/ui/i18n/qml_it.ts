@@ -9299,6 +9299,18 @@ Si applica alla proiezione e alla videocamera virtuale.</translation>
         <translation>Scegli una finestra</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>È necessaria l’autorizzazione per registrare lo schermo</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>In Impostazioni di Sistema &gt; Privacy e Sicurezza, consenti a Solin di registrare lo schermo. Poi aggiorna l’elenco delle finestre. Se necessario, riavvia Solin.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Richiedi accesso</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Ricerca delle finestre…</translation>
     </message>

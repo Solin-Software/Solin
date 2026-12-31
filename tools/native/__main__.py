@@ -83,7 +83,7 @@ def prepare(stage: Path, *, skip_surface: bool) -> None:
     if system == "macos":
         from .macos import relocate
 
-        modules = (playback.MEDIA_PLAYBACK_MODULE, playback.MAC_AUDIO_MODULE)
+        modules = playback.built_modules(system)
         relocate(runtime, binaries=[module_binary_path(runtime, system, name) for name in modules])
     playback.install_data(sources, runtime, system, patches)
 

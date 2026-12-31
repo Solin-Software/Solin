@@ -273,16 +273,24 @@ La caméra virtuelle transmet uniquement l’image. Pour le son, suivez la [conf
 
 ### Afficher la fenêtre d’une application <!-- #solin-scenes-window-capture -->
 
-La capture de fenêtre permet de montrer une présentation sans partager tout le bureau. Cette source ne capture que l’image. Elle est disponible sous Windows et pour les fenêtres X11 ou XWayland sous Linux.
+La capture de fenêtre permet de montrer une présentation sans partager tout le bureau. Cette source ne capture que l’image et ne nécessite aucun accès au micro. Elle est disponible sous Windows, sous macOS et pour les fenêtres X11 ou XWayland sous Linux. Sous macOS, Solin utilise ScreenCaptureKit pour capturer uniquement la fenêtre sélectionnée.
 
 <!-- steps -->
 
 1. **Choisissez la fenêtre**
 
-   Ouvrez l’application et vérifiez que la fenêtre n’est pas réduite. Dans **Scènes**, sélectionnez la scène voulue. Dans **Sources**, choisissez **Ajouter une source** (+) → **Capture de fenêtre…**. Sélectionnez la fenêtre dans la liste. Si elle n’y figure pas, cliquez sur **Actualiser**.
-2. **Indiquez comment retrouver la fenêtre**
+   Ouvrez l’application et vérifiez que la fenêtre n’est pas réduite. Dans **Scènes**, sélectionnez la scène voulue. Dans **Sources**, choisissez **Ajouter une source** (+) → **Capture de fenêtre…**.
 
-   Sous Windows, laissez d’abord **Méthode de capture** sur **Automatique**. Par défaut, le titre doit être identique. S’il change à chaque document, vous pouvez choisir **Même application** dans **Critère de correspondance prioritaire**. Vérifiez l’aperçu avant de diffuser la scène, car une autre fenêtre de l’application pourrait être capturée. Sous Linux, le titre et la classe de la fenêtre doivent correspondre.
+   Sous macOS, si Solin n’est pas autorisé à enregistrer l’écran, demandez l’accès depuis le sélecteur de fenêtres. Activez Solin dans **Réglages Système** → **Confidentialité et sécurité** → **Enregistrement de l’écran et des sons du système**. Si macOS vous y invite, relancez Solin.
+
+   Si vous venez d’autoriser l’accès ou si la fenêtre n’apparaît pas, cliquez sur **Actualiser**. Sélectionnez la fenêtre dans la liste.
+2. **Vérifiez comment Solin retrouve la fenêtre**
+
+   Sous Windows, laissez d’abord **Méthode de capture** sur **Automatique**. Par défaut, le titre doit être identique. S’il change à chaque document, vous pouvez choisir **Même application** dans **Critère de correspondance prioritaire**. Vérifiez l’aperçu avant de diffuser la scène, car une autre fenêtre de l’application pourrait être capturée.
+
+   Sous macOS, Solin recherche une seule fenêtre de la même application portant exactement le titre qu’elle avait au moment de la sélection. Si aucune fenêtre ne correspond ou si plusieurs correspondent, la source affiche **Aucun signal**. Un changement de titre n’interrompt pas la capture en cours. Pour rétablir la connexion, redonnez à la fenêtre son titre d’origine et vérifiez qu’elle est la seule de cette application à le porter.
+
+   Sous Linux, le titre et la classe de la fenêtre doivent correspondre.
 3. **Ajoutez et testez la source**
 
    Cliquez sur **Ajouter**. Solin enregistre votre choix et tente de reprendre la capture à la réouverture de la fenêtre. Si **Aucun signal** apparaît, restaurez la fenêtre ou choisissez **Configurer la capture de fenêtre…** dans le menu de la source pour la sélectionner à nouveau.

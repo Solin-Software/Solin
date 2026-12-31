@@ -73,6 +73,8 @@ class SceneCommands:
                 if self._windows is None:
                     raise RuntimeError("Window discovery unavailable")
                 result["choices"], result["wgcAvailable"] = self._windows()
+            except PermissionError:
+                result["error"] = "screen_permission"
             except Exception:  # noqa: BLE001 - isolate native discovery and keep window titles private
                 result["error"] = "window_choices"
             self._deliver(SceneReply(result))

@@ -9299,6 +9299,18 @@ Hutumika kwa projekta na kamera pepe.</translation>
         <translation>Chagua dirisha</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>Ruhusa ya kurekodi skrini inahitajika</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Katika Mipangilio ya Mfumo &gt; Faragha na Usalama, ruhusu Solin irekodi skrini yako. Kisha onyesha upya orodha ya madirisha. Ikihitajika, funga Solin na uifungue tena.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Omba ufikiaji</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Inatafuta madirisha…</translation>
     </message>

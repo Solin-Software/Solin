@@ -7,6 +7,7 @@ import pytest
 
 from solin.core.media import protocol
 from solin.core.media.sidecar import runtime, window_capture
+from solin.core.media.sidecar.scene_commands import SceneCommands
 
 _WINDOW: dict = dict(
     platform="windows",
@@ -56,7 +57,7 @@ def x11(native, monkeypatch):
 
 def _inventory(native, rows, disabled=()):
     lib = native.lib
-    lib.obs_properties_get.side_effect = lambda props, key: key
+    lib.obs_properties_get.side_effect = lambda props, key: None if key == b"screen_permission" else key
     lib.obs_property_list_format.side_effect = lambda prop: 1 if prop == b"method" else 3
     lib.obs_property_list_item_count.side_effect = lambda prop: 1 if prop == b"method" else len(rows)
     lib.obs_property_list_item_int.return_value = 2
@@ -65,7 +66,7 @@ def _inventory(native, rows, disabled=()):
     lib.obs_property_list_item_disabled.side_effect = lambda prop, i: i in disabled
 
 
-@pytest.mark.parametrize("platform", ["darwin", "linux", "freebsd"])
+@pytest.mark.parametrize("platform", ["linux", "freebsd"])
 def test_unsupported_or_headless_host_never_loads_capture(native, monkeypatch, platform):
     monkeypatch.setattr(sys, "platform", platform)
     monkeypatch.delenv("DISPLAY", raising=False)
@@ -75,6 +76,49 @@ def test_unsupported_or_headless_host_never_loads_capture(native, monkeypatch, p
         window_capture.create_source(native, dict(_WINDOW, platform="macos", target="123"))
     native.load_modules.assert_not_called()
     native.ob.Source.create_private.assert_not_called()
+
+
+@pytest.fixture
+def macos(native, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    native.lib.obs_get_module.return_value = object()
+    native.ob.enum_source_types.return_value = ["solin_window_capture"]
+    return native
+
+
+def test_macos_uses_app_and_title_and_never_opens_a_screen_or_audio_source(macos):
+    assert window_capture.platform_name() == "macos"
+    target = '["org.example.Editor","Notes"]'
+    _inventory(macos, [(b"Notes", target.encode()), (b"Recycled", b"123")])
+    rows, wgc = window_capture.discover(macos)
+    assert not wgc and len(rows) == 1
+    source = window_capture.create_source(macos, _WINDOW | rows[0] | dict(platform="macos", cursor=True))
+    kind, _, options = macos.ob.Source.create_private.call_args.args
+    assert kind == "solin_window_capture"
+    assert options == dict(application="org.example.Editor", title="Notes", show_cursor=True)
+    assert source.muted
+    with pytest.raises(RuntimeError):
+        window_capture.create_source(macos, dict(_WINDOW, platform="macos", target="123"))
+    macos.ob.Source.create_private.assert_called_once()
+
+
+def test_macos_permission_is_distinct_from_an_empty_inventory_and_does_not_change_routes(macos):
+    from concurrent.futures import Future
+
+    macos.lib.obs_properties_get.side_effect = lambda _, key: None if key == b"window" else key
+    graph = Mock()
+    response = Future()
+    worker = SceneCommands(graph, response.set_result, windows=lambda: window_capture.discover(macos))
+    try:
+        worker.submit(dict(type="window_choices", serial=15))
+        result = response.result(timeout=2).message
+        assert result["error"] == "screen_permission"
+        assert "choices" not in result
+        macos.lib.obs_properties_destroy.assert_called_once()
+        macos.ob.Source.create_private.assert_not_called()
+        graph.configure.assert_not_called()
+    finally:
+        worker.close()
 
 
 def test_discovery_preserves_opaque_windows_target_and_loads_only_private_module_once(native):

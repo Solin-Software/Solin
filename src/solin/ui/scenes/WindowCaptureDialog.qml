@@ -43,7 +43,11 @@ SceneEditDialog {
     }
 
     // While discovery runs, let Tab move on without stealing focus back on completion.
-    onOpened: (discovery.busy ? pane : picker.enabled ? picker : refresh).forceActiveFocus(Qt.TabFocusReason)
+    onOpened: {
+        const action = requestAccess.visible ? requestAccess : picker.enabled ? picker : refresh
+        const initial = discovery.busy ? pane : action
+        initial.forceActiveFocus(Qt.TabFocusReason)
+    }
     onClosed: {
         target = ""
         discovery.clear()
@@ -83,12 +87,41 @@ SceneEditDialog {
             id: fields
             spacing: 8
 
-            Caption { id: windowLabel; text: qsTr("Choose a window") }
+            Caption {
+                id: windowLabel
+                text: dialog.discovery.screenPermissionRequired
+                    ? qsTr("Screen Recording permission required") : qsTr("Choose a window")
+            }
+            Label {
+                id: permissionHint
+                Layout.fillWidth: true
+                visible: dialog.discovery.screenPermissionRequired
+                text: qsTr("Allow Solin to record your screen in System Settings > Privacy & Security. Then refresh the window list. If needed, restart Solin.")
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+                onVisibleChanged: if (visible) Accessible.announce(text)
+            }
             RowLayout {
                 Layout.fillWidth: true
+                EditDialog.ActionButton {
+                    id: requestAccess
+                    objectName: "requestScreenAccess"
+                    Layout.fillWidth: true
+                    visible: dialog.discovery.screenPermissionRequired
+                    text: qsTr("Request access")
+                    Accessible.name: text
+                    Accessible.description: permissionHint.text
+                    onVisibleChanged: if (visible && pane.activeFocus) forceActiveFocus(Qt.TabFocusReason)
+                    onClicked: {
+                        dialog.discovery.requestScreenAccess()
+                        if (dialog.discovery.busy)
+                            pane.forceActiveFocus(Qt.TabFocusReason)
+                    }
+                }
                 ComboBox {
                     id: picker
                     objectName: "windowPicker"
+                    visible: !dialog.discovery.screenPermissionRequired
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Accessible.name: windowLabel.text
@@ -124,11 +157,20 @@ SceneEditDialog {
                     id: refresh
                     objectName: "refreshWindows"
                     text: qsTranslate("CameraDialog", "Refresh")
-                    Accessible.description: picker.enabled ? "" : picker.displayText
+                    Accessible.name: text
+                    Accessible.description: permissionHint.visible ? permissionHint.text
+                        : picker.enabled ? "" : picker.displayText
                     enabled: !dialog.discovery.busy
-                    onEnabledChanged: if (enabled && pane.activeFocus && !dialog.discovery.choices.length)
-                                          forceActiveFocus(Qt.TabFocusReason)
-                    onClicked: dialog.discovery.refresh()
+                    onEnabledChanged: {
+                        if (enabled && pane.activeFocus && !dialog.discovery.screenPermissionRequired
+                                && !dialog.discovery.choices.length)
+                            forceActiveFocus(Qt.TabFocusReason)
+                    }
+                    onClicked: {
+                        if (dialog.discovery.screenPermissionRequired)
+                            pane.forceActiveFocus(Qt.TabFocusReason)
+                        dialog.discovery.refresh()
+                    }
                 }
             }
             Label {

@@ -273,16 +273,24 @@ A câmera virtual envia apenas vídeo. Para enviar som, siga a [configuração d
 
 ### Mostrar a janela de um aplicativo <!-- #solin-scenes-window-capture -->
 
-Use a captura de janela para mostrar, por exemplo, uma apresentação sem exibir toda a área de trabalho. A fonte captura apenas a imagem. Está disponível no Windows e, no Linux, para janelas do X11 ou XWayland.
+Use a captura de janela para mostrar uma apresentação sem exibir toda a área de trabalho. A fonte captura apenas a imagem e não precisa de acesso ao microfone. Está disponível no Windows, no macOS e, no Linux, para janelas do X11 ou XWayland. No macOS, o Solin usa o ScreenCaptureKit para capturar apenas a janela selecionada.
 
 <!-- steps -->
 
 1. **Escolha a janela**
 
-   Abra o aplicativo e deixe a janela sem minimizar. Em **Cenas**, selecione a cena desejada. Em **Fontes**, escolha **Adicionar fonte** (+) → **Captura de janela…**. Selecione a janela na lista. Se ela não aparecer, clique em **Atualizar**.
-2. **Defina como reencontrar a janela**
+   Abra o aplicativo e deixe a janela sem minimizar. Em **Cenas**, selecione a cena desejada. Em **Fontes**, escolha **Adicionar fonte** (+) → **Captura de janela…**.
 
-   No Windows, mantenha **Método de captura** em **Automático** para começar. Por padrão, o título precisa ser idêntico. Se ele muda a cada documento, você pode escolher **Mesmo aplicativo** em **Prioridade de correspondência**. Confira a prévia antes de enviar a cena, pois outra janela do aplicativo pode ser capturada. No Linux, o título e a classe da janela precisam coincidir.
+   No macOS, se o Solin ainda não tiver permissão para gravar a tela, solicite acesso pelo seletor de janelas. Ative o Solin em **Ajustes do Sistema** → **Privacidade e Segurança** → **Gravação do Áudio do Sistema e da Tela**. Se o macOS solicitar, reinicie o Solin.
+
+   Se você acabou de permitir o acesso ou se a janela não aparecer, clique em **Atualizar**. Selecione a janela na lista.
+2. **Confira como o Solin reencontra a janela**
+
+   No Windows, mantenha **Método de captura** em **Automático** para começar. Por padrão, o título precisa ser idêntico. Se ele muda a cada documento, você pode escolher **Mesmo aplicativo** em **Prioridade de correspondência**. Confira a prévia antes de enviar a cena, pois outra janela do aplicativo pode ser capturada.
+
+   No macOS, o Solin procura uma única janela do mesmo aplicativo com o título exato que ela tinha quando foi selecionada. Se não encontrar nenhuma ou encontrar mais de uma, a fonte mostra **Sem sinal**. Mudar o título não interrompe a captura em andamento. Para reconectar, restaure o título original e confira se só uma janela desse aplicativo tem esse título.
+
+   No Linux, o título e a classe da janela precisam coincidir.
 3. **Adicione e teste a fonte**
 
    Clique em **Adicionar**. O Solin salva a escolha e tenta retomar a captura quando você reabre a janela. Se aparecer **Sem sinal**, restaure a janela ou abra o menu da fonte e escolha **Configurar captura de janela…** para selecioná-la novamente.

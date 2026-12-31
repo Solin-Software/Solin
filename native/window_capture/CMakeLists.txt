@@ -1,3 +1,10 @@
+if(APPLE)
+    add_macos_obs_module(solin-window-capture
+        Foundation AppKit ScreenCaptureKit IOSurface CoreVideo CoreMedia CoreGraphics)
+    target_sources(solin-window-capture PRIVATE macos.m)
+    return()
+endif()
+
 set(capture "${SOLIN_OBS_ROOT}/plugins/win-capture")
 add_library(solin-window-capture MODULE
     module.c

@@ -9281,6 +9281,18 @@ Applies to projection and virtual camera.</source>
         <translation>창 선택</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>화면 기록 권한이 필요합니다</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>시스템 설정 &gt; 개인정보 보호 및 보안에서 Solin이 화면을 기록하도록 허용하세요. 그런 다음 창 목록을 새로 고치세요. 필요한 경우 Solin을 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>접근 요청</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>창 찾는 중…</translation>
     </message>

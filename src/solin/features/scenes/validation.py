@@ -185,9 +185,11 @@ def _window(settings: dict) -> None:
     target = window_selector(settings["platform"], settings["target"])
     require(bool(target) and target == settings["target"])
     require(valid_window_label(settings["label"]))
-    require(settings["priority"] in PRIORITIES and settings["method"] in METHODS)
     require(isinstance(settings["cursor"], bool) and isinstance(settings["clientArea"], bool))
-    if settings["platform"] == "x11":
+    if settings["platform"] == "windows":
+        require(isinstance(settings["priority"], str) and settings["priority"] in PRIORITIES)
+        require(isinstance(settings["method"], str) and settings["method"] in METHODS)
+    else:
         require(settings["priority"] == "title" and settings["method"] == "auto" and settings["clientArea"])
 
 

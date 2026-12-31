@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from contextlib import ExitStack, contextmanager
+from importlib import import_module
 from threading import Event
 from time import monotonic
 from uuid import uuid4
@@ -22,12 +23,12 @@ from solin.features.scenes.commands import edit, fresh
     ["auto", "wgc"] if sys.platform == "win32" and sys.getwindowsversion().build >= 18362 else ["auto"],
 )
 @pytest.mark.skipif(
-    os.getenv("SOLIN_TEST_GPU") != "1"
-    or platform_name() not in ("windows", "x11")
-    or not (runtime_root() / "pylibobs").is_dir(),
+    os.getenv("SOLIN_TEST_GPU") != "1" or not platform_name() or not (runtime_root() / "pylibobs").is_dir(),
     reason="Requires a prepared native runtime and a visible capture desktop",
 )
 def test_window_capture_reconnects(method):
+    if sys.platform == "darwin" and not import_module("Quartz").CGPreflightScreenCaptureAccess():
+        pytest.skip("Requires existing macOS Screen Recording access for the test runner")
     subprocess.run([sys.executable, "-m", __name__, method], check=True, timeout=40)
 
 
@@ -97,6 +98,9 @@ def _exercise(method: str):
             windows, wgc = discover(runtime)
             assert method != "wgc" or wgc
             (selected,) = [row for row in windows if title in row["label"]]
+            if sys.platform == "darwin":
+                with _window(title, "green"):
+                    assert selected not in discover(runtime)[0], "Duplicate titles must not be selectable"
             assert runtime.lib.obs_get_module(b"win-capture") == runtime.ffi.NULL
             settings = dict(
                 selected,

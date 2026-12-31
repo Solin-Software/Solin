@@ -9281,6 +9281,18 @@ Berlaku untuk proyeksi dan kamera virtual.</translation>
         <translation>Pilih jendela</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>Izin perekaman layar diperlukan</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Di Pengaturan Sistem &gt; Privasi &amp; Keamanan, izinkan Solin merekam layar Anda. Lalu segarkan daftar jendela. Jika perlu, mulai ulang Solin.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Minta akses</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Mencari jendela…</translation>
     </message>

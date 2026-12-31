@@ -114,13 +114,11 @@ def _stage_native(source: Path, destination: Path) -> None:
         source / "pylibobs/__init__.py",
         source / "pylibobs/_ffi.py",
         source / "pylibobs/LICENSE",
-        module_binary_path(root, system, playback.MEDIA_PLAYBACK_MODULE),
+        *(module_binary_path(root, system, name) for name in playback.built_modules(system)),
         source / "room" / room.GALENE,
         source / "room" / room.BRIDGE,
         source / "room" / room.GALENE_LICENSE,
     ]
-    if system == "macos":
-        required.append(module_binary_path(root, system, playback.MAC_AUDIO_MODULE))
     for path in required:
         if not path.is_file() or not path.stat().st_size:
             raise RuntimeError(f"Missing prepared runtime file: {path}")
@@ -269,6 +267,8 @@ def verify(executable: Path) -> None:
     runtime = dist / "runtime"
     system, root = _native_root(runtime)
     extract.verify(runtime / EXTRACTOR, root, system, ROOT / "tests/fixtures/media_extract/video.mp4")
+    if system == "macos":
+        playback.verify_modules(root, system)
     verify_room_package.verify(dist)
     verify_sidecar(executable)
     # Windows runs this probe inside a Job Object in the packaged integration suite.

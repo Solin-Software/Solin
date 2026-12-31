@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
 from PySide6.QtCore import QObject, QSize, Qt
+from PySide6.QtGui import QAccessible
 from PySide6.QtQuick import QQuickItem
 
 from solin.core.cameras.ptz.engine import PtzExecutor
 from solin.core.cameras.ptz.model import PtzProtocol
+from solin.core.scenes.windows import mac_target
 from solin.features.scenes.camera import CameraSettings
 from solin.features.scenes.presenter import Scenes
 from solin.features.scenes.ptz import PtzControls
@@ -60,9 +62,12 @@ class ScenePageCase(WindowTestCase):
 class WindowCaptureTests(ScenePageCase):
     report = dict(target="Report:Editor:editor.exe", label="[editor.exe]: Report")
     other = dict(target="Other:Editor:editor.exe", label="<b>Other</b>")
+    mac_window = dict(target=mac_target("org.example.Editor", "Report"), label="Report")
 
     def open_editor(self, platform="windows"):
         self.enterContext(patch("solin.features.scenes.windows.platform_name", return_value=platform))
+        self.load_quartz = self.enterContext(patch("solin.platform.screen_capture.import_module"))
+        self.open_url = self.enterContext(patch("solin.platform.screen_capture.QDesktopServices.openUrl"))
         self.open_scenes()
         self.resize_editor(1366)
         self.commands = iter(self.transport.commands)
@@ -88,15 +93,10 @@ class WindowCaptureTests(ScenePageCase):
             if command["action"] == "scenes":
                 self.transport.sceneEvent.emit(dict(type="scene_result", serial=command["serial"], error=""))
             elif command["action"] == "window_choices":
-                self.transport.sceneEvent.emit(
-                    dict(
-                        type="scene_result",
-                        serial=command["serial"],
-                        error=error,
-                        choices=list(choices),
-                        wgcAvailable=wgc,
-                    )
-                )
+                result: dict = dict(type="scene_result", serial=command["serial"], error=error)
+                if not error:
+                    result.update(choices=list(choices), wgcAvailable=wgc)
+                self.transport.sceneEvent.emit(result)
                 return
         self.fail("No pending window discovery request")
 
@@ -202,6 +202,107 @@ class WindowCaptureTests(ScenePageCase):
         settings = self.save()["window"]
         self.assertEqual(settings["target"], window["target"])
         self.assertTrue(settings["cursor"])
+
+    def test_screen_access_requires_explicit_request_and_refreshes_on_grant(self):
+        self.open_editor("macos")
+        self.configure()
+        self.reply(error="screen_permission")
+        self.load_quartz.assert_not_called()
+        self.open_url.assert_not_called()
+        action = self.control("requestScreenAccess")
+        self.assertTrue(action.hasActiveFocus())
+        request = self.load_quartz.return_value.CGRequestScreenCaptureAccess
+        request.return_value = True
+        self.key(Qt.Key.Key_Return)
+        self.load_quartz.assert_called_once_with("Quartz")
+        request.assert_called_once_with()
+        self.open_url.assert_not_called()
+        self.assertFalse(self.refresh.isEnabled())
+        self.reply(self.mac_window)
+        self.assertFalse(action.isVisible())
+        self.assertFalse(self.dialog.property("canSave"))
+        for option in ("windowPriority", "windowMethod", "windowClientArea"):
+            self.assertFalse(self.control(option).isVisible())
+        self.key(Qt.Key.Key_Down)
+        self.control("windowCursor").click()
+        self.assertEqual(
+            self.save()["window"],
+            self.mac_window
+            | dict(platform="macos", priority="title", method="auto", cursor=True, clientArea=True),
+        )
+
+    def test_denied_screen_access_opens_settings_and_allows_manual_retry(self):
+        self.open_editor("macos")
+        self.configure()
+        self.reply(error="screen_permission")
+        action = self.control("requestScreenAccess")
+        self.assertTrue(action.isVisible())
+        self.assertFalse(self.dialog.property("canSave"))
+        self.assertTrue(self.refresh.isEnabled())
+        face = QAccessible.queryAccessibleInterface(action)
+        self.assertTrue(face.text(QAccessible.Text.Name))
+        self.assertTrue(face.text(QAccessible.Text.Description))
+        request = self.load_quartz.return_value.CGRequestScreenCaptureAccess
+        request.return_value = False
+        action.click()
+        self.open_url.assert_called_once()
+        self.assertEqual(
+            self.open_url.call_args.args[0].toString(),
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        )
+        self.assertTrue(action.isVisible())
+        self.assertTrue(self.refresh.isEnabled())
+        self.refresh.forceActiveFocus()
+        self.key(Qt.Key.Key_Return)
+        self.reply(self.mac_window)
+        request.assert_called_once_with()
+        self.assertTrue(self.picker.hasActiveFocus())
+        self.assertFalse(action.isVisible())
+        self.dialog.reject()
+
+    def test_screen_access_keeps_manual_guidance_when_native_services_fail(self):
+        self.open_editor("macos")
+        self.configure()
+        self.reply(error="screen_permission")
+        self.load_quartz.side_effect = ImportError
+        self.open_url.return_value = False
+        action = self.control("requestScreenAccess")
+        action.click()
+        self.open_url.assert_called_once()
+        self.assertTrue(action.isVisible())
+        self.assertTrue(self.refresh.isEnabled())
+        self.assertFalse(self.dialog.property("canSave"))
+        self.dialog.reject()
+
+    def test_screen_permission_guidance_only_for_current_request(self):
+        self.open_editor("macos")
+        self.configure()
+        action = self.control("requestScreenAccess")
+        self.reply(error="screen_permission")
+        self.refresh.click()
+        self.reply(error="unavailable")
+        self.assertFalse(action.isVisible())
+        self.refresh.click()
+        self.dialog.reject()
+        if self.dialog.property("visible"):
+            wait_for_signal(self.dialog.closed)
+        self.reply(error="screen_permission")
+        self.configure()
+        self.assertFalse(action.isVisible())
+        self.reply()
+        self.assertFalse(action.isVisible())
+        self.load_quartz.assert_not_called()
+        self.open_url.assert_not_called()
+        self.dialog.reject()
+
+    def test_screen_permission_error_on_other_platforms_is_a_generic_failure(self):
+        self.open_editor()
+        self.configure()
+        self.reply(error="screen_permission")
+        self.assertFalse(self.control("requestScreenAccess").isVisible())
+        self.assertTrue(self.refresh.isEnabled())
+        self.assertFalse(self.dialog.property("canSave"))
+        self.dialog.reject()
 
     def test_unsupported_platform_has_no_capture_action(self):
         self.open_editor("")

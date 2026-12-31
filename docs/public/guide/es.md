@@ -273,16 +273,24 @@ La cámara virtual solo envía video. Para enviar sonido, siga la [configuració
 
 ### Mostrar la ventana de una aplicación <!-- #solin-scenes-window-capture -->
 
-Use la captura de ventana para mostrar una presentación sin compartir todo el escritorio. Esta fuente solo captura la imagen. Está disponible en Windows y para ventanas de X11 o XWayland en Linux.
+Use la captura de ventana para mostrar una presentación sin compartir todo el escritorio. Esta fuente solo captura la imagen y no necesita acceso al micrófono. Está disponible en Windows, en macOS y para ventanas de X11 o XWayland en Linux. En macOS, Solin usa ScreenCaptureKit para capturar únicamente la ventana seleccionada.
 
 <!-- steps -->
 
 1. **Elija la ventana**
 
-   Abra la aplicación y compruebe que la ventana no esté minimizada. En **Escenas**, seleccione la escena que desea usar. En **Fuentes**, elija **Agregar fuente** (+) → **Captura de ventana…**. Seleccione la ventana de la lista. Si no aparece, haga clic en **Actualizar**.
-2. **Decida cómo volver a encontrar la ventana**
+   Abra la aplicación y compruebe que la ventana no esté minimizada. En **Escenas**, seleccione la escena que desea usar. En **Fuentes**, elija **Agregar fuente** (+) → **Captura de ventana…**.
 
-   En Windows, deje **Método de captura** en **Automático** para empezar. De forma predeterminada, el título debe coincidir exactamente. Si cambia con cada documento, puede elegir **Misma aplicación** en **Prioridad de coincidencia**. Compruebe la vista previa antes de enviar la escena, ya que podría capturarse otra ventana de la aplicación. En Linux deben coincidir el título y la clase de la ventana.
+   En macOS, si falta el permiso para grabar la pantalla, solicite acceso desde el selector de ventanas. Active Solin en **Ajustes del Sistema** → **Privacidad y seguridad** → **Grabación de pantalla y del audio del sistema**. Si macOS se lo pide, reinicie Solin.
+
+   Si acaba de conceder acceso o no ve la ventana, haga clic en **Actualizar**. Seleccione la ventana de la lista.
+2. **Compruebe cómo identifica Solin la ventana**
+
+   En Windows, deje **Método de captura** en **Automático** para empezar. De forma predeterminada, el título debe coincidir exactamente. Si cambia con cada documento, puede elegir **Misma aplicación** en **Prioridad de coincidencia**. Compruebe la vista previa antes de enviar la escena, ya que podría capturarse otra ventana de la aplicación.
+
+   En macOS, Solin busca una única ventana de la misma aplicación con el título exacto que tenía al seleccionarla. Si no encuentra ninguna o encuentra varias, la fuente muestra **Sin señal**. El cambio de título no interrumpe la captura en curso. Para volver a conectarse, restaure el título original y compruebe que solo una ventana de esa aplicación lo tenga.
+
+   En Linux deben coincidir el título y la clase de la ventana.
 3. **Agregue y pruebe la fuente**
 
    Haga clic en **Agregar**. Solin guarda su selección e intenta reanudar la captura cuando vuelve a abrir la ventana. Si aparece **Sin señal**, restaure la ventana o abra el menú de la fuente y elija **Configurar captura de ventana…** para seleccionarla de nuevo.
