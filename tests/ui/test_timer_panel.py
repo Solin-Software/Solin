@@ -258,27 +258,28 @@ class TimerPanelTests(ShellCase):
         self.assertEqual(self.parts.selected["key"], chosen)
         self.assertEqual(self.parts.selected["state"], "stopped")
 
-    def test_schedule_link_opens_the_tab_of_the_current_schedule(self) -> None:
+    def test_temporary_panel_schedule_link_opens_meetings_on_first_load(self) -> None:
+        self.open_section("library")
         self.preferences.setTimerInRail(True)
-        self.assertTrue(self.service.load())
+        qml(self.item("quick_timer")).click()
         self.ready()
-        for custom, dock in ((False, TEMPORARY), (True, RIGHT)):
-            with self.subTest(custom=custom):
-                if custom:
-                    self.assertTrue(self.service.execute(cmd.CreateSchedule("Workshop", "Intro", 60, True)))
-                    self.ready()
-                self.open_section("library")
-                self.preferences.setTimerDock(dock)
-                if dock == TEMPORARY:
-                    qml(self.item("quick_timer")).click()
-                self.settle()
-                qml(self.item("timerSchedule")).click()
-                self.assertTrue(wait_until(qml(self.workspace).activePageChanged, self.shows_timer_page))
-                self.settle()
-                self.assertEqual(self.item("timerTabs").property("currentIndex"), int(custom))
+        qml(self.item("timerSchedule")).click()
+        self.wait_for_panel_destination()
+        self.assertFalse(self.window.property("popupBlocking"))
+        self.assertEqual(self.item("timerTabs").property("currentIndex"), 0)
 
-    def shows_timer_page(self) -> bool:
-        return bool(self.visible("timerPage")) and not self.window.property("popupBlocking")
+    def test_docked_panel_schedule_link_returns_from_countdown_to_the_custom_schedule(self) -> None:
+        self.open_section("timer")
+        self.ready()
+        self.assertTrue(self.service.execute(cmd.CreateSchedule("Workshop", "Intro", 60, True)))
+        self.ready()
+        self.show_tab(2)
+        self.assertEqual(self.item("timerTabs").property("currentIndex"), 2)
+        self.open_section("library")
+        self.pin(RIGHT)
+        qml(self.item("timerSchedule")).click()
+        self.wait_for_panel_destination()
+        self.assertEqual(self.item("timerTabs").property("currentIndex"), 1)
 
     def test_empty_schedule_offers_to_add_parts(self) -> None:
         self.assertTrue(self.service.load())
@@ -288,7 +289,7 @@ class TimerPanelTests(ShellCase):
         self.pin(BOTTOM)
         self.assertFalse(self.visible("partPanel"))
         qml(self.item("timerAddParts")).click()
-        self.assertTrue(wait_until(qml(self.workspace).activePageChanged, self.shows_timer_page))
+        self.wait_for_panel_destination()
         page = self.item("timerPage")
         self.assertTrue(wait_until(qml(page).draftingChanged, lambda: page.property("drafting")))
 

@@ -268,6 +268,17 @@ class ShellCase(WindowTestCase):
     def setUp(self) -> None:
         self.create_window()
 
+    def wait_for_panel_destination(self) -> None:
+        # A page can be visible while its Loader is still creating controls.
+        workspace = self.workspace
+        self.assertTrue(
+            wait_until(
+                qml(workspace).pendingDestinationChanged,
+                lambda: not workspace.property("pendingDestination"),
+            ),
+            "Panel navigation did not finish",
+        )
+
     @contextmanager
     def controls(self, declarations: bytes) -> Iterator[list[QQuickItem]]:
         component = QQmlComponent(self.engine)
