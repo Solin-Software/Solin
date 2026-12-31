@@ -63,3 +63,17 @@ def verify_graphics(executable: Path, cwd: Path, env: dict[str, str]) -> None:
         assert report["reason"]
         pytest.skip(f"{description}: {report['reason']}")
     assert report["status"] == "passed", report
+
+
+def verify_window_capture(command: list[Path | str], cwd: Path, env: dict[str, str]) -> None:
+    result = _run([*command, "--verify-graphics-runtime", "--window-capture"], cwd, env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    report = json.loads(result.stdout)
+    assert report["schema"] == "solin.window-capture.v1"
+    assert report["platform"] == {"win32": "windows", "darwin": "cocoa", "linux": "xcb"}[sys.platform]
+    assert report["device"] and report["renderer"]
+    print(f"Window capture: {report['renderer']} / {report['device']}")
+    if report["status"] == "unsupported":
+        assert report["reason"]
+        pytest.skip(report["reason"])
+    assert report["status"] == "passed", report

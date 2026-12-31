@@ -11,6 +11,7 @@ import pytest
 from solin import bootstrap
 from solin.platform import graphics
 from solin.platform.graphics import _missing_egl, _unsupported
+from tests.e2e._runtime import verify_window_capture
 
 
 @pytest.mark.parametrize(
@@ -70,6 +71,12 @@ def test_invalid_probe_arguments_never_enter_a_user_session(monkeypatch, tmp_pat
     monkeypatch.setattr(sys, "argv", ["Solin", "--verify-graphics-runtime", str(tmp_path)])
     monkeypatch.setattr(bootstrap, "QGuiApplication", lambda *_: pytest.fail("Opened the desktop"))
     assert bootstrap.main() == 2
+
+
+@pytest.mark.skipif(os.getenv("SOLIN_TEST_GPU") != "1", reason="Requires native graphics and media runtime")
+def test_window_capture_reaches_qml_and_reconnects(tmp_path: Path):
+    verify_window_capture([sys.executable, "-m", "solin"], tmp_path, os.environ.copy())
+    assert not list(tmp_path.rglob("solin.sqlite3"))
 
 
 @pytest.mark.skipif(os.getenv("SOLIN_TEST_GPU") != "1", reason="Requires native graphics and media runtime")
