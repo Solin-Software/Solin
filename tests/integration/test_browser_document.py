@@ -21,7 +21,7 @@ def exercise_page():
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QApplication
 
-    from solin.features.browser.document import page_script, parse_offer
+    from solin.features.browser.document import page_script, parse_targets
 
     app = QApplication([])
     view = QWebEngineView()
@@ -62,40 +62,42 @@ def exercise_page():
         const messages = [];
         window.nativeWebView = {postMessage: message => messages.push(JSON.stringify(message))};
         const controls = () => Array.from(document.querySelectorAll("*")).filter(el => el.shadowRoot);
-        const buttons = () => controls().flatMap(el => Array.from(el.shadowRoot.querySelectorAll("button")));
         function hover() {
             const target = document.elementFromPoint(100, 100);
-            for (const type of ["mouseover", "mousemove"])
-                target.dispatchEvent(new MouseEvent(type, {clientX: 100, clientY: 100, bubbles: true}));
-            return buttons().length;
+            target.dispatchEvent(new MouseEvent("mouseover", {clientX: 100, clientY: 100, bubbles: true}));
         }
+        function context(x, y) {
+            return document.elementFromPoint(x, y).dispatchEvent(new MouseEvent("contextmenu",
+                {clientX:x, clientY:y, cancelable:true, bubbles:true}));
+        }
+        const check = kind => window[Symbol.for("solin.document")].check(kind);
     """)
-    labels = ("Still", "Clip")
-    for pair in (("Still", "Movie"), labels):
-        assert evaluate(page_script(True, False, pair)) is True
-        assert evaluate("hover()") == 2
-        assert evaluate("buttons()[1].textContent").startswith(pair[1])
-    assert evaluate("messages.length") == 0
+
+    def read():
+        return parse_targets(evaluate("messages.pop()"))
+
+    assert evaluate(page_script(True, False)) is True
+    evaluate("hover()")
+    hit = read()
+    assert not hit["menu"]
+    assert hit["items"] == [
+        {"url": "https://example.org/gallery/photo.jpg?token=a%2Fb", "title": "Photo", "kind": "image"},
+        {"url": "https://example.org/clip.mp4", "title": "Clip", "kind": "video"},
+    ]
+    assert evaluate("hover(); messages.length") == 0
     assert evaluate("controls().length") == 1
     assert evaluate("controls()[0].shadowRoot.querySelector('#spot').hidden") is False
-    offers = set()
-    for index in range(2):
-        assert evaluate("hover()") == 2
-        message = evaluate(f"buttons()[{index}].click(); messages.pop()")
-        offers.add(parse_offer(message))
-    assert offers == {
-        ("https://example.org/gallery/photo.jpg?token=a%2Fb", "Photo", "image"),
-        ("https://example.org/clip.mp4", "Clip", "video"),
-    }
-    evaluate("hover(); const stale = buttons()[0]")
-    evaluate(page_script(False, True, labels))
-    assert evaluate("hover()") == 0
+    assert evaluate("context(100,100)") is False
+    menu = read()
+    assert menu["menu"] and menu["items"] == hit["items"]
+    assert evaluate("context(420,100)") is True
+    evaluate(page_script(False, True))
+    assert evaluate("hover(); context(100,100)") is True
     assert evaluate("controls()[0].shadowRoot.querySelector('#spot').hidden") is True
-    assert evaluate("stale.click(); messages.length") == 0
-    evaluate(page_script(False, False, labels))
-    assert evaluate("hover()") == 2
-    evaluate(page_script(False, False, labels))
-    assert evaluate("buttons().length") == 2
+    assert not evaluate("check('image')")
+    evaluate(page_script(False, False))
+    evaluate("hover()")
+    assert read() == hit
 
     def scroll(offset: int):
         view.titleChanged.connect(loop.quit)
@@ -107,30 +109,39 @@ def exercise_page():
             loop.exec()
         view.titleChanged.disconnect(loop.quit)
 
-    top = evaluate("const first = buttons()[0]; first.getBoundingClientRect().top")
     scroll(20)
-    assert evaluate("buttons()[0] === first")
-    assert evaluate("first.getBoundingClientRect().top") == top - 20
+    moved = read()
+    top, after = hit["y"], moved["y"]
+    assert isinstance(top, float) and isinstance(after, float) and after < top
+    assert moved["items"] == hit["items"]
     scroll(180)
-    assert evaluate("buttons().length") == 0
+    assert evaluate("JSON.parse(messages.pop())") == "solin.media.leave"
     scroll(0)
-    assert evaluate("buttons().length") == 2
-    # Replacing media under the pointer must not offer an unseen URL.
+    assert read() == hit
+    evaluate("document.querySelector('img').src = 'logo.%73vg'")
+    assert evaluate("context(100,100)") is False
+    assert read()["items"] == [{"url": "https://example.org/clip.mp4", "title": "Clip", "kind": "video"}]
     evaluate("""
         document.querySelector("video").remove();
         document.querySelector("img").src = "other.jpg";
-        buttons().forEach(button => button.click());
     """)
-    assert evaluate("messages.length") == 0
-    assert evaluate("hover()") == 1
-    assert parse_offer(evaluate("buttons()[0].click(); messages.pop()")) == (
-        "https://example.org/gallery/other.jpg",
-        "Photo",
-        "image",
-    )
+    assert not evaluate("check('image') || check('video')")
+    evaluate("hover()")
+    assert read()["items"] == [
+        {"url": "https://example.org/gallery/other.jpg", "title": "Photo", "kind": "image"}
+    ]
+    assert evaluate("check('image')") == "https://example.org/gallery/other.jpg"
+    for path in ("logo.svg", "logo%2Esvg", "logo.%53VGZ", "bad%ZZ.png", "preview.pdf", "clip.mp4"):
+        evaluate(f"document.querySelector('img').src = 'https://example.org/{path}'")
+        assert evaluate("context(100,100)") is True, path
+    evaluate("document.querySelector('img').src = 'https://example.org/ph%20oto.jpg?key=a%2Fb'")
+    assert evaluate("context(100,100)") is False
+    assert read()["items"] == [
+        {"url": "https://example.org/ph%20oto.jpg?key=a%2Fb", "title": "Photo", "kind": "image"}
+    ]
     evaluate("document.querySelector('img').src = 'javascript:alert(1)'")
-    assert evaluate("hover()") == 0
-    evaluate(page_script(True, True, labels))
+    assert evaluate("hover(); context(100,100)") is True
+    evaluate(page_script(True, True))
     # Sample the transition itself, independent of the machine's frame rate.
     assert evaluate("""
         const spot = controls()[0].shadowRoot.querySelector('#spot');
@@ -151,7 +162,7 @@ def exercise_page():
         grow?.finish();
         motion ? halfway > initial && halfway < scale() : scale() > initial;
     """)
-    evaluate(page_script(True, True, labels, spotlight=True))
+    evaluate(page_script(True, True, spotlight=True))
     assert evaluate("""
         function finishTransitions() {
             for (const animation of pointer.getAnimations({subtree:true}))
@@ -161,7 +172,7 @@ def exercise_page():
         getComputedStyle(pointer, '::after').opacity === '1' &&
             getComputedStyle(spot).opacity === '0' && document.elementFromPoint(100, 100) === target;
     """)
-    evaluate(page_script(True, True, labels))
+    evaluate(page_script(True, True))
     assert evaluate("""
         finishTransitions();
         getComputedStyle(pointer, '::after').opacity === '0' && getComputedStyle(spot).opacity === '1';

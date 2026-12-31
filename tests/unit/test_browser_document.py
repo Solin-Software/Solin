@@ -1,21 +1,22 @@
-"""Untrusted page messages must describe a single media offer."""
+"""Untrusted page messages must describe validated media targets."""
 
 import json
 
 import pytest
 
-from solin.features.browser.document import parse_offer
+from solin.features.browser.document import parse_targets
 
 
 def offer(**changes: object) -> str:
-    payload = {"type": "solin.media.offer", "url": "https://example.org/x", "kind": "image", "title": ""}
-    return json.dumps({**payload, **changes})
+    payload = {"url": "https://example.org/x", "kind": "image", "title": ""}
+    return json.dumps({"type": "solin.media.hover", "items": [{**payload, **changes}], "x": 1, "y": 0})
 
 
 @pytest.mark.parametrize("kind", ["image", "video"])
 def test_offer_keeps_signed_urls_and_plain_text(kind):
     url = "https://example.org:8443/a%20b?token=a%2Fb%3D&size=2"
-    assert parse_offer(offer(kind=kind, url=url, title="  Ação 🎵  ")) == (url, "Ação 🎵", kind)
+    result = parse_targets(offer(kind=kind, url=url, title="  Ação 🎵  "))
+    assert result["items"] == [{"url": url, "title": "Ação 🎵", "kind": kind}]
 
 
 @pytest.mark.parametrize(
@@ -37,7 +38,7 @@ def test_offer_keeps_signed_urls_and_plain_text(kind):
     ],
 )
 def test_rejects_non_remote_and_ambiguous_inputs(url):
-    assert parse_offer(offer(url=url)) is None
+    assert parse_targets(offer(url=url)) == {}
 
 
 @pytest.mark.parametrize(
@@ -66,4 +67,12 @@ def test_rejects_non_remote_and_ambiguous_inputs(url):
     ],
 )
 def test_rejects_commands_and_malformed_or_oversized_messages(message):
-    assert parse_offer(message) is None
+    assert parse_targets(message) == {}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"type": "project"}, {"action": "play"}, {"x": -1}, {"y": float("nan")}, {"y": True}, {"items": []}],
+)
+def test_invalid_targets_cannot_expose_actions(changes):
+    assert not parse_targets(json.dumps({**json.loads(offer()), **changes}))

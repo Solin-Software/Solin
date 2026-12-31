@@ -713,6 +713,17 @@
     </message>
 </context>
 <context>
+    <name>BrowserMediaActions</name>
+    <message>
+        <source>Project video</source>
+        <translation>Tuma video kwa projekta</translation>
+    </message>
+    <message>
+        <source>Project image</source>
+        <translation>Tuma picha kwa projekta</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -785,6 +796,10 @@
 <context>
     <name>BrowserPage</name>
     <message>
+        <source>Pause playback to change media.</source>
+        <translation>Sitisha uchezaji ili kubadilisha faili ya media.</translation>
+    </message>
+    <message>
         <source>New tab</source>
         <translation>Kichupo kipya</translation>
     </message>
@@ -838,14 +853,6 @@
     <message>
         <source>Could not clear cookies for this site.</source>
         <translation>Imeshindwa kufuta vidakuzi vya tovuti hii.</translation>
-    </message>
-    <message>
-        <source>Image</source>
-        <translation>Picha</translation>
-    </message>
-    <message>
-        <source>Video</source>
-        <translation>Video</translation>
     </message>
     <message>
         <source>Page could not be loaded.</source>

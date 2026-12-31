@@ -15,7 +15,7 @@ from PySide6.QtCore import QBuffer, QIODevice, QSaveFile, QUrl
 from PySide6.QtGui import QImage, QImageReader
 
 from solin.core.documents import office
-from solin.core.media.catalog import media_type
+from solin.core.media.catalog import MEDIA_TYPES
 from solin.core.media.remote import valid_url
 from solin.core.tls import https_handler
 
@@ -23,27 +23,29 @@ _IMAGES = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tiff", ".tif", ".
 _VIDEO = {".avi", ".wmv", ".flv", ".m4v", ".mpeg", ".mpg", ".ts", ".mts", ".m2ts", ".3gp", ".ogv"}
 _DEFAULTS = {"image": ".png", "audio": ".mp3", "video": ".mp4"}
 _DOCUMENTS = {**office.SIGNATURES, ".pdf": b"%PDF-", ".jwpub": b"PK\x03\x04", ".jwlplaylist": b"PK\x03\x04"}
+# The document needs the same decision synchronously before suppressing a context menu.
+# Unknown extensions can use the element kind. Explicit exclusions never can.
+OFFER_KINDS = {
+    **MEDIA_TYPES,
+    **dict.fromkeys(sorted(_IMAGES), "image"),
+    **dict.fromkeys(sorted(_VIDEO), "video"),
+    **{suffix: suffix[1:] for suffix in _DOCUMENTS},
+    ".wma": "audio",
+    ".svg": "",
+    ".svgz": "",
+}
+URL_LIMIT = 16384
 _UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 _CHUNK = 128 * 1024
 
 
 def _remote(url: str) -> bool:
     return (
-        len(url) <= 16384
+        len(url) <= URL_LIMIT
         and not _UNSAFE.search(url)
         and valid_url(url)
         and QUrl(url, QUrl.ParsingMode.StrictMode).isValid()
     )
-
-
-def _kind(suffix: str) -> str:
-    if suffix in _DOCUMENTS:
-        return suffix[1:]
-    if suffix in _IMAGES:
-        return "image"
-    if suffix in _VIDEO:
-        return "video"
-    return "audio" if suffix == ".wma" else media_type(suffix)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,18 +73,16 @@ def parse_offer(url: str, title: str, hint: str) -> Offer | None:
         return None
     name = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
     suffix = PurePosixPath(name).suffix.lower()
-    detected = _kind(suffix)
-    if not detected:
-        if not hint or suffix in (".svg", ".svgz"):
-            return None
-        suffix = _DEFAULTS[hint]
-    elif hint and detected != hint:
+    kind = OFFER_KINDS.get(suffix, hint)
+    if not kind or (hint and kind != hint):
         return None
+    if suffix not in OFFER_KINDS:
+        suffix = _DEFAULTS[kind]
     label = _UNSAFE.sub(" ", title[:256]).strip() or _UNSAFE.sub(" ", name[:256]).strip()
     # Playback surfaces may use Qt's automatic text format.
     if "<" in label:
         return None
-    return Offer(url, label or "download" + suffix, hint or detected, suffix)
+    return Offer(url, label or "download" + suffix, kind, suffix)
 
 
 def destination(target: QUrl, suffix: str) -> Path | None:

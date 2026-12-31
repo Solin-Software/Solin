@@ -97,6 +97,82 @@ class BrowserMediaTests(unittest.TestCase):
                 )
                 request.reset_mock()
 
+    def test_direct_projection_never_offers_a_dialog_unless_the_download_fails(self):
+        states = []
+        self.media.changed.connect(lambda: states.append(self.media.active))
+        with patch.object(self.session.player, "request") as request:
+            self.media.projectDirect(self.host + "/clip.mp4", "Clip", "video")
+            request.assert_called_once()
+            self.media.projectDirect(self.host + "/file.pdf", "Book", "video")
+            self.media.projectDirect(self.host + "/song.mp3", "Song", "audio")
+            request.assert_called_once()
+        self.files["/photo.jpg"] = Resource(self.picture())
+        self.media.projectDirect(self.host + "/photo.jpg", "Photo", "image")
+        self.assertTrue(self.media.busy)
+        wait_for_signal(self.tasks.idle)
+        self.assertEqual(self.images.count(), 1)
+        self.assertFalse(any(states))
+        self.media.projectDirect(self.host + "/missing.jpg", "Missing", "image")
+        wait_for_signal(self.tasks.idle)
+        self.assertTrue(self.media.active)
+        self.assertTrue(self.media.error)
+        self.assertEqual(self.images.count(), 1)
+
+    def test_lock_blocks_projection_and_retires_only_the_pending_direct_image(self):
+        lock = self.session.player.service.set_automation_locked
+        gate = Event()
+        self.addCleanup(gate.set)
+        url = self.host + "/slow.png"
+        self.files["/slow.png"] = Resource(self.picture(), gate)
+        self.media.projectDirect(url, "Photo", "image")
+        self.assertTrue(self.media.busy)
+        lock(True)
+        self.assertFalse(self.media.busy)
+        self.media.projectDirect(url, "Photo", "image")
+        self.assertFalse(self.media.busy)
+        self.assertTrue(self.media.offer(url, "Photo", "image"))
+        self.media.project()
+        self.assertFalse(self.media.busy)
+        self.media.saveAs(self.target("saved.png"), False)
+        lock(False)
+        lock(True)
+        gate.set()
+        wait_for_signal(self.tasks.idle)
+        self.assertEqual(self.images.count(), 0)
+        self.assertTrue((self.folder / "saved.png").is_file())
+
+    def test_retiring_a_direct_request_preserves_a_later_offer(self):
+        gate = Event()
+        self.files["/slow.png"] = Resource(self.picture(), gate)
+        self.media.projectDirect(self.host + "/slow.png", "Slow", "image")
+        self.media.cancelDirect()
+        gate.set()
+        self.assertTrue(self.media.offer(self.host + "/next.mp4", "Next", "video"))
+        self.media.cancelDirect()
+        wait_for_signal(self.tasks.idle)
+        self.assertFalse(self.images.count())
+        self.assertTrue(self.media.active)
+        self.assertEqual(self.media.title, "Next")
+
+    def test_retiring_a_direct_request_does_not_interrupt_a_later_download(self):
+        gate = Event()
+        self.addCleanup(gate.set)
+        self.files["/slow.png"] = Resource(self.picture(), gate)
+        video = Resource(b"movie", gate)
+        self.files["/next.mp4"] = video
+        self.media.projectDirect(self.host + "/slow.png", "Slow", "image")
+        self.media.cancelDirect()
+        self.assertTrue(self.media.offer(self.host + "/next.mp4", "Next", "video"))
+        self.media.saveAs(self.target("next.mp4"), False)
+        self.assertTrue(self.media.busy)
+        self.media.cancelDirect()
+        self.assertTrue(self.media.busy)
+        gate.set()
+        wait_for_signal(self.tasks.idle)
+        self.assertFalse(self.media.busy)
+        self.assertEqual((self.folder / "next.mp4").read_bytes(), video.data)
+        self.assertFalse(self.images.count())
+
     def test_image_projection_reuses_verified_bytes_offline_and_is_scoped_to_full_url(self):
         self.files["/image?id=1"] = Resource(self.picture())
         url = self.host + "/image?id=1"

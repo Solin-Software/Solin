@@ -713,6 +713,17 @@
     </message>
 </context>
 <context>
+    <name>BrowserMediaActions</name>
+    <message>
+        <source>Project video</source>
+        <translation>Projetar vídeo</translation>
+    </message>
+    <message>
+        <source>Project image</source>
+        <translation>Projetar imagem</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -813,6 +824,10 @@
         <translation>Sair do holofote (Ctrl)</translation>
     </message>
     <message>
+        <source>Pause playback to change media.</source>
+        <translation>Pause a reprodução para trocar de mídia.</translation>
+    </message>
+    <message>
         <source>Crop page</source>
         <translation>Recortar página</translation>
     </message>
@@ -838,14 +853,6 @@
     <message>
         <source>Could not clear cookies for this site.</source>
         <translation>Não foi possível limpar os cookies deste site.</translation>
-    </message>
-    <message>
-        <source>Image</source>
-        <translation>Imagem</translation>
-    </message>
-    <message>
-        <source>Video</source>
-        <translation>Vídeo</translation>
     </message>
     <message>
         <source>Page could not be loaded.</source>

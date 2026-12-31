@@ -11,6 +11,9 @@ AppPage {
     required property var preferences
     required property string language
     required property bool occluded
+    readonly property alias mediaActions: actions
+    readonly property string projectionHint: browser.media.projectionLocked
+        ? qsTr("Pause playback to change media.") : ""
     property real ratio: 0
     property bool cropping: false
     property int serial: 0
@@ -181,14 +184,17 @@ AppPage {
         IconButton {
             text: qsTr("Crop page")
             glyph: "crop"
+            unavailableReason: page.projectionHint
             enabled: page.available && !!page.web?.capabilities.capture && !page.cropping
-            onClicked: page.startCrop()
+            onClicked: if (!unavailable) page.startCrop()
         },
         Button {
             text: page.capturing ? qsTr("Stop casting") : qsTr("Cast")
             icon.source: Theme.icon("cast")
             highlighted: true
             enabled: page.available && !!page.web?.capabilities.capture && !page.cropping
+                     && (page.capturing || !page.browser.media.projectionLocked)
+            Accessible.description: page.capturing ? "" : page.projectionHint
             onClicked: page.cast()
         }
     ]
@@ -229,6 +235,12 @@ AppPage {
                 })
             }
         }
+        BrowserMediaActions {
+            id: actions
+            anchors.fill: parent
+            owner: page
+            onSaveRequested: (item, add) => downloads.saveFromMenu(item, add)
+        }
         Rectangle {
             anchors.fill: parent
             visible: !page.available || page.web?.overlayState === "placeholder"
@@ -265,7 +277,9 @@ AppPage {
     }
 
     BrowserMediaDialog {
+        id: downloads
         service: page.browser.media
+        projectionHint: page.projectionHint
         overlayReady: page.overlayReady
     }
     Shortcut { sequence: "Escape"; enabled: page.visible && page.cropping && !page.occluded; onActivated: page.cancelCrop(false) }

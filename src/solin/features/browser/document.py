@@ -1,49 +1,60 @@
-"""Page-local browser controls and the untrusted media dialog boundary."""
+"""Page-local pointer effects and untrusted media hit tests for native controls."""
 
 import json
 
 from . import downloads
 
-_OFFER = "solin.media.offer"
 _TITLE_LIMIT = 256
 
 
-def parse_offer(message: str) -> tuple[str, str, str] | None:
-    """Return dialog input only. A page message never authorizes a media action."""
-    if not isinstance(message, str) or len(message) > 16384:
-        return None
+def parse_targets(message: str) -> dict[str, object]:
+    """Accept geometry and media descriptions only. The document cannot issue commands."""
+    if not isinstance(message, str) or len(message) > 32768:
+        return {}
     try:
         payload = json.loads(message)
     except (ValueError, RecursionError):
-        return None
-    if not isinstance(payload, dict) or payload.keys() != {"type", "url", "title", "kind"}:
-        return None
-    url, title, kind = payload["url"], payload["title"], payload["kind"]
-    if payload["type"] != _OFFER or kind not in ("image", "video"):
-        return None
-    if (
-        not isinstance(url, str)
-        or not isinstance(title, str)
-        or len(title) > _TITLE_LIMIT
-        or not title.isprintable()
-    ):
-        return None
-    # Apply the same URL and file-type policy as the native download dialog.
-    offer = downloads.parse_offer(url, title, kind)
-    if not offer or "<" in offer.title:
-        return None
-    return url, title.strip(), kind
+        return {}
+    if not isinstance(payload, dict) or payload.keys() != {"type", "items", "x", "y"}:
+        return {}
+    if payload["type"] not in ("solin.media.hover", "solin.media.menu"):
+        return {}
+    x, y = payload["x"], payload["y"]
+    if not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y)):
+        return {}
+    items = payload["items"]
+    if not isinstance(items, list) or not 1 <= len(items) <= 2:
+        return {}
+    targets: dict[str, dict[str, str]] = {}
+    for item in items:
+        if not isinstance(item, dict) or item.keys() != {"url", "title", "kind"}:
+            return {}
+        url, title, kind = item["url"], item["title"], item["kind"]
+        if kind not in ("image", "video") or kind in targets:
+            return {}
+        if (
+            not isinstance(url, str)
+            or not isinstance(title, str)
+            or len(title) > _TITLE_LIMIT
+            or not title.isprintable()
+        ):
+            return {}
+        if downloads.parse_offer(url, title, kind):
+            targets[kind] = dict(url=url, title=title.strip(), kind=kind)
+    if not targets:
+        return {}
+    return dict(menu=payload["type"] == "solin.media.menu", items=list(targets.values()), x=x, y=y)
 
 
-def page_script(highlight: bool, casting: bool, labels: tuple[str, str], *, spotlight: bool = False) -> str:
+def page_script(highlight: bool, casting: bool, *, spotlight: bool = False) -> str:
     """Install once per document and update presentation state on subsequent calls."""
     options = dict(
         highlight=highlight,
         spotlight=spotlight,
         casting=casting,
-        labels=labels,
-        type=_OFFER,
         titleLimit=_TITLE_LIMIT,
+        urlLimit=downloads.URL_LIMIT,
+        offerKinds=downloads.OFFER_KINDS,
     )
     return _SCRIPT.replace("__OPTIONS__", json.dumps(options))
 
@@ -98,43 +109,31 @@ _SCRIPT = r"""
             }
             #pointer::after { transition: opacity .2s ease, scale .22s ease-out }
         }
-        #actions {
-            position: absolute; display: flex; gap: 3px; padding: 4px; pointer-events: auto;
-            background: #18191bf5; border: 1px solid #ffffff52; border-radius: 9px;
-            box-shadow: 0 2px 10px #0005;
-        }
-        button {
-            font: 600 13px/20px system-ui, sans-serif; color: white; background: transparent;
-            border: none; border-radius: 5px; padding: 4px 9px; cursor: pointer;
-        }
-        button:hover, button:focus-visible { background: #075da8 }
-        [hidden] { display: none !important }
     `;
     const pointer = document.createElement("div");
     pointer.id = "pointer";
     const spot = document.createElement("div");
     spot.id = "spot";
     pointer.append(spot);
-    const actions = document.createElement("div");
-    actions.id = "actions";
-    root.append(style, pointer, actions);
+    root.append(style, pointer);
     document.documentElement.append(host);
 
     let state;
     let pointerX, pointerY;
     let frame = null;
-    const absent = element => !element;
-    let matchesImage = absent, matchesVideo = absent;
+    let current = [];
+    let previous = "";
     function hideActions() {
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null;
-        matchesImage = matchesVideo = absent;
-        if (actions.hidden) return;
-        actions.hidden = true;
-        actions.replaceChildren();
+        if (previous) window.nativeWebView?.postMessage("solin.media.leave");
+        previous = "";
     }
     window[key] = next => {
-        if (next.casting || next.labels.some((label, i) => label !== state?.labels[i])) hideActions();
+        if (next.casting) {
+            hideActions();
+            current = [];
+        }
         state = next;
         spot.hidden = !state.highlight;
         pointer.classList.toggle("focus", state.spotlight);
@@ -147,7 +146,8 @@ _SCRIPT = r"""
         if (!value?.trim()) return "";
         try {
             const url = new URL(value, document.baseURI);
-            if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password)
+            if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password &&
+                url.port !== "0" && url.href.length <= state.urlLimit && !/%(?![0-9a-f]{2})/i.test(url.href))
                 return url.href;
         } catch {}
         return "";
@@ -169,50 +169,78 @@ _SCRIPT = r"""
         return remote(background?.match(/^url\(["']?(.*?)["']?\)$/)?.[1]);
     }
 
-    function addAction(element, kind, label) {
+    function eligible(element, kind) {
         const url = mediaUrl(element, kind);
-        // A player can replace src before the engine updates currentSrc.
-        const source = element.getAttribute("src");
-        const matches = candidate => candidate === element &&
-            source === element.getAttribute("src") && url === mediaUrl(element, kind);
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = label + "…";
-        button.onclick = event => {
-            event.stopPropagation();
-            if (state.casting || !element.isConnected || !actions.contains(button)) return;
-            hideActions();
-            if (!matches(element)) return;
-            const name = element.alt || element.title || element.getAttribute("aria-label") || document.title;
-            const title = name.replace(/\s+/g, " ").replace(/</g, "‹").trim()
-                .slice(0, state.titleLimit).replace(/[\ud800-\udbff]$/, "");
-            window.nativeWebView.postMessage({type: state.type, url, title, kind});
-        };
-        actions.append(button);
-        return matches;
+        if (!url) return false;
+        try {
+            // Decode only the filename for classification. Preserve signed URLs verbatim.
+            const path = new URL(url).pathname;
+            const name = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)).split("/").pop();
+            const dot = name.lastIndexOf(".");
+            const suffix = dot > 0 ? name.slice(dot).toLowerCase() : "";
+            return (state.offerKinds[suffix] ?? kind) === kind;
+        } catch {
+            return false;
+        }
     }
 
-    function showActions() {
-        if (state.casting || !window.nativeWebView?.postMessage) return hideActions();
-        // Hit-test through video posters and player controls without modifying page containers.
-        const stack = document.elementsFromPoint(pointerX, pointerY);
+    function target(element, kind) {
+        const url = mediaUrl(element, kind);
+        const source = element.getAttribute("src");
+        const name = element.alt || element.title || element.getAttribute("aria-label") || document.title;
+        const title = name.replace(/\s+/g, " ").replace(/\p{C}/gu, "").replace(/</g, "‹").trim()
+            .slice(0, state.titleLimit).replace(/[\ud800-\udbff]$/, "");
+        return {
+            item: {url, title, kind},
+            matches: () => element.isConnected && source === element.getAttribute("src") &&
+                url === mediaUrl(element, kind)
+        };
+    }
+
+    // A native click can only use the URL already shown, never a replacement from the page.
+    window[key].check = kind => {
+        const entry = current.find(t => t.item.kind === kind);
+        return entry?.matches() ? entry.item.url : "";
+    };
+
+    function showActions(x = pointerX, y = pointerY, menu = false) {
+        if (state.casting || !window.nativeWebView?.postMessage) return false;
+        const stack = document.elementsFromPoint(x, y);
         const image = stack.find(el => (el.tagName !== "IMG" ||
             ((el.naturalWidth || el.width) > 80 && (el.naturalHeight || el.height) > 80)) &&
-            mediaUrl(el, "image"));
-        const video = stack.find(el => el.tagName === "VIDEO" && mediaUrl(el, "video"));
-        const anchor = video || image;
-        if (!anchor) return hideActions();
-        const box = anchor.getBoundingClientRect();
-        if (box.width < 40 || box.height < 40) return hideActions();
-        if (!matchesImage(image) || !matchesVideo(video)) {
+            eligible(el, "image"));
+        const video = stack.find(el => el.tagName === "VIDEO" && eligible(el, "video"));
+        const box = (video || image)?.getBoundingClientRect();
+        if (!box || box.width < 40 || box.height < 40) {
+            current = [];
             hideActions();
-            if (image) matchesImage = addAction(image, "image", state.labels[0]);
-            if (video) matchesVideo = addAction(video, "video", state.labels[1]);
-            actions.hidden = false;
+            return false;
         }
-        actions.style.left = Math.max(0, Math.min(innerWidth, box.right) - actions.offsetWidth - 8) + "px";
-        actions.style.top = Math.max(0, Math.min(innerHeight - actions.offsetHeight, box.top + 8)) + "px";
+        current = [];
+        if (image) current.push(target(image, "image"));
+        if (video) current.push(target(video, "video"));
+        const clamp = n => Math.max(0, Math.min(1, n));
+        const hit = {
+            type: menu ? "solin.media.menu" : "solin.media.hover",
+            items: current.map(t => t.item),
+            x: clamp((menu ? x : box.right) / innerWidth),
+            y: clamp((menu ? y : box.top) / innerHeight)
+        };
+        const signature = JSON.stringify(hit);
+        if (menu || signature !== previous) window.nativeWebView.postMessage(hit);
+        previous = menu ? "" : signature;
+        return true;
     }
+
+    window.addEventListener("contextmenu", event => {
+        const rect = event.target instanceof Element && event.target.getBoundingClientRect();
+        const keyboard = !event.clientX && !event.clientY && rect;
+        const x = keyboard ? rect.left + rect.width / 2 : event.clientX;
+        const y = keyboard ? rect.top + rect.height / 2 : event.clientY;
+        if (!showActions(x, y, true)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
 
     // Scrolling can change the hit target without delivering a new mouseover.
     function recheck() {
@@ -240,7 +268,7 @@ _SCRIPT = r"""
     function track(event) {
         pointerX = event.clientX;
         pointerY = event.clientY;
-        if (event.type === "mouseover" && event.target !== host) showActions();
+        if (event.type === "mouseover" && !state.casting) showActions();
         if (state.highlight || state.spotlight) positionSpot(event.target, event.buttons);
     }
 
@@ -278,7 +306,11 @@ _SCRIPT = r"""
     for (const name of ["mouseover", "mousemove", "mousedown", "mouseup"])
         window.addEventListener(name, track, passive);
     window.addEventListener("scroll", recheck, passive);
-    window.addEventListener("resize", recheck, passive);
+    window.addEventListener("resize", () => {
+        // A resized element can keep the same relative position in a new viewport.
+        previous = "";
+        recheck();
+    }, passive);
     document.documentElement.addEventListener("mouseleave", leave);
     window.addEventListener("blur", leave);
     return window[key](options);

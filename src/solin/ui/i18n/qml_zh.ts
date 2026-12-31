@@ -713,6 +713,17 @@
     </message>
 </context>
 <context>
+    <name>BrowserMediaActions</name>
+    <message>
+        <source>Project video</source>
+        <translation>投影视频</translation>
+    </message>
+    <message>
+        <source>Project image</source>
+        <translation>投影图片</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -785,6 +796,10 @@
 <context>
     <name>BrowserPage</name>
     <message>
+        <source>Pause playback to change media.</source>
+        <translation>请先暂停播放，再切换媒体。</translation>
+    </message>
+    <message>
         <source>New tab</source>
         <translation>新建标签页</translation>
     </message>
@@ -838,14 +853,6 @@
     <message>
         <source>Could not clear cookies for this site.</source>
         <translation>无法清除此网站的 Cookie。</translation>
-    </message>
-    <message>
-        <source>Image</source>
-        <translation>图片</translation>
-    </message>
-    <message>
-        <source>Video</source>
-        <translation>视频</translation>
     </message>
     <message>
         <source>Page could not be loaded.</source>

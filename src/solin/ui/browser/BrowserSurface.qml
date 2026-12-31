@@ -22,7 +22,7 @@ SideView {
     projectionMaxWidth: 1920
     projectionMaxHeight: 1080
     projectionMaxFps: 30
-    overlayRequested: visible && (owner.occluded || owner.cropping || owner.browser.media.active)
+    overlayRequested: visible && (owner.occluded || owner.cropping || owner.browser.media.active || owner.mediaActions.menuRequested)
     zoomFactor: owner.preferences.browserZoom
     onZoomFactorChanged: factor => {
         if (visible && available)
@@ -64,12 +64,10 @@ SideView {
         pendingClear = 0
         warning = ""
     }
-    readonly property var actionLabels: [qsTr("Image"), qsTr("Video")]
     function updateDocument() {
         if (available && !loading)
-            runJavaScript(owner.browser.script(highlight, spotlight, pinned, actionLabels[0], actionLabels[1]))
+            runJavaScript(owner.browser.script(highlight, spotlight, pinned))
     }
-    onActionLabelsChanged: updateDocument()
     onPinnedChanged: updateDocument()
     onHighlightChanged: updateDocument()
     onSpotlightChanged: updateDocument()
@@ -78,13 +76,12 @@ SideView {
     onScriptMessageReceived: message => {
         if (!visible || !owner.interactive || owner.web !== view)
             return
-        // A document can only request the visual effect on its own surface.
         if (message === "solin.pointer.control")
             owner.controlTapped()
         else if (message === "solin.pointer.cancel")
             owner.cancelControlTap()
-        else
-            owner.browser.offerFromPage(message)
+        else if (!pinned && !loading && !owner.mediaActions.menuRequested)
+            owner.mediaActions.receive(message)
     }
     onNewWindowRequested: target => {
         if (visible && owner.interactive && /^https?:\/\//i.test(target))

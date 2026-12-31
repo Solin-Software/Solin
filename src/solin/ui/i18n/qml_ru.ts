@@ -713,6 +713,17 @@
     </message>
 </context>
 <context>
+    <name>BrowserMediaActions</name>
+    <message>
+        <source>Project video</source>
+        <translation>Вывести видео на экран</translation>
+    </message>
+    <message>
+        <source>Project image</source>
+        <translation>Вывести изображение на экран</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -785,6 +796,10 @@
 <context>
     <name>BrowserPage</name>
     <message>
+        <source>Pause playback to change media.</source>
+        <translation>Чтобы сменить медиафайл, приостановите воспроизведение.</translation>
+    </message>
+    <message>
         <source>New tab</source>
         <translation>Новая вкладка</translation>
     </message>
@@ -838,14 +853,6 @@
     <message>
         <source>Could not clear cookies for this site.</source>
         <translation>Не удалось удалить файлы cookie этого сайта.</translation>
-    </message>
-    <message>
-        <source>Image</source>
-        <translation>Изображение</translation>
-    </message>
-    <message>
-        <source>Video</source>
-        <translation>Видео</translation>
     </message>
     <message>
         <source>Page could not be loaded.</source>
