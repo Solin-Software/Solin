@@ -204,6 +204,15 @@ jobs:
           QUALITY_SUITE: native
         run: *run-suite
 
+      - name: Verify macOS window capture and reconnection
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && runner.os == 'macOS' }}
+        timeout-minutes: 4
+        env:
+          SOLIN_TEST_GPU: "1"
+        run: |
+          python -m pytest -q -rA tests/integration/test_window_capture.py \
+            tests/platform/test_graphics_runtime.py::test_window_capture_reaches_qml_and_reconnects
+
       - name: Verify projection on an extended desktop
         if: ${{ !cancelled() && steps.runtime.outcome == 'success' && runner.os != 'Windows' }}
         timeout-minutes: 3
