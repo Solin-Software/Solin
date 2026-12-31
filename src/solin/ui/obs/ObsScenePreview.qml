@@ -8,14 +8,10 @@ Rectangle {
     required property string name
     required property bool onAir
     required property bool inView
-    required property bool focused
-    required property bool hovered
-    required property bool pressed
-    readonly property bool truncated: caption.truncated
     readonly property string requested: visible && inView && !!Window.window?.visible
         && Window.visibility !== Window.Minimized && width > 0 && height > 0 ? name : ""
     property string watching
-    color: "#101318"
+    color: "black"
 
     function subscribe() {
         if (watching === requested)
@@ -56,20 +52,9 @@ Rectangle {
         Accessible.ignored: true
         visible: picture.status === Image.Null || picture.status === Image.Error
     }
-    Rectangle {
-        anchors.fill: parent
-        color: preview.pressed ? "#33000000" : preview.hovered ? "#20ffffff" : "transparent"
-    }
     SceneCaption {
-        id: caption
         anchors.fill: parent
         name: preview.name
         live: preview.onAir
-    }
-    Rectangle {
-        anchors.fill: parent
-        color: "transparent"
-        border.width: preview.focused || preview.onAir ? 2 : 1
-        border.color: preview.focused ? "white" : preview.onAir ? Theme.accent : Theme.line
     }
 }

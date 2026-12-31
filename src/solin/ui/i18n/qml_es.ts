@@ -3816,17 +3816,6 @@
     </message>
 </context>
 <context>
-    <name>ObsSceneButton</name>
-    <message>
-        <source>Return to the previous OBS scene</source>
-        <translation>Volver a la escena anterior de OBS</translation>
-    </message>
-    <message>
-        <source>Switch to the OBS media scene</source>
-        <translation>Cambiar a la escena multimedia de OBS</translation>
-    </message>
-</context>
-<context>
     <name>ObsSceneChoice</name>
     <message>
         <source>None</source>

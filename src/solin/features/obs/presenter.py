@@ -166,21 +166,22 @@ class ObsStudio(QObject):
     def currentScene(self) -> str:
         return self._current
 
-    @Property(bool, notify=programChanged)
-    def sceneBusy(self) -> bool:
+    @property
+    def scene_busy(self) -> bool:
         return self._scene_write is not None
 
-    @Property(bool, notify=programChanged)
-    def mediaSceneAvailable(self) -> bool:
+    @property
+    def media_scene_available(self) -> bool:
         return self.connected and not self._switching_collection and self.mediaScene in self._scenes
 
     @Property(bool, notify=programChanged)
     def mediaSceneOnAir(self) -> bool:
-        return self.mediaSceneAvailable and self.currentScene == self.mediaScene
+        return self.media_scene_available and self.currentScene == self.mediaScene
 
     @Property(str, notify=programChanged)
     def returnScene(self) -> str:
-        return self._chosen_return()
+        previous = self._route.previous if self._route else self._manual_return
+        return self._return_scene(previous, self._settings.media_scene)
 
     @Property(bool, notify=recordingChanged)
     def recording(self) -> bool:
@@ -439,13 +440,6 @@ class ObsStudio(QObject):
             self._manual_return = name
         self.programChanged.emit()
 
-    @Slot()
-    def toggleMediaScene(self) -> None:
-        if self.mediaSceneAvailable and not self.sceneBusy:
-            name = self._chosen_return() if self.mediaSceneOnAir else self._settings.media_scene
-            if name:
-                self.selectScene(name)
-
     def set_media_active(self, active: bool) -> None:
         if active != self._media_active and not self._closed:
             self._media_active = active
@@ -454,7 +448,7 @@ class ObsStudio(QObject):
 
     @Slot()
     def _advance_scene(self) -> None:
-        if not (self.writable and self.connected) or self.sceneBusy or self._switching_collection:
+        if not (self.writable and self.connected) or self.scene_busy or self._switching_collection:
             return
         manual, self._manual_scene = self._manual_scene, ""
         if manual and manual in self._scenes and manual != self._current:
@@ -462,7 +456,7 @@ class ObsStudio(QObject):
             return
         if self._scene_delay.isActive():
             return
-        media = self._settings.media_scene if self._media_active and self.mediaSceneAvailable else ""
+        media = self._settings.media_scene if self._media_active and self.media_scene_available else ""
         route = self._route
         if route is not None and route.media == media:
             return
@@ -491,10 +485,6 @@ class ObsStudio(QObject):
             ),
             "",
         )
-
-    def _chosen_return(self) -> str:
-        previous = self._route.previous if self._route else self._manual_return
-        return self._return_scene(previous, self._settings.media_scene)
 
     def _write_scene(self, name: str) -> None:
         client = self._client

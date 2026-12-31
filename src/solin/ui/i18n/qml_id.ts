@@ -3806,17 +3806,6 @@
     </message>
 </context>
 <context>
-    <name>ObsSceneButton</name>
-    <message>
-        <source>Return to the previous OBS scene</source>
-        <translation>Kembali ke adegan OBS sebelumnya</translation>
-    </message>
-    <message>
-        <source>Switch to the OBS media scene</source>
-        <translation>Beralih ke adegan media OBS</translation>
-    </message>
-</context>
-<context>
     <name>ObsSceneChoice</name>
     <message>
         <source>None</source>

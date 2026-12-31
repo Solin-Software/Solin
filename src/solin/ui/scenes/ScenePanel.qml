@@ -13,7 +13,7 @@ ToolPanel {
     signal viewPartRequested()
     readonly property var scenes: editor.document.scenes ?? []
     readonly property bool horizontal: placement === WorkspaceTool.Bottom
-    readonly property bool showLocators: scenes.length >= 20 && !canGoBack && !editor.routesLocked
+    readonly property bool showLocators: cards.showLocator && !canGoBack && !editor.routesLocked
     property string detailId
     readonly property int detailIndex: detailId ? scenes.findIndex(scene => scene.id === detailId) : -1
     canGoBack: detailIndex >= 0
@@ -30,36 +30,23 @@ ToolPanel {
     Component.onCompleted: editor.ensureLoaded()
 
     component Locators: RowLayout {
-        id: locators
-        readonly property bool compact: panel.horizontal && panel.width < 840
         spacing: 4
         Repeater {
             model: panel.editor.operator.cardMode === "both" ? ["projection", "program"] : ["program"]
-            ToolButton {
+            SceneLocator {
                 id: locator
                 required property string modelData
                 objectName: "locate_" + modelData
                 SceneDestination { id: output; editor: panel.editor; bus: locator.modelData }
                 readonly property string targetId: output.liveId || output.selectedId
                 readonly property int targetIndex: panel.scenes.findIndex(scene => scene.id === targetId)
-                readonly property string sceneName: panel.scenes[targetIndex]?.name ?? ""
+                horizontal: panel.horizontal
+                panelWidth: panel.width
+                glyph: output.glyph
+                destination: output.name
+                live: !!output.liveId
+                text: panel.scenes[targetIndex]?.name ?? ""
                 enabled: targetIndex >= 0
-                Layout.preferredWidth: locators.compact ? 34 : panel.horizontal ? 118 : 160
-                Layout.preferredHeight: 34
-                Layout.fillWidth: !panel.horizontal
-                Layout.minimumWidth: 0
-                icon.source: Theme.icon(output.glyph)
-                icon.color: output.liveId ? Theme.accent : Theme.muted
-                icon.width: 16
-                icon.height: 16
-                horizontalPadding: 5
-                display: locators.compact ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
-                text: sceneName
-                font: Typography.secondary
-                Accessible.name: qsTr("Locate %1 · %2").arg(output.name).arg(sceneName)
-                ToolTip.visible: hovered || visualFocus
-                ToolTip.delay: 500
-                ToolTip.text: Accessible.name
                 onClicked: cards.locate(targetIndex, visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason)
             }
         }

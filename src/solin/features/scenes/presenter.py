@@ -446,15 +446,22 @@ class SceneEditor(QObject):
         if enabled != self.programEnabled:
             self.execute("setProgramEnabled", {"enabled": enabled})
 
-    @Slot(str, result=bool)
-    def canReturn(self, bus: str) -> bool:
+    @Property(bool, notify=statusChanged)
+    def canReturnProgram(self) -> bool:
+        return self._can_return("program")
+
+    @Property(bool, notify=statusChanged)
+    def canReturnProjection(self) -> bool:
+        return self._can_return("projection")
+
+    def _can_return(self, bus: str) -> bool:
         return bool(
             not self.routesLocked and self._doc and bus in BUSES and self._routes.can_return(self._doc, bus)
         )
 
     @Slot(str, str)
     def setReturn(self, bus: str, key: str) -> None:
-        if self.canReturn(bus):
+        if self._can_return(bus):
             self._choose(bus, key, True)
 
     @Slot(str, str, result=bool)

@@ -357,7 +357,7 @@ def test_disabled_part_take_and_restore_during_media(operator):
     wait_for_signal(editor.saved)
     player.visual_state = True
     editor._media_changed()
-    assert editor.canReturn("program")
+    assert editor.canReturnProgram
     editor.setReturn("program", screen)
     assert editor.busy
     wait_for_signal(editor.saved)
@@ -1027,7 +1027,7 @@ def test_private_room_requires_composition_before_atomic_take(operator):
         == editor.desiredProgram
         == ROOM_SCENE_PREFIX + editor.roomEditor.document["mediaId"]
     )
-    assert not editor.canReturn("program")
+    assert not editor.canReturnProgram
     player.visual_state = False
     editor._media_changed()
     editor.clear_room()
