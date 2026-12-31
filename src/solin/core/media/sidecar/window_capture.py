@@ -8,13 +8,20 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from typing import TYPE_CHECKING, Any
 
-from solin.core.scenes.windows import METHODS, PRIORITIES, valid_window_label, window_selector
+from solin.core.scenes.windows import (
+    METHODS,
+    PRIORITIES,
+    parse_mac_target,
+    valid_window_label,
+    window_selector,
+)
 
 if TYPE_CHECKING:
     from .runtime import Runtime
 
 _PLUGINS = {
     "windows": ("solin-window-capture", "window_capture", b"window"),
+    "macos": ("solin-window-capture", "solin_window_capture", b"window"),
     "x11": ("linux-capture", "xcomposite_input", b"capture_window"),
 }
 # Even at four UTF-8 bytes per character, the strings fit in 6 MiB of the 8 MiB frame.
@@ -27,7 +34,8 @@ def platform_name() -> str:
         return "windows"
     if sys.platform.startswith("linux") and os.getenv("DISPLAY"):
         return "x11"
-    # ScreenCaptureKit's window list only supplies recyclable CGWindowIDs.
+    if sys.platform == "darwin":
+        return "macos"
     return ""
 
 
@@ -112,6 +120,11 @@ def discover(runtime: Runtime) -> tuple[list[dict], bool]:
     kind = _load(runtime, platform)
     entries: dict[str, dict | None] = {}
     with _properties(runtime, kind) as props:
+        if (
+            platform == "macos"
+            and runtime.lib.obs_properties_get(props, b"screen_permission") != runtime.ffi.NULL
+        ):
+            raise PermissionError("Screen recording permission required")
         for selector, label in _inventory(runtime, platform, props):
             if selector in entries:
                 entries[selector] = None
@@ -138,12 +151,17 @@ def _windows_options(runtime: Runtime, kind: str, selector: str, settings: dict)
     )
 
 
-def create_source(runtime: Runtime, settings: dict) -> Any:
-    """Return an owned source. A temporarily absent window can reconnect in OBS."""
-    platform = platform_name()
-    if not platform or settings.get("platform") != platform:
-        raise RuntimeError("Window capture platform unavailable")
-    selector = window_selector(platform, settings.get("target", ""))
+def _source_options(runtime: Runtime, platform: str, settings: dict) -> tuple[str, dict]:
+    target = settings.get("target", "")
+    if platform == "macos":
+        identity = parse_mac_target(target)
+        if not identity:
+            raise RuntimeError("Invalid macOS window selector")
+        application, title = identity
+        return _load(runtime, platform), dict(
+            application=application, title=title, show_cursor=settings["cursor"]
+        )
+    selector = window_selector(platform, target)
     if not selector:
         raise RuntimeError("Invalid window selector")
     kind = _load(runtime, platform)
@@ -151,9 +169,16 @@ def create_source(runtime: Runtime, settings: dict) -> Any:
         with _properties(runtime, kind) as props:
             if sum(key == selector for key, _ in _inventory(runtime, platform, props)) > 1:
                 raise RuntimeError("Ambiguous X11 window")
-        options = dict(capture_window=selector, show_cursor=settings["cursor"])
-    else:
-        options = _windows_options(runtime, kind, selector, settings)
+        return kind, dict(capture_window=selector, show_cursor=settings["cursor"])
+    return kind, _windows_options(runtime, kind, selector, settings)
+
+
+def create_source(runtime: Runtime, settings: dict) -> Any:
+    """Return an owned source. A temporarily absent window can reconnect in OBS."""
+    platform = platform_name()
+    if not platform or settings.get("platform") != platform:
+        raise RuntimeError("Window capture platform unavailable")
+    kind, options = _source_options(runtime, platform, settings)
     with ExitStack() as stack:
         source = runtime.ob.Source.create_private(kind, "solin-window", options)
         if source is None:

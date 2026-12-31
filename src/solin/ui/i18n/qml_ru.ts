@@ -9317,6 +9317,18 @@ Applies to projection and virtual camera.</source>
         <translation>Выберите окно</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>Требуется разрешение на запись экрана</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>В разделе «Системные настройки» &gt; «Конфиденциальность и безопасность» разрешите Solin записывать экран. Затем обновите список окон. При необходимости перезапустите Solin.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Запросить доступ</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Поиск окон…</translation>
     </message>

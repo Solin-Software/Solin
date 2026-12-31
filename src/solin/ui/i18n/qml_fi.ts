@@ -9299,6 +9299,18 @@ Koskee projisointia ja virtuaalikameraa.</translation>
         <translation>Valitse ikkuna</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>Näytön tallennukseen tarvitaan lupa</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Anna Solinille lupa tallentaa näyttöä kohdassa Järjestelmäasetukset &gt; Tietosuoja ja suojaus. Päivitä sitten ikkunaluettelo. Käynnistä Solin tarvittaessa uudelleen.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Pyydä käyttöoikeutta</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Etsitään ikkunoita…</translation>
     </message>

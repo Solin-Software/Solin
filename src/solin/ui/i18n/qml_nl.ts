@@ -9299,6 +9299,18 @@ Geldt voor projectie en virtuele camera.</translation>
         <translation>Kies een venster</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>Toestemming voor schermopname vereist</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Geef Solin in Systeeminstellingen &gt; Privacy en beveiliging toestemming om je scherm op te nemen. Vernieuw daarna de lijst met vensters. Start Solin zo nodig opnieuw.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Toegang vragen</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Vensters zoeken…</translation>
     </message>

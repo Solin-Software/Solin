@@ -9299,6 +9299,18 @@ Para sa projection at virtual camera.</translation>
         <translation>Pumili ng window</translation>
     </message>
     <message>
+        <source>Screen Recording permission required</source>
+        <translation>Kailangan ng pahintulot para i-record ang screen</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Sa System Settings &gt; Privacy &amp; Security, payagan ang Solin na i-record ang screen mo. Pagkatapos, i-refresh ang listahan ng mga window. Kung kailangan, i-restart ang Solin.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Humiling ng access</translation>
+    </message>
+    <message>
         <source>Looking for windows…</source>
         <translation>Naghahanap ng mga window…</translation>
     </message>

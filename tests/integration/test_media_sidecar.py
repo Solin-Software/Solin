@@ -23,8 +23,8 @@ _MODULE = [sys.executable, "-m", "solin.core.media.sidecar"]
 
 class SidecarTests(unittest.TestCase):
     @unittest.skipUnless(
-        sys.platform == "win32" and (runtime_root() / "pylibobs").is_dir(),
-        "Requires the Windows media runtime",
+        sys.platform in ("win32", "darwin") and (runtime_root() / "pylibobs").is_dir(),
+        "Requires the Windows or macOS media runtime",
     )
     def test_playback_startup_does_not_activate_capture_helpers(self) -> None:
         # Inspect the loaded modules inside an isolated process, without matching OBS log text.
@@ -120,7 +120,7 @@ class NativeTransportTests(unittest.TestCase):
                 return
             self.assertNotIn(event.get("state"), ("ended", "error"), event)
 
-    @unittest.skipUnless(sys.platform == "win32", "Requires the dedicated Windows capture module")
+    @unittest.skipUnless(sys.platform in ("win32", "darwin"), "Requires a dedicated window module")
     def test_window_discovery_has_no_live_routes_or_capture_side_effects(self) -> None:
         self.send("window_choices", 0, serial=1)
         deadline = monotonic() + 10
@@ -129,9 +129,13 @@ class NativeTransportTests(unittest.TestCase):
             assert event
             if event["type"] == "scene_result":
                 self.assertEqual(event["serial"], 1)
-                self.assertFalse(event["error"])
-                self.assertIsInstance(event["choices"], list)
-                self.assertIsInstance(event["wgcAvailable"], bool)
+                if sys.platform == "darwin" and event["error"]:
+                    self.assertEqual(event["error"], "screen_permission")
+                    self.assertNotIn("choices", event)
+                else:
+                    self.assertFalse(event["error"])
+                    self.assertIsInstance(event["choices"], list)
+                    self.assertIsInstance(event["wgcAvailable"], bool)
                 self.assertNotIn("programId", event)
                 self.assertNotIn("liveId", event)
                 return

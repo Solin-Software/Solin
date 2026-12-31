@@ -1,23 +1,4 @@
-enable_language(OBJC)
-
-add_library(solin-recording-audio MODULE)
-install(TARGETS solin-recording-audio LIBRARY DESTINATION "${module_destination}")
-set_target_properties(solin-recording-audio PROPERTIES
-    PREFIX "" SUFFIX ".dylib"
-    OBJC_STANDARD 17 OBJC_STANDARD_REQUIRED YES OBJC_VISIBILITY_PRESET hidden
-    BUILD_WITH_INSTALL_RPATH YES
-    INSTALL_RPATH "@loader_path/../Frameworks"
-    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-target_compile_options(solin-recording-audio PRIVATE -fobjc-arc -Werror=unguarded-availability)
-target_include_directories(solin-recording-audio SYSTEM PRIVATE
-    "${SOLIN_OBS_ROOT}/libobs" "${SOLIN_OBS_ROOT}/generated"
-    "${SOLIN_FFMPEG_ROOT}/include")
-target_link_libraries(solin-recording-audio PRIVATE
-    "${SOLIN_OBS_RUNTIME}/Frameworks/libobs.framework/Versions/A/libobs")
-foreach(framework CoreAudio Foundation)
-    find_library(${framework}_LIBRARY ${framework} REQUIRED)
-    target_link_libraries(solin-recording-audio PRIVATE "${${framework}_LIBRARY}")
-endforeach()
+add_macos_obs_module(solin-recording-audio CoreAudio Foundation)
 
 add_executable(solin-recording-audio-queue-tests)
 set_target_properties(solin-recording-audio-queue-tests

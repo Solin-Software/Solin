@@ -273,16 +273,24 @@ The virtual camera sends video only. Follow the [meeting audio setup](#audio-for
 
 ### Show an Application Window <!-- #solin-scenes-window-capture -->
 
-Use window capture to show a presentation without sharing your entire desktop. This source captures video only. It’s available on Windows and for X11 or XWayland windows on Linux.
+Use window capture to show a presentation without sharing your entire desktop. This video-only source works on Windows, macOS, and Linux (X11 or XWayland). It doesn’t need microphone access. On macOS, Solin uses ScreenCaptureKit to capture only the selected window.
 
 <!-- steps -->
 
 1. **Choose a window**
 
-   Open the app and make sure the window isn’t minimized. In **Scenes**, select the scene you want to use. Under **Sources**, choose **Add source** (+) → **Window capture…**. Select the window from the list. If it’s missing, click **Refresh**.
-2. **Choose how Solin finds the window again**
+   Open the app and make sure the window isn’t minimized. In **Scenes**, select the scene you want to use. Under **Sources**, choose **Add source** (+) → **Window capture…**.
 
-   On Windows, start with **Capture method** set to **Automatic**. By default, the title must match exactly. If it changes with each document, you can set **Match priority** to **Same application**. Check the preview before sending the scene because another window from that app may be captured. On Linux, both the window title and class must match.
+   On macOS, if the window picker asks for permission, click **Request access**. Enable Solin in **System Settings** → **Privacy & Security** → **Screen & System Audio Recording**. Restart Solin if prompted.
+
+   If you just granted access or the window is missing, click **Refresh**. Select the window from the list.
+2. **Check how Solin finds the window again**
+
+   On Windows, start with **Capture method** set to **Automatic**. By default, the title must match exactly. If it changes with each document, you can set **Match priority** to **Same application**. Check the preview before sending the scene because another window from that app may be captured.
+
+   On macOS, Solin looks for a window in the same app with the exact title it had when you selected it. If there are no matches or more than one, the source shows **No signal**. A title change won’t interrupt live capture. To reconnect, restore the original title and make sure only one window in that app has it.
+
+   On Linux, both the window title and class must match.
 3. **Add and test the source**
 
    Click **Add**. Solin saves your choice and tries to resume capture when you reopen the window. If you see **No signal**, restore the window or open the source menu and choose **Configure window capture…** to select it again.
