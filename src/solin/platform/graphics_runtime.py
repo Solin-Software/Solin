@@ -84,6 +84,9 @@ class _Probe:
             raise RuntimeError("Empty Qt Quick readback")
         pixel = image.pixelColor(image.width() // 2, image.height() // 2)
         rgb = pixel.red(), pixel.green(), pixel.blue()
+        if getattr(self, "_last", None) != rgb:
+            self._last = rgb
+            print("DIAG: QML", rgb, file=sys.stderr)
         return all(value > 180 if index == channel else value < 65 for index, value in enumerate(rgb))
 
     def _attach(self, size: QSize) -> None:
@@ -194,6 +197,7 @@ class _WindowProbe(_Probe):
             self._fail("Scene processing failed")
         elif "missingWindowLayerIds" in event:
             self.missing = event["missingWindowLayerIds"]
+            print("DIAG: missing", len(self.missing), file=sys.stderr)
         self.loop.quit()
 
     def _show(self, color: str) -> _Fixture:

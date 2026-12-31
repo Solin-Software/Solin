@@ -183,6 +183,7 @@ static void release_surface(IOSurfaceRef surface)
 
 - (void)hide
 {
+    fprintf(stderr, "DIAG: hide\n");
     ++_generation;
     [awaitingPermission removeObject:self];
     SCStream *stream = _stream;
@@ -209,6 +210,7 @@ static void release_surface(IOSurfaceRef surface)
 
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error
 {
+    fprintf(stderr, "DIAG: stop %ld\n", (long)error.code);
     dispatch_async(control, ^{
         if (stream != self->_stream)
             return;
@@ -224,6 +226,7 @@ static void release_surface(IOSurfaceRef surface)
 
 - (void)start:(SCWindow *)window
 {
+    fprintf(stderr, "DIAG: match\n");
     SCContentFilter *filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:window];
     _configuration = [[SCStreamConfiguration alloc] init];
     _configuration.capturesAudio = NO;
@@ -241,6 +244,7 @@ static void release_surface(IOSurfaceRef surface)
         return;
     }
     [stream startCaptureWithCompletionHandler:^(NSError *error) {
+        fprintf(stderr, "DIAG: start %ld\n", (long)error.code);
         if (error)
             [self stream:stream didStopWithError:error];
     }];
@@ -279,6 +283,7 @@ static void release_surface(IOSurfaceRef surface)
 
 - (void)show
 {
+    fprintf(stderr, "DIAG: show\n");
     ++_generation;
     _delay = 1;
     [self resolve];
@@ -316,6 +321,8 @@ static void release_surface(IOSurfaceRef surface)
     NSArray *attachments = (__bridge NSArray *)CMSampleBufferGetSampleAttachmentsArray(sample, false);
     NSDictionary *info = attachments.firstObject;
     NSNumber *status = info[SCStreamFrameInfoStatus];
+    static int samples;
+    if (++samples <= 10) fprintf(stderr, "DIAG: frame %d %ld\n", samples, (long)status.integerValue);
     if (!status)
         return;
     switch (status.integerValue) {
@@ -335,6 +342,12 @@ static void release_surface(IOSurfaceRef surface)
     CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(sample);
     IOSurfaceRef surface = pixels ? CVPixelBufferGetIOSurface(pixels) : NULL;
     if (surface) {
+        if (samples <= 10) {
+            CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);
+            uint8_t *mid = CVPixelBufferGetBaseAddress(pixels) + CVPixelBufferGetBytesPerRow(pixels) * (CVPixelBufferGetHeight(pixels)/2) + 4 * (CVPixelBufferGetWidth(pixels)/2);
+            fprintf(stderr, "DIAG: BGRA %d %d %d %d\n", mid[0],mid[1],mid[2],mid[3]);
+            CVPixelBufferUnlockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);
+        }
         _delay = 1;
         [self resizeForFrame:info];
         [self publish:surface];
@@ -409,6 +422,8 @@ static void window_tick(void *data, float seconds)
         capture->texture = gs_texture_create_from_iosurface(frame);
     capture->width = capture->texture ? IOSurfaceGetWidth(frame) : 0;
     capture->height = capture->texture ? IOSurfaceGetHeight(frame) : 0;
+    static int ticks;
+    if (++ticks < 12) fprintf(stderr, "DIAG: texture %u %u\n", capture->width,capture->height);
     obs_leave_graphics();
     release_surface(capture->displayed);
     capture->displayed = frame;
@@ -421,6 +436,8 @@ static void window_render(void *data, gs_effect_t *effect)
         return;
     // OpenGL imports IOSurfaces as rectangle textures with pixel coordinates.
     effect = obs_get_base_effect(gs_texture_is_rect(capture->texture) ? OBS_EFFECT_DEFAULT_RECT : OBS_EFFECT_DEFAULT);
+    static int renders;
+    if (++renders < 5) fprintf(stderr, "DIAG: render %d %d\n", effect != NULL, gs_texture_is_rect(capture->texture));
     while (effect && gs_effect_loop(effect, "Draw"))
         obs_source_draw(capture->texture, 0, 0, 0, 0, false);
 }

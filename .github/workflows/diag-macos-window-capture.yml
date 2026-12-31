@@ -16,6 +16,7 @@ jobs:
       QT_QPA_PLATFORM: cocoa
       SOLIN_RUNTIME: ${{ github.workspace }}/build/runtime
       SOLIN_TEST_GPU: "1"
+      SOLIN_MEDIA_STDERR: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup-environment

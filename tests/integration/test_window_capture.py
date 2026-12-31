@@ -41,6 +41,8 @@ def _show(title: str, color: str) -> None:
     window.setStyleSheet(f"background-color: {color}")
     window.resize(240, 150)
     window.show()
+    from PySide6.QtTest import QTest
+    assert QTest.qWaitForWindowExposed(window)
     window.repaint()
     print("ready", flush=True)
 
@@ -97,6 +99,7 @@ def _exercise(method: str):
         with _window(title, "red"):
             windows, wgc = discover(runtime)
             assert method != "wgc" or wgc
+            print("DIAG: choices", len(windows), flush=True)
             (selected,) = [row for row in windows if title in row["label"]]
             if sys.platform == "darwin":
                 with _window(title, "green"):
