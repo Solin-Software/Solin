@@ -3,14 +3,13 @@
 
 from PySide6.QtCore import QObject, QSize, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
-from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QSignalSpy
 
 from solin.bootstrap import UI
 from tests.support.qml import QQmlListReference, qml, require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_until
-from tests.support.window_case import WindowTestCase
+from tests.support.window_case import WindowTestCase, create_component_window
 
 
 class LinkedFolderControls(WindowTestCase):
@@ -54,8 +53,7 @@ class LinkedFolderControls(WindowTestCase):
             + b"}",
             QUrl.fromLocalFile(UI.as_posix() + "/"),
         )
-        self.assertTrue(component.isReady(), component.errorString())
-        self.window = owned(self, require_type(component.create(), QQuickWindow))
+        self.window = create_component_window(self, component)
         self.shared = self.control("shared")
         self.polish()
 
