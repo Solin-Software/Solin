@@ -21,6 +21,28 @@ The module follows the [runtime staging layout](../../tools/native/common.py):
 `core/solin-media-source` on Windows, `obs-modules/core` on Linux, and `obs-plugins`
 on macOS. Locale and license data follow the corresponding module data directory.
 
+On Windows the same build installs [solin-window-capture](../window_capture/)
+under `core/solin-window-capture`. Its entry point registers only the upstream
+`window_capture` source. The [source allowlist](../../tools/native/playback.py)
+excludes the stock entry point, game hooks and compatibility database reader.
+No compatibility updater or module configuration is needed. BitBlt is available
+without WinRT. Windows Graphics Capture requires D3D11, Windows 10 1903 or later
+and the bundled WinRT library. Initialize video before loading the module for capture.
+
+On macOS [solin-window-capture](../window_capture/macos.m) registers
+`solin_window_capture`. The GUI requests screen recording access on user action.
+The module checks access before enumerating windows or restoring a source.
+ScreenCaptureKit binds a single window by bundle ID (executable path for
+unbundled programs) and exact title. It excludes audio and child windows.
+Visible inputs share outstanding scans. Missing or ambiguous targets retry
+with backoff. Once connected, stream events signal loss and the video tick
+imports the newest IOSurface directly into the graphics backend.
+
+Qualification uses `get_bundled_modules()` to locate the dedicated module,
+checks its source registration without a GPU and rejects configuration writes.
+Only Windows qualification inspects the string-valued window list. Never
+load the stock `win-capture` plugin for this check.
+
 The source archive is SHA-256 verified on every build. Ordered unified diffs in
 [`patches/series.json`](patches/series.json) are the source of truth for downstream
 changes. Each entry records its purpose, upstream status and prerequisites. Git

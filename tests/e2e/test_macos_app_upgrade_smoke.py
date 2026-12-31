@@ -15,7 +15,7 @@ from uuid import uuid4
 import pytest
 
 from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
-from tests.e2e._runtime import verify_graphics, verify_https
+from tests.e2e._runtime import verify_graphics, verify_https, verify_window_capture
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Requires a native macOS desktop")
 _EXECUTABLE = Path("Contents/MacOS/main")
@@ -50,6 +50,10 @@ def test_signed_https(executable: Path, tmp_path: Path) -> None:
 
 def test_signed_graphics(executable: Path, tmp_path: Path) -> None:
     verify_graphics(executable, tmp_path, _environment(tmp_path))
+
+
+def test_signed_window_capture(executable: Path, tmp_path: Path) -> None:
+    verify_window_capture([executable], tmp_path, _environment(tmp_path))
 
 
 def test_signed_cocoa_runtime(executable: Path, tmp_path: Path) -> None:

@@ -29,6 +29,7 @@ from .recording import ProgramRecording
 from .room import RoomPreview, combined_document, room_layer
 from .routing import BUSES, SceneRoutes, Selection
 from .store import SceneStore
+from .windows import WindowPicker
 
 
 def _find(rows: list[dict], key: str) -> dict:
@@ -281,6 +282,10 @@ class SceneEditor(QObject):
         return self._owner._camera
 
     @Property(QObject, constant=True)
+    def windows(self) -> WindowPicker:
+        return self._owner._windows
+
+    @Property(QObject, constant=True)
     def onvif(self) -> OnvifDiscovery:
         return self._owner._onvif
 
@@ -370,6 +375,10 @@ class SceneEditor(QObject):
     @Property("QStringList", notify=statusChanged)  # pyright: ignore[reportArgumentType] -- Qt metatype
     def failedSceneIds(self) -> list[str]:
         return [self._local_id(k) for k in self._owner._failed_scenes if self._local_id(k)]
+
+    @Property("QStringList", notify=statusChanged)  # pyright: ignore[reportArgumentType] -- Qt metatype
+    def missingWindowLayerIds(self) -> list[str]:
+        return [self._local_id(k) for k in self._owner._missing_windows if self._local_id(k)]
 
     @Property(dict, notify=cameraDiagnosticsChanged)
     def cameraDiagnostics(self) -> dict:
@@ -634,6 +643,7 @@ class Scenes(SceneEditor):
         self._room: RoomPreview | None = None
         self._room_output = False
         self._channel = SceneChannel(player.engine, self)
+        self._windows = WindowPicker(self._channel, self)
         self._channel.applied.connect(self._applied)
         self._channel.previewReady.connect(self.previewReady)
         self._channel.program.connect(self._program_status)
@@ -656,6 +666,7 @@ class Scenes(SceneEditor):
         self._routes.presentation(self._visual_epoch)
         self._surface_error = False
         self._failed_scenes: list[str] = []
+        self._missing_windows: list[str] = []
         self._online = False
         self._error = ""
         self._busy = self._undo = self._redo = False
@@ -1219,6 +1230,8 @@ class Scenes(SceneEditor):
                 self._sizes = result["sizes"]
             if "failedSceneIds" in result:
                 self._failed_scenes = result["failedSceneIds"]
+            if "missingWindowLayerIds" in result:
+                self._missing_windows = result["missingWindowLayerIds"]
             self._update_diagnostics(result)
             self._room_applied(result)
             if result.get("errors") and self._error in ("", "offline", "composition", "camera"):
@@ -1234,6 +1247,7 @@ class Scenes(SceneEditor):
     @Slot()
     def _offline(self) -> None:
         self._failed_scenes = []
+        self._missing_windows = []
         self._update_diagnostics(dict(errors={}, projectionCameras=[], programCameras=[]))
         self._live = ""
         self._program = ""
@@ -1295,6 +1309,7 @@ class Scenes(SceneEditor):
         if frozen:
             self._gate.cancel()
             self._onvif.reset()
+            self._windows.clear()
 
     def close(self) -> None:
         if self._closed:
@@ -1306,6 +1321,7 @@ class Scenes(SceneEditor):
         self._onvif.close()
         self._gate.cancel()
         self._ptz_service.close()
+        self._windows.clear()
         self._channel.close()
         self._devices.close()
         self._camera.close()

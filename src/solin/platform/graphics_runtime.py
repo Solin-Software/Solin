@@ -1,13 +1,14 @@
-"""Offline check of the packaged decoder, native frame exchange and Qt Quick presentation."""
+"""Offline checks of video and application window delivery to Qt Quick."""
 
 import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol, cast
+from uuid import uuid4
 
 from PySide6.QtCore import QEventLoop, QSize, Qt, QTimer, QUrl, SignalInstance
-from PySide6.QtGui import QColor, QGuiApplication, QImage
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPaintEvent, QRasterWindow
 from PySide6.QtQuick import QQuickView
 
 from solin.core.media.engine import PlaybackEngine
@@ -37,15 +38,11 @@ class _Probe:
         self.player = PlaybackEngine()
         self.device: GraphicsDevice | None = None
         self.failure = ""
-        self.state: dict = {}
         self.ready = False
         self.epoch = 1
         signals = cast(_Surface, self.surface)
-        signals.targetChanged.connect(self._target)
         signals.errorChanged.connect(lambda: self._fail(self.surface.property("error")))
         signals.frameReady.connect(self._ready)
-        self.player.previewFailed.connect(lambda _, reason: self._fail(reason))
-        self.player.stateChanged.connect(self._state)
         self.view.sceneGraphInitialized.connect(self._inspect, Qt.ConnectionType.DirectConnection)
         self.view.sceneGraphError.connect(lambda _, reason: self._fail(reason))
 
@@ -61,18 +58,9 @@ class _Probe:
             self.failure = reason
             self.loop.quit()
 
-    def _state(self, event: dict) -> None:
-        self.state = event
-        if event["state"] == "error":
-            self._fail(event["error"] or "Video playback failed")
-        self.loop.quit()
-
     def _ready(self) -> None:
         self.ready = True
         self.loop.quit()
-
-    def _target(self, endpoint: str, width: int, height: int) -> None:
-        self.player.command(self.epoch, "preview", endpoint=endpoint, width=width, height=height)
 
     def _wait(self, stage: str, done: Callable[[], bool], timeout: int = 6000) -> None:
         deadline = QTimer(singleShot=True, interval=timeout)
@@ -89,7 +77,8 @@ class _Probe:
         finally:
             deadline.stop()
 
-    def _expect(self, channel: int) -> bool:
+    def _expect(self, channel: int | None) -> bool:
+        """Check one dominant RGB channel, or black when the source is absent."""
         image = self.view.grabWindow()
         if image.isNull():
             raise RuntimeError("Empty Qt Quick readback")
@@ -103,25 +92,53 @@ class _Probe:
         self.surface.setProperty("epoch", self.epoch)
         self._wait("first shared texture", lambda: self.ready)
 
-    def run(self, video: Path) -> None:
+    def start(self) -> GraphicsDevice:
         self.view.frameSwapped.connect(self.loop.quit, Qt.ConnectionType.QueuedConnection)
         self.view.show()
         self._wait("graphics initialization", lambda: self.device is not None)
         assert self.device is not None
-        self.player.open(self.epoch, str(video), 0, 1, start_paused=True)
+        return self.device
+
+    def close(self) -> None:
+        self.surface.setProperty("epoch", 0)
+        self.player.wait_for_shutdown()
+        self.view.close()
+
+
+class _PlaybackProbe(_Probe):
+    def __init__(self, ui: Path, video: Path):
+        super().__init__(ui)
+        self.video = video
+        self.state: dict = {}
+        cast(_Surface, self.surface).targetChanged.connect(self._target)
+        self.player.previewFailed.connect(lambda _, reason: self._fail(reason))
+        self.player.stateChanged.connect(self._state)
+
+    def _state(self, event: dict) -> None:
+        self.state = event
+        if event["state"] == "error":
+            self._fail(event["error"] or "Video playback failed")
+        self.loop.quit()
+
+    def _target(self, endpoint: str, width: int, height: int) -> None:
+        self.player.command(self.epoch, "preview", endpoint=endpoint, width=width, height=height)
+
+    def run(self) -> str:
+        device = self.start()
+        self.player.open(self.epoch, str(self.video), 0, 1, start_paused=True)
         self._wait(
             "video decode",
             lambda: self.state.get("state") == "paused" and self.state["videoWidth"] > 0,
             25000,
         )
-        if not self.device.reason:
+        if not device.reason:
             self._attach(QSize(self.state["videoWidth"], self.state["videoHeight"]))
             if not self._expect(0):
                 raise RuntimeError("Expected the red video fixture on the QML surface")
         self.player.command(self.epoch, "play")
         self._wait("playback progress", lambda: self.state.get("position", 0) > 0)
-        if self.device.reason:
-            return
+        if device.reason:
+            return device.reason
         self.surface.setProperty("epoch", 0)
         self.epoch += 1
         self.player.open_content(self.epoch)
@@ -135,29 +152,137 @@ class _Probe:
         frame.fill(QColor("blue"))
         self.player.submit_frame(self.epoch, frame)
         self._wait("live frame replacement", lambda: self._expect(2))
+        return ""
 
-    def close(self) -> None:
-        self.surface.setProperty("epoch", 0)
-        self.player.wait_for_shutdown()
-        self.view.close()
+
+class _Fixture(QRasterWindow):
+    def __init__(self, title: str, color: str, loop: QEventLoop):
+        super().__init__()
+        self.setTitle(title)
+        self.setGeometry(40, 80, 240, 150)
+        self.color = QColor(color)
+        self.loop = loop
+        self.painted = False
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        with QPainter(self) as painter:
+            painter.fillRect(event.rect(), self.color)
+        if not self.painted:
+            self.painted = True
+            self.loop.quit()
+
+
+class _WindowProbe(_Probe):
+    """Use one scene and editor surface across the loss and return of a disposable window."""
+
+    def __init__(self, ui: Path):
+        super().__init__(ui)
+        self.title = f"Solin capture {uuid4().hex}"
+        self.choices: dict | None = None
+        self.missing: list[str] | None = None
+        cast(_Surface, self.surface).targetChanged.connect(self._target)
+        self.player.sceneEvent.connect(self._scene)
+        self.player.editorFailed.connect(self._fail)
+
+    def _target(self, endpoint: str, width: int, height: int) -> None:
+        self.player.command(0, "editor", endpoint=endpoint, width=width, height=height)
+
+    def _scene(self, event: dict) -> None:
+        if event.get("command") == "window_choices":
+            self.choices = event
+        elif event.get("error") or event["type"] == "scene_offline":
+            self._fail("Scene processing failed")
+        elif "missingWindowLayerIds" in event:
+            self.missing = event["missingWindowLayerIds"]
+        self.loop.quit()
+
+    def _show(self, color: str) -> _Fixture:
+        window = _Fixture(self.title, color, self.loop)
+        window.show()
+        self._wait("fixture exposure", lambda: window.painted and window.isExposed())
+        return window
+
+    def run(self) -> str:
+        from solin.core.media.sidecar.window_capture import platform_name
+        from solin.features.scenes.commands import edit, fresh
+
+        self.view.setPosition(340, 80)
+        device = self.start()
+        window = self._show("red")
+        try:
+            self.player.command(0, "window_choices", serial=1)
+            self._wait("window discovery", lambda: self.choices is not None, 25000)
+            assert self.choices is not None
+            if self.choices.get("error") == "screen_permission" and sys.platform == "darwin":
+                return "Screen Recording access unavailable"
+            if self.choices.get("error"):
+                raise RuntimeError("Window discovery failed")
+            matches = [row for row in self.choices["choices"] if self.title in row["label"]]
+            if len(matches) != 1:
+                raise RuntimeError("Expected one disposable window")
+            if device.reason:
+                return device.reason
+            settings = dict(
+                matches[0],
+                platform=platform_name(),
+                priority="title",
+                method="auto",
+                cursor=False,
+                clientArea=True,
+            )
+            document = fresh(("Default", "Media", "Capture"), [])
+            scene = document["scenes"][1]
+            edit(
+                {},
+                document,
+                "addLayer",
+                dict(sceneId=scene["id"], kind="window", name="Test", window=settings),
+            )
+            layer_id = scene["layers"][0]["id"]
+            self.player.command(
+                0,
+                "scenes",
+                serial=2,
+                document=dict(document, cameras=[]),
+                profileId="probe",
+                sceneId=scene["id"],
+                layerId="",
+                liveId="",
+            )
+            self._attach(QSize(320, 180))
+            self._wait("red window", lambda: self.missing == [] and self._expect(0), 10000)
+        finally:
+            window.close()
+        self._wait("window loss", lambda: self.missing == [layer_id] and self._expect(None), 10000)
+        window = self._show("blue")
+        try:
+            self._wait(
+                "blue window after reconnection", lambda: self.missing == [] and self._expect(2), 12000
+            )
+        finally:
+            window.close()
+        return ""
 
 
 def main(arguments: Sequence[str], ui: Path) -> int:
-    if len(arguments) != 2 or arguments[0] != "--verify-graphics-runtime" or not Path(arguments[1]).is_file():
-        print("Usage: --verify-graphics-runtime <red video fixture>", file=sys.stderr)
+    capture = list(arguments) == ["--verify-graphics-runtime", "--window-capture"]
+    if not capture and (
+        len(arguments) != 2 or arguments[0] != "--verify-graphics-runtime" or not Path(arguments[1]).is_file()
+    ):
+        print("Usage: --verify-graphics-runtime <red video fixture> | --window-capture", file=sys.stderr)
         return 2
     app = QGuiApplication(["Solin"])
-    result = {"schema": "solin.graphics.v1", "platform": app.platformName(), "status": "failed"}
+    schema = "solin.window-capture.v1" if capture else "solin.graphics.v1"
+    result = {"schema": schema, "platform": app.platformName(), "status": "failed"}
     probe = None
     try:
-        probe = _Probe(ui)
+        probe = _WindowProbe(ui) if capture else _PlaybackProbe(ui, Path(arguments[1]).resolve())
         try:
-            probe.run(Path(arguments[1]).resolve())
+            reason = probe.run()
         finally:
             probe.close()
-        assert probe.device is not None
-        result["status"] = "unsupported" if probe.device.reason else "passed"
-        result["reason"] = probe.device.reason
+        result["status"] = "unsupported" if reason else "passed"
+        result["reason"] = reason
     except Exception as error:  # noqa: BLE001 - preserve diagnostics across the process boundary
         result["reason"] = str(error) or type(error).__name__
     if probe and probe.device:

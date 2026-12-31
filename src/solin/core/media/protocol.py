@@ -10,11 +10,11 @@ from typing import BinaryIO
 from .framing import ImageTransform
 from .recording import explicit_device
 
-VERSION = 20
+VERSION = 21
 _TICKS_PER_MS = 10_000
 TRIM_CONTROLS = ("preview", "pause", "play", "seek", "stop", "volume")
 BACKGROUND_COMMANDS = ("background_open", "background_update")
-SCENE_COMMANDS = ("scenes", "scene_draft", "image_draft", "cameras_changed")
+SCENE_COMMANDS = ("scenes", "scene_draft", "image_draft", "cameras_changed", "window_choices")
 EDITOR = "@scenes"
 FEED_PREFIX = "@feed:"
 THUMBNAIL_PREFIX = FEED_PREFIX + "thumbnail:"

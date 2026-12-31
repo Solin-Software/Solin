@@ -7945,6 +7945,10 @@ S’applique à la projection et à la caméra virtuelle.</translation>
         <translation>Caméra…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Capture de fenêtre…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Scène…</translation>
     </message>
@@ -8405,6 +8409,10 @@ S’applique à la projection et à la caméra virtuelle.</translation>
     <message>
         <source>Configure camera…</source>
         <translation>Configurer la caméra…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Configurer la capture de fenêtre…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9344,6 +9352,85 @@ S’applique à la projection et à la caméra virtuelle.</translation>
     <message>
         <source>Meeting week</source>
         <translation>Semaine de la réunion</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Capture de fenêtre</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Choisir une fenêtre</translation>
+    </message>
+    <message>
+        <source>Screen Recording permission required</source>
+        <translation>Autorisation requise pour enregistrer l’écran</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Dans Réglages Système &gt; Confidentialité et sécurité, autorisez Solin à enregistrer votre écran. Actualisez ensuite la liste des fenêtres. Si nécessaire, redémarrez Solin.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Demander l’accès</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Recherche de fenêtres…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Impossible de charger les fenêtres</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Aucune fenêtre détectée</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Fenêtre indisponible. Choisissez une autre fenêtre.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Critère de correspondance prioritaire</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Uniquement si le titre est identique</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Même classe de fenêtre</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Même application</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Si le titre change, une autre fenêtre risque d’être capturée.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Méthode de capture</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Capturer le pointeur</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Zone cliente uniquement</translation>
     </message>
 </context>
 <context>

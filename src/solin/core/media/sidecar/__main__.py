@@ -21,6 +21,7 @@ from .scene_commands import SceneCommands, SceneReply
 from .surface import Surface
 from .trim import TrimPreview, TrimReply
 from .virtual_camera import VirtualCamera
+from .window_capture import discover
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,7 @@ class Control:
         self._trim = TrimPreview(runtime, self._inbox.put)
         self._music = BackgroundAudio(runtime, self._inbox.put, self._meeting.background)
         self._idle = IdleChannel(runtime, self._player.graph, self._inbox.put, self._send)
-        self._scenes = SceneCommands(self._player.graph, self._inbox.put)
+        self._scenes = SceneCommands(self._player.graph, self._inbox.put, windows=lambda: discover(runtime))
         self._camera = VirtualCamera(runtime)
         self._recording = RecordingCommands(runtime, self._inbox.put)
         self._camera_enabled = False

@@ -7931,6 +7931,10 @@ Berlaku untuk proyeksi dan kamera virtual.</translation>
         <translation>Kamera…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Tangkapan jendela…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Adegan…</translation>
     </message>
@@ -8391,6 +8395,10 @@ Berlaku untuk proyeksi dan kamera virtual.</translation>
     <message>
         <source>Configure camera…</source>
         <translation>Konfigurasikan kamera…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Konfigurasikan tangkapan jendela…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9326,6 +9334,85 @@ Berlaku untuk proyeksi dan kamera virtual.</translation>
     <message>
         <source>Meeting week</source>
         <translation>Minggu perhimpunan</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Tangkapan jendela</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Pilih jendela</translation>
+    </message>
+    <message>
+        <source>Screen Recording permission required</source>
+        <translation>Izin perekaman layar diperlukan</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Di Pengaturan Sistem &gt; Privasi &amp; Keamanan, izinkan Solin merekam layar Anda. Lalu segarkan daftar jendela. Jika perlu, mulai ulang Solin.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Minta akses</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Mencari jendela…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Jendela tidak dapat dimuat</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Jendela tidak ditemukan</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Jendela tidak tersedia. Pilih jendela lain.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Prioritas pencocokan</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Hanya jika judul sama persis</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Kelas jendela yang sama</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Aplikasi yang sama</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Jika judul berubah, jendela lain mungkin tertangkap.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Metode pengambilan gambar</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Sertakan pointer</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Hanya area klien</translation>
     </message>
 </context>
 <context>

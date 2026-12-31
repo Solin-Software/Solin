@@ -1,6 +1,6 @@
 eyebrow: Guia do usuário
 description: Instale o Solin, prepare as mídias da reunião, acompanhe o tempo das partes e receba participantes na Sala online.
-updated: Atualizado em 25 de dezembro de 2026
+updated: Atualizado em 31 de dezembro de 2026
 toc_title: Nesta página
 
 # Guia do usuário do Solin
@@ -201,7 +201,7 @@ Para abrir um aplicativo pela tela inicial, instale-o pelo menu do navegador. Pr
 
 ## Cenas do Solin <!-- #solin-scenes -->
 
-Combine câmeras, mídias projetadas e outras cenas para montar a imagem que será exibida no salão ou em uma reunião online.
+Combine câmeras, janelas de aplicativos, mídias projetadas e outras cenas para montar a imagem que será exibida no salão ou em uma reunião online.
 
 ### Como funcionam as cenas do Solin <!-- #solin-scenes-overview -->
 
@@ -275,6 +275,40 @@ A câmera virtual envia apenas vídeo. Para enviar som, siga a [configuração d
 
 ![Ajustes de imagem da câmera Front com prévia das barras de cores em tons de cinza](assets/solin-scenes-image-adjustments.webp "Reduza a saturação ao mínimo para ver a prévia da câmera em preto e branco.")
 
+### Mostrar a janela de um aplicativo <!-- #solin-scenes-window-capture -->
+
+Use a captura de janela para mostrar uma apresentação sem exibir toda a área de trabalho. A fonte captura apenas a imagem e não precisa de acesso ao microfone. Está disponível no Windows, no macOS e, no Linux, para janelas do X11 ou XWayland. No macOS, o Solin usa o ScreenCaptureKit para capturar apenas a janela selecionada.
+
+<!-- steps -->
+
+1. **Escolha a janela**
+
+   Abra o aplicativo e deixe a janela sem minimizar. Em **Cenas**, selecione a cena desejada. Em **Fontes**, escolha **Adicionar fonte** (+) → **Captura de janela…**.
+
+   No macOS, se o Solin ainda não tiver permissão para gravar a tela, solicite acesso pelo seletor de janelas. Ative o Solin em **Ajustes do Sistema** → **Privacidade e Segurança** → **Gravação do Áudio do Sistema e da Tela**. Se o macOS solicitar, reinicie o Solin.
+
+   Se você acabou de permitir o acesso ou se a janela não aparecer, clique em **Atualizar**. Selecione a janela na lista.
+2. **Confira como o Solin reencontra a janela**
+
+   No Windows, mantenha **Método de captura** em **Automático** para começar. Por padrão, o título precisa ser idêntico. Se ele muda a cada documento, você pode escolher **Mesmo aplicativo** em **Prioridade de correspondência**. Confira a prévia antes de enviar a cena, pois outra janela do aplicativo pode ser capturada.
+
+   No macOS, o Solin procura uma única janela do mesmo aplicativo com o título exato que ela tinha quando foi selecionada. Se não encontrar nenhuma ou encontrar mais de uma, a fonte mostra **Sem sinal**. Mudar o título não interrompe a captura em andamento. Para reconectar, restaure o título original e confira se só uma janela desse aplicativo tem esse título.
+
+   No Linux, o título e a classe da janela precisam coincidir.
+3. **Adicione e teste a fonte**
+
+   Clique em **Adicionar**. O Solin salva a escolha e tenta retomar a captura quando você reabre a janela. Se aparecer **Sem sinal**, restaure a janela ou abra o menu da fonte e escolha **Configurar captura de janela…** para selecioná-la novamente.
+
+<!-- callout -->
+
+> **Se precisar mostrar a janela no salão e na reunião online**
+>
+> Abra o menu da cena e marque **Usar as duas saídas ao enviar**. Quando você enviar a cena, o Solin mostrará a janela na projeção e na câmera virtual ao mesmo tempo.
+
+<!-- figures -->
+
+![Captura da janela Meeting slides com a opção Mesmo aplicativo selecionada](assets/solin-scenes-window.webp "No Windows, confira qual janela aparece na prévia ao trocar de documento.")
+
 ### Atalhos de edição <!-- #solin-scenes-editing-shortcuts -->
 
 Deixe a área de edição ou a lista em foco para usar os atalhos. No macOS, use `Option` no lugar de `Alt` e `Command` no lugar de `Ctrl`.
@@ -305,7 +339,7 @@ Deixe a área de edição ou a lista em foco para usar os atalhos. No macOS, use
 
 > **Enviar uma cena para as duas saídas**
 >
-> Marque **Usar as duas saídas ao enviar** no menu da cena. Ao enviá-la para uma saída, ela será selecionada nas duas. Ative cada saída quando precisar usá-la.
+> No menu da cena, marque **Usar as duas saídas ao enviar**. Depois, basta clicar em **Projeção** ou **Câmera virtual** para enviar a cena às duas saídas de uma vez.
 
 ### Acesso rápido, gravação e controle de câmera <!-- #solin-scenes-live-and-recording -->
 

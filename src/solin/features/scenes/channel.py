@@ -13,6 +13,7 @@ class SceneChannel(QObject):
     program = Signal(str, str)
     feedFailed = Signal(str)
     previewReady = Signal(dict)
+    windowsReady = Signal(str, dict)
 
     def __init__(self, engine: PlaybackEngine, parent: QObject):
         super().__init__(parent)
@@ -39,6 +40,10 @@ class SceneChannel(QObject):
 
     def reconcile(self) -> None:
         self._pending["cameras_changed"] = {}
+        self._advance()
+
+    def windows(self, token: str) -> None:
+        self._pending["window_choices"] = dict(token=token)
         self._advance()
 
     def image_draft(self, drafts: dict) -> None:
@@ -82,7 +87,9 @@ class SceneChannel(QObject):
         if self._active and serial == self._serial:
             command, self._active = self._active, None
             draft = command["type"] in ("scene_draft", "image_draft")
-            if "scenes" not in self._pending and (not draft or event.get("error")):
+            if command["type"] == "window_choices":
+                self.windowsReady.emit(command["token"], event)
+            elif "scenes" not in self._pending and (not draft or event.get("error")):
                 self.applied.emit(event)
             self._advance()
         elif serial == self._last_config and not self._active:

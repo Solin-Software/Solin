@@ -65,7 +65,7 @@ def prepare(stage: Path, *, skip_surface: bool) -> None:
             build_directory=NATIVE / f"core-{inputs.OBS_VERSION}", archive=archive, sdk=sdk, runtime=runtime
         )
     with tempfile.TemporaryDirectory(dir=NATIVE) as temp:
-        sources, patches = playback.prepare_sources(archive, Path(temp) / "obs")
+        sources, patches = playback.prepare_sources(archive, Path(temp) / "obs", system)
         _publish_runtime(sources, NATIVE / "sources")
     sources = NATIVE / "sources"
     compile_project(
@@ -83,7 +83,7 @@ def prepare(stage: Path, *, skip_surface: bool) -> None:
     if system == "macos":
         from .macos import relocate
 
-        modules = (playback.MEDIA_PLAYBACK_MODULE, playback.MAC_AUDIO_MODULE)
+        modules = playback.built_modules(system)
         relocate(runtime, binaries=[module_binary_path(runtime, system, name) for name in modules])
     playback.install_data(sources, runtime, system, patches)
 

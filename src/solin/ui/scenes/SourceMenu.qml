@@ -18,6 +18,7 @@ AppMenu {
     signal propertiesRequested()
     signal renameRequested()
     signal configureRequested()
+    signal windowRequested()
     signal imageRequested()
     signal controlsRequested()
 
@@ -76,6 +77,14 @@ AppMenu {
         height: visible ? implicitHeight : 0
         text: qsTr("Configure camera…")
         onTriggered: commands.configureRequested()
+    }
+    MenuItem {
+        objectName: "configureWindow"
+        visible: commands.layer.kind === "window" && !!commands.editor.windows?.platform
+        enabled: visible && commands.editable
+        height: visible ? implicitHeight : 0
+        text: qsTr("Configure window capture…")
+        onTriggered: commands.windowRequested()
     }
     MenuSeparator {}
     MenuItem {

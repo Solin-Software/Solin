@@ -9,6 +9,7 @@ import pytest
 
 from solin.core.cameras import vault
 from solin.core.media.protocol import encode
+from solin.core.scenes.windows import mac_target
 from solin.features.profiles import schema
 from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.worker import Command, execute
@@ -47,6 +48,82 @@ def store(database: tuple[Path, str]) -> SceneStore:
 def create_and_activate(store: SceneStore, name: str) -> dict:
     created = store.execute("createCollection", {"name": name})
     return store.execute("activateCollection", {"id": created["collections"][-1]["id"]})
+
+
+def _window_settings(platform: str, target: str) -> dict:
+    return dict(
+        platform=platform,
+        target=target,
+        label="Report",
+        priority="title",
+        method="auto",
+        cursor=False,
+        clientArea=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "platform,target",
+    [
+        ("windows", "Report:Editor:editor.exe"),
+        ("x11", "0\r\nReport\r\nEditor"),
+        ("macos", mac_target("org.example.Editor", " Report: résumé ")),
+        ("macos", mac_target("/Applications/My Editor.app/Contents/MacOS/Editor", "Report")),
+    ],
+)
+def test_window_layers_survive_reopen_and_duplicate_independently(database, store, platform, target):
+    path, profile = database
+    scene = store.load()["scenes"][1]["id"]
+    settings = _window_settings(platform, target)
+    args = dict(sceneId=scene, kind="window", name="Report", window=settings)
+    layer = store.execute("addLayer", args)["scenes"][1]["layers"][0]
+    assert layer["window"] == settings and layer["sourceId"] == layer["id"]
+    assert SceneStore(path, profile, NAMES).load()["scenes"][1]["layers"] == [layer]
+    duplicate = store.execute("duplicateScene", {"id": scene})["scenes"][-1]
+    copied = duplicate["layers"][0]
+    assert copied["sourceId"] != layer["sourceId"]
+    edit = dict(sceneId=duplicate["id"], id=copied["id"])
+    for change in (
+        dict(cursor=1),
+        dict(method="invalid"),
+        dict(target=""),
+        dict(priority="any"),
+        dict(platform="unknown"),
+        dict(label="bad\x00title"),
+        dict(capture_audio=True),
+    ):
+        with pytest.raises(ValueError):
+            store.execute("updateLayer", edit | dict(window=settings | change))
+    edited = store.execute("updateLayer", edit | dict(window=settings | dict(cursor=True)))
+    assert edited["scenes"][-1]["layers"][0]["window"]["cursor"]
+    assert edited["scenes"][1]["layers"] == [layer]
+    assert store.execute("undo", {})["scenes"][-1] == duplicate
+    store.execute("updateLayer", edit | dict(locked=True))
+    with pytest.raises(ValueError, match="locked"):
+        store.execute("updateLayer", edit | dict(window=settings | dict(priority="exe")))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(priority="exe"),
+        dict(priority="class"),
+        dict(method="wgc"),
+        dict(method="bitblt"),
+        dict(clientArea=False),
+        dict(clientArea=1),
+        dict(windowId=42),
+        dict(target="42"),
+        dict(target='["org.example.Editor","Report",42]'),
+        dict(target=r'["org.example.Editor","\u0052eport"]'),
+    ],
+)
+def test_macos_window_rejects_noncanonical_or_unsupported_settings(store, change):
+    scene = store.load()["scenes"][1]["id"]
+    settings = _window_settings("macos", mac_target("org.example.Editor", "Report"))
+    with pytest.raises(ValueError, match="^invalid$"):
+        store.execute("addLayer", dict(sceneId=scene, kind="window", name="Report", window=settings | change))
+    assert not store.load()["scenes"][1]["layers"]
 
 
 def test_upgrade_seeds_once_and_cascades_with_profile(database):

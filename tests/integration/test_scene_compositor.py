@@ -46,7 +46,7 @@ def _camera_image(runtime: Runtime, player: Player, tick: Event, layer: dict) ->
         stack.callback(graph.remove, preview)
         assert graph.configure(config)["imageAdjustmentsAvailable"]
         assert graph._selection
-        raw = graph._selection.sources["camera"]
+        raw = graph._selection.camera_sources["camera"]
         # A single gray detail against a darker patch makes sharpening observable.
         row = bytes((90, 90, 90, 255)) * 40 + bytes((20, 130, 250, 255)) * 120
         center = (45 * 160 + 20) * 4
@@ -534,6 +534,31 @@ def _exercise(path: str) -> None:
         assert graph.program_frame(live) == (None, None)
         graph.route(True)
         expect(right)
+
+        # Only substitute the platform input. Exercise the private scene items and actual GPU pixels.
+        key = "a" * 32
+        settings = dict(
+            platform="windows",
+            target="test:class:app",
+            label="Test",
+            priority="title",
+            method="auto",
+            cursor=False,
+            clientArea=True,
+        )
+        capture = layer | dict(kind="window", sourceId=key, window=settings, crop=crop | {"left": 0.5})
+        scenes.append(scene(key, capture))
+        with patch(
+            "solin.core.media.sidecar.window_capture.create_source",
+            side_effect=lambda *_: ob.Source.create_private("image_source", "test-window", {"file": path}),
+        ) as opened:
+            graph.configure(config | dict(liveId=key, sceneId=key, layerId=key))
+            expect(blue)
+            assert pixels(editor)[::2] == ("red", "blue")
+            graph.configure(config | dict(liveId=key, sceneId=key))
+            graph.draft(capture | dict(id=key, crop=crop | {"right": 0.5}))
+            assert pixels(editor) == red and pixels(live) == blue
+            opened.assert_called_once()
         assert not errors
 
 

@@ -7945,6 +7945,10 @@ Hutumika kwa projekta na kamera pepe.</translation>
         <translation>Kamera…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Kunasa dirisha…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Onyesho…</translation>
     </message>
@@ -8405,6 +8409,10 @@ Hutumika kwa projekta na kamera pepe.</translation>
     <message>
         <source>Configure camera…</source>
         <translation>Weka mipangilio ya kamera…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Weka mipangilio ya kunasa dirisha…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9344,6 +9352,85 @@ Hutumika kwa projekta na kamera pepe.</translation>
     <message>
         <source>Meeting week</source>
         <translation>Juma la mkutano</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Kunasa dirisha</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Chagua dirisha</translation>
+    </message>
+    <message>
+        <source>Screen Recording permission required</source>
+        <translation>Ruhusa ya kurekodi skrini inahitajika</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>Katika Mipangilio ya Mfumo &gt; Faragha na Usalama, ruhusu Solin irekodi skrini yako. Kisha onyesha upya orodha ya madirisha. Ikihitajika, funga Solin na uifungue tena.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Omba ufikiaji</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Inatafuta madirisha…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Imeshindwa kupakia madirisha</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Hakuna madirisha yaliyopatikana</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Dirisha halipatikani. Chagua dirisha lingine.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Kipaumbele cha kulinganisha</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Ikiwa tu kichwa kinafanana kabisa</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Aina ileile ya dirisha</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Programu ileile</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Kichwa kikibadilika, huenda dirisha lingine likanaswa.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Njia ya kunasa</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Nasa kielekezi</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Eneo la maudhui ya dirisha pekee</translation>
     </message>
 </context>
 <context>

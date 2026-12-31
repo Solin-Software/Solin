@@ -7931,6 +7931,10 @@ Applies to projection and virtual camera.</source>
         <translation>카메라…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>창 캡처…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>장면…</translation>
     </message>
@@ -8391,6 +8395,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Configure camera…</source>
         <translation>카메라 설정…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>창 캡처 설정…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9326,6 +9334,85 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Meeting week</source>
         <translation>집회 주간</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>창 캡처</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>창 선택</translation>
+    </message>
+    <message>
+        <source>Screen Recording permission required</source>
+        <translation>화면 기록 권한이 필요합니다</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>시스템 설정 &gt; 개인정보 보호 및 보안에서 Solin이 화면을 기록하도록 허용하세요. 그런 다음 창 목록을 새로 고치세요. 필요한 경우 Solin을 다시 시작하세요.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>접근 요청</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>창 찾는 중…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>창을 불러오지 못함</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>창을 찾지 못함</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>창을 사용할 수 없습니다. 다른 창을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>일치 우선순위</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>제목이 정확히 일치하는 경우만</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>같은 창 클래스</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>같은 앱</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>제목이 바뀌면 다른 창이 캡처될 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>캡처 방식</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>마우스 포인터 캡처</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>클라이언트 영역만</translation>
     </message>
 </context>
 <context>

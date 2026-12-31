@@ -35,6 +35,19 @@ _CAMERA = _LAYER | dict(id="camera", kind="camera", sourceId="device")
 _NESTED = _LAYER | dict(id="outer", kind="scene", sourceId="inner")
 
 
+def _window(key: str = "a" * 32, **options) -> dict:
+    settings = dict(
+        platform="windows",
+        target="private:opaque:target",
+        label="private label",
+        priority="title",
+        cursor=True,
+        clientArea=True,
+        method="auto",
+    )
+    return _LAYER | dict(id=key, kind="window", sourceId=key, window=settings | options)
+
+
 def _message(*layers: dict, editor: str = "root", live: str = "root") -> dict:
     scenes = [
         dict(id="root", layers=list(layers), transition=None),
@@ -380,6 +393,211 @@ def _transition_clock(monkeypatch) -> Mock:
     monkeypatch.setattr("solin.core.media.sidecar.graph.monotonic", clock)
     monkeypatch.setattr("solin.core.media.sidecar.transitions.monotonic", clock)
     return clock
+
+
+@pytest.fixture
+def window_source():
+    with patch("solin.core.media.sidecar.window_capture.create_source") as create:
+        create.return_value = Mock(width=800, height=600)
+        yield create
+
+
+def test_shared_window_resizes_across_nested_outputs_full_editor_and_committed_previews(window_source):
+    runtime = _runtime()
+    graph = Graph(runtime)
+    layer: dict = _window() | dict(crop=dict(left=0.25), mirror=True, rotation=90)
+    message = _message(_NESTED, editor="inner")
+    message["document"]["scenes"][1]["layers"] = [layer]
+    message.update(
+        programId="root",
+        layerId=layer["id"],
+        feeds={"tile": "inner", "@preview:root": "root"},
+        previewToken="token",
+    )
+    with ExitStack() as stack:
+        stack.callback(graph.shutdown)
+        editor = graph.add(320, 180, pytest.fail, editor=True)
+        live = graph.add(640, 360, pytest.fail, audience=True)
+        tile = graph.add(160, 90, pytest.fail, feed="tile")
+        for view in (editor, live, tile):
+            stack.callback(graph.remove, view)
+        graph.replace_idle(Mock(width=320, height=180), static=True)
+        status = graph.configure(message)
+        assert not status["programCameras"] and not status["projectionCameras"]
+        assert "private" not in str(status)
+        assert graph.preview_subscription() == dict(previewToken="token", feeds={"@preview:root": "root"})
+        assert graph.preview("token", layer["sourceId"]) is None
+        assert graph.preview("token", "root")
+        for view in (live, tile, editor):
+            picture, static = graph.program_frame(view)
+            assert picture is not None and static is None
+        assert graph._outputs[editor].scene.dynamic[0].item.crop == (0, 0, 0, 0)
+        placed = graph._outputs[live].scene.dynamic[0]
+        assert placed.item.crop == (200, 0, 0, 0)
+        graph.on_sizes_changed = notify = Mock()
+        source = window_source.return_value
+        source.width = 1200
+        graph.program_frame(live)
+        graph.program_frame(tile)
+        assert placed.item.crop == (300, 0, 0, 0)
+        assert graph.sizes()[layer["id"]] == dict(width=1200, height=600)
+        notify.assert_called_once()
+        source.height = 0
+        assert graph.program_frame(tile) == (None, tile)
+        assert graph.preview("token", "root") is None
+        assert graph.status()["missingWindowLayerIds"] == [layer["id"]]
+        source.height = 600
+        assert graph.preview("token", "root")
+        assert not graph.status()["missingWindowLayerIds"]
+        assert notify.call_count == 3
+        window_source.assert_called_once_with(runtime, layer["window"])
+    source.release.assert_called_once()
+
+
+def test_unavailable_window_isolated_from_camera_diagnostics_and_retried_only_on_request(window_source):
+    graph = Graph(_runtime())
+    graph._captures = captures = Mock()
+    captures.get.return_value = Mock(width=640, height=480)
+    captures.issue.return_value = None
+    first, second = _window(), _window("b" * 32, label="renamed")
+    message = _message(first, second, _CAMERA, _window("c" * 32, cursor=False) | dict(visible=False))
+    message.update(feeds={"tile": "root"}, prepareId="root")
+    window_source.side_effect = RuntimeError("private native details")
+    tile = graph.add(160, 90, pytest.fail, feed="tile")
+    try:
+        status = graph.configure(message)
+        assert status["missingWindowLayerIds"] == [first["id"], second["id"]]
+        assert not status["preparedId"] and not status["errors"] and not status["failedSceneIds"]
+        assert "private" not in str(status)
+        for _ in range(3):
+            assert graph.program_frame(tile)[0] is not None
+        window_source.assert_called_once()
+        window_source.side_effect = None
+        recovered = graph.reconcile()
+        assert recovered["preparedId"] == "root" and not recovered["missingWindowLayerIds"]
+        assert window_source.call_count == 2
+    finally:
+        graph.remove(tile)
+        graph.shutdown()
+
+
+def test_window_preparation_observes_dimensions_without_an_attached_view(window_source):
+    runtime = _runtime()
+    graph = Graph(runtime)
+    first, second = _window(), _window("b" * 32)
+    source = window_source.return_value
+    source.width = 0
+    message = _message(first, second, editor="", live="")
+    try:
+        status = graph.configure(message | dict(prepareId="root"))
+        assert not status["preparedId"]
+        runtime.lib.obs_source_inc_showing.assert_called_once_with(source._ptr)
+        render = runtime.ob.add_main_render_callback.call_args.args[0]
+        graph.on_sizes_changed = notify = Mock()
+        source.width = 800
+        render(1920, 1080)
+        render(1920, 1080)
+        notify.assert_called_once()
+        assert graph.routes()["preparedId"] == "root"
+        graph.configure(message | dict(programId="root"))
+        runtime.lib.obs_source_dec_showing.assert_any_call(source._ptr)
+        window_source.assert_called_once()
+        source.release.assert_not_called()
+        graph.configure(message)
+        source.release.assert_called_once()
+    finally:
+        graph.shutdown()
+
+
+def test_remote_only_window_recovery_and_unsubscribe_do_not_enable_raw_access(window_source):
+    runtime = _runtime()
+    graph = Graph(runtime)
+    layer = _window()
+    key = layer["id"]
+    request = _message(layer, editor="", live="")
+    request.update(previewToken="token", feeds={"@preview:root": "root", "@preview:" + key: key})
+    window_source.side_effect = RuntimeError("unavailable")
+    try:
+        status = graph.configure(request)
+        assert status["missingWindowLayerIds"] == [key]
+        assert not status["failedSceneIds"]
+        assert graph.preview("token", "root") is None
+        runtime.ob.render_source_to_bgra.assert_not_called()
+        window_source.side_effect = None
+        assert not graph.reconcile()["missingWindowLayerIds"]
+        assert graph.preview("token", "root")
+        assert graph.preview("token", key) is None
+        assert graph.preview_subscription()["feeds"] == {"@preview:root": "root"}
+        graph.configure(request | dict(previewToken="", feeds={}))
+        assert graph.preview("token", "root") is None
+        window_source.return_value.release.assert_called_once()
+    finally:
+        graph.shutdown()
+
+
+def test_merge_pairs_duplicate_window_layers_and_retains_capture_until_last_output_finishes(
+    window_source, monkeypatch
+):
+    clock = _transition_clock(monkeypatch)
+    runtime = _runtime()
+    graph = Graph(runtime)
+    message = _message(_window(), editor="")
+    message["document"]["scenes"][1]["layers"] = [_window("b" * 32, label="other") | dict(x=0.5)]
+    message["document"]["transition"] = dict(kind="merge", duration=400)
+    live = graph.add(160, 90, pytest.fail, audience=True)
+    source = window_source.return_value
+    try:
+        graph.configure(message | dict(programId="root"))
+        graph.configure(message | dict(programId="inner", liveId="inner"))
+        render = runtime.ob.add_main_render_callback.call_args.args[0]
+        clock.return_value += 0.2
+        graph.program_frame(live)
+        assert runtime.ob.TransformInfo.call_args.kwargs["pos"] == pytest.approx((120, 45))
+        window_source.assert_called_once()
+        switch: dict = _message(_LAYER, editor="") | dict(programId="root")
+        switch["document"]["transition"] = dict(kind="dissolve", duration=400)
+        graph.configure(switch)
+        clock.return_value += 0.5
+        graph.program_frame(live)
+        graph.retire_captures()
+        source.release.assert_not_called()
+        graph.on_retire = retire = Mock()
+        render(1920, 1080)
+        retire.assert_called_once()
+        graph.retire_captures()
+        source.release.assert_called_once()
+    finally:
+        graph.remove(live)
+        graph.shutdown()
+
+
+def test_window_retarget_is_transactional_and_profile_scoped(window_source):
+    runtime = _runtime()
+    graph = Graph(runtime)
+    original, rejected, replacement, other = (Mock(width=800, height=600) for _ in range(4))
+    window_source.side_effect = [original, rejected, replacement, other]
+    live = graph.add(160, 90, pytest.fail, audience=True)
+    changed = _message(_window(cursor=False))
+    try:
+        graph.configure(_message(_window()))
+        before = graph.program_frame(live)
+        with (
+            patch.object(runtime.ob.Scene, "create_private", side_effect=RuntimeError),
+            pytest.raises(RuntimeError),
+        ):
+            graph.configure(changed)
+        rejected.release.assert_called_once()
+        original.release.assert_not_called()
+        assert graph.program_frame(live) == before
+        graph.configure(changed)
+        original.release.assert_called_once()
+        graph.configure(changed | dict(profileId="other"))
+        replacement.release.assert_called_once()
+        other.release.assert_not_called()
+    finally:
+        graph.remove(live)
+        graph.shutdown()
+    other.release.assert_called_once()
 
 
 def test_outgoing_camera_is_borrowed_until_last_dissolve_frame(monkeypatch):

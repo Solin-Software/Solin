@@ -82,6 +82,52 @@ def test_incomplete_native_build_preserves_previous_package(tmp_path: Path) -> N
     assert (installed / "installed").read_bytes() == b"good"
 
 
+@pytest.mark.parametrize(
+    ("system", "arch", "capture"),
+    [
+        ("macos", "arm64", "obs-plugins/solin-window-capture.dylib"),
+        ("macos", "x86_64", "obs-plugins/solin-window-capture.dylib"),
+        ("windows", "x86_64", "core/solin-window-capture/solin-window-capture.dll"),
+        ("linux", "x86_64", None),
+    ],
+)
+def test_stage_native_requires_platform_capture_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, system: str, arch: str, capture: str | None
+) -> None:
+    monkeypatch.setattr(package.inputs, "target", lambda: (system, arch))
+    source, destination = tmp_path / "prepared", tmp_path / "staged"
+    root = source / "pylibobs/_libs" / system / arch
+    surface = "solinsurface" if system == "windows" else "libsolinsurface"
+    for path in (
+        source / package.EXTRACTOR,
+        source / f"solin-producer{package.EXTENSION}",
+        source / package.SURFACE / "qmldir",
+        source / package.SURFACE / f"{surface}{package.EXTENSION}",
+        source / "pylibobs/__init__.py",
+        source / "pylibobs/_ffi.py",
+        source / "pylibobs/LICENSE",
+        source / "room" / package.room.GALENE,
+        source / "room" / package.room.BRIDGE,
+        source / "room" / package.room.GALENE_LICENSE,
+        package.module_binary_path(root, system, "solin-media-source"),
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"prepared")
+    if system == "macos":
+        (root / "obs-plugins/solin-recording-audio.dylib").write_bytes(b"audio")
+    if capture:
+        binary = root / capture
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.touch()
+        with pytest.raises(RuntimeError, match="solin-window-capture"):
+            package._stage_native(source, destination)
+        assert not destination.exists()
+        binary.write_bytes(b"capture")
+    package._stage_native(source, destination)
+    if capture:
+        assert (destination / root.relative_to(source) / capture).read_bytes() == b"capture"
+
+
 # Exercise real pipes, including the order of open, progress and shutdown.
 _SIDECAR = """
 import os

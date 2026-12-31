@@ -7959,6 +7959,10 @@ Applies to projection and virtual camera.</source>
         <translation>Камера…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Захват окна…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Сцена…</translation>
     </message>
@@ -8419,6 +8423,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Configure camera…</source>
         <translation>Настроить камеру…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Настроить захват окна…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9362,6 +9370,85 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Meeting week</source>
         <translation>Неделя встречи</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Захват окна</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Выберите окно</translation>
+    </message>
+    <message>
+        <source>Screen Recording permission required</source>
+        <translation>Требуется разрешение на запись экрана</translation>
+    </message>
+    <message>
+        <source>Allow Solin to record your screen in System Settings &gt; Privacy &amp; Security. Then refresh the window list. If needed, restart Solin.</source>
+        <translation>В разделе «Системные настройки» &gt; «Конфиденциальность и безопасность» разрешите Solin записывать экран. Затем обновите список окон. При необходимости перезапустите Solin.</translation>
+    </message>
+    <message>
+        <source>Request access</source>
+        <translation>Запросить доступ</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Поиск окон…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Не удалось загрузить список окон</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Окна не найдены</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Окно недоступно. Выберите другое окно.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Приоритет при поиске окна</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Только при точном совпадении заголовка</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Тот же класс окна</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>То же приложение</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Если заголовок изменится, для захвата может быть выбрано другое окно.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Метод захвата</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Захватывать указатель мыши</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Только клиентская область</translation>
     </message>
 </context>
 <context>

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from packaging.tags import Tag
 
 from tools.native import __main__ as builder
-from tools.native import common, core, extract, inputs, obs_sources
+from tools.native import common, core, extract, inputs, obs_sources, playback
 
 
 def test_cache_rejects_changed_download_and_tampered_archive(tmp_path: Path) -> None:
@@ -71,6 +72,122 @@ def test_patch_requires_predecessor_before_changing_source(tmp_path: Path) -> No
     (tmp_path / "series.json").write_text(json.dumps([data]), encoding="utf-8")
     with pytest.raises(obs_sources.ObsSourceError, match="prerequisites"):
         obs_sources.patch_receipts(tmp_path)
+
+
+@pytest.mark.parametrize("platform", ["windows", "linux", "macos"])
+def test_window_sources_exclude_stock_startup_hooks_and_updater(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    archive = tmp_path / "obs.tar.gz"
+    excluded = {
+        "plugins/win-capture/plugin-main.c",
+        "plugins/win-capture/game-capture.c",
+        "plugins/win-capture/game-capture-file-init.c",
+        "plugins/win-capture/compat-helpers.c",
+        "plugins/win-capture/graphics-hook/graphics-hook.c",
+    }
+    with tarfile.open(archive, "w:gz") as bundle:
+        for name in (
+            "COPYING",
+            "libobs/obs.h",
+            "plugins/obs-ffmpeg/obs-ffmpeg-source.c",
+            *(f"{playback._PLAYBACK}/{unit}.c" for unit in ("media", "decode", "media-playback", "cache")),
+            *playback._WINDOW_FILES,
+            *excluded,
+        ):
+            bundle.addfile(tarfile.TarInfo(f"obs-studio-{inputs.OBS_VERSION}/{name}"))
+    monkeypatch.setattr(obs_sources, "apply_patches", lambda *_: [])
+    sources, _ = playback.prepare_sources(archive, tmp_path / "sources", platform)
+    assert (sources / "plugins/win-capture/window-capture.c").is_file() == (platform == "windows")
+    assert not any((sources / name).exists() for name in excluded)
+
+
+def test_window_source_cannot_redirect_to_stock_entry_point(tmp_path: Path) -> None:
+    archive = tmp_path / "obs.tar.gz"
+    directory = f"obs-studio-{inputs.OBS_VERSION}/plugins/win-capture"
+    with tarfile.open(archive, "w:gz") as bundle:
+        bundle.addfile(tarfile.TarInfo(f"{directory}/plugin-main.c"))
+        member = tarfile.TarInfo(f"{directory}/window-capture.c")
+        member.type = tarfile.SYMTYPE
+        member.linkname = "plugin-main.c"
+        bundle.addfile(member)
+    with pytest.raises(playback.MediaPlaybackBuildError, match="invalid source member"):
+        playback.prepare_sources(archive, tmp_path / "sources", "windows")
+
+
+# Run the qualification subprocess with a private binding that has no window properties API.
+_MAC_BINDING = """
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock
+
+for name in ("_ffi", "_lib", "context", "source"):
+    sys.modules[f"pylibobs.{name}"] = sys.modules[__name__]
+
+root = Path(__file__).parent / "_libs/macos/arm64"
+capture = root / "obs-plugins/solin-window-capture.dylib"
+data = root / "data/obs-plugins/solin-window-capture"
+registered = {"solin_media_source", "solin_macos_output_capture"}
+enum_source_types = registered.copy
+enum_encoder_types = lambda: ["obs_x264", "ffmpeg_aac"]
+enum_output_types = lambda: ["mp4_output"]
+OBSContext = MagicMock()
+Source = MagicMock()
+Source.create.return_value.id = "solin_media_source"
+ffi = MagicMock()
+ffi.new.return_value = [None]
+ffi.NULL = None
+library = MagicMock()
+get_lib = lambda: library
+
+def get_bundled_modules():
+    if capture.exists():
+        yield capture.stem, str(capture), str(data)
+
+def open_module(module, binary, resources):
+    module[0] = Path(binary.decode())
+    if module[0] == capture:
+        assert Path(resources.decode()) == data
+    return 0
+
+def init_module(binary):
+    if binary == capture:
+        sources = binary.read_text().split()
+        if not sources:
+            return False
+        registered.update(sources)
+    return True
+
+library.obs_open_module.side_effect = open_module
+library.obs_init_module.side_effect = init_module
+"""
+
+
+def test_macos_qualifies_only_the_bundled_window_source_without_enumeration(tmp_path: Path) -> None:
+    root = tmp_path / "pylibobs/_libs/macos/arm64"
+    plugins = root / "obs-plugins"
+    plugins.mkdir(parents=True)
+    (tmp_path / "pylibobs/__init__.py").write_text(_MAC_BINDING)
+    capture = plugins / "solin-window-capture.dylib"
+    with pytest.raises(playback.MediaPlaybackBuildError, match="solin-window-capture"):
+        playback.verify_modules(root, "macos")
+    capture.touch()
+    with pytest.raises(playback.MediaPlaybackBuildError, match="solin-window-capture.dylib"):
+        playback.verify_modules(root, "macos")
+    for sources in ("window_capture", "solin_window_capture extra"):
+        capture.write_text(sources)
+        with pytest.raises(playback.MediaPlaybackBuildError, match="solin_window_capture"):
+            playback.verify_modules(root, "macos")
+    capture.write_text("solin_window_capture")
+    (plugins / "solin-media-source.dylib").write_bytes(b"media")
+    sources = tmp_path / "obs"
+    locale = sources / "plugins/obs-ffmpeg/data/locale"
+    locale.mkdir(parents=True)
+    (locale / "en-US.ini").touch()
+    (sources / "COPYING").write_bytes(b"license")
+    patches = obs_sources.patch_receipts(playback.MEDIA_PLAYBACK_SOURCE_DIRECTORY / "patches")
+    playback.install_data(sources, root, "macos", patches)
+    assert (root / "data/obs-plugins/solin-window-capture/COPYING").read_bytes() == b"license"
 
 
 def test_missing_core_exports_prevent_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
