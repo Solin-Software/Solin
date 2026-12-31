@@ -383,7 +383,7 @@ class SceneEditor(QObject):
             return {}
         sw, sh = size["width"], size["height"]
         width, height = self._layer["width"] * aspect, self._layer["height"]
-        frame = fitted_frame(self._layer, (sw, sh), width, height)
+        frame = fitted_frame(self._layer, (sw, sh), aspect)
         if not frame:
             return {}
         left, top, right, bottom = frame.crop

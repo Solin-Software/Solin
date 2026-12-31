@@ -10,7 +10,7 @@ type Crop = tuple[int, int, int, int]
 class Frame:
     """Visible input pixels and their drawing size and offset from the layer center."""
 
-    crop: Crop
+    crop: tuple[float, float, float, float]
     dx: float
     dy: float
     width: float
@@ -29,26 +29,24 @@ def pixel_crop(crop: dict, size: Size) -> Crop:
 
 def _clip_axis(
     pixels: int, scale: float, extent: float, start: float, end: float, first: int, last: int
-) -> tuple[int, int, float, float]:
+) -> tuple[float, float, float, float]:
     """Intersect the fitted image with a local viewport, before mirroring or rotation."""
     origin = start + (end - start - (pixels - first - last) * scale) / 2 - first * scale
     # Expanding past an earlier source crop can reveal those pixels again.
     start_px = max(first - max(0, start / scale), -origin / scale, 0)
     end_px = min(pixels - last + max(0, (extent - end) / scale), (extent - origin) / scale, pixels)
-    if start_px >= end_px:
+    # Keep partial texels. Remove floating-point noise at integral edges
+    # without rounding the picture to a different row or column.
+    low, high = round(start_px, 9), round(end_px, 9)
+    if low >= high:
         return 0, 0, 0, 0
-    low, high = round(start_px), round(end_px)
-    if low == high:
-        # A nonempty viewport can cover less than one input pixel at high zoom.
-        low = int((start_px + end_px) / 2)
-        high = low + 1
-    # Use the same integer texel boundaries for the draw rectangle and OBS crop.
     size = (high - low) * scale
     return low, pixels - high, origin + low * scale + (size - extent) / 2, size
 
 
-def fitted_frame(layer: dict, size: Size, width: float, height: float) -> Frame | None:
-    """Recover the box before the Alt gesture and fit exactly once at the current input size."""
+def fitted_frame(layer: dict, size: Size, aspect: float) -> Frame | None:
+    """Fit in units of canvas height so the editor and every output share the same edges."""
+    width, height = layer["width"] * aspect, layer["height"]
     crop = layer["crop"]
     basis = crop.get("beforeFit", crop)
     if layer["fit"] == "stretch":

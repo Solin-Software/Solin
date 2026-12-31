@@ -121,6 +121,7 @@ class Transition:
             record = a or b
             assert record
             placed = canvas.add(record.source, record.layer)
+            placed.prepare_merge(b.layer if a and b else None)
             if a and b:
                 self.moves.append((placed, b.layer))
             else:

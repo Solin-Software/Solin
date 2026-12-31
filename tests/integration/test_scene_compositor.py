@@ -568,6 +568,26 @@ def _exercise(path: str) -> None:
                 expected = "black" if cut > 0.25 else "red"
                 assert pixels(editor, samples) == (expected, "red", "blue", "blue", "black")
                 assert pixels(live) == blue
+            # At 2.5x magnification the requested edge falls inside a source
+            # pixel. Keep both sides of the cut exact and the split stationary.
+            full = box | dict(y=0, height=1)
+            for edge in (46, 50, 49, 51, 48):
+                cut = edge / 160
+                edges = crop | dict(left=cut, beforeFit=crop)
+                graph.draft(full | dict(x=cut, width=1 - cut, crop=edges))
+                # OBS reuses an item's rendered texture until the next video tick.
+                tick.clear()
+                assert tick.wait(2)
+                actual = pixels(editor, (edge - 1, edge, 76, 84))
+                assert actual == ("black", "red", "red", "blue"), (edge, actual)
+                assert pixels(live) == blue
+            # Mirroring moves the same source cut to the opposite edge.
+            graph.draft(full | dict(width=0.7, mirror=True, crop=crop | dict(left=0.3, beforeFit=crop)))
+            tick.clear()
+            assert tick.wait(2)
+            assert pixels(editor, (76, 84, 111, 112)) == ("blue", "red", "red", "black")
+            graph.draft({})
+            assert pixels(editor) == blue
             opened.assert_called_once()
         assert not errors
 

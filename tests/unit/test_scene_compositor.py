@@ -15,6 +15,7 @@ from solin.core.media.sidecar.runtime import CANVAS_FPS
 from solin.core.media.sidecar.scene_commands import SceneCommands, SceneReply
 from solin.core.media.sidecar.surface import Surface
 from solin.core.media.sidecar.transitions import Transition, interpolate
+from solin.core.scenes.framing import fitted_frame
 from solin.core.scenes.room import ROOM_SCENE_PREFIX, RoomLayout
 
 _NO_CROP = dict(left=0, top=0, right=0, bottom=0)
@@ -419,8 +420,48 @@ def test_visual_crop_keeps_the_fitted_picture_stationary(
     )
     transform = placed.item.set_transform.call_args.args[0]
     assert placed.item.crop == expected_crop
-    assert transform["pos"] == pytest.approx(expected_center)
-    assert transform["bounds"] == pytest.approx(expected_size)
+    left, top, right, bottom = placed.item.crop
+    sx, sy = transform["scale"]
+    width, height = (source[0] - left - right) * sx, (source[1] - top - bottom) * sy
+    x, y = transform["pos"]
+    assert (x + width / 2, y + height / 2) == pytest.approx(expected_center)
+    assert (width, height) == pytest.approx(expected_size)
+
+
+@pytest.mark.parametrize("top", [0.05, 1 - 0.85])
+def test_cover_crop_preserves_partial_rows_at_every_output_scale(top):
+    layer = _LAYER | dict(
+        fit="cover", y=top, height=1 - top, crop=_NO_CROP | dict(top=top, beforeFit=_NO_CROP)
+    )
+    frame = fitted_frame(layer, (160, 120), 16 / 9)
+    assert frame is not None
+    # The visible 90 source rows start at row 15 before the Alt gesture.
+    assert frame.crop == pytest.approx((0, 15 + 90 * top, 0, 15))
+    for width, height in ((960, 540), (1280, 720), (1920, 1080), (3840, 2160)):
+        runtime = _runtime()
+        runtime.ob.TransformInfo.side_effect = lambda **fields: fields
+        with ExitStack() as stack:
+            output = Canvas(runtime, (width, height), stack)
+            placed = output.add(Mock(width=160, height=120), layer)
+            outer = placed.item.set_transform.call_args.args[0]
+            assert outer["pos"] == pytest.approx((0, top * height))
+            assert (height - placed.item.crop[3]) * outer["scale"][1] == pytest.approx(frame.height * height)
+
+
+def test_viewport_failure_leaves_the_previous_draft_visible_and_can_retry(canvas):
+    source = Mock(width=64, height=64)
+    placed = canvas.add(source, _LAYER)
+    original = placed.item
+    original.visible = True
+    layer = _LAYER | dict(x=0.3, width=0.7, crop=_NO_CROP | dict(left=0.3, beforeFit=_NO_CROP))
+    with patch.object(canvas.scene, "add", side_effect=RuntimeError), pytest.raises(RuntimeError):
+        placed.apply(layer)
+    assert original.visible
+    placed.apply(layer)
+    viewport = placed.item
+    assert viewport.visible and not original.visible
+    placed.apply(_LAYER)
+    assert original.visible and not viewport.visible
 
 
 def test_mirrored_rotated_crop_tracks_an_active_draft_when_a_window_resizes(canvas):
@@ -429,12 +470,13 @@ def test_mirrored_rotated_crop_tracks_an_active_draft_when_a_window_resizes(canv
     item = placed.item
     crop = _NO_CROP | dict(right=0.1, beforeFit=_NO_CROP)
     placed.apply(layer | dict(x=0.05, y=96 / 1080, width=0.9, crop=crop))
-    assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((960, 540))
+    # The mirrored top-left corner is at the bottom right after a quarter turn.
+    assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((1500, 1260))
     assert item.crop == (0, 0, 0, 0)
     item.source.width = 1920
     assert placed.refresh()
     assert item.crop == (0, 0, 192, 0)
-    assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((960, 636))
+    assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((1500, 1500))
     placed.apply(layer)
     assert item.crop == (0, 0, 0, 0)
     assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((960, 540))
