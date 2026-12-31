@@ -3,6 +3,14 @@
 from solin.core.cameras.diagnostics import CaptureIssue
 
 
+def camera_bindings(cameras: list[dict]) -> list[dict]:
+    """Rendering adjustments cannot invalidate camera references or pending PTZ takes."""
+    return [
+        {key: value for key, value in camera.items() if key != "image"} if "image" in camera else camera
+        for camera in cameras
+    ]
+
+
 def camera_usage(document: dict) -> dict[str, dict]:
     """Index a validated collection once, including hidden references affected by edits."""
     usage: dict[str, dict] = {

@@ -265,11 +265,15 @@ A câmera virtual envia apenas vídeo. Para enviar som, siga a [configuração d
 
 > **Configurações de câmera compartilhadas**
 >
+> Clique com o botão direito na câmera e escolha **Ajustar imagem…** para ajustar brilho, contraste, saturação, gama, matiz e nitidez. Até você salvar, só a prévia muda. Ao salvar, os ajustes valem para todas as cenas que usam essa câmera.
+>
 > **Configurar câmera…** altera a conexão e os ajustes de PTZ em todos os lugares que usam a câmera salva no perfil atual do Solin. Para mudar apenas o nome desta camada, use **Renomear…**.
 
 <!-- figures -->
 
 ![Janela de configuração de câmera com o endereço da transmissão RTSP e a busca via ONVIF](assets/solin-scenes-camera.webp "Informe o endereço da transmissão RTSP ou busque uma câmera ONVIF na rede.")
+
+![Ajustes de imagem da câmera Front com prévia das barras de cores em tons de cinza](assets/solin-scenes-image-adjustments.webp "Reduza a saturação ao mínimo para ver a prévia da câmera em preto e branco.")
 
 ### Atalhos de edição <!-- #solin-scenes-editing-shortcuts -->
 

@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>正在保存…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>无法保存摄像头。请重试。</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>正在保存…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>留空则保留已保存的登录信息。</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>移除已保存的登录信息</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>画面调整</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>重置%1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>画面调整已在其他地方更改。重新加载将放弃你的修改。</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>保存后，调整将应用于所有使用此摄像头的场景。</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>无法调整画面。</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>重新加载</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>启用调整</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>亮度</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>对比度</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>饱和度</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>伽马值</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>色相</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>锐度</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>恢复默认值</translation>
     </message>
 </context>
 <context>
@@ -8321,6 +8383,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Camera controls…</source>
         <translation>摄像头控制…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>调整画面…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

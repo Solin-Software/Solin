@@ -75,6 +75,36 @@ def test_upgrade_seeds_once_and_cascades_with_profile(database):
             assert not db.execute(f"SELECT 1 FROM {table}").fetchall()
 
 
+def test_camera_image_upgrade_marks_the_catalog_before_the_first_edit(database, store):
+    path, profile = database
+    original = add_camera(store)
+    room = store.room_document
+    query = "SELECT revision, catalog FROM scene_workspaces WHERE profile_id=?"
+    with closing(sqlite3.connect(path)) as db, db:
+        before = db.execute(query, (profile,)).fetchone()
+        db.execute("PRAGMA user_version=49")
+    with closing(ProfileRepository(path)) as profiles:
+        assert profile in profiles.load_catalog()
+    with closing(sqlite3.connect(path)) as db:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        assert version == schema._VERSION and version >= 50
+        assert db.execute(query, (profile,)).fetchone() == before
+    reopened = SceneStore(path, profile, NAMES)
+    assert reopened.load() == original
+    assert reopened.room_document == room
+
+
+def test_camera_image_upgrade_does_not_mark_an_invalid_database(database):
+    path, _ = database
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("DROP TABLE scene_collections")
+        db.execute("PRAGMA user_version=49")
+    with closing(sqlite3.connect(path)) as db:
+        with pytest.raises(sqlite3.DatabaseError):
+            schema.initialize(db)
+        assert db.execute("PRAGMA user_version").fetchone() == (49,)
+
+
 def test_operator_preferences_are_independent_of_workspace_creation_and_scene_writes(database, store):
     path, profile = database
     operator = OperatorStore(path, profile)
@@ -557,6 +587,103 @@ def add_camera(store: SceneStore, camera: dict = PTZ_CAMERA) -> dict:
     return store.execute(
         "saveCamera", dict(camera=camera, adding=True, sceneId=store.load()["baseId"], name=camera["name"])
     )
+
+
+@pytest.mark.parametrize(
+    "camera",
+    [
+        PTZ_CAMERA,
+        PTZ_CAMERA | dict(kind="rtsp", deviceId="", uri="rtsp://camera/live", credentialRef="a" * 32),
+    ],
+)
+def test_camera_image_survives_capture_changes_and_collection_switches(
+    store, database: tuple[Path, str], camera
+):
+    initial = add_camera(store, camera)
+    reset = dict(cameraId=camera["id"], image={})
+    assert store.execute("saveCameraImage", reset) == initial
+    args = dict(cameraId=camera["id"], image=dict(enabled=False, brightness=-20, sharpness=45))
+    saved = store.execute("saveCameraImage", args)
+    assert saved["revision"] == initial["revision"] + 1
+    assert store.execute("saveCameraImage", args) == saved
+    image = saved["cameras"][0]["image"]
+    assert args["image"].items() <= image.items() and image["contrast"] == 0
+    assert saved["cameras"] == [camera | {"image": image}]
+    updated = camera | ({"mode": MODE} if camera["kind"] == "local" else {"transport": "udp"})
+    draft = updated | {"image": image} if camera["kind"] == "local" else updated
+    store.execute("saveCamera", dict(camera=draft, adding=False))
+    with pytest.raises(ValueError, match="^conflict$"):
+        store.execute("saveCamera", dict(camera=updated | {"image": {}}, adding=False))
+    other = create_and_activate(store, "Other")
+    assert other["cameras"] == [updated | {"image": image}]
+    reopened = SceneStore(*database, NAMES)
+    assert reopened.load() == other
+    restored = reopened.execute("activateCollection", dict(id=initial["collectionId"]))
+    assert restored["cameras"] == other["cameras"]
+    assert reopened.execute("saveCameraImage", reset)["cameras"] == [updated]
+
+
+def test_camera_image_is_shared_outside_both_editor_histories(store):
+    add_camera(store)
+    store.execute("createScene", dict(name="Extra"), room=True)
+    store.execute("undo", {})
+    args = dict(cameraId=CAMERA["id"], image={"gamma": 15})
+    room = store.execute("saveCameraImage", args, room=True)
+    assert store.can_redo and not store.can_undo and store.room_can_undo
+    assert room["cameras"][0]["image"]["gamma"] == 15
+    assert store.execute("redo", {})["cameras"] == room["cameras"]
+    assert store.execute("undo", {}, room=True)["cameras"] == room["cameras"]
+    assert not store.room_can_undo
+
+
+def test_camera_image_rejects_invalid_or_stale_writes_without_losing_history(
+    store, database: tuple[Path, str]
+):
+    before = add_camera(store)
+    args = dict(cameraId=CAMERA["id"], image={"contrast": 10})
+    with pytest.raises(ValueError, match="^not_found$"):
+        store.execute("saveCameraImage", args | {"cameraId": "unknown"})
+    for invalid in ({"cameraId": CAMERA["id"]}, args | {"image": {"hue": True}}, args | {"image": None}):
+        with pytest.raises(ValueError, match="^invalid$"):
+            store.execute("saveCameraImage", invalid)
+    assert store.load() == before
+    writer = SceneStore(*database, NAMES)
+    saved = writer.execute("saveCameraImage", args)
+    with pytest.raises(ValueError, match="^conflict$"):
+        store.execute("saveCameraImage", args | {"image": {}})
+    assert store.app_document == before
+    assert store.load() == saved
+    assert store.execute("undo", {})["cameras"] == saved["cameras"]
+
+
+def test_corrupt_camera_image_is_never_published(store, database):
+    previous = add_camera(store)
+    with closing(sqlite3.connect(database[0])) as db, db:
+        db.execute(
+            "UPDATE scene_workspaces SET catalog=json_set(catalog, '$.cameras[0].image', "
+            "json_object('sharpness', 101)) WHERE profile_id=?",
+            (database[1],),
+        )
+    with pytest.raises(ValueError, match="^corrupt$"):
+        store.load()
+    assert store.app_document == previous and store.can_undo
+
+
+def test_failed_camera_image_write_preserves_both_editors(store, database: tuple[Path, str]):
+    add_camera(store)
+    store.execute("createScene", dict(name="Extra"), room=True)
+    store.execute("undo", {}, room=True)
+    args = dict(cameraId=CAMERA["id"], image={"hue": -90})
+    app = store.execute("saveCameraImage", args)
+    room = store.room_document
+    with closing(sqlite3.connect(database[0])) as db, db:
+        db.execute("""CREATE TRIGGER reject BEFORE UPDATE ON scene_workspaces
+            BEGIN SELECT RAISE(ABORT, 'rejected'); END""")
+        with pytest.raises(sqlite3.IntegrityError):
+            store.execute("saveCameraImage", args | {"image": {}}, room=True)
+    assert store.app_document == app and store.room_document == room
+    assert store.can_undo and store.room_can_redo
+    assert SceneStore(*database, NAMES).load() == app
 
 
 def test_entry_actions_require_a_reachable_camera_but_allow_detaching_and_clearing(store):

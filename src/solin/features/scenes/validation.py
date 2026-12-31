@@ -7,6 +7,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 from solin.core.cameras.identity import device_key
 from solin.core.cameras.modes import Mode
 from solin.core.cameras.ptz import binding_from_record, preset_from_record
+from solin.core.media.image_adjustments import normalize_image
 
 MAX_PRESETS = 512
 _HEX_ID = re.compile("[0-9a-f]{32}")
@@ -143,7 +144,9 @@ def validate_catalog(catalog: dict) -> None:
     devices = set()
     preset_ids: set[str] = set()
     for camera in cameras:
-        _fields(camera, "id name kind deviceId uri transport latency mode credentialRef", "ptz presets")
+        _fields(camera, "id name kind deviceId uri transport latency mode credentialRef", "ptz presets image")
+        if "image" in camera:
+            normalize_image(camera["image"])
         _validate_ptz(camera, preset_ids)
         name(camera["name"])
         require(camera["transport"] in ("tcp", "udp"))

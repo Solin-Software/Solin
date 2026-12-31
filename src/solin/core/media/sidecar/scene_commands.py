@@ -78,6 +78,8 @@ class SceneCommands:
                 case "scene_draft":
                     self._graph.draft(message["layer"])
                     result.update(self._graph.routes())
+                case "image_draft":
+                    self._graph.image_draft(message["imageDrafts"])
                 case "cameras_changed":
                     result.update(self._graph.reconcile())
         except Exception:  # noqa: BLE001 - isolate the failed edit from foreground playback

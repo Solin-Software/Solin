@@ -19,10 +19,86 @@ from solin.core.media.sidecar.runtime import Runtime
 from solin.core.scenes.room import ROOM_SCENE_PREFIX
 
 
+def _camera_image(runtime: Runtime, player: Player, tick: Event, layer: dict) -> None:
+    """Render a private draft and the live image from one synthetic camera."""
+    ob, graph = runtime.ob, player.graph
+    camera = dict(id="camera", kind="local", deviceId="synthetic", mode={})
+    scene = dict(
+        id="stage", transition=None, layers=[layer | dict(kind="camera", sourceId="camera", crop={})]
+    )
+    target = "@feed:image"
+    config = dict(
+        document=dict(scenes=[scene], cameras=[camera], transition=dict(kind="cut", duration=0)),
+        sceneId="",
+        layerId="",
+        liveId="stage",
+        profileId="test",
+        feeds={target: "@camera:camera"},
+        imageDrafts={target: {}},
+    )
+    with ExitStack() as stack:
+        local = stack.enter_context(
+            patch("solin.core.cameras.settings.local", return_value=(ob.FRAME_SOURCE_ID, {}))
+        )
+        live = graph.add(160, 90, pytest.fail, audience=True)
+        preview = graph.add(160, 90, pytest.fail, feed=target)
+        stack.callback(graph.remove, live)
+        stack.callback(graph.remove, preview)
+        assert graph.configure(config)["imageAdjustmentsAvailable"]
+        assert graph._selection
+        raw = graph._selection.sources["camera"]
+        # A single gray detail against a darker patch makes sharpening observable.
+        row = bytes((90, 90, 90, 255)) * 40 + bytes((20, 130, 250, 255)) * 120
+        center = (45 * 160 + 20) * 4
+        pixels = row * 90
+        pixels = pixels[:center] + bytes((140, 140, 140, 255)) + pixels[center + 4 :]
+
+        def sample(view: View) -> str:
+            with runtime.graphics():
+                source, _ = graph.program_frame(view)
+                if source is None:
+                    return ""
+                data, stride = ob.render_source_to_bgra(source, *view.size)
+            offset = 45 * stride + 80 * 4
+            b, g, r = data[offset : offset + 3]
+            if data[45 * stride + 20 * 4] > 180:
+                return "sharp"
+            if min(b, g, r) > 70 and max(b, g, r) - min(b, g, r) < 5:
+                return "gray"
+            return "color" if r > 180 and b < 50 else ""
+
+        def expect(pair: tuple[str, str]) -> None:
+            deadline = monotonic() + 3
+            while True:
+                tick.clear()
+                ob.push_video_frame(raw, pixels, 160, 90)
+                assert tick.wait(deadline - monotonic())
+                actual = sample(live), sample(preview)
+                if actual == pair:
+                    return
+                assert monotonic() < deadline, (pair, actual)
+
+        expect(("color", "color"))
+        graph.image_draft({target: dict(sharpness=50)})
+        expect(("color", "sharp"))
+        gray = dict(saturation=-100)
+        graph.image_draft({target: gray})
+        expect(("color", "gray"))
+        graph.image_draft({target: {}})
+        expect(("color", "color"))
+        camera["image"] = gray
+        graph.configure(config)
+        expect(("gray", "color"))
+        camera["image"] = gray | dict(enabled=False)
+        graph.configure(config)
+        expect(("color", "color"))
+        local.assert_called_once()
+        graph.shutdown()
+
+
 def _four_videos(runtime: Runtime, player: Player, tick: Event, media: dict) -> None:
     """Drive four real asynchronous OBS sources without opening a camera or RTP port."""
     ob, graph = runtime.ob, player.graph
-    assert ob.register_frame_source()
     grid, full, pip = (ROOM_SCENE_PREFIX + key for key in ("grid", "full", "pip"))
     tiles = media | dict(id=grid, kind="participants", sourceId="participants", crop={})
     scenes = [
@@ -269,7 +345,9 @@ def _exercise(path: str) -> None:
             crop=crop | {"right": 0.5},
         )
         red = ("red",) * 3
+        assert ob.register_frame_source()
         _four_videos(runtime, player, tick, layer)
+        _camera_image(runtime, player, tick, layer)
         blue = ("blue",) * 3
         left = ("red", "black", "black")
         right = left[::-1]

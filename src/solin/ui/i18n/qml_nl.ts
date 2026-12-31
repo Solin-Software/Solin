@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Opslaan…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Kan de camera niet opslaan. Probeer het opnieuw.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Opslaan…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Laat leeg om de opgeslagen inloggegevens te behouden.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Opgeslagen inloggegevens verwijderen</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Beeldaanpassingen</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>%1 herstellen</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>De beeldaanpassingen zijn elders gewijzigd. Als je ze opnieuw laadt, gaan je wijzigingen verloren.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Als je opslaat, verandert het beeld in alle scènes die deze camera gebruiken.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Beeldaanpassingen zijn niet beschikbaar.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Opnieuw laden</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Aanpassingen inschakelen</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Helderheid</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Contrast</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Verzadiging</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gamma</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Tint</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Scherpte</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Standaardwaarden herstellen</translation>
     </message>
 </context>
 <context>
@@ -8335,6 +8397,10 @@ Geldt voor projectie en virtuele camera.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Camerabediening…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Beeld aanpassen…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

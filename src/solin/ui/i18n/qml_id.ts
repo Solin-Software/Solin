@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Menyimpan…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Kamera tidak dapat disimpan. Coba lagi.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Menyimpan…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Biarkan kosong untuk tetap menggunakan info login tersimpan.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Hapus info login tersimpan</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Penyesuaian gambar</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Reset %1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Penyesuaian gambar diubah di tempat lain. Jika dimuat ulang, perubahan Anda akan hilang.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Setelah disimpan, penyesuaian ini akan mengubah gambar di semua adegan yang menggunakan kamera ini.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Penyesuaian gambar tidak tersedia.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Muat ulang</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Aktifkan penyesuaian</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Kecerahan</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Kontras</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturasi</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gamma</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Rona</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Ketajaman</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Pulihkan pengaturan default</translation>
     </message>
 </context>
 <context>
@@ -8321,6 +8383,10 @@ Berlaku untuk proyeksi dan kamera virtual.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Kontrol kamera…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Sesuaikan gambar…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

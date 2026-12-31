@@ -14,7 +14,7 @@ from ..videos import storage as videos
 from . import admissions, automation, obs, remote, room
 from .model import BIBLE_DEFAULT_THEME, BIBLE_FAMILY_LIMIT, BIBLE_SCALE_MAX, BIBLE_SCALE_MIN, BIBLE_THEMES
 
-_VERSION = 49
+_VERSION = 50
 _SCHEDULES = """
 CREATE TABLE schedules (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -590,6 +590,10 @@ def initialize(db: sqlite3.Connection) -> None:
                         "ALTER TABLE profiles ADD COLUMN windowed_preview INTEGER NOT NULL DEFAULT 0 "
                         "CHECK (windowed_preview IN (0, 1))"
                     )
+                version = 49
+            if version == 49:
+                # Older readers reject the optional camera image field. Existing
+                # catalogs already represent neutral settings and need no rewrite.
                 _validate(db)
                 db.execute(f"PRAGMA user_version = {_VERSION}")
                 return

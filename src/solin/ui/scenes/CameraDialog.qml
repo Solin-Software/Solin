@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../design"
 
-EditDialog {
+AsyncEditDialog {
     id: dialog
     objectName: "cameraDialog"
     required property var editor
@@ -22,7 +22,9 @@ EditDialog {
     readonly property var diagnostic: visible ? editor.cameraDiagnostics?.[cameraId || (local ? settings.localCamera.id : "")] : null
     readonly property bool network: !reuse && kind === "rtsp"
     property string discoveredName
-    readonly property bool saving: settings.saving
+    saving: settings.saving
+    saveButtonName: "saveCamera"
+    onSaveRequested: save()
     readonly property bool watching: visible && local
     readonly property bool stale: sceneId !== editor.sceneId || revision !== editor.document.revision
     readonly property string sourceName: cameraName.text.trim()
@@ -32,7 +34,6 @@ EditDialog {
     acceptText: adding ? qsTr("Add") : qsTr("Save")
     preferredWidth: 492
     height: Math.min(implicitHeight, parent.height - 2 * Theme.pageInset)
-    closePolicy: saving ? Popup.NoAutoClose : Popup.CloseOnEscape
     canSave: !saving && !finder.visible && !stale && editor.ready && !editor.busy && !duplicate
         && !!sourceName && (!cameraId || !!camera.id)
         && (reuse || ptz.valid)
@@ -343,23 +344,6 @@ EditDialog {
                     }
                 }
             }
-        }
-    }
-
-    footer: DialogButtonBox {
-        defaultButton: saveButton
-        EditDialog.ActionButton {
-            id: saveButton
-            objectName: "saveCamera"
-            text: dialog.saving ? qsTr("Saving…") : dialog.acceptText
-            enabled: dialog.canSave
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: dialog.save()
-        }
-        EditDialog.ActionButton {
-            text: qsTranslate("EditDialog", "Cancel")
-            enabled: !dialog.saving
-            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
     }
 }

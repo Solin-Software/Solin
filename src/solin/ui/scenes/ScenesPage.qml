@@ -579,10 +579,16 @@ AppPage {
             ptzPanel.popup()
         }
         onConfigureRequested: camera.openCamera(root.editor.layer.sourceId, false)
+        onImageRequested: imageDialog.edit()
     }
 
     PtzPanel { id: ptzPanel; editor: root.editor; canvas: stage }
     CameraDialog { id: camera; editor: root.editor }
+    CameraImageDialog {
+        id: imageDialog
+        editor: root.editor
+        locale: root.ApplicationWindow.window.locale
+    }
     SceneDeleteDialog { id: deletion; editor: root.editor }
     SceneNameDialog { id: names; editor: root.editor }
     SceneSourceDialog { id: sourceDialog; editor: root.editor }

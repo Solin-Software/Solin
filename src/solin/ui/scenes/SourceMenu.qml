@@ -18,6 +18,7 @@ AppMenu {
     signal propertiesRequested()
     signal renameRequested()
     signal configureRequested()
+    signal imageRequested()
     signal controlsRequested()
 
     function update(fields: var) {
@@ -59,6 +60,14 @@ AppMenu {
         height: visible ? implicitHeight : 0
         text: qsTr("Camera controls…")
         onTriggered: commands.controlsRequested()
+    }
+    MenuItem {
+        objectName: "adjustCameraImage"
+        visible: commands.layer.kind === "camera"
+        enabled: visible && !commands.editor.busy
+        height: visible ? implicitHeight : 0
+        text: qsTr("Adjust image…")
+        onTriggered: commands.imageRequested()
     }
     MenuItem {
         objectName: "configureCamera"
