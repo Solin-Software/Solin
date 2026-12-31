@@ -1,6 +1,6 @@
 eyebrow: Guide utilisateur
 description: Installez Solin, préparez les médias de la réunion, chronométrez les interventions et accueillez les participants dans le salon en ligne.
-updated: Mis à jour le 25 décembre 2026
+updated: Mis à jour le 31 décembre 2026
 toc_title: Sur cette page
 
 # Guide utilisateur de Solin
@@ -201,7 +201,7 @@ Vous pouvez utiliser les applications dans le navigateur ou les installer à par
 
 ## Scènes de Solin <!-- #solin-scenes -->
 
-Composez l’image à diffuser dans la salle ou pendant une réunion en ligne à partir de caméras, de médias projetés et d’autres scènes.
+Composez l’image à diffuser dans la salle ou pendant une réunion en ligne à partir de caméras, de fenêtres d’applications, de médias projetés et d’autres scènes.
 
 ### Fonctionnement des scènes de Solin <!-- #solin-scenes-overview -->
 
@@ -270,6 +270,32 @@ La caméra virtuelle transmet uniquement l’image. Pour le son, suivez la [conf
 <!-- figures -->
 
 ![Fenêtre de configuration d’une caméra avec l’adresse du flux RTSP et la recherche ONVIF](assets/solin-scenes-camera.webp "Saisissez l’adresse du flux RTSP ou recherchez une caméra ONVIF sur le réseau.")
+
+### Afficher la fenêtre d’une application <!-- #solin-scenes-window-capture -->
+
+La capture de fenêtre permet de montrer une présentation sans partager tout le bureau. Cette source ne capture que l’image. Elle est disponible sous Windows et pour les fenêtres X11 ou XWayland sous Linux.
+
+<!-- steps -->
+
+1. **Choisissez la fenêtre**
+
+   Ouvrez l’application et vérifiez que la fenêtre n’est pas réduite. Dans **Scènes**, sélectionnez la scène voulue. Dans **Sources**, choisissez **Ajouter une source** (+) → **Capture de fenêtre…**. Sélectionnez la fenêtre dans la liste. Si elle n’y figure pas, cliquez sur **Actualiser**.
+2. **Indiquez comment retrouver la fenêtre**
+
+   Sous Windows, laissez d’abord **Méthode de capture** sur **Automatique**. Par défaut, le titre doit être identique. S’il change à chaque document, vous pouvez choisir **Même application** dans **Critère de correspondance prioritaire**. Vérifiez l’aperçu avant de diffuser la scène, car une autre fenêtre de l’application pourrait être capturée. Sous Linux, le titre et la classe de la fenêtre doivent correspondre.
+3. **Ajoutez et testez la source**
+
+   Cliquez sur **Ajouter**. Solin enregistre votre choix et tente de reprendre la capture à la réouverture de la fenêtre. Si **Aucun signal** apparaît, restaurez la fenêtre ou choisissez **Configurer la capture de fenêtre…** dans le menu de la source pour la sélectionner à nouveau.
+
+<!-- callout -->
+
+> **Montrer la présentation dans la salle et en ligne**
+>
+> Dans le menu de la scène, cochez **Utiliser les deux sorties à l’envoi**. Envoyez ensuite la scène vers **Projection** ou **Caméra virtuelle** pour la sélectionner sur les deux sorties. Activez chaque sortie séparément.
+
+<!-- figures -->
+
+![Capture de la fenêtre Meeting slides avec l’option Même application sélectionnée](assets/solin-scenes-window.webp "Sous Windows, vérifiez la fenêtre affichée dans l’aperçu lorsque vous changez de document.")
 
 ### Raccourcis de l’éditeur de scènes <!-- #solin-scenes-editing-shortcuts -->
 

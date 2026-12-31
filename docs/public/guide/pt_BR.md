@@ -1,6 +1,6 @@
 eyebrow: Guia do usuário
 description: Instale o Solin, prepare as mídias da reunião, acompanhe o tempo das partes e receba participantes na Sala online.
-updated: Atualizado em 25 de dezembro de 2026
+updated: Atualizado em 31 de dezembro de 2026
 toc_title: Nesta página
 
 # Guia do usuário do Solin
@@ -201,7 +201,7 @@ Para abrir um aplicativo pela tela inicial, instale-o pelo menu do navegador. Pr
 
 ## Cenas do Solin <!-- #solin-scenes -->
 
-Combine câmeras, mídias projetadas e outras cenas para montar a imagem que será exibida no salão ou em uma reunião online.
+Combine câmeras, janelas de aplicativos, mídias projetadas e outras cenas para montar a imagem que será exibida no salão ou em uma reunião online.
 
 ### Como funcionam as cenas do Solin <!-- #solin-scenes-overview -->
 
@@ -270,6 +270,32 @@ A câmera virtual envia apenas vídeo. Para enviar som, siga a [configuração d
 <!-- figures -->
 
 ![Janela de configuração de câmera com o endereço da transmissão RTSP e a busca via ONVIF](assets/solin-scenes-camera.webp "Informe o endereço da transmissão RTSP ou busque uma câmera ONVIF na rede.")
+
+### Mostrar a janela de um aplicativo <!-- #solin-scenes-window-capture -->
+
+Use a captura de janela para mostrar, por exemplo, uma apresentação sem exibir toda a área de trabalho. A fonte captura apenas a imagem. Está disponível no Windows e, no Linux, para janelas do X11 ou XWayland.
+
+<!-- steps -->
+
+1. **Escolha a janela**
+
+   Abra o aplicativo e deixe a janela sem minimizar. Em **Cenas**, selecione a cena desejada. Em **Fontes**, escolha **Adicionar fonte** (+) → **Captura de janela…**. Selecione a janela na lista. Se ela não aparecer, clique em **Atualizar**.
+2. **Defina como reencontrar a janela**
+
+   No Windows, mantenha **Método de captura** em **Automático** para começar. Por padrão, o título precisa ser idêntico. Se ele muda a cada documento, você pode escolher **Mesmo aplicativo** em **Prioridade de correspondência**. Confira a prévia antes de enviar a cena, pois outra janela do aplicativo pode ser capturada. No Linux, o título e a classe da janela precisam coincidir.
+3. **Adicione e teste a fonte**
+
+   Clique em **Adicionar**. O Solin salva a escolha e tenta retomar a captura quando você reabre a janela. Se aparecer **Sem sinal**, restaure a janela ou abra o menu da fonte e escolha **Configurar captura de janela…** para selecioná-la novamente.
+
+<!-- callout -->
+
+> **Mostrar a apresentação no salão e na reunião online**
+>
+> No menu da cena, marque **Usar as duas saídas ao enviar**. Assim, basta enviar a cena para **Projeção** ou **Câmera virtual** para selecioná-la nas duas. Ative cada saída separadamente.
+
+<!-- figures -->
+
+![Captura da janela Meeting slides com a opção Mesmo aplicativo selecionada](assets/solin-scenes-window.webp "No Windows, confira qual janela aparece na prévia ao trocar de documento.")
 
 ### Atalhos de edição <!-- #solin-scenes-editing-shortcuts -->
 
