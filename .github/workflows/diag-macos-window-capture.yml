@@ -25,7 +25,12 @@ jobs:
         run: |
           python -m tools.native.qt_sdk
           export CMAKE_PREFIX_PATH="$(python -c 'from pathlib import Path; print(Path("build/qt-sdk").resolve())')"
-          python -m tools.native prepare
+          set -o pipefail
+          if ! python -m tools.native prepare 2>&1 | tee "$RUNNER_TEMP/native.log"; then
+            grep -q 'urlopen error.*nodename nor servname' "$RUNNER_TEMP/native.log" || exit 1
+            echo "::warning::Retrying after transient DNS failure"
+            python -m tools.native prepare
+          fi
       - name: Exercise discovery, capture, reconnection and QML delivery
         run: |
           python -m pytest -q -rA tests/platform/test_graphics_runtime.py::test_window_capture_reaches_qml_and_reconnects \
