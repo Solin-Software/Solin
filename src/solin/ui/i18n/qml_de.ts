@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Wird gespeichert…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Die Kamera konnte nicht gespeichert werden. Versuchen Sie es erneut.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Wird gespeichert…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Leer lassen, um die gespeicherten Anmeldedaten beizubehalten.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Gespeicherte Anmeldedaten entfernen</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Bildanpassungen</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>%1 zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Die Bildanpassungen wurden an anderer Stelle geändert. Beim Neuladen gehen deine Änderungen verloren.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Beim Speichern ändert sich das Bild in allen Szenen, die diese Kamera verwenden.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Bildanpassungen sind nicht verfügbar.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Neu laden</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Anpassungen aktivieren</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Helligkeit</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Kontrast</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Sättigung</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gamma</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Farbton</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Schärfe</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Standardwerte wiederherstellen</translation>
     </message>
 </context>
 <context>
@@ -8339,6 +8401,10 @@ Gilt für Projektion und virtuelle Kamera.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Kamerasteuerung…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Bild anpassen…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

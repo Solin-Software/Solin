@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from solin.core.cameras.identity import device_key
+from solin.core.media.image_adjustments import normalize_image
 from solin.core.media.protocol import FEED_PREFIX
 from solin.core.scenes.room import ROOM_PREFIX, ROOM_SCENE_PREFIX, RoomLayout
 
 from . import scene_previews
+from .image_filters import ImageBranch
 from .runtime import CANVAS, Runtime
 
 if TYPE_CHECKING:
@@ -28,6 +30,7 @@ class Layout:
     layers: tuple[dict, ...]
     children: dict[str, Layout]
     raw_camera: str = ""
+    image_target: str = ""
 
     def walk(self) -> Iterator[dict]:
         seen = set()
@@ -42,7 +45,7 @@ class Layout:
         yield from visit(self)
 
 
-def _full_input(key: str, kind: str, source: str) -> Layout:
+def _full_input(key: str, kind: str, source: str, *, image_target: str = "") -> Layout:
     """Bypass authored crops, transforms and overlays for a direct local feed."""
     layer = dict(
         id=key,
@@ -58,7 +61,7 @@ def _full_input(key: str, kind: str, source: str) -> Layout:
         fit="contain",
         crop={},
     )
-    return Layout(key, (layer,), {}, raw_camera=source if kind == "camera" else "")
+    return Layout(key, (layer,), {}, raw_camera=source if kind == "camera" else "", image_target=image_target)
 
 
 class Selection:
@@ -152,7 +155,10 @@ class Selection:
                 self.feeds[target] = _full_input(key, "participants", room_id)
             elif key.startswith("@camera:"):
                 if key != "@camera:" and not key.removeprefix("@camera:").startswith(ROOM_PREFIX):
-                    self.feeds[target] = _full_input(key, "camera", key.removeprefix("@camera:"))
+                    draft = target in message.get("imageDrafts", {}) and target.startswith(FEED_PREFIX)
+                    self.feeds[target] = _full_input(
+                        key, "camera", key.removeprefix("@camera:"), image_target=target if draft else ""
+                    )
             elif key in scenes and (not key.startswith(ROOM_SCENE_PREFIX) or target.startswith(FEED_PREFIX)):
                 self.feeds[target] = resolve(key)
         self.transitions = {
@@ -184,8 +190,14 @@ class Selection:
             if camera["kind"] == "local" and not camera["mode"]:
                 capture["automaticMode"] = automatic_modes.get(device_key(camera["deviceId"]), {})
             self.cameras.append(capture)
-        self.message: dict = message
+        self.image_drafts = {
+            target: normalize_image(message["imageDrafts"][target])
+            for target, layout in self.feeds.items()
+            if layout.image_target
+        }
+        self.message: dict = message | {"imageDrafts": self.image_drafts}
         self.camera_sources: dict[str, Any] = {}
+        self.adjusted: dict[str, Any] = {}
         self.failed: dict[str, str] = {}
 
     def restrict_video(self, message: dict) -> None:
@@ -212,12 +224,17 @@ class Selection:
         )
         self.grid.restrict(self.participants)
 
-    def input(self, layer: dict, content: Any) -> Any:
+    def input(self, layer: dict, content: Any, *, original: bool = False) -> Any:
         if layer["kind"] == "participants":
             return self.grid.source if self.grid else None
         if layer["kind"] == "window":
             return self.window_sources.get(layer["id"])
-        return content if layer["kind"] == "content" else self.camera_sources.get(layer["sourceId"])
+        if layer["kind"] == "content":
+            return content
+        key = layer["sourceId"]
+        if not original and key in self.adjusted:
+            return self.adjusted[key]
+        return self.camera_sources.get(key)
 
     def missing_windows(self) -> set[str]:
         missing = set()
@@ -357,11 +374,15 @@ class Composition:
             kind = layer["kind"]
             if kind == "scene":
                 continue
-            source = self.inputs[layer["id"]] = selection.input(layer, content)
+            source = self.inputs[layer["id"]] = selection.input(
+                layer, content, original=bool(layout.image_target)
+            )
             if kind in ("camera", "window") and source is not None:
                 self.borrowed.add(id(source))
             if kind == "camera":
                 self.camera_ids.add(layer["sourceId"])
+                if source is not None:
+                    self.borrowed.add(id(selection.camera_sources[layer["sourceId"]]))
             elif kind == "window":
                 self.has_window = True
             elif kind == "participants" and selection.grid:
@@ -375,6 +396,7 @@ class Composition:
         self.layout = layout
         self.dynamic: list[Placement] = []
         self.nested: dict[str, Canvas] = {}
+        self.image_preview: ImageBranch | None = None
         with ExitStack() as stack:
 
             def build(plan: Layout, extent: Size) -> Canvas:
@@ -386,6 +408,12 @@ class Composition:
                             self.nested[key] = build(plan.children[key], CANVAS)
                         canvas.add(self.nested[key].source, layer)
                     elif (source := self.inputs[layer["id"]]) is not None:
+                        if plan.image_target:
+                            settings = selection.image_drafts[plan.image_target]
+                            self.image_preview = ImageBranch.create(runtime, source, settings, draft=True)
+                            if self.image_preview:
+                                stack.callback(self.image_preview.close)
+                                source = self.image_preview.source
                         self.dynamic.append(canvas.add(source, layer))
                 return canvas
 
@@ -402,12 +430,16 @@ class Composition:
         return any(all(item.size) for item in self.dynamic)
 
     def matches(self, layout: Layout, selection: Selection, content: Any) -> bool:
+        if self.layout.image_target != layout.image_target:
+            return False
         if self.layout.id != layout.id or tuple(self.layout.walk()) != tuple(layout.walk()):
             return False
         for layer in layout.walk():
             if layer["kind"] == "scene":
                 continue
-            if self.inputs[layer["id"]] is not selection.input(layer, content):
+            if self.inputs[layer["id"]] is not selection.input(
+                layer, content, original=bool(layout.image_target)
+            ):
                 return False
         return True
 

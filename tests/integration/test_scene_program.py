@@ -257,6 +257,29 @@ def test_enabling_program_during_recall_keeps_one_request_and_waits_for_it(opera
     executor.recall.assert_called_once()
 
 
+def test_image_edits_do_not_interrupt_preparation_or_repeat_a_preset_recall(operator):
+    editor, player, executor, _ = operator
+    screen, other = editor.desiredProjection, editor.desiredProgram
+    executor.recall.side_effect = [request := Future()]
+    editor.enableProgram(True)
+    wait_for_signal(editor.saved)
+    _scene_reply(player)
+    editor.take("program", screen)
+    wait_for_signal(editor.saved)
+    _scene_reply(player)
+    for brightness in (10, 20):
+        editor.execute("saveCameraImage", dict(cameraId="front", image=dict(brightness=brightness)))
+        wait_for_signal(editor.saved)
+        command = player.engine.commands[-1]
+        assert command["programId"] == other and command["prepareId"] == screen
+        assert command["document"]["cameras"][0]["image"]["brightness"] == brightness
+        _scene_reply(player, preparedId=screen)
+    executor.cancel.assert_not_called()
+    executor.recall.assert_called_once()
+    _finish_recall(request)
+    assert player.engine.commands[-1]["programId"] == screen
+
+
 def test_explicit_take_during_startup_still_waits_for_preparation(operator):
     editor, player, executor, _ = operator
     screen, other = editor.desiredProjection, editor.desiredProgram

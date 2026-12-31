@@ -8,8 +8,9 @@ from solin.core.cameras.ptz.engine import PtzExecutor
 from solin.core.cameras.ptz.model import PtzProtocol
 from solin.core.scenes.windows import mac_target
 from solin.features.scenes.camera import CameraSettings
-from solin.features.scenes.presenter import Scenes
+from solin.features.scenes.presenter import SceneEditor, Scenes
 from solin.features.scenes.ptz import PtzControls
+from solin.features.scenes.store import SceneStore
 from tests.support.playback import Transport, simulate_playback
 from tests.support.qml import qml, require_type
 from tests.support.signals import wait_for_signal
@@ -478,7 +479,7 @@ class ScenePageTests(ScenePageCase):
         wait_for_signal(self.editor.saved)
         self.assertEqual(self.editor.property("layer"), original)
 
-    def test_shared_camera_diagnostics_follow_nested_usage_recovery_and_offline(self):
+    def add_network_camera(self):
         editor = self.editor
         settings = require_type(editor.property("cameras"), CameraSettings)
         scene = editor.property("scene")
@@ -496,7 +497,183 @@ class ScenePageTests(ScenePageCase):
             "",
         )
         wait_for_signal(editor.saved)
-        camera = editor.property("layer")["sourceId"]
+        return editor.property("layer")["sourceId"]
+
+    def test_image_adjustments_are_private_until_save_and_reset_is_reversible(self):
+        editor = self.editor
+        self.assertFalse(self.control("adjustCameraImage").property("visible"))
+        camera = self.add_network_camera()
+        dialog = self.control("cameraImageDialog")
+
+        def edit():
+            self.control("adjustCameraImage").triggered.emit()
+            if not dialog.property("opened"):
+                wait_for_signal(dialog.opened)
+            self.assertLessEqual(dialog.property("height"), self.window.height())
+            self.assertTrue(dialog.property("canSave"))
+
+        edit()
+        slider = self.control("image_saturation")
+        slider.forceActiveFocus()
+        self.key(Qt.Key.Key_Left)
+        self.assertLess(slider.property("value"), 0)
+        self.control("reset_saturation").click()
+        self.assertEqual(slider.property("value"), 0)
+        slider.forceActiveFocus()
+        self.key(Qt.Key.Key_Right)
+        amount = slider.property("value")
+        self.assertGreater(amount, 0)
+        self.control("enableImageAdjustments").click()
+        self.assertFalse(slider.isEnabled())
+        self.assertEqual(editor.imageSource(camera)["image"]["saturation"], 0)
+        self.control("saveCameraImage").click()
+        wait_for_signal(editor.saved)
+        if dialog.property("visible"):
+            wait_for_signal(dialog.closed)
+        self.assertEqual(editor.imageSource(camera)["image"]["saturation"], amount)
+        self.assertFalse(editor.imageSource(camera)["image"]["enabled"])
+        self.resize_editor(720)
+        edit()
+        self.assertEqual(slider.property("value"), amount)
+        self.control("resetCameraImage").click()
+        self.assertTrue(slider.isEnabled())
+        self.assertEqual(slider.property("value"), 0)
+        self.key(Qt.Key.Key_Escape)
+        if dialog.property("visible"):
+            wait_for_signal(dialog.closed)
+        self.assertEqual(editor.imageSource(camera)["image"]["saturation"], amount)
+
+    def start_image_draft(self):
+        camera = self.add_network_camera()
+        dialog = self.control("cameraImageDialog")
+        dialog.edit()
+        if not dialog.property("opened"):
+            wait_for_signal(dialog.opened)
+        slider = self.control("image_brightness")
+        slider.forceActiveFocus()
+        self.key(Qt.Key.Key_Right)
+        self.assertGreater(slider.property("value"), 0)
+        return camera, dialog, slider
+
+    def test_image_draft_survives_external_take_and_selection_changes(self):
+        editor = self.editor
+        camera, dialog, slider = self.start_image_draft()
+        amount = slider.property("value")
+        doc = editor.property("document")
+        other = next(row["id"] for row in doc["scenes"] if row["id"] != doc["baseId"])
+        self.assertTrue(editor.take("projection", other))
+        wait_for_signal(editor.saved)
+        self.assertGreater(editor.property("document")["revision"], doc["revision"])
+        editor.selectScene(other)
+        self.assertTrue(dialog.property("opened"))
+        self.assertEqual(slider.property("value"), amount)
+        self.assertEqual(editor.imageSource(camera)["image"]["brightness"], 0)
+        self.control("saveCameraImage").click()
+        wait_for_signal(editor.saved)
+        self.assertEqual(editor.imageSource(camera)["image"]["brightness"], amount)
+        self.assertEqual(editor.property("sceneId"), other)
+
+    def test_image_draft_detects_changes_to_the_same_camera_in_the_room_editor(self):
+        camera, dialog, slider = self.start_image_draft()
+        amount = slider.property("value")
+        room = require_type(self.editor.property("roomEditor"), SceneEditor)
+        room.execute("saveCameraImage", dict(cameraId=camera, image={"contrast": 25}))
+        wait_for_signal(room.saved)
+        self.assertTrue(dialog.property("opened"))
+        self.assertEqual(slider.property("value"), amount)
+        self.assertFalse(dialog.property("canSave"))
+        self.assertEqual(self.editor.imageSource(camera)["image"]["contrast"], 25)
+        self.control("reloadCameraImage").click()
+        self.assertEqual(slider.property("value"), 0)
+        self.assertEqual(self.control("image_contrast").property("value"), 25)
+        self.assertTrue(dialog.property("canSave"))
+
+    def test_image_draft_is_retired_when_the_collection_changes(self):
+        editor = self.editor
+        camera, dialog, _ = self.start_image_draft()
+        editor.execute("createCollection", {"name": "Other"})
+        wait_for_signal(editor.saved)
+        self.assertTrue(dialog.property("opened"))
+        other = editor.property("document")["collections"][-1]["id"]
+        editor.execute("activateCollection", {"id": other})
+        wait_for_signal(editor.saved)
+        if dialog.property("visible"):
+            wait_for_signal(dialog.closed)
+        self.assertFalse(dialog.property("visible"))
+        self.assertEqual(editor.imageSource(camera)["image"]["brightness"], 0)
+
+    def test_image_draft_survives_reload_after_another_instance_renames_the_camera(self):
+        camera, dialog, slider = self.start_image_draft()
+        amount = slider.property("value")
+        profile = self.profiles.property("catalog")[0]["key"]
+        writer = SceneStore(self.database, profile, ("Default", "Media", "Camera"))
+        source = writer.load()["cameras"][0]
+        writer.execute("saveCamera", dict(camera=source | {"name": "Stage"}, adding=False))
+        save = self.control("saveCameraImage")
+        save.click()
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(self.editor.property("error"), "conflict")
+        self.assertTrue(dialog.property("opened"))
+        self.assertFalse(save.isEnabled())
+        self.control("reloadCameraImage").click()
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(slider.property("value"), amount)
+        self.assertTrue(save.isEnabled())
+        save.click()
+        wait_for_signal(self.editor.saved)
+        saved = writer.load()["cameras"][0]
+        self.assertEqual(saved["id"], camera)
+        self.assertEqual(saved["name"], "Stage")
+        self.assertEqual(saved["image"]["brightness"], amount)
+
+    def test_image_draft_can_retry_after_storage_failure(self):
+        camera, dialog, slider = self.start_image_draft()
+        amount = slider.property("value")
+        save = self.control("saveCameraImage")
+        with patch.object(SceneStore, "execute", side_effect=ValueError("storage")):
+            save.click()
+            wait_for_signal(self.editor.saved)
+        self.assertTrue(dialog.property("opened"))
+        self.assertEqual(slider.property("value"), amount)
+        self.assertTrue(save.isEnabled())
+        self.assertEqual(self.editor.imageSource(camera)["image"]["brightness"], 0)
+        save.click()
+        wait_for_signal(self.editor.saved)
+        self.assertEqual(self.editor.imageSource(camera)["image"]["brightness"], amount)
+
+    def test_image_preview_coalesces_motion_and_never_retargets_a_retired_feed(self):
+        editor, engine = self.editor, self.transport
+        key = self.add_network_camera()
+        target = editor.bindFeed("@image:" + key, "preview", 320, 180, False)
+        self.assertTrue(target)
+
+        def reply():
+            command = next(c for c in reversed(engine.commands) if c["action"] in ("scenes", "image_draft"))
+            engine.sceneEvent.emit(dict(type="scene_result", serial=command["serial"], error=""))
+
+        reply()
+        for amount in range(1, 100):
+            editor.previewImage(target, {"brightness": amount})
+        self.assertEqual(sum(c["action"] == "image_draft" for c in engine.commands), 1)
+        reply()
+        self.assertEqual(engine.commands[-1]["imageDrafts"][target]["brightness"], 99)
+        editor.previewImage(target, {"brightness": -20})
+        editor.detachFeed(target)
+        replacement = editor.bindFeed("@image:" + key, "other", 320, 180, False)
+        reply()
+        latest = engine.commands[-1]
+        self.assertEqual(latest["action"], "scenes")
+        self.assertEqual(latest["imageDrafts"], {replacement: editor.imageSource(key)["image"]})
+        self.assertNotIn("image", latest["document"]["cameras"][0])
+        reply()
+        editor.previewImage(target, {"brightness": 25})
+        self.assertIs(engine.commands[-1], latest)
+        editor.detachFeed(replacement)
+
+    def test_shared_camera_diagnostics_follow_nested_usage_recovery_and_offline(self):
+        editor = self.editor
+        scene = editor.property("scene")
+        camera = self.add_network_camera()
         editor.execute("createScene", {"name": "Upper deck"})
         wait_for_signal(editor.saved)
         for name in ("View", "Inset"):

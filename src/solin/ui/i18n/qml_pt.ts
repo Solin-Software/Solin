@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Salvando…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -1010,9 +1017,64 @@
         <source>Could not save the camera. Try again.</source>
         <translation>Não foi possível salvar a câmera. Tente novamente.</translation>
     </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
     <message>
-        <source>Saving…</source>
-        <translation>Salvando…</translation>
+        <source>Image adjustments</source>
+        <translation>Ajustes de imagem</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Redefinir %1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Os ajustes de imagem foram alterados em outro lugar. Se você recarregar, suas alterações serão descartadas.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Quando você salvar, a imagem mudará em todas as cenas que usam esta câmera.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Os ajustes de imagem estão indisponíveis.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Recarregar</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Ativar ajustes</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Brilho</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Contraste</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturação</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gama</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Matiz</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Nitidez</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Restaurar padrões</translation>
     </message>
 </context>
 <context>
@@ -8347,6 +8409,10 @@ Vale para a projeção e a câmera virtual.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Controles da câmera…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Ajustar imagem…</translation>
     </message>
     <message>
         <source>Configure window capture…</source>

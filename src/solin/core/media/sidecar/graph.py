@@ -15,10 +15,12 @@ from solin.core.cameras.diagnostics import CaptureError, CaptureIssue
 from solin.core.scenes.room import PROGRAM_FEED, ROOM_PREFIX, ROOM_SCENE_PREFIX
 
 from ..framing import ImageTransform
+from ..image_adjustments import normalize_image
 from ..protocol import FEED_PREFIX, THUMBNAIL_PREFIX
 from . import scene_previews
 from .cameras import Captures
 from .composition import Composition, Layout, Selection, Sizes, scene_source
+from .image_filters import ImageSources
 from .room_grid import RoomGrid
 from .runtime import CANVAS, CANVAS_FPS, Runtime
 from .transform_animation import ProjectionTransformAnimation
@@ -118,6 +120,7 @@ class Graph:
         self._draft: dict = {}
         self._captures: Captures | None = None
         self._windows: WindowSources | None = None
+        self._images = ImageSources(runtime)
         self._sizes: Sizes = {}
         self._failed: dict[str, str] = {}
         self._missing_windows: set[str] = set()
@@ -544,6 +547,7 @@ class Graph:
                 sizes=self._sizes,
                 errors=self._failed,
                 missingWindowLayerIds=sorted(self._missing_windows),
+                imageAdjustmentsAvailable=self._runtime.image_adjustments_available,
                 failedSceneIds=[
                     key
                     for key, cameras in feeds.items()
@@ -609,11 +613,15 @@ class Graph:
                     selection.grid.configure(selection.participants)
                 for camera in selection.cameras:
                     try:
-                        selection.camera_sources[camera["id"]] = self._captures.get(camera)
+                        raw = self._captures.get(camera)
                     except CaptureError as error:
                         selection.failed[camera["id"]] = CaptureIssue.sanitize(error.issue)
                     except RuntimeError:
                         selection.failed[camera["id"]] = CaptureIssue.UNAVAILABLE
+                    else:
+                        selection.camera_sources[camera["id"]] = raw
+                        if camera.get("image"):
+                            selection.adjusted[camera["id"]] = self._images.adjusted(raw, camera["image"])
             with self._lock, ExitStack() as warm:
                 warming = {
                     id(selection.window_sources[key]): selection.window_sources[key]
@@ -657,15 +665,34 @@ class Graph:
             if self._selection:
                 borrowed.update(id(source) for source in self._selection.camera_sources.values())
                 borrowed.update(id(source) for source in self._selection.window_sources.values())
+                borrowed.update(map(id, self._selection.adjusted.values()))
                 if self._selection.grid:
                     borrowed.update(self._selection.grid.borrowed())
             for output in self._outputs.values():
                 for scene in output.scenes():
                     borrowed.update(scene.borrowed)
+        self._images.retain(borrowed)
         if self._captures:
             self._captures.retain(borrowed)
         if self._windows:
             self._windows.retain(borrowed)
+
+    @_serialized
+    def image_draft(self, drafts: dict) -> None:
+        if not self._selection:
+            return
+        current = self._selection.image_drafts
+        current.update({key: normalize_image(drafts[key]) for key in current.keys() & drafts.keys()})
+        self._update_images(self._selection, self._outputs)
+
+    @staticmethod
+    def _update_images(selection: Selection, outputs: dict[View, Output]) -> None:
+        drafts = selection.image_drafts
+        if not drafts:
+            return
+        for view, output in outputs.items():
+            if output.scene.image_preview and view.feed in drafts:
+                output.scene.image_preview.update(drafts[view.feed])
 
     def reconcile(self) -> dict:
         if self._captures:
@@ -826,6 +853,7 @@ class Graph:
                 spec = None if view.editor or view.feed or revoked else selection.transitions[layout.id]
                 prepared[view] = Output.prepare(self._runtime, old, scene, spec, rollback)
 
+            self._update_images(selection, prepared)
             main = prepared.get(self._main)
             monitors = self._program_monitors(selection, main, rollback)
             with self._runtime.graphics():
@@ -916,6 +944,7 @@ class Graph:
         if self._windows:
             self._windows.retain(set())
             self._windows = None
+        self._images.retain(set())
         if self._captures:
             self._captures.close()
             self._captures = None

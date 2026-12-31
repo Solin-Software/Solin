@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>保存中…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>カメラを保存できませんでした。もう一度お試しください。</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>保存中…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>空欄にすると、保存済みのログイン情報をそのまま使います。</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>保存済みのログイン情報を削除</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>映像の調整</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>%1をリセット</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>映像設定が別の場所で変更されました。再読み込みすると、編集中の変更は破棄されます。</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>保存すると、このカメラを使うすべてのシーンで映像が変わります。</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>映像を調整できません。</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>再読み込み</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>調整を有効にする</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>明るさ</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>コントラスト</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>彩度</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>ガンマ</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>色相</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>シャープネス</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>デフォルトに戻す</translation>
     </message>
 </context>
 <context>
@@ -8325,6 +8387,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Camera controls…</source>
         <translation>カメラの操作…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>映像を調整…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

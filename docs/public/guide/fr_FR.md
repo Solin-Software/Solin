@@ -265,11 +265,15 @@ La caméra virtuelle transmet uniquement l’image. Pour le son, suivez la [conf
 
 > **Réglages de caméra partagés**
 >
+> Faites un clic droit sur la caméra et choisissez **Ajuster l’image…** pour régler la luminosité, le contraste, la saturation, le gamma, la teinte et la netteté. Seul l’aperçu change avant l’enregistrement. Une fois enregistrés, les réglages s’appliquent à toutes les scènes qui utilisent cette caméra.
+>
 > **Configurer la caméra…** modifie la connexion et les réglages PTZ partout où la caméra enregistrée est utilisée dans le profil Solin actuel. Pour modifier uniquement le nom de la source dans cette scène, choisissez **Renommer…**.
 
 <!-- figures -->
 
 ![Fenêtre de configuration d’une caméra avec l’adresse du flux RTSP et la recherche ONVIF](assets/solin-scenes-camera.webp "Saisissez l’adresse du flux RTSP ou recherchez une caméra ONVIF sur le réseau.")
+
+![Réglages de l’image de la caméra Front avec un aperçu des barres de couleur en niveaux de gris](assets/solin-scenes-image-adjustments.webp "Réglez la saturation au minimum pour prévisualiser l’image de la caméra en noir et blanc.")
 
 ### Afficher la fenêtre d’une application <!-- #solin-scenes-window-capture -->
 

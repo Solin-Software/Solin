@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Tallennetaan…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Kameraa ei voitu tallentaa. Yritä uudelleen.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Tallennetaan…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Jätä tyhjäksi, jos haluat säilyttää tallennetut kirjautumistiedot.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Poista tallennetut kirjautumistiedot</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Kuvan säädöt</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Palauta %1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Kuvan säätöjä on muutettu muualla. Jos lataat ne uudelleen, omat muutoksesi hylätään.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Kun tallennat, kuva muuttuu kaikissa näkymissä, joissa tätä kameraa käytetään.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Kuvan säädöt eivät ole käytettävissä.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Lataa uudelleen</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Ota säädöt käyttöön</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Kirkkaus</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Kontrasti</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Värikylläisyys</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gamma</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Sävy</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Terävyys</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Palauta oletusarvot</translation>
     </message>
 </context>
 <context>
@@ -8339,6 +8401,10 @@ Koskee projisointia ja virtuaalikameraa.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Kameran ohjaus…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Säädä kuvaa…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

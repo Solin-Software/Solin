@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Sine-save…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Hindi na-save ang camera. Subukan ulit.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Sine-save…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Iwang blangko para panatilihin ang naka-save na login.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Alisin ang naka-save na login</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Mga adjustment sa larawan</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>I-reset ang %1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Binago ang mga adjustment ng larawan sa ibang lugar. Mawawala ang mga pagbabago mo kapag nag-reload ka.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>Kapag nag-save ka, magbabago ang larawan sa lahat ng scene na gumagamit ng camera na ito.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Hindi available ang mga adjustment sa larawan.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>I-reload</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>I-on ang mga adjustment</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Liwanag</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Contrast</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturation</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gamma</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Hue</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Sharpness</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>I-restore ang mga default</translation>
     </message>
 </context>
 <context>
@@ -8339,6 +8401,10 @@ Para sa projection at virtual camera.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Mga control ng camera…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>I-adjust ang larawan…</translation>
     </message>
     <message>
         <source>Configure camera…</source>

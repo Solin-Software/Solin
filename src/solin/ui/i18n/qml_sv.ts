@@ -25,6 +25,13 @@
     </message>
 </context>
 <context>
+    <name>AsyncEditDialog</name>
+    <message>
+        <source>Saving…</source>
+        <translation>Sparar…</translation>
+    </message>
+</context>
+<context>
     <name>AudioDeviceChoice</name>
     <message>
         <source>System default</source>
@@ -991,10 +998,6 @@
         <translation>Det gick inte att spara kameran. Försök igen.</translation>
     </message>
     <message>
-        <source>Saving…</source>
-        <translation>Sparar…</translation>
-    </message>
-    <message>
         <source>Leave blank to keep the saved login.</source>
         <translation>Lämna tomt för att behålla den sparade inloggningen.</translation>
     </message>
@@ -1013,6 +1016,65 @@
     <message>
         <source>Remove saved login</source>
         <translation>Ta bort sparad inloggning</translation>
+    </message>
+</context>
+<context>
+    <name>CameraImageDialog</name>
+    <message>
+        <source>Image adjustments</source>
+        <translation>Bildjusteringar</translation>
+    </message>
+    <message>
+        <source>Reset %1</source>
+        <translation>Återställ %1</translation>
+    </message>
+    <message>
+        <source>Image settings changed elsewhere. Reloading will discard your edits.</source>
+        <translation>Bildjusteringarna har ändrats på annat håll. Om du läser in dem igen försvinner dina ändringar.</translation>
+    </message>
+    <message>
+        <source>Saving changes the image in every scene that uses this camera.</source>
+        <translation>När du sparar ändras bilden i alla scener som använder den här kameran.</translation>
+    </message>
+    <message>
+        <source>Image adjustments are unavailable.</source>
+        <translation>Bildjusteringar är inte tillgängliga.</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Läs in igen</translation>
+    </message>
+    <message>
+        <source>Enable adjustments</source>
+        <translation>Aktivera justeringar</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Ljusstyrka</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Kontrast</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Mättnad</translation>
+    </message>
+    <message>
+        <source>Gamma</source>
+        <translation>Gamma</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Nyans</translation>
+    </message>
+    <message>
+        <source>Sharpness</source>
+        <translation>Skärpa</translation>
+    </message>
+    <message>
+        <source>Restore defaults</source>
+        <translation>Återställ standardvärden</translation>
     </message>
 </context>
 <context>
@@ -8339,6 +8401,10 @@ Gäller för projiceringen och den virtuella kameran.</translation>
     <message>
         <source>Camera controls…</source>
         <translation>Kamerakontroller…</translation>
+    </message>
+    <message>
+        <source>Adjust image…</source>
+        <translation>Justera bilden…</translation>
     </message>
     <message>
         <source>Configure camera…</source>
