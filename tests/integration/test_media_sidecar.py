@@ -33,7 +33,7 @@ from solin.core.media.sidecar.runtime import Runtime
 runtime = Runtime()
 runtime.start()
 try:
-    for module in (b"win-capture", b"solin-window-capture"):
+    for module in (b"win-capture", b"solin-window-capture", b"solin-window-capture.dylib"):
         if runtime.lib.obs_get_module(module) != runtime.ffi.NULL:
             raise RuntimeError("Unexpected capture module")
 finally:
