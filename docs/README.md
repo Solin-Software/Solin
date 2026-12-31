@@ -576,6 +576,7 @@ uv.lock + tools.native → Nuitka → stage resources and verify workers
     → update coordinator → settings and rail → verified download → platform installer
 ```
 
+- [Main builds](../.github/workflows/main-build-cache.yml) populate the [Nuitka compilation cache](../.github/actions/cache-nuitka/action.yml). Releases restore compatible objects before embedding the Hub key and never save the resulting cache. A cache miss triggers a full compilation. All packaging and verification steps still run.
 - Use the target workflows for SDKs, architecture and signing. The [shared packager](../scripts/package_runtime.py) stages Qt Quick imports, FluentWinUI3, SideView, translations, app resources and the private runtime. All three platforms qualify extraction, room helpers, sidecar playback and native browser startup.
 - Add QML imports to the [module list](../scripts/package_qml_runtime.py). The [Nuitka plugin](../packaging/nuitka/solin_qml.py) excludes dependencies of the discarded SDK plugins. Staging follows the selected modules’ native dependencies. Packaged builds reject Qt WebEngine because SideView uses the system browser.
 - Run `<executable> --verify-browser-runtime <new-profile-directory>` in a graphical session to check QML signal delivery and host creation offline. Supply an unused path inside a temporary directory. The caller owns cleanup after the browser processes exit. On Windows the packaged tests wait for the entire Job Object before removing the profile.
