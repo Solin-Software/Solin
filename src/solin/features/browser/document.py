@@ -53,6 +53,8 @@ def page_script(highlight: bool, casting: bool, *, spotlight: bool = False) -> s
         spotlight=spotlight,
         casting=casting,
         titleLimit=_TITLE_LIMIT,
+        urlLimit=downloads.URL_LIMIT,
+        offerKinds=downloads.OFFER_KINDS,
     )
     return _SCRIPT.replace("__OPTIONS__", json.dumps(options))
 
@@ -144,7 +146,8 @@ _SCRIPT = r"""
         if (!value?.trim()) return "";
         try {
             const url = new URL(value, document.baseURI);
-            if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password)
+            if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password &&
+                url.port !== "0" && url.href.length <= state.urlLimit && !/%(?![0-9a-f]{2})/i.test(url.href))
                 return url.href;
         } catch {}
         return "";
@@ -166,16 +169,26 @@ _SCRIPT = r"""
         return remote(background?.match(/^url\(["']?(.*?)["']?\)$/)?.[1]);
     }
 
-    function imageUrl(element) {
-        const url = mediaUrl(element, "image");
-        return url && !/\.svgz?$/i.test(new URL(url).pathname) ? url : "";
+    function eligible(element, kind) {
+        const url = mediaUrl(element, kind);
+        if (!url) return false;
+        try {
+            // Decode only the filename for classification. Preserve signed URLs verbatim.
+            const path = new URL(url).pathname;
+            const name = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)).split("/").pop();
+            const dot = name.lastIndexOf(".");
+            const suffix = dot > 0 ? name.slice(dot).toLowerCase() : "";
+            return (state.offerKinds[suffix] ?? kind) === kind;
+        } catch {
+            return false;
+        }
     }
 
     function target(element, kind) {
         const url = mediaUrl(element, kind);
         const source = element.getAttribute("src");
         const name = element.alt || element.title || element.getAttribute("aria-label") || document.title;
-        const title = name.replace(/\s+/g, " ").replace(/</g, "‹").trim()
+        const title = name.replace(/\s+/g, " ").replace(/\p{C}/gu, "").replace(/</g, "‹").trim()
             .slice(0, state.titleLimit).replace(/[\ud800-\udbff]$/, "");
         return {
             item: {url, title, kind},
@@ -195,8 +208,8 @@ _SCRIPT = r"""
         const stack = document.elementsFromPoint(x, y);
         const image = stack.find(el => (el.tagName !== "IMG" ||
             ((el.naturalWidth || el.width) > 80 && (el.naturalHeight || el.height) > 80)) &&
-            imageUrl(el));
-        const video = stack.find(el => el.tagName === "VIDEO" && mediaUrl(el, "video"));
+            eligible(el, "image"));
+        const video = stack.find(el => el.tagName === "VIDEO" && eligible(el, "video"));
         const box = (video || image)?.getBoundingClientRect();
         if (!box || box.width < 40 || box.height < 40) {
             current = [];

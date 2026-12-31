@@ -118,6 +118,9 @@ def exercise_page():
     assert evaluate("JSON.parse(messages.pop())") == "solin.media.leave"
     scroll(0)
     assert read() == hit
+    evaluate("document.querySelector('img').src = 'logo.%73vg'")
+    assert evaluate("context(100,100)") is False
+    assert read()["items"] == [{"url": "https://example.org/clip.mp4", "title": "Clip", "kind": "video"}]
     evaluate("""
         document.querySelector("video").remove();
         document.querySelector("img").src = "other.jpg";
@@ -128,8 +131,14 @@ def exercise_page():
         {"url": "https://example.org/gallery/other.jpg", "title": "Photo", "kind": "image"}
     ]
     assert evaluate("check('image')") == "https://example.org/gallery/other.jpg"
-    evaluate("document.querySelector('img').src = 'logo.svg'")
-    assert evaluate("context(100,100)") is True
+    for path in ("logo.svg", "logo%2Esvg", "logo.%53VGZ", "bad%ZZ.png", "preview.pdf", "clip.mp4"):
+        evaluate(f"document.querySelector('img').src = 'https://example.org/{path}'")
+        assert evaluate("context(100,100)") is True, path
+    evaluate("document.querySelector('img').src = 'https://example.org/ph%20oto.jpg?key=a%2Fb'")
+    assert evaluate("context(100,100)") is False
+    assert read()["items"] == [
+        {"url": "https://example.org/ph%20oto.jpg?key=a%2Fb", "title": "Photo", "kind": "image"}
+    ]
     evaluate("document.querySelector('img').src = 'javascript:alert(1)'")
     assert evaluate("hover(); context(100,100)") is True
     evaluate(page_script(True, True))

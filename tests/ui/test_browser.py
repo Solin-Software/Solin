@@ -243,12 +243,15 @@ class BrowserTests(ShellCase):
         self.assertEqual(len(set(positions)), 1, positions)
         transport.report("playing", video=True)
         self.assertTrue(player.locked)
-        self.assertFalse(button.isEnabled())
         self.assertTrue(button.property("unavailableReason"))
-        transport.report("paused", video=True)
-        self.assertTrue(button.isEnabled())
-        transport.report("playing", video=True)
-        QTest.mouseClick(panel, Qt.MouseButton.RightButton, pos=center)
+        controls = require_type(self.page.findChild(QQuickItem, "browserMediaControls"), QQuickItem)
+        self.assertTrue(controls.activeFocusOnTab())
+        controls.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        until(button.activeFocusChanged, button.hasActiveFocus)
+        with patch.object(player, "request") as request:
+            QTest.keyClick(panel, Qt.Key.Key_Space)
+            QTest.keyClick(panel, Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier)
+            request.assert_not_called()
         menu = qml(require_type(self.page.findChild(QObject, "browserMediaMenu"), QObject))
         until(menu.opened, lambda: menu.property("opened"))
         items = {i.objectName(): i for i in self.visual_items(self.window.contentItem()) if i.isVisible()}
@@ -291,6 +294,37 @@ class BrowserTests(ShellCase):
             until(menu.opened, lambda: menu.property("opened"))
             self.key(Qt.Key.Key_Escape)
             until(self.original.nativeHostVisibleChanged, lambda: self.original.property("nativeHostVisible"))
+            request.assert_called_once()
+
+    def test_touch_hold_opens_media_menu_without_consuming_the_next_tap(self):
+        until(self.original.loadingChanged, lambda: not self.original.property("loading"))
+        panel = self.media_bar()
+        menu = qml(require_type(self.page.findChild(QObject, "browserMediaMenu"), QObject))
+        hover = 'clip.dispatchEvent(new MouseEvent("mouseover", {clientX: 20, clientY: 20, bubbles: true}));'
+        self.original.runJavaScript(self._video_fixture + hover)
+        until(panel.visibleChanged, panel.isVisible)
+        self.assertTrue(QTest.qWaitForWindowExposed(panel))
+        button = next(i for i in self.visual_items(panel.contentItem()) if i.objectName() == "project_video")
+        center = button.mapToScene(button.boundingRect().center()).toPoint()
+        device = QTest.createTouchDevice()
+        touch = QTest.touchEvent(panel, device, False)
+        with patch.object(self.workspace.property("player"), "request") as request:
+            touch.press(0, center, panel).commit()
+            try:
+                until(menu.opened, lambda: menu.property("opened"))
+            finally:
+                touch.release(0, center, panel).commit()
+            self.key(Qt.Key.Key_Escape)
+            until(self.original.nativeHostVisibleChanged, lambda: self.original.property("nativeHostVisible"))
+            self.original.runJavaScript(
+                "document.documentElement.dispatchEvent(new MouseEvent('mouseleave'));" + hover
+            )
+            until(panel.visibleChanged, panel.isVisible)
+            self.assertTrue(QTest.qWaitForWindowExposed(panel))
+            request.assert_not_called()
+            touch.press(0, center, panel).commit()
+            touch.release(0, center, panel).commit()
+            until(self.original.javaScriptFinished, lambda: request.called)
             request.assert_called_once()
 
     def test_context_menu_keeps_poster_and_video_commands_separate(self):

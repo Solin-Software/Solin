@@ -14,6 +14,11 @@ from urllib.parse import unquote, urlsplit
 
 from .remote import valid_url
 
+MEDIA_TYPES = {
+    **dict.fromkeys((".m4a", ".mp3", ".ogg", ".opus", ".aac", ".wav", ".flac"), "audio"),
+    **dict.fromkeys((".mp4", ".webm", ".mov", ".mkv"), "video"),
+}
+
 _COLUMNS = "family,digest,extension,filename,title,media_type,url,size"
 
 
@@ -362,8 +367,4 @@ def _fill_title(db: sqlite3.Connection, digest: str, title: str) -> None:
 
 
 def media_type(extension: str) -> str:
-    if extension in {".m4a", ".mp3", ".ogg", ".opus", ".aac", ".wav", ".flac"}:
-        return "audio"
-    if extension in {".mp4", ".webm", ".mov", ".mkv"}:
-        return "video"
-    return ""
+    return MEDIA_TYPES.get(extension, "")

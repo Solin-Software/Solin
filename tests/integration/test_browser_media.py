@@ -141,7 +141,7 @@ class BrowserMediaTests(unittest.TestCase):
         self.assertEqual(self.images.count(), 0)
         self.assertTrue((self.folder / "saved.png").is_file())
 
-    def test_retiring_a_direct_request_does_not_interrupt_a_later_download(self):
+    def test_retiring_a_direct_request_preserves_a_later_offer(self):
         gate = Event()
         self.files["/slow.png"] = Resource(self.picture(), gate)
         self.media.projectDirect(self.host + "/slow.png", "Slow", "image")
@@ -153,6 +153,25 @@ class BrowserMediaTests(unittest.TestCase):
         self.assertFalse(self.images.count())
         self.assertTrue(self.media.active)
         self.assertEqual(self.media.title, "Next")
+
+    def test_retiring_a_direct_request_does_not_interrupt_a_later_download(self):
+        gate = Event()
+        self.addCleanup(gate.set)
+        self.files["/slow.png"] = Resource(self.picture(), gate)
+        video = Resource(b"movie", gate)
+        self.files["/next.mp4"] = video
+        self.media.projectDirect(self.host + "/slow.png", "Slow", "image")
+        self.media.cancelDirect()
+        self.assertTrue(self.media.offer(self.host + "/next.mp4", "Next", "video"))
+        self.media.saveAs(self.target("next.mp4"), False)
+        self.assertTrue(self.media.busy)
+        self.media.cancelDirect()
+        self.assertTrue(self.media.busy)
+        gate.set()
+        wait_for_signal(self.tasks.idle)
+        self.assertFalse(self.media.busy)
+        self.assertEqual((self.folder / "next.mp4").read_bytes(), video.data)
+        self.assertFalse(self.images.count())
 
     def test_image_projection_reuses_verified_bytes_offline_and_is_scoped_to_full_url(self):
         self.files["/image?id=1"] = Resource(self.picture())

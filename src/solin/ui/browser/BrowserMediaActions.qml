@@ -94,48 +94,41 @@ Item {
         onTriggered: if (!inside.hovered && !picture.visualFocus && !movie.visualFocus) actions.hoverTarget = null
     }
 
-    // Keep hover and the context menu available when only projection is blocked.
-    component ProjectButton: Item {
-        id: cell
+    component ProjectButton: IconButton {
+        id: button
         required property string kind
         readonly property var item: actions.hoverTarget?.items.find(entry => entry.kind === kind)
-        readonly property bool visualFocus: button.visualFocus
-        implicitWidth: button.implicitWidth
-        implicitHeight: button.implicitHeight
         visible: !!item
-        IconButton {
-            id: button
-            objectName: "project_" + cell.kind
-            text: actions.label(cell.kind)
-            glyph: cell.kind
-            size: 20
-            enabled: !actions.locked && !actions.service.busy && !actions.pending
-            unavailableReason: actions.owner.projectionHint
-            ToolTip.visible: false
-            property var pressedItem
-            onPressed: pressedItem = cell.item
-            onClicked: if (!context.held && cell.item && pressedItem?.url === cell.item.url) actions.project(cell.item)
-            Keys.onPressed: event => {
-                if (ContextKeys.matches(event)) {
-                    event.accepted = true
-                    context.requested(Qt.point(width / 2, height))
-                }
+        objectName: "project_" + kind
+        text: actions.label(kind)
+        glyph: kind
+        size: 20
+        // A locked projection still has keyboard-accessible save commands.
+        enabled: !actions.service.busy && !actions.pending
+        unavailableReason: actions.owner.projectionHint
+        property var pressedItem
+        onPressed: pressedItem = unavailable ? null : item
+        onClicked: if (!context.held && item && pressedItem?.url === item.url) actions.project(item)
+        Keys.onPressed: event => {
+            if (ContextKeys.matches(event)) {
+                event.accepted = true
+                context.requested(Qt.point(width / 2, height))
             }
         }
-        HoverHandler { id: hover }
         // The overlay's native window is only as large as the buttons.
+        ToolTip.visible: false
         ToolTip {
             popupType: Popup.Window
-            visible: cell.visible && (hover.hovered || button.visualFocus)
+            visible: button.visible && (button.hovered || button.visualFocus || (button.unavailable && button.activeFocus))
             delay: actions.locked ? 0 : 600
             text: button.unavailableReason || button.text
         }
         ContextHandler {
             id: context
             onRequested: position => {
-                if (!cell.item) return
-                const p = cell.mapToItem(panel.contentItem, position)
-                actions.showMenu({items: [cell.item],
+                if (!button.item) return
+                const p = button.mapToItem(panel.contentItem, position)
+                actions.showMenu({items: [button.item],
                     x: (bar.x + p.x) / actions.width, y: (bar.y + p.y) / actions.height})
             }
         }
@@ -143,6 +136,7 @@ Item {
 
     WindowContainer {
         id: bar
+        objectName: "browserMediaControls"
         z: 1
         visible: actions.interactive && actions.available && !!actions.hoverTarget && !!actions.view.nativeHostVisible
         activeFocusOnTab: visible
