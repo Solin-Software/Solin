@@ -308,7 +308,7 @@ def _exercise(path: str) -> None:
         handle = ob.add_main_render_callback(lambda *_: tick.set())
         stack.callback(ob.remove_main_render_callback, handle)
 
-        def pixels(view: View) -> tuple[str, ...]:
+        def pixels(view: View, samples: tuple[int, ...] = (20, 80, 140)) -> tuple[str, ...]:
             with runtime.graphics():
                 rendered, _ = graph.program_frame(view)
                 data, stride = ob.render_source_to_bgra(rendered, *view.size)
@@ -321,7 +321,7 @@ def _exercise(path: str) -> None:
                     return "mix"
                 return "red" if r > b else "blue"
 
-            return tuple(map(sample, (20, 80, 140)))
+            return tuple(map(sample, samples))
 
         def expect(pattern: tuple[str, ...]) -> None:
             deadline = monotonic() + 3
@@ -558,6 +558,36 @@ def _exercise(path: str) -> None:
             graph.configure(config | dict(liveId=key, sceneId=key))
             graph.draft(capture | dict(id=key, crop=crop | {"right": 0.5}))
             assert pixels(editor) == red and pixels(live) == blue
+            # A 2:1 window in a 160x40 box spans x=40..120. Trimming the
+            # margin and then the image must keep its red/blue boundary at 80.
+            box = capture | dict(id=key, y=0.25, height=0.5, fit="contain", crop=crop)
+            samples = (44, 76, 84, 116, 124)
+            for cut in (0.0, 0.125, 0.375):
+                edges = crop | dict(left=cut, beforeFit=crop) if cut else crop
+                graph.draft(box | dict(x=cut, width=1 - cut, crop=edges))
+                expected = "black" if cut > 0.25 else "red"
+                assert pixels(editor, samples) == (expected, "red", "blue", "blue", "black")
+                assert pixels(live) == blue
+            # At 2.5x magnification the requested edge falls inside a source
+            # pixel. Keep both sides of the cut exact and the split stationary.
+            full = box | dict(y=0, height=1)
+            for edge in (46, 50, 49, 51, 48):
+                cut = edge / 160
+                edges = crop | dict(left=cut, beforeFit=crop)
+                graph.draft(full | dict(x=cut, width=1 - cut, crop=edges))
+                # OBS reuses an item's rendered texture until the next video tick.
+                tick.clear()
+                assert tick.wait(2)
+                actual = pixels(editor, (edge - 1, edge, 76, 84))
+                assert actual == ("black", "red", "red", "blue"), (edge, actual)
+                assert pixels(live) == blue
+            # Mirroring moves the same source cut to the opposite edge.
+            graph.draft(full | dict(width=0.7, mirror=True, crop=crop | dict(left=0.3, beforeFit=crop)))
+            tick.clear()
+            assert tick.wait(2)
+            assert pixels(editor, (76, 84, 111, 112)) == ("blue", "red", "red", "black")
+            graph.draft({})
+            assert pixels(editor) == blue
             opened.assert_called_once()
         assert not errors
 

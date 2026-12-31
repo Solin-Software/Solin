@@ -8,9 +8,14 @@ const maxPosition = 2
 const maxCrop = 0.99
 const epsilon = 1e-9
 const fullCanvas = {x: 0, y: 0, width: 1, height: 1, fit: "cover"}
+const edges = ["left", "top", "right", "bottom"]
 
 function clamp(value, low, high) {
     return Math.min(high, Math.max(low, value))
+}
+
+function sameEdges(a, b) {
+    return edges.every(key => Math.abs(a[key] - b[key]) < epsilon)
 }
 
 function patch(before, after) {
@@ -23,7 +28,8 @@ function patch(before, after) {
         result.mirror = after.mirror
     if (after.fit !== before.fit)
         result.fit = after.fit
-    if (Object.keys(before.crop).some(k => Math.abs(after.crop[k] - before.crop[k]) > epsilon))
+    if (!sameEdges(before.crop, after.crop)
+            || !sameEdges(before.crop.beforeFit ?? before.crop, after.crop.beforeFit ?? after.crop))
         result.crop = after.crop
     return Object.keys(result).length > 1 ? result : null
 }
@@ -81,13 +87,15 @@ function limits(start, size, direction) {
     return {low: Math.min(size, low), high: Math.max(size, high)}
 }
 
-function cropped(size, range, delta, crop, edge, opposite) {
+function cropped(size, range, delta, crop, edge, opposite, picture) {
     if (!delta)
         return size
     const visible = 1 - crop[edge] - crop[opposite]
     const source = size / visible
     const upper = Math.min(maxCrop, Math.max(crop[edge], maxCrop - crop[opposite]))
-    const desired = clamp(size + delta, range.low, range.high)
+    // Keep a usable part of the picture, even if the fixed edge is in a margin.
+    const low = Math.min(size, Math.max(range.low, minimum + (picture[opposite] ?? 0)))
+    const desired = clamp(size + delta, low, range.high)
     const next = clamp(crop[edge] + (size - desired) / source, 0, upper)
     // An almost fully cropped source may not represent the requested change.
     const result = size - (next - crop[edge]) * source
@@ -99,7 +107,7 @@ function cropped(size, range, delta, crop, edge, opposite) {
 }
 
 // Handle coordinates are signs (-1, 0, +1) in the layer's local axes.
-function resize(layer, handle, dx, dy, aspect, free, cropping) {
+function resize(layer, handle, dx, dy, aspect, free, cropping, picture) {
     const radians = layer.rotation * Math.PI / 180
     const c = Math.cos(radians)
     const s = Math.sin(radians)
@@ -109,13 +117,21 @@ function resize(layer, handle, dx, dy, aspect, free, cropping) {
     const h = layer.height
     const horizontal = limits(layer.x, w, handle.x)
     const vertical = limits(layer.y, h, handle.y)
-    const crop = Object.assign({}, layer.crop)
+    let crop = layer.crop
     let width, height
     if (cropping) {
+        crop = Object.assign({}, layer.crop)
         const left = (handle.x < 0) !== layer.mirror
-        width = cropped(w, horizontal, dw, crop, left ? "left" : "right", left ? "right" : "left")
+        width = cropped(w, horizontal, dw, crop, left ? "left" : "right", left ? "right" : "left", picture)
         height = cropped(h, vertical, dh, crop, handle.y < 0 ? "top" : "bottom",
-                         handle.y < 0 ? "bottom" : "top")
+                         handle.y < 0 ? "bottom" : "top", picture)
+        // Alt trims the fitted layer. Keep the original source crop across
+        // gestures so the renderer can reconstruct its fit at any resolution.
+        const basis = layer.crop.beforeFit ?? layer.crop
+        if (sameEdges(crop, basis))
+            crop = basis
+        else
+            crop.beforeFit = basis
     } else if (free) {
         width = clamp(w + dw, horizontal.low, horizontal.high)
         height = clamp(h + dh, vertical.low, vertical.high)
@@ -156,10 +172,10 @@ function inscribe(rect, aspect) {
             width, height}
 }
 
-function fillFromCrop(layer) {
-    // The authored dimensions are fractions of the canvas, so equal extents
-    // match its aspect. Recover the uncropped footprint without a live preview.
-    const {width, height, crop} = layer
+function fillFromCrop(layer, picture) {
+    // Resolve a visual trim to input pixels when available. Offline, the
+    // authored dimensions still describe the focus in canvas fractions.
+    const {width, height, crop} = layer.crop.beforeFit && picture.crop ? picture : layer
     const sourceWidth = width / (1 - (crop.left + crop.right))
     const sourceHeight = height / (1 - (crop.top + crop.bottom))
     const size = Math.min(Math.max(width, height),
@@ -171,8 +187,8 @@ function fillFromCrop(layer) {
     function adjust(start, end, extent, source) {
         const delta = clamp((extent - size) / (2 * source), -Math.min(start, end),
                             maxCrop - Math.max(start, end))
-        const a = start + delta
-        const b = end + delta
+        const a = clamp(start + delta, 0, maxCrop)
+        const b = clamp(end + delta, 0, maxCrop)
         return a + b < 1 ? [a, b] : [start, end]
     }
     const [left, right] = adjust(crop.left, crop.right, width, sourceWidth)
@@ -180,16 +196,17 @@ function fillFromCrop(layer) {
     return patch(layer, Object.assign({}, layer, fullCanvas, {crop: {left, right, top, bottom}}))
 }
 
-function openFrame(layer, size, aspect) {
+function openFrame(layer, size, aspect, picture) {
     const bounds = inscribe({x: 0, y: 0, width: 1, height: 1}, size.width / size.height / aspect)
-    const crop = layer.crop
+    const resolved = layer.crop.beforeFit && picture.crop
+    const crop = resolved || layer.crop
     let focus = {
         x: bounds.x + (layer.mirror ? crop.right : crop.left) * bounds.width,
         y: bounds.y + crop.top * bounds.height,
         width: (1 - crop.left - crop.right) * bounds.width,
         height: (1 - crop.top - crop.bottom) * bounds.height
     }
-    if (layer.fit === "cover")
+    if (!resolved && layer.fit === "cover")
         focus = inscribe(focus, layer.width / layer.height)
     const authored = inscribe(focus, 1)
     return {bounds, authored, rect: placeFrame(bounds, authored.width, authored.x, authored.y)}

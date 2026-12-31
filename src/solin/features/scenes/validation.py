@@ -196,6 +196,15 @@ def _window(settings: dict) -> None:
         require(settings["priority"] == "title" and settings["method"] == "auto" and settings["clientArea"])
 
 
+def _crop(crop: dict, *, visual: bool) -> None:
+    _fields(crop, "left top right bottom", "beforeFit" if visual else "")
+    for side in ("left", "top", "right", "bottom"):
+        _number(crop[side], 0, 0.99)
+    require(crop["left"] + crop["right"] < 1 and crop["top"] + crop["bottom"] < 1)
+    if "beforeFit" in crop:
+        _crop(crop["beforeFit"], visual=False)
+
+
 def validate_layer(layer: dict) -> None:
     fields = "id name kind sourceId x y width height rotation fit mirror locked visible crop"
     window = layer.get("kind") == "window"
@@ -211,11 +220,7 @@ def validate_layer(layer: dict) -> None:
     for size in ("width", "height"):
         _number(layer[size], 0.001, 4)
     _number(layer["rotation"], -360, 360)
-    crop = layer["crop"]
-    _fields(crop, "left top right bottom")
-    for edge in crop.values():
-        _number(edge, 0, 0.99)
-    require(crop["left"] + crop["right"] < 1 and crop["top"] + crop["bottom"] < 1)
+    _crop(layer["crop"], visual=True)
 
 
 def _validate_actions(actions: list[dict], owners: dict[str, str]) -> None:

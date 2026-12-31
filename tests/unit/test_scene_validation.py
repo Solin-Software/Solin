@@ -20,6 +20,8 @@ from solin.features.scenes.validation import validate_catalog, validate_collecti
         {"crop": {"left": 0.8, "right": 0.2, "top": 0, "bottom": 0}},
         {"crop": {"left": 0.991, "right": 0, "top": 0, "bottom": 0}},
         {"crop": {"top": 0, "bottom": 0}},
+        {"crop": dict(left=0, right=0, top=0, bottom=0, beforeFit=dict(left=1, right=0, top=0, bottom=0))},
+        {"crop": dict(left=0, right=0, top=0, bottom=0, beforeFit=None)},
         {"sourceId": "unknown"},
         {"kind": "camera"},
     ],

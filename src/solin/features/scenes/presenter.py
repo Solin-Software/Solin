@@ -13,6 +13,7 @@ from PySide6.QtGui import QImage
 from solin.core.media.image_adjustments import RANGES, normalize_image
 from solin.core.media.protocol import FEED_PREFIX, MAX_FEEDS, THUMBNAIL_PREFIX
 from solin.core.media.sidecar.scene_previews import PREFIX as PREVIEW_PREFIX
+from solin.core.scenes.framing import fitted_frame
 from solin.core.scenes.room import PROGRAM_FEED, ROOM_PREFIX, ROOM_SCENE_PREFIX, RoomLayout
 from solin.core.tasks import Tasks
 
@@ -370,6 +371,31 @@ class SceneEditor(QObject):
             {self._local_id(k): v for k, v in self._owner._sizes.items() if self._local_id(k)}
             if self.isRoomEditor
             else self._owner._sizes
+        )
+
+    @Slot(float, result="QVariantMap")
+    def sourceFrame(self, aspect: float) -> dict:
+        """Sample the selected picture at gesture start, in unmirrored canvas fractions."""
+        if not self._layer or not self._owner._online or aspect <= 0:
+            return {}
+        size = self._owner._sizes.get(self.renderId(self._layer["id"]))
+        if not size or not size["width"] or not size["height"]:
+            return {}
+        sw, sh = size["width"], size["height"]
+        width, height = self._layer["width"] * aspect, self._layer["height"]
+        frame = fitted_frame(self._layer, (sw, sh), aspect)
+        if not frame:
+            return {}
+        left, top, right, bottom = frame.crop
+        dx, dy = (width - frame.width) / 2, (height - frame.height) / 2
+        return dict(
+            crop=dict(left=left / sw, top=top / sh, right=right / sw, bottom=bottom / sh),
+            width=frame.width / aspect,
+            height=frame.height,
+            left=(dx + frame.dx) / aspect,
+            right=(dx - frame.dx) / aspect,
+            top=dy + frame.dy,
+            bottom=dy - frame.dy,
         )
 
     @Property("QStringList", notify=statusChanged)  # pyright: ignore[reportArgumentType] -- Qt metatype

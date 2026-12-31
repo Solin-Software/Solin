@@ -9,14 +9,16 @@ from unittest.mock import Mock, patch
 import pytest
 
 from solin.core.cameras.identity import device_key
-from solin.core.media.sidecar.composition import Selection
+from solin.core.media.sidecar.composition import Canvas, Selection
 from solin.core.media.sidecar.graph import Graph
 from solin.core.media.sidecar.runtime import CANVAS_FPS
 from solin.core.media.sidecar.scene_commands import SceneCommands, SceneReply
 from solin.core.media.sidecar.surface import Surface
-from solin.core.media.sidecar.transitions import interpolate
+from solin.core.media.sidecar.transitions import Transition, interpolate
+from solin.core.scenes.framing import fitted_frame
 from solin.core.scenes.room import ROOM_SCENE_PREFIX, RoomLayout
 
+_NO_CROP = dict(left=0, top=0, right=0, bottom=0)
 _LAYER = dict(
     id="input",
     kind="content",
@@ -29,7 +31,7 @@ _LAYER = dict(
     rotation=0,
     mirror=False,
     fit="contain",
-    crop=dict(left=0, top=0, right=0, bottom=0),
+    crop=_NO_CROP,
 )
 _CAMERA = _LAYER | dict(id="camera", kind="camera", sourceId="device")
 _NESTED = _LAYER | dict(id="outer", kind="scene", sourceId="inner")
@@ -378,6 +380,154 @@ def test_output_usage_excludes_hidden_and_preview_only_cameras_and_follows_neste
     finally:
         graph.remove(audience)
         graph.shutdown()
+
+
+@pytest.fixture
+def canvas():
+    runtime = _runtime()
+    runtime.ob.TransformInfo.side_effect = lambda **fields: fields
+    with ExitStack() as stack:
+        yield Canvas(runtime, (1920, 1080), stack)
+
+
+@pytest.mark.parametrize(
+    "source,fit,edge,distance,expected_crop,expected_center,expected_size",
+    [
+        ((1440, 1080), "contain", "left", 192, (0, 0, 0, 0), (960, 540), (1440, 1080)),
+        ((1440, 1080), "contain", "left", 480, (240, 0, 0, 0), (1080, 540), (1200, 1080)),
+        ((1080, 1080), "contain", "right", 528, (0, 0, 108, 0), (906, 540), (972, 1080)),
+        ((1920, 800), "contain", "top", 180, (0, 40, 0, 0), (960, 560), (1920, 760)),
+        ((1440, 1080), "cover", "bottom", 108, (0, 135, 0, 216), (960, 486), (1920, 972)),
+    ],
+)
+def test_visual_crop_keeps_the_fitted_picture_stationary(
+    canvas, source, fit, edge, distance, expected_crop, expected_center, expected_size
+):
+    layer = _LAYER | dict(fit=fit)
+    placed = canvas.add(Mock(width=source[0], height=source[1]), layer)
+    horizontal = edge in ("left", "right")
+    delta = distance / (1920 if horizontal else 1080)
+    crop = _NO_CROP | {edge: delta, "beforeFit": _NO_CROP}
+    placed.apply(
+        layer
+        | dict(
+            crop=crop,
+            x=delta if edge == "left" else 0,
+            y=delta if edge == "top" else 0,
+            width=1 - delta if horizontal else 1,
+            height=1 if horizontal else 1 - delta,
+        )
+    )
+    transform = placed.item.set_transform.call_args.args[0]
+    assert placed.item.crop == expected_crop
+    left, top, right, bottom = placed.item.crop
+    sx, sy = transform["scale"]
+    width, height = (source[0] - left - right) * sx, (source[1] - top - bottom) * sy
+    x, y = transform["pos"]
+    assert (x + width / 2, y + height / 2) == pytest.approx(expected_center)
+    assert (width, height) == pytest.approx(expected_size)
+
+
+@pytest.mark.parametrize("top", [0.05, 1 - 0.85])
+def test_cover_crop_preserves_partial_rows_at_every_output_scale(top):
+    layer = _LAYER | dict(
+        fit="cover", y=top, height=1 - top, crop=_NO_CROP | dict(top=top, beforeFit=_NO_CROP)
+    )
+    frame = fitted_frame(layer, (160, 120), 16 / 9)
+    assert frame is not None
+    # The visible 90 source rows start at row 15 before the Alt gesture.
+    assert frame.crop == pytest.approx((0, 15 + 90 * top, 0, 15))
+    for width, height in ((960, 540), (1280, 720), (1920, 1080), (3840, 2160)):
+        runtime = _runtime()
+        runtime.ob.TransformInfo.side_effect = lambda **fields: fields
+        with ExitStack() as stack:
+            output = Canvas(runtime, (width, height), stack)
+            placed = output.add(Mock(width=160, height=120), layer)
+            outer = placed.item.set_transform.call_args.args[0]
+            assert outer["pos"] == pytest.approx((0, top * height))
+            assert (height - placed.item.crop[3]) * outer["scale"][1] == pytest.approx(frame.height * height)
+
+
+def test_viewport_failure_leaves_the_previous_draft_visible_and_can_retry(canvas):
+    source = Mock(width=64, height=64)
+    placed = canvas.add(source, _LAYER)
+    original = placed.item
+    original.visible = True
+    layer = _LAYER | dict(x=0.3, width=0.7, crop=_NO_CROP | dict(left=0.3, beforeFit=_NO_CROP))
+    with patch.object(canvas.scene, "add", side_effect=RuntimeError), pytest.raises(RuntimeError):
+        placed.apply(layer)
+    assert original.visible
+    placed.apply(layer)
+    viewport = placed.item
+    assert viewport.visible and not original.visible
+    placed.apply(_LAYER)
+    assert original.visible and not viewport.visible
+
+
+def test_mirrored_rotated_crop_tracks_an_active_draft_when_a_window_resizes(canvas):
+    layer = _window() | dict(rotation=90, mirror=True)
+    placed = canvas.add(Mock(width=1440, height=1080), layer)
+    item = placed.item
+    crop = _NO_CROP | dict(right=0.1, beforeFit=_NO_CROP)
+    placed.apply(layer | dict(x=0.05, y=96 / 1080, width=0.9, crop=crop))
+    # The mirrored top-left corner is at the bottom right after a quarter turn.
+    assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((1500, 1260))
+    assert item.crop == (0, 0, 0, 0)
+    item.source.width = 1920
+    assert placed.refresh()
+    assert item.crop == (0, 0, 192, 0)
+    assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((1500, 1500))
+    placed.apply(layer)
+    assert item.crop == (0, 0, 0, 0)
+    assert item.set_transform.call_args.args[0]["pos"] == pytest.approx((960, 540))
+
+
+def test_empty_crop_keeps_capture_active_until_recovery_or_teardown():
+    runtime = _runtime()
+    source = Mock(width=1080, height=1080)
+    crop = _NO_CROP | dict(left=0.8, beforeFit=_NO_CROP)
+    with ExitStack() as stack:
+        canvas = Canvas(runtime, (1920, 1080), stack)
+        placed = canvas.add(source, _window() | dict(x=0.8, width=0.2, crop=crop))
+        assert not placed.item.visible
+        runtime.lib.obs_source_inc_showing.assert_called_once_with(source._ptr)
+        source.width = 1920
+        assert placed.refresh()
+        assert placed.item.visible and placed.item.crop == (1536, 0, 0, 0)
+        runtime.lib.obs_source_dec_showing.assert_called_once_with(source._ptr)
+        source.width = 1080
+        assert placed.refresh()
+        assert not placed.item.visible
+    assert runtime.lib.obs_source_inc_showing.call_count == runtime.lib.obs_source_dec_showing.call_count == 2
+
+
+@pytest.mark.parametrize("entering", [True, False])
+def test_merge_keeps_an_empty_crop_hidden_and_respects_the_fade_on_recovery(canvas, entering):
+    shared = canvas.add(Mock(width=1920, height=1080), _LAYER)
+    source = Mock(width=1080, height=1080)
+    crop = _NO_CROP | dict(left=0.8, beforeFit=_NO_CROP)
+    trimmed = canvas.add(source, _window() | dict(width=0.2, crop=crop))
+    single = Mock(root=Mock(items=[shared], size=canvas.size))
+    both = Mock(root=Mock(items=[shared, trimmed], size=canvas.size))
+    start, end = (single, both) if entering else (both, single)
+    transition = Transition(canvas.runtime, start, end, dict(kind="merge", duration=400))
+    with transition.lifetime:
+        placed, _, _ = transition.fades[0]
+        assert not placed.item.visible
+        transition.start(0)
+        assert not placed.item.visible
+        source.width = 1920
+        assert placed.refresh()
+        assert placed.item.visible is entering
+
+
+def test_merge_from_a_source_crop_preserves_the_fit_at_both_ends():
+    basis = _NO_CROP | dict(left=0.1)
+    start = _LAYER | dict(crop=basis)
+    end = _LAYER | dict(crop=basis | dict(left=0.4, beforeFit=_NO_CROP))
+    middle = interpolate(start, end, 0.5)
+    assert middle["crop"]["left"] == pytest.approx(0.25)
+    assert middle["crop"]["beforeFit"]["left"] == pytest.approx(0.05)
 
 
 def test_merge_uses_short_rotation_and_interpolates_fractional_crop() -> None:

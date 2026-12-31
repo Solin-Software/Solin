@@ -17,14 +17,18 @@ def interpolate(start: dict, end: dict, t: float) -> dict:
     def mix(a: float, b: float) -> float:
         return a + (b - a) * t
 
+    def edges(a: dict, b: dict) -> dict:
+        return {key: mix(a.get(key, 0), b.get(key, 0)) for key in ("left", "top", "right", "bottom")}
+
+    a, b = start["crop"], end["crop"]
+    crop = edges(a, b)
+    if "beforeFit" in a or "beforeFit" in b:
+        crop["beforeFit"] = edges(a.get("beforeFit", a), b.get("beforeFit", b))
     delta = (end["rotation"] - start["rotation"] + 180) % 360 - 180
     return (start if t < 0.5 else end) | {
         **{key: mix(start[key], end[key]) for key in ("x", "y", "width", "height")},
         "rotation": start["rotation"] + delta * t,
-        "crop": {
-            key: mix(start["crop"].get(key, 0), end["crop"].get(key, 0))
-            for key in ("left", "top", "right", "bottom")
-        },
+        "crop": crop,
     }
 
 
@@ -117,11 +121,12 @@ class Transition:
             record = a or b
             assert record
             placed = canvas.add(record.source, record.layer)
+            placed.prepare_merge(b.layer if a and b else None)
             if a and b:
                 self.moves.append((placed, b.layer))
             else:
                 show = b is not None
-                placed.item.visible = not show
+                placed.set_visible(not show)
                 fade = self.runtime.ob.Transition.create("fade_transition", "solin-item", {})
                 stack.callback(fade.release)
                 self.fades.append((placed, fade, show))
@@ -137,11 +142,12 @@ class Transition:
             return
         lib = self.runtime.lib
         for placed, fade, show in self.fades:
-            item = placed.item
-            lib.obs_sceneitem_set_transition(item._ptr, show, fade._ptr)
-            lib.obs_sceneitem_set_transition_duration(item._ptr, show, self.duration)
-            lib.obs_sceneitem_do_transition(item._ptr, show)
-            item.visible = show
+            if not placed.clipped_out:
+                item = placed.item
+                lib.obs_sceneitem_set_transition(item._ptr, show, fade._ptr)
+                lib.obs_sceneitem_set_transition_duration(item._ptr, show, self.duration)
+                lib.obs_sceneitem_do_transition(item._ptr, show)
+            placed.set_visible(show)
 
     def active(self) -> bool:
         progress = (monotonic() - self.started) * 1000 / self.duration
