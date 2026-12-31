@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QObject, QPointF, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
-from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QSignalSpy
 
 from solin.bootstrap import UI
@@ -25,7 +25,7 @@ from tests.support.playback import simulate_playback
 from tests.support.qml import qml, require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_until
-from tests.support.window_case import WindowTestCase
+from tests.support.window_case import WindowTestCase, create_component_window
 
 
 class CountdownPanelTests(WindowTestCase):
@@ -68,11 +68,7 @@ class CountdownPanelTests(WindowTestCase):
             }""",
             QUrl.fromLocalFile(UI.as_posix() + "/"),
         )
-        self.assertTrue(component.isReady(), component.errorString())
-        self.window = owned(
-            self,
-            require_type(component.createWithInitialProperties({"presenter": self.presenter}), QQuickWindow),
-        )
+        self.window = create_component_window(self, component, presenter=self.presenter)
         self.panel = self.item("panel")
         self.polish()
 

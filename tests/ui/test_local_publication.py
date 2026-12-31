@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QObject, Qt, QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
-from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtQuick import QQuickItem
 
 from solin.bootstrap import UI
 from solin.core.jw.jwpub_import import Publication, PublicationItem
@@ -16,7 +16,7 @@ from tests.support.local_publication import IMAGE, build_catalog_jwpub
 from tests.support.qml import qml, require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_until
-from tests.support.window_case import WindowTestCase
+from tests.support.window_case import WindowTestCase, create_component_window
 
 
 class PublicationTests(WindowTestCase):
@@ -49,9 +49,7 @@ class PublicationTests(WindowTestCase):
             """,
             QUrl.fromLocalFile(str(UI / "PublicationTest.qml")),
         )
-        self.assertTrue(component.isReady(), component.errorString())
-        root = component.createWithInitialProperties({"selector": self.controller})
-        self.window = owned(self, require_type(root, QQuickWindow))
+        self.window = create_component_window(self, component, selector=self.controller)
         self.addCleanup(self.window.close)
         self.dialog = qml(require_type(self.window.findChild(QObject, "selector"), QObject))
         self.activate_window()

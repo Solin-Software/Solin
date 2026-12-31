@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QObject, QPointF, QSize, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
-from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from solin.bootstrap import UI
@@ -23,7 +23,7 @@ from solin.features.timer.snapshots import Group, Plan
 from tests.support.qml import QQmlListReference, qml, require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_until
-from tests.support.window_case import WindowTestCase
+from tests.support.window_case import WindowTestCase, create_component_window
 
 
 def test_part_lengths_and_transition_estimates_have_different_bare_units():
@@ -69,10 +69,7 @@ class CustomEditorTests(WindowTestCase):
             }""",
             QUrl.fromLocalFile(UI.as_posix() + "/"),
         )
-        self.assertTrue(component.isReady(), component.errorString())
-        self.window = owned(
-            self, require_type(component.createWithInitialProperties({"editor": self.editor}), QQuickWindow)
-        )
+        self.window = create_component_window(self, component, editor=self.editor)
         self.host = qml(require_type(self.window.findChild(QQuickItem, "host"), QQuickItem))
 
     def wait(self, error: str = ""):

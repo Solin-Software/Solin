@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import Property, QObject, Qt, QUrl, Signal
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
-from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtQuick import QQuickItem
 
 from solin.bootstrap import UI
 from solin.core.media.assets.service import MediaAssetService
@@ -17,7 +17,7 @@ from solin.features.media_tree.repository import TreeResult
 from tests.support.qml import qml, require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_until
-from tests.support.window_case import WindowTestCase
+from tests.support.window_case import WindowTestCase, create_component_window
 
 
 class Folder(QObject):
@@ -78,9 +78,7 @@ class TreeRemovalDialog(WindowTestCase):
             """,
             QUrl.fromLocalFile(UI.as_posix() + "/"),
         )
-        self.assertTrue(component.isReady(), component.errorString())
-        window = component.createWithInitialProperties({"store": self.store})
-        self.window = owned(self, require_type(window, QQuickWindow))
+        self.window = create_component_window(self, component, store=self.store)
         self.dialog = qml(require_type(self.window.findChild(QObject, "treeRemoval"), QObject))
 
     def respond(self, revision: int) -> None:

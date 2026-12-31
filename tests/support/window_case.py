@@ -20,6 +20,25 @@ from tests.support.qt import dispose
 from tests.support.signals import wait_for_signal, wait_until
 
 
+def _dispose_window(window: QQuickWindow) -> None:
+    window.hide()
+    # Removed menu delegates must die before the actions they reference.
+    QGuiApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    dispose(window)
+
+
+def create_component_window(
+    case: unittest.TestCase, component: QQmlComponent, **properties: object
+) -> QQuickWindow:
+    """Register standalone windows that the engine does not track in rootObjects()."""
+    case.assertTrue(component.isReady(), component.errorString())
+    root = component.createWithInitialProperties(properties)
+    case.assertIsNotNone(root, component.errorString())
+    window = require_type(root, QQuickWindow)
+    case.addCleanup(_dispose_window, window)
+    return window
+
+
 class _NativeWindowState(QObject):
     changed = Signal()
     state: Qt.WindowState | None = None
@@ -131,12 +150,8 @@ class WindowTestCase(unittest.TestCase):
 
     @staticmethod
     def dispose_engine(engine: QQmlApplicationEngine) -> None:
-        # Destroy the windows while their QML contexts and translators still exist.
-        for window in engine.rootObjects():
-            require_type(window, QQuickWindow).hide()
-            # Dynamic delegates can still have deferred deletions in this QML context.
-            QGuiApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            dispose(window)
+        for root in engine.rootObjects():
+            _dispose_window(require_type(root, QQuickWindow))
         dispose(engine)
 
     @staticmethod

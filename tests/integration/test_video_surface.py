@@ -30,9 +30,10 @@ from solin.features.timer.countdown import Countdown
 from solin.features.timer.countdown_output import CountdownOutput
 from solin.features.timer.countdown_policy import CountdownSettings
 from solin.features.yeartext.presenter import YearText
-from tests.support.qml import qml, require_type
+from tests.support.qml import qml
 from tests.support.qt import owned
 from tests.support.signals import wait_for_signal, wait_until
+from tests.support.window_case import create_component_window
 
 
 @unittest.skipUnless((runtime_root() / "qml").is_dir(), "Requires the prepared Qt plugin")
@@ -346,17 +347,9 @@ class OutputTests(unittest.TestCase):
         monitors.setWindowed(True)
         component = QQmlComponent(engine, engine)
         component.loadUrl(QUrl.fromLocalFile(str(UI / "monitors/ProjectionWindow.qml")))
-        self.assertTrue(component.isReady(), component.errors())
-        window = owned(
-            self,
-            require_type(
-                component.createWithInitialProperties(
-                    {"monitors": monitors, "handle": "windowed", "player": self.player}
-                ),
-                QQuickWindow,
-            ),
+        window = create_component_window(
+            self, component, monitors=monitors, handle="windowed", player=self.player
         )
-        self.addCleanup(window.hide)
         window.resize(320, 180)
         window.show()
         self.expect_color(window, QColor("lime"))

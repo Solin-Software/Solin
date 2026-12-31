@@ -5,14 +5,14 @@ from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QObject, QSize, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
-from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QSignalSpy, QTest
 
 from solin.bootstrap import UI
 from tests.support.qml import qml, require_type
 from tests.support.qt import owned
 from tests.support.signals import wait_until
-from tests.support.window_case import WindowTestCase
+from tests.support.window_case import WindowTestCase, create_component_window
 
 
 class PlaylistPageTests(WindowTestCase):
@@ -52,8 +52,7 @@ class PlaylistPageTests(WindowTestCase):
             }""",
             QUrl.fromLocalFile(UI.as_posix() + "/"),
         )
-        self.assertTrue(component.isReady(), component.errorString())
-        self.window = owned(self, require_type(component.create(), QQuickWindow))
+        self.window = create_component_window(self, component)
         self.catalog = self.control("catalog")
         self.opens = QSignalSpy(self.catalog.opened)
         self.edits = QSignalSpy(self.catalog.edit)
@@ -67,6 +66,25 @@ class PlaylistPageTests(WindowTestCase):
         self.app.processEvents()
         for item in self.visual_items(self.window.contentItem()):
             item.ensurePolished()
+
+    def test_removed_overflow_item_is_destroyed_before_its_action(self):
+        wide = self.window.size()
+        self.resize_window(self.window, QSize(350, wide.height()))
+        self.polish()
+        action = self.control("createPlaylist")
+        item = next(
+            obj
+            for obj in self.window.findChildren(QObject)
+            if obj.inherits("QQuickMenuItem") and obj.property("text") == action.property("text")
+        )
+        destroyed = []
+        item.destroyed.connect(lambda: destroyed.append("item"))
+        action.destroyed.connect(lambda: destroyed.append("action"))
+
+        # End the fixture before the event loop can delete the removed delegate.
+        self.resize_window(self.window, wide)
+        self.assertTrue(self.doCleanups())
+        self.assertEqual(destroyed, ["item", "action"])
 
     def test_keyboard_and_search_keep_the_filtered_context(self):
         self.assertGreater(self.grid.property("columns"), 1)
