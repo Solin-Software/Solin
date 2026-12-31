@@ -11,7 +11,6 @@ from solin.features.monitors.displays import Display, DisplayTopology
 from solin.features.monitors.presenter import Monitors
 from tests.support.obs import FakeObsSocket
 from tests.support.qml import QQmlListReference, qml, require_type
-from tests.support.signals import wait_until
 from tests.support.window_case import ShellCase
 
 
@@ -78,12 +77,7 @@ class QuickAccessTests(ShellCase):
         )
         qml(settings).click()
         self.dismiss()
-        self.assertTrue(
-            wait_until(
-                qml(self.workspace).pendingDestinationChanged,
-                lambda: not self.workspace.property("pendingDestination"),
-            )
-        )
+        self.wait_for_panel_destination()
         switch = next(
             item
             for item in self.visual_items(self.workspace)
