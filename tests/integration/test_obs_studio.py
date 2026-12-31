@@ -46,7 +46,7 @@ class ObsStudioTests(TestCase):
 
     def _media(self, active: bool) -> None:
         self.obs.set_media_active(active)
-        self.assertTrue(wait_until(self.obs.programChanged, lambda: bool(self.obs.sceneBusy)))
+        self.assertTrue(wait_until(self.obs.programChanged, lambda: self.obs.scene_busy))
 
     def test_disabled_default_and_credential_edits(self) -> None:
         self.assertFalse(self.sockets)
@@ -127,7 +127,7 @@ class ObsStudioTests(TestCase):
         socket.emit_event("CurrentProgramSceneChanged", sceneName="Lectern")
         self.obs.set_media_active(False)
         socket.respond("SetCurrentProgramScene")
-        self.assertTrue(self.obs.sceneBusy)
+        self.assertTrue(self.obs.scene_busy)
         socket.respond("GetCurrentProgramScene", currentProgramSceneName="Media")
         self.assertTrue(
             wait_until(self.obs.programChanged, lambda: len(socket.requests("SetCurrentProgramScene")) == 2)
@@ -136,13 +136,16 @@ class ObsStudioTests(TestCase):
             socket.sent_request("SetCurrentProgramScene")["requestData"], {"sceneName": "Camera"}
         )
 
-    def test_manual_toggle_and_return_override(self) -> None:
+    def test_projection_returns_to_the_scene_chosen_in_the_panel(self) -> None:
         socket = self._enable()
-        self.obs.toggleMediaScene()
+        self._media(True)
         socket.respond("SetCurrentProgramScene")
         self.assertTrue(self.obs.mediaSceneOnAir)
+        self.assertEqual(self.obs.returnScene, "Camera")
         self.obs.setReturnScene("Lectern")
-        self.obs.toggleMediaScene()
+        self.assertEqual(self.obs.returnScene, "Lectern")
+        self.assertEqual(socket.requests("SetCurrentProgramScene"), [{"sceneName": "Media"}])
+        self._media(False)
         self.assertEqual(
             socket.sent_request("SetCurrentProgramScene")["requestData"], {"sceneName": "Lectern"}
         )
@@ -174,7 +177,7 @@ class ObsStudioTests(TestCase):
         self.assertEqual(self.obs.scenes, ["Camera", "Media"])
         self.assertEqual(self.obs.currentScene, "Media")
         socket.emit_event("CurrentSceneCollectionChanging")
-        self.assertFalse(self.obs.mediaSceneAvailable)
+        self.assertFalse(self.obs.media_scene_available)
         self.obs.selectScene("Camera")
         self.assertFalse(socket.requests("SetCurrentProgramScene"))
         socket.emit_event("CurrentSceneCollectionChanged")
@@ -206,7 +209,7 @@ class ObsStudioTests(TestCase):
         self.assertEqual(self.obs.snapshot().media_scene, "Media")
         self.assertFalse(socket.requests("SetCurrentProgramScene"))
         self.obs.freeze(False)
-        self.assertTrue(wait_until(self.obs.programChanged, lambda: bool(self.obs.sceneBusy)))
+        self.assertTrue(wait_until(self.obs.programChanged, lambda: self.obs.scene_busy))
         self.obs.close()
         socket.emit_event("CurrentProgramSceneChanged", sceneName="Media")
         self.assertTrue(socket.aborted)

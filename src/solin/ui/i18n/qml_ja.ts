@@ -3806,17 +3806,6 @@
     </message>
 </context>
 <context>
-    <name>ObsSceneButton</name>
-    <message>
-        <source>Return to the previous OBS scene</source>
-        <translation>OBSの前のシーンに戻る</translation>
-    </message>
-    <message>
-        <source>Switch to the OBS media scene</source>
-        <translation>OBSのメディア用シーンに切り替える</translation>
-    </message>
-</context>
-<context>
     <name>ObsSceneChoice</name>
     <message>
         <source>None</source>

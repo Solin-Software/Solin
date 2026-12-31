@@ -3816,17 +3816,6 @@
     </message>
 </context>
 <context>
-    <name>ObsSceneButton</name>
-    <message>
-        <source>Return to the previous OBS scene</source>
-        <translation>Rudi kwenye onyesho lililotangulia la OBS</translation>
-    </message>
-    <message>
-        <source>Switch to the OBS media scene</source>
-        <translation>Badilisha uende kwenye onyesho la media la OBS</translation>
-    </message>
-</context>
-<context>
     <name>ObsSceneChoice</name>
     <message>
         <source>None</source>

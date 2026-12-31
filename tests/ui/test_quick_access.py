@@ -1,21 +1,22 @@
 from unittest.mock import patch
 
 from PySide6.QtCore import QPoint, QPointF, QSize, Qt, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickItem
-from PySide6.QtTest import QSignalSpy
+from PySide6.QtTest import QSignalSpy, QTest
 
 from solin.bootstrap import UI
 from solin.features.monitors.displays import Display, DisplayTopology
 from solin.features.monitors.presenter import Monitors
 from tests.support.obs import FakeObsSocket
 from tests.support.qml import QQmlListReference, qml, require_type
+from tests.support.signals import wait_until
 from tests.support.window_case import ShellCase
 
 
 class QuickAccessTests(ShellCase):
-    def test_obs_moves_between_docks_without_interrupting_the_program(self):
+    def open_obs(self) -> FakeObsSocket:
         self.resize_window(self.window, QSize(1280, 800))
         studio = qml(self.profiles).session.obs
         self.enterContext(patch.object(studio, "_socket_factory", FakeObsSocket))
@@ -23,11 +24,72 @@ class QuickAccessTests(ShellCase):
         studio.setEnabled(True)
         peer = require_type(studio.findChild(FakeObsSocket), FakeObsSocket)
         peer.ready(current="Media", recording=True)
+        qml(self.panel_button("obs")).click()
+        return peer
+
+    def obs_controls(self) -> dict[str, QQuickItem]:
+        self.window.grabWindow()
+        return {
+            item.objectName(): item
+            for item in self.visual_items(self.workspace)
+            if item.isVisible() and item.objectName()
+        }
+
+    def test_obs_bottom_thumbnails_scroll_in_one_row_without_switching_scenes(self):
+        peer = self.open_obs()
+        peer.emit_event("SceneListChanged")
+        names = ["Media", *[f"Camera {i}" for i in range(24)]]
+        peer.scene_list(*names, current="Media")
+        qml(self.panel_button("dock-bottom")).click()
+        self.dismiss()
+        controls = self.obs_controls()
+        grid = controls["obsScenes"]
+        self.assertGreater(grid.width(), self.stack().width() * 0.9)
+        self.assertLessEqual(grid.property("contentHeight"), grid.height())
+        self.assertGreater(grid.property("contentWidth"), grid.width())
+        point = grid.mapToScene(grid.boundingRect().center())
+        wheel = QWheelEvent(
+            point,
+            point,
+            QPoint(),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.ScrollUpdate,
+            False,
+        )
+        self.app.sendEvent(self.window, wheel)
+        self.assertGreater(grid.property("contentX"), 0)
+        self.assertEqual(grid.property("contentY"), 0)
+        grid.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        self.key(Qt.Key.Key_End)
+        self.window.grabWindow()
+        self.assertEqual(grid.property("currentIndex"), len(names) - 1)
+        self.assertTrue(grid.property("atXEnd"))
+        self.key(Qt.Key.Key_Home)
+        self.assertTrue(grid.property("atXBeginning"))
+        peer.emit_event("CurrentProgramSceneChanged", sceneName=names[-1])
+        qml(controls["locate_obs"]).click()
+        self.assertTrue(grid.property("atXEnd"))
+        self.assertTrue(grid.property("currentItem").property("live"))
+        qml(controls["obsShowThumbnails"]).click()
+        self.window.grabWindow()
+        self.assertGreater(grid.property("contentHeight"), grid.height())
+        self.assertTrue(wait_until(qml(grid).contentYChanged, lambda: grid.property("atYEnd")))
+        qml(controls["obsShowThumbnails"]).click()
+        self.window.grabWindow()
+        self.assertEqual(grid.property("currentIndex"), len(names) - 1)
+        self.assertTrue(wait_until(qml(grid).contentXChanged, lambda: grid.property("atXEnd")))
+        self.assertEqual(grid.property("contentY"), 0)
+        self.assertFalse(peer.requests("SetCurrentProgramScene"))
+
+    def test_obs_moves_between_docks_without_interrupting_the_program(self):
+        peer = self.open_obs()
+        studio = qml(self.profiles).session.obs
         requests = list(peer.sent)
         area = self.stack()
         full = area.size()
         tool = self.panel_button("obs")
-        qml(tool).click()
         qml(self.panel_button("dock-right")).click()
         self.dismiss()
         self.assertLess(area.width(), full.width())
@@ -37,13 +99,9 @@ class QuickAccessTests(ShellCase):
         self.assertLess(area.height(), full.height())
         self.assertEqual(studio.snapshot().dock, 2)
         self.resize_window(self.window, QSize(720, 540))
-        self.window.grabWindow()
-        visible = {
-            item.objectName(): item
-            for item in self.visual_items(self.workspace)
-            if item.isVisible() and item.objectName()
-        }
-        for name in ("obsRecord", "obsReturnScene", "obsScenes"):
+        visible = self.obs_controls()
+        self.assertGreater(visible["obsScenes"].width(), area.width() * 0.9)
+        for name in ("obsRecord", "obsScenes"):
             item = visible[name]
             self.assertGreater(item.height(), 0)
             self.assertLessEqual(item.mapToScene(item.boundingRect().bottomRight()).y(), self.window.height())
@@ -56,13 +114,44 @@ class QuickAccessTests(ShellCase):
         self.assertTrue(scenes.hasActiveFocus())
         self.key(Qt.Key.Key_Right)
         self.assertEqual(scenes.property("currentIndex"), 1)
-        self.assertEqual(peer.sent, requests)
-        self.key(Qt.Key.Key_Return)
-        self.assertEqual(peer.requests("SetCurrentProgramScene"), [{"sceneName": "Lectern"}])
+        self.assertFalse(peer.requests("SetCurrentProgramScene"))
         self.assertIs(self.key(Qt.Key.Key_Escape), tool)
         qml(self.panel_button("pin-off")).click()
         self.assertEqual(studio.snapshot().dock, 0)
         self.assertFalse(self.expanded(tool))
+
+    def test_obs_thumbnail_return_survives_a_rejected_take_until_confirmed(self):
+        peer = self.open_obs()
+        studio = qml(self.profiles).session.obs
+        qml(self.panel_button("dock-bottom")).click()
+        self.dismiss()
+        scenes = self.obs_controls()["obsScenes"]
+        scenes.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        first = scenes.property("currentItem")
+        QTest.mouseClick(
+            self.window,
+            Qt.MouseButton.RightButton,
+            pos=first.mapToScene(first.boundingRect().center()).toPoint(),
+        )
+        self.assertEqual(studio.returnScene, "Camera")
+        self.assertTrue(first.property("returnTarget"))
+        self.key(Qt.Key.Key_Right)
+        self.assertEqual(scenes.property("currentIndex"), 1)
+        self.key(Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(studio.returnScene, "Lectern")
+        self.assertFalse(first.property("returnTarget"))
+        self.assertTrue(scenes.property("currentItem").property("returnTarget"))
+        self.assertFalse(peer.requests("SetCurrentProgramScene"))
+        self.key(Qt.Key.Key_Return)
+        self.assertEqual(peer.requests("SetCurrentProgramScene"), [{"sceneName": "Lectern"}])
+        peer.respond("SetCurrentProgramScene", accepted=False)
+        self.assertTrue(self.obs_controls()["obsStatus"].isVisible())
+        self.assertTrue(scenes.property("currentItem").property("returnTarget"))
+        self.assertEqual(studio.currentScene, "Media")
+        self.key(Qt.Key.Key_Return)
+        peer.respond("SetCurrentProgramScene")
+        self.assertFalse(scenes.property("currentItem").property("returnTarget"))
+        self.assertTrue(scenes.property("currentItem").property("live"))
 
     def test_disconnected_obs_panel_opens_its_settings_and_tracks_opt_in(self):
         self.enterContext(patch("solin.features.obs.presenter.ObsClient.open"))

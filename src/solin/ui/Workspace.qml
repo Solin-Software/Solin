@@ -317,7 +317,6 @@ NavigationHost {
         id: playerBar
         PlayerBar {
             player: app.player
-            obs: app.session.obs
             subtitle: player.current.mediaType === "browser" ? browserSection.title
                       : player.current.mediaType === "timer" ? qsTr("Countdown")
                       : player.current.format

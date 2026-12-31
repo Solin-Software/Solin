@@ -41,7 +41,6 @@ InteractionWindow {
             Layout.fillHeight: true
             Loader { sourceComponent: panel.headerActions }
             ObsPanel { id: panel; Layout.fillWidth: true; Layout.fillHeight: true; obs: obsModel }
-            ObsSceneButton { objectName: "obsRoute"; obs: obsModel }
         }
     }
 }
@@ -185,19 +184,10 @@ class ObsControlsTests(WindowTestCase):
         self.assertFalse(socket.requests("SetCurrentProgramScene"))
         self.assert_no_qml_warnings()
 
-    def test_player_button_and_panel_recording_use_server_state(self) -> None:
-        button = self.item("obsRoute")
-        self.assertFalse(button.property("visible"))
+    def test_panel_recording_uses_server_state(self) -> None:
         self.obs.setEnabled(True)
         socket = self.sockets[-1]
         socket.ready()
-        self.assertTrue(button.property("visible"))
-        self.assertFalse(button.property("checked"))
-        self.invoke("obsRoute", "click")
-        self.assertFalse(button.property("enabled"))
-        socket.respond("SetCurrentProgramScene")
-        self.assertTrue(button.property("checked"))
-        self.assertTrue(button.property("enabled"))
 
         record = self.item("obsRecord")
         self.invoke("obsRecord", "click")
@@ -209,6 +199,5 @@ class ObsControlsTests(WindowTestCase):
         self.assertTrue(record.property("enabled"))
 
         self.obs.freeze(True)
-        self.assertFalse(button.property("enabled"))
         self.assertFalse(record.property("enabled"))
         self.assert_no_qml_warnings()

@@ -259,7 +259,7 @@ class SceneOperatorTests(WindowTestCase):
         player = require_type(self.workspace.property("session").property("playback"), Playback)
         start_playback(player)
         self.transport.report("playing", video=True)
-        self.assertTrue(self.editor.canReturn("program"))
+        self.assertTrue(self.editor.canReturnProgram)
         self.control("program_" + target).forceActiveFocus(Qt.FocusReason.TabFocusReason)
         self.key(Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier)
         wait_for_signal(self.editor.saved)

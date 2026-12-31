@@ -3,12 +3,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../design"
-import "../obs"
 
 Rectangle {
     id: bar
     required property var player
-    required property var obs
     required property var commands
     required property bool expanded
     required property string subtitle
@@ -58,7 +56,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: Theme.pageInset - padding
         anchors.verticalCenter: controls.verticalCenter
-        anchors.right: obsButton.visible ? obsButton.left : transport.left
+        anchors.right: transport.left
         anchors.rightMargin: bar.gap
         padding: 4
         leftPadding: padding
@@ -95,14 +93,6 @@ Rectangle {
                 Behavior on rotation { NumberAnimation { duration: Theme.fast } }
             }
         }
-    }
-
-    ObsSceneButton {
-        id: obsButton
-        obs: bar.obs
-        anchors.verticalCenter: controls.verticalCenter
-        anchors.right: transport.left
-        anchors.rightMargin: bar.gap
     }
 
     RowLayout {

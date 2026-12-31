@@ -3806,17 +3806,6 @@
     </message>
 </context>
 <context>
-    <name>ObsSceneButton</name>
-    <message>
-        <source>Return to the previous OBS scene</source>
-        <translation>返回上一个 OBS 场景</translation>
-    </message>
-    <message>
-        <source>Switch to the OBS media scene</source>
-        <translation>切换到 OBS 媒体场景</translation>
-    </message>
-</context>
-<context>
     <name>ObsSceneChoice</name>
     <message>
         <source>None</source>
