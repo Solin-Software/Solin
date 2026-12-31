@@ -1,0 +1,33 @@
+name: macOS window capture diagnostics
+on:
+  push:
+    branches: [diag/macos-window-capture]
+permissions:
+  contents: read
+jobs:
+  capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: cocoa
+      SOLIN_RUNTIME: ${{ github.workspace }}/build/runtime
+      SOLIN_TEST_GPU: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup-environment
+        with:
+          profile: quality
+      - name: Build and qualify native modules
+        run: |
+          python -m tools.native.qt_sdk
+          export CMAKE_PREFIX_PATH="$(python -c 'from pathlib import Path; print(Path("build/qt-sdk").resolve())')"
+          python -m tools.native prepare
+      - name: Exercise discovery, capture, reconnection and QML delivery
+        run: |
+          python -m pytest -q -rA tests/platform/test_graphics_runtime.py::test_window_capture_reaches_qml_and_reconnects \
+            tests/integration/test_window_capture.py \
+            tests/integration/test_media_sidecar.py::NativeTransportTests::test_window_discovery_has_no_live_routes_or_capture_side_effects
