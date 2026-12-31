@@ -33,8 +33,9 @@ from solin.core.media.sidecar.runtime import Runtime
 runtime = Runtime()
 runtime.start()
 try:
-    if runtime.lib.obs_get_module(b"win-capture") != runtime.ffi.NULL:
-        raise RuntimeError("Unexpected capture module")
+    for module in (b"win-capture", b"solin-window-capture"):
+        if runtime.lib.obs_get_module(module) != runtime.ffi.NULL:
+            raise RuntimeError("Unexpected capture module")
 finally:
     runtime.close()
 """
@@ -118,6 +119,22 @@ class NativeTransportTests(unittest.TestCase):
                 self.assertEqual((event["serial"], event["state"]), (serial, state))
                 return
             self.assertNotIn(event.get("state"), ("ended", "error"), event)
+
+    @unittest.skipUnless(sys.platform == "win32", "Requires the dedicated Windows capture module")
+    def test_window_discovery_has_no_live_routes_or_capture_side_effects(self) -> None:
+        self.send("window_choices", 0, serial=1)
+        deadline = monotonic() + 10
+        while True:
+            event = self.events.get(timeout=max(0, deadline - monotonic()))
+            assert event
+            if event["type"] == "scene_result":
+                self.assertEqual(event["serial"], 1)
+                self.assertFalse(event["error"])
+                self.assertIsInstance(event["choices"], list)
+                self.assertIsInstance(event["wgcAvailable"], bool)
+                self.assertNotIn("programId", event)
+                self.assertNotIn("liveId", event)
+                return
 
     def test_background_and_foreground_have_independent_transports(self) -> None:
         path = self.folder / "music.wav"

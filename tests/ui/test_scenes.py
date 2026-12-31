@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from PySide6.QtCore import QObject, QSize
+from PySide6.QtCore import QObject, QSize, Qt
 from PySide6.QtQuick import QQuickItem
 
 from solin.core.cameras.ptz.engine import PtzExecutor
@@ -33,8 +33,8 @@ class SceneMenuLoadingTests(WindowTestCase):
                 self.assertEqual([row.objectName() for row in sorted(rows, key=QQuickItem.y)], expected)
 
 
-class ScenePageTests(WindowTestCase):
-    def setUp(self):
+class ScenePageCase(WindowTestCase):
+    def open_scenes(self):
         simulate_playback(self)
         self.enterContext(patch("solin.features.scenes.devices.subscribe"))
         self.create_window()
@@ -50,6 +50,169 @@ class ScenePageTests(WindowTestCase):
 
     def control(self, name: str):
         return qml(require_type(self.page.findChild(QObject, name), QObject))
+
+    def resize_editor(self, width: int):
+        self.resize_window(self.window, QSize(width, 680))
+        for item in self.visual_items(self.workspace):
+            item.ensurePolished()
+
+
+class WindowCaptureTests(ScenePageCase):
+    report = dict(target="Report:Editor:editor.exe", label="[editor.exe]: Report")
+    other = dict(target="Other:Editor:editor.exe", label="<b>Other</b>")
+
+    def open_editor(self, platform="windows"):
+        self.enterContext(patch("solin.features.scenes.windows.platform_name", return_value=platform))
+        self.open_scenes()
+        self.resize_editor(1366)
+        self.commands = iter(self.transport.commands)
+        self.dialog = self.control("windowCaptureDialog")
+        self.picker = self.control("windowPicker")
+        self.refresh = self.control("refreshWindows")
+
+    def configure(self, *, edit=False):
+        if edit:
+            self.control("sceneCanvas").optionsRequested.emit(12, 12)
+            self.control("configureWindow").click()
+        else:
+            self.control("addSource").click()
+            self.control("addWindow").click()
+        if not self.dialog.property("opened"):
+            wait_for_signal(self.dialog.opened)
+        self.assertFalse(self.dialog.property("canSave"))
+        self.assertFalse(self.refresh.isEnabled())
+
+    def reply(self, *choices, error="", wgc=True):
+        # Scene configuration and discovery share one serial command channel.
+        for command in self.commands:
+            if command["action"] == "scenes":
+                self.transport.sceneEvent.emit(dict(type="scene_result", serial=command["serial"], error=""))
+            elif command["action"] == "window_choices":
+                self.transport.sceneEvent.emit(
+                    dict(
+                        type="scene_result",
+                        serial=command["serial"],
+                        error=error,
+                        choices=list(choices),
+                        wgcAvailable=wgc,
+                    )
+                )
+                return
+        self.fail("No pending window discovery request")
+
+    def save(self):
+        self.assertTrue(self.dialog.property("canSave"))
+        self.dialog.accept()
+        wait_for_signal(self.editor.saved)
+        if self.dialog.property("visible"):
+            wait_for_signal(self.dialog.closed)
+        self.assertFalse(self.editor.property("windows").property("choices"))
+        return self.editor.property("layer")
+
+    def test_capture_requires_explicit_selection_and_retargets_a_missing_window(self):
+        self.open_editor()
+        self.configure()
+        self.reply(self.report, self.other)
+        self.assertEqual(self.picker.property("currentIndex"), -1)
+        self.assertFalse(self.dialog.property("canSave"))
+        self.key(Qt.Key.Key_Down)
+        self.assertEqual(self.picker.property("currentValue"), self.report["target"])
+        self.refresh.click()
+        self.assertFalse(self.dialog.property("canSave"))
+        self.reply(self.other, self.report)
+        self.assertEqual(self.picker.property("currentValue"), self.report["target"])
+        original = self.save()
+        self.assertEqual(original["kind"], "window")
+        self.assertEqual(
+            original["window"],
+            self.report
+            | dict(platform="windows", priority="title", method="auto", cursor=False, clientArea=True),
+        )
+
+        self.configure(edit=True)
+        self.reply(self.other)
+        self.assertEqual(self.picker.property("currentIndex"), -1)
+        self.assertFalse(self.dialog.property("canSave"))
+        self.key(Qt.Key.Key_Down)
+        self.assertEqual(self.picker.property("displayText"), self.other["label"])
+        self.control("windowPriority").setProperty("currentValue", "exe")
+        self.assertTrue(self.control("windowMatchWarning").isVisible())
+        method = self.control("windowMethod")
+        method.activated.emit(qml(method).indexOfValue("wgc"))
+        self.control("windowCursor").click()
+        self.control("windowClientArea").click()
+        changed = (
+            original["window"]
+            | self.other
+            | dict(priority="exe", method="wgc", cursor=True, clientArea=False)
+        )
+        self.assertEqual(self.save(), original | dict(window=changed))
+        self.configure(edit=True)
+        self.reply(self.report, self.other)
+        self.assertEqual(self.picker.property("currentValue"), self.other["target"])
+        self.assertTrue(self.dialog.property("canSave"))
+        self.assertTrue(self.control("windowMatchWarning").isVisible())
+        self.dialog.reject()
+
+    def test_capture_method_respects_runtime_capabilities_and_offline_state(self):
+        self.open_editor()
+        self.configure()
+        self.reply(self.report, wgc=False)
+        method = self.control("windowMethod")
+        self.assertLess(method.indexOfValue("wgc"), 0)
+        self.assertFalse(self.control("windowClientArea").isEnabled())
+        self.key(Qt.Key.Key_Down)
+        self.assertTrue(self.dialog.property("canSave"))
+        self.transport.sceneEvent.emit(dict(type="scene_offline"))
+        self.assertFalse(self.dialog.property("canSave"))
+        self.assertFalse(self.editor.property("windows").property("choices"))
+        self.dialog.reject()
+
+    def test_refresh_failure_empty_result_and_cancel_leave_no_stale_target(self):
+        window = dict(target="0\r\nReport\r\nEditor", label="Report")
+        self.open_editor("x11")
+        self.configure()
+        for option in ("windowPriority", "windowMethod", "windowClientArea"):
+            self.assertFalse(self.control(option).isVisible())
+        self.assertTrue(self.control("windowCursor").isVisible())
+        self.reply(window)
+        self.key(Qt.Key.Key_Down)
+        self.assertTrue(self.dialog.property("canSave"))
+        self.refresh.click()
+        self.reply(error="unavailable")
+        self.assertFalse(self.dialog.property("canSave"))
+        self.refresh.click()
+        self.reply()
+        self.assertFalse(self.picker.isEnabled())
+        self.refresh.click()
+        self.dialog.reject()
+        if self.dialog.property("visible"):
+            wait_for_signal(self.dialog.closed)
+        self.reply(window)
+        self.assertFalse(self.editor.property("windows").property("choices"))
+        self.configure()
+        name = self.control("windowSourceName")
+        name.forceActiveFocus()
+        self.reply(window)
+        self.assertTrue(name.hasActiveFocus())
+        self.assertFalse(self.dialog.property("canSave"))
+        self.picker.forceActiveFocus()
+        self.key(Qt.Key.Key_Down)
+        self.control("windowCursor").click()
+        settings = self.save()["window"]
+        self.assertEqual(settings["target"], window["target"])
+        self.assertTrue(settings["cursor"])
+
+    def test_unsupported_platform_has_no_capture_action(self):
+        self.open_editor("")
+        self.control("addSource").click()
+        self.assertFalse(self.control("addWindow").isVisible())
+        self.assertFalse(self.control("addWindow").isEnabled())
+
+
+class ScenePageTests(ScenePageCase):
+    def setUp(self):
+        self.open_scenes()
 
     def test_canvas_remains_reachable_and_scene_edits_survive_navigation(self):
         for width in (1366, 720, 1024):
@@ -71,11 +234,6 @@ class ScenePageTests(WindowTestCase):
         self.editor.execute("undo", {})
         wait_for_signal(self.editor.saved)
         self.assertFalse(self.editor.property("scene")["layers"])
-
-    def resize_editor(self, width: int):
-        self.resize_window(self.window, QSize(width, 680))
-        for item in self.visual_items(self.workspace):
-            item.ensurePolished()
 
     def test_sources_stay_docked_longer_than_scenes_in_both_directions(self):
         scenes, sources = self.control("sceneList"), self.control("sourceList")

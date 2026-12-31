@@ -22,4 +22,17 @@ EditDialog {
         revision = editor.document.revision
     }
     onCurrentChanged: if (visible && !current) reject()
+
+    function sourceNameUsed(name: string): bool {
+        return editor.scene.layers?.some(item => item.name.toLowerCase() === name.toLowerCase()) ?? false
+    }
+
+    function suggestSourceName(label: string): string {
+        let result = label
+        for (let i = 2; sourceNameUsed(result); ++i) {
+            const suffix = " (" + i + ")"
+            result = label.slice(0, 120 - suffix.length) + suffix
+        }
+        return result
+    }
 }

@@ -154,7 +154,9 @@ Rectangle {
                     focusPolicy: Qt.NoFocus
                     hoverEnabled: !pane.dragging
                     Accessible.selected: selected
-                    Accessible.description: sourceIssue.message
+                    readonly property string issue: entry.kind === "window" && entry.visible
+                        && pane.editor.missingWindowLayerIds?.includes(entry.id) ? warning.text : sourceIssue.message
+                    Accessible.description: issue
                     SceneMessages {
                         id: sourceIssue
                         diagnostic: row.entry.kind === "camera" ? pane.diagnostics?.[row.entry.sourceId] : null
@@ -220,13 +222,14 @@ Rectangle {
                             ToolTip.text: text
                         }
                         Label {
-                            objectName: "cameraWarning_" + row.entry.id
-                            visible: !!sourceIssue.message
+                            id: warning
+                            objectName: "sourceWarning_" + row.entry.id
+                            visible: !!row.issue
                             text: qsTranslate("SceneCard", "No signal")
                             font: Typography.captionStrong
-                            Accessible.name: sourceIssue.message
+                            Accessible.name: row.issue
                             ToolTip.visible: issueHover.hovered && !pane.dragging
-                            ToolTip.text: sourceIssue.message
+                            ToolTip.text: row.issue
                             HoverHandler { id: issueHover }
                         }
                         Item {

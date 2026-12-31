@@ -105,6 +105,35 @@ def test_disabled_scenes_do_not_load_the_workspace(owner, workspace):
         adapter.shutdown()
 
 
+def test_remote_snapshot_excludes_window_layer_and_target_metadata(remote):
+    adapter, scenes, _ = remote
+    settings: dict = dict(
+        platform="windows",
+        target="private:Editor:editor.exe",
+        label="private title",
+        priority="title",
+        method="auto",
+        cursor=False,
+        clientArea=True,
+    )
+    scenes.execute(
+        "addLayer", dict(sceneId=scenes.sceneId, kind="window", name="private layer", window=settings)
+    )
+    wait_for_signal(scenes.saved)
+    layer = next(
+        layer for scene in scenes.document["scenes"] for layer in scene["layers"] if layer["kind"] == "window"
+    )
+    # Reopening the remote publishes the committed document synchronously.
+    adapter.set_active(False)
+    adapter.set_active(True)
+    payload = adapter.operations.state.snapshot().to_dict()
+    assert payload["scenes"]
+    assert all(
+        value not in str(payload)
+        for value in (layer["id"], layer["name"], settings["target"], settings["label"])
+    )
+
+
 def test_takes_are_independent_and_old_collection_commands_expire(remote):
     adapter, scenes, engine = remote
     initial = adapter.operations.state.snapshot()

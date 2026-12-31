@@ -49,6 +49,49 @@ def create_and_activate(store: SceneStore, name: str) -> dict:
     return store.execute("activateCollection", {"id": created["collections"][-1]["id"]})
 
 
+@pytest.mark.parametrize(
+    "platform,target", [("windows", "Report:Editor:editor.exe"), ("x11", "0\r\nReport\r\nEditor")]
+)
+def test_window_layers_survive_reopen_and_duplicate_independently(database, store, platform, target):
+    path, profile = database
+    scene = store.load()["scenes"][1]["id"]
+    settings = dict(
+        platform=platform,
+        target=target,
+        label="[editor.exe]: Report",
+        priority="title",
+        method="auto",
+        cursor=False,
+        clientArea=True,
+    )
+    args = dict(sceneId=scene, kind="window", name="Report", window=settings)
+    layer = store.execute("addLayer", args)["scenes"][1]["layers"][0]
+    assert layer["window"] == settings and layer["sourceId"] == layer["id"]
+    assert SceneStore(path, profile, NAMES).load()["scenes"][1]["layers"] == [layer]
+    duplicate = store.execute("duplicateScene", {"id": scene})["scenes"][-1]
+    copied = duplicate["layers"][0]
+    assert copied["sourceId"] != layer["sourceId"]
+    edit = dict(sceneId=duplicate["id"], id=copied["id"])
+    for change in (
+        dict(cursor=1),
+        dict(method="invalid"),
+        dict(target=""),
+        dict(priority="any"),
+        dict(platform="unknown"),
+        dict(label="bad\x00title"),
+        dict(capture_audio=True),
+    ):
+        with pytest.raises(ValueError):
+            store.execute("updateLayer", edit | dict(window=settings | change))
+    edited = store.execute("updateLayer", edit | dict(window=settings | dict(cursor=True)))
+    assert edited["scenes"][-1]["layers"][0]["window"]["cursor"]
+    assert edited["scenes"][1]["layers"] == [layer]
+    assert store.execute("undo", {})["scenes"][-1] == duplicate
+    store.execute("updateLayer", edit | dict(locked=True))
+    with pytest.raises(ValueError, match="locked"):
+        store.execute("updateLayer", edit | dict(window=settings | dict(priority="exe")))
+
+
 def test_upgrade_seeds_once_and_cascades_with_profile(database):
     path, profile = database
     with closing(sqlite3.connect(path)) as db, db:

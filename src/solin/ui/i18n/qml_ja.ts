@@ -7869,6 +7869,10 @@ Applies to projection and virtual camera.</source>
         <translation>カメラ…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>ウィンドウキャプチャー…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>シーン…</translation>
     </message>
@@ -8325,6 +8329,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Configure camera…</source>
         <translation>カメラを設定…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>ウィンドウキャプチャーを設定…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9260,6 +9268,73 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Meeting week</source>
         <translation>集会の週</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>ウィンドウキャプチャー</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>ウィンドウを選択</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>ウィンドウを探しています…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>ウィンドウを読み込めませんでした</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>ウィンドウが見つかりません</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>ウィンドウを使用できません。別のウィンドウを選んでください。</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>照合の優先順位</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>タイトルが完全に一致する場合のみ</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>同じウィンドウクラス</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>同じアプリ</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>タイトルが変わると、別のウィンドウがキャプチャーされることがあります。</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>キャプチャー方法</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>マウスポインターをキャプチャー</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>クライアント領域のみ</translation>
     </message>
 </context>
 <context>

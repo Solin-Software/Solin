@@ -7883,6 +7883,10 @@ Gäller för projiceringen och den virtuella kameran.</translation>
         <translation>Kamera…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Fönsterfångst…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Scen…</translation>
     </message>
@@ -8339,6 +8343,10 @@ Gäller för projiceringen och den virtuella kameran.</translation>
     <message>
         <source>Configure camera…</source>
         <translation>Konfigurera kamera…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Konfigurera fönsterfångst…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9278,6 +9286,73 @@ Gäller för projiceringen och den virtuella kameran.</translation>
     <message>
         <source>Meeting week</source>
         <translation>Mötesvecka</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Fönsterfångst</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Välj ett fönster</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Söker efter fönster…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Det gick inte att läsa in fönstren</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Inga fönster hittades</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Fönstret är inte tillgängligt. Välj ett annat fönster.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Prioritet vid matchning</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Endast exakt samma titel</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Samma fönsterklass</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Samma app</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Om titeln ändras kan ett annat fönster fångas.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Fångstmetod</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Fånga muspekaren</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Endast klientområdet</translation>
     </message>
 </context>
 <context>

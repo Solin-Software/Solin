@@ -7883,6 +7883,10 @@ Geldt voor projectie en virtuele camera.</translation>
         <translation>Camera…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Vensteropname…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Scène…</translation>
     </message>
@@ -8339,6 +8343,10 @@ Geldt voor projectie en virtuele camera.</translation>
     <message>
         <source>Configure camera…</source>
         <translation>Camera instellen…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Vensteropname instellen…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9278,6 +9286,73 @@ Geldt voor projectie en virtuele camera.</translation>
     <message>
         <source>Meeting week</source>
         <translation>Vergaderweek</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Vensteropname</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Kies een venster</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Vensters zoeken…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Kan de vensters niet laden</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Geen vensters gevonden</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Venster niet beschikbaar. Kies een ander venster.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Prioriteit bij vensterselectie</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Alleen bij exact dezelfde titel</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Dezelfde vensterklasse</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Dezelfde app</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Als de titel verandert, wordt mogelijk een ander venster vastgelegd.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Opnamemethode</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Muisaanwijzer vastleggen</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Alleen het clientgebied</translation>
     </message>
 </context>
 <context>

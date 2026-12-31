@@ -7,6 +7,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 from solin.core.cameras.identity import device_key
 from solin.core.cameras.modes import Mode
 from solin.core.cameras.ptz import binding_from_record, preset_from_record
+from solin.core.scenes.windows import METHODS, PRIORITIES, valid_window_label, window_selector
 
 MAX_PRESETS = 512
 _HEX_ID = re.compile("[0-9a-f]{32}")
@@ -179,8 +180,24 @@ def _number(value: float, low: float, high: float) -> None:
     require(type(value) in (int, float) and low <= value <= high)
 
 
+def _window(settings: dict) -> None:
+    _fields(settings, "platform target label priority method cursor clientArea")
+    target = window_selector(settings["platform"], settings["target"])
+    require(bool(target) and target == settings["target"])
+    require(valid_window_label(settings["label"]))
+    require(settings["priority"] in PRIORITIES and settings["method"] in METHODS)
+    require(isinstance(settings["cursor"], bool) and isinstance(settings["clientArea"], bool))
+    if settings["platform"] == "x11":
+        require(settings["priority"] == "title" and settings["method"] == "auto" and settings["clientArea"])
+
+
 def validate_layer(layer: dict) -> None:
-    _fields(layer, "id name kind sourceId x y width height rotation fit mirror locked visible crop")
+    fields = "id name kind sourceId x y width height rotation fit mirror locked visible crop"
+    window = layer.get("kind") == "window"
+    _fields(layer, fields + " window" if window else fields)
+    if window:
+        require(layer["sourceId"] == layer["id"])
+        _window(layer["window"])
     require(layer["fit"] in ("contain", "cover", "stretch"))
     for flag in ("mirror", "locked", "visible"):
         require(isinstance(layer[flag], bool))
@@ -248,6 +265,8 @@ def validate_collection(document: dict, cameras: list[dict], *, room: bool = Fal
             require(key not in names, "duplicate_name")
             names.add(key)
             kind, source = layer["kind"], layer["sourceId"]
+            if kind == "window":
+                continue
             require(kind in sources)
             require(source in sources[kind], "not_found")
             if kind == "scene":

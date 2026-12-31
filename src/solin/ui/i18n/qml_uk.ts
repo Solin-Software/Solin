@@ -7897,6 +7897,10 @@ Applies to projection and virtual camera.</source>
         <translation>Камера…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Захоплення вікна…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Сцена…</translation>
     </message>
@@ -8353,6 +8357,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Configure camera…</source>
         <translation>Налаштувати камеру…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Налаштувати захоплення вікна…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9296,6 +9304,73 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Meeting week</source>
         <translation>Тиждень зібрання</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Захоплення вікна</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Виберіть вікно</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Пошук вікон…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Не вдалося завантажити список вікон</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Вікон не знайдено</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Вікно недоступне. Виберіть інше вікно.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Пріоритет під час пошуку вікна</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Лише якщо заголовок повністю збігається</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Той самий клас вікна</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Той самий застосунок</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Якщо заголовок зміниться, для захоплення може бути вибрано інше вікно.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Метод захоплення</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Захоплювати вказівник миші</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Лише клієнтська область</translation>
     </message>
 </context>
 <context>

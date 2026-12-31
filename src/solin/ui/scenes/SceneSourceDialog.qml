@@ -9,26 +9,13 @@ SceneEditDialog {
     objectName: "sceneSourceDialog"
     property var choices: []
     property string selectedId
-    readonly property bool duplicate: used(field.text.trim())
+    readonly property bool duplicate: sourceNameUsed(field.text.trim())
     title: qsTr("Add scene")
     acceptText: qsTr("Add")
     valid: !!selectedId && !!field.text.trim() && !duplicate
 
-    function used(name: string): bool {
-        return editor.scene.layers?.some(item => item.name.toLowerCase() === name.toLowerCase()) ?? false
-    }
-
-    function suggest(label: string): string {
-        let result = label
-        for (let i = 2; used(result); ++i) {
-            const suffix = " (" + i + ")"
-            result = label.slice(0, 120 - suffix.length) + suffix
-        }
-        return result
-    }
-
     function addSource(kind: string, label: string) {
-        editor.execute("addLayer", {kind, sourceId: kind, name: suggest(label)})
+        editor.execute("addLayer", {kind, sourceId: kind, name: suggestSourceName(label)})
     }
 
     function availableScenes(): var {
@@ -51,7 +38,7 @@ SceneEditDialog {
     function choose() {
         choices = availableScenes().map(item => ({code: item.id, label: item.name}))
         selectedId = choices[0]?.code ?? ""
-        field.text = choices.length ? suggest(choices[0].label) : ""
+        field.text = choices.length ? suggestSourceName(choices[0].label) : ""
         open()
     }
 
@@ -77,7 +64,7 @@ SceneEditDialog {
                 currentValue: dialog.selectedId
                 onChosen: code => {
                     dialog.selectedId = code
-                    field.text = dialog.suggest(currentText)
+                    field.text = dialog.suggestSourceName(currentText)
                 }
             }
         }

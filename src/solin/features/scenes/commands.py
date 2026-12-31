@@ -96,6 +96,8 @@ def _duplicate(scenes: list[dict], source: dict) -> None:
     duplicate.update(entry(label))
     for layer in duplicate["layers"]:
         layer["id"] = uuid4().hex
+        if layer["kind"] == "window":
+            layer["sourceId"] = layer["id"]
     scenes.append(duplicate)
 
 
@@ -121,7 +123,13 @@ def _delete_scene(doc: dict, key: str, replacement: str) -> None:
 
 def _edit_layer(layers: list[dict], action: str, args: dict) -> None:
     if action == "addLayer":
-        layers.append(_layer(args["kind"], args["sourceId"], args["name"]))
+        if args["kind"] == "window":
+            # A window belongs to its layer. Copies can be retargeted independently.
+            layer = _layer("window", "", args["name"])
+            layer.update(sourceId=layer["id"], window=args["window"])
+        else:
+            layer = _layer(args["kind"], args["sourceId"], args["name"])
+        layers.append(layer)
         return
     layer = find(layers, args["id"])
     if action == "moveLayer":

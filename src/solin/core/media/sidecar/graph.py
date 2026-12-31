@@ -23,6 +23,7 @@ from .room_grid import RoomGrid
 from .runtime import CANVAS, CANVAS_FPS, Runtime
 from .transform_animation import ProjectionTransformAnimation
 from .transitions import Output
+from .window_sources import WindowSources
 
 # OBS discards unconsumed async frames on its next tick. Each sample spans 1/30 s
 # of ticks, and their phase varies, so that a thumbnail alone cannot consistently
@@ -116,8 +117,10 @@ class Graph:
         self._previews: dict[str, View] = {}
         self._draft: dict = {}
         self._captures: Captures | None = None
+        self._windows: WindowSources | None = None
         self._sizes: Sizes = {}
         self._failed: dict[str, str] = {}
+        self._missing_windows: set[str] = set()
         self._scene_mode = False
         self.on_sizes_changed: Callable[[], None] = lambda: None
         self.on_retire: Callable[[], None] = lambda: None
@@ -192,8 +195,8 @@ class Graph:
         output = self._outputs.get(self._main)
         if output:
             self._advance_output(self._main, output)
-        if self._selection and self._selection.preparing and (not output or not output.scene.has_camera):
-            # The pending cameras are showing but may be absent from every rendered scene.
+        if self._selection and self._selection.prepare and (not output or not output.scene.has_camera):
+            # Pending captures are showing but may be absent from every rendered scene.
             self._notify_sizes(False)
 
     def _refresh_thumbnails(self) -> None:
@@ -208,7 +211,7 @@ class Graph:
         effect = output.effect
         if effect and not effect.active():
             self._finish_transition(view, output)
-            if effect.origin.has_camera:
+            if effect.origin.has_capture:
                 self.on_retire()
             self.on_sizes_changed()
 
@@ -228,7 +231,7 @@ class Graph:
             destination, transition = monitor
             return transition.source or destination.source, None
         if output := self._outputs.get(view):
-            static = self._show_idle and self._static and not output.effect and not output.scene.has_camera
+            static = self._show_idle and self._static and not output.effect and not output.scene.has_capture
             # Skip placement refresh and GPU work together. Only a ready picture consumes a tick.
             deadline = view.next_thumbnail_ns
             if deadline is not None and not static and not self._revoked_room:
@@ -254,7 +257,7 @@ class Graph:
                 not self._show_idle
                 and self._media is None
                 and output.scene.has_content
-                and not output.scene.has_camera
+                and not output.scene.has_capture
             ):
                 # A replacement scene without any retained decoder picture must
                 # clear the previous surface, particularly after room revocation.
@@ -346,7 +349,7 @@ class Graph:
         for monitor in monitors:
             monitor.close()
         if output:
-            if any(scene.has_camera for scene in output.scenes()):
+            if any(scene.has_capture for scene in output.scenes()):
                 self.on_retire()
             output.close()
         if layer:
@@ -439,7 +442,7 @@ class Graph:
             return selection.failed
         failures = selection.failed.copy()
         for camera in selection.cameras:
-            if camera["id"] in selection.sources and (issue := self._captures.issue(camera)):
+            if camera["id"] in selection.camera_sources and (issue := self._captures.issue(camera)):
                 failures[camera["id"]] = CaptureIssue.sanitize(issue)
         return failures
 
@@ -461,18 +464,29 @@ class Graph:
         if not selection:
             return False
         failed = self._failures(selection)
+        missing = (
+            selection.missing_windows() if resized or selection.preparing_windows else self._missing_windows
+        )
         prepared = ""
         if (
             selection.prepare
-            and selection.preparing.isdisjoint(failed)
+            and selection.preparing_windows.isdisjoint(missing)
+            and selection.preparing_cameras.isdisjoint(failed)
             and all(
-                selection.sources[key].width and selection.sources[key].height for key in selection.preparing
+                selection.camera_sources[key].width and selection.camera_sources[key].height
+                for key in selection.preparing_cameras
             )
         ):
             prepared = selection.prepare.id
         sizes = selection.sizes(self._idle if self._show_idle else self._media) if resized else self._sizes
-        if sizes == self._sizes and failed == self._failed and prepared == self._prepared_id:
+        if (
+            sizes == self._sizes
+            and failed == self._failed
+            and missing == self._missing_windows
+            and prepared == self._prepared_id
+        ):
             return False
+        self._missing_windows = missing
         self._sizes, self._failed, self._prepared_id = sizes, failed, prepared
         return True
 
@@ -529,6 +543,7 @@ class Graph:
             return dict(
                 sizes=self._sizes,
                 errors=self._failed,
+                missingWindowLayerIds=sorted(self._missing_windows),
                 failedSceneIds=[
                     key
                     for key, cameras in feeds.items()
@@ -580,6 +595,12 @@ class Graph:
             self._scene_mode = True
         previous_grid = self._selection.grid if self._selection else None
         try:
+            if selection.windows:
+                if self._windows is None:
+                    self._windows = WindowSources(self._runtime)
+                selection.window_sources = self._windows.acquire(
+                    selection.message["profileId"], selection.windows
+                )
             if selection.cameras or selection.room:
                 if self._captures is None:
                     self._captures = Captures(self._runtime)
@@ -588,21 +609,28 @@ class Graph:
                     selection.grid.configure(selection.participants)
                 for camera in selection.cameras:
                     try:
-                        selection.sources[camera["id"]] = self._captures.get(camera)
+                        selection.camera_sources[camera["id"]] = self._captures.get(camera)
                     except CaptureError as error:
                         selection.failed[camera["id"]] = CaptureIssue.sanitize(error.issue)
                     except RuntimeError:
                         selection.failed[camera["id"]] = CaptureIssue.UNAVAILABLE
             with self._lock, ExitStack() as warm:
-                for key in selection.preparing:
-                    source = selection.sources.get(key)
+                warming = {
+                    id(selection.window_sources[key]): selection.window_sources[key]
+                    for key in selection.preparing_windows
+                    if key in selection.window_sources
+                }
+                for key in selection.preparing_cameras:
+                    source = selection.camera_sources.get(key)
                     if source is None:
                         selection.failed.setdefault(key, CaptureIssue.UNAVAILABLE)
                         continue
+                    warming[id(source)] = source
+                for source in warming.values():
                     lib = self._runtime.lib
                     lib.obs_source_inc_showing(source._ptr)
                     warm.callback(lib.obs_source_dec_showing, source._ptr)
-                if (selection.preparing or selection.grid) and not selection.program:
+                if (warming or selection.grid) and not selection.program:
                     ob = self._runtime.ob
                     handle = ob.add_main_render_callback(self._render_program)
                     warm.callback(ob.remove_main_render_callback, handle)
@@ -622,24 +650,28 @@ class Graph:
             self.retire_captures()
 
     def retire_captures(self) -> None:
-        if self._captures is None:
+        if self._captures is None and self._windows is None:
             return
         with self._runtime.graphics():
-            borrowed = (
-                {id(source) for source in self._selection.sources.values()} if self._selection else set()
-            )
-            if self._selection and self._selection.grid:
-                borrowed.update(self._selection.grid.borrowed())
+            borrowed: set[int] = set()
+            if self._selection:
+                borrowed.update(id(source) for source in self._selection.camera_sources.values())
+                borrowed.update(id(source) for source in self._selection.window_sources.values())
+                if self._selection.grid:
+                    borrowed.update(self._selection.grid.borrowed())
             for output in self._outputs.values():
                 for scene in output.scenes():
                     borrowed.update(scene.borrowed)
-        self._captures.retain(borrowed)
+        if self._captures:
+            self._captures.retain(borrowed)
+        if self._windows:
+            self._windows.retain(borrowed)
 
     def reconcile(self) -> dict:
         if self._captures:
             self._captures.reconcile()
-            if self._selection:
-                return self._configure(Selection(self._selection.message), self._draft)
+        if self._selection and (self._captures or self._selection.windows):
+            return self._configure(Selection(self._selection.message), self._draft)
         return self.status()
 
     @_serialized
@@ -845,7 +877,7 @@ class Graph:
         for view, old in previous.items():
             new = prepared.get(view)
             if old is not new:
-                if refresh and any(scene.has_camera for scene in old.scenes()):
+                if refresh and any(scene.has_capture for scene in old.scenes()):
                     self.on_retire()
                 old.finish()
                 if not new or not new.effect:
@@ -853,12 +885,13 @@ class Graph:
 
     @_serialized
     def shutdown(self) -> None:
-        if not self._selection and not self._captures:
+        if not self._selection and not self._captures and not self._windows:
             return
         with self._runtime.graphics():
             if self._main in self._outputs:
                 self._set_channel(None)
             self._failed = {}
+            self._missing_windows = set()
             self._prepared_id = ""
             grid = self._selection.grid if self._selection else None
             self._revoked_room = ""
@@ -880,6 +913,9 @@ class Graph:
             output.close()
         if grid:
             grid.close()
+        if self._windows:
+            self._windows.retain(set())
+            self._windows = None
         if self._captures:
             self._captures.close()
             self._captures = None

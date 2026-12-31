@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from packaging.tags import Tag
 
 from tools.native import __main__ as builder
-from tools.native import common, core, extract, inputs, obs_sources
+from tools.native import common, core, extract, inputs, obs_sources, playback
 
 
 def test_cache_rejects_changed_download_and_tampered_archive(tmp_path: Path) -> None:
@@ -71,6 +72,47 @@ def test_patch_requires_predecessor_before_changing_source(tmp_path: Path) -> No
     (tmp_path / "series.json").write_text(json.dumps([data]), encoding="utf-8")
     with pytest.raises(obs_sources.ObsSourceError, match="prerequisites"):
         obs_sources.patch_receipts(tmp_path)
+
+
+@pytest.mark.parametrize("platform", ["windows", "linux", "macos"])
+def test_window_sources_exclude_stock_startup_hooks_and_updater(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    archive = tmp_path / "obs.tar.gz"
+    excluded = {
+        "plugins/win-capture/plugin-main.c",
+        "plugins/win-capture/game-capture.c",
+        "plugins/win-capture/game-capture-file-init.c",
+        "plugins/win-capture/compat-helpers.c",
+        "plugins/win-capture/graphics-hook/graphics-hook.c",
+    }
+    with tarfile.open(archive, "w:gz") as bundle:
+        for name in (
+            "COPYING",
+            "libobs/obs.h",
+            "plugins/obs-ffmpeg/obs-ffmpeg-source.c",
+            *(f"{playback._PLAYBACK}/{unit}.c" for unit in ("media", "decode", "media-playback", "cache")),
+            *playback._WINDOW_FILES,
+            *excluded,
+        ):
+            bundle.addfile(tarfile.TarInfo(f"obs-studio-{inputs.OBS_VERSION}/{name}"))
+    monkeypatch.setattr(obs_sources, "apply_patches", lambda *_: [])
+    sources, _ = playback.prepare_sources(archive, tmp_path / "sources", platform)
+    assert (sources / "plugins/win-capture/window-capture.c").is_file() == (platform == "windows")
+    assert not any((sources / name).exists() for name in excluded)
+
+
+def test_window_source_cannot_redirect_to_stock_entry_point(tmp_path: Path) -> None:
+    archive = tmp_path / "obs.tar.gz"
+    directory = f"obs-studio-{inputs.OBS_VERSION}/plugins/win-capture"
+    with tarfile.open(archive, "w:gz") as bundle:
+        bundle.addfile(tarfile.TarInfo(f"{directory}/plugin-main.c"))
+        member = tarfile.TarInfo(f"{directory}/window-capture.c")
+        member.type = tarfile.SYMTYPE
+        member.linkname = "plugin-main.c"
+        bundle.addfile(member)
+    with pytest.raises(playback.MediaPlaybackBuildError, match="invalid source member"):
+        playback.prepare_sources(archive, tmp_path / "sources", "windows")
 
 
 def test_missing_core_exports_prevent_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

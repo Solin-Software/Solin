@@ -7883,6 +7883,10 @@ Para sa projection at virtual camera.</translation>
         <translation>Camera…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Pag-capture ng window…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Scene…</translation>
     </message>
@@ -8339,6 +8343,10 @@ Para sa projection at virtual camera.</translation>
     <message>
         <source>Configure camera…</source>
         <translation>I-configure ang camera…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>I-configure ang pag-capture ng window…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9278,6 +9286,73 @@ Para sa projection at virtual camera.</translation>
     <message>
         <source>Meeting week</source>
         <translation>Linggo ng pulong</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Pag-capture ng window</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Pumili ng window</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Naghahanap ng mga window…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Hindi na-load ang mga window</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Walang nakitang window</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Hindi available ang window. Pumili ng ibang window.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Prayoridad sa pagtutugma</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Dapat eksaktong tugma ang pamagat</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Parehong window class</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Parehong app</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Kapag nagbago ang pamagat, baka ibang window ang ma-capture.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Paraan ng pag-capture</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>I-capture ang pointer</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Client area lang</translation>
     </message>
 </context>
 <context>

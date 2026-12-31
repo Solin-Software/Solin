@@ -555,6 +555,14 @@ AppPage {
             onTriggered: camera.openCamera("", true)
         }
         MenuItem {
+            objectName: "addWindow"
+            text: qsTr("Window capture…")
+            visible: !!root.editor.windows?.platform
+            enabled: visible && root.editable
+            height: visible ? implicitHeight : 0
+            onTriggered: capture.configure(true)
+        }
+        MenuItem {
             objectName: "addNestedScene"
             text: qsTr("Scene…")
             enabled: scenes.entries.length > 1
@@ -579,10 +587,12 @@ AppPage {
             ptzPanel.popup()
         }
         onConfigureRequested: camera.openCamera(root.editor.layer.sourceId, false)
+        onWindowRequested: capture.configure(false)
     }
 
     PtzPanel { id: ptzPanel; editor: root.editor; canvas: stage }
     CameraDialog { id: camera; editor: root.editor }
+    WindowCaptureDialog { id: capture; editor: root.editor }
     SceneDeleteDialog { id: deletion; editor: root.editor }
     SceneNameDialog { id: names; editor: root.editor }
     SceneSourceDialog { id: sourceDialog; editor: root.editor }

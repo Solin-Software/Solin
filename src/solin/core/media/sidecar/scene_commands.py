@@ -18,8 +18,15 @@ class SceneReply:
 class SceneCommands:
     """The sender admits a single edit at a time and coalesces pending pointer motion."""
 
-    def __init__(self, graph: Graph, deliver: Callable[[SceneReply], None]):
+    def __init__(
+        self,
+        graph: Graph,
+        deliver: Callable[[SceneReply], None],
+        *,
+        windows: Callable[[], tuple[list[dict], bool]] | None = None,
+    ):
         self._graph = graph
+        self._windows = windows
         self._deliver = deliver
         self._serial = 0
         self._last_command = 0
@@ -59,7 +66,17 @@ class SceneCommands:
         self._pool.submit(self._apply, message)
 
     def _apply(self, message: dict) -> None:
-        result = dict(type="scene_result", serial=message["serial"], command=message["type"], error="")
+        result: dict = dict(type="scene_result", serial=message["serial"], command=message["type"], error="")
+        if message["type"] == "window_choices":
+            # Use the same worker as capture creation. A failed scan must never change live routes.
+            try:
+                if self._windows is None:
+                    raise RuntimeError("Window discovery unavailable")
+                result["choices"], result["wgcAvailable"] = self._windows()
+            except Exception:  # noqa: BLE001 - isolate native discovery and keep window titles private
+                result["error"] = "window_choices"
+            self._deliver(SceneReply(result))
+            return
         # Retirement can outlast a short transition. Queue its edge after the result
         # so an older snapshot cannot restore protection for a finished transition.
         with self._events:

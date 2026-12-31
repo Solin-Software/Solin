@@ -65,7 +65,7 @@ def prepare(stage: Path, *, skip_surface: bool) -> None:
             build_directory=NATIVE / f"core-{inputs.OBS_VERSION}", archive=archive, sdk=sdk, runtime=runtime
         )
     with tempfile.TemporaryDirectory(dir=NATIVE) as temp:
-        sources, patches = playback.prepare_sources(archive, Path(temp) / "obs")
+        sources, patches = playback.prepare_sources(archive, Path(temp) / "obs", system)
         _publish_runtime(sources, NATIVE / "sources")
     sources = NATIVE / "sources"
     compile_project(

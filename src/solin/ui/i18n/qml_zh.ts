@@ -7869,6 +7869,10 @@ Applies to projection and virtual camera.</source>
         <translation>摄像头…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>窗口捕获…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>场景…</translation>
     </message>
@@ -8325,6 +8329,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Configure camera…</source>
         <translation>配置摄像头…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>配置窗口捕获…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9260,6 +9268,73 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>Meeting week</source>
         <translation>聚会周</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>窗口捕获</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>选择窗口</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>正在查找窗口…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>无法加载窗口列表</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>未找到窗口</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>窗口不可用。请选择其他窗口。</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>匹配优先级</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>仅限标题完全匹配</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>相同的窗口类</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>同一应用</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>如果标题发生变化，可能会捕获其他窗口。</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>捕获方式</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>捕获鼠标指针</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>仅捕获客户区</translation>
     </message>
 </context>
 <context>

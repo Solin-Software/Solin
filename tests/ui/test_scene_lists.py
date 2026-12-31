@@ -27,6 +27,7 @@ InteractionWindow {
         property string layerId: ""
         property bool busy: false
         property var cameraDiagnostics: ({})
+        property var missingWindowLayerIds: []
         property bool projecting: true
         property string liveId: "0"
         property string programState: "off"
@@ -211,10 +212,26 @@ class SceneListTests(WindowTestCase):
         )
         self.polish()
         self.editor.setProperty("cameraDiagnostics", {"front": {"error": "camera_no_frames"}})
-        warning = self.item("cameraWarning_front")
+        warning = self.item("sourceWarning_front")
         self.assertTrue(warning.isVisible())
-        self.assertFalse(self.item("cameraWarning_back").isVisible())
+        self.assertFalse(self.item("sourceWarning_back").isVisible())
         self.editor.setProperty("cameraDiagnostics", {})
+        self.assertFalse(warning.isVisible())
+
+    def test_missing_window_warning_tracks_visible_layer_identity_and_recovery(self):
+        self.window.setProperty("sources", True)
+        layers = [
+            dict(id=key, name=key, visible=key != "hidden", locked=False, kind="window", sourceId=key)
+            for key in ("first", "second", "hidden")
+        ]
+        self.editor.setProperty("scene", dict(layers=layers))
+        self.polish()
+        self.editor.setProperty("missingWindowLayerIds", ["first", "hidden"])
+        warning = self.item("sourceWarning_first")
+        self.assertTrue(warning.isVisible())
+        self.assertFalse(self.item("sourceWarning_second").isVisible())
+        self.assertFalse(self.item("sourceWarning_hidden").isVisible())
+        self.editor.setProperty("missingWindowLayerIds", [])
         self.assertFalse(warning.isVisible())
 
     def test_sources_commit_in_document_order(self):

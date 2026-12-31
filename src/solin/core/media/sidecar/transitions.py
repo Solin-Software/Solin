@@ -35,6 +35,9 @@ def _pairs(origin: Composition, destination: Composition) -> list[tuple[Placemen
     def key(placed: Placement) -> tuple:
         layer = placed.layer
         kind, source = layer["kind"], layer["sourceId"]
+        if kind == "window":
+            # Duplicates have independent layer IDs but can use the same active capture.
+            return kind, placed.source._ptr
         if kind == "scene":
             # A rebuilt child is continuous only if its geometry and input generations match.
             before = origin.layout.children.get(source)
@@ -79,7 +82,7 @@ class Transition:
         self.started = 0.0
         self.source: Any = None
         self.moves: list[tuple[Placement, dict]] = []
-        self.fades: list[tuple[Any, Any, bool]] = []
+        self.fades: list[tuple[Placement, Any, bool]] = []
         self.native: Any = None
         if spec["kind"] == "merge":
             try:
@@ -121,7 +124,7 @@ class Transition:
                 placed.item.visible = not show
                 fade = self.runtime.ob.Transition.create("fade_transition", "solin-item", {})
                 stack.callback(fade.release)
-                self.fades.append((placed.item, fade, show))
+                self.fades.append((placed, fade, show))
         canvas.show()
         self.source = canvas.source
         return True
@@ -133,7 +136,8 @@ class Transition:
                 raise RuntimeError("Transition rejected")
             return
         lib = self.runtime.lib
-        for item, fade, show in self.fades:
+        for placed, fade, show in self.fades:
+            item = placed.item
             lib.obs_sceneitem_set_transition(item._ptr, show, fade._ptr)
             lib.obs_sceneitem_set_transition_duration(item._ptr, show, self.duration)
             lib.obs_sceneitem_do_transition(item._ptr, show)
@@ -143,8 +147,12 @@ class Transition:
         progress = (monotonic() - self.started) * 1000 / self.duration
         if progress >= 1:
             return False
+        # Outgoing and merge canvases have independent fractional crops during a resize.
+        self.origin.refresh()
         if self.native is None:
             amount = progress * progress * (3 - 2 * progress)
+            for placed, _, _ in self.fades:
+                placed.refresh()
             for placed, end in self.moves:
                 placed.refresh()
                 placed.apply(interpolate(placed.layer, end, amount))

@@ -77,6 +77,8 @@ class Selection:
             raise ValueError("Invalid scene identity")
         cache: dict[str, Layout] = {}
         visiting = set()
+        self.windows: dict[str, dict] = {}
+        self.window_sources: dict[str, Any] = {}
 
         def resolve(key: str, full: str = "") -> Layout:
             if key in visiting or key not in scenes:
@@ -113,8 +115,10 @@ class Selection:
                     if source.startswith(ROOM_SCENE_PREFIX) != room_scene:
                         raise ValueError("Cross-collection scene reference")
                     children[source] = resolve(source)
-                elif kind not in ("camera", "content") or source.startswith(ROOM_PREFIX):
+                elif kind not in ("camera", "content", "window") or source.startswith(ROOM_PREFIX):
                     raise ValueError("Invalid scene source")
+                elif kind == "window":
+                    self.windows[layer["id"]] = layer["window"]
                 visible.append(layer)
             visiting.remove(key)
             layout = Layout(key, tuple(visible), children)
@@ -131,11 +135,14 @@ class Selection:
             raise ValueError("Room take requires a session and matching active destinations")
         self.program = resolve(program) if program else None
         self.prepare = resolve(prepare) if prepare else None
-        self.preparing = (
-            {layer["sourceId"] for layer in self.prepare.walk() if layer["kind"] == "camera"}
-            if self.prepare
-            else set()
-        )
+        self.preparing_cameras: set[str] = set()
+        self.preparing_windows: set[str] = set()
+        if self.prepare:
+            for layer in self.prepare.walk():
+                if layer["kind"] == "camera":
+                    self.preparing_cameras.add(layer["sourceId"])
+                elif layer["kind"] == "window":
+                    self.preparing_windows.add(layer["id"])
         self.feeds: dict[str, Layout] = {}
         for target, key in message.get("feeds", {}).items():
             if target.startswith(scene_previews.PREFIX):
@@ -157,7 +164,7 @@ class Selection:
             if layout
             for layer in layout.walk()
         }
-        needed = self.preparing | {
+        needed = self.preparing_cameras | {
             layer["sourceId"] for layer in self.layers.values() if layer["kind"] == "camera"
         }
         self.feed_cameras = {
@@ -178,7 +185,7 @@ class Selection:
                 capture["automaticMode"] = automatic_modes.get(device_key(camera["deviceId"]), {})
             self.cameras.append(capture)
         self.message: dict = message
-        self.sources: dict[str, Any] = {}
+        self.camera_sources: dict[str, Any] = {}
         self.failed: dict[str, str] = {}
 
     def restrict_video(self, message: dict) -> None:
@@ -208,7 +215,17 @@ class Selection:
     def input(self, layer: dict, content: Any) -> Any:
         if layer["kind"] == "participants":
             return self.grid.source if self.grid else None
-        return content if layer["kind"] == "content" else self.sources.get(layer["sourceId"])
+        if layer["kind"] == "window":
+            return self.window_sources.get(layer["id"])
+        return content if layer["kind"] == "content" else self.camera_sources.get(layer["sourceId"])
+
+    def missing_windows(self) -> set[str]:
+        missing = set()
+        for key in self.windows:
+            source = self.window_sources.get(key)
+            if source is None or not source.width or not source.height:
+                missing.add(key)
+        return missing
 
     def sizes(self, content: Any) -> Sizes:
         sizes = {}
@@ -334,21 +351,25 @@ class Composition:
         self.borrowed: set[int] = set()
         self.has_content = False
         self.has_grid = False
+        self.has_window = False
         self.inputs: dict[str, Any] = {}
         for layer in layout.walk():
             kind = layer["kind"]
             if kind == "scene":
                 continue
             source = self.inputs[layer["id"]] = selection.input(layer, content)
+            if kind in ("camera", "window") and source is not None:
+                self.borrowed.add(id(source))
             if kind == "camera":
                 self.camera_ids.add(layer["sourceId"])
-                if source is not None:
-                    self.borrowed.add(id(source))
+            elif kind == "window":
+                self.has_window = True
             elif kind == "participants" and selection.grid:
                 self.has_grid = True
             elif kind == "content":
                 self.has_content = True
         self.has_camera = self.has_grid or bool(self.camera_ids)
+        self.has_capture = self.has_camera or bool(self.borrowed)
         self.content = content if self.has_content else None
         self.static_frame = object()
         self.layout = layout
@@ -377,7 +398,7 @@ class Composition:
     @property
     def ready(self) -> bool:
         if not self.dynamic:
-            return not self.layout.raw_camera
+            return not (self.layout.raw_camera or self.has_window)
         return any(all(item.size) for item in self.dynamic)
 
     def matches(self, layout: Layout, selection: Selection, content: Any) -> bool:

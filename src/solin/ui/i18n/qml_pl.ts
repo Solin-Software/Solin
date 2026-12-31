@@ -7897,6 +7897,10 @@ Dotyczy projekcji i kamery wirtualnej.</translation>
         <translation>Kamera…</translation>
     </message>
     <message>
+        <source>Window capture…</source>
+        <translation>Przechwytywanie okna…</translation>
+    </message>
+    <message>
         <source>Scene…</source>
         <translation>Scena…</translation>
     </message>
@@ -8353,6 +8357,10 @@ Dotyczy projekcji i kamery wirtualnej.</translation>
     <message>
         <source>Configure camera…</source>
         <translation>Skonfiguruj kamerę…</translation>
+    </message>
+    <message>
+        <source>Configure window capture…</source>
+        <translation>Skonfiguruj przechwytywanie okna…</translation>
     </message>
     <message>
         <source>Frame…</source>
@@ -9296,6 +9304,73 @@ Dotyczy projekcji i kamery wirtualnej.</translation>
     <message>
         <source>Meeting week</source>
         <translation>Tydzień zebrania</translation>
+    </message>
+</context>
+<context>
+    <name>WindowCaptureDialog</name>
+    <message>
+        <source>Window capture</source>
+        <translation>Przechwytywanie okna</translation>
+    </message>
+    <message>
+        <source>Choose a window</source>
+        <translation>Wybierz okno</translation>
+    </message>
+    <message>
+        <source>Looking for windows…</source>
+        <translation>Szukanie okien…</translation>
+    </message>
+    <message>
+        <source>Could not load windows</source>
+        <translation>Nie udało się wczytać okien</translation>
+    </message>
+    <message>
+        <source>No windows found</source>
+        <translation>Nie znaleziono okien</translation>
+    </message>
+    <message>
+        <source>Window unavailable. Choose another window.</source>
+        <translation>Okno jest niedostępne. Wybierz inne okno.</translation>
+    </message>
+    <message>
+        <source>Match priority</source>
+        <translation>Priorytet dopasowania</translation>
+    </message>
+    <message>
+        <source>Exact title only</source>
+        <translation>Tylko identyczny tytuł</translation>
+    </message>
+    <message>
+        <source>Same window class</source>
+        <translation>Ta sama klasa okna</translation>
+    </message>
+    <message>
+        <source>Same application</source>
+        <translation>Ta sama aplikacja</translation>
+    </message>
+    <message>
+        <source>If the title changes, another window may be captured.</source>
+        <translation>Jeśli tytuł się zmieni, może zostać przechwycone inne okno.</translation>
+    </message>
+    <message>
+        <source>Capture method</source>
+        <translation>Metoda przechwytywania</translation>
+    </message>
+    <message>
+        <source>BitBlt</source>
+        <translation>BitBlt</translation>
+    </message>
+    <message>
+        <source>Windows Graphics Capture</source>
+        <translation>Windows Graphics Capture</translation>
+    </message>
+    <message>
+        <source>Capture cursor</source>
+        <translation>Przechwytuj wskaźnik myszy</translation>
+    </message>
+    <message>
+        <source>Client area only</source>
+        <translation>Tylko obszar klienta</translation>
     </message>
 </context>
 <context>
