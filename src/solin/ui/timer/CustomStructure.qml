@@ -295,10 +295,9 @@ CustomDialog {
             text: commands.row.group ? qsTr("Edit section") : qsTr("Edit part")
             onTriggered: (list.currentItem as EntrySlot).edit()
         }
-        MenuItem {
+        AppMenu.OptionalItem {
             text: qsTr("Add part to section")
-            visible: !!commands.row.group
-            height: visible ? implicitHeight : 0
+            included: !!commands.row.group
             onTriggered: entryDialog.show({parentKey: commands.row.key}, false, false)
         }
         MenuSeparator {}

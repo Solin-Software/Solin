@@ -106,12 +106,11 @@ Item {
         EditEntry {}
         MoveEntry {}
         MenuSeparator {}
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "removeAdditionalMedia"
-            visible: commands.group && commands.store.additionalCount(
+            included: commands.group && commands.store.additionalCount(
                 commands.selected.key, commands.store.additionalRevision) > 0
             enabled: visible && commands.store.ready
-            height: visible ? implicitHeight : 0
             text: qsTr("Delete additional media…")
             onTriggered: commands.confirmAdditional(commands.selected.key, commands.selectedTitle)
         }
@@ -125,11 +124,10 @@ Item {
             text: qsTr("Add to…")
             onTriggered: commands.store.copyRequested(commands.selected.key)
         }
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "mediaItemTrimAction"
-            visible: !!commands.trimEditor
+            included: !!commands.trimEditor
                 && (commands.selected.mediaType === "audio" || commands.selected.mediaType === "video")
-            height: visible ? implicitHeight : 0
             enabled: commands.trimAvailable
             text: qsTranslate("TrimDialog", "Start and end times")
             onTriggered: {
@@ -141,18 +139,16 @@ Item {
                     trim.active = false
             }
         }
-        MenuItem {
+        AppMenu.OptionalItem {
             objectName: "setIdleScreen"
-            visible: commands.idleAvailable
+            included: commands.idleAvailable
             enabled: idleConfirmation.canSave
-            height: visible ? implicitHeight : 0
             text: qsTr("Set as idle screen…")
             onTriggered: idleConfirmation.open()
         }
         MenuSeparator {}
-        MenuItem {
-            visible: !!commands.selected.pending
-            height: visible ? implicitHeight : 0
+        AppMenu.OptionalItem {
+            included: !!commands.selected.pending
             text: qsTr("Retry media lookup")
             onTriggered: commands.store.resolveRequested(commands.selected.key)
         }

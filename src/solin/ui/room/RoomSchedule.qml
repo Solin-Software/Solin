@@ -150,16 +150,14 @@ FormScrollPane {
                                 onTriggered: pane.actions.schedule(card.modelData)
                             }
                             MenuSeparator {}
-                            MenuItem {
+                            AppMenu.OptionalItem {
                                 text: card.modelData.cancelled ? qsTr("Restore meeting") : qsTr("Cancel meeting")
-                                visible: card.modelData.kind === "weekend" || card.modelData.kind === "midweek"
-                                height: visible ? implicitHeight : 0
+                                included: card.modelData.kind === "weekend" || card.modelData.kind === "midweek"
                                 onTriggered: pane.room.setMeetingCancelled(card.modelData.id, !card.modelData.cancelled)
                             }
-                            MenuItem {
+                            AppMenu.OptionalItem {
                                 text: qsTr("Remove meeting…")
-                                visible: card.modelData.kind !== "weekend" && card.modelData.kind !== "midweek"
-                                height: visible ? implicitHeight : 0
+                                included: card.modelData.kind !== "weekend" && card.modelData.kind !== "midweek"
                                 onTriggered: pane.actions.removeMeeting(card.modelData.id)
                             }
                         }

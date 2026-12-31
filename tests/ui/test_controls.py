@@ -1,7 +1,7 @@
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QAccessible, QColor
 from PySide6.QtQuick import QQuickItem
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 
 from solin.core.script_fonts import localized_font
 from tests.support.qml import qml, require_type
@@ -18,6 +18,43 @@ def luminance(color: QColor) -> float:
 
 
 class ControlsTests(ShellCase):
+    def test_live_menu_changes_preserve_the_keyboard_target_until_it_disappears(self) -> None:
+        self.activate_window()
+        with self.controls(b"""
+            Item {
+                id: host
+                property bool extra: false
+                readonly property QtObject menu: options
+                AppMenu {
+                    id: options
+                    MenuItem { text: "First" }
+                    AppMenu.OptionalItem {
+                        objectName: "extra"
+                        text: "Extra"
+                        implicitWidth: 480
+                        included: host.extra
+                    }
+                    MenuItem { text: "Last" }
+                }
+            }
+        """) as (host,):
+            menu = qml(host.property("menu"))
+            menu.open()
+            self.assertTrue(wait_until(menu.opened, lambda: menu.property("opened")))
+            width = menu.property("width")
+            self.key(Qt.Key.Key_Down)
+            last = require_type(self.key(Qt.Key.Key_Down), QQuickItem)
+            triggered = QSignalSpy(qml(last).triggered)
+            host.setProperty("extra", True)
+            self.assertGreater(menu.property("width"), width)
+            self.assertIs(self.window.activeFocusItem(), last)
+            self.assertEqual(self.key(Qt.Key.Key_Up).objectName(), "extra")
+            host.setProperty("extra", False)
+            self.assertEqual(menu.property("width"), width)
+            self.key(Qt.Key.Key_Return)
+            self.assertEqual(triggered.count(), 0)
+            self.key(Qt.Key.Key_Escape)
+
     def test_grouped_picker_distinguishes_same_name_and_skips_headings(self) -> None:
         with self.controls(b"""
             SearchableComboBox {

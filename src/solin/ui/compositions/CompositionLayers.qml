@@ -285,10 +285,9 @@ Item {
         id: options
         objectName: "compositionLayerMenu"
         margins: 8
-        MenuItem {
+        AppMenu.OptionalItem {
             text: qsTr("Edit text")
-            visible: pane.selectedLayer.kind === "text"
-            height: visible ? implicitHeight : 0
+            included: pane.selectedLayer.kind === "text"
             enabled: pane.canEditText
             onTriggered: pane.editSelected()
         }

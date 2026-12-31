@@ -245,9 +245,8 @@ AppPage {
             text: itemMenu.publication ? qsTranslate("ReceivedCard", "Choose media…") : qsTranslate("CompositionsPage", "Project")
             onTriggered: page.receive.open(itemMenu.key)
         }
-        MenuItem {
-            visible: !itemMenu.publication
-            height: visible ? implicitHeight : 0
+        AppMenu.OptionalItem {
+            included: !itemMenu.publication
             text: qsTranslate("TreeCommands", "Add to…")
             onTriggered: page.receive.add(itemMenu.key)
         }

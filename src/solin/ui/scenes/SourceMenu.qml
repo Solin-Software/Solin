@@ -54,35 +54,31 @@ AppMenu {
         text: qsTr("Rename…")
         onTriggered: commands.renameRequested()
     }
-    MenuItem {
+    AppMenu.OptionalItem {
         objectName: "cameraControls"
-        visible: commands.editor.ptz.available
+        included: commands.editor.ptz.available
         enabled: visible && !commands.editor.busy
-        height: visible ? implicitHeight : 0
         text: qsTr("Camera controls…")
         onTriggered: commands.controlsRequested()
     }
-    MenuItem {
+    AppMenu.OptionalItem {
         objectName: "adjustCameraImage"
-        visible: commands.layer.kind === "camera"
+        included: commands.layer.kind === "camera"
         enabled: visible && !commands.editor.busy
-        height: visible ? implicitHeight : 0
         text: qsTr("Adjust image…")
         onTriggered: commands.imageRequested()
     }
-    MenuItem {
+    AppMenu.OptionalItem {
         objectName: "configureCamera"
-        visible: commands.layer.kind === "camera"
+        included: commands.layer.kind === "camera"
         enabled: visible
-        height: visible ? implicitHeight : 0
         text: qsTr("Configure camera…")
         onTriggered: commands.configureRequested()
     }
-    MenuItem {
+    AppMenu.OptionalItem {
         objectName: "configureWindow"
-        visible: commands.layer.kind === "window" && !!commands.editor.windows?.platform
+        included: commands.layer.kind === "window" && !!commands.editor.windows?.platform
         enabled: visible && commands.editable
-        height: visible ? implicitHeight : 0
         text: qsTr("Configure window capture…")
         onTriggered: commands.windowRequested()
     }
