@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 class BrowserMedia(QObject):
     changed = Signal()
+    projectionLockedChanged = Signal()
     imageReady = Signal(QImage, str)
 
     def __init__(self, session: "ProfileSession", tasks: Tasks):
@@ -30,15 +31,27 @@ class BrowserMedia(QObject):
         self._tasks = tasks
         self._ingest = cast("Ingest", session.ingest)
         self._ingest.officeChanged.connect(self.changed)
+        session.player.lockedChanged.connect(self._lock_changed)
         self._offer: Offer | None = None
         self._stop: Event | None = None
         self._closed = False
+        self._direct = False
         self._error = ""
         self._image: tuple[str, bytes] = ("", b"")
 
+    @Property(bool, notify=projectionLockedChanged)
+    def projectionLocked(self) -> bool:
+        return not self._session.player.allow_manual_projection_change(notify=False)
+
+    @Slot()
+    def _lock_changed(self) -> None:
+        if self.projectionLocked:
+            self.cancelDirect()
+        self.projectionLockedChanged.emit()
+
     @Property(bool, notify=changed)
     def active(self) -> bool:
-        return self._offer is not None
+        return self._offer is not None and not self._direct
 
     @Property(bool, notify=changed)
     def busy(self) -> bool:
@@ -82,19 +95,29 @@ class BrowserMedia(QObject):
 
     @Slot(str, str, str, result=bool)
     def offer(self, url: str, title: str, kind: str) -> bool:
-        # Never replace an offer underneath an open dialog or its file picker.
-        if self._closed or self._offer or self._session.settings.frozen:
-            return False
-        self._offer = parse_offer(url, title, kind)
-        if not self._offer:
+        if not self._select(url, title, kind):
             return False
         self.changed.emit()
         return True
 
+    @Slot(str, str, str)
+    def projectDirect(self, url: str, title: str, kind: str) -> None:
+        """Only invoked by a native command. Keep the page interactive during image transfer."""
+        if not self.projectionLocked and kind in ("image", "video") and self._select(url, title, kind):
+            self._direct = True
+            self.project()
+
+    def _select(self, url: str, title: str, kind: str) -> bool:
+        # Never replace an offer underneath an open dialog or its file picker.
+        if self._closed or self._offer or self._session.settings.frozen:
+            return False
+        self._offer = parse_offer(url, title, kind)
+        return self._offer is not None
+
     @Slot()
     def project(self) -> None:
         item = self._offer
-        if not item or not item.media or self.busy or self._session.settings.frozen:
+        if not item or not item.media or self.projectionLocked or self.busy or self._session.settings.frozen:
             return
         if item.kind == "image":
             self._start(item, None, False)
@@ -127,7 +150,12 @@ class BrowserMedia(QObject):
         self._stop = None
         if self._closed or self._session.settings.frozen:
             self.cancel()
+        elif path is None and self.projectionLocked:
+            # Keep the download offer available for saving when playback resumes.
+            self._direct = False
+            self.changed.emit()
         elif not result:
+            self._direct = False
             self._error = "transfer"
             self.changed.emit()
         else:
@@ -147,8 +175,14 @@ class BrowserMedia(QObject):
             self._stop.set()
             self._stop = None
         self._offer = None
+        self._direct = False
         self._error = ""
         self.changed.emit()
+
+    @Slot()
+    def cancelDirect(self) -> None:
+        if self._direct and self.busy:
+            self.cancel()
 
     def close(self) -> None:
         """Retire before the presenter closes its shared task pool."""

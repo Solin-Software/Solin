@@ -84,8 +84,9 @@ ColumnLayout {
             ProgressBar {
                 anchors.bottom: parent.bottom
                 width: parent.width
-                visible: !!nav.web?.loading || !!nav.web?.pendingClear
-                indeterminate: visible && (nav.web.loadProgress < 0 || !!nav.web.pendingClear)
+                readonly property bool transferring: !!nav.owner.browser.media.busy
+                visible: !!nav.web?.loading || !!nav.web?.pendingClear || transferring
+                indeterminate: visible && (transferring || nav.web.loadProgress < 0 || !!nav.web.pendingClear)
                 value: (nav.web?.loadProgress ?? 0) / 100
             }
         }

@@ -713,6 +713,17 @@
     </message>
 </context>
 <context>
+    <name>BrowserMediaActions</name>
+    <message>
+        <source>Project video</source>
+        <translation>Проєціювати відео</translation>
+    </message>
+    <message>
+        <source>Project image</source>
+        <translation>Проєціювати зображення</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -785,6 +796,10 @@
 <context>
     <name>BrowserPage</name>
     <message>
+        <source>Pause playback to change media.</source>
+        <translation>Щоб змінити медіафайл, призупиніть відтворення.</translation>
+    </message>
+    <message>
         <source>New tab</source>
         <translation>Нова вкладка</translation>
     </message>
@@ -838,14 +853,6 @@
     <message>
         <source>Could not clear cookies for this site.</source>
         <translation>Не вдалося очистити файли cookie цього сайту.</translation>
-    </message>
-    <message>
-        <source>Image</source>
-        <translation>Зображення</translation>
-    </message>
-    <message>
-        <source>Video</source>
-        <translation>Відео</translation>
     </message>
     <message>
         <source>Page could not be loaded.</source>

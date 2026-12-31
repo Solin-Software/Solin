@@ -713,6 +713,17 @@
     </message>
 </context>
 <context>
+    <name>BrowserMediaActions</name>
+    <message>
+        <source>Project video</source>
+        <translation>동영상 투사</translation>
+    </message>
+    <message>
+        <source>Project image</source>
+        <translation>이미지 투사</translation>
+    </message>
+</context>
+<context>
     <name>BrowserMediaDialog</name>
     <message>
         <source>Browser download</source>
@@ -785,6 +796,10 @@
 <context>
     <name>BrowserPage</name>
     <message>
+        <source>Pause playback to change media.</source>
+        <translation>미디어를 변경하려면 재생을 일시 중지하세요.</translation>
+    </message>
+    <message>
         <source>New tab</source>
         <translation>새 탭</translation>
     </message>
@@ -838,14 +853,6 @@
     <message>
         <source>Could not clear cookies for this site.</source>
         <translation>이 사이트의 쿠키를 지우지 못했습니다.</translation>
-    </message>
-    <message>
-        <source>Image</source>
-        <translation>이미지</translation>
-    </message>
-    <message>
-        <source>Video</source>
-        <translation>동영상</translation>
     </message>
     <message>
         <source>Page could not be loaded.</source>

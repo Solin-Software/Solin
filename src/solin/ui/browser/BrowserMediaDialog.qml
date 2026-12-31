@@ -8,6 +8,8 @@ import "../design"
 AppDialog {
     id: dialog
     required property var service
+    property string projectionHint
+    property bool menuPicker: false
     property bool overlayReady: true
     readonly property bool offered: !!service?.active && overlayReady
     readonly property bool working: !!service?.busy
@@ -19,7 +21,7 @@ AppDialog {
 
     onOfferedChanged: {
         if (offered) {
-            open()
+            if (!menuPicker) open()
         } else {
             picker.close()
             close()
@@ -29,6 +31,14 @@ AppDialog {
     onWorkingChanged: if (opened) dismiss.forceActiveFocus(Qt.TabFocusReason)
     onRejected: if (offered) service.cancel()
 
+    function saveFromMenu(item: var, add: bool) {
+        menuPicker = true
+        if (service.offer(item.url, item.title, item.kind))
+            choose(add)
+        else
+            menuPicker = false
+    }
+
     function choose(add: bool) {
         picker.addToDestination = add
         picker.selectedFile = service.suggestedFile()
@@ -37,12 +47,25 @@ AppDialog {
 
     Dialogs.FileDialog {
         id: picker
+        // The download dialog stays closed when Save is invoked from the context menu.
+        parentWindow: dialog.parent?.Window.window ?? null
+        objectName: "browserMediaPicker"
         property bool addToDestination
         fileMode: Dialogs.FileDialog.SaveFile
         title: addToDestination ? qsTr("Save and choose destination") : qsTr("Save as")
         defaultSuffix: dialog.service?.suffix ?? ""
         nameFilters: defaultSuffix ? [defaultSuffix.toUpperCase() + " (*." + defaultSuffix + ")"] : []
-        onAccepted: if (dialog.offered) dialog.service.saveAs(selectedFile, addToDestination)
+        onAccepted: {
+            dialog.menuPicker = false
+            if (!dialog.offered) return
+            dialog.service.saveAs(selectedFile, addToDestination)
+            if (dialog.offered && !dialog.visible) dialog.open()
+        }
+        onRejected: {
+            if (!dialog.menuPicker) return
+            dialog.menuPicker = false
+            dialog.service.cancel()
+        }
     }
 
     component Action: Button {
@@ -76,6 +99,8 @@ AppDialog {
             Action {
                 visible: !!dialog.service?.canProject
                 text: qsTr("Project")
+                enabled: !dialog.service?.projectionLocked
+                Accessible.description: dialog.projectionHint
                 onClicked: dialog.service.project()
             }
             Action {
@@ -88,6 +113,13 @@ AppDialog {
                 text: qsTr("Save and choose destination…")
                 onClicked: dialog.choose(true)
             }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: !!dialog.service?.canProject && text.length > 0
+            text: dialog.projectionHint
+            wrapMode: Text.Wrap
+            color: Theme.muted
         }
         ProgressBar {
             Layout.fillWidth: true

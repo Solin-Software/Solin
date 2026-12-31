@@ -11,7 +11,7 @@ from sideview.quick import SideViewFrameOutput
 from solin.core.projection import ProjectionGeometry
 from solin.core.tasks import Tasks
 
-from .document import page_script, parse_offer
+from .document import page_script, parse_targets
 from .media import BrowserMedia
 from .pointer import ControlTap
 from .urls import jw_url, resolve_address, wol_url
@@ -84,16 +84,13 @@ class Browser(QObject):
     def aspectRatio(self) -> float:
         return self._geometry.aspect_ratio()
 
-    @Slot(bool, bool, bool, str, str, result=str)
-    def script(
-        self, highlight: bool, spotlight: bool, casting: bool, image_label: str, video_label: str
-    ) -> str:
-        return page_script(highlight, casting, (image_label, video_label), spotlight=spotlight)
+    @Slot(bool, bool, bool, result=str)
+    def script(self, highlight: bool, spotlight: bool, casting: bool) -> str:
+        return page_script(highlight, casting, spotlight=spotlight)
 
-    @Slot(str)
-    def offerFromPage(self, message: str) -> None:
-        if not self._closed and (offer := parse_offer(message)):
-            self._media.offer(*offer)
+    @Slot(str, result="QVariantMap")
+    def mediaTargets(self, message: str) -> dict[str, object]:
+        return {} if self._closed else parse_targets(message)
 
     @Slot(str, QQuickItem, str)
     def cast(self, key: str, source: QQuickItem, title: str) -> None:
@@ -104,6 +101,7 @@ class Browser(QObject):
             return
         if not self._player.allow_manual_projection_change():
             return
+        self._media.cancelDirect()
         self.stop()
         self._pin = key
         self._title = title
@@ -136,6 +134,7 @@ class Browser(QObject):
     @Slot()
     def _track_changed(self) -> None:
         if not self._switching:
+            self._media.cancelDirect()
             self._detach()
 
     @Slot()
@@ -178,6 +177,8 @@ class Browser(QObject):
 
     @Slot(bool)
     def pauseForCrop(self, paused: bool) -> None:
+        if paused:
+            self._media.cancelDirect()
         self._paused = paused
         if self._pin and not self._epoch:
             if paused:

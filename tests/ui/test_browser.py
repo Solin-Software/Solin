@@ -10,14 +10,16 @@ from threading import Thread
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt, SignalInstance
-from PySide6.QtGui import QFocusEvent, QImage
-from PySide6.QtQuick import QQuickItem
+from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, QPointF, Qt, SignalInstance
+from PySide6.QtGui import QFocusEvent, QGuiApplication, QImage
+from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QFileDialog
 from sideview.quick import SideViewFrameOutput
 
 from solin.features.playback.presenter import Playback
 from solin.features.profiles.repository import ProfileRepository
+from tests.support.playback import Transport, simulate_playback
 from tests.support.qml import qml, require_type
 from tests.support.signals import wait_until
 from tests.support.window_case import ShellCase
@@ -189,17 +191,173 @@ class BrowserTests(ShellCase):
         other.refresh(False)
         expect(other, "Returning")
 
-    def test_page_offer_waits_for_the_native_host_to_yield_before_showing_confirmation(self):
+    _video_fixture = """
+        const policy = document.createElement("meta");
+        policy.httpEquiv = "Content-Security-Policy";
+        policy.content = "img-src 'none'; media-src 'none'";
+        document.head.append(policy);
+        const clip = document.createElement("video");
+        clip.preload = "none";
+        clip.src = "https://example.org/clip.mp4";
+        clip.style = "position:fixed;inset:0;width:100%;height:100%";
+        document.body.append(clip);
+    """
+
+    def media_bar(self) -> QQuickWindow:
+        return require_type(
+            next(w for w in QGuiApplication.allWindows() if w.objectName() == "browserMediaBar"), QQuickWindow
+        )
+
+    @pytest.fixture
+    def simulated_transport(self):
+        simulate_playback(self)
+
+    @pytest.mark.usefixtures("simulated_transport")
+    def test_player_resize_keeps_fixed_media_anchor_and_protection_tracks_playback(self):
+        until(self.original.loadingChanged, lambda: not self.original.property("loading"))
+        panel = self.media_bar()
+        player = require_type(self.engine.findChild(Playback), Playback)
+        transport = require_type(player.findChild(Transport), Transport)
+        self.original.runJavaScript(
+            self._video_fixture
+            + """
+            clip.style.top = "120px";
+            clip.style.height = "150px";
+            clip.dispatchEvent(new MouseEvent("mouseover", {clientX: 50, clientY: 160, bubbles:true}));
+            window.addEventListener("resize", () => requestAnimationFrame(() => {
+                document.title = "Resized " + clip.getBoundingClientRect().top;
+            }), {once: true});
+            """
+        )
+        until(panel.visibleChanged, panel.isVisible)
+        self.assertTrue(QTest.qWaitForWindowExposed(panel))
+        button = next(i for i in self.visual_items(panel.contentItem()) if i.objectName() == "project_video")
+        initial_height = self.original.height()
+        positions = [panel.y()]
+        panel.yChanged.connect(positions.append)
+        center = button.mapToScene(button.boundingRect().center()).toPoint()
+        QTest.mouseClick(panel, Qt.MouseButton.LeftButton, pos=center)
+        until(self.original.heightChanged, lambda: self.original.height() < initial_height)
+        until(self.original.titleChanged, lambda: self.original.property("title") == "Resized 120")
+        self.assertTrue(panel.isVisible())
+        self.assertEqual(len(set(positions)), 1, positions)
+        transport.report("playing", video=True)
+        self.assertTrue(player.locked)
+        self.assertFalse(button.isEnabled())
+        self.assertTrue(button.property("unavailableReason"))
+        transport.report("paused", video=True)
+        self.assertTrue(button.isEnabled())
+        transport.report("playing", video=True)
+        QTest.mouseClick(panel, Qt.MouseButton.RightButton, pos=center)
+        menu = qml(require_type(self.page.findChild(QObject, "browserMediaMenu"), QObject))
+        until(menu.opened, lambda: menu.property("opened"))
+        items = {i.objectName(): i for i in self.visual_items(self.window.contentItem()) if i.isVisible()}
+        self.assertFalse(items["project_video"].isEnabled())
+        self.assertTrue(items["save_video"].isEnabled())
+        self.assertTrue(items["add_video"].isEnabled())
+        transport.report("paused", video=True)
+        self.assertTrue(items["project_video"].isEnabled())
+        self.key(Qt.Key.Key_Escape)
+
+    def test_native_media_button_projects_only_on_operator_click(self):
+        until(self.original.loadingChanged, lambda: not self.original.property("loading"))
+        panel = self.media_bar()
+        player = self.workspace.property("player")
+        with patch.object(player, "request") as request:
+            self.original.runJavaScript(
+                self._video_fixture
+                + """
+                clip.dispatchEvent(new MouseEvent("mouseover", {clientX: 20, clientY:20, bubbles:true}));
+            """
+            )
+            until(panel.visibleChanged, panel.isVisible)
+            self.assertTrue(QTest.qWaitForWindowExposed(panel))
+            self.assertFalse(request.called)
+            button = next(
+                i for i in self.visual_items(panel.contentItem()) if i.objectName() == "project_video"
+            )
+            center = button.mapToScene(button.boundingRect().center()).toPoint()
+            self.assertTrue(panel.contentItem().boundingRect().contains(center))
+            QTest.mouseClick(
+                panel,
+                Qt.MouseButton.LeftButton,
+                pos=center,
+            )
+            until(self.original.javaScriptFinished, lambda: request.called)
+            request.assert_called_once()
+            self.assertFalse(self.window.property("popupBlocking"))
+            QTest.mouseClick(panel, Qt.MouseButton.RightButton, pos=center)
+            menu = qml(require_type(self.page.findChild(QObject, "browserMediaMenu"), QObject))
+            until(menu.opened, lambda: menu.property("opened"))
+            self.key(Qt.Key.Key_Escape)
+            until(self.original.nativeHostVisibleChanged, lambda: self.original.property("nativeHostVisible"))
+            request.assert_called_once()
+
+    def test_context_menu_keeps_poster_and_video_commands_separate(self):
+        until(self.original.loadingChanged, lambda: not self.original.property("loading"))
+        menu = qml(require_type(self.page.findChild(QObject, "browserMediaMenu"), QObject))
+        player = self.workspace.property("player")
+        with patch.object(player, "request") as request:
+            self.original.runJavaScript(
+                self._video_fixture
+                + """
+                const cover = document.createElement("div");
+                cover.style = "position:fixed;inset:0;background-image:url('https://example.org/cover.jpg')";
+                document.body.append(cover);
+                cover.dispatchEvent(new MouseEvent("contextmenu", {clientX: 20, clientY:20, bubbles:true, cancelable:true}));
+            """
+            )
+            until(menu.opened, lambda: menu.property("opened"))
+            self.assertEqual(menu.property("count"), 7)
+            self.assertFalse(request.called)
+            items = list(self.visual_items(self.window.contentItem()))
+            self.assertTrue(any(i.objectName() == "save_image" and i.isVisible() for i in items))
+            project = next(i for i in items if i.objectName() == "project_video" and i.isVisible())
+            project.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+            self.key(Qt.Key.Key_Return)
+            until(self.original.javaScriptFinished, lambda: request.called)
+            request.assert_called_once()
+            self.assertEqual(request.call_args.args[0][0].path, "https://example.org/clip.mp4")
+            until(self.original.nativeHostVisibleChanged, lambda: self.original.property("nativeHostVisible"))
+
+    def test_context_save_opens_picker_and_cancel_returns_to_page(self):
+        until(self.original.loadingChanged, lambda: not self.original.property("loading"))
+        service = self.page.property("browser").property("media")
+        picker = qml(require_type(self.page.findChild(QObject, "browserMediaPicker"), QObject))
+        self.assertTrue(picker.setProperty("options", QFileDialog.Option.DontUseNativeDialog.value))
+        menu = qml(require_type(self.page.findChild(QObject, "browserMediaMenu"), QObject))
+        self.original.runJavaScript(
+            self._video_fixture
+            + """
+            clip.dispatchEvent(new MouseEvent("contextmenu", {clientX: 20, clientY:20, bubbles:true}));
+        """
+        )
+        until(menu.opened, lambda: menu.property("opened"))
+        save = next(i for i in self.visual_items(self.window.contentItem()) if i.objectName() == "save_video")
+        save.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+        self.key(Qt.Key.Key_Return)
+        until(picker.visibleChanged, lambda: picker.property("visible"))
+        self.assertTrue(service.property("active"))
+        self.assertFalse(service.property("busy"))
+        self.assertTrue(QMetaObject.invokeMethod(picker, "reject"))
+        until(self.original.nativeHostVisibleChanged, lambda: self.original.property("nativeHostVisible"))
+        self.assertFalse(service.property("active"))
+        self.assertFalse(self.window.property("popupBlocking"))
+
+    def test_page_messages_can_only_offer_native_commands(self):
         service = self.page.property("browser").property("media")
         self.original.runJavaScript(
-            'window.nativeWebView.postMessage({type:"solin.media.offer",kind:"video",'
-            'title:"Clip",url:"https://example.org/clip.mp4"})'
+            'window.nativeWebView.postMessage({type:"solin.media.menu",x:0.1,y:0.2,'
+            'items:[{kind:"video",title:"Clip",url:"https://example.org/clip.mp4"}]})'
         )
         until(qml(self.window).popupBlockingChanged, lambda: self.window.property("popupBlocking"))
-        self.assertTrue(service.property("active"))
+        menu = qml(require_type(self.page.findChild(QObject, "browserMediaMenu"), QObject))
+        until(menu.opened, lambda: menu.property("opened"))
+        self.assertEqual(menu.property("count"), 3)
+        self.assertFalse(service.property("active"))
         self.assertFalse(self.original.property("nativeHostVisible"))
         self.assertFalse(self.workspace.property("player").property("hasSession"))
-        service.cancel()
+        self.key(Qt.Key.Key_Escape)
         until(self.original.nativeHostVisibleChanged, lambda: self.original.property("nativeHostVisible"))
         self.assertFalse(self.window.property("popupBlocking"))
 
