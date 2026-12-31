@@ -329,11 +329,9 @@ Rectangle {
         border.color: Theme.accent
     }
 
-    TapHandler {
-        acceptedButtons: Qt.RightButton
+    RightClickArea {
         enabled: root.available && !root.interacting
-        onTapped: point => {
-            const pos = point.position
+        onTriggered: pos => {
             const layer = root.sourceAt(stage.mapFromItem(root, pos))
             if (layer && root.selectSource(layer.id))
                 root.optionsRequested(pos.x, pos.y)

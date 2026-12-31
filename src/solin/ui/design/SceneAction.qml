@@ -56,9 +56,8 @@ Button {
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click() }
     Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click() }
 
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: if (route.enabled && route.canChooseReturn) route.returnRequested()
+    RightClickArea {
+        onTriggered: if (route.enabled && route.canChooseReturn) route.returnRequested()
     }
     Keys.onPressed: event => {
         if (ContextKeys.matches(event) && enabled && canChooseReturn) {

@@ -1,8 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// Both gestures use passive grabs so a Flickable or drag can take over.
-TapHandler {
+RightClickArea {
     id: context
     property list<Item> excluded
     signal requested(point position)
@@ -11,14 +10,9 @@ TapHandler {
         return !excluded.some(item => item?.visible && item.contains(item.mapFromItem(context.parent, position)))
     }
 
-    // Touch points have no mouse button, so acceptedButtons alone also accepts a tap.
-    // Only the dedicated hold handler below should request a menu on a touchscreen.
-    acceptedDevices: PointerDevice.AllDevices & ~PointerDevice.TouchScreen
-    acceptedButtons: Qt.RightButton
-    gesturePolicy: TapHandler.DragThreshold
-    onTapped: eventPoint => {
-        if (accepts(eventPoint.pressPosition))
-            requested(eventPoint.position)
+    onTriggered: position => {
+        if (accepts(pressPosition))
+            requested(position)
     }
 
     // A passive hold does not cancel the primary control's click or tap.
