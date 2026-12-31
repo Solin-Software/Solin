@@ -34,7 +34,8 @@ SceneEditDialog {
         if (!canSave)
             return
         const layer = editor.layer
-        const updated = Object.assign({}, layer, {fit: fit.currentValue, mirror: mirror.checked, crop: {}})
+        const updated = Object.assign({}, layer, {fit: fit.currentValue, mirror: mirror.checked,
+                                                  crop: Object.assign({}, layer.crop)})
         for (const field of fields) {
             const target = field.edge ? updated.crop : updated
             target[field.key] = field.value

@@ -38,7 +38,7 @@ AppMenu {
     }
 
     function fill() {
-        const change = Geometry.fillFromCrop(layer)
+        const change = Geometry.fillFromCrop(layer, editor.sourceFrame(canvas.aspect))
         if (change)
             editor.execute("updateLayer", change)
     }

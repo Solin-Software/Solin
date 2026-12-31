@@ -53,7 +53,7 @@ Rectangle {
             if (sourceSize?.width !== session.width || sourceSize?.height !== session.height)
                 cancelInteraction()
         } else if (sourceSize?.width > 0 && sourceSize.height > 0) {
-            const initial = Geometry.openFrame(editor.layer, sourceSize, aspect)
+            const initial = Geometry.openFrame(editor.layer, sourceSize, aspect, editor.sourceFrame(aspect))
             frame = initial.rect
             session = Object.assign(initial, {width: sourceSize.width, height: sourceSize.height})
         }
@@ -189,8 +189,11 @@ Rectangle {
 
     function press(point: point) {
         const target = hit(point)
-        if (selectSource(target?.layer.id ?? "") && editable)
-            gesture = Object.assign(target, {start: point, frame})
+        if (selectSource(target?.layer.id ?? "") && editable) {
+            const picture = !framing && target.handle && target.handle.name !== "rotate"
+                ? editor.sourceFrame(aspect) : null
+            gesture = Object.assign(target, {start: point, frame, picture})
+        }
     }
 
     function drag(point: point, modifiers: int) {
@@ -214,7 +217,8 @@ Rectangle {
         } else if (handle.name === "rotate") {
             draft = Geometry.rotate(layer, start, point, stage.width, stage.height, shift)
         } else {
-            draft = Geometry.resize(layer, handle, dx, dy, aspect, shift, !!(modifiers & Qt.AltModifier))
+            draft = Geometry.resize(layer, handle, dx, dy, aspect, shift, !!(modifiers & Qt.AltModifier),
+                                    gesture.picture)
         }
         editor.draft(draft)
     }

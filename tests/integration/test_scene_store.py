@@ -518,6 +518,19 @@ def test_transition_overrides_copy_with_distinct_layers_and_clear_to_inherit(sto
     assert store.execute("undo", {})["scenes"][0]["transition"] == override
 
 
+def test_visual_crop_preserves_source_framing_through_history_and_reopen(store, database: tuple[Path, str]):
+    scene = store.load()["scenes"][0]
+    layer = scene["layers"][0]
+    target = dict(sceneId=scene["id"], id=layer["id"])
+    basis = layer["crop"] | dict(top=0.125)
+    store.execute("updateLayer", target | dict(crop=basis))
+    crop = basis | dict(left=0.25, beforeFit=basis)
+    saved = store.execute("updateLayer", target | dict(x=0.25, width=0.75, crop=crop))
+    assert store.execute("undo", {})["scenes"][0]["layers"][0] == layer | dict(crop=basis)
+    assert store.execute("redo", {})["scenes"] == saved["scenes"]
+    assert SceneStore(*database, NAMES).load()["scenes"][0]["layers"][0]["crop"] == crop
+
+
 def test_layer_order_lock_noop_and_forked_history(store):
     scene = store.load()["scenes"][0]
     args = {"sceneId": scene["id"]}

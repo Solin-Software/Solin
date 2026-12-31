@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
+from math import cos, radians, sin
 from typing import TYPE_CHECKING, Any
 
 from solin.core.cameras.identity import device_key
 from solin.core.media.image_adjustments import normalize_image
 from solin.core.media.protocol import FEED_PREFIX
+from solin.core.scenes.framing import Size, fitted_frame, pixel_crop
 from solin.core.scenes.room import ROOM_PREFIX, ROOM_SCENE_PREFIX, RoomLayout
 
 from . import scene_previews
@@ -20,7 +22,6 @@ if TYPE_CHECKING:
     from .room_grid import RoomGrid
 
 
-type Size = tuple[int, int]
 type Sizes = dict[str, dict[str, int]]
 
 
@@ -260,30 +261,33 @@ class Selection:
         return sizes
 
 
-def _crop(crop: dict, size: Size) -> tuple[int, int, int, int]:
-    width, height = size
-
-    def edge(side: str, extent: int, used: int = 0) -> int:
-        return max(0, min(round(crop.get(side, 0) * extent), extent - used - 1))
-
-    left, top = edge("left", width), edge("top", height)
-    return left, top, edge("right", width, left), edge("bottom", height, top)
-
-
 class Placement:
     """One item retains its input. Reapply fractional crops on asynchronous size changes."""
 
-    def __init__(self, ob: Any, item: Any, layer: dict, canvas: Size):
-        self.ob = ob
+    def __init__(self, runtime: Runtime, item: Any, layer: dict, canvas: Size, stack: ExitStack):
+        self.runtime = runtime
         self.item = item
         self.source = item.source
         self.canvas = canvas
         self.layer = layer
         self.size = self.source.width, self.source.height
+        self._visible = True
+        self.clipped_out = False
+        stack.callback(self._release_capture)
         self.apply(layer)
 
+    def _release_capture(self) -> None:
+        if self.clipped_out:
+            self.runtime.lib.obs_source_dec_showing(self.source._ptr)
+            self.clipped_out = False
+
+    def set_visible(self, visible: bool) -> None:
+        """Keep transition visibility independent of an empty crop during a resize."""
+        self._visible = visible
+        self.item.visible = visible and not self.clipped_out
+
     def apply(self, layer: dict) -> None:
-        ob = self.ob
+        ob = self.runtime.ob
         fit = layer["fit"]
         bounds = {
             "contain": ob.BoundsType.SCALE_INNER,
@@ -292,8 +296,31 @@ class Placement:
         }
         w, h = self.canvas
         width, height = max(1, w * layer["width"]), max(1, h * layer["height"])
+        x, y = w * layer["x"] + width / 2, h * layer["y"] + height / 2
+        self._active = layer
+        if "beforeFit" in layer["crop"] and fit != "stretch" and all(self.size):
+            frame = fitted_frame(layer, self.size, width, height)
+            if frame is None:
+                if not self.clipped_out:
+                    # Hidden OBS items stop driving their input. Keep receiving
+                    # size changes so a window can return to the viewport.
+                    self.runtime.lib.obs_source_inc_showing(self.source._ptr)
+                    self.clipped_out = True
+                    self.item.visible = False
+                return
+            crop = frame.crop
+            width, height = frame.width, frame.height
+            dx = -frame.dx if layer["mirror"] else frame.dx
+            angle = radians(layer["rotation"])
+            c, s = cos(angle), sin(angle)
+            x += c * dx - s * frame.dy
+            y += s * dx + c * frame.dy
+            # The bounds already describe the fitted, clipped pixels.
+            fit = "stretch"
+        else:
+            crop = pixel_crop(layer["crop"], self.size)
         transform = ob.TransformInfo(
-            pos=(w * layer["x"] + width / 2, h * layer["y"] + height / 2),
+            pos=(x, y),
             bounds=(width, height),
             bounds_type=int(bounds[fit]),
             alignment=int(ob.Alignment.CENTER),
@@ -305,8 +332,10 @@ class Placement:
         self.item.defer_update_begin()
         try:
             self.item.set_transform(transform)
-            self.crop = layer["crop"]
-            self.item.crop = _crop(self.crop, self.size)
+            self.item.crop = crop
+            if self.clipped_out:
+                self.item.visible = self._visible
+                self._release_capture()
         finally:
             self.item.defer_update_end()
 
@@ -315,7 +344,7 @@ class Placement:
         if size == self.size:
             return False
         self.size = size
-        self.item.crop = _crop(self.crop, size)
+        self.apply(self._active)
         return True
 
 
@@ -341,7 +370,7 @@ class Canvas:
     def add(self, source: Any, layer: dict) -> Placement:
         item = self.scene.add(source)
         self.stack.callback(item.release)
-        placed = Placement(self.runtime.ob, item, layer, self.size)
+        placed = Placement(self.runtime, item, layer, self.size, self.stack)
         self.items.append(placed)
         return placed
 

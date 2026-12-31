@@ -822,6 +822,36 @@ class ScenePageTests(ScenePageCase):
         self.assertEqual(calls, ["create_preset", "close-up"])
         editor.bindSurface("", 0, 0)
 
+    def test_alt_crop_cannot_leave_only_the_opposite_margin(self):
+        self.resize_editor(1366)
+        self.editor.bindSurface("test", 1920, 1080)
+        layer = self.editor.property("scene")["layers"][0]
+        self.editor.selectLayer(layer["id"])
+        serial = next(c["serial"] for c in reversed(self.transport.commands) if c["action"] == "scenes")
+        self.transport.sceneEvent.emit(
+            dict(
+                type="scene_result",
+                serial=serial,
+                error="",
+                sizes={layer["id"]: dict(width=1080, height=1080)},
+            )
+        )
+        stage = self.control("sceneStage")
+        canvas = self.control("sceneCanvas")
+        start = stage.boundingRect().center()
+        start.setX(0)
+        end = stage.boundingRect().center()
+        end.setX(stage.width() * 0.95)
+        canvas.press(start)
+        canvas.drag(end, Qt.KeyboardModifier.AltModifier.value)
+        canvas.release(end)
+        wait_for_signal(self.editor.saved)
+        result = self.editor.property("layer")
+        self.assertLess(result["x"], (1920 + 1080) / (2 * 1920))
+        self.assertGreater(result["x"], 0.7)
+        self.assertAlmostEqual(result["x"] + result["width"], 1)
+        self.editor.bindSurface("", 0, 0)
+
     def test_only_last_draft_is_sent_and_commit_supersedes_pending_motion(self):
         editor, engine = self.editor, self.transport
         editor.bindSurface("test", 640, 360)

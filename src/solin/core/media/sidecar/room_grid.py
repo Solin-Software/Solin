@@ -101,7 +101,7 @@ class RoomGrid:
                 stack.callback(item.release)
                 stack.callback(item.remove)
                 item.visible = False
-                placement = Placement(self._runtime.ob, item, self.slots[key].layer, CANVAS)
+                placement = Placement(self._runtime, item, self.slots[key].layer, CANVAS, stack)
                 self._videos[key] = _Video(camera, source, placement, stack.pop_all())
 
     def reflow(self, room: RoomLayout) -> None:

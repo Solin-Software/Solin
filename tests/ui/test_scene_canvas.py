@@ -46,6 +46,8 @@ Window {
         property string layerId: "a"
         property var document: ({revision: 1})
         property var sourceSizes: ({a: {width: 1920, height: 1080}})
+        property var picture: ({})
+        function sourceFrame(aspect) { return picture }
         property var scene: ({layers: [{
             id: "a", name: "Layer", kind: "content", sourceId: "content", fit: "contain",
             locked: false, visible: true, mirror: false, rotation: 0,
@@ -131,6 +133,24 @@ class SceneCanvasTests(WindowTestCase):
         self.assertAlmostEqual(change["width"] / (1 - change["crop"]["left"]), 0.6)
         preview = self.drafts.at(0)[0].toVariant()
         self.assertEqual(preview, self.editor.property("layer").toVariant() | change)
+
+    def test_alt_crop_keeps_the_original_fit_across_drags_and_restores_it_on_expansion(self):
+        self.editor.setProperty("sourceSizes", {"a": {"width": 1440, "height": 1080}})
+        original = self.original["crop"] | {"right": 0.125}
+        self.layer(crop=original)
+        start = self.point(0.2, 0.5)
+        for distance in (40, 120, 0):
+            self.commands = QSignalSpy(self.editor.execute)
+            end = self.point(0.2, 0.5) + QPoint(distance, 0)
+            self.drag(start, end, Qt.KeyboardModifier.AltModifier)
+            layer = self.editor.property("layer") | self.update()
+            validate_layer(layer)
+            if distance:
+                self.assertEqual(layer["crop"]["beforeFit"], original)
+            else:
+                self.assertEqual(layer["crop"], original)
+            self.layer(**layer)
+            start = end
 
     def test_resize_keeps_the_opposite_edge_and_centers_the_other_axis(self):
         start = self.point(0.8, 0.5)
@@ -321,6 +341,19 @@ class SceneCanvasTests(WindowTestCase):
         QTest.mouseRelease(self.window, Qt.MouseButton.LeftButton, pos=self.point(0.7, 0.7))
         self.assertFalse(self.canvas.property("interacting"))
         self.assertEqual(self.commands.count(), 0)
+
+    def test_trimming_a_margin_does_not_trim_the_picture_in_frame_or_fill(self):
+        crop = self.original["crop"]
+        self.layer(x=0.1, y=0, width=0.9, height=1, crop=crop | dict(left=0.1, beforeFit=crop))
+        self.editor.setProperty("sourceSizes", {"a": {"width": 1440, "height": 1080}})
+        self.editor.setProperty("picture", dict(width=0.75, height=1, crop=crop))
+        qml(self.canvas).beginFraming()
+        frame = self.item("sceneFrame")
+        self.assertAlmostEqual(frame.x() / self.stage.width(), 0.125)
+        self.assertAlmostEqual(frame.width() / self.stage.width(), 0.75)
+        self.key(Qt.Key.Key_Escape)
+        qml(self.item("fillFromCrop")).click()
+        self.assertEqual(self.update()["crop"], dict(left=0, right=0, top=0.125, bottom=0.125))
 
     def test_fill_from_crop_expands_around_the_mirrored_focus_in_one_edit(self):
         crop = dict(left=0.3, right=0.4, top=0.1, bottom=0.1)
