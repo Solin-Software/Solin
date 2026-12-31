@@ -13,26 +13,33 @@ ToolPanel {
     readonly property bool horizontal: placement === WorkspaceTool.Bottom
     readonly property bool strip: horizontal && obs.connected && obs.showThumbnails
     readonly property bool split: horizontal && obs.connected && !obs.showThumbnails
+    readonly property bool showLocator: obs.connected && obs.showThumbnails && scenes.showLocator
     entryFocus: !obs.connected ? settings : scenes.count ? scenes : null
     headerActions: obs.connected ? actions : null
+
+    Component {
+        id: locator
+        RowLayout {
+            SceneLocator {
+                objectName: "locate_obs"
+                horizontal: panel.horizontal
+                panelWidth: panel.width
+                glyph: "camera"
+                destination: qsTranslate("ObsSettings", "OBS Studio")
+                text: panel.obs.currentScene
+                readonly property int targetIndex: panel.obs.scenes.indexOf(text)
+                enabled: targetIndex >= 0
+                live: enabled
+                onClicked: scenes.locate(targetIndex, visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason)
+            }
+        }
+    }
 
     Component {
         id: actions
         RowLayout {
             spacing: 6
-            SceneLocator {
-                objectName: "locate_obs"
-                visible: panel.strip && scenes.showLocator
-                horizontal: true
-                panelWidth: panel.width
-                glyph: "camera"
-                destination: qsTranslate("ObsSettings", "OBS Studio")
-                text: panel.obs.currentScene
-                readonly property int targetIndex: visible ? panel.obs.scenes.indexOf(text) : -1
-                enabled: targetIndex >= 0
-                live: enabled
-                onClicked: scenes.locate(targetIndex, visualFocus ? Qt.TabFocusReason : Qt.MouseFocusReason)
-            }
+            Loader { active: panel.horizontal && panel.showLocator; visible: active; sourceComponent: locator }
             Loader { active: panel.horizontal; visible: active; sourceComponent: recording }
             IconButton {
                 objectName: "obsShowThumbnails"
@@ -107,10 +114,17 @@ ToolPanel {
                 visible: active
                 sourceComponent: recording
             }
+            Loader {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                active: !panel.horizontal && panel.showLocator
+                visible: active
+                sourceComponent: locator
+            }
             Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                visible: panel.obs.connected && !panel.strip
+                visible: panel.obs.connected && !panel.strip && !panel.showLocator
                 text: panel.obs.currentScene ? qsTr("On air: %1").arg(panel.obs.currentScene) : qsTr("Scenes")
                 textFormat: Text.PlainText
                 elide: Text.ElideRight

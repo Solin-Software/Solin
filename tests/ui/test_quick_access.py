@@ -31,9 +31,40 @@ class QuickAccessTests(ShellCase):
         self.window.grabWindow()
         return {
             item.objectName(): item
-            for item in self.visual_items(self.workspace)
+            for item in self.visual_items(self.window.contentItem())
             if item.isVisible() and item.objectName()
         }
+
+    def test_obs_locator_follows_thumbnail_mode_and_collection_size_across_panels(self):
+        peer = self.open_obs()
+        names = [f"Camera {i}" for i in range(20)]
+        peer.emit_event("SceneListChanged")
+        peer.scene_list(*names[:-1], current=names[0])
+        self.assertNotIn("locate_obs", self.obs_controls())
+        peer.emit_event("SceneListChanged")
+        peer.scene_list(*names, current=names[-1])
+
+        for placement in ("temporary", "right", "bottom"):
+            with self.subTest(placement=placement):
+                if placement != "temporary":
+                    qml(self.panel_button(f"dock-{placement}")).click()
+                    self.dismiss()
+                controls = self.obs_controls()
+                grid = controls["obsScenes"]
+                locator = controls["locate_obs"]
+                locator.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+                self.key(Qt.Key.Key_Space)
+                self.assertTrue(grid.hasActiveFocus())
+                self.assertTrue(grid.property("currentItem").property("live"))
+                self.assertTrue(grid.property("atXEnd" if placement == "bottom" else "atYEnd"))
+                qml(controls["obsShowThumbnails"]).click()
+                self.assertNotIn("locate_obs", self.obs_controls())
+                qml(controls["obsShowThumbnails"]).click()
+
+        peer.emit_event("SceneListChanged")
+        peer.scene_list(*names[:-1], current=names[0])
+        self.assertNotIn("locate_obs", self.obs_controls())
+        self.assertFalse(peer.requests("SetCurrentProgramScene"))
 
     def test_obs_bottom_thumbnails_scroll_in_one_row_without_switching_scenes(self):
         peer = self.open_obs()
