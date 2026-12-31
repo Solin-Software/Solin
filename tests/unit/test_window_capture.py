@@ -81,7 +81,9 @@ def test_unsupported_or_headless_host_never_loads_capture(native, monkeypatch, p
 @pytest.fixture
 def macos(native, monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
-    native.lib.obs_get_module.return_value = object()
+    native.lib.obs_get_module.side_effect = lambda name: (
+        object() if name == b"solin-window-capture.dylib" else None
+    )
     native.ob.enum_source_types.return_value = ["solin_window_capture"]
     return native
 

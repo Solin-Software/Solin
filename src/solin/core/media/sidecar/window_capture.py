@@ -43,7 +43,10 @@ def _load(runtime: Runtime, platform: str) -> str:
     from .runtime import load_modules
 
     module, kind, _ = _PLUGINS[platform]
-    if runtime.lib.obs_get_module(module.encode()) == runtime.ffi.NULL:
+    # Cocoa keeps the entire binary filename as the registry key. Discovery
+    # still uses the extensionless module name on every platform.
+    key = f"{module}.dylib" if platform == "macos" else module
+    if runtime.lib.obs_get_module(key.encode()) == runtime.ffi.NULL:
         # An unrelated plugin may register the same source ID.
         if kind in runtime.ob.enum_source_types():
             raise RuntimeError("Conflicting window capture module")

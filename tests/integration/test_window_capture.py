@@ -33,6 +33,7 @@ def test_window_capture_reconnects(method):
 
 
 def _show(title: str, color: str) -> None:
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QWidget
 
     app = QApplication([])
@@ -41,6 +42,8 @@ def _show(title: str, color: str) -> None:
     window.setStyleSheet(f"background-color: {color}")
     window.resize(240, 150)
     window.show()
+    # Cocoa publishes the native window asynchronously after show().
+    assert QTest.qWaitForWindowExposed(window)
     window.repaint()
     print("ready", flush=True)
 
