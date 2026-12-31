@@ -52,28 +52,23 @@ def verify_https(executable: Path, cwd: Path, env: dict[str, str]) -> None:
 def verify_graphics(executable: Path, cwd: Path, env: dict[str, str]) -> None:
     video = Path(__file__).resolve().parents[1] / "fixtures/media_extract/video.mp4"
     result = _run([executable, "--verify-graphics-runtime", video], cwd, env)
-    assert result.returncode == 0, result.stdout + result.stderr
-    report = json.loads(result.stdout)
-    assert report["schema"] == "solin.graphics.v1"
-    assert report["platform"] == {"win32": "windows", "darwin": "cocoa", "linux": "xcb"}[sys.platform]
-    assert report["renderer"] and report["device"]
-    description = f"{report['platform']} / {report['renderer']} / {report['device']}"
-    print(f"Graphics qualification: {description}. Video decode and playback passed.")
-    if report["status"] == "unsupported":
-        assert report["reason"]
-        pytest.skip(f"{description}: {report['reason']}")
-    assert report["status"] == "passed", report
+    _check_graphics(result, "solin.graphics.v1")
 
 
 def verify_window_capture(command: list[Path | str], cwd: Path, env: dict[str, str]) -> None:
     result = _run([*command, "--verify-graphics-runtime", "--window-capture"], cwd, env)
+    _check_graphics(result, "solin.window-capture.v1")
+
+
+def _check_graphics(result: subprocess.CompletedProcess[str], schema: str) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads(result.stdout)
-    assert report["schema"] == "solin.window-capture.v1"
+    assert report["schema"] == schema
     assert report["platform"] == {"win32": "windows", "darwin": "cocoa", "linux": "xcb"}[sys.platform]
     assert report["device"] and report["renderer"]
-    print(f"Window capture: {report['renderer']} / {report['device']}")
+    description = f"{report['platform']} / {report['renderer']} / {report['device']}"
+    print(f"{schema}: {description}")
     if report["status"] == "unsupported":
         assert report["reason"]
-        pytest.skip(report["reason"])
+        pytest.skip(f"{description}: {report['reason']}")
     assert report["status"] == "passed", report
