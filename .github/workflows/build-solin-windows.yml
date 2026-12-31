@@ -73,14 +73,10 @@ jobs:
         with:
           profile: build
 
-      - name: Cache Nuitka compilation cache
-        if: ${{ !inputs.release }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/cache-nuitka
         with:
-          path: ${{ env.NUITKA_CACHE_DIR }}
-          key: ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-nuitka-v3-${{ steps.environment.outputs.python-version }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}-
+          python-version: ${{ steps.environment.outputs.python-version }}
+          save: ${{ !inputs.release }}
 
       - name: Install the matching Qt development SDK
         run: python -m tools.native.qt_sdk
