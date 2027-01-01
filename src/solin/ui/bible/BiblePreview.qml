@@ -55,7 +55,7 @@ Item {
                 visible: !panel.failed
                 Accessible.role: Accessible.Graphic
                 Accessible.name: heading.text
-                Accessible.description: counter.text
+                Accessible.description: controls.description
             }
             ColumnLayout {
                 anchors.centerIn: parent
@@ -98,58 +98,15 @@ Item {
             }
         }
 
-        RowLayout {
+        BiblePager {
             id: controls
             visible: !panel.compact || panel.hasPages
             Layout.alignment: Qt.AlignHCenter
-            spacing: 8
-            ButtonNavigation {
-                id: movement
-                buttons: [previous, next]
-                columns: buttons.length
-            }
-            component PageButton: IconButton {
-                required property int direction
-                ink: enabled ? Theme.text : palette.buttonText
-                focusPolicy: movement.tabStop === this ? Qt.TabFocus : Qt.NoFocus
-                Keys.onPressed: event => movement.handle(event)
-                onClicked: {
-                    // Both arrows are disabled while the next frame is rendered.
-                    if (activeFocus) counter.forceActiveFocus(Qt.TabFocusReason)
-                    panel.catalog.setPage(panel.catalog.page + direction)
-                }
-            }
-            PageButton {
-                id: previous
-                objectName: "biblePrevious"
-                direction: -1
-                text: qsTranslate("PlayerBar", "Previous")
-                glyph: "chevron-left"
-                enabled: !panel.catalog.busy && panel.catalog.page > 1
-            }
-            Label {
-                id: counter
-                readonly property bool turning: panel.catalog.busy
-                onTurningChanged: {
-                    if (!turning && activeFocus)
-                        Qt.callLater(() => {
-                            if (counter.activeFocus) movement.tabStop?.forceActiveFocus(Qt.TabFocusReason)
-                        })
-                }
-                objectName: "biblePageCount"
-                Layout.minimumWidth: 100
-                font.features: Typography.tabular.features
-                horizontalAlignment: Text.AlignHCenter
-                text: panel.hasPages ? qsTr("Page %1 of %2").arg(panel.catalog.page).arg(panel.catalog.pageCount) : "—"
-            }
-            PageButton {
-                id: next
-                objectName: "bibleNext"
-                direction: 1
-                text: qsTranslate("PlayerBar", "Next")
-                glyph: "chevron-right"
-                enabled: !panel.catalog.busy && panel.catalog.page < panel.catalog.pageCount
-            }
+            prefix: "bible"
+            page: panel.catalog.page
+            pageCount: panel.catalog.pageCount
+            busy: panel.catalog.busy
+            onRequested: number => panel.catalog.setPage(number)
         }
     }
 }

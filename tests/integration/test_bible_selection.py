@@ -2,9 +2,12 @@
 
 import tempfile
 import unittest
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from threading import Event, get_ident
 from unittest.mock import patch
+from uuid import uuid4
 
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
@@ -12,9 +15,13 @@ from PySide6.QtGui import QGuiApplication
 from solin.core.jw import publication_links
 from solin.features.bible import catalog, epub
 from solin.features.bible.presenter import BiblePicker
+from solin.features.bible.projection.library import ThemeLibrary
+from solin.features.bible.projection.storage import PersonalTheme, ThemeRepository
+from solin.features.bible.projection.themes import THEMES
 from solin.features.bible.service import BibleLibrary
 from solin.features.profiles.model import Options, ProfileData
 from solin.features.profiles.preferences import Preferences
+from solin.features.profiles.repository import ProfileRepository
 from tests.support.bible import catalog_reply
 from tests.support.qml import qml
 from tests.support.qt import owned
@@ -44,7 +51,14 @@ class BibleSelectionTests(unittest.TestCase):
         self.text = self.enterContext(patch.object(epub, "read_chapter", return_value={1: "One", 2: "Two"}))
         root = owned(self, QObject())
         self.settings = Preferences(ProfileData(Options(language="en_US", media_language="E")), root)
-        self.picker = qml(BiblePicker(BibleLibrary(database, self.settings, root), self.settings, root))
+        with closing(ProfileRepository(database)) as profiles:
+            key = profiles.create("Hall")
+        self.theme_repository = ThemeRepository(database, key)
+        self.themes = ThemeLibrary(database, key, self.settings, root)
+        self.addCleanup(self.themes.tasks.shutdown)
+        self.picker = qml(
+            BiblePicker(BibleLibrary(database, self.settings, root), self.themes, self.settings, root)
+        )
         self.addCleanup(self.picker.tasks.shutdown)
         self.addCleanup(self.picker.close)
 
@@ -206,6 +220,26 @@ class BibleSelectionTests(unittest.TestCase):
         self.settle()
         self.assertIn("Available", p.preview)
         self.install.assert_not_called()
+
+    def test_video_loads_personal_theme_without_opening_projection_and_keeps_its_version(self):
+        self.installed.return_value = True
+        theme = PersonalTheme(uuid4().hex, "Ocean", replace(THEMES["night"], background="#123456"))
+        self.theme_repository.save(0, (theme,))
+        self.settings.set_bible_style(theme=theme.key, scale=115, reference="visible")
+        picker = self.open_chapter(video=True)
+        self.settle()
+        self.assertTrue(wait_until(self.themes.changed, lambda: self.themes.ready))
+        self.assertTrue(any(t["key"] == theme.key for t in picker.themes))
+        picker.selectAll()
+        selection = picker.selectionKey
+        request = picker.video(selection)
+        self.assertIsNotNone(request)
+        self.themes.save((), self.assertTrue)
+        self.assertTrue(wait_until(self.themes.saved, lambda: not self.themes.saving))
+        self.assertIsNone(picker.video(selection))
+        self.assertNotEqual(picker.theme, theme.key)
+        self.assertEqual(request.style.design, theme.design)
+        self.assertEqual((request.style.scale, request.style.reference), (115, "visible"))
 
     def test_video_freezes_theme_text_and_markers_independently_of_audio(self):
         self.installed.return_value = True

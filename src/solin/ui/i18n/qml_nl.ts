@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Solin-thema&apos;s</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Mijn thema&apos;s</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Lettertype van het thema</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Bijbelverwijzing</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Hele selectie</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Zichtbare verzen</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Boek en hoofdstuk</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>De Bijbel is niet beschikbaar in de geselecteerde taal.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Nieuw thema</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Thema-editor</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Kan het thema niet importeren. Controleer het bestand en probeer het opnieuw.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Kan je thema&apos;s niet laden.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Het maximale aantal thema&apos;s is bereikt.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Thema importeren…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Thema exporteren…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Solin-Bijbelthema (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Thema verwijderen?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Indeling</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Positie van de Bijbelverwijzing</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Bovenaan</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Bovenaan in het midden</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Onderaan</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Aan de beginzijde</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Aan de eindzijde</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Verticale uitlijning</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Vaste beginpositie</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Als groep gecentreerd</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Vaste verwijzing, tekst gecentreerd</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Horizontale marge</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Verticale marge</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Kolombreedte</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Tussenruimte</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Scheidingslijn</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Kleur van de scheidingslijn</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Kleur van de zijbalk</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Begin</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Einde</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Versnummers</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Textuur</translation>
     </message>
 </context>
 <context>
@@ -9465,6 +9616,10 @@ Geldt voor projectie en virtuele camera.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Het bestand dat wordt ontvangen, wordt geannuleerd.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Niet-opgeslagen wijzigingen in het Bijbelthema worden verworpen.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

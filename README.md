@@ -40,7 +40,7 @@ steps. For beta versions and release notes, browse
 | Workflow | What you can do |
 | --- | --- |
 | Prepare | Browse meeting media, songs, Original Songs, and other JW.org videos. Add [Bible audio](docs/README.md#bible-audio) or create a [Bible video](docs/README.md#bible-video) with synchronized text. Organize local files into reusable playlists. |
-| Present | Play media, import documents as static pages and project to a separate display. |
+| Present | Play media, import documents as static pages and [project Bible passages](docs/README.md#bible-projection) with built-in or personal themes on a separate display. |
 | Compose | Combine cameras, media and application windows (Windows, macOS and X11) in scenes, switch with transitions and record. Create still images with text and artwork in Compositions. |
 | Coordinate | Use meeting timers and separate profiles. Integrate with OBS and Zoom for setups that need them. |
 | Collaborate | Link a shared folder, keep a local cache, and exchange playlist archives. Host an online room and spotlight participants. |

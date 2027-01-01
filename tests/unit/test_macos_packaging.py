@@ -12,6 +12,7 @@ from scripts import finalize_macos_bundle as macos
 from scripts import macos_icons
 from scripts.configure_macos_bundle import configure_bundle
 from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
+from tests.support.packaging import DOCUMENTS
 
 _CORE = "@rpath/QtCore.framework/Versions/A/QtCore"
 _QUICK = "/Qt SDK/lib/QtQuick.framework/Versions/A/QtQuick"
@@ -47,10 +48,10 @@ def test_iconset_requires_retina_sizes(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Requires Apple's iconutil")
-@pytest.mark.parametrize("name", ["icon-1024", "playlist-1024", "composition-1024"])
+@pytest.mark.parametrize("name", ["icon", *DOCUMENTS])
 def test_native_icon_round_trip(tmp_path: Path, name: str) -> None:
     output = tmp_path / f"{name}.icns"
-    macos_icons.compile_icon(_ASSETS / f"{name}.png", output)
+    macos_icons.compile_icon(_ASSETS / f"{name}-1024.png", output)
     assert output.read_bytes().startswith(b"icns")
 
 
@@ -58,7 +59,7 @@ def test_bundle_declares_capture_and_automation_access(tmp_path: Path) -> None:
     contents = tmp_path / "Contents"
     icons = contents / "Resources"
     icons.mkdir(parents=True)
-    for kind in ("playlist", "composition"):
+    for kind in DOCUMENTS:
         (icons / f"{kind}.icns").write_bytes(b"icon")
     plist = contents / "Info.plist"
     plist.write_bytes(plistlib.dumps({"CFBundleExecutable": "main"}))

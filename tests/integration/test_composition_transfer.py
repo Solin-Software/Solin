@@ -12,8 +12,8 @@ from zlib import crc32
 import pytest
 from PySide6.QtGui import QColor, QImage
 
+from solin.core.media import managed_images
 from solin.features.compositions import transfer
-from solin.features.compositions.images import store_image
 from solin.features.compositions.model import Document, Layer, Preset
 from solin.features.compositions.presets import builtins
 from solin.features.compositions.transfer import export_preset, import_preset
@@ -24,11 +24,31 @@ def _picture(assets: Path, key: str, color: str) -> Layer:
     image.fill(QColor(color))
     path = assets.parent / f"{key}.png"
     assert image.save(str(path))
-    return Layer(key, "image", key, source=store_image(path, assets, Event()))
+    return Layer(key, "image", key, source=managed_images.store_image(path, assets, Event()))
 
 
 def _preset(*layers: Layer) -> Preset:
     return Preset("original", "São Paulo", Document(layers, "#334455", 1080, 1920))
+
+
+def test_v1_interchange_preserves_the_original_envelope_and_layer_defaults(tmp_path):
+    path = tmp_path / "existing.solincomposition"
+    assets = tmp_path / "unused"
+    record = {
+        "id": "previous",
+        "name": "Welcome",
+        "document": {"layers": [{"id": "intro", "kind": "text", "name": "Title", "text": "Hello"}]},
+    }
+    manifest = {"format": "com.solin.composition", "schema_version": 1, "preset": record}
+    with ZipFile(path, "w") as archive:
+        archive.writestr("mimetype", b"application/vnd.solin.composition+zip")
+        archive.writestr("manifest.json", json.dumps(manifest))
+    imported = import_preset(path, assets, Event())
+    assert imported.id != record["id"]
+    assert imported.document == Document((Layer("intro", "text", "Title", text="Hello"),))
+    export_preset(imported, path, assets, Event())
+    with ZipFile(path) as archive:
+        assert json.loads(archive.read("manifest.json")) == {**manifest, "preset": imported.to_record()}
 
 
 def test_front_first_round_trip_uses_only_visible_images_once(tmp_path):
@@ -185,13 +205,13 @@ def test_cancellation_after_decoding_never_publishes(tmp_path, monkeypatch):
     export_preset(preset, path, assets, Event())
     previous = path.read_bytes()
     stop = Event()
-    validate = transfer._validate_png
+    validate = managed_images.read_png
 
     def cancel_after_decode(path):
         validate(path)
         stop.set()
 
-    monkeypatch.setattr(transfer, "_validate_png", cancel_after_decode)
+    monkeypatch.setattr(managed_images, "read_png", cancel_after_decode)
     with pytest.raises(InterruptedError):
         export_preset(replace(preset, name="Changed"), path, assets, stop)
     assert path.read_bytes() == previous and not list(tmp_path.glob("*.part"))
@@ -204,14 +224,17 @@ def test_cancellation_after_decoding_never_publishes(tmp_path, monkeypatch):
         import_preset(tmp_path / "absent", target, stop)
 
 
-@pytest.mark.parametrize("limit", ["_MAX_MANIFEST", "_MAX_IMAGE", "_MAX_PACKAGE"])
+@pytest.mark.parametrize("limit", ["max_manifest", "MAX_IMAGE_BYTES", "max_package"])
 def test_bounds_apply_both_ways(tmp_path, monkeypatch, limit):
     assets = tmp_path / "assets"
     preset = _preset(_picture(assets, "one", "red"))
     path = tmp_path / "file.solincomposition"
     export_preset(preset, path, assets, Event())
     previous = path.read_bytes()
-    monkeypatch.setattr(transfer, limit, 32)
+    if limit == "MAX_IMAGE_BYTES":
+        monkeypatch.setattr(managed_images, limit, 32)
+    else:
+        monkeypatch.setattr(transfer, "_PACKAGE", replace(transfer._PACKAGE, **{limit: 32}))
     with pytest.raises(ValueError):
         export_preset(preset, path, assets, Event())
     assert path.read_bytes() == previous
@@ -242,7 +265,7 @@ def test_failure_publishing_last_asset_rolls_back_new_files_only(tmp_path, monke
     target.mkdir()
     existing = target / images[0].source
     existing.write_bytes((source / existing.name).read_bytes())
-    publish = transfer.publish_image
+    publish = managed_images.publish_image
 
     stop = Event()
 
@@ -253,7 +276,7 @@ def test_failure_publishing_last_asset_rolls_back_new_files_only(tmp_path, monke
             stop.set()
         return publish(local, destination)
 
-    monkeypatch.setattr(transfer, "publish_image", fail_last)
+    monkeypatch.setattr(managed_images, "publish_image", fail_last)
     with pytest.raises(InterruptedError if cancel else PermissionError):
         import_preset(path, target, stop)
     assert list(target.iterdir()) == [existing]

@@ -10,8 +10,10 @@
 #define MyRegSubkey      "Software\Solin\Solin"
 #define MyPlaylistProgId "Solin.Playlist"
 #define MyCompositionProgId "Solin.Composition"
+#define MyBibleThemeProgId "Solin.BibleTheme"
 #define MyPlaylistMime   "application/vnd.solin.playlist+zip"
 #define MyCompositionMime   "application/vnd.solin.composition+zip"
+#define MyBibleThemeMime    "application/vnd.solin.bible-theme+zip"
 #ifndef MyDistDir
   #define MyDistDir      "..\..\..\build\main.dist"
 #endif
@@ -194,16 +196,25 @@ Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}"; ValueType: string;
 Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\composition.ico,0"
 Root: HKA; Subkey: "Software\Classes\{#MyCompositionProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
+Root: HKA; Subkey: "Software\Classes\.solinbibletheme\OpenWithProgids"; ValueType: string; ValueData: ""; ValueName: "{#MyBibleThemeProgId}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}"; ValueType: string; ValueName: ""; ValueData: "Solin Bible theme"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "Solin Bible theme"
+Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}"; ValueType: string; ValueName: "Content Type"; ValueData: "{#MyBibleThemeMime}"
+Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\bible-theme.ico,0"
+Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solinplaylist"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solincomposition"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solinbibletheme"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Open Solin playlists and compositions"
+Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Open Solin playlists, compositions and Bible themes"
 Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solinplaylist"; ValueData: "{#MyPlaylistProgId}"
 Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solincomposition"; ValueData: "{#MyCompositionProgId}"
+Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solinbibletheme"; ValueData: "{#MyBibleThemeProgId}"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: "Software\Solin\Capabilities"; Flags: uninsdeletevalue
 
 

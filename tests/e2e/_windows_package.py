@@ -8,7 +8,6 @@ import sys
 from ctypes import wintypes
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Event
 from uuid import uuid4
 
 import pytest
@@ -16,6 +15,7 @@ import pytest
 if sys.platform != "win32":
     raise ImportError("Windows packaging requires Windows")
 
+from tests.support.packaging import export_documents
 from tests.support.windows_process import run_windows_process_tree
 from tools.native import virtual_camera
 
@@ -86,17 +86,11 @@ def verify_startup(executable: Path, cwd: Path) -> None:
     require_disposable_runner()
     from PySide6.QtCore import QCoreApplication
 
-    from solin.features.compositions.model import Document, Preset
-    from solin.features.compositions.transfer import export_preset
-    from solin.features.playlists.transfer import export_native_playlist
     from solin.platform.file_open.ipc import forward
 
     application = QCoreApplication.instance() or QCoreApplication([])
     assert application
-    playlist = cwd / "First list.solinplaylist"
-    composition = cwd / "Second layout.solincomposition"
-    export_native_playlist({"name": "List", "items": []}, playlist)
-    export_preset(Preset("layout", "Layout", Document(())), composition, cwd, Event())
+    documents = export_documents(cwd)
     name = f"SolinSmoke-{uuid4().hex}"
     env = dict(package_environment(), SOLIN_IPC_SERVER_NAME=name)
     user = ctypes.WinDLL("user32", use_last_error=True)
@@ -112,9 +106,7 @@ def verify_startup(executable: Path, cwd: Path) -> None:
     ):
         try:
             assert forward(name, (), timeout=30), "No acknowledgement from the primary instance"
-            second = run_windows_process_tree(
-                [executable, playlist, composition], env=env, cwd=cwd, timeout=30
-            )
+            second = run_windows_process_tree([executable, *documents.values()], env=env, cwd=cwd, timeout=30)
             assert second.returncode == 0, second.stdout + second.stderr
             window = user.FindWindowW(None, "Solin")
             pid = wintypes.DWORD()

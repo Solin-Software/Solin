@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 
 import solin
+from tests.support.packaging import DOCUMENTS
 from tools.branding import icons
 
 _SOURCE = Path(__file__).resolve().parents[2] / "src/solin/resources"
@@ -20,7 +21,7 @@ def test_generated_artwork_is_current_and_packaged() -> None:
         assert installed.read_bytes() == expected, installed
 
 
-@pytest.mark.parametrize("name", ["icon", "playlist", "composition"])
+@pytest.mark.parametrize("name", ["icon", *DOCUMENTS])
 def test_windows_has_small_and_large_representations(name: str) -> None:
     with Image.open(_PACKAGE / "assets" / f"{name}.ico") as icon:
         sizes = icon.info["sizes"]

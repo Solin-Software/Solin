@@ -135,7 +135,8 @@ install -m 755 "${TEMPLATE_ROOT}/AppRun" "${APPDIR}/AppRun"
 install -m 755 "${TEMPLATE_ROOT}/solin" "${APPDIR}/usr/bin/solin"
 install -m 644 "${TEMPLATE_ROOT}/com.solin.Solin.desktop" \
     "${APPDIR}/usr/share/applications/com.solin.Solin.desktop"
-for document in playlist composition; do
+documents=(playlist composition bible-theme)
+for document in "${documents[@]}"; do
     mime_icon="application-vnd.solin.${document}+zip"
     install -m 644 "${TEMPLATE_ROOT}/${mime_icon}.xml" \
         "${APPDIR}/usr/share/mime/packages/${mime_icon}.xml"
@@ -147,7 +148,7 @@ done
 XDG_DATA_DIRS="${APPDIR}/usr/share" update-mime-database "${APPDIR}/usr/share/mime"
 update-desktop-database "${APPDIR}/usr/share/applications"
 # Inspect this AppDir alone. Never register handlers or alter user preferences on the build host.
-for document in playlist composition; do
+for document in "${documents[@]}"; do
     mime="application/vnd.solin.${document}+zip"
     handlers="$(XDG_DATA_HOME="${APPDIR}/usr/share" XDG_DATA_DIRS="${APPDIR}/usr/share" \
         PATH="${APPDIR}/usr/bin:$PATH" gio mime "${mime}")"

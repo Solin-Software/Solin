@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Solin 主题</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>我的主题</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>主题字体</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>经文出处</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>全部所选经文</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>当前页的经文</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>经卷和章</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>所选语言没有圣经。</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>新建主题</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>主题编辑器</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>无法导入主题。请检查文件后重试。</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>无法加载您的主题。</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>主题数量已达上限。</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>导入主题…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>导出主题…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Solin 圣经主题 (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>删除主题？</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>布局</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>经文出处位置</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>顶部</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>顶部居中</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>底部</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>行首一侧</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>行尾一侧</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>垂直对齐</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>固定起始位置</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>整体居中</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>出处固定，正文居中</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>水平边距</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>垂直边距</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>列宽</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>间距</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>分隔线</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>分隔线颜色</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>侧边栏颜色</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>行首对齐</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>行尾对齐</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>节号</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>纹理</translation>
     </message>
 </context>
 <context>
@@ -9447,6 +9598,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>正在接收的文件将被取消。</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>未保存的圣经主题更改将被放弃。</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

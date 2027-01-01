@@ -51,7 +51,7 @@ def icons(resources: Path) -> Iterator[tuple[Path, bytes]]:
     assets = resources / "assets"
     solin = _render(assets / "solin.svg")
     yield assets / "icon-96.png", _png(solin, 96)
-    for name in ("icon", "playlist", "composition"):
+    for name in ("icon", "playlist", "composition", "bible-theme"):
         image = solin if name == "icon" else _render(assets / f"{name}.svg")
         for filename, data in _desktop(image, name):
             yield assets / filename, data

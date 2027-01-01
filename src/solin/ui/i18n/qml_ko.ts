@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Solin 테마</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>내 테마</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>테마 글꼴</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>성구</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>선택한 구절 전체</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>화면에 보이는 구절</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>책과 장</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>선택한 언어로는 성경을 사용할 수 없습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>새 테마</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>테마 편집기</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>테마를 가져오지 못했습니다. 파일을 확인하고 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>테마를 불러오지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>테마를 더 이상 추가할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>테마 가져오기…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>테마 내보내기…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Solin 성경 테마(*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>테마를 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>배치</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>성구 위치</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>위쪽</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>위쪽 가운데</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>아래쪽</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>줄 시작 쪽</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>줄 끝 쪽</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>세로 정렬</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>시작 위치 고정</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>전체를 가운데 정렬</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>성구 고정, 텍스트 가운데 정렬</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>가로 여백</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>세로 여백</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>열 너비</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>간격</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>구분선</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>구분선 색상</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>띠 색상</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>줄 시작</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>줄 끝</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>절 번호</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>질감</translation>
     </message>
 </context>
 <context>
@@ -9447,6 +9598,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>진행 중인 파일 받기가 취소됩니다.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>성경 테마에서 저장하지 않은 변경 사항이 버려집니다.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

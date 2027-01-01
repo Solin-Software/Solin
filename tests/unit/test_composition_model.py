@@ -5,8 +5,9 @@ from dataclasses import replace
 
 import pytest
 
+from solin.core.media.managed_images import is_asset
 from solin.features.compositions import presets
-from solin.features.compositions.model import MAX_LAYERS, Document, Layer, Preset, is_asset
+from solin.features.compositions.model import MAX_LAYERS, Document, Layer, Preset
 
 _MANAGED = "0123456789abcdef" * 4 + ".png"
 

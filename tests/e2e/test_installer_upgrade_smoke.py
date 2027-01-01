@@ -22,6 +22,7 @@ from tests.e2e._windows_package import (
     verify_integrations,
     verify_startup,
 )
+from tests.support.packaging import DOCUMENTS
 from tests.support.windows_process import run_windows_process_tree
 
 _CLASSES = r"Software\Classes"
@@ -31,7 +32,6 @@ _CAMERA = rf"{_CLASSES}\CLSID\{_CLSID}"
 _DEVICE = rf"{_CLASSES}\CLSID\{_CATEGORY}\Instance\{_CLSID}"
 _VIEWS = {"x64": winreg.KEY_WOW64_64KEY, "x86": winreg.KEY_WOW64_32KEY}
 _INSTALL = r"Software\Solin\Solin"
-_DOCUMENTS = ("playlist", "composition")
 
 
 def _value(hive: int, key: str, name: str = "", view: int = winreg.KEY_WOW64_64KEY):
@@ -47,22 +47,24 @@ def _assert_clean(hive: int) -> None:
         for key in (_CAMERA, _DEVICE, _INSTALL):
             with pytest.raises(FileNotFoundError), winreg.OpenKey(hive, key, 0, winreg.KEY_READ | view):
                 pytest.fail(f"Unexpected registration: {key}")
-    for kind in _DOCUMENTS:
-        assert _value(hive, rf"{_CLASSES}\.solin{kind}\OpenWithProgids", f"Solin.{kind.title()}") is None
-        assert _value(hive, rf"{_CLASSES}\Solin.{kind.title()}\shell\open\command") is None
+    for doc in DOCUMENTS.values():
+        assert _value(hive, rf"{_CLASSES}\.{doc.extension}\OpenWithProgids", doc.progid) is None
+        assert _value(hive, rf"{_CLASSES}\{doc.progid}\shell\open\command") is None
     assert _value(hive, r"Software\RegisteredApplications", "Solin") is None
 
 
 def _assert_documents(hive: int, root: Path) -> None:
     capabilities = _value(hive, r"Software\RegisteredApplications", "Solin")
     assert capabilities
-    for kind in _DOCUMENTS:
-        extension = f".solin{kind}"
-        progid = f"Solin.{kind.title()}"
+    for kind, doc in DOCUMENTS.items():
+        extension = f".{doc.extension}"
+        progid = doc.progid
         assert _value(winreg.HKEY_CURRENT_USER, rf"{_CLASSES}\{extension}") == "Other.Document"
         assert _value(hive, rf"{_CLASSES}\{extension}\OpenWithProgids", progid) == ""
         assert _value(hive, rf"{_CLASSES}\Applications\Solin.exe\SupportedTypes", extension) == ""
         assert _value(hive, rf"{capabilities}\FileAssociations", extension) == progid
+        assert _value(hive, rf"{_CLASSES}\{progid}", "FriendlyTypeName") == doc.name
+        assert _value(hive, rf"{_CLASSES}\{progid}", "Content Type") == f"application/vnd.solin.{kind}+zip"
         assert _value(hive, rf"{_CLASSES}\{progid}\shell\open\command") == f'"{root / "Solin.exe"}" "%1"'
         icon = _value(hive, rf"{_CLASSES}\{progid}\DefaultIcon")
         assert icon and Path(icon.removesuffix(",0")).is_file()
@@ -121,7 +123,7 @@ def _legacy_settings():
     settings = {
         (r"Software\Solin\GlobalApp", "last_active_profile"): "smoke",
         (r"Software\Solin_smoke\App", "language"): "pt_BR",
-        **{(rf"{_CLASSES}\.solin{kind}", ""): "Other.Document" for kind in _DOCUMENTS},
+        **{(rf"{_CLASSES}\.{doc.extension}", ""): "Other.Document" for doc in DOCUMENTS.values()},
     }
     catalog = Path(os.environ["APPDATA"]) / "Solin/Solin"
     files = {

@@ -7,7 +7,8 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-from PySide6.QtGui import QImageReader
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QColor, QImage, QImageReader
 from PySide6.QtTest import QSignalSpy
 
 from solin.core.media.extraction.process import executable
@@ -194,6 +195,40 @@ class BibleVideoTests(IngestCase):
             assert info and info.has_video
             self.assertEqual(info.duration, item.duration)
         self.assertFalse(list(self.media.rglob("*.png")))
+
+    def test_queued_video_keeps_the_personal_background_after_theme_deletion(self):
+        projection = qml(self.session.property("bibleProjection"))
+        editor = qml(projection.editor)
+        editor.open()
+        self.assertTrue(wait_until(editor.changed, lambda: editor.ready))
+        color = QColor("#1C403A")
+        source = self.database.parent / "forest.png"
+        picture = QImage(160, 90, QImage.Format.Format_RGB32)
+        picture.fill(color)
+        self.assertTrue(picture.save(str(source)))
+        editor.loadImage(QUrl.fromLocalFile(str(source)))
+        self.assertTrue(wait_until(editor.changed, lambda: not editor.busy))
+        editor.save("Forest")
+        self.assertTrue(wait_until(editor.changed, lambda: not editor.busy))
+        self.assertTrue(editor.active)
+        projection.setTheme(editor.active)
+        source.unlink()
+        corners = []
+
+        def encode(source, target, frames, profile, cancelled):
+            corners.extend(QImage(str(page.path)).pixelColor(0, 0) for page in frames)
+            return self.encode(source, target, frames, profile, cancelled)
+
+        self.source.hold = Event()
+        self.addCleanup(self.source.hold.set)
+        with patch.object(video, "encode_video", encode):
+            self.select()
+            editor.remove()
+            self.assertTrue(wait_until(editor.changed, lambda: not editor.busy))
+            self.assertFalse(editor.active)
+            self.source.hold.set()
+            wait_for_signal(self.tree.saved)
+        self.assertEqual(corners, [color] * 3)
 
     def test_page_times_follow_the_first_spoken_verse_and_failure_is_atomic(self):
         cuts = []

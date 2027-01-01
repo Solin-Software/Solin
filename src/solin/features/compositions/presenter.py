@@ -10,10 +10,11 @@ from uuid import uuid4
 from PySide6.QtCore import Property, QIODevice, QObject, QSaveFile, QSize, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QImage, QImageWriter
 
+from solin.core.media.image_package import available_name
+from solin.core.media.managed_images import store_image
 from solin.core.tasks import Tasks
 
 from .editor import Editor
-from .images import store_image
 from .model import MAX_PRESETS, Document, Preset
 from .presets import builtins
 from .repository import PALETTE_SIZE, Library, Repository
@@ -40,17 +41,6 @@ def _write_png(path: Path, image: QImage, stop: Event) -> bool:
         output.cancelWriting()
         return False
     return output.commit()
-
-
-def _available(name: str, taken: set[str]) -> str:
-    candidate = name
-    index = 1
-    while candidate.casefold() in taken:
-        index += 1
-        suffix = f" ({index})"
-        candidate = name[: 120 - len(suffix)] + suffix
-    taken.add(candidate.casefold())
-    return candidate
 
 
 class Compositions(Editor):
@@ -401,7 +391,7 @@ class Compositions(Editor):
             added = []
             for path in paths:
                 p = import_preset(path, repo.assets, stop)
-                added.append(replace(p, name=_available(p.name, taken)))
+                added.append(replace(p, name=available_name(p.name, taken)))
             result = replace(library, presets=library.presets + tuple(added))
             repo.save(result)
             return result

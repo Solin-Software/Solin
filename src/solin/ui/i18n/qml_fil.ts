@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Mga tema ng Solin</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Mga tema ko</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Font ng tema</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Reperensiya sa Bibliya</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Lahat ng napiling talata</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Mga talatang nakikita</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Aklat at kabanata</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>Hindi available ang Bibliya sa napiling wika.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Bagong tema</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Editor ng tema</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Hindi na-import ang tema. Tingnan ang file at subukan ulit.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Hindi na-load ang mga tema mo.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Naabot na ang limitasyon sa bilang ng tema.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Mag-import ng tema…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>I-export ang tema…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Tema ng Bibliya sa Solin (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>I-delete ang tema?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Posisyon ng reperensiya</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Itaas</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Gitna sa itaas</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Ibaba</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Sa simula ng linya</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Sa dulo ng linya</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Patayong alignment</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Nakapirming simula</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Nakasentro ang grupo</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Nakapirming reperensiya, nakasentrong text</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Pahalang na margin</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Patayong margin</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Lapad ng column</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Agwat</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Linyang panghati</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Kulay ng linyang panghati</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Kulay ng background ng reperensiya</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Simula</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Dulo</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Mga numero ng talata</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Texture</translation>
     </message>
 </context>
 <context>
@@ -9465,6 +9616,10 @@ Para sa projection at virtual camera.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Makakansela ang file na tinatanggap.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Madi-discard ang mga hindi na-save na pagbabago sa tema ng Bibliya.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

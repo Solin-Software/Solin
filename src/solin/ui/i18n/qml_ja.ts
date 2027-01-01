@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Solinのテーマ</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>マイテーマ</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>テーマのフォント</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>聖書の箇所</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>選択範囲全体</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>表示中の節</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>書名と章</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>選択した言語の聖書はありません。</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>新しいテーマ</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>テーマエディター</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>テーマをインポートできませんでした。ファイルを確認して、もう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>テーマを読み込めませんでした。</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>テーマの数が上限に達しました。</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>テーマをインポート…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>テーマをエクスポート…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Solinの聖書テーマ (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>テーマを削除しますか？</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>レイアウト</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>聖書の箇所の位置</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>上中央</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>行頭側</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>行末側</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>垂直方向の配置</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>開始位置を固定</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>全体を中央に配置</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>聖書の箇所を固定し，本文を中央に配置</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>左右の余白</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>上下の余白</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>列の幅</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>間隔</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>区切り線</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>区切り線の色</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>帯の色</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>行頭</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>行末</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>節番号</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>テクスチャ</translation>
     </message>
 </context>
 <context>
@@ -9447,6 +9598,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>受信中のファイルはキャンセルされます。</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>聖書のテーマに加えた未保存の変更は破棄されます。</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

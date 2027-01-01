@@ -9,13 +9,13 @@ import sys
 from contextlib import closing
 from importlib import import_module
 from pathlib import Path
-from threading import Event
 from uuid import uuid4
 
 import pytest
 
 from solin.core.releases.manifest import MACOS_MINIMUM_VERSION
 from tests.e2e._runtime import verify_graphics, verify_https, verify_window_capture
+from tests.support.packaging import DOCUMENTS, export_documents
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="Requires a native macOS desktop")
 _EXECUTABLE = Path("Contents/MacOS/main")
@@ -62,6 +62,14 @@ def test_signed_cocoa_runtime(executable: Path, tmp_path: Path) -> None:
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     assert info["LSMinimumSystemVersion"] == MACOS_MINIMUM_VERSION
     assert info["CFBundleExecutable"] == executable.name
+    for kind in DOCUMENTS:
+        [handler] = [
+            doc
+            for doc in info["CFBundleDocumentTypes"]
+            if f"com.solin.{kind}" in doc.get("LSItemContentTypes", [])
+        ]
+        icon = bundle / "Contents/Resources" / handler["CFBundleTypeIconFile"]
+        assert icon.read_bytes().startswith(b"icns")
     result = subprocess.run(
         [executable, "--verify-macos-runtime"],
         env=_environment(tmp_path),
@@ -78,18 +86,12 @@ def test_signed_cocoa_runtime(executable: Path, tmp_path: Path) -> None:
 def _start_and_forward(executable: Path, home: Path) -> None:
     from PySide6.QtCore import QCoreApplication
 
-    from solin.features.compositions.model import Document, Preset
-    from solin.features.compositions.transfer import export_preset
-    from solin.features.playlists.transfer import export_native_playlist
     from solin.platform.file_open.ipc import forward
 
     application = QCoreApplication.instance() or QCoreApplication([])
     assert application
     env = _environment(home)
-    playlist = home / "First list.solinplaylist"
-    composition = home / "Second layout.solincomposition"
-    export_native_playlist({"name": "List", "items": []}, playlist)
-    export_preset(Preset("layout", "Layout", Document(())), composition, home, Event())
+    documents = export_documents(home)
     log = home / "startup.log"
     with (
         log.open("wb") as stream,
@@ -100,7 +102,7 @@ def _start_and_forward(executable: Path, home: Path) -> None:
                 "Desktop did not acknowledge startup"
             )
             result = subprocess.run(
-                [executable, playlist, composition],
+                [executable, *documents.values()],
                 cwd=home,
                 env=env,
                 capture_output=True,

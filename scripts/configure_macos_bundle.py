@@ -10,7 +10,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-_DOCUMENTS = ("playlist", "composition")
+_DOCUMENTS = {
+    "playlist": ("solinplaylist", "Solin Playlist"),
+    "composition": ("solincomposition", "Solin Composition"),
+    "bible-theme": ("solinbibletheme", "Solin Bible theme"),
+}
 
 
 def configure_bundle(
@@ -59,8 +63,7 @@ def configure_bundle(
 
 def _register_document(plist: dict[str, Any], kind: str, icon_name: str) -> None:
     uti = f"com.solin.{kind}"
-    extension = f"solin{kind}"
-    name = f"Solin {kind.capitalize()}"
+    extension, name = _DOCUMENTS[kind]
     documents = plist.setdefault("CFBundleDocumentTypes", [])
     declarations = plist.setdefault("UTExportedTypeDeclarations", [])
     if not isinstance(documents, list) or not isinstance(declarations, list):

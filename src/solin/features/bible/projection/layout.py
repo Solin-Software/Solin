@@ -1,9 +1,10 @@
 """Measure passages on a worker. No font engines or painters cross threads."""
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, replace
-from functools import cache
+from dataclasses import KW_ONLY, dataclass, replace
+from functools import cache, partial
 from itertools import islice, pairwise
+from pathlib import Path
 from unicodedata import bidirectional
 
 from PySide6.QtCore import QRectF, QSize, Qt
@@ -13,8 +14,10 @@ from solin.core.jw.archive import check
 from solin.core.media.frame_channel import frame_size
 
 from ..epub_text import Verse
+from ..selection import range_label
+from .regions import Regions
 from .render import Canvas, Face, Run
-from .themes import SIDEBAR, THEMES
+from .themes import THEMES, Theme, prepare_background
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,12 +26,18 @@ class Style:
     family: str
     scale: int
     separate: bool
+    _: KW_ONLY
+    reference: str = "selection"
+    chapter: str = ""
+    design: Theme | None = None
+    assets: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class _Page:
     first: int
     runs: tuple[Run, ...]
+    divider: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,8 +65,17 @@ class Document:
     def first_verse(self, index: int) -> int:
         return self._page(index).first
 
+    @property
+    def vertical_margin(self) -> float:
+        return self._canvas.theme.margin_y
+
+    def divider_position(self, index: int) -> float:
+        """Gap center in frame fractions, along x for columns and y otherwise."""
+        return self._page(index).divider
+
     def render(self, index: int) -> QImage:
-        return self._canvas.render(self._page(index).runs)
+        page = self._page(index)
+        return self._canvas.render(page.runs, page.divider)
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,30 +143,51 @@ def _paragraph(
     yield from wrapped
 
 
+_MIN_TITLE = 34
+
+
+@dataclass(frozen=True, slots=True)
+class _Heading:
+    face: Face
+    lines: tuple[_Line, ...]
+    height: float
+
+
 def _heading(
-    reference: str, canvas: Canvas, box: QRectF, families: tuple[str, ...], cancelled: Callable[[], bool]
-) -> tuple[Face, list[_Line]]:
-    rtl = _rtl(reference, canvas.rtl)
-    for pixels in (76, 64, 52, 42, 34):
-        face = Face(families, pixels, canvas.theme.title, QFont.Weight.DemiBold)
-        font = face.font()
+    reference: str, chapter: str, face: Face, box: QRectF, rtl: bool, cancelled: Callable[[], bool]
+) -> _Heading:
+    def fit(text: str, pixels: int) -> _Heading | None:
+        candidate = replace(face, pixels=pixels)
         lines: list[_Line] = []
         height = 0.0
         mode = (
             QTextOption.WrapMode.WordWrap
-            if pixels > 34
+            if pixels > _MIN_TITLE
             else QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere
         )
-        for line in _wrap(reference, font, box.width(), rtl, cancelled, mode):
+        for line in _wrap(text, candidate.font(), box.width(), _rtl(text, rtl), cancelled, mode):
             height += line.height
             if height > box.height() or line.width > box.width():
-                break
+                return None
             lines.append(line)
-        else:
-            return face, lines
-    # Keep the full reference in the page metadata even for hundreds of disjoint ranges.
-    short = QFontMetricsF(font).elidedText(reference, Qt.TextElideMode.ElideMiddle, box.width())
-    return face, list(_wrap(short, font, box.width(), rtl, cancelled))
+        return _Heading(candidate, tuple(lines), height)
+
+    for text in dict.fromkeys((reference, chapter)):
+        full = fit(text, face.pixels)
+        if full:
+            return full
+        reduced = _largest_fit(_MIN_TITLE, face.pixels - 1, partial(fit, text))
+        if reduced:
+            return reduced
+
+    # Even the bare book name can exceed a very narrow band. Preserve the chapter suffix.
+    minimum = replace(face, pixels=_MIN_TITLE)
+    metrics = QFontMetricsF(minimum.font())
+    text = metrics.elidedText(chapter, Qt.TextElideMode.ElideMiddle, box.width())
+    short = fit(text, _MIN_TITLE)
+    if short is None:
+        raise ValueError("No space for the reference")
+    return short
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,54 +251,52 @@ def _sheets(
         yield rows, used
 
 
-def _areas(canvas: Canvas) -> tuple[QRectF, QRectF]:
-    w, h = canvas.frame.width(), canvas.frame.height()
-    band = w * SIDEBAR if canvas.theme.placement == "side" else 0
-    margin = (w - band) * 0.075
-    area = QRectF(margin + (0 if canvas.rtl else band), h * 0.075, w - band - 2 * margin, h * 0.85)
-    if band:
-        x = (w - band if canvas.rtl else 0) + band * 0.08
-        return area, QRectF(x, area.top(), band * 0.84, area.height())
-    return area, QRectF(area.left(), area.top(), area.width(), h * 0.21)
+def _visible(rows: list[_Row]) -> str:
+    # A continuation has no initial label. The verse number belongs to every row.
+    first = last = rows[0].number
+    ranges: list[str] = []
+    for row in rows:
+        if row.number == last:
+            continue
+        if row.number != last + 1:
+            ranges.append(range_label(first, last))
+            first = row.number
+        last = row.number
+    ranges.append(range_label(first, last))
+    return ", ".join(ranges)
 
 
-class _Layout:
-    """Worker-local measurements shared by every page of this passage."""
+def _families(family: str, fallback: tuple[str, ...]) -> tuple[str, ...]:
+    return (family, *fallback) if family else fallback
 
-    def __init__(
-        self, canvas: Canvas, style: Style, reference: str, labels: list[str], cancelled: Callable[[], bool]
-    ):
-        theme = canvas.theme
-        self.placement = theme.placement
-        self.area, self.heading = _areas(canvas)
-        system = tuple(QFont().families())
-        serif = ("Georgia", "Noto Serif", "DejaVu Serif") if theme.serif else ()
-        families = ((style.family,) if style.family else ()) + serif + system
-        # The base body size is 100 pixels at the canvas design resolution.
-        self.body = Face(families, style.scale, theme.text)
-        self.title, self.lines = _heading(reference, canvas, self.heading, system, cancelled)
-        self.title_height = sum(line.height for line in self.lines)
-        self.reserve = 0 if self.placement == "side" else self.title_height + 48
+
+class _Body:
+    """Worker-local measurements at one actual body size, including video fit probes."""
+
+    def __init__(self, theme: Theme, area: QRectF, face: Face, system: tuple[str, ...], labels: list[str]):
+        self.area = area
+        self.alignment = theme.alignment
+        self.face = face
         self.marker = Face(
-            system, max(1, round(style.scale * 0.56)), theme.number or theme.title, QFont.Weight.DemiBold
+            system, max(1, round(face.pixels * 0.56)), theme.number or theme.title, QFont.Weight.DemiBold
         )
         self.metrics = QFontMetricsF(self.marker.font())
-        self.spacing = style.scale * 0.25
+        self.spacing = face.pixels * 0.25
         self.gutter = max(self.metrics.horizontalAdvance(label) for label in labels) + self.spacing
-        self.box = self.area.adjusted(0, 0, -self.gutter, -self.reserve)
-        if self.box.isEmpty():
-            raise ValueError("No space for verse text")
+        self.box = area.adjusted(0, 0, -self.gutter, 0)
 
-    def _body_runs(self, rows: list[_Row], y: float) -> Iterator[Run]:
+    def runs(self, rows: list[_Row], y: float) -> Iterator[Run]:
         for i, row in enumerate(rows):
             line = row.line
             y += row.gap if i else 0
             label = row.label or (str(row.number) if not i else "")
             indent = self.metrics.horizontalAdvance(label) + self.spacing if label else 0
-            if self.placement in ("center", "footer"):
+            if self.alignment == "center":
                 left = self.area.center().x() - (line.width + indent) / 2
                 if not line.rtl:
                     left += indent
+            elif self.alignment == "end":
+                left = self.area.left() if line.rtl else self.area.right() - line.width
             elif line.rtl:
                 left = self.area.right() - self.gutter - line.width
             else:
@@ -267,62 +304,132 @@ class _Layout:
             if label:
                 x = left + line.width + self.spacing if line.rtl else left - indent
                 yield Run(self.marker, label, x, y + line.ascent * 0.83, line.rtl)
-            yield Run(self.body, line.text, left, y + line.ascent, line.rtl)
+            yield Run(self.face, line.text, left, y + line.ascent, line.rtl)
             y += line.height
 
-    def _title_runs(self, y: float) -> Iterator[Run]:
-        for line in self.lines:
-            if self.placement in ("side", "center"):
-                x = self.heading.center().x() - line.width / 2
-            elif line.rtl != (self.placement == "footer"):
-                x = self.heading.right() - line.width
+
+class _Layout:
+    """Reserve space once, then resolve the audience reference after page breaks."""
+
+    def __init__(
+        self, canvas: Canvas, style: Style, reference: str, labels: list[str], cancelled: Callable[[], bool]
+    ):
+        self.canvas = canvas
+        self.labels = labels
+        self.cancelled = cancelled
+        self.mode = style.reference
+        self.chapter = style.chapter.strip() or reference.rsplit(":", 1)[0]
+        self.reference = self.chapter if self.mode == "chapter" else reference
+        self.headings: dict[str, _Heading] = {}
+
+        theme = canvas.theme
+        self.system = tuple(QFont().families())
+        serif = ("Georgia", "Noto Serif", "DejaVu Serif") if theme.serif else ()
+        self.body_face = Face(
+            _families(style.family or theme.family, serif + self.system),
+            max(1, round(theme.size * style.scale / 100)),
+            theme.text,
+            QFont.Weight.Bold if theme.bold else QFont.Weight.Normal,
+        )
+        self.title_face = Face(
+            _families(theme.title_family, self.system),
+            theme.title_size,
+            theme.title,
+            QFont.Weight.Bold if theme.title_bold else QFont.Weight.Normal,
+        )
+        # Shape one unwrapped line so fallback scripts contribute their real ascent
+        # and descent. Include range punctuation independently of the selected pages.
+        frame = canvas.frame
+        sample = _wrap(
+            f"{self.chapter}:1–2, 3",
+            self.title_face.font(),
+            frame.width(),
+            _rtl(self.chapter, canvas.rtl),
+            cancelled,
+            QTextOption.WrapMode.NoWrap,
+        )
+        self.regions = Regions(frame, theme, canvas.rtl, max(line.height for line in sample))
+
+    def body_at(self, pixels: int) -> _Body:
+        face = replace(self.body_face, pixels=pixels)
+        return _Body(self.canvas.theme, self.regions.body, face, self.system, self.labels)
+
+    def _title_runs(self, heading: _Heading, y: float) -> Iterator[Run]:
+        placement = self.canvas.theme.placement
+        box = self.regions.title
+        for line in heading.lines:
+            if placement in ("side", "end", "center"):
+                x = box.center().x() - line.width / 2
+            elif line.rtl != (placement == "footer"):
+                x = box.right() - line.width
             else:
-                x = self.heading.left()
-            yield Run(self.title, line.text, x, y + line.ascent, line.rtl)
+                x = box.left()
+            yield Run(heading.face, line.text, x, y + line.ascent, line.rtl)
             y += line.height
 
-    def page(self, rows: list[_Row], used: float) -> _Page:
-        top = self.area.center().y() - (used + self.reserve) / 2
-        body_y = top + self.reserve
-        title_y = top
-        if self.placement == "side":
-            title_y = self.heading.center().y() - self.title_height / 2
-        elif self.placement == "footer":
-            body_y = top
-            title_y = top + used + self.reserve - self.title_height
-        return _Page(rows[0].number, (*self._body_runs(rows, body_y), *self._title_runs(title_y)))
+    def page(self, body: _Body, rows: list[_Row], used: float) -> _Page:
+        text = f"{self.chapter}:{_visible(rows)}" if self.mode == "visible" else self.reference
+        if text not in self.headings:
+            self.headings[text] = _heading(
+                text, self.chapter, self.title_face, self.regions.title, self.canvas.rtl, self.cancelled
+            )
+        heading = self.headings[text]
+        origins = self.regions.origins(heading.height, used)
+        runs = (*body.runs(rows, origins.body), *self._title_runs(heading, origins.title))
+        return _Page(rows[0].number, runs, origins.divider)
 
 
 def _prepare(
-    verses: tuple[Verse, ...], reference: str, style: Style, size: QSize, cancelled: Callable[[], bool]
-) -> tuple[Canvas, list[str]]:
+    verses: tuple[Verse, ...],
+    reference: str,
+    style: Style,
+    size: QSize,
+    cancelled: Callable[[], bool],
+    photo: QImage | None = None,
+) -> _Layout:
     check(cancelled)
     width, height = size.width(), size.height()
     frame_size(width, height)
-    theme = THEMES.get(style.theme)
+    theme = style.design or THEMES.get(style.theme)
     if not verses or not reference.strip() or not theme or type(style.scale) is not int or style.scale <= 0:
         raise ValueError("Invalid projection passage or style")
+    if style.reference not in ("selection", "visible", "chapter"):
+        raise ValueError("Invalid reference format")
     first = next((p for v in verses for p in v.paragraphs if p.strip()), "")
     canvas = Canvas(width, height, theme, _rtl(first, _rtl(reference)))
-    if style.scale > canvas.frame.height():
+    if theme.size * style.scale > 100 * canvas.frame.height():
         raise ValueError("Font exceeds the projection height")
+    picture = prepare_background(theme, style.assets, size, photo)
+    check(cancelled)
+    if picture is not None:
+        canvas = replace(canvas, picture=picture)
     labels = [
         ("…\u2009" if i and v.number != verses[i - 1].number + 1 else "") + str(v.number)
         for i, v in enumerate(verses)
     ]
-    return canvas, labels
+    return _Layout(canvas, style, reference, labels, cancelled)
 
 
 def paginate(
-    verses: tuple[Verse, ...], reference: str, style: Style, size: QSize, cancelled: Callable[[], bool]
+    verses: tuple[Verse, ...],
+    reference: str,
+    style: Style,
+    size: QSize,
+    cancelled: Callable[[], bool],
+    *,
+    photo: QImage | None = None,
 ) -> Document:
     """Compose the selected verses in source order, preserving their original numbers."""
-    canvas, labels = _prepare(verses, reference, style, size, cancelled)
-    layout = _Layout(canvas, style, reference, labels, cancelled)
-    sheets = _sheets(verses, labels, layout.body.font(), layout.box, style.separate, canvas.rtl, cancelled)
-    pages = tuple(layout.page(rows, used) for rows, used in sheets)
+    layout = _prepare(verses, reference, style, size, cancelled, photo)
+    body = layout.body_at(layout.body_face.pixels)
+    if body.box.isEmpty():
+        raise ValueError("No space for verse text")
+    sheets = _sheets(
+        verses, layout.labels, body.face.font(), body.box, style.separate, layout.canvas.rtl, cancelled
+    )
+    pages = tuple(layout.page(body, rows, used) for rows, used in sheets)
     check(cancelled)
-    return Document(reference, canvas, pages)
+    return Document(reference, layout.canvas, pages)
 
 
 @dataclass(slots=True)
@@ -332,9 +439,11 @@ class _Block:
 
 
 def _video_block(
-    verse: Verse, label: str, layout: _Layout, font: QFont, rtl: bool, cancelled: Callable[[], bool]
+    verse: Verse, label: str, body: _Body, font: QFont, rtl: bool, cancelled: Callable[[], bool]
 ) -> _Block | None:
-    width, height = layout.box.width(), layout.box.height()
+    if body.box.isEmpty():
+        return None
+    width, height = body.box.width(), body.box.height()
     rows: list[_Row] = []
     used = 0.0
     for row in _verse_rows(verse, label, font, width, rtl, cancelled):
@@ -391,68 +500,64 @@ def _largest_fit[T](low: int, high: int, probe: Callable[[int], T | None]) -> T 
 
 @dataclass(slots=True)
 class _VideoPlan:
-    layout: _Layout
+    body: _Body
     blocks: list[_Block | None]
     breaks: list[int]
 
 
-def _video_plan(style: Style, measure: Callable[[int], _VideoPlan]) -> _VideoPlan:
-    requested = measure(style.scale)
+def _video_plan(pixels: int, separate: bool, measure: Callable[[int], _VideoPlan]) -> _VideoPlan:
+    requested = measure(pixels)
     # Limit uniform reduction to 5%. Only isolated verses may shrink further.
-    floor = style.scale - style.scale // 20
-    if style.separate or len(requested.breaks) == 2 or floor >= style.scale:
+    floor = pixels - pixels // 20
+    if separate or len(requested.breaks) == 2 or floor >= pixels:
         return requested
 
     compact = measure(floor)
     if len(compact.breaks) >= len(requested.breaks):
         return requested
 
-    def same_count(scale: int) -> _VideoPlan | None:
-        candidate = measure(scale)
+    def same_count(size: int) -> _VideoPlan | None:
+        candidate = measure(size)
         return candidate if len(candidate.breaks) <= len(compact.breaks) else None
 
-    return _largest_fit(floor + 1, style.scale - 1, same_count) or compact
+    return _largest_fit(floor + 1, pixels - 1, same_count) or compact
 
 
 def paginate_video(
     verses: tuple[Verse, ...], reference: str, style: Style, size: QSize, cancelled: Callable[[], bool]
 ) -> Document:
     """Compose whole verses only. Every page starts at an audio marker."""
-    canvas, labels = _prepare(verses, reference, style, size, cancelled)
+    layout = _prepare(verses, reference, style, size, cancelled)
+    body_at = cache(layout.body_at)
+    rtl = layout.canvas.rtl
 
-    @cache
-    def layout_at(scale: int) -> _Layout:
-        return _Layout(canvas, replace(style, scale=scale), reference, labels, cancelled)
-
-    def measure(scale: int) -> _VideoPlan:
-        layout = layout_at(scale)
-        font = layout.body.font()
+    def measure(pixels: int) -> _VideoPlan:
+        body = body_at(pixels)
+        font = body.face.font()
         blocks = [
-            _video_block(verse, label, layout, font, canvas.rtl, cancelled)
-            for verse, label in zip(verses, labels, strict=True)
+            _video_block(verse, label, body, font, rtl, cancelled)
+            for verse, label in zip(verses, layout.labels, strict=True)
         ]
         breaks = (
             list(range(len(blocks) + 1))
             if style.separate
-            else _video_breaks(blocks, layout.box.height(), cancelled)
+            else _video_breaks(blocks, body.box.height(), cancelled)
         )
-        return _VideoPlan(layout, blocks, breaks)
+        return _VideoPlan(body, blocks, breaks)
 
-    plan = _video_plan(style, measure)
+    plan = _video_plan(layout.body_face.pixels, style.separate, measure)
 
     def fit_verse(index: int) -> _Page:
-        def probe(scale: int) -> tuple[_Layout, _Block] | None:
-            layout = layout_at(scale)
-            block = _video_block(
-                verses[index], labels[index], layout, layout.body.font(), canvas.rtl, cancelled
-            )
-            return (layout, block) if block else None
+        def probe(pixels: int) -> tuple[_Body, _Block] | None:
+            body = body_at(pixels)
+            block = _video_block(verses[index], layout.labels[index], body, body.face.font(), rtl, cancelled)
+            return (body, block) if block else None
 
-        fit = _largest_fit(1, plan.layout.body.pixels - 1, probe)
+        fit = _largest_fit(1, plan.body.face.pixels - 1, probe)
         if fit is None:
             raise ValueError(f"Verse {verses[index].number} exceeds the video area even at one pixel")
-        layout, block = fit
-        return layout.page(block.rows, block.height)
+        body, block = fit
+        return layout.page(body, block.rows, block.height)
 
     pages: list[_Page] = []
     for start, end in pairwise(plan.breaks):
@@ -466,6 +571,6 @@ def paginate_video(
             assert block is not None  # Breaks isolate every oversized verse.
             used += block.height + (block.rows[0].gap if rows else 0)
             rows.extend(block.rows)
-        pages.append(plan.layout.page(rows, used))
+        pages.append(layout.page(plan.body, rows, used))
     check(cancelled)
-    return Document(reference, canvas, tuple(pages))
+    return Document(reference, layout.canvas, tuple(pages))

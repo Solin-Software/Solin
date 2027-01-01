@@ -7,8 +7,7 @@ from ..profiles.preferences import Preferences
 from .domain import Book, Chapter
 from .media import occurrences
 from .passage import Passage
-from .projection.layout import Style
-from .projection.preview import labels
+from .projection.library import ThemeLibrary
 from .projection.themes import THEMES
 from .selection import AudioSelection, VideoSelection, reference
 from .service import BibleLibrary
@@ -21,10 +20,14 @@ class BiblePicker(Passage[AudioSelection | VideoSelection]):
     chaptersChanged = Signal()
     themesChanged = Signal()
 
-    def __init__(self, library: BibleLibrary, preferences: Preferences, parent: QObject):
+    def __init__(
+        self, library: BibleLibrary, themes: ThemeLibrary, preferences: Preferences, parent: QObject
+    ):
         super().__init__(parent)
         self._library = library
         self._preferences = preferences
+        self._themes = themes
+        themes.changed.connect(self._themes_changed)
         self._video = False
         self._theme = ""
         self.tasks = self._library.tasks
@@ -43,17 +46,29 @@ class BiblePicker(Passage[AudioSelection | VideoSelection]):
         if not self._closed:
             self._active = True
             self._video = video
+            if video:
+                self._themes.open()
             self._theme = self._preferences.bible_style.theme if video else ""
             self.themesChanged.emit()
             self._load_books()
 
+    @Slot()
+    def _themes_changed(self) -> None:
+        if self._active and self._video:
+            personal = self._theme not in THEMES
+            if self._themes.ready and personal:
+                self._theme = self._themes.available(self._theme)
+            self.themesChanged.emit()
+            if personal:
+                self._update()
+
     @Property(list, notify=themesChanged)
     def themes(self) -> list[dict]:
-        return [dict(key=key, label=label) for key, label in labels().items()]
+        return [dict(key=key, label=label) for key, label in self._themes.names().items()]
 
     @Slot(str)
     def setTheme(self, key: str) -> None:
-        if self._active and self._video and key in THEMES and key != self._theme:
+        if self._active and self._video and self._themes.design(key) and key != self._theme:
             self._theme = key
             self._update()
 
@@ -213,9 +228,8 @@ class BiblePicker(Passage[AudioSelection | VideoSelection]):
         selection = self._selection
         if not isinstance(selection, VideoSelection) or key != str(self._revision) or not self._can_add():
             return None
-        data = self._preferences.data
-        font = data.bible_font(self._theme)
-        style = Style(font.theme, font.family, font.scale, data.options.bible_separate)
+        chapter = selection.chapter
+        style = self._themes.style(self._theme, f"{chapter.title} {chapter.number}")
         return VideoRequest.capture(selection, style)
 
     def _video_ready(self) -> bool:
@@ -223,6 +237,7 @@ class BiblePicker(Passage[AudioSelection | VideoSelection]):
             isinstance(self._selection, VideoSelection)
             and self._text_state == "ready"
             and bool(self._selection.text)
+            and self._themes.design(self._theme) is not None
         )
 
     def _can_add(self) -> bool:

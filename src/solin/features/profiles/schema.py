@@ -12,9 +12,18 @@ from ..meetings import storage as meetings
 from ..music import storage as music
 from ..videos import storage as videos
 from . import admissions, automation, obs, remote, room
-from .model import BIBLE_DEFAULT_THEME, BIBLE_FAMILY_LIMIT, BIBLE_SCALE_MAX, BIBLE_SCALE_MIN, BIBLE_THEMES
+from .model import (
+    BIBLE_DEFAULT_REFERENCE,
+    BIBLE_DEFAULT_THEME,
+    BIBLE_FAMILY_LIMIT,
+    BIBLE_REFERENCES,
+    BIBLE_SCALE_DEFAULT,
+    BIBLE_SCALE_MAX,
+    BIBLE_SCALE_MIN,
+    BIBLE_THEMES,
+)
 
-_VERSION = 50
+_VERSION = 51
 _SCHEDULES = """
 CREATE TABLE schedules (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -196,6 +205,7 @@ _UNIQUE_KEYS = {
     "bible_recordings": {("language", "book", "chapter")},
     "bible_markers": {("recording_id", "position")},
     "bible_fonts": {("profile_id", "theme")},
+    "bible_theme_libraries": {("profile_id",)},
     "music_collections": {("language", "kind", "video", "signing")},
     "music_tracks": {("collection_id", "position"), ("collection_id", "track_key")},
     "music_variants": {("collection_id", "position", "height")},
@@ -594,6 +604,9 @@ def initialize(db: sqlite3.Connection) -> None:
             if version == 49:
                 # Older readers reject the optional camera image field. Existing
                 # catalogs already represent neutral settings and need no rewrite.
+                version = 50
+            if version == 50:
+                _upgrade_bible_themes(db)
                 _validate(db)
                 db.execute(f"PRAGMA user_version = {_VERSION}")
                 return
@@ -602,28 +615,61 @@ def initialize(db: sqlite3.Connection) -> None:
     _validate(db)
 
 
+def _bible_theme_check(column: str) -> str:
+    themes = ", ".join(f"'{theme}'" for theme in BIBLE_THEMES)
+    return (
+        f"CHECK ({column} IN ({themes}) OR (length({column}) = 32 "
+        f"AND instr({column}, char(0)) = 0 AND {column} NOT GLOB '*[^0-9a-f]*'))"
+    )
+
+
 def _add_bible_preferences(db: sqlite3.Connection) -> None:
     columns = {row[1] for row in db.execute("PRAGMA table_info(profiles)")}
-    themes = ", ".join(f"'{theme}'" for theme in BIBLE_THEMES)
     if "bible_theme" not in columns:
         db.execute(
             f"ALTER TABLE profiles ADD COLUMN bible_theme TEXT NOT NULL DEFAULT '{BIBLE_DEFAULT_THEME}' "
-            f"CHECK (bible_theme IN ({themes}))"
+            f"{_bible_theme_check('bible_theme')}"
         )
     if "bible_separate" not in columns:
         db.execute(
             "ALTER TABLE profiles ADD COLUMN bible_separate INTEGER NOT NULL DEFAULT 0 "
             "CHECK (bible_separate IN (0, 1))"
         )
+    references = ", ".join(f"'{value}'" for value in BIBLE_REFERENCES)
     db.execute(f"""
         CREATE TABLE IF NOT EXISTS bible_fonts (
             profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-            theme TEXT NOT NULL CHECK (theme IN ({themes})),
-            family TEXT NOT NULL CHECK (
+            theme TEXT NOT NULL {_bible_theme_check("theme")},
+            family TEXT NOT NULL DEFAULT '' CHECK (
                 length(family) <= {BIBLE_FAMILY_LIMIT} AND family = trim(family) AND instr(family, char(0)) = 0
             ),
-            scale INTEGER NOT NULL CHECK (scale BETWEEN {BIBLE_SCALE_MIN} AND {BIBLE_SCALE_MAX}),
+            scale INTEGER NOT NULL DEFAULT {BIBLE_SCALE_DEFAULT}
+                CHECK (scale BETWEEN {BIBLE_SCALE_MIN} AND {BIBLE_SCALE_MAX}),
+            reference TEXT NOT NULL DEFAULT '{BIBLE_DEFAULT_REFERENCE}' CHECK (reference IN ({references})),
             PRIMARY KEY (profile_id, theme)
+        ) STRICT
+    """)
+
+
+def _upgrade_bible_themes(db: sqlite3.Connection) -> None:
+    # Databases upgraded from before v48 already received the current constraints.
+    if "reference" not in {row[1] for row in db.execute("PRAGMA table_info(bible_fonts)")}:
+        # Replace only the constrained column on the parent to preserve all dependent rows.
+        db.execute("ALTER TABLE profiles RENAME COLUMN bible_theme TO previous_bible_theme")
+        db.execute("ALTER TABLE bible_fonts RENAME TO previous_bible_fonts")
+        _add_bible_preferences(db)
+        db.execute("UPDATE profiles SET bible_theme = previous_bible_theme")
+        db.execute("ALTER TABLE profiles DROP COLUMN previous_bible_theme")
+        db.execute(
+            "INSERT INTO bible_fonts(profile_id, theme, family, scale) "
+            "SELECT profile_id, theme, family, scale FROM previous_bible_fonts"
+        )
+        db.execute("DROP TABLE previous_bible_fonts")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS bible_theme_libraries (
+            profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL CHECK (revision > 0),
+            library TEXT NOT NULL CHECK (json_valid(library))
         ) STRICT
     """)
 
@@ -776,7 +822,8 @@ def _validate(db: sqlite3.Connection) -> None:
     )
     db.execute("SELECT owner FROM monitor_allocations LIMIT 0")
     db.execute("SELECT bible_theme, bible_separate FROM profiles LIMIT 0")
-    db.execute("SELECT family, scale FROM bible_fonts LIMIT 0")
+    db.execute("SELECT family, scale, reference FROM bible_fonts LIMIT 0")
+    db.execute("SELECT revision, library FROM bible_theme_libraries LIMIT 0")
     db.execute("SELECT value FROM zoom_preferences LIMIT 0")
     db.execute("SELECT value FROM background_song_preferences LIMIT 0")
     db.execute("SELECT revision, catalog FROM scene_workspaces LIMIT 0")

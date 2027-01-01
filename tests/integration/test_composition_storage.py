@@ -12,8 +12,8 @@ from threading import Event
 import pytest
 from PySide6.QtGui import QColor, QImage
 
-from solin.features.compositions import images
-from solin.features.compositions.images import store_image
+from solin.core.media import managed_images
+from solin.core.media.managed_images import store_image
 from solin.features.compositions.model import Document, Layer, Preset
 from solin.features.compositions.repository import Library, Repository
 from solin.features.profiles.legacy import LegacySource
@@ -82,7 +82,7 @@ def test_cancel_before_publish_and_reject_conflicting_contents(tmp_path, monkeyp
     picture(path)
     assets = tmp_path / "assets"
     stop = Event()
-    digest = images.digest
+    digest = managed_images.digest
 
     def cancel(path):
         result = digest(path)
@@ -90,7 +90,7 @@ def test_cancel_before_publish_and_reject_conflicting_contents(tmp_path, monkeyp
         return result
 
     with monkeypatch.context() as patch:
-        patch.setattr(images, "digest", cancel)
+        patch.setattr(managed_images, "digest", cancel)
         with pytest.raises(InterruptedError):
             store_image(path, assets, stop)
     assert not list(assets.iterdir())
