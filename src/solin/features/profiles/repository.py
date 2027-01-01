@@ -12,9 +12,12 @@ from pathlib import Path
 from typing import NamedTuple
 from uuid import UUID, uuid4
 
+from solin.core.media.managed_images import collect
+
 from ..automations.model import Automation
+from ..bible.projection.storage import asset_directory as bible_asset_directory
 from ..compositions.legacy import StagedLibrary, stage_library
-from ..compositions.repository import asset_directory, collect
+from ..compositions.repository import asset_directory
 from ..distribution import storage as distribution
 from ..linked_folders import storage as linked
 from ..media_panel import storage as media_panel
@@ -38,6 +41,8 @@ from ..timer.legacy import LegacyTimer, read_timer_source
 from . import automation, obs, remote, room
 from .legacy import LegacyProfile, LegacyRegistry, read_automation, read_obs
 from .model import (
+    BIBLE_DEFAULT_REFERENCE,
+    BIBLE_SCALE_DEFAULT,
     BOTTOM_DOCK,
     BackgroundSongOptions,
     BibleFont,
@@ -397,9 +402,9 @@ class ProfileRepository:
                 db.execute("SELECT screen_key, owner FROM monitor_allocations WHERE profile_id = ?", key)
             )
             fonts = tuple(
-                BibleFont(*row)
-                for row in db.execute(
-                    "SELECT theme, family, scale FROM bible_fonts WHERE profile_id = ?", key
+                BibleFont(theme, family, scale, reference=reference)
+                for theme, family, scale, reference in db.execute(
+                    "SELECT theme, family, scale, reference FROM bible_fonts WHERE profile_id = ?", key
                 )
             )
             controls = automation.load(db, profile_id)
@@ -704,21 +709,29 @@ class ProfileRepository:
 
     @staticmethod
     def _write_bible_fonts(db: sqlite3.Connection, key: str, before: ProfileData, after: ProfileData) -> None:
-        # A stale session may reset one field while another changes the other.
-        for theme in {font.theme for font in before.bible_fonts + after.bible_fonts}:
-            old, new = before.bible_font(theme), after.bible_font(theme)
+        previous = {font.theme: font for font in before.bible_fonts}
+        current = {font.theme: font for font in after.bible_fonts}
+        for theme in previous.keys() | current.keys():
+            old = previous.get(theme) or BibleFont(theme)
+            new = current.get(theme) or BibleFont(theme)
             if old == new:
                 continue
-            assignments = ", ".join(
-                f"{field} = excluded.{field}"
-                for field in ("family", "scale")
+            # Omit unchanged fields even on insert: another session may have reset the row.
+            edits = {
+                field: getattr(new, field)
+                for field in ("family", "scale", "reference")
                 if getattr(old, field) != getattr(new, field)
-            )
-            db.execute(
-                "INSERT INTO bible_fonts (profile_id, theme, family, scale) VALUES (?, ?, ?, ?) "
-                f"ON CONFLICT(profile_id, theme) DO UPDATE SET {assignments}",
-                (key, theme, new.family, new.scale),
-            )
+            }
+            columns = ", ".join(edits)
+            placeholders = ", ".join("?" for _ in edits)
+            assignments = ", ".join(f"{field} = excluded.{field}" for field in edits)
+            merged = db.execute(
+                f"INSERT INTO bible_fonts (profile_id, theme, {columns}) VALUES (?, ?, {placeholders}) "
+                f"ON CONFLICT(profile_id, theme) DO UPDATE SET {assignments} RETURNING family, scale, reference",
+                (key, theme, *edits.values()),
+            ).fetchone()
+            if merged == ("", BIBLE_SCALE_DEFAULT, BIBLE_DEFAULT_REFERENCE):
+                db.execute("DELETE FROM bible_fonts WHERE profile_id = ? AND theme = ?", (key, theme))
 
     @staticmethod
     def _write_monitors(
@@ -757,4 +770,5 @@ class ProfileRepository:
                 raise KeyError(profile_id)
         obs.discard(profile_id, connection)
         collect(asset_directory(self._path, profile_id), set())
+        collect(bible_asset_directory(self._path, profile_id), set())
         return references

@@ -22,6 +22,7 @@ from ..automations.service import Automations
 from ..automations.targets import ControlTargets
 from ..background_songs.service import BackgroundSongs
 from ..bible.presenter import BiblePicker
+from ..bible.projection.library import ThemeLibrary
 from ..bible.projection.presenter import BibleProjection
 from ..bible.service import BibleLibrary
 from ..browser.presenter import Browser
@@ -70,6 +71,7 @@ class ProfileSession(QObject):
     expandRequested = Signal()
     editSaved = Signal(bool)
     activityChanged = Signal()
+    resumed = Signal()
 
     def __init__(
         self,
@@ -115,7 +117,11 @@ class ProfileSession(QObject):
         self._video_picker = VideoPicker(self.videos, self.settings, self.assets, self)
         self._bible_library = BibleLibrary(worker.database, self.settings, self)
         self._bible_library.tasks.idle.connect(self.activityChanged)
-        self._bible_picker = BiblePicker(self._bible_library, self.settings, self)
+        self._bible_themes = ThemeLibrary(worker.database, profile_id, self.settings, self)
+        self.resumed.connect(self._bible_themes.reconcile_preferences)
+        self._bible_themes.tasks.idle.connect(self.activityChanged)
+        self._bible_themes.saved.connect(self.editSaved)
+        self._bible_picker = BiblePicker(self._bible_library, self._bible_themes, self.settings, self)
         self._weeks = MeetingWeeks(self)
         self.timers = Timers(profile_id, self.settings, self._weeks, worker.submit_timer, self)
         worker.timerCompleted.connect(self.timers.completed)
@@ -199,7 +205,9 @@ class ProfileSession(QObject):
         self._receive = Receive(worker.database, self.settings, self._ingest, self.assets, self)
         self._receive.idle.connect(self.activityChanged)
         self._receive.presented.connect(self._present)
-        self._bible_projection = BibleProjection(self._bible_library, self.settings, self._geometry, self)
+        self._bible_projection = BibleProjection(
+            self._bible_library, self._bible_themes, self.settings, self._geometry, self
+        )
         self._bible_projection.tasks.idle.connect(self.activityChanged)
         self._bible_projection.projectRequested.connect(self.player.request_images)
         self._bible_projection.imagesOffered.connect(self._ingest.offer_images)
@@ -356,6 +364,8 @@ class ProfileSession(QObject):
             reasons.append("import")
         if self._receive.transferring:
             reasons.append("receive")
+        if self._bible_projection.theme_editor.dirty:
+            reasons.append("bibleTheme")
         if self._compositions.confirm and self._compositions.dirty:
             reasons.append("composition")
         if self._room.active:
@@ -369,6 +379,7 @@ class ProfileSession(QObject):
         return (
             self.timers.busy
             or bool(self._playlists.busy)
+            or self._bible_themes.saving
             or self._compositions.saving
             or self._scenes.recorder.draining
             or bool(self._scenes.busy)
@@ -403,6 +414,7 @@ class ProfileSession(QObject):
             or self._songs.tasks.running
             or self.music.tasks.running
             or self.videos.tasks.running
+            or self._bible_themes.tasks.running
             or self._bible_projection.tasks.running
             or self._bible_library.tasks.running
             or self.downloads.running
@@ -423,6 +435,7 @@ class ProfileSession(QObject):
         self.timers.freeze(frozen)
         self._timer.freeze(frozen)
         self._scenes.freeze(frozen)
+        self._bible_projection.theme_editor.frozen = frozen
         self._compositions.freeze(frozen)
         self._scenes.recorder.retire(retire)
         for tree in self._trees:
@@ -462,6 +475,7 @@ class ProfileSession(QObject):
         self.music.close()
         self._video_picker.close()
         self._bible_projection.close()
+        self._bible_themes.tasks.close()
         self._bible_picker.close()
         self._bible_library.tasks.close()
         self.videos.close()
@@ -490,6 +504,7 @@ class ProfileSession(QObject):
         self.music.tasks.shutdown()
         self.videos.tasks.shutdown()
         self._bible_projection.tasks.shutdown()
+        self._bible_themes.tasks.shutdown()
         self._bible_library.tasks.shutdown()
         self.downloads.shutdown()
         for tree in self._trees:
@@ -583,12 +598,21 @@ class ProfileSession(QObject):
         return self._bible_picker
 
     def open_files(self, paths: tuple[str, ...]) -> None:
-        models = tuple(path for path in paths if path.lower().endswith(".solincomposition"))
+        models, themes, media = [], [], []
+        for path in paths:
+            match Path(path).suffix.lower():
+                case ".solincomposition":
+                    models.append(path)
+                case ".solinbibletheme":
+                    themes.append(path)
+                case _:
+                    media.append(path)
         if models:
-            self._compositions.open_files(models)
-            paths = tuple(path for path in paths if not path.lower().endswith(".solincomposition"))
-        if paths:
-            self._ingest.external(paths)
+            self._compositions.open_files(tuple(models))
+        if themes:
+            self._bible_projection.theme_editor.open_files(tuple(themes))
+        if media:
+            self._ingest.external(tuple(media))
 
     def _present_file(self, node: Node) -> None:
         if self.player.allow_manual_projection_change():

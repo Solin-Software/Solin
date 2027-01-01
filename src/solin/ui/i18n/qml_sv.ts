@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Solin-teman</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Mina teman</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Temats typsnitt</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Bibelställe</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Hela markeringen</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Synliga verser</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Bok och kapitel</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>Bibeln är inte tillgänglig på det valda språket.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Nytt tema</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Temaredigerare</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Det gick inte att importera temat. Kontrollera filen och försök igen.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Det gick inte att läsa in dina teman.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Det högsta antalet teman har nåtts.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Importera tema…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Exportera tema…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Solin-bibeltema (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Vill du radera temat?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Bibelställets placering</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Överst</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Överst i mitten</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Nederst</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Vid radens början</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Vid radens slut</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Vertikal justering</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Fast startposition</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Centrerad grupp</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Fast bibelställe, centrerad text</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Horisontell marginal</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Vertikal marginal</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Kolumnbredd</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Avstånd</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Skiljelinje</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Skiljelinjens färg</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Sidofältets färg</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Radens början</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Radens slut</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Versnummer</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Textur</translation>
     </message>
 </context>
 <context>
@@ -9465,6 +9616,10 @@ Gäller för projiceringen och den virtuella kameran.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Filen som håller på att tas emot avbryts.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Osparade ändringar i bibeltemat går förlorade.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

@@ -23,6 +23,8 @@ BROWSER_ZOOM_MIN = 0.25
 BROWSER_ZOOM_MAX = 5.0
 BIBLE_DEFAULT_THEME = "paper"
 BIBLE_THEMES = ("reading", "night", "blue", "paper", "graphite", "margin")
+BIBLE_DEFAULT_REFERENCE = "selection"
+BIBLE_REFERENCES = (BIBLE_DEFAULT_REFERENCE, "visible", "chapter")
 BIBLE_SCALE_DEFAULT = 100
 BIBLE_SCALE_MIN = 75
 BIBLE_SCALE_MAX = 150
@@ -101,15 +103,24 @@ def normalize_browser_zoom(value: object) -> float:
     return max(BROWSER_ZOOM_MIN, min(factor, BROWSER_ZOOM_MAX))
 
 
+def valid_bible_theme(value: object) -> bool:
+    return isinstance(value, str) and (
+        value in BIBLE_THEMES or re.fullmatch("[0-9a-f]{32}", value) is not None
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class BibleFont:
     theme: str = BIBLE_DEFAULT_THEME
     family: str = ""
     scale: int = BIBLE_SCALE_DEFAULT
+    reference: str = field(default=BIBLE_DEFAULT_REFERENCE, kw_only=True)
 
     def __post_init__(self) -> None:
-        if self.theme not in BIBLE_THEMES:
+        if not valid_bible_theme(self.theme):
             raise ValueError("Invalid Bible theme")
+        if self.reference not in BIBLE_REFERENCES:
+            raise ValueError("Invalid Bible reference format")
         if (
             not isinstance(self.family, str)
             or len(self.family) > BIBLE_FAMILY_LIMIT
@@ -233,7 +244,7 @@ class Options:
             raise ValueError("Invalid panel tool")
         if not valid_sidebar_layout(self.sidebar_layout):
             raise ValueError("Invalid sidebar layout")
-        if self.bible_theme not in BIBLE_THEMES or type(self.bible_separate) is not bool:
+        if not valid_bible_theme(self.bible_theme) or type(self.bible_separate) is not bool:
             raise ValueError("Invalid Bible projection options")
 
 
@@ -338,7 +349,13 @@ class ProfileData:
                 raise ValueError("Invalid Bible font")
             if len({font.theme for font in fonts}) != len(fonts):
                 raise ValueError("Duplicate Bible font")
-            overrides = (font for font in fonts if font.family or font.scale != BIBLE_SCALE_DEFAULT)
+            overrides = (
+                font
+                for font in fonts
+                if font.family
+                or font.scale != BIBLE_SCALE_DEFAULT
+                or font.reference != BIBLE_DEFAULT_REFERENCE
+            )
             object.__setattr__(self, "bible_fonts", tuple(sorted(overrides, key=lambda font: font.theme)))
         if self.remote_code != "":
             validate_remote_profile_code(self.remote_code)

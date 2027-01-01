@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from uuid import uuid4
 
-from .images import check_directory, publish_image, store_image
+from solin.core.media.managed_images import check_directory, publish_image, store_image
+
 from .model import BUILTIN_IMAGES, MAX_PRESETS, Document, Layer, Preset
 from .repository import PALETTE_SIZE, SWATCH, Library, asset_directory, encode
 

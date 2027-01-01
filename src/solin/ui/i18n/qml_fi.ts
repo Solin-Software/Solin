@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Solinin teemat</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Omat teemat</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Teeman fontti</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Raamatunkohta</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Koko valinta</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Näkyvät jakeet</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Kirja ja luku</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>Raamattua ei ole saatavilla valitulla kielellä.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Uusi teema</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Teemaeditori</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Teemaa ei voitu tuoda. Tarkista tiedosto ja yritä uudelleen.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Omia teemoja ei voitu ladata.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Teemojen enimmäismäärä on täynnä.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Tuo teema…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Vie teema…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Solinin Raamattu-teema (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Poistetaanko teema?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Asettelu</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Raamatunkohdan sijainti</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Ylhäällä</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Ylhäällä keskellä</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Alhaalla</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Rivin alun puolella</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Rivin lopun puolella</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Pystytasaus</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Kiinteä aloituskohta</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Ryhmä keskellä</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Kiinteä raamatunkohta, keskitetty teksti</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Vaakamarginaali</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Pystymarginaali</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Sarakkeen leveys</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Väli</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Erotinviiva</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Erotinviivan väri</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Sivupalkin väri</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Rivin alku</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Rivin loppu</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Jaenumerot</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Pintakuvio</translation>
     </message>
 </context>
 <context>
@@ -9465,6 +9616,10 @@ Koskee projisointia ja virtuaalikameraa.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Parhaillaan vastaanotettava tiedosto peruutetaan.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Raamatun teeman tallentamattomat muutokset hylätään.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

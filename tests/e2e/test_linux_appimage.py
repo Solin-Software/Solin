@@ -9,12 +9,12 @@ import tempfile
 from collections.abc import Iterator
 from contextlib import closing, contextmanager, suppress
 from pathlib import Path
-from threading import Event
 from uuid import uuid4
 
 import pytest
 
 from tests.e2e._runtime import verify_graphics, verify_https
+from tests.support.packaging import export_documents
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Requires X11 under Xvfb")
 
@@ -84,21 +84,16 @@ def test_appimage_graphics(tmp_path: Path, desktop: dict[str, str]) -> None:
 
 def test_appimage_file_open(tmp_path: Path, desktop: dict[str, str]) -> None:
     image = _artifact("SOLIN_PACKAGED_EXE")
-    from solin.features.compositions.model import Document, Preset
-    from solin.features.compositions.transfer import export_preset
-    from solin.features.playlists.transfer import export_native_playlist
-
-    playlist = tmp_path / "First list.solinplaylist"
-    composition = tmp_path / "Second layout.solincomposition"
-    export_native_playlist({"name": "List", "items": []}, playlist)
-    export_preset(Preset("layout", "Layout", Document(())), composition, tmp_path, Event())
+    documents = export_documents(tmp_path)
     # Extract just the shipped desktop metadata. Query GIO in a private data
     # directory so a pre-existing system association cannot hide missing magic.
     subprocess.run([image, "--appimage-extract", "usr/share/*"], cwd=tmp_path, check=True, timeout=30)
     share = tmp_path / "squashfs-root/usr/share"
     probe = desktop | {"XDG_DATA_DIRS": str(share), "LC_ALL": "C"}
-    for document in (playlist, composition):
-        kind = document.suffix.removeprefix(".solin")
+    for kind, document in documents.items():
+        icon = f"application-vnd.solin.{kind}+zip"
+        assert (share / f"icons/hicolor/512x512/mimetypes/{icon}.png").is_file()
+        assert (share / f"icons/hicolor/scalable/mimetypes/{icon}.svg").is_file()
         opaque = tmp_path / kind
         shutil.copyfile(document, opaque)
         for path in (document, opaque):
@@ -108,7 +103,7 @@ def test_appimage_file_open(tmp_path: Path, desktop: dict[str, str]) -> None:
             assert f"application/vnd.solin.{kind}+zip" in info
     with _running(image, desktop):
         # A second invocation must hand the selection to the active instance, ACK and exit.
-        subprocess.run([image, playlist, composition], cwd=tmp_path, env=desktop, check=True, timeout=60)
+        subprocess.run([image, *documents.values()], cwd=tmp_path, env=desktop, check=True, timeout=60)
 
 
 def test_appimage_replacement(tmp_path: Path, desktop: dict[str, str]) -> None:

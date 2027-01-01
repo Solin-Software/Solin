@@ -5,12 +5,12 @@ import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
-from logging import getLogger
 from pathlib import Path
 from uuid import UUID
 
-from .images import check_directory, digest
-from .model import MAX_PRESETS, Preset, is_asset
+from solin.core.media import managed_images
+
+from .model import MAX_PRESETS, Preset
 
 PALETTE_SIZE = 16
 SWATCH = re.compile(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?")
@@ -50,7 +50,7 @@ class Library:
             layer.source
             for preset in self.presets
             for layer in preset.document.layers
-            if is_asset(layer.source)
+            if managed_images.is_asset(layer.source)
         }
 
 
@@ -92,23 +92,6 @@ def asset_directory(database: Path, profile_id: str) -> Path:
     return database.with_name(database.name + ".compositions") / str(UUID(profile_id))
 
 
-def collect(assets: Path, retained: set[str]) -> None:
-    """Run before history exists or after profile deletion. Keep unrelated files."""
-    try:
-        check_directory(assets)
-        if not assets.is_dir():
-            return
-        for path in assets.iterdir():
-            if path.name in retained or not is_asset(path.name) or not path.is_file(follow_symlinks=False):
-                continue
-            if digest(path) == path.stem:
-                path.unlink(missing_ok=True)
-        if not any(assets.iterdir()):
-            assets.rmdir()
-    except (OSError, ValueError):
-        getLogger(__name__).warning("Composition image cleanup deferred", exc_info=True)
-
-
 class Repository:
     def __init__(self, database: Path, profile_id: str):
         self.assets = asset_directory(database, profile_id)
@@ -128,11 +111,11 @@ class Repository:
         library = Library() if row[0] is None else _decode(row[1])
         sources = library.sources()
         if sources:
-            check_directory(self.assets)
+            managed_images.check_directory(self.assets)
             if any((self.assets / source).is_symlink() for source in sources):
                 raise ValueError("Unsafe composition image")
         if self._revision is None:
-            collect(self.assets, sources)
+            managed_images.collect(self.assets, sources)
         self._revision = row[0] or 0
         return library
 

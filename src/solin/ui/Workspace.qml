@@ -90,6 +90,7 @@ NavigationHost {
         case "playlists": return qsTr("Unsaved temporary playlists will be discarded.")
         case "import": return qsTr("The pending import will be canceled.")
         case "receive": return qsTr("The file being received will be canceled.")
+        case "bibleTheme": return qsTr("Unsaved changes to the Bible theme will be discarded.")
         case "composition": return qsTr("Unsaved changes to the composition will be discarded.")
         case "room": return qsTr("The online meeting will end for everyone.")
         case "playback": return qsTr("The current track will close.")
@@ -362,12 +363,17 @@ NavigationHost {
     }
     IngestDialogs { session: app.session }
     Connections {
+        target: app.session.bibleProjection.editor
+        function onOpenRequested() { app.openFromPanel(bibleSection, page => page.showEditor()) }
+    }
+    Connections {
         target: app.session.compositions
         function onOpenRequested() { app.selectSection(app.sections.indexOf(compositionsSection), false) }
     }
     onLanguageChanged: {
         session?.compositions.retranslate()
         session?.bibleProjection.themesChanged()
+        session?.biblePicker.themesChanged()
         session?.timer.parts.translate()
     }
     Connections {

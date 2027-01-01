@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Temas do Solin</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Meus temas</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Fonte do tema</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Referência</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Seleção inteira</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Versículos visíveis</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Livro e capítulo</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>A Bíblia não está disponível no idioma selecionado.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Novo tema</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Editor de temas</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Não foi possível importar o tema. Verifique o arquivo e tente novamente.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Não foi possível carregar seus temas.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>O limite de temas foi atingido.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Importar tema…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Exportar tema…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Tema da Bíblia do Solin (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Excluir tema?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Posição da referência</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>No topo</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>No topo, ao centro</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Embaixo</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Lateral inicial</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Lateral final</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Alinhamento vertical</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Início fixo</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Grupo centralizado</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Referência fixa, texto centralizado</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Margem horizontal</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Margem vertical</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Largura da coluna</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Espaçamento</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Divisória</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Cor da divisória</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Cor da faixa lateral</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Início</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Fim</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Números dos versículos</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Textura</translation>
     </message>
 </context>
 <context>
@@ -9445,6 +9596,10 @@ Vale para a projeção e a câmera virtual.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>O arquivo que está sendo recebido será cancelado.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>As alterações não salvas no tema da Bíblia serão descartadas.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

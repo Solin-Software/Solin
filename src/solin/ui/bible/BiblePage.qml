@@ -8,14 +8,21 @@ import "../shell"
 AppPage {
     id: page
     required property var catalog
+    readonly property bool editing: editorLoader.active && tabs.currentIndex === 2
+    readonly property BibleThemeEditor editor: editorLoader.item as BibleThemeEditor
 
     objectName: "biblePage"
     Component.onCompleted: catalog.open()
+    function showEditor() {
+        tabs.setCurrentIndex(2)
+        editorLoader.active = true
+    }
     canGoBack: tabs.currentIndex === 0 && catalog.textState === "ready" && catalog.book > 0
     onBackRequested: projection.back()
 
     headerControls: [
         RowLayout {
+            visible: !page.editing
             spacing: 2
             EditDialog.ActionButton {
                 objectName: "addBible"
@@ -45,21 +52,46 @@ AppPage {
         },
         EditDialog.ActionButton {
             objectName: "projectBible"
+            visible: !page.editing
             text: qsTranslate("CompositionsPage", "Project")
             highlighted: true
             enabled: page.catalog.ready
             palette.disabled.accent: Theme.dark ? Theme.line : Theme.muted
             onClicked: page.catalog.project()
+        },
+        IconButton {
+            objectName: "bibleEditorNew"
+            visible: page.editing
+            enabled: page.editor?.editable ?? false
+            glyph: "add"
+            text: qsTranslate("BibleThemeEditor", "New theme")
+            Keys.onReturnPressed: click()
+            Keys.onEnterPressed: click()
+            onClicked: page.editor.choose("")
+        },
+        EditDialog.ActionButton {
+            objectName: "bibleEditorSave"
+            visible: page.editing
+            enabled: page.editor?.editable ?? false
+            text: page.editor?.personal ? qsTranslate("EditDialog", "Save") : qsTranslate("BrowserMediaDialog", "Save as…")
+            highlighted: true
+            palette.disabled.accent: Theme.dark ? Theme.line : Theme.muted
+            onClicked: page.editor.save()
         }
     ]
 
     subheader: PageTabs {
         id: tabs
         objectName: "bibleTabs"
-        titles: [qsTranslate("MonitorPanel", "Projection"), qsTranslate("ClockSettingsDialog", "Appearance")]
+        // Incubation can briefly select the last tab. Only activation should start pending imports.
+        onActivated: index => { if (index === 2) page.showEditor() }
+        titles: [qsTranslate("MonitorPanel", "Projection"), qsTranslate("ClockSettingsDialog", "Appearance"),
+                 qsTranslate("BibleThemeEditor", "Theme editor")]
     }
 
     RowLayout {
+        id: reading
+        visible: !page.editing
         anchors.fill: parent
         anchors.leftMargin: page.viewportLeftInset
         anchors.rightMargin: page.viewportRightInset
@@ -79,7 +111,7 @@ AppPage {
                 anchors.fill: parent
                 anchors.margins: 8
                 anchors.rightMargin: 0
-                currentIndex: tabs.currentIndex
+                currentIndex: Math.min(tabs.currentIndex, 1)
 
                 FormScrollPane {
                     id: passage
@@ -100,6 +132,16 @@ AppPage {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumWidth: 0
+            catalog: page.catalog
+        }
+    }
+
+    Loader {
+        id: editorLoader
+        anchors.fill: reading
+        visible: page.editing
+        active: false
+        sourceComponent: BibleThemeEditor {
             catalog: page.catalog
         }
     }

@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Mandhari za Solin</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Mandhari zangu</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Fonti ya mandhari</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Rejeo la Biblia</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Mistari yote iliyochaguliwa</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Mistari inayoonekana</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Kitabu na sura</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>Biblia haipatikani katika lugha iliyochaguliwa.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Mandhari mpya</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Kihariri cha mandhari</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Imeshindwa kuingiza mandhari. Angalia faili na ujaribu tena.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Imeshindwa kupakia mandhari zako.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Idadi ya juu ya mandhari imefikiwa.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Ingiza mandhari…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Hamisha mandhari…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Mandhari ya Biblia ya Solin (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Ungependa kufuta mandhari hii?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Mpangilio</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Nafasi ya rejeo</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Juu</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Juu katikati</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Chini</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Upande wa mwanzo</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Upande wa mwisho</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Mpangilio wa wima</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Mwanzo usiobadilika</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Kundi katikati</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Rejeo lisilobadilika, maandishi katikati</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Pambizo la mlalo</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Pambizo la wima</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Upana wa safu wima</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Nafasi kati ya sehemu</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Mstari wa kutenganisha</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Rangi ya mstari wa kutenganisha</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Rangi ya ukanda wa pembeni</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Mwanzo</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Mwisho</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Namba za mistari</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Umbile</translation>
     </message>
 </context>
 <context>
@@ -9465,6 +9616,10 @@ Hutumika kwa projekta na kamera pepe.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Faili inayopokewa itaghairiwa.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Mabadiliko ya mandhari ya Biblia ambayo hayajahifadhiwa yatatupwa.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

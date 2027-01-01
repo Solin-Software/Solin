@@ -140,7 +140,7 @@ jobs:
           set -euo pipefail
           BUNDLE="${BUILD_DIR}/${APP_NAME}.app"
           RESOURCES="$BUNDLE/Contents/Resources"
-          for document in playlist composition; do
+          for document in playlist composition bible-theme; do
             python -m scripts.macos_icons "src/solin/resources/assets/${document}-1024.png" "$RESOURCES/${document}.icns"
           done
 

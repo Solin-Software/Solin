@@ -38,6 +38,7 @@ class Canvas:
     height: int
     theme: Theme
     rtl: bool
+    picture: QImage | None = None
 
     @property
     def zoom(self) -> float:
@@ -48,7 +49,19 @@ class Canvas:
     def frame(self) -> QRectF:
         return QRectF(0, 0, self.width / self.zoom, self.height / self.zoom)
 
-    def render(self, runs: tuple[Run, ...]) -> QImage:
+    def _divider(self, painter: QPainter, frame: QRectF, position: float) -> None:
+        theme = self.theme
+        thickness = theme.divider
+        w, h = frame.width(), frame.height()
+        if theme.placement in ("side", "end"):
+            x = w * position - thickness / 2
+            rect = QRectF(x, h * theme.margin_y, thickness, h * (1 - 2 * theme.margin_y))
+        else:
+            y = h * position - thickness / 2
+            rect = QRectF(w * theme.margin_x, y, w * (1 - 2 * theme.margin_x), thickness)
+        painter.fillRect(rect, QColor(theme.divider_color))
+
+    def render(self, runs: tuple[Run, ...], divider: float) -> QImage:
         image = QImage(self.width, self.height, QImage.Format.Format_RGB32)
         if image.isNull():
             raise OSError("Cannot allocate projection frame")
@@ -58,7 +71,10 @@ class Canvas:
             painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             zoom = self.zoom
             painter.scale(zoom, zoom)
-            background(painter, self.frame, self.theme, self.rtl)
+            frame = self.frame
+            background(painter, frame, self.theme, self.rtl, self.picture)
+            if self.theme.divider:
+                self._divider(painter, frame, divider)
             for run in runs:
                 if run.face not in fonts:
                     fonts[run.face] = run.face.font()

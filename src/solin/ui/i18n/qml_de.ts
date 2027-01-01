@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Solin-Designs</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Meine Designs</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Schriftart des Designs</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Bibelstelle</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Gesamte Auswahl</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Sichtbare Verse</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Bibelbuch und Kapitel</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>Die Bibel ist in der gewählten Sprache nicht verfügbar.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Neues Design</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Design-Editor</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Das Design konnte nicht importiert werden. Prüfen Sie die Datei und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Deine Designs konnten nicht geladen werden.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Die maximale Anzahl an Designs ist erreicht.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Design importieren…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Design exportieren…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Solin-Bibeldesign (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Design löschen?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Position der Bibelstelle</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Oben</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Oben mittig</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Unten</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Seitlich am Zeilenanfang</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Seitlich am Zeilenende</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Vertikale Ausrichtung</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Fester Anfang</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Gruppe zentriert</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Bibelstelle fest, Text zentriert</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Horizontaler Rand</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Vertikaler Rand</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Spaltenbreite</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Abstand</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Trennlinie</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Farbe der Trennlinie</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Farbe des Seitenstreifens</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Zeilenanfang</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Zeilenende</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Versnummern</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Textur</translation>
     </message>
 </context>
 <context>
@@ -9465,6 +9616,10 @@ Gilt für Projektion und virtuelle Kamera.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Der Empfang der aktuellen Datei wird abgebrochen.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Nicht gespeicherte Änderungen am Bibeldesign werden verworfen.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

@@ -5,6 +5,8 @@ from dataclasses import dataclass, fields
 from types import MappingProxyType
 from typing import Any, Self
 
+from solin.core.media import managed_images
+
 MAX_LAYERS = 64
 MAX_PRESETS = 100
 BUILTIN_IMAGES = MappingProxyType(
@@ -15,15 +17,9 @@ BUILTIN_IMAGES = MappingProxyType(
     }
 )
 
-_ASSET = re.compile(r"[0-9a-f]{64}\.png")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]")
-
-
-def is_asset(source: str) -> bool:
-    """Only content-addressed user images belong to managed storage."""
-    return isinstance(source, str) and _ASSET.fullmatch(source) is not None
 
 
 def _label(value: str, limit: int = 120) -> None:
@@ -113,7 +109,8 @@ class Layer:
         _number(self.line_height, 0.75, 2)
 
         if self.source != "" and (
-            self.kind != "image" or not (is_asset(self.source) or self.source in BUILTIN_IMAGES.values())
+            self.kind != "image"
+            or not (managed_images.is_asset(self.source) or self.source in BUILTIN_IMAGES.values())
         ):
             raise ValueError("Invalid image source")
         if self.fit not in ("cover", "contain"):

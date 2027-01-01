@@ -20,12 +20,9 @@ FormScrollPane {
         id: column
         spacing: pane.compact ? 2 : 8
 
-        Caption {
-            text: qsTranslate("SettingsPage", "Theme")
-            Accessible.role: Accessible.Heading
-        }
-        GridLayout {
+        component Gallery: GridLayout {
             id: gallery
+            required property var entries
             Layout.fillWidth: true
             columns: 3
             uniformCellWidths: true
@@ -37,15 +34,15 @@ FormScrollPane {
                 columns: gallery.columns
                 // Asynchronous page incubation can complete delegates out of order.
                 buttons: gallery.children.filter(item => item instanceof AbstractButton).sort((a, b) => a.index - b.index)
-                preferredIndex: pane.themes.findIndex(theme => theme.key === pane.catalog.theme)
+                preferredIndex: gallery.entries.findIndex(theme => theme.key === pane.catalog.theme)
             }
 
             Repeater {
-                model: pane.themes.length
+                model: gallery.entries.length
                 AbstractButton {
                     id: tile
                     required property int index
-                    readonly property var modelData: pane.themes[index]
+                    readonly property var modelData: gallery.entries[index]
                     readonly property bool selected: pane.catalog.theme === modelData.key
                     objectName: "bibleTheme"
                     Layout.fillWidth: true
@@ -105,6 +102,30 @@ FormScrollPane {
                     }
                 }
             }
+
+            // GridLayout shares the width only among occupied columns.
+            Repeater {
+                model: Math.max(0, gallery.columns - gallery.entries.length)
+                Item { Layout.fillWidth: true }
+            }
+        }
+
+        Caption {
+            text: qsTr("Solin themes")
+            Accessible.role: Accessible.Heading
+        }
+        Gallery {
+            entries: pane.themes.filter(theme => !theme.personal)
+        }
+        Caption {
+            visible: personal.visible
+            text: qsTr("My themes")
+            Accessible.role: Accessible.Heading
+        }
+        Gallery {
+            id: personal
+            entries: pane.themes.filter(theme => theme.personal)
+            visible: entries.length > 0
         }
 
         Caption {
@@ -151,6 +172,37 @@ FormScrollPane {
             snapMode: Slider.SnapAlways
             value: pane.catalog.scale
             onMoved: pane.catalog.setScale(value)
+        }
+
+        Caption {
+            id: referenceLabel
+            Layout.topMargin: pane.compact ? 2 : 12
+            text: qsTr("Reference")
+        }
+        ComboBox {
+            id: reference
+            objectName: "bibleReference"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Accessible.name: referenceLabel.text
+            wheelEnabled: false
+            textRole: "label"
+            valueRole: "key"
+            model: [
+                {key: "selection", label: qsTr("Full selection")},
+                {key: "visible", label: qsTr("Visible verses")},
+                {key: "chapter", label: qsTr("Book and chapter")}
+            ]
+            currentIndex: model.findIndex(row => row.key === pane.catalog.reference)
+            onActivated: pane.catalog.setReference(currentValue)
+        }
+        Button {
+            objectName: "resetBibleStyle"
+            Layout.fillWidth: true
+            Layout.topMargin: pane.compact ? 2 : 8
+            text: qsTranslate("CameraImageDialog", "Restore defaults")
+            enabled: !!pane.catalog.family || pane.catalog.scale !== 100 || pane.catalog.reference !== "selection"
+            onClicked: pane.catalog.resetStyle()
         }
     }
 }

@@ -1,5 +1,6 @@
 """Session-local Bible projection. Playback and import own their submitted snapshots."""
 
+from dataclasses import replace
 from threading import Event
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
@@ -9,15 +10,17 @@ from solin.core.media.pages import SingleImage
 from solin.core.projection import ProjectionGeometry
 from solin.core.tasks import Tasks
 
-from ...profiles.model import BIBLE_SCALE_MAX, BIBLE_SCALE_MIN
+from ...profiles.model import BIBLE_DEFAULT_REFERENCE, BIBLE_SCALE_DEFAULT, BIBLE_SCALE_MAX, BIBLE_SCALE_MIN
 from ...profiles.preferences import Preferences
 from .. import epub
 from ..epub_text import Verse
 from ..passage import Passage
 from ..selection import VerseSelection, range_label
 from ..service import BibleLibrary
-from .layout import Style
-from .preview import Preview, labels, samples
+from .editor import ThemeEditor
+from .library import ThemeLibrary
+from .preview import Preview, sample
+from .themes import THEMES, Theme
 
 
 class BibleProjection(Passage[VerseSelection]):
@@ -31,12 +34,22 @@ class BibleProjection(Passage[VerseSelection]):
     imagesOffered = Signal(object)
 
     def __init__(
-        self, library: BibleLibrary, preferences: Preferences, geometry: ProjectionGeometry, parent: QObject
+        self,
+        library: BibleLibrary,
+        themes: ThemeLibrary,
+        preferences: Preferences,
+        geometry: ProjectionGeometry,
+        parent: QObject,
     ):
         super().__init__(parent)
         self.tasks = Tasks(self, concurrency=2)
         self.frames = Preview(self.tasks, self.changed.emit)
         self._library = library
+        self._themes = themes
+        self.theme_editor = ThemeEditor(themes, self.frames, self)
+        self._sample_jobs: dict[str, Event] = {}
+        self._designs: dict[str, Theme] = {}
+        themes.changed.connect(self._themes_changed)
         self._preferences = preferences
         self._geometry = geometry
         self._size = geometry.frame_size()
@@ -58,14 +71,45 @@ class BibleProjection(Passage[VerseSelection]):
         if self._closed or self._active:
             return
         self._active = True
-        self.tasks.start(samples, self._samples_ready)
+        self._themes.open()
+        self._themes_changed()
         self._check()
 
-    def _samples_ready(self, images: dict[str, QImage] | None) -> None:
-        self._samples = images or {}
-        if publish := self.frames.publish:
-            self._urls = {key: publish(image) for key, image in self._samples.items()}
-            self.themesChanged.emit()
+    @Slot()
+    def _themes_changed(self) -> None:
+        if not self._active:
+            return
+        designs = THEMES | {t.key: t.design for t in self._themes.personal}
+        for key in self._designs.keys() - designs.keys():
+            if pending := self._sample_jobs.pop(key, None):
+                pending.set()
+            self._samples.pop(key, None)
+            self._urls.pop(key, None)
+        for key, design in designs.items():
+            if design != self._designs.get(key):
+                self._request_sample(key)
+        active = self._preferences.bible_style.theme
+        refresh = not self._designs or self._designs.get(active) != designs.get(active)
+        self._designs = designs
+        self.themesChanged.emit()
+        if refresh:
+            self._compose()
+
+    def _request_sample(self, key: str) -> None:
+        if pending := self._sample_jobs.pop(key, None):
+            pending.set()
+        style = replace(self._themes.style(key, "1"), scale=250, family="", reference="selection")
+
+        def completed(image: QImage | None) -> None:
+            self._sample_jobs.pop(key, None)
+            if image is not None and self.frames.publish:
+                self._samples[key] = image
+                self._urls[key] = self.frames.publish(image)
+            # Publish the gallery once per batch, including when the last image failed.
+            if not self._sample_jobs:
+                self.themesChanged.emit()
+
+        self._sample_jobs[key] = self.tasks.start(lambda stop: sample(style, stop), completed, priority=-1)
 
     def close(self) -> None:
         self._active = False
@@ -74,6 +118,7 @@ class BibleProjection(Passage[VerseSelection]):
         self._selection = None
         self._verses = ()
         self.frames.clear()
+        self.theme_editor.close()
         self._samples.clear()
 
     @Slot()
@@ -170,13 +215,25 @@ class BibleProjection(Passage[VerseSelection]):
         selected = set(self._selection.selected) if self._selection else set()
         passage = tuple(v for v in self._verses if v.number in selected)
         prefs = self._preferences.bible_style
-        style = Style(prefs.theme, prefs.family, prefs.scale, prefs.separate)
-        self.frames.compose(passage, self._reference(), style, self._size, preserve=preserve)
+        chapter = self._chapter_label() if self._selection else ""
+        reference = self._reference()
+        self.theme_editor.prepare(prefs.theme, passage, reference, chapter, self._size, prefs.separate)
+        if not self._themes.design(prefs.theme):
+            self.frames.clear()
+            self.changed.emit()
+            return
+        style = self._themes.style(prefs.theme, chapter)
+        if not preserve:
+            self.frames.anchor = 0
+        self.frames.compose(passage, reference, style, self._size)
+
+    def _chapter_label(self) -> str:
+        return f"{self._books[self._book].title} {self._chapter}"
 
     def _reference(self) -> str:
         if not self._selection:
             return ""
-        title = f"{self._books[self._book].title} {self._chapter}"
+        title = self._chapter_label()
         if self._selection.whole:
             return title
         ranges = ", ".join(range_label(*pair) for pair in self._selection.intervals)
@@ -199,7 +256,18 @@ class BibleProjection(Passage[VerseSelection]):
 
     @Slot(str)
     def setTheme(self, key: str) -> None:
-        self._preferences.set_bible_style(theme=key)
+        if self._themes.design(key):
+            self._preferences.set_bible_style(theme=key)
+
+    @Slot(str)
+    def setReference(self, mode: str) -> None:
+        self._preferences.set_bible_style(reference=mode)
+
+    @Slot()
+    def resetStyle(self) -> None:
+        self._preferences.set_bible_style(
+            family="", scale=BIBLE_SCALE_DEFAULT, reference=BIBLE_DEFAULT_REFERENCE
+        )
 
     @Slot(str)
     def setFamily(self, family: str) -> None:
@@ -233,7 +301,8 @@ class BibleProjection(Passage[VerseSelection]):
     @Property(list, notify=themesChanged)
     def themes(self) -> list[dict]:
         return [
-            dict(key=key, label=label, preview=self._urls.get(key, QUrl())) for key, label in labels().items()
+            dict(key=key, label=label, preview=self._urls.get(key, QUrl()), personal=key not in THEMES)
+            for key, label in self._themes.names().items()
         ]
 
     @Property(list, notify=booksChanged)
@@ -251,6 +320,8 @@ class BibleProjection(Passage[VerseSelection]):
             return "chapter"
         return "render" if self.frames.failed else ""
 
+    editor = Property(QObject, lambda self: self.theme_editor, constant=True)
+    reference = Property(str, lambda self: self._preferences.bible_style.reference, notify=styleChanged)
     aspectRatio = Property(
         float, lambda self: self._size.width() / self._size.height(), notify=geometryChanged
     )

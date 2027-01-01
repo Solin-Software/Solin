@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Tema Solin</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Tema saya</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Font tema</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Referensi ayat</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Semua ayat yang dipilih</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Ayat yang terlihat</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Buku dan pasal</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>Alkitab tidak tersedia dalam bahasa yang dipilih.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Tema baru</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Editor tema</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Tema tidak dapat diimpor. Periksa file, lalu coba lagi.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Tema Anda tidak dapat dimuat.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Batas jumlah tema sudah tercapai.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Impor tema…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Ekspor tema…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Tema Alkitab Solin (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Hapus tema?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Tata letak</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Posisi referensi ayat</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Atas</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Atas tengah</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Bawah</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>Sisi awal baris</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>Sisi akhir baris</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Perataan vertikal</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Posisi awal tetap</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Grup di tengah</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Referensi tetap, teks di tengah</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Margin horizontal</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Margin vertikal</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Lebar kolom</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Jarak</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Garis pemisah</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Warna garis pemisah</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Warna pita</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Awal</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Akhir</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Nomor ayat</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Tekstur</translation>
     </message>
 </context>
 <context>
@@ -9447,6 +9598,10 @@ Berlaku untuk proyeksi dan kamera virtual.</translation>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Penerimaan file yang sedang berlangsung akan dibatalkan.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Perubahan pada tema Alkitab yang belum disimpan akan dibuang.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>

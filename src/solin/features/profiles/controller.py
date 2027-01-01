@@ -227,11 +227,15 @@ class ProfileController(QObject):
         self._session.settings.take_changes()
         self._begin(Command("close"))
 
-    def _release(self) -> None:
+    def _release(self, *, retired: bool = False) -> None:
         if self._operation is not None:
-            if self._session:
-                self._session.freeze(False)
+            session = self._session if not retired else None
+            if session:
+                session.freeze(False)
             self._operation = None
+            # Reconciled preferences must reach the normal autosave path while idle.
+            if session:
+                session.resumed.emit()
             self.busyChanged.emit()
 
     @Slot(object)
@@ -283,7 +287,7 @@ class ProfileController(QObject):
         if self._stopped or not result:
             return
         if result.command.action == "close":
-            self._release()
+            self._release(retired=True)
             self.closeReady.emit()
             return
         if self._session:

@@ -17,6 +17,8 @@ from ..automations.model import Automation
 from ..meetings.model import Schedule
 from ..obs.model import ObsSettings
 from .model import (
+    BIBLE_DEFAULT_THEME,
+    BIBLE_THEMES,
     MONITOR_OVERRIDES,
     PANEL_FIELDS,
     RATES,
@@ -366,7 +368,9 @@ class Preferences(QObject):
     def bible_style(self) -> BibleStyle:
         options = self.data.options
         font = self.data.bible_font(options.bible_theme)
-        return BibleStyle(font.theme, font.family, font.scale, options.bible_separate)
+        return BibleStyle(
+            font.theme, font.family, font.scale, options.bible_separate, reference=font.reference
+        )
 
     def set_bible_style(
         self,
@@ -375,8 +379,9 @@ class Preferences(QObject):
         family: str | None = None,
         scale: int | None = None,
         separate: bool | None = None,
+        reference: str | None = None,
     ) -> None:
-        """Apply font edits to the requested theme. Pagination belongs to the profile."""
+        """Apply quick adjustments to the requested theme. Pagination belongs to the profile."""
         current = self.data.options
         try:
             options = replace(
@@ -389,12 +394,24 @@ class Preferences(QObject):
                 options.bible_theme,
                 previous.family if family is None else family,
                 previous.scale if scale is None else scale,
+                reference=previous.reference if reference is None else reference,
             )
         except ValueError:
             return
         fonts = self.data.bible_fonts
         if font != previous:
             fonts = tuple(item for item in fonts if item.theme != font.theme) + (font,)
+        if self._publish(replace(self.data, options=options, bible_fonts=fonts)):
+            self.bibleStyleChanged.emit()
+
+    def forget_bible_theme(self, key: str) -> None:
+        """Discard a deleted personal theme and its overrides in a single edit."""
+        if key in BIBLE_THEMES:
+            return
+        options = self.data.options
+        if options.bible_theme == key:
+            options = replace(options, bible_theme=BIBLE_DEFAULT_THEME)
+        fonts = tuple(font for font in self.data.bible_fonts if font.theme != key)
         if self._publish(replace(self.data, options=options, bible_fonts=fonts)):
             self.bibleStyleChanged.emit()
 

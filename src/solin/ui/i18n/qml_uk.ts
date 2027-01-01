@@ -564,8 +564,32 @@
 <context>
     <name>BibleAppearance</name>
     <message>
+        <source>Solin themes</source>
+        <translation>Теми Solin</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Мої теми</translation>
+    </message>
+    <message>
         <source>Theme font</source>
         <translation>Шрифт теми</translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation>Біблійне посилання</translation>
+    </message>
+    <message>
+        <source>Full selection</source>
+        <translation>Усі вибрані вірші</translation>
+    </message>
+    <message>
+        <source>Visible verses</source>
+        <translation>Видимі вірші</translation>
+    </message>
+    <message>
+        <source>Book and chapter</source>
+        <translation>Книга і розділ</translation>
     </message>
 </context>
 <context>
@@ -710,6 +734,133 @@
     <message>
         <source>The Bible is unavailable in the selected language.</source>
         <translation>Біблія недоступна вибраною мовою.</translation>
+    </message>
+</context>
+<context>
+    <name>BibleThemeEditor</name>
+    <message>
+        <source>New theme</source>
+        <translation>Нова тема</translation>
+    </message>
+    <message>
+        <source>Theme editor</source>
+        <translation>Редактор тем</translation>
+    </message>
+    <message>
+        <source>Could not import the theme. Check the file and try again.</source>
+        <translation>Не вдалося імпортувати тему. Перевірте файл і спробуйте ще раз.</translation>
+    </message>
+    <message>
+        <source>Could not load your themes.</source>
+        <translation>Не вдалося завантажити ваші теми.</translation>
+    </message>
+    <message>
+        <source>The theme limit has been reached.</source>
+        <translation>Досягнуто максимальної кількості тем.</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Імпортувати тему…</translation>
+    </message>
+    <message>
+        <source>Export theme…</source>
+        <translation>Експортувати тему…</translation>
+    </message>
+    <message>
+        <source>Solin Bible theme (*.solinbibletheme)</source>
+        <translation>Тема Біблії Solin (*.solinbibletheme)</translation>
+    </message>
+    <message>
+        <source>Delete theme?</source>
+        <translation>Видалити тему?</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Макет</translation>
+    </message>
+    <message>
+        <source>Reference position</source>
+        <translation>Розташування посилання</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Угорі</translation>
+    </message>
+    <message>
+        <source>Top center</source>
+        <translation>Угорі по центру</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Унизу</translation>
+    </message>
+    <message>
+        <source>Start side</source>
+        <translation>З боку початку рядка</translation>
+    </message>
+    <message>
+        <source>End side</source>
+        <translation>З боку кінця рядка</translation>
+    </message>
+    <message>
+        <source>Vertical alignment</source>
+        <translation>Вирівнювання по вертикалі</translation>
+    </message>
+    <message>
+        <source>Fixed start</source>
+        <translation>Фіксований початок</translation>
+    </message>
+    <message>
+        <source>Centered group</source>
+        <translation>Група по центру</translation>
+    </message>
+    <message>
+        <source>Fixed reference, centered text</source>
+        <translation>Посилання фіксоване, текст по центру</translation>
+    </message>
+    <message>
+        <source>Horizontal margin</source>
+        <translation>Поля по горизонталі</translation>
+    </message>
+    <message>
+        <source>Vertical margin</source>
+        <translation>Поля по вертикалі</translation>
+    </message>
+    <message>
+        <source>Column width</source>
+        <translation>Ширина стовпця</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Інтервал</translation>
+    </message>
+    <message>
+        <source>Divider</source>
+        <translation>Роздільник</translation>
+    </message>
+    <message>
+        <source>Divider color</source>
+        <translation>Колір роздільника</translation>
+    </message>
+    <message>
+        <source>Band color</source>
+        <translation>Колір бічної смуги</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>До початку рядка</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>До кінця рядка</translation>
+    </message>
+    <message>
+        <source>Verse numbers</source>
+        <translation>Номери віршів</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Текстура</translation>
     </message>
 </context>
 <context>
@@ -9483,6 +9634,10 @@ Applies to projection and virtual camera.</source>
     <message>
         <source>The file being received will be canceled.</source>
         <translation>Отримання файлу буде скасовано.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes to the Bible theme will be discarded.</source>
+        <translation>Незбережені зміни теми Біблії буде втрачено.</translation>
     </message>
     <message>
         <source>Unsaved changes to the composition will be discarded.</source>
