@@ -71,13 +71,16 @@ class ThemeLibrary(QObject):
         if result is not None:
             self._revision, self.personal = result
             self.ready = True
-            self._forget_missing()
+            self.reconcile_preferences()
         self.changed.emit()
 
-    def _forget_missing(self) -> None:
+    def reconcile_preferences(self) -> None:
+        """Recheck the current catalogue after a load or write overlaps a profile command."""
+        if not self.ready or self._preferences.frozen:
+            return
         data = self._preferences.data
         keys = {f.theme for f in data.bible_fonts} | {data.options.bible_theme}
-        for key in keys.difference(self.names()):
+        for key in keys.difference(THEMES, (t.key for t in self.personal)):
             self._preferences.forget_bible_theme(key)
 
     def available(self, key: str) -> str:
@@ -133,7 +136,7 @@ class ThemeLibrary(QObject):
             if result is not None and result[1] is not None:
                 self._revision = result[0]
                 self.personal = result[1]
-                self._forget_missing()
+                self.reconcile_preferences()
                 self.changed.emit()
             done(result is not None)
             self.saved.emit(result is not None)

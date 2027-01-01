@@ -1,5 +1,6 @@
 """Exercise the offline projection tab through the actual profile and player boundaries."""
 
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -13,6 +14,8 @@ from PySide6.QtTest import QSignalSpy
 from solin.features.bible import catalog, epub
 from solin.features.bible.epub_text import Verse
 from solin.features.bible.projection import preview
+from solin.features.profiles.model import BIBLE_DEFAULT_THEME
+from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.session import ProfileSession
 from tests.support.playback import Transport, simulate_playback
 from tests.support.qml import qml, require_type
@@ -149,6 +152,37 @@ class BibleProjectionTests(ShellCase):
         self.assertTrue(wait_until(editor.changed, lambda: not editor.busy))
         self.assertNotEqual(self.tab.theme, key)
         self.assertEqual(pages.render(pages.count - 1), last)
+
+    def test_rename_during_active_theme_deletion_restores_and_saves_the_preview(self):
+        self.prepare()
+        editor = qml(self.tab.editor)
+        editor.open()
+        self.assertTrue(wait_until(editor.changed, lambda: editor.ready))
+        editor.save("Ocean")
+        self.assertTrue(wait_until(editor.changed, lambda: not editor.busy))
+        key = editor.active
+        self.tab.setTheme(key)
+        self.tab.setScale(115)
+        self.settle()
+        self.assertEqual(self.tab.theme, key)
+        profile = self.session.profile_id
+        # Start the profile command before the GUI receives the deletion result.
+        editor.remove()
+        self.profiles.rename(profile, "North")
+        self.assertTrue(self.session.settings.frozen)
+        self.wait_for_profiles()
+        self.assertEqual(self.tab.theme, BIBLE_DEFAULT_THEME)
+        self.settle()
+        self.assertFalse(self.tab.preview.isEmpty())
+        with closing(ProfileRepository(self.database)) as store:
+
+            def saved():
+                data = store.load(profile)
+                return data.options.bible_theme == BIBLE_DEFAULT_THEME and all(
+                    font.theme != key for font in data.bible_fonts
+                )
+
+            self.assertTrue(wait_until(self.session.storage.completed, saved))
 
     def test_theme_image_import_and_save_failures_keep_the_previous_draft(self):
         self.open()

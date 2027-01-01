@@ -71,6 +71,7 @@ class ProfileSession(QObject):
     expandRequested = Signal()
     editSaved = Signal(bool)
     activityChanged = Signal()
+    resumed = Signal()
 
     def __init__(
         self,
@@ -117,6 +118,7 @@ class ProfileSession(QObject):
         self._bible_library = BibleLibrary(worker.database, self.settings, self)
         self._bible_library.tasks.idle.connect(self.activityChanged)
         self._bible_themes = ThemeLibrary(worker.database, profile_id, self.settings, self)
+        self.resumed.connect(self._bible_themes.reconcile_preferences)
         self._bible_themes.tasks.idle.connect(self.activityChanged)
         self._bible_themes.saved.connect(self.editSaved)
         self._bible_picker = BiblePicker(self._bible_library, self._bible_themes, self.settings, self)
