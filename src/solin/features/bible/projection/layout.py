@@ -66,6 +66,10 @@ class Document:
         return self._page(index).first
 
     @property
+    def rtl(self) -> bool:
+        return self._canvas.rtl
+
+    @property
     def vertical_margin(self) -> float:
         return self._canvas.theme.margin_y
 

@@ -13,6 +13,7 @@ from PySide6.QtTest import QSignalSpy
 
 from solin.core.media.managed_images import store_image
 from solin.features.bible import epub
+from solin.features.bible.epub_text import Verse
 from solin.features.bible.projection.storage import PersonalTheme, ThemeRepository
 from solin.features.bible.projection.themes import THEMES
 from solin.features.bible.projection.transfer import export_theme
@@ -45,6 +46,44 @@ class BibleThemeEditorTests(ShellCase):
         self.assertTrue(
             wait_until(self.editor.changed, lambda: self.editor.ready and bool(self.editor.active))
         )
+
+    def test_divider_accumulates_arrow_keys_before_the_next_preview(self):
+        self.open_editor()
+        handle = self.item("bibleEditorDivider")
+        for placement, field, key, direction in (
+            ("side", "split", Qt.Key.Key_Right, 1),
+            ("end", "split", Qt.Key.Key_Right, -1),
+            ("leading", "margin_y", Qt.Key.Key_Down, 1),
+            ("footer", "margin_y", Qt.Key.Key_Down, -1),
+        ):
+            with self.subTest(placement=placement):
+                self.editor.choose("night")
+                self.editor.update("placement", placement)
+                self.assertTrue(wait_until(self.editor.frameChanged, lambda: not self.editor.previewBusy))
+                handle.forceActiveFocus()
+                before = self.editor.spec[field]
+                position = self.editor.dividerPosition
+                self.key(key)
+                self.key(key)
+                self.assertAlmostEqual(self.editor.spec[field], before + direction * 0.02)
+                self.assertTrue(wait_until(self.editor.frameChanged, lambda: not self.editor.previewBusy))
+                self.assertAlmostEqual(self.editor.dividerPosition, position + 0.02)
+
+    def test_mirrored_divider_steps_from_the_limit_and_accepts_an_absolute_drop(self):
+        self.open_editor()
+        self.editor.prepare("margin", (Verse(1, ("שלום",)),), "1:1", "1", QSize(1920, 1080), False)
+        self.editor.choose("margin")
+        self.editor.update("split", 0.20)
+        self.assertTrue(wait_until(self.editor.frameChanged, lambda: not self.editor.previewBusy))
+        self.assertAlmostEqual(self.editor.dividerPosition, 0.80)
+        self.item("bibleEditorDivider").forceActiveFocus()
+        self.key(Qt.Key.Key_Right)
+        self.key(Qt.Key.Key_Left)
+        self.assertAlmostEqual(self.editor.spec["split"], 0.21)
+        self.editor.moveDivider(0.62)
+        self.assertAlmostEqual(self.editor.spec["split"], 0.38)
+        self.assertTrue(wait_until(self.editor.frameChanged, lambda: not self.editor.previewBusy))
+        self.assertAlmostEqual(self.editor.dividerPosition, 0.62)
 
     def test_groups_disclose_only_their_controls_without_resetting_the_draft(self):
         self.open_editor()

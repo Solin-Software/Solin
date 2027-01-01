@@ -153,16 +153,29 @@ class ThemeEditor(QObject):
 
     @Slot(float)
     def moveDivider(self, position: float) -> None:
-        if not self._editable or not isfinite(position) or not (doc := self.frames.document):
+        self._move_divider(position, relative=False)
+
+    @Slot(float)
+    def stepDivider(self, step: float) -> None:
+        self._move_divider(step, relative=True)
+
+    def _move_divider(self, value: float, *, relative: bool) -> None:
+        if not self._editable or not isfinite(value) or not (doc := self.frames.document):
             return
+        # Key repeats build on the draft. A pointer drop targets the displayed frame.
         design = self._draft
-        origin = doc.divider_position(self.frames.index)
         if design.placement in ("side", "end"):
-            self.update("split", min(0.45, max(0.20, position if origin < 0.5 else 1 - position)))
+            right = design.band_on_right(doc.rtl)
+            if relative:
+                split = design.split - value if right else design.split + value
+            else:
+                split = 1 - value if right else value
+            self.update("split", min(0.45, max(0.20, split)))
         elif design.vertical != "group":
-            # Base the delta on the rendered frame, even during a rapid drag.
-            delta = (position - origin) * (-1 if design.placement == "footer" else 1)
-            self.update("margin_y", min(0.18, max(0.02, doc.vertical_margin + delta)))
+            margin = design.margin_y if relative else doc.vertical_margin
+            delta = value if relative else value - doc.divider_position(self.frames.index)
+            margin += -delta if design.placement == "footer" else delta
+            self.update("margin_y", min(0.18, max(0.02, margin)))
 
     @Slot(QUrl)
     def importTheme(self, url: QUrl) -> None:

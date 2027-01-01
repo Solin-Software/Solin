@@ -54,6 +54,9 @@ class Theme:
     overlay_color: str = "#000000"
     overlay_opacity: float = 0.0
 
+    def band_on_right(self, rtl: bool) -> bool:
+        return rtl != (self.placement == "end")
+
     def __post_init__(self) -> None:
         if (
             self.placement not in ("leading", "center", "footer", "side", "end")
@@ -214,6 +217,5 @@ def background(
         _overlay(painter, frame, theme)
     if theme.placement in ("side", "end"):
         width = frame.width() * theme.split
-        right = rtl != (theme.placement == "end")
-        left = frame.right() - width if right else frame.left()
+        left = frame.right() - width if theme.band_on_right(rtl) else frame.left()
         painter.fillRect(QRectF(left, frame.top(), width, frame.height()), QColor(theme.band_color))

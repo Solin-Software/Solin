@@ -64,21 +64,17 @@ Item {
             y: panel.lateral ? 0 : Math.round(preview.height * position - height / 2)
             Accessible.role: Accessible.Slider
             Accessible.name: qsTranslate("BibleThemeEditor", "Divider")
-            Accessible.onIncreaseAction: move(0.01)
-            Accessible.onDecreaseAction: move(-0.01)
+            Accessible.onIncreaseAction: panel.editor.stepDivider(0.01)
+            Accessible.onDecreaseAction: panel.editor.stepDivider(-0.01)
             background: null
-
-            function move(step: real) {
-                panel.editor.moveDivider(Math.max(0, Math.min(1, position + step)))
-            }
 
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Escape && pointer.dragging)
                     pointer.dragging = false
                 else if (event.key === (panel.lateral ? Qt.Key_Left : Qt.Key_Up))
-                    move(-0.01)
+                    panel.editor.stepDivider(-0.01)
                 else if (event.key === (panel.lateral ? Qt.Key_Right : Qt.Key_Down))
-                    move(0.01)
+                    panel.editor.stepDivider(0.01)
                 else
                     return
                 event.accepted = true

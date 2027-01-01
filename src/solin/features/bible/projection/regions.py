@@ -30,7 +30,7 @@ class Regions:
             self.title = QRectF(inset, my, band - inset - self.gap / 2, height)
             start = band + self.gap / 2
             self.body = QRectF(start, my, w - start - mx, height)
-            if rtl != (theme.placement == "end"):
+            if theme.band_on_right(rtl):
                 self.title.moveLeft(w - self.title.right())
                 self.body.moveLeft(mx)
         else:
