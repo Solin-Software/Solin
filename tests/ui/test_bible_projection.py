@@ -18,7 +18,7 @@ from solin.features.profiles.model import BIBLE_DEFAULT_THEME
 from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.session import ProfileSession
 from tests.support.playback import Transport, simulate_playback
-from tests.support.qml import qml, require_type
+from tests.support.qml import QQmlListReference, qml, require_type
 from tests.support.signals import wait_until
 from tests.support.window_case import ShellCase
 
@@ -89,7 +89,8 @@ class BibleProjectionTests(ShellCase):
         editor = qml(self.tab.editor)
         original = self.tab.theme
         previous = self.tab.frames.image
-        tabs.setProperty("currentIndex", 2)
+        editor_tab = qml(QQmlListReference(tabs, "contentChildren").at(2))
+        editor_tab.click()
         self.settle()
         self.assertTrue(wait_until(editor.frameChanged, lambda: editor.ready and not editor.previewBusy))
         self.assertTrue(self.item("bibleEditorPreview").isVisible())
@@ -113,7 +114,7 @@ class BibleProjectionTests(ShellCase):
         self.settle()
         self.assertTrue(editor.dirty)
         self.assertEqual(self.tab.frames.image, previous)
-        tabs.setProperty("currentIndex", 2)
+        editor_tab.click()
         self.settle()
         qml(self.item("bibleEditorSave")).click()
         panel = self.item("bibleThemeEditor")

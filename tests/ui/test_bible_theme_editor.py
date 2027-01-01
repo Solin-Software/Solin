@@ -19,7 +19,7 @@ from solin.features.bible.projection.themes import THEMES
 from solin.features.bible.projection.transfer import export_theme
 from solin.features.profiles.session import ProfileSession
 from tests.support.playback import simulate_playback
-from tests.support.qml import qml, require_type
+from tests.support.qml import QQmlListReference, qml, require_type
 from tests.support.signals import wait_until
 from tests.support.window_case import ShellCase
 
@@ -42,7 +42,7 @@ class BibleThemeEditorTests(ShellCase):
 
     def open_editor(self):
         self.open_section("book")
-        self.item("bibleTabs").setProperty("currentIndex", 2)
+        qml(QQmlListReference(self.item("bibleTabs"), "contentChildren").at(2)).click()
         self.assertTrue(
             wait_until(self.editor.changed, lambda: self.editor.ready and bool(self.editor.active))
         )

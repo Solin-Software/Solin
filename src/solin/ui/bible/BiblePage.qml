@@ -8,20 +8,14 @@ import "../shell"
 AppPage {
     id: page
     required property var catalog
-    readonly property bool editing: tabs.currentIndex === 2
+    readonly property bool editing: editorLoader.active && tabs.currentIndex === 2
     readonly property BibleThemeEditor editor: editorLoader.item as BibleThemeEditor
 
     objectName: "biblePage"
     Component.onCompleted: catalog.open()
-    // Asynchronous tab creation can briefly select the last delegate before the first.
-    onEditingChanged: if (editing) Qt.callLater(loadEditor)
     function showEditor() {
-        tabs.currentIndex = 2
-        loadEditor()
-    }
-    function loadEditor() {
-        if (editing)
-            editorLoader.active = true
+        tabs.setCurrentIndex(2)
+        editorLoader.active = true
     }
     canGoBack: tabs.currentIndex === 0 && catalog.textState === "ready" && catalog.book > 0
     onBackRequested: projection.back()
@@ -89,6 +83,8 @@ AppPage {
     subheader: PageTabs {
         id: tabs
         objectName: "bibleTabs"
+        // Incubation can briefly select the last tab. Only activation should start pending imports.
+        onActivated: index => { if (index === 2) page.showEditor() }
         titles: [qsTranslate("MonitorPanel", "Projection"), qsTranslate("ClockSettingsDialog", "Appearance"),
                  qsTranslate("BibleThemeEditor", "Theme editor")]
     }
